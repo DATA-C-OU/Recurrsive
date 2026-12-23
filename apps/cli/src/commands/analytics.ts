@@ -47,6 +47,9 @@ interface CategoryStat {
   percentage: number;
 }
 
+/** Runs the summary lists; the rest are in `--json`. */
+const RUNS_LISTED = 20;
+
 /** Register the `analytics` command on the Commander program. */
 export function registerAnalyticsCommand(program: Command): void {
   const analytics = program
@@ -76,7 +79,7 @@ export function registerAnalyticsCommand(program: Command): void {
       }
 
       header('Analytics Summary');
-      info(`${bold('Analysis runs:')}            ${cyan(String(summary.analysis_runs))} (${summary.successful_runs} successful)`);
+      info(`${bold('Analysis runs on record:')}  ${cyan(String(summary.analysis_runs))} (${summary.successful_runs} successful)`);
       info(`${bold('Findings (latest run):')}    ${cyan(String(summary.total_findings))}`);
       info(`${bold('Open opportunities:')}       ${cyan(String(summary.open_opportunities))}`);
       info(`${bold('Validated by re-analysis:')} ${cyan(String(summary.opportunities_validated))}`);
@@ -85,11 +88,12 @@ export function registerAnalyticsCommand(program: Command): void {
       info(`${bold('Health score:')}             ${cyan(summary.health_score === null ? 'n/a' : `${summary.health_score}/100`)}`);
       if (summary.trends.length > 0) {
         console.log('');
-        console.log(table(['Run date', 'Findings', 'Opportunities', 'Health'], summary.trends.map((t) => [
+        console.log(table(['Run date', 'Findings', 'Opportunities', 'Health'], summary.trends.slice(-RUNS_LISTED).map((t) => [
           t.date, String(t.findings), String(t.opportunities), t.health === null ? '–' : String(t.health),
         ])));
         console.log('');
-        info(dim(plural(summary.trends.length, 'successful run')));
+        const total = summary.trends.length;
+        info(dim(total > RUNS_LISTED ? `The newest ${RUNS_LISTED} of ${total} successful runs on record; --json gives them all` : plural(total, 'successful run')));
       }
     });
 

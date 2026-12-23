@@ -2,7 +2,7 @@
  * @module @recurrsive/server/routes/timeline
  *
  * The project's timeline: one snapshot per completed analysis, trend series
- * of the recorded scores, and events (analyses, fixes verified, progress,
+ * of the recorded scores, the months one by one, and events (analyses, fixes verified, progress,
  * regressions, findings no longer detected). Built from the analysis history
  * and the outcomes ledger only (see ../timeline.ts). And two runs of that
  * history compared (`GET /api/v1/analysis/compare`).
@@ -14,9 +14,9 @@ import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import { projectState } from '../project-states.js';
 import type { ServerState } from '../state.js';
-import { store } from '../store.js';
+import { outcomesOf } from '../run-history.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { buildTimeline, type StoredOutcome, type Timeline } from '../timeline.js';
+import { buildTimeline, type Timeline } from '../timeline.js';
 
 /** Two runs' counts compared: the differences, and one sentence saying them. */
 interface ComparisonResult {
@@ -30,8 +30,7 @@ interface ComparisonResult {
 /** The timeline of a project, or null before its first analysis. */
 export async function timelineOf(state: ServerState): Promise<Timeline | null> {
   if (!state.isInitialized()) return null;
-  const project = state.getProjectPath();
-  const outcomes = (await store.all<StoredOutcome>('outcomes')).filter((o) => o.project === project);
+  const outcomes = await outcomesOf(state.getProjectPath());
   const titles = new Map((state.getAnalysisCache()?.opportunities ?? []).map((o) => [o.id, o.title]));
   return buildTimeline(state.getAnalysisHistory(), outcomes, (id) => titles.get(id));
 }
@@ -57,6 +56,13 @@ export async function registerTimelineRoutes(app: FastifyInstance): Promise<void
     const timeline = await timelineOf(await projectState(request));
     if (!timeline) return sendNoAnalysis(reply);
     return reply.send({ data: timeline.trends, total: timeline.trends.length });
+  });
+
+  /** GET /api/v1/timeline/months: what each month left the project at and verified, newest first. */
+  app.get('/api/v1/timeline/months', { preHandler: [authMiddleware] }, async (request, reply) => {
+    const timeline = await timelineOf(await projectState(request));
+    if (!timeline) return sendNoAnalysis(reply);
+    return reply.send({ data: timeline.months, total: timeline.months.length });
   });
 
   /** GET /api/v1/timeline/events: newest first, paginated. */

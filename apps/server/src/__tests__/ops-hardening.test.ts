@@ -67,17 +67,25 @@ describe('after a restart', () => {
     const twoHoursAgo = new Date(Date.now() - 2 * 3_600_000);
     await utimes(stale, twoHoursAgo, twoHoursAgo);
 
-    // An analysis kept twice, under its analyzed path and under its project's ID: the second copy goes
+    // An analysis and a history kept twice, under the analyzed path and under the project's ID: the second copies go,
+    // that of a project deleted since too
     await store.set('projects', 'proj-dup', { id: 'proj-dup', name: 'dup', repository: '/tmp/dup' });
     await store.set('analysis_cache', 'proj-dup', { findings: [] });
     await store.set('analysis_cache', '/tmp/dup-analyzed', { findings: [] });
+    for (const key of ['proj-dup', 'proj-deleted', '/tmp/dup-analyzed']) await store.set('analysis_history', key, []);
+    // An outcome as it was kept when every project's were in one list
+    await store.append('outcomes', { project: '/tmp/dup-analyzed', opportunityId: 'o', ruleId: 'r', kind: 'validated', before: 1, after: 0, at: '2026-12-01T00:00:00.000Z' });
 
     const report = await recoverAfterRestart();
-    expect(report).toMatchObject({ scheduleRuns: 1, batches: 1, clones: 1, duplicateCaches: 1 });
+    expect(report).toMatchObject({ scheduleRuns: 1, batches: 1, clones: 1, duplicateCaches: 3 });
     expect(await store.has('analysis_cache', 'proj-dup')).toBe(false);
     expect(await store.has('analysis_cache', '/tmp/dup-analyzed')).toBe(true);
     await store.delete('projects', 'proj-dup');
-    await store.delete('analysis_cache', '/tmp/dup-analyzed');
+    const history = (await store.entries('analysis_history')).map(([key]) => key);
+    expect(history).toContain('/tmp/dup-analyzed');
+    expect(history.filter((key) => key.startsWith('proj-'))).toEqual([]);
+    expect(await store.entries('outcomes')).toEqual([['/tmp/dup-analyzed', [{ opportunityId: 'o', ruleId: 'r', kind: 'validated', before: 1, after: 0, at: '2026-12-01T00:00:00.000Z' }]]]);
+    for (const table of ['analysis_cache', 'analysis_history', 'outcomes']) await store.delete(table, '/tmp/dup-analyzed');
     expect(await store.get('schedule_runs', 'run-int')).toMatchObject({ status: 'failed', error: INTERRUPTED });
     expect(await store.get('schedule_runs', 'run-done')).toMatchObject({ status: 'completed' });
     const batch = await store.get<{ status: string; projects: Array<{ status: string; error?: string }> }>('batches', 'batch-int');

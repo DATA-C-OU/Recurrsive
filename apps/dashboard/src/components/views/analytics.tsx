@@ -24,6 +24,9 @@ function Bars({ entries }: { entries: Array<{ name: string; count: number }> }) 
   );
 }
 
+/** Runs the chart has room for: over years, month by month is on the timeline. */
+const BARS = 50;
+
 export default function AnalyticsPage() {
   const runs = useLiveApi(() => getAnalysisHistory(), []);
   const categories = useLiveApi(() => getTopCategories(), []);
@@ -35,7 +38,7 @@ export default function AnalyticsPage() {
         {(list) => {
           const ok = list.filter((r) => r.status === "success");
           // Successful runs only: a failed run found nothing, it did not find zero
-          const chronological = [...ok].reverse().map((r) => ({
+          const chronological = ok.slice(0, BARS).reverse().map((r) => ({
             date: formatDate(r.startedAt),
             Findings: r.findingCount,
             "Open opportunities": r.opportunityCount,
@@ -46,13 +49,13 @@ export default function AnalyticsPage() {
           return (
             <>
               <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-                <Stat label="Analysis runs" value={list.length} />
+                <Stat label="Runs on record" value={list.length} />
                 <Stat label="Successful" value={ok.length} />
                 <Stat label="Failed" value={list.length - ok.length} />
                 <Stat label="Average time, explanations aside" value={formatDuration(average)} />
               </div>
-              <Section title="Findings and open opportunities per run" description="Successful analyses of this project, oldest to newest">
-                <div className="h-[260px]" role="img" aria-label={`Bar chart of findings and open opportunities for ${ok.length} successful analysis runs`}>
+              <Section title="Findings and open opportunities per run" description={`${ok.length > BARS ? `The newest ${BARS} successful` : "Successful"} analyses of this project, oldest to newest`}>
+                <div className="h-[260px]" role="img" aria-label={`Bar chart of findings and open opportunities for ${chronological.length} successful analysis runs`}>
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={chronological} accessibilityLayer={false} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />

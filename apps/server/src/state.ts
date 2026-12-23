@@ -18,7 +18,7 @@ import { analyzeInWorker } from './analysis-thread.js';
 import type { AnalysisResult, RunGraph, ServedRun as PipelineRun } from './analysis-messages.js';
 import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
 import { reconcileOpportunities, ruleFeedback, rankOpportunities, CLOSED_STATUSES } from '@recurrsive/opportunities';
-import type { Outcome } from '@recurrsive/opportunities';
+import { addToLedger, keptRuns } from './run-history.js';
 import { getRuleConfig } from './rule-config.js';
 import { analysedPathOfProject, upsertProjectForAnalysis, type ProjectRecord } from './project-records.js';
 import { createHash } from 'node:crypto';
@@ -46,14 +46,13 @@ const logger = createLogger({ context: { component: 'server:state' } });
 // Persistent history helpers (backed by the KV store → PostgreSQL)
 // ---------------------------------------------------------------------------
 
-/** Load analysis history from the store. Returns [] on any error. */
+/**
+ * A project's history. A store that cannot be read fails whoever asked, and
+ * is never taken for a project without one: the next run would be saved over
+ * every run before it.
+ */
 async function loadHistory(projectRoot: string): Promise<AnalysisHistoryEntry[]> {
-  try {
-    const entries = await store.get<AnalysisHistoryEntry[]>('analysis_history', projectRoot);
-    return entries ?? [];
-  } catch {
-    return [];
-  }
+  return (await store.get<AnalysisHistoryEntry[]>('analysis_history', projectRoot)) ?? [];
 }
 
 /** Persist analysis history to the store. */
@@ -95,8 +94,6 @@ export interface AnalysisStatus {
   error: string | null;
 }
 
-/** Runs a project's history keeps, the newest. */
-export const MAX_HISTORY_ENTRIES = 100;
 
 /** What one run of the shared pipeline returned. */
 
@@ -558,12 +555,11 @@ export class ServerState {
   private async recordOutcomes(run: PipelineRun, previousCache: AnalysisCache | null | undefined): Promise<{ opportunities: Opportunity[]; suppressedByRule: Record<string, number> }> {
     const { scope, suppressedByRule } = reconcileScopeOf(run, previousCache?.suppressions.byRule ?? {}, previousCache?.engineVersion);
     const reconciled = reconcileOpportunities(previousCache?.opportunities ?? [], run.opportunities, nowISO(), scope);
-    for (const outcome of reconciled.outcomes) {
-      if (outcome.kind === 'new') continue;
-      await store.append<Outcome & { project: string }>('outcomes', { ...outcome, project: this.projectPath! });
+    const observed = reconciled.outcomes.filter((o) => o.kind !== 'new');
+    await addToLedger(this.projectPath!, observed);
+    for (const outcome of observed) {
       this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'outcome', ...outcome, ...(run.facts.commit ? { commit: run.facts.commit } : {}) } });
     }
-    await store.trim('outcomes', 10_000);
     return { opportunities: rankOpportunities(reconciled.opportunities), suppressedByRule };
   }
 
@@ -664,11 +660,6 @@ export class ServerState {
       status: 'success',
       error: null,
     });
-    try {
-      await saveHistory(project.id, this._analysisHistory);
-    } catch (err) {
-      logger.warn(`Could not save the history under the project id: ${err instanceof Error ? err.message : String(err)}`);
-    }
 
     // Record the result on the project
     try {
@@ -680,12 +671,9 @@ export class ServerState {
     this._analysisStatus.completedAt = completedAt;
   }
 
-  /** One more run in the project's history (the newest `MAX_HISTORY_ENTRIES` are kept), saved. */
+  /** One more run in the project's history, of which what {@link keptRuns} says is kept, saved. */
   private async appendHistory(entry: AnalysisHistoryEntry): Promise<void> {
-    this._analysisHistory.push(entry);
-    if (this._analysisHistory.length > MAX_HISTORY_ENTRIES) {
-      this._analysisHistory = this._analysisHistory.slice(-MAX_HISTORY_ENTRIES);
-    }
+    this._analysisHistory = keptRuns([...this._analysisHistory, entry]);
     await saveHistory(this.projectPath!, this._analysisHistory);
   }
 

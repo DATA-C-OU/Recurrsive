@@ -1056,6 +1056,13 @@ Fastify 5. `createServer()` in `src/index.ts`:
   defaults, disabled rules and calibration. It reconciles with the previous run,
   records outcomes, persists decisions and emits events (`events/bus.ts`: to
   the dashboards listening, webhooks and notifications).
+- **What is kept of a project's past** (`run-history.ts`): the newest runs as
+  they are and, before them, the last completed one of each week, by a rule
+  that gives the same whether it is applied after every run or once; and the
+  ledger of what was verified, one record per project, so no project's
+  outcomes push out another's. Both are filed under the analyzed path with the
+  analysis itself, move with it and go with it. `timeline.ts` reads the two
+  together: runs, events and months.
 - **Checkout** (`checkout.ts`): the clone an analysis reads, and what a remote
   holds now, over the transports and addresses allowed. A clone larger than
   `RECURRSIVE_MAX_REPOSITORY_FILES` files or `RECURRSIVE_MAX_REPOSITORY_MB`

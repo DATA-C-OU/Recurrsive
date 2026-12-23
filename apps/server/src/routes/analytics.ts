@@ -15,7 +15,7 @@ import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import { projectState } from '../project-states.js';
 import type { SuccessfulRun } from '../state.js';
-import { store } from '../store.js';
+import { outcomesOf } from '../run-history.js';
 import { authMiddleware } from '../middleware/auth.js';
 
 // ---------------------------------------------------------------------------
@@ -32,6 +32,7 @@ export interface TrendPoint {
 }
 
 export interface AnalyticsSummary {
+  /** On record: recent runs are all kept, of older ones the last that completed in each week (run-history.ts). */
   analysis_runs: number;
   successful_runs: number;
   total_findings: number;
@@ -78,8 +79,7 @@ export async function registerAnalyticsRoutes(app: FastifyInstance): Promise<voi
     const cache = state.isInitialized() ? state.getAnalysisCache() : null;
     if (!cache) return sendNoAnalysis(reply);
 
-    const project = state.getProjectPath();
-    const outcomes = (await store.all<{ kind: string; project?: string }>('outcomes')).filter((o) => !o.project || o.project === project);
+    const outcomes = await outcomesOf(state.getProjectPath());
     const history = state.getAnalysisHistory();
     const successful = history.filter((h): h is SuccessfulRun => h.status === 'success');
     const open = cache.opportunities.filter((o) => !isClosed(o)).length;

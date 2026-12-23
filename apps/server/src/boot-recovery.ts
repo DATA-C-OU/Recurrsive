@@ -25,7 +25,8 @@ import { createLogger, generateId, nowISO, plural } from '@recurrsive/core';
 import { store } from './store.js';
 import { cloneRoot } from './security/paths.js';
 import { RUNNING_ANALYSES, type RunningAnalysis } from './project-states.js';
-import { MAX_HISTORY_ENTRIES, type AnalysisHistoryEntry, type FailedRun } from './state.js';
+import { keptRuns, ledgerPerProject } from './run-history.js';
+import type { AnalysisHistoryEntry, FailedRun } from './state.js';
 import { closeQueuedDeliveries } from './push-hook.js';
 import { analysedPathOfProject, type ProjectRecord } from './project-records.js';
 import { pruneEndedSessions } from './middleware/sessions.js';
@@ -87,7 +88,7 @@ async function closeInterruptedAnalyses(now: number, at: string, runs: Running):
         id: generateId(), startedAt: running.startedAt, completedAt: at, durationMs: Math.max(0, now - started),
         includeReasoning: running.includeReasoning, status: 'error', error: INTERRUPTED, findingCount: 0, opportunityCount: 0,
       };
-      await store.set('analysis_history', running.analysedPath, [...history, interrupted].slice(-MAX_HISTORY_ENTRIES));
+      await store.set('analysis_history', running.analysedPath, keptRuns([...history, interrupted]));
       closed++;
     }
     await store.delete(RUNNING_ANALYSES, key);
@@ -120,11 +121,18 @@ async function closeInterruptedBatches(at: string, runs: Running): Promise<numbe
   return closed;
 }
 
-/** One copy of each analysis: its project's state keeps it under the analyzed path. Copies once kept under the project's ID go (nothing reads them). */
-async function removeDuplicateCaches(): Promise<number> {
+/**
+ * One copy of each analysis and each history: a project's are kept under its
+ * analyzed path. Copies once kept under the project's ID go: nothing reads
+ * them, and deleting the project left them behind.
+ */
+async function removeDuplicates(): Promise<number> {
   let removed = 0;
   for (const record of await store.all<{ id: string }>('projects')) {
     if (await store.delete('analysis_cache', record.id)) removed++;
+  }
+  for (const [key] of await store.entries('analysis_history')) {
+    if (!path.isAbsolute(key) && await store.delete('analysis_history', key)) removed++;
   }
   return removed;
 }
@@ -162,6 +170,8 @@ async function removeStaleClones(now: number): Promise<number> {
 export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryReport> {
   const at = nowISO();
   const { live } = await liveInstances(now);
+  const moved = await ledgerPerProject();
+  if (moved > 0) logger.info(`${plural(moved, 'verified outcome')} moved to the ledger of the project each is of`);
   const runs: Running = (instance) => instance !== undefined && live.has(instance);
   const report: RecoveryReport = {
     analyses: await closeInterruptedAnalyses(now, at, runs),
@@ -169,7 +179,7 @@ export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryRep
     batches: await closeInterruptedBatches(at, runs),
     deliveries: await closeQueuedDeliveries(INTERRUPTED, (delivery) => runs(delivery.instance)),
     sessions: await pruneEndedSessions(now),
-    duplicateCaches: await removeDuplicateCaches(),
+    duplicateCaches: await removeDuplicates(),
     clones: await removeStaleClones(now),
   };
   if (Object.values(report).some((n) => n > 0)) {

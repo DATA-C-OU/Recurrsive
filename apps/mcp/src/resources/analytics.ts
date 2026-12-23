@@ -54,7 +54,7 @@ export function registerAnalyticsResources(server: McpServer): void {
         '',
         `**Health score:** ${health.overall}/100 (${change})`,
         `**Analyzed at:** ${health.analyzed_at}`,
-        `**Analysis runs:** ${summary.analysis_runs} (${summary.successful_runs} completed)`,
+        `**Analysis runs on record:** ${summary.analysis_runs} (${summary.successful_runs} completed)`,
         `**Findings:** ${summary.total_findings}`,
         `**Open opportunities:** ${summary.open_opportunities}`,
         `**Fixes verified by re-analysis:** ${summary.opportunities_validated}`,

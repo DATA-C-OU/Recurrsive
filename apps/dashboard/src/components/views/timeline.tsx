@@ -1,11 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import { Page, Section } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import HealthChart from "@/components/health-chart";
+import { Paged, Pager } from "@/components/pager";
 import { useLiveApi } from "@/hooks/useApi";
-import { getTimelineEvents, getTimelineTrends, type TimelineEventType } from "@/lib/api";
-import { formatDateTime, humanize } from "@/lib/format";
+import { getTimelineEvents, getTimelineMonths, getTimelineTrends, type TimelineEventType, type TimelineMonth } from "@/lib/api";
+import { formatDateTime, formatMonth, humanize, plural } from "@/lib/format";
 
 /** What each kind of event means, in the words the rest of the dashboard uses. */
 const EVENT_STYLE: Record<TimelineEventType, { label: string; dot: string }> = {
@@ -17,13 +19,83 @@ const EVENT_STYLE: Record<TimelineEventType, { label: string; dot: string }> = {
   no_longer_detected: { label: "No longer detected (not counted as a fix)", dot: "bg-slate-400" },
 };
 
+const MONTHS_SHOWN = 12;
+const EVENTS_SHOWN = 50;
+
+/** What makes a month not like for like with the others, in words; empty for one that is. */
+function monthNotes(m: TimelineMonth): string[] {
+  return [
+    m.engine_changed && "Recurrsive itself changed this month: part of the difference may be its rules, not the code",
+    m.complete === false && "Not every rule ran in its last analysis",
+    !m.same_scale && "Health on the earlier scale, before the code's size was counted",
+  ].filter((note): note is string => note !== false);
+}
+
+/** Each month of the project, newest first: where it ended, and what was verified in it. */
+function Months({ months }: { months: readonly TimelineMonth[] }) {
+  return (
+    <div className="glass-card overflow-x-auto p-0" tabIndex={0} role="region" aria-label="Months table (scrolls sideways on small screens)">
+      <table className="w-full text-left text-sm">
+        <caption className="sr-only">One row per month, newest first</caption>
+        <thead className="border-b border-white/10 text-xs text-text-secondary">
+          <tr>
+            <th scope="col" className="px-4 py-3 font-medium">Month</th>
+            <th scope="col" className="px-4 py-3 font-medium">Health at its end</th>
+            <th scope="col" className="px-4 py-3 font-medium">Open at its end</th>
+            <th scope="col" className="px-4 py-3 font-medium">Fixes verified</th>
+            <th scope="col" className="px-4 py-3 font-medium">Came back</th>
+            <th scope="col" className="px-4 py-3 font-medium">Time to a verified fix</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-white/5">
+          {months.map((m) => (
+            <tr key={m.month}>
+              <th scope="row" className="min-w-44 px-4 py-3 text-left font-normal text-text-primary">
+                {formatMonth(m.month)}
+                {monthNotes(m).map((note) => <span key={note} className="block text-xs text-text-secondary">{note}</span>)}
+              </th>
+              <td className="px-4 py-3 tabular-nums text-text-primary">{m.overall_health ?? <span className="text-text-secondary">No analysis</span>}</td>
+              <td className="px-4 py-3 tabular-nums text-text-primary">{m.opportunity_count ?? <span className="text-text-secondary">No analysis</span>}</td>
+              <td className="px-4 py-3 tabular-nums text-text-primary">{m.changes.validated}</td>
+              <td className="px-4 py-3 tabular-nums text-text-primary">{m.changes.regressed}</td>
+              <td className="whitespace-nowrap px-4 py-3 tabular-nums text-text-primary">
+                {m.days_to_fix === null ? <span className="text-text-secondary">None measured</span> : m.days_to_fix < 1 ? "Under a day" : plural(Math.round(m.days_to_fix), "day")}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export default function TimelinePage() {
-  const events = useLiveApi(() => getTimelineEvents(100), []);
+  const months = useLiveApi(() => getTimelineMonths(), []);
+  const [offset, setOffset] = useState(0);
+  const events = useLiveApi(() => getTimelineEvents(EVENTS_SHOWN, offset), [offset]);
   const trends = useLiveApi(() => getTimelineTrends(), []);
 
   return (
-    <Page title="Timeline" subtitle="Every analysis of this project, the scores it recorded and the outcomes it verified">
-      <Section title="Scores across analyses" description="Health and each dimension, as recorded when each analysis completed.">
+    <Page title="Timeline" subtitle="This project over time: the scores its analyses recorded and the outcomes they verified">
+      <Section
+        title="Month by month"
+        description="Where each month's last analysis left the project, and what was verified in it. The time to a verified fix is the median, from an opportunity's first report to the analysis that found it gone."
+      >
+        <DataView
+          state={months}
+          loadingLabel="Loading months…"
+          isEmpty={isEmptyList}
+          empty={<EmptyState title="No month recorded yet" description="The first completed analysis starts the record." />}
+        >
+          {(list) => (
+            <Paged items={list} size={MONTHS_SHOWN} label="Months" back="Newer" on="Older" className="mt-3">
+              {(page) => <Months months={page} />}
+            </Paged>
+          )}
+        </DataView>
+      </Section>
+
+      <Section title="Scores across analyses" description="Health and each dimension, as recorded when each analysis completed. Recent analyses are all kept; of older ones, the last of each week.">
       <DataView
         state={trends}
         loadingLabel="Loading trends…"
@@ -48,25 +120,30 @@ export default function TimelinePage() {
         <DataView
           state={events}
           loadingLabel="Loading events…"
-          isEmpty={isEmptyList}
+          isEmpty={(page) => page.total === 0}
           empty={<EmptyState title="No events recorded" description="Analyses, fixes verified and regressions appear here as they happen." />}
         >
-          {(list) => (
-            <ol className="relative space-y-4 border-l border-white/10 pl-6">
-              {list.map((e) => {
-                const style = EVENT_STYLE[e.type] ?? { label: humanize(e.type), dot: "bg-blue-400" };
-                return (
-                  <li key={e.id} className="relative">
-                    <span className={`absolute -left-[29px] top-1.5 h-2.5 w-2.5 rounded-full ${style.dot}`} aria-hidden="true" />
-                    <p className="text-sm font-medium text-text-primary">{e.title}</p>
-                    <p className="text-sm text-text-secondary">{e.description}</p>
-                    <p className="mt-0.5 text-xs text-text-secondary">
-                      {style.label} · {formatDateTime(e.timestamp)}
-                    </p>
-                  </li>
-                );
-              })}
-            </ol>
+          {(page) => (
+            <>
+              <ol className="relative space-y-4 border-l border-white/10 pl-6">
+                {page.data.map((e) => {
+                  const style = EVENT_STYLE[e.type] ?? { label: humanize(e.type), dot: "bg-blue-400" };
+                  return (
+                    <li key={e.id} className="relative">
+                      <span className={`absolute -left-[29px] top-1.5 h-2.5 w-2.5 rounded-full ${style.dot}`} aria-hidden="true" />
+                      <p className="text-sm font-medium text-text-primary">{e.title}</p>
+                      <p className="text-sm text-text-secondary">{e.description}</p>
+                      <p className="mt-0.5 text-xs text-text-secondary">
+                        {style.label} · {formatDateTime(e.timestamp)}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ol>
+              {page.total > EVENTS_SHOWN && (
+                <Pager offset={offset} total={page.total} size={EVENTS_SHOWN} loading={events.loading} onChange={setOffset} label="Events" back="Newer" on="Older" className="mt-4" />
+              )}
+            </>
           )}
         </DataView>
       </Section>

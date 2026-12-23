@@ -195,6 +195,7 @@ describe('the dashboard\'s API client against the real server', () => {
     await call('getOutcomes');
     await call('getTimelineSnapshots');
     await call('getTimelineTrends');
+    await call('getTimelineMonths');
     await call('getTimelineEvents');
     await call('searchAll', 'token');
     await call('getGraphStats');

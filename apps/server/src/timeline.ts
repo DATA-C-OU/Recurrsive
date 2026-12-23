@@ -9,10 +9,7 @@
 import { coverageReport, dimensionScore, HEALTH_DIMENSIONS, sameHealthScale, storedCoverage, type CoverageReport } from '@recurrsive/engine';
 import { outcomeCounts, type Outcome } from '@recurrsive/opportunities';
 import type { AnalysisHistoryEntry, SuccessfulRun } from './state.js';
-import { formatRunTime, inTextOrder } from '@recurrsive/core';
-
-/** An outcome as stored in the ledger: what the reconciliation recorded, and the project it was recorded for. */
-export type StoredOutcome = Outcome & { project?: string };
+import { formatRunTime, inTextOrder, plural } from '@recurrsive/core';
 
 export interface RunChanges {
   /** Tracked opportunities whose findings are gone: fixes verified by this run. */
@@ -63,15 +60,37 @@ export interface TimelineEvent {
   metadata: Record<string, unknown>;
 }
 
+/** One month (UTC) of a project: where its last analysis left it, and what was verified in it. */
+export interface TimelineMonth {
+  /** `2026-12`. */
+  month: string;
+  /** At the month's last completed analysis; null in a month without one. */
+  overall_health: number | null;
+  opportunity_count: number | null;
+  /** Of that analysis: every rule ran (null: not recorded, or no analysis), and its health is on the latest one's scale. */
+  complete: boolean | null;
+  same_scale: boolean;
+  /** What the month's analyses verified, from the ledger, whichever of them are still kept. */
+  changes: RunChanges;
+  /** Of the fixes verified in the month, the median number of days since the opportunity was first reported; null when none says. */
+  days_to_fix: number | null;
+  /** Another version of the engine analyzed the project than before: part of what changed may be the rules, not the code. */
+  engine_changed: boolean;
+}
+
 export interface Timeline {
   /** Successful runs, oldest first. */
   snapshots: TimelineSnapshot[];
   trends: TrendSeries[];
+  /** From the first month something was recorded in to the last, newest first. */
+  months: TimelineMonth[];
   /** Newest first. */
   events: TimelineEvent[];
 }
 
-const OUTCOME_EVENT: Record<Exclude<StoredOutcome['kind'], 'new'>, { type: TimelineEventType; title: string; change: keyof RunChanges }> = {
+type Verified = Outcome & { kind: Exclude<Outcome['kind'], 'new'> };
+
+const OUTCOME_EVENT: Record<Verified['kind'], { type: TimelineEventType; title: string; change: keyof RunChanges }> = {
   validated: { type: 'fix_verified', title: 'Fix verified', change: 'validated' },
   progress: { type: 'progress', title: 'Progress', change: 'progress' },
   regressed: { type: 'regression', title: 'Regression', change: 'regressed' },
@@ -79,8 +98,54 @@ const OUTCOME_EVENT: Record<Exclude<StoredOutcome['kind'], 'new'>, { type: Timel
   suppressed: { type: 'no_longer_detected', title: 'Suppressed in the repository', change: 'no_longer_detected' },
 };
 
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? '' : 's'}`;
+const noChanges = (): RunChanges => ({ validated: 0, progress: 0, regressed: 0, no_longer_detected: 0 });
+
+/** Every month from the first to the last, both included. */
+function monthsBetween(first: string, last: string): string[] {
+  const months: string[] = [];
+  for (let [year, month] = first.split('-').map(Number) as [number, number]; months.length === 0 || months.at(-1)! < last; month === 12 ? (year++, month = 1) : month++) {
+    months.push(`${year}-${String(month).padStart(2, '0')}`);
+  }
+  return months;
+}
+
+/** The value in the middle, or halfway between the two that are; null of none. */
+function median(values: readonly number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = sorted.length >> 1;
+  return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
+}
+
+/**
+ * The months of a project, newest first. What was verified is read from the
+ * ledger and not from the runs: of the older runs one a week is kept, and a
+ * fix verified by another counts all the same.
+ */
+function monthsOf(runs: ReadonlyArray<{ run: SuccessfulRun; snapshot: TimelineSnapshot }>, verified: readonly Verified[]): TimelineMonth[] {
+  const monthOf = (at: string): string => at.slice(0, 7);
+  const recorded = [...runs.map((r) => monthOf(r.run.completedAt)), ...verified.map((o) => monthOf(o.at))].sort(inTextOrder);
+  if (recorded.length === 0) return [];
+  let engine: string | undefined;
+  return monthsBetween(recorded[0]!, recorded.at(-1)!).map((month): TimelineMonth => {
+    const within = runs.filter((r) => monthOf(r.run.completedAt) === month);
+    const engines = within.flatMap((r) => r.run.engineVersion ?? []);
+    const engine_changed = engines.some((version, i) => version !== (i === 0 ? engine ?? version : engines[i - 1]));
+    engine = engines.at(-1) ?? engine;
+    const last = within.at(-1)?.snapshot;
+    const changes = noChanges();
+    const fixes: number[] = [];
+    for (const o of verified) {
+      if (monthOf(o.at) !== month) continue;
+      changes[OUTCOME_EVENT[o.kind].change]++;
+      if (o.kind === 'validated' && o.since !== undefined) fixes.push((Date.parse(o.at) - Date.parse(o.since)) / 86_400_000);
+    }
+    const days = median(fixes);
+    return {
+      month, overall_health: last?.overall_health ?? null, opportunity_count: last?.opportunity_count ?? null, complete: last?.coverage.complete ?? null, same_scale: last?.same_scale ?? true,
+      changes, days_to_fix: days === null ? null : Math.round(days * 10) / 10, engine_changed,
+    };
+  }).reverse();
 }
 
 /**
@@ -92,11 +157,14 @@ function plural(n: number, word: string): string {
  */
 export function buildTimeline(
   history: readonly AnalysisHistoryEntry[],
-  outcomes: readonly StoredOutcome[],
+  outcomes: readonly Outcome[],
   titleOf: (opportunityId: string) => string | undefined,
 ): Timeline {
   const runs = [...history].sort((a, b) => inTextOrder(a.startedAt, b.startedAt));
-  const recorded = outcomes.filter((o): o is StoredOutcome & { kind: Exclude<StoredOutcome['kind'], 'new'> } => o.kind !== 'new');
+  const recorded = outcomes.filter((o): o is Verified => o.kind !== 'new');
+  /** The run that observed each outcome, where it is still kept. */
+  const observedBy = new Map<Verified, string>();
+  const kept: Array<{ run: SuccessfulRun; snapshot: TimelineSnapshot }> = [];
   const snapshots: TimelineSnapshot[] = [];
   const events: TimelineEvent[] = [];
   // The scale every score is read against: the latest successful analysis's
@@ -112,13 +180,16 @@ export function buildTimeline(
     }
     // Outcomes are appended while the run that observed them is in progress
     const during = recorded.filter((o) => o.at >= run.startedAt && o.at <= run.completedAt);
-    const changes: RunChanges = { validated: 0, progress: 0, regressed: 0, no_longer_detected: 0 };
-    for (const o of during) changes[OUTCOME_EVENT[o.kind].change]++;
+    const changes = noChanges();
+    for (const o of during) {
+      changes[OUTCOME_EVENT[o.kind].change]++;
+      observedBy.set(o, run.id);
+    }
 
     const counts = run.dimensionCounts;
     // A run stored before coverage was recorded is scored as it was then; its report says it was not recorded
     const coverage = storedCoverage(run.coverage);
-    snapshots.push({
+    const snapshot: TimelineSnapshot = {
       id: run.id,
       timestamp: run.completedAt,
       duration_ms: run.durationMs,
@@ -129,24 +200,25 @@ export function buildTimeline(
       coverage: coverageReport(run.coverage),
       same_scale: sameHealthScale(run.coverage?.productLines, latestLines),
       changes,
-    });
+    };
+    snapshots.push(snapshot);
+    kept.push({ run, snapshot });
 
-    const parts = [plural(run.findingCount, 'finding'), `${run.opportunityCount} open ${run.opportunityCount === 1 ? 'opportunity' : 'opportunities'}`, `health ${run.healthScore}`];
+    const parts = [plural(run.findingCount, 'finding'), plural(run.opportunityCount, 'open opportunity', 'open opportunities'), `health ${run.healthScore}`];
     events.push({
       id: run.id, type: 'analysis', timestamp: run.completedAt, title: 'Analysis completed',
       description: `${parts.join(', ')}; took ${formatRunTime(run)}.`,
       metadata: { finding_count: run.findingCount, opportunity_count: run.opportunityCount, health_score: run.healthScore, duration_ms: run.durationMs, ...changes },
     });
-    for (const o of during) {
-      const e = OUTCOME_EVENT[o.kind];
-      const title = titleOf(o.opportunityId) ?? o.ruleId;
-      events.push({
-        id: `${run.id}:${o.opportunityId}:${o.kind}`, type: e.type, timestamp: o.at, title: `${e.title}: ${title}`,
-        // The counts as every surface says them: what was fixed is told apart from what a suppression took out
-        description: `${outcomeCounts(o)}.`,
-        metadata: { opportunity_id: o.opportunityId, rule_id: o.ruleId, before: o.before, after: o.after, ...(o.suppressed ? { suppressed: o.suppressed } : {}) },
-      });
-    }
+  }
+  for (const o of recorded) {
+    const e = OUTCOME_EVENT[o.kind];
+    events.push({
+      id: `${observedBy.get(o) ?? o.at}:${o.opportunityId}:${o.kind}`, type: e.type, timestamp: o.at, title: `${e.title}: ${titleOf(o.opportunityId) ?? o.ruleId}`,
+      // The counts as every surface says them: what was fixed is told apart from what a suppression took out
+      description: `${outcomeCounts(o)}.`,
+      metadata: { opportunity_id: o.opportunityId, rule_id: o.ruleId, before: o.before, after: o.after, ...(o.suppressed ? { suppressed: o.suppressed } : {}) },
+    });
   }
 
   const trends: TrendSeries[] = [];
@@ -167,5 +239,5 @@ export function buildTimeline(
   }
 
   events.sort((a, b) => inTextOrder(b.timestamp, a.timestamp) || inTextOrder(a.id, b.id));
-  return { snapshots, trends, events };
+  return { snapshots, trends, months: monthsOf(kept, recorded), events };
 }

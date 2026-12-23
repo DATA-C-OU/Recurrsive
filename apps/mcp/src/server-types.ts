@@ -72,6 +72,11 @@ export interface Timeline {
   /** Completed analyses, oldest first. */
   snapshots: TimelineSnapshot[];
   trends: Array<{ dimension: string; data_points: Array<{ timestamp: string; value: number; complete: boolean | null }> }>;
+  /** Newest first; what was verified is counted from the ledger, whether or not the analysis that saw it is still kept. */
+  months: Array<{
+    month: string; overall_health: number | null; opportunity_count: number | null; complete: boolean | null; same_scale: boolean;
+    changes: RunChanges; days_to_fix: number | null; engine_changed: boolean;
+  }>;
   /** Newest first. */
   events: Array<{ id: string; type: string; timestamp: string; title: string; description: string; metadata: Record<string, unknown> }>;
 }

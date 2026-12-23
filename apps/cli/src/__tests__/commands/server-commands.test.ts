@@ -105,7 +105,7 @@ describe('analytics', () => {
       body: { data: { analysis_runs: 2, successful_runs: 2, total_findings: 31, open_opportunities: 27, opportunities_validated: 1, no_longer_detected: 2, regressions: 0, health_score: 66, trends: [{ date: '2026-11-27', findings: 31, opportunities: 28, health: 66 }] } },
     });
     const { output } = await run('analytics', 'summary');
-    expect(output).toContain('Analysis runs:            2 (2 successful)');
+    expect(output).toContain('Analysis runs on record:  2 (2 successful)');
     expect(output).toContain('Findings (latest run):    31');
     expect(output).toContain('Validated by re-analysis: 1');
     expect(output).toContain('Health score:             66/100');

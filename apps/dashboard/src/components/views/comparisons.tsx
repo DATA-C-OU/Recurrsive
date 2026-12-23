@@ -4,6 +4,7 @@ import { plural } from '@/lib/format';
 import { useState } from "react";
 import { Page, Section, Stat } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
+import { Paged } from "@/components/pager";
 import { useLiveApi } from "@/hooks/useApi";
 import { compareWithBaseline, getAnalysisHistory, type AnalysisRun } from "@/lib/api";
 import { formatDateTime, formatDuration } from "@/lib/format";
@@ -94,34 +95,38 @@ export default function ComparisonsPage() {
         {(list) => (
           <>
             <Comparison runs={list} />
-            <Section title="Analysis runs" description="Newest first">
-              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Comparison table">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-white/10 text-xs text-text-secondary">
-                    <tr>
-                      <th scope="col" className="px-3 py-2 font-medium">Started</th>
-                      <th scope="col" className="px-3 py-2 font-medium">Status</th>
-                      <th scope="col" className="px-3 py-2 font-medium">Duration</th>
-                      <th scope="col" className="px-3 py-2 font-medium">Findings</th>
-                      <th scope="col" className="px-3 py-2 font-medium">Opportunities</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/5">
-                    {list.map((r) => (
-                      <tr key={r.id}>
-                        <td className="px-3 py-2 text-text-primary">{formatDateTime(r.startedAt)}</td>
-                        <td className="px-3 py-2 text-text-secondary">{r.status === "error" ? `error: ${r.error ?? "unknown"}` : r.status}</td>
-                        <td className="px-3 py-2 tabular-nums text-text-secondary">
-                          {formatDuration(r.durationMs)}
-                          {r.explanations?.duration_ms !== undefined ? <span className="block text-xs">{formatDuration(r.explanations.duration_ms)} of it explanations</span> : null}
-                        </td>
-                        <td className="px-3 py-2 tabular-nums text-text-primary">{r.findingCount}</td>
-                        <td className="px-3 py-2 tabular-nums text-text-primary">{r.opportunityCount}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+            <Section title="Analysis runs" description="Newest first. Recent runs are all kept; of older ones, the last that completed in each week.">
+              <Paged items={list} size={50} label="Analysis runs" back="Newer" on="Older" className="mt-3">
+                {(page) => (
+                  <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Comparison table">
+                    <table className="w-full text-left text-sm">
+                      <thead className="border-b border-white/10 text-xs text-text-secondary">
+                        <tr>
+                          <th scope="col" className="px-3 py-2 font-medium">Started</th>
+                          <th scope="col" className="px-3 py-2 font-medium">Status</th>
+                          <th scope="col" className="px-3 py-2 font-medium">Duration</th>
+                          <th scope="col" className="px-3 py-2 font-medium">Findings</th>
+                          <th scope="col" className="px-3 py-2 font-medium">Opportunities</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5">
+                        {page.map((r) => (
+                          <tr key={r.id}>
+                            <td className="px-3 py-2 text-text-primary">{formatDateTime(r.startedAt)}</td>
+                            <td className="px-3 py-2 text-text-secondary">{r.status === "error" ? `error: ${r.error ?? "unknown"}` : r.status}</td>
+                            <td className="px-3 py-2 tabular-nums text-text-secondary">
+                              {formatDuration(r.durationMs)}
+                              {r.explanations?.duration_ms !== undefined ? <span className="block text-xs">{formatDuration(r.explanations.duration_ms)} of it explanations</span> : null}
+                            </td>
+                            <td className="px-3 py-2 tabular-nums text-text-primary">{r.findingCount}</td>
+                            <td className="px-3 py-2 tabular-nums text-text-primary">{r.opportunityCount}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Paged>
             </Section>
           </>
         )}

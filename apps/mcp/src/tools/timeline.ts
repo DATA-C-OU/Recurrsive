@@ -33,19 +33,23 @@ function runSummary(snapshot: TimelineSnapshot, run: number) {
   };
 }
 
+/** What each kind of event counts as between two runs; analyses and their failures count as none. */
+const OUTCOME_OF_EVENT = new Map<string, keyof RunChanges>([
+  ['fix_verified', 'validated'], ['progress', 'progress'], ['regression', 'regressed'], ['no_longer_detected', 'no_longer_detected'],
+]);
+
 /**
  * Compare two runs of a timeline (1-based run numbers, oldest first).
  * Exported for the tool and its tests.
  */
-export function compareRuns(snapshots: readonly TimelineSnapshot[], baselineRun: number, targetRun: number) {
+export function compareRuns({ snapshots, events }: Pick<Timeline, 'snapshots' | 'events'>, baselineRun: number, targetRun: number) {
   const baseline = snapshots[baselineRun - 1]!;
   const target = snapshots[targetRun - 1]!;
   const outcomes: RunChanges = { validated: 0, progress: 0, regressed: 0, no_longer_detected: 0 };
-  for (const s of snapshots.slice(baselineRun, targetRun)) {
-    outcomes.validated += s.changes.validated;
-    outcomes.progress += s.changes.progress;
-    outcomes.regressed += s.changes.regressed;
-    outcomes.no_longer_detected += s.changes.no_longer_detected;
+  // From the events and not the runs between: of older runs one a week is kept, and what another verified counts all the same
+  for (const e of events) {
+    const counted = OUTCOME_OF_EVENT.get(e.type);
+    if (counted && e.timestamp > baseline.timestamp && e.timestamp <= target.timestamp) outcomes[counted]++;
   }
   // Scores on two scales (one run counted the size of the code, the other was scored before it was) have no difference to state
   const sameScale = sameHealthScale(baseline.coverage.product_lines, target.coverage.product_lines);
@@ -87,23 +91,27 @@ export function registerTimelineTools(server: McpServer): void {
     server,
     'get_timeline',
     'Get the Recurrsive server\'s timeline of the project RECURRSIVE_PROJECT names (or of its only project): one snapshot per completed ' +
-    'analysis (run number, health score, findings, open opportunities, score per dimension and the outcomes the run ' +
-    'recorded) and the newest events (analyses, failures, fixes verified, progress, regressions, findings no longer ' +
+    'analysis on record (run number, health score, findings, open opportunities, score per dimension and the outcomes the run ' +
+    'recorded; recent runs are all kept, of older ones the last of each week), the months (health and open opportunities at the end ' +
+    'of each, fixes verified and regressions in it, median days from first report to verified fix) and the newest events (analyses, failures, fixes verified, progress, regressions, findings no longer ' +
     'detected). Everything comes from what the runs recorded; nothing is estimated.',
     {
       last_runs: z.number().int().min(1).max(200).optional().describe('How many of the most recent runs to return (default 20)'),
+      months: z.number().int().min(0).max(240).optional().describe('How many of the most recent months to return (default 12)'),
       events: z.number().int().min(0).max(200).optional().describe('How many of the newest events to return (default 20)'),
     },
-    async ({ last_runs, events }) => {
+    async ({ last_runs, months, events }) => {
       try {
         const timeline = await apiGet<Timeline>('/api/v1/timeline');
         const runs = timeline.snapshots.map((s, i) => ({ run: i + 1, ...s }));
         const shownRuns = runs.slice(-(last_runs ?? 20));
         const shownEvents = timeline.events.slice(0, events ?? 20);
         return jsonResult({
-          completed_analyses: runs.length,
+          runs_on_record: runs.length,
           runs_shown: shownRuns.length,
           snapshots: shownRuns,
+          total_months: timeline.months.length,
+          months: timeline.months.slice(0, months ?? 12),
           events_shown: shownEvents.length,
           total_events: timeline.events.length,
           events: shownEvents,
@@ -120,7 +128,7 @@ export function registerTimelineTools(server: McpServer): void {
     'compare_analysis_runs',
     'Compare two completed analyses recorded on the Recurrsive server\'s timeline (of the project RECURRSIVE_PROJECT names, or its only project): the net ' +
     'change in health score, findings, open opportunities and each dimension\'s score, and the outcomes recorded in ' +
-    'between (fixes verified, progress, regressions). Runs are numbered from 1 (oldest) as in get_timeline; by ' +
+    'between (fixes verified, progress, regressions). Runs are numbered from 1 (the oldest on record) as in get_timeline; by ' +
     'default the latest run is compared with the one before it.',
     {
       baseline_run: z.number().int().min(1).optional().describe('Run number to compare from (default: the run before target_run)'),
@@ -128,8 +136,8 @@ export function registerTimelineTools(server: McpServer): void {
     },
     async ({ baseline_run, target_run }) => {
       try {
-        const { snapshots } = await apiGet<Timeline>('/api/v1/timeline');
-        const count = snapshots.length;
+        const timeline = await apiGet<Timeline>('/api/v1/timeline');
+        const count = timeline.snapshots.length;
         if (count < 2) {
           return errorResult(
             `Error: the Recurrsive server has recorded ${count} completed ${count === 1 ? 'analysis' : 'analyses'} of this project; a comparison ` +
@@ -144,7 +152,7 @@ export function registerTimelineTools(server: McpServer): void {
             '(oldest first); the baseline must come before the target.',
           );
         }
-        return jsonResult(compareRuns(snapshots, baseline, target));
+        return jsonResult(compareRuns(timeline, baseline, target));
       } catch (error) {
         return apiErrorResult(error, 'compare analysis runs');
       }
