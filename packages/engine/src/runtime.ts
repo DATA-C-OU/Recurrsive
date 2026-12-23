@@ -37,7 +37,8 @@ function parseValue(raw: string): number | null {
   if (raw === 'NaN') return Number.NaN;
   if (raw === '+Inf' || raw === 'Inf') return Number.POSITIVE_INFINITY;
   if (raw === '-Inf') return Number.NEGATIVE_INFINITY;
-  if (!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(raw)) return null;
+  // Digits, then a point with what follows it: written as two runs of digits with a point that may be absent, a long run could be split anywhere
+  if (!/^[+-]?(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(raw)) return null;
   return Number(raw);
 }
 

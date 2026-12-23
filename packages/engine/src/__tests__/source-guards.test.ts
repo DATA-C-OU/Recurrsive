@@ -1,6 +1,6 @@
 /**
- * Two rules every source of the product keeps, read from the syntax tree of
- * each file, so that the next list or the next sort keeps them too.
+ * Four rules every source of the product keeps, read from the syntax tree
+ * of each file, so that the next list, sort or pattern keeps them too.
  *
  * No list is spread into a call. `into.push(...items)` and
  * `Math.max(...numbers)` hand each item over as an argument, and a call
@@ -8,6 +8,18 @@
  * findings than that ended its analysis with "Maximum call stack size
  * exceeded". A list is added with `appendAll`, measured with `largest`
  * (both of @recurrsive/core), or is on the list below with what bounds it.
+ *
+ * No list a map keeps is rebuilt to add to it.
+ * `map.set(key, [...(map.get(key) ?? []), item])` copies the list for every
+ * item, so a key that gathers n items costs n² / 2 copies: 40,000 one-line
+ * files held an analysis for 14 s on that alone. An item is added with
+ * `addUnder` (of @recurrsive/core), or pushed into the list the map holds.
+ *
+ * No pattern that reads line by line starts a line with any white space.
+ * Under the `m` flag `^\s*` is tried at every line, and `\s` takes line
+ * breaks too: at each of n blank lines it reads all the blank lines after
+ * it, which is n² / 2 (a workflow file of 80,000 blank lines held its
+ * reader 7.6 s). A line's own spaces are `[ \t]*`.
  *
  * No text is ordered by the language of the machine. `a.localeCompare(b)`
  * with no language asks the process for one, and a Czech one sorts "ch"
@@ -97,6 +109,83 @@ describe('a list as long as a repository makes it', () => {
 
   it('every call on the list still exists (a stale entry would excuse nothing and hide nothing)', () => {
     expect(stale(BOUNDED, spreads)).toEqual([]);
+  });
+});
+
+/** What is spread, past parentheses and a `?? []` that stands in when there is nothing yet. */
+function spreadFrom(spread: ts.SpreadElement): ts.Expression {
+  let from = spread.expression;
+  for (;;) {
+    if (ts.isParenthesizedExpression(from)) from = from.expression;
+    else if (ts.isBinaryExpression(from) && from.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) from = from.left;
+    else return from;
+  }
+}
+
+/** `kept.set(key, …)` whose new value spreads `kept.get(…)`: what the map keeps is copied whole to add to it. */
+function rebuildsWhatItKeeps(node: ts.Node): boolean {
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression) || node.expression.name.text !== 'set' || node.arguments.length !== 2) return false;
+  const kept = node.expression.expression.getText();
+  let rebuilt = false;
+  const visit = (inside: ts.Node): void => {
+    if (rebuilt || ts.isFunctionLike(inside)) return;
+    if (ts.isSpreadElement(inside)) {
+      const from = spreadFrom(inside);
+      if (ts.isCallExpression(from) && ts.isPropertyAccessExpression(from.expression) && from.expression.name.text === 'get' && from.expression.expression.getText() === kept) rebuilt = true;
+    }
+    ts.forEachChild(inside, visit);
+  };
+  visit(node.arguments[1]!);
+  return rebuilt;
+}
+
+describe('a list a map keeps under a key', () => {
+  it('is never rebuilt to add to it', () => {
+    expect(places((node) => (rebuildsWhatItKeeps(node) ? node : undefined)), 'add the item with addUnder, or push it into the list the map holds').toEqual([]);
+  });
+
+  it('is found in each of the shapes it was written in', () => {
+    const found = (code: string): boolean => {
+      const sf = ts.createSourceFile('a.ts', code, ts.ScriptTarget.Latest, true);
+      let hit = false;
+      const visit = (node: ts.Node): void => { hit ||= rebuildsWhatItKeeps(node); ts.forEachChild(node, visit); };
+      visit(sf);
+      return hit;
+    };
+    expect(found('byFile.set(f, [...(byFile.get(f) ?? []), item]);')).toBe(true);
+    expect(found('this.out.set(r.id, [...(this.out.get(r.id) ?? []), r]);')).toBe(true);
+    expect(found('take.set(c.file, [...(take.get(c.file) ?? []), c.n].sort((x, y) => x - y));')).toBe(true);
+    expect(found('peers.set(name, new Set([...(peers.get(name) ?? []), ...asked]));')).toBe(true);
+    expect(found('byFile.set(f, [item]);')).toBe(false);
+    expect(found('copy.set(f, [...(original.get(f) ?? [])]);')).toBe(false);
+  });
+});
+
+describe('a pattern that reads line by line', () => {
+  const startsLinesWithAnySpace = (node: ts.Node): boolean => {
+    if (!ts.isRegularExpressionLiteral(node)) return false;
+    const closes = node.text.lastIndexOf('/');
+    return node.text.slice(closes + 1).includes('m') && /\^(?:\(\?:)?\\s[*+]/.test(node.text.slice(1, closes));
+  };
+
+  it('never starts a line with white space that takes line breaks too', () => {
+    expect(places((node) => (startsLinesWithAnySpace(node) ? node : undefined)), 'write a line\'s own spaces as [ \\t]*').toEqual([]);
+  });
+
+  it('is found in each of the shapes it was written in', () => {
+    const found = (code: string): boolean => {
+      const sf = ts.createSourceFile('a.ts', code, ts.ScriptTarget.Latest, true);
+      let hit = false;
+      const visit = (node: ts.Node): void => { hit ||= startsLinesWithAnySpace(node); ts.forEachChild(node, visit); };
+      visit(sf);
+      return hit;
+    };
+    expect(found(String.raw`const keys = text.matchAll(/^\s*#?\s*([A-Z_]+)\s*=/gm);`)).toBe(true);
+    expect(found(String.raw`const items = text.matchAll(/^\s+-\s+(.+)$/gm);`)).toBe(true);
+    expect(found(String.raw`const from = /^(?:\s*)FROM (\S+)/im.exec(text);`)).toBe(true);
+    // one line at a time, or a line's own spaces
+    expect(found(String.raw`const key = /^\s*([A-Z_]+)\s*=/.exec(line);`)).toBe(false);
+    expect(found(String.raw`const keys = text.matchAll(/^[ \t]*([A-Z_]+)[ \t]*=/gm);`)).toBe(false);
   });
 });
 

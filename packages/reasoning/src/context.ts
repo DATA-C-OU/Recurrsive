@@ -19,7 +19,7 @@
  */
 
 import type { FileRole, Lookup, ProjectFacts, SymbolFact } from '@recurrsive/core';
-import { plural, inTextOrder } from '@recurrsive/core';
+import { addUnder, plural, inTextOrder } from '@recurrsive/core';
 import { excerptOf, renderExcerpt, type Checkout, type Excerpt } from './excerpt.js';
 
 /** A piece of evidence: what it is, and its numbered lines. */
@@ -149,7 +149,7 @@ export function importedNames(text: string): Map<string, ImportedName> {
       if (exported) bind(local ?? exported, m[2]!, exported);
     }
   }
-  for (const m of text.matchAll(/^\s*from\s+([\w.]+)\s+import\s+\(?([^)\n]+)\)?/gm)) {
+  for (const m of text.matchAll(/^[ \t]*from\s+([\w.]+)\s+import\s+\(?([^)\n]+)\)?/gm)) {
     for (const part of m[2]!.split(',')) {
       const [exported, local] = part.trim().split(/\s+as\s+/).map((x) => x.trim());
       if (exported) bind(local ?? exported, m[1]!, exported);
@@ -185,8 +185,8 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
   const symbolsByName = new Map<string, SymbolFact[]>();
   const symbolsByFile = new Map<string, SymbolFact[]>();
   for (const s of facts.symbols) {
-    symbolsByName.set(s.name, [...(symbolsByName.get(s.name) ?? []), s]);
-    symbolsByFile.set(s.loc.file, [...(symbolsByFile.get(s.loc.file) ?? []), s]);
+    addUnder(symbolsByName, s.name, s);
+    addUnder(symbolsByFile, s.loc.file, s);
   }
   const workspaceDirs = new Map(facts.packages.filter((p) => p.name).map((p) => [p.name!, p.dir]));
   const codeFiles = codeFilesOf(facts);
@@ -377,7 +377,8 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
         || ROLE_ORDER.indexOf(roleOf.get(a.file) ?? 'asset') - ROLE_ORDER.indexOf(roleOf.get(b.file) ?? 'asset')
         || inTextOrder(a.file, b.file));
     const take = new Map<string, number[]>();
-    for (const c of order.slice(0, MAX_MENTIONS)) take.set(c.file, [...(take.get(c.file) ?? []), c.n].sort((x, y) => x - y));
+    for (const c of order.slice(0, MAX_MENTIONS)) addUnder(take, c.file, c.n);
+    for (const lines of take.values()) lines.sort((x, y) => x - y);
     const pieces: Evidence[] = [];
     for (const h of hits) {
       const lines = read(h.file)!;

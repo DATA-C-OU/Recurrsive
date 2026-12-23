@@ -15,7 +15,7 @@
  * @packageDocumentation
  */
 
-import { plural } from '@recurrsive/core';
+import { addUnder, plural } from '@recurrsive/core';
 import type { Command } from 'commander';
 import type { Finding, Opportunity, Severity } from '@recurrsive/core';
 import { CLOSED_STATUSES, computeScore } from '@recurrsive/opportunities';
@@ -53,7 +53,7 @@ import {
 
 function countByCategory(findings: Finding[]): Array<[string, Record<Severity, number>, number]> {
   const map = new Map<string, Finding[]>();
-  for (const f of findings) map.set(f.category, [...(map.get(f.category) ?? []), f]);
+  for (const f of findings) addUnder(map, f.category, f);
   return [...map.entries()]
     .map(([cat, list]) => [cat, countBySeverity(list), list.length] as [string, Record<Severity, number>, number])
     .sort((a, b) => b[2] - a[2]);

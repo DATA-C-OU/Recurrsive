@@ -22,7 +22,7 @@ import type {
   RuleFeedback,
   RuleExecutionResult,
 } from '@recurrsive/core';
-import { nowISO, plural, type GateRulesInForce, appendAll } from '@recurrsive/core';
+import { addUnder, nowISO, plural, type GateRulesInForce, appendAll } from '@recurrsive/core';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { allRules, ANALYZER_DEFINITIONS, codeRead, createDefaultAnalyzers, FactIndex, isAskedFor, partialEvidence } from '@recurrsive/analyzers';
@@ -118,8 +118,8 @@ export class InMemoryGraph implements GraphClient {
   constructor(entities: Entity[], relationships: Relationship[]) {
     this.byId = new Map(entities.map((e) => [e.id, e]));
     for (const r of relationships) {
-      this.out.set(r.source_id, [...(this.out.get(r.source_id) ?? []), r]);
-      this.in.set(r.target_id, [...(this.in.get(r.target_id) ?? []), r]);
+      addUnder(this.out, r.source_id, r);
+      addUnder(this.in, r.target_id, r);
     }
   }
 

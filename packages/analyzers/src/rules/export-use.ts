@@ -6,7 +6,7 @@
  */
 
 import type { ExportFact, ExportKind, ImportFact, PackageFact, ProjectFacts } from '@recurrsive/core';
-import { appendAll } from '@recurrsive/core';
+import { addUnder, appendAll } from '@recurrsive/core';
 
 /** Who an export is used by. */
 export interface ExportUsers {
@@ -66,6 +66,8 @@ const moduleKey = (file: string): string => file.replace(PLATFORM_VARIANT, '').r
 
 export class ExportUse {
   private readonly own = new Map<string, Map<string, ExportFact>>();
+  /** A module's exports by the local name behind each: one thing exported under several names is found without reading every export of the module. */
+  private readonly ownByLocal = new Map<string, Map<string, ExportFact[]>>();
   /** What each module passes on from another: the name it has here (`*` for all), the module it comes from, the name it has there. */
   private readonly passed = new Map<string, Array<{ as: string; from: string; name: string }>>();
   private readonly users = new Map<string, ExportUsers>();
@@ -97,7 +99,13 @@ export class ExportUse {
   constructor(facts: ProjectFacts, private readonly isTest: (file: string) => boolean) {
     this.packages = new Map(facts.packages.filter((p) => p.ecosystem === 'npm' && p.name).map((p) => [p.name!, p]));
     this.packageDirOf = new Map(facts.files.map((f) => [f.path, f.packageDir ?? '']));
-    for (const e of facts.exports) this.own.set(e.file, (this.own.get(e.file) ?? new Map<string, ExportFact>()).set(e.name, e));
+    for (const e of facts.exports) {
+      this.own.set(e.file, (this.own.get(e.file) ?? new Map<string, ExportFact>()).set(e.name, e));
+      if (e.local === undefined) continue;
+      let byLocal = this.ownByLocal.get(e.file);
+      if (!byLocal) this.ownByLocal.set(e.file, byLocal = new Map());
+      addUnder(byLocal, e.local, e);
+    }
     for (const p of facts.packages) {
       for (const framework of LOADED_BY_PLACE) {
         if (p.dependencies[framework.dependency] === undefined && p.devDependencies[framework.dependency] === undefined) continue;
@@ -109,7 +117,7 @@ export class ExportUse {
     for (const f of facts.files) {
       if (!PLATFORM_VARIANT.test(f.path)) continue;
       const key = moduleKey(f.path);
-      this.variants.set(key, [...(this.variants.get(key) ?? []), f.path]);
+      addUnder(this.variants, key, f.path);
     }
     const followed = this.follow(facts.imports);
     this.readFiles(facts.files);
@@ -219,7 +227,7 @@ export class ExportUse {
 
   /** A use of an export is a use of the thing exported: of every name the module exports it under. */
   private mark(e: ExportFact, byTest: string | undefined): void {
-    const sameThing = e.local === undefined ? [e] : [...(this.own.get(e.file)?.values() ?? [])].filter((other) => other.local === e.local);
+    const sameThing = e.local === undefined ? [e] : this.ownByLocal.get(e.file)?.get(e.local) ?? [];
     for (const each of sameThing.length > 0 ? sameThing : [e]) {
       const key = `${each.file}\0${each.name}`;
       const users = this.users.get(key) ?? { product: false, tests: new Set<string>() };

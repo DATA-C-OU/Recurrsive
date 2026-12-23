@@ -5,11 +5,12 @@
 
 import { posix } from 'node:path';
 import yaml from 'js-yaml';
-import ts from 'typescript';
+import { parseConfigText } from './ts-parse.js';
 import type { ApiSpecFact, CiFact, ContainerFact, DocFact, EnvVarFact, LockedPackageFact, MigrationFact, PackageFact } from '@recurrsive/core';
 import type { InventoryEntry } from '../inventory.js';
 import { lockedPackages, lockfileEcosystem, record, type LockedPackage } from './lockfiles.js';
-import { inTextOrder, appendAll } from '@recurrsive/core';
+import { addUnder, inTextOrder, appendAll } from '@recurrsive/core';
+import { Reading } from '../reading.js';
 
 const LOCKFILES: Record<string, PackageFact['ecosystem']> = {
   'pnpm-lock.yaml': 'npm', 'package-lock.json': 'npm', 'yarn.lock': 'npm', 'bun.lockb': 'npm', 'bun.lock': 'npm',
@@ -64,6 +65,9 @@ export function packageJsonDependencyLines(text: string): Record<string, number>
   return out;
 }
 
+/** What a line of a Python manifest or go.mod declares: the name at its start, when what follows is what a declaration puts after one. */
+const DECLARED_NAME = /^\s*(?:require\s+)?["']?([^\s"'[\]:=<>!~^,]+)["']?(?:\[[^\]]*\])?\s*(?:[:=<>!~^,"']|v\d|$)/;
+
 /**
  * The line each dependency is declared on, for the names given, in a Python
  * manifest or go.mod: the first line where the name stands as a declaration
@@ -71,29 +75,32 @@ export function packageJsonDependencyLines(text: string): Record<string, number>
  * found is left out.
  */
 export function declarationLines(text: string, names: Iterable<string>): Record<string, number> {
-  const lines = text.split('\n');
+  // Each line says which name it declares, once: looking for every name on every line was the names times the lines
+  const wanted = new Map<string, string[]>();
+  for (const name of names) addUnder(wanted, name.toLowerCase(), name);
   const out: Record<string, number> = {};
-  for (const name of names) {
-    const n = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (wanted.size === 0) return out;
+  text.split('\n').forEach((line, i) => {
     // The name as a whole token (case-insensitive: PyPI names are), followed by what a declaration puts after it
-    const re = new RegExp(`^\\s*(?:require\\s+)?["']?${n}["']?(?:\\[[^\\]]*\\])?\\s*(?:[:=<>!~^,"']|v\\d|$)`, 'i');
-    const at = lines.findIndex((l) => re.test(l));
-    if (at >= 0) out[name] = at + 1;
-  }
+    const declared = DECLARED_NAME.exec(line)?.[1];
+    if (declared === undefined) return;
+    for (const name of wanted.get(declared.toLowerCase()) ?? []) out[name] ??= i + 1;
+  });
   return out;
 }
 
 function parsePyproject(text: string): { name?: string; version?: string; deps: Record<string, string>; dev: Record<string, string> } {
   const deps: Record<string, string> = {};
   const dev: Record<string, string> = {};
-  const name = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(text)?.[1];
-  const version = /^\s*version\s*=\s*["']([^"']+)["']/m.exec(text)?.[1];
+  // A line's own spaces only: `\s` also takes line ends, and a pattern tried at every line then reads all the blank lines after it, each time
+  const name = /^[ \t]*name[ \t]*=[ \t]*["']([^"']+)["']/m.exec(text)?.[1];
+  const version = /^[ \t]*version[ \t]*=[ \t]*["']([^"']+)["']/m.exec(text)?.[1];
   const addReq = (target: Record<string, string>, req: string): void => {
     const m = /^\s*([A-Za-z0-9_.-]+)(\[[^\]]*\])?\s*(.*)$/.exec(req);
     if (m?.[1]) target[m[1].toLowerCase()] = m[3]?.trim() || '*';
   };
   // The array ends at the first `]` outside a quoted requirement ("uvicorn[standard]>=0.20" has one inside)
-  const arr = /^\s*dependencies\s*=\s*\[((?:[^\]"']|"[^"]*"|'[^']*')*)\]/m.exec(text);
+  const arr = /^[ \t]*dependencies[ \t]*=[ \t]*\[((?:[^\]"']|"[^"]*"|'[^']*')*)\]/m.exec(text);
   if (arr?.[1]) for (const q of arr[1].matchAll(/["']([^"']+)["']/g)) addReq(deps, q[1]!);
   const section = (header: string): string | undefined => {
     const re = new RegExp(`^\\[${header.replace(/\./g, '\\.')}\\]\\s*$([\\s\\S]*?)(?=^\\[|\\Z)`, 'm');
@@ -138,10 +145,17 @@ export function manifestSource(dir: string, target: string, paths: ReadonlySet<s
 
 /** Every file path a value of `exports` names, whatever conditions it is nested under. */
 function exportTargets(value: unknown): string[] {
-  if (typeof value === 'string') return [value];
-  if (Array.isArray(value)) return value.flatMap(exportTargets);
-  if (value && typeof value === 'object') return Object.values(value).flatMap(exportTargets);
-  return [];
+  // Walked with a list of what is still to read, in the order written: a manifest may nest its conditions as deep as it likes
+  const targets: string[] = [];
+  const pending: unknown[] = [value];
+  for (let next = pending.pop(); pending.length > 0 || next !== undefined; next = pending.pop()) {
+    if (typeof next === 'string') targets.push(next);
+    else if (next && typeof next === 'object') {
+      const inside = Array.isArray(next) ? next : Object.values(next);
+      for (let at = inside.length - 1; at >= 0; at--) pending.push(inside[at] ?? null);
+    }
+  }
+  return targets;
 }
 
 /**
@@ -177,6 +191,9 @@ type ManifestFile = InventoryEntry & { content: string };
  * The package manifests of a repository, each read as its ecosystem writes
  * it: what it declares, where, and the lockfile that pins it.
  */
+/** The files that can be a package's manifest, by their names. */
+const MANIFEST = /^(package\.json|pyproject\.toml|go\.mod|requirements(-[a-z]+)?\.txt)$/;
+
 class Manifests {
   private readonly byPath: Map<string, InventoryEntry>;
   private readonly paths: Set<string>;
@@ -189,16 +206,17 @@ class Manifests {
     this.paths = new Set(files.map((f) => f.path));
     for (const f of files) {
       const base = posix.basename(f.path);
-      if (LOCKFILES[base]) this.lockfiles.set(dirOf(f.path), [...(this.lockfiles.get(dirOf(f.path)) ?? []), base]);
+      if (LOCKFILES[base]) addUnder(this.lockfiles, dirOf(f.path), base);
     }
     this.pnpmWorkspaceDirs = new Set(files.filter((f) => posix.basename(f.path) === 'pnpm-workspace.yaml').map((f) => dirOf(f.path)));
   }
 
-  all(): PackageFact[] {
+  all(reading: Reading): PackageFact[] {
     const out: PackageFact[] = [];
     for (const f of this.files) {
-      if (f.role === 'fixture' || f.role === 'vendored' || f.role === 'example' || f.content === undefined) continue;
-      const fact = this.read({ ...f, content: f.content });
+      if (f.role === 'fixture' || f.role === 'vendored' || f.role === 'example' || f.content === undefined || !MANIFEST.test(posix.basename(f.path))) continue;
+      const manifest = { ...f, content: f.content };
+      const fact = reading.file(f, () => this.read(manifest), null);
       if (fact) out.push(fact);
     }
     return out;
@@ -229,7 +247,11 @@ class Manifests {
   private peersIn(lockfile: string | undefined): Map<string, Set<string>> {
     const peers = new Map<string, Set<string>>();
     for (const pkg of this.lockedIn(lockfile)) {
-      if (Object.keys(pkg.peers).length > 0) peers.set(pkg.name, new Set([...(peers.get(pkg.name) ?? []), ...Object.keys(pkg.peers)]));
+      const asked = Object.keys(pkg.peers);
+      if (asked.length === 0) continue;
+      const known = peers.get(pkg.name);
+      if (known) for (const peer of asked) known.add(peer);
+      else peers.set(pkg.name, new Set(asked));
     }
     return peers;
   }
@@ -237,7 +259,10 @@ class Manifests {
   private npm(f: ManifestFile): PackageFact | null {
     let json: Record<string, unknown>;
     try {
-      json = JSON.parse(f.content) as Record<string, unknown>;
+      const read: unknown = JSON.parse(f.content);
+      // A manifest is an object: a file that holds anything else describes no package
+      if (!read || typeof read !== 'object' || Array.isArray(read)) return null;
+      json = read as Record<string, unknown>;
     } catch {
       return null;
     }
@@ -296,7 +321,7 @@ class Manifests {
   private goModule(f: ManifestFile): PackageFact {
     const dir = dirOf(f.path);
     const deps: Record<string, string> = {};
-    for (const m of f.content.matchAll(/^\s*(?:require\s+)?([a-z0-9.-]+\.[a-z]{2,}\/[^\s]+)\s+(v[^\s]+)/gm)) deps[m[1]!] = m[2]!;
+    for (const m of f.content.matchAll(/^[ \t]*(?:require[ \t]+)?([a-z0-9.-]+\.[a-z]{2,}\/[^\s]+)[ \t]+(v[^\s]+)/gm)) deps[m[1]!] = m[2]!;
     const name = /^module\s+(\S+)/m.exec(f.content)?.[1];
     return {
       manifest: f.path, dir, ecosystem: 'go', ...(name ? { name } : {}), private: false,
@@ -324,8 +349,8 @@ export function extractLockedPackages(files: readonly InventoryEntry[]): LockedP
   return out;
 }
 
-export function extractPackages(files: InventoryEntry[]): PackageFact[] {
-  return new Manifests(files).all();
+export function extractPackages(files: InventoryEntry[], reading: Reading = new Reading()): PackageFact[] {
+  return new Manifests(files).all(reading);
 }
 
 /** Which of a package's declared dependencies another of them needs as a peer, from its lockfile. */
@@ -419,7 +444,7 @@ export function extractDocs(files: InventoryEntry[]): DocFact[] {
     if (top && /^code[_-]of[_-]conduct(\.[a-z]+)?$/i.test(base)) out.push({ kind: 'code_of_conduct', path: f.path });
     if (base === 'CODEOWNERS') out.push({ kind: 'codeowners', path: f.path });
     if (/^\.env\.(example|sample|template|dist|defaults)$/i.test(base) || base === 'env.example' || base === '.env.local.example') {
-      const keys = [...(f.content ?? '').matchAll(/^\s*#?\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=/gm)].map((m) => m[1]!);
+      const keys = [...(f.content ?? '').matchAll(/^[ \t]*(?:#[ \t]*)?(?:export[ \t]+)?([A-Z][A-Z0-9_]*)[ \t]*=/gm)].map((m) => m[1]!);
       out.push({ kind: 'env_example', path: f.path, keys: [...new Set(keys)] });
     }
     if (/^architecture(\.[a-z]+)?$/i.test(base)) out.push({ kind: 'architecture', path: f.path });
@@ -465,8 +490,8 @@ export function extractCi(files: InventoryEntry[], rootScripts: Record<string, s
       doc = undefined;
     }
     const jobs = doc && typeof doc === 'object' ? Object.keys(((doc as Record<string, unknown>)['jobs'] as object | undefined) ?? (provider === 'gitlab_ci' ? doc : {})) : [];
-    const runs = [...f.content.matchAll(/^\s*(?:-\s*)?(?:run|script|command)\s*:\s*\|?\s*(.*)$/gm)].map((m) => m[1] ?? '').join('\n')
-      + '\n' + [...f.content.matchAll(/^\s+-\s+(.+)$/gm)].map((m) => m[1]).join('\n');
+    const runs = [...f.content.matchAll(/^[ \t]*(?:-[ \t]*)?(?:run|script|command)[ \t]*:[ \t]*\|?[ \t]*(?:\r?\n[ \t]*)?(.*)$/gm)].map((m) => m[1] ?? '').join('\n')
+      + '\n' + [...f.content.matchAll(/^[ \t]+-(?:[ \t]+|[ \t]*\r?\n[ \t]+)(.+)$/gm)].map((m) => m[1]).join('\n');
     const expanded = scriptText(rootScripts, runs);
     const unpinnedActions: CiFact['unpinnedActions'] = [];
     const lines = f.content.split('\n');
@@ -510,7 +535,7 @@ export function extractContainers(files: InventoryEntry[]): ContainerFact[] {
     out.push({
       path: f.path, baseImages,
       nonRootUser: !!lastUser && !/^(root|0)(:|$)/.test(lastUser),
-      healthcheck: /^\s*HEALTHCHECK\s+(?!NONE)/im.test(f.content),
+      healthcheck: /^[ \t]*HEALTHCHECK[ \t]+(?!NONE)/im.test(f.content),
     });
   }
   return out;
@@ -522,7 +547,9 @@ export function extractMigrations(files: InventoryEntry[]): MigrationFact[] {
     if (f.role !== 'migration' || f.content === undefined) continue;
     const destructive: MigrationFact['destructive'] = [];
     f.content.split('\n').forEach((line, i) => {
-      const code = line.replace(/--.*$/, '');
+      // A comment runs from its two dashes to the end of the line, whatever the line ends with
+      const dashes = line.indexOf('--');
+      const code = dashes < 0 ? line : line.slice(0, dashes);
       const m = /\b(DROP\s+TABLE|DROP\s+COLUMN|TRUNCATE(\s+TABLE)?|ALTER\s+TABLE\s+\S+\s+DROP\s+(COLUMN\s+)?(?!CONSTRAINT|DEFAULT|NOT|INDEX))\b[^;]*/i.exec(code);
       if (m) destructive.push({ statement: m[0].trim().slice(0, 120), line: i + 1 });
     });
@@ -543,7 +570,7 @@ export function extractApiSpecs(files: InventoryEntry[]): ApiSpecFact[] {
     if (f.content === undefined || (f.language !== 'yaml' && f.language !== 'json') || f.role === 'fixture' || f.role === 'test') continue;
     // Anywhere in the text: a generator that sorts the keys writes every component before the version
     if (!/"?(openapi|swagger)"?\s*:\s*["']?[23]\b/.test(f.content)) continue;
-    let doc: { openapi?: unknown; swagger?: unknown; basePath?: string; paths?: Record<string, Record<string, unknown>> } | null | undefined;
+    let doc: { openapi?: unknown; swagger?: unknown; basePath?: unknown; paths?: Record<string, Record<string, unknown>> } | null | undefined;
     try {
       doc = (f.language === 'json' ? JSON.parse(f.content) : yaml.load(f.content)) as typeof doc;
     } catch {
@@ -552,7 +579,7 @@ export function extractApiSpecs(files: InventoryEntry[]): ApiSpecFact[] {
     if (!doc || typeof doc !== 'object' || !DECLARES_VERSION.test(String(doc.openapi ?? doc.swagger ?? ''))) continue;
     const paths = doc.paths;
     if (!paths || typeof paths !== 'object') continue;
-    const base = (doc.basePath ?? '').replace(/\/$/, '');
+    const base = typeof doc.basePath === 'string' ? doc.basePath.replace(/\/$/, '') : '';
     const operations: ApiSpecFact['operations'] = [];
     for (const [p, ops] of Object.entries(paths)) {
       for (const m of Object.keys(ops ?? {})) if (HTTP_VERBS.has(m)) operations.push({ method: m.toUpperCase(), path: `${base}${p}` });
@@ -646,7 +673,7 @@ function configuredPaths(files: InventoryEntry[]): PathAlias[] {
   const out: PathAlias[] = [];
   for (const f of files) {
     if (f.content === undefined || !/(^|\/)(tsconfig|jsconfig)[^/]*\.json$/.test(f.path)) continue;
-    const config: unknown = ts.parseConfigFileTextToJson(f.path, f.content).config;
+    const config = parseConfigText(f.path, f.content);
     const options = config && typeof config === 'object' && 'compilerOptions' in config ? config.compilerOptions : undefined;
     if (!options || typeof options !== 'object') continue;
     const paths = 'paths' in options && options.paths && typeof options.paths === 'object' ? options.paths : {};
@@ -666,7 +693,7 @@ export function extractJsxRuntimes(files: InventoryEntry[]): Array<{ dir: string
   const out: Array<{ dir: string; source: string }> = [];
   for (const f of files) {
     if (f.content === undefined || !/(^|\/)(tsconfig|jsconfig)[^/]*\.json$/.test(f.path)) continue;
-    const config: unknown = ts.parseConfigFileTextToJson(f.path, f.content).config;
+    const config = parseConfigText(f.path, f.content);
     const options = config && typeof config === 'object' && 'compilerOptions' in config ? config.compilerOptions : undefined;
     const source = options && typeof options === 'object' && 'jsxImportSource' in options ? options.jsxImportSource : undefined;
     if (typeof source === 'string' && source !== '' && !out.some((r) => r.dir === dirOf(f.path))) out.push({ dir: dirOf(f.path), source });
@@ -704,7 +731,7 @@ function dockerfileSets(f: InventoryEntry & { content: string }): EnvVarFact[] {
     if (!env || !stage) continue;
     const body = env[1]!.trim();
     const pairs = /^[A-Za-z_][A-Za-z0-9_]*=/.test(body)
-      ? [...body.matchAll(/([A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|'[^']*'|\S*)/g)].map((m) => [m[1]!, m[2]!.replace(/^["']|["']$/g, '')] as const)
+      ? [...body.matchAll(/(?<![A-Za-z0-9_])([A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|'[^']*'|\S*)/g)].map((m) => [m[1]!, m[2]!.replace(/^["']|["']$/g, '')] as const)
       : [[body.split(/\s+/)[0]!, body.split(/\s+/).slice(1).join(' ')] as const];
     for (const [name, value] of pairs) {
       if (value !== '' && !PASSES_ON.test(value)) stage.env.push({ name, hasDefault: false, sets: true, loc: { file: f.path, line, column: 1 } });
@@ -730,17 +757,26 @@ function composeSets(f: InventoryEntry & { content: string }): EnvVarFact[] {
     return []; // not readable YAML: it sets nothing anyone can rely on
   }
   const services = doc && typeof doc === 'object' && 'services' in doc && doc.services && typeof doc.services === 'object' ? Object.values(doc.services) : [];
-  const lines = f.content.split('\n');
-  const lineOf = (name: string): number => Math.max(1, lines.findIndex((l) => new RegExp(`^\\s*-?\\s*["']?${name}["']?\\s*[:=]`).test(l)) + 1);
+  // The line each name is first written on, found in one pass: every service of a file may share one environment
+  const firstLine = new Map<string, number>();
+  for (const [at, line] of f.content.split('\n').entries()) {
+    const name = /^[ \t]*(?:-[ \t]*)?["']?([A-Za-z_][A-Za-z0-9_]*)["']?[ \t]*[:=]/.exec(line)?.[1];
+    if (name !== undefined && !firstLine.has(name)) firstLine.set(name, at + 1);
+  }
   const out: EnvVarFact[] = [];
+  // A name a file sets is set once, however many services are given the same environment
+  const set = new Set<string>();
   for (const service of services) {
     const environment: unknown = service && typeof service === 'object' && 'environment' in service ? service.environment : undefined;
     const entries: Array<[string, unknown]> = Array.isArray(environment)
       ? environment.filter((e): e is string => typeof e === 'string').map((e) => (e.includes('=') ? [e.slice(0, e.indexOf('=')), e.slice(e.indexOf('=') + 1)] : [e, undefined]))
       : environment && typeof environment === 'object' ? Object.entries(environment) : [];
     for (const [name, value] of entries) {
-      const text = value === null || value === undefined ? '' : String(value);
-      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && text !== '' && !text.includes('$')) out.push({ name, hasDefault: false, sets: true, loc: { file: f.path, line: lineOf(name), column: 1 } });
+      // A value is text, a number or a truth: anything else sets nothing a service can read
+      const text = typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : '';
+      if (set.has(name) || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || text === '' || text.includes('$')) continue;
+      set.add(name);
+      out.push({ name, hasDefault: false, sets: true, loc: { file: f.path, line: firstLine.get(name) ?? 1, column: 1 } });
     }
   }
   return out;
@@ -765,8 +801,8 @@ export function extractEnvironmentSetByContainers(files: InventoryEntry[]): EnvV
 }
 
 /** How each defined name starts (`@/*` → `@/`), so that an import written with one is not taken for a package's. */
-export function extractPathAliases(files: InventoryEntry[]): string[] {
-  return [...new Set(extractPathAliasMappings(files).map((a) => a.pattern.replace(/\*$/, '')))].sort();
+export function aliasPrefixes(names: readonly PathAlias[]): string[] {
+  return [...new Set(names.map((a) => a.pattern.replace(/\*$/, '')))].sort();
 }
 
 /** What of an import's specifier a name's `*` stands for, when the name is that import's; undefined when it is not. */
@@ -777,6 +813,37 @@ function namedBy(pattern: string, specifier: string): string | undefined {
   const after = pattern.slice(star + 1);
   if (specifier.length < before.length + after.length || !specifier.startsWith(before) || !specifier.endsWith(after)) return undefined;
   return specifier.slice(star, specifier.length - after.length);
+}
+
+/**
+ * The defined names an import could be written with, for any specifier:
+ * those that begin with its first segment (`@app/x` can only be named by
+ * `@app` or `@app/…`), and those whose `*` stands in the first segment and
+ * so can begin with anything. In the order they were given. Holding every
+ * import against every name was the imports times the names.
+ */
+export function namesFor(names: readonly PathAlias[]): (specifier: string) => readonly PathAlias[] {
+  const firstSegment = (text: string): string => {
+    const slash = text.indexOf('/');
+    return slash < 0 ? text : text.slice(0, slash);
+  };
+  const beginningWith = new Map<string, number[]>();
+  const beginningAnyhow: number[] = [];
+  names.forEach((name, at) => {
+    const head = firstSegment(name.pattern);
+    if (head.includes('*')) beginningAnyhow.push(at);
+    else addUnder(beginningWith, head, at);
+  });
+  const found = new Map<string, PathAlias[]>();
+  return (specifier) => {
+    const head = firstSegment(specifier);
+    let could = found.get(head);
+    if (!could) {
+      could = [...(beginningWith.get(head) ?? []), ...beginningAnyhow].sort((a, b) => a - b).map((at) => names[at]!);
+      found.set(head, could);
+    }
+    return could;
+  };
 }
 
 /**

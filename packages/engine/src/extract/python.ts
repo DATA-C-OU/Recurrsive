@@ -50,6 +50,12 @@ function parsed(content: string): { walk(): TreeCursor } {
 }
 
 let parser: TSParser | undefined;
+
+/** The parser forgets a parse it did not finish: without this the next file's parse resumes where that one stopped. */
+export function forgetPythonParse(): void {
+  parser?.reset();
+}
+
 function getParser(): TSParser {
   if (!parser) {
     const Parser = require('tree-sitter') as new () => TSParser;

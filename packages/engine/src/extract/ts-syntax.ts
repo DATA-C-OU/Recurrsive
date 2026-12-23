@@ -49,57 +49,72 @@ export type Binding =
   | ts.ImportSpecifier
   | ts.ImportEqualsDeclaration;
 
-/** The binding of `text` a variable or parameter declares: the declaration itself, or the element of its destructuring pattern. */
-function bound(owner: ts.VariableDeclaration | ts.ParameterDeclaration, text: string): Binding | undefined {
-  return ts.isIdentifier(owner.name) ? (owner.name.text === text ? owner : undefined) : inPattern(owner.name, text);
-}
-function inPattern(pattern: ts.BindingPattern, text: string): ts.BindingElement | undefined {
-  for (const element of pattern.elements) {
-    if (ts.isOmittedExpression(element)) continue;
-    const found = ts.isIdentifier(element.name) ? (element.name.text === text ? element : undefined) : inPattern(element.name, text);
-    if (found) return found;
+/** Each name a variable or a parameter binds, kept under it with what binds it (the declaration, or the element of its pattern), unless the name is kept already. */
+function keepBound(owner: ts.VariableDeclaration | ts.ParameterDeclaration | ts.BindingElement, into: Map<string, Binding>): void {
+  if (ts.isIdentifier(owner.name)) {
+    if (!into.has(owner.name.text)) into.set(owner.name.text, owner);
+    return;
   }
-  return undefined;
+  for (const element of owner.name.elements) if (!ts.isOmittedExpression(element)) keepBound(element, into);
 }
 
-/** The binding of `text` among a block's own statements: a `const`, `let` or `var`, a function, a class, an enum, an import. */
-function declaredIn(statements: readonly ts.Statement[], text: string): Binding | undefined {
-  for (const st of statements) {
-    if (ts.isVariableStatement(st)) {
-      for (const d of st.declarationList.declarations) {
-        const found = bound(d, text);
-        if (found) return found;
-      }
-    } else if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st) || ts.isEnumDeclaration(st)) && st.name?.text === text) {
-      return st;
-    } else if (ts.isImportEqualsDeclaration(st) && st.name.text === text) {
-      return st;
-    } else if (ts.isImportDeclaration(st) && st.importClause) {
+/** A scope whose statements declare names: a file, a block, a namespace's body, a `case`. */
+type StatementScope = ts.SourceFile | ts.Block | ts.ModuleBlock | ts.CaseClause | ts.DefaultClause;
+
+/**
+ * What each scope declares, read once for each scope: a name is looked up,
+ * not searched for among the statements each time it is written. Ten
+ * thousand calls on a name took a walk of the file each.
+ */
+const declaredBy = new WeakMap<ts.Node, Map<string, Binding>>();
+const hoistedBy = new WeakMap<ts.Node, Map<string, Binding>>();
+
+/** The names a block's own statements bind, each with its first binding: a `const`, `let` or `var`, a function, a class, an enum, an import. */
+function declaredIn(scope: StatementScope): Map<string, Binding> {
+  const known = declaredBy.get(scope);
+  if (known) return known;
+  const names = new Map<string, Binding>();
+  const keep = (name: string | undefined, binding: Binding): void => {
+    if (name !== undefined && !names.has(name)) names.set(name, binding);
+  };
+  for (const st of scope.statements) {
+    if (ts.isVariableStatement(st)) for (const d of st.declarationList.declarations) keepBound(d, names);
+    else if (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st) || ts.isEnumDeclaration(st)) keep(st.name?.text, st);
+    else if (ts.isImportEqualsDeclaration(st)) keep(st.name.text, st);
+    else if (ts.isImportDeclaration(st) && st.importClause) {
       const clause = st.importClause;
-      if (clause.name?.text === text) return clause;
+      keep(clause.name?.text, clause);
       const named = clause.namedBindings;
-      if (named && ts.isNamespaceImport(named) && named.name.text === text) return named;
-      if (named && ts.isNamedImports(named)) {
-        const specifier = named.elements.find((e) => e.name.text === text);
-        if (specifier) return specifier;
-      }
+      if (named && ts.isNamespaceImport(named)) keep(named.name.text, named);
+      if (named && ts.isNamedImports(named)) for (const specifier of named.elements) keep(specifier.name.text, specifier);
     }
   }
-  return undefined;
+  declaredBy.set(scope, names);
+  return names;
 }
 
-/** A `var` anywhere in a function's body (or a file) outside the functions and classes nested in it: it belongs to the whole of it. */
-function hoistedVar(body: ts.Node, text: string): Binding | undefined {
-  let found: Binding | undefined;
+/** The `var`s anywhere in a function's body (or a file) outside the functions and classes nested in it: each belongs to the whole of it. */
+function hoistedIn(body: ts.Node): Map<string, Binding> {
+  const known = hoistedBy.get(body);
+  if (known) return known;
+  const names = new Map<string, Binding>();
   const visit = (node: ts.Node): void => {
-    if (found || ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+    if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
     if (ts.isVariableDeclarationList(node) && !(node.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const))) {
-      for (const d of node.declarations) found ??= bound(d, text);
+      for (const d of node.declarations) keepBound(d, names);
     }
     ts.forEachChild(node, visit);
   };
   ts.forEachChild(body, visit);
-  return found;
+  hoistedBy.set(body, names);
+  return names;
+}
+
+/** The binding of `text` a variable or parameter declares: the declaration itself, or the element of its destructuring pattern. */
+function bound(owner: ts.VariableDeclaration | ts.ParameterDeclaration, text: string): Binding | undefined {
+  const names = new Map<string, Binding>();
+  keepBound(owner, names);
+  return names.get(text);
 }
 
 /**
@@ -117,10 +132,10 @@ export function declarationOf(name: ts.Identifier): Binding | undefined {
     let found: Binding | undefined;
     if (ts.isFunctionLike(scope)) {
       for (const p of scope.parameters) found ??= bound(p, text);
-      if (!found && 'body' in scope && scope.body) found = hoistedVar(scope.body, text);
+      if (!found && 'body' in scope && scope.body) found = hoistedIn(scope.body).get(text);
       if (!found && ts.isFunctionExpression(scope) && scope.name?.text === text) found = scope;
     } else if (ts.isSourceFile(scope) || ts.isBlock(scope) || ts.isModuleBlock(scope) || ts.isCaseClause(scope) || ts.isDefaultClause(scope)) {
-      found = declaredIn(scope.statements, text) ?? (ts.isSourceFile(scope) ? hoistedVar(scope, text) : undefined);
+      found = declaredIn(scope).get(text) ?? (ts.isSourceFile(scope) ? hoistedIn(scope).get(text) : undefined);
     } else if ((ts.isForStatement(scope) || ts.isForOfStatement(scope) || ts.isForInStatement(scope)) && scope.initializer && ts.isVariableDeclarationList(scope.initializer)) {
       for (const d of scope.initializer.declarations) found ??= bound(d, text);
     } else if (ts.isCatchClause(scope) && scope.variableDeclaration) {

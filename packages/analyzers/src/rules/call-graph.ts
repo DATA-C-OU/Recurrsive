@@ -23,7 +23,7 @@
  * is not.
  */
 
-import { COMMON_METHODS } from '@recurrsive/core';
+import { addUnder, COMMON_METHODS } from '@recurrsive/core';
 import type { CallFact, FactLocation, PackageFact, ProjectFacts, SymbolFact } from '@recurrsive/core';
 import type { ExportUse } from './export-use.js';
 
@@ -67,9 +67,9 @@ export class CallGraph {
     this.readPackages(facts.packages);
     for (const s of facts.symbols) {
       const file = s.loc.file;
-      this.symbolsOf.set(file, [...(this.symbolsOf.get(file) ?? []), s]);
+      addUnder(this.symbolsOf, file, s);
       this.qualified.add(s.qualifiedName);
-      if ((s.kind === 'method' || s.kind === 'function') && isProduct(file)) this.byName.set(s.name, [...(this.byName.get(s.name) ?? []), s]);
+      if ((s.kind === 'method' || s.kind === 'function') && isProduct(file)) addUnder(this.byName, s.name, s);
     }
     for (const imp of facts.imports) {
       if (!imp.bindings) continue;

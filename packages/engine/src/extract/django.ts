@@ -13,8 +13,10 @@
  * the router makes of its actions.
  */
 
-import { stableId, inTextOrder } from '@recurrsive/core';
+import { addUnder, stableId, inTextOrder } from '@recurrsive/core';
 import type { EndpointFact, FactLocation, ImportFact, Presence } from '@recurrsive/core';
+import { MAX_ROUTES } from '../reading.js';
+import { withoutSlashes } from './patterns.js';
 import { PythonModules, sharedDirectories } from './python-modules.js';
 import { HTTP_METHODS, VIEWSET_ACTIONS } from './python-django.js';
 import type { PyRef, UrlEntry, UrlListFact, ViewFact, ViewHandler } from './python-django.js';
@@ -85,13 +87,13 @@ const MAX_DEPTH = 12;
 /** How many modules a view's name is followed through, from one that imports it to the one that defines it. */
 const MAX_HOPS = 4;
 /**
- * How many routes one repository's URL configurations are read into, and
- * how many patterns are visited to find them. Lists that mount one another
- * at several prefixes multiply: twelve lists that each take the next in ten
- * times are a trillion routes in three kilobytes. The largest project
- * measured has 878 routes; past these the rest is not read, and said.
+ * How many patterns are visited to find the routes one repository's URL
+ * configurations are read into (as many routes as any project is read to
+ * have, `MAX_ROUTES`). Lists that mount one another at several prefixes
+ * multiply: twelve lists that each take the next in ten times are a trillion
+ * routes in three kilobytes. The largest project measured has 878 routes;
+ * past these the rest is not read, and said.
  */
-const MAX_ROUTES = 50_000;
 const MAX_VISITS = 500_000;
 /** How many classes a view's bases are followed through. */
 const MAX_BASES = 64;
@@ -114,15 +116,6 @@ function inherit(answers: ClassAnswers, from: Inherited): void {
   for (const extra of from.extra ?? []) if (!answers.extra.some((x) => x.name === extra.name)) answers.extra.push(extra);
   answers.allowed ??= from.allowed;
   answers.lookup ??= from.lookup;
-}
-
-/** A prefix without the slashes around it. */
-function withoutSlashes(text: string): string {
-  let start = 0;
-  let end = text.length;
-  while (start < end && text[start] === '/') start++;
-  while (end > start && text[end - 1] === '/') end--;
-  return text.slice(start, end);
 }
 
 const dottedOf = (ref: PyRef): string => (ref.from === undefined ? ref.path.join('.') : `${ref.from}${ref.from.endsWith('.') || ref.path.length === 0 ? '' : '.'}${ref.path.join('.')}`);
@@ -150,7 +143,7 @@ class DjangoProject {
       const ofFile = this.views.get(view.loc.file) ?? this.views.set(view.loc.file, new Map()).get(view.loc.file)!;
       if (ofFile.has(view.name)) continue;
       ofFile.set(view.name, view);
-      if (view.kind === 'class') this.classesNamed.set(view.name, [...(this.classesNamed.get(view.name) ?? []), view]);
+      if (view.kind === 'class') addUnder(this.classesNamed, view.name, view);
     }
   }
 

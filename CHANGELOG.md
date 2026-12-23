@@ -503,6 +503,34 @@ they remain in the git history.
 
 ### Fixed
 
+- Reading TypeScript, JavaScript and a project's own files ends too, and a
+  file that cannot be read no longer ends the analysis. The same review,
+  made of the TypeScript reader, built seven small files that each ended a
+  whole analysis (a `package.json` that holds `null`, a `tsconfig.json` of
+  nested arrays, a Compose file with an object where a value goes), one
+  that left the parser in a state in which the next file's routes were lost
+  without a word, files read on one run and not on the next, and two dozen
+  that held the reader for seconds to minutes. Everything that reads a
+  file's content now does it through one guarded reader: when the reader
+  throws, or the file holds it longer than a file of its size is given
+  (three seconds, and ten more for each megabyte), the file is listed among
+  what was not read, with why, and the rest of the repository is read; the
+  parsers are put back as they were after a file they did not finish. Code
+  nested deeper than 500 levels and a configuration nested deeper than 100
+  are refused, the same way on every run and every thread (none of 10,663
+  files of 26 real projects is). A project is read to have at most 50,000
+  routes. What grew by the square or doubled is read once: a boundary
+  directive past thirty comments (29 s, now 14 ms), a type made of the same
+  type twice (twenty-two levels: 13 s, now 2 ms), a file of ten thousand
+  calls (72 s, now 0.1 s), a module of forty thousand exports (46 s to
+  read and 44 s to join, now under a second each), twenty thousand routes
+  held against an API description of as many (26 s, now 1.3 s). A path
+  pattern with more than three `**` in a linter's ignore file is not
+  applied (ten of them and one deep file took 56 s), and in
+  `.recurrsiveignore` it is said to be invalid. Two more rules hold in
+  every source of the product: no list a map keeps is rebuilt to add to it
+  (`addUnder`), and no pattern that reads line by line starts a line with
+  white space that also takes line breaks.
 - A handler that hands the request's body to a function of the project is
   read with that function. `return submit(review, await request.json())`
   was reported as taking a body nothing checks, though `submit` begins with

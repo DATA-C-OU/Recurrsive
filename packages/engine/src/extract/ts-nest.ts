@@ -5,6 +5,7 @@
 import ts from 'typescript';
 import { stableId } from '@recurrsive/core';
 import type { FactLocation } from '@recurrsive/core';
+import { MAX_ROUTES } from '../reading.js';
 import { propName } from './ts-options.js';
 import { constantOf, declarationOf, moduleOf, unwrap } from './ts-syntax.js';
 import type { TsFileFacts } from './typescript.js';
@@ -71,8 +72,11 @@ export function extractNest(sf: ts.SourceFile, path: string, loc: (n: ts.Node) =
         const readsBody = params.some((p) => p.decorators.some((pd) => /^@Body\b/.test(pd))) ? 'present' : 'absent';
         const handler = `${path}#${st.name?.text ?? 'Controller'}.${propName(m.name) ?? ''}`;
         const hidden = saysExcluded(st) || saysExcluded(m) ? { hidden: true as const } : {};
+        const owns = nestPaths(info.arg) ?? [];
+        // A controller's paths multiply by each method's: past what a whole project is read to have, the file is not one to read route by route
+        if (out.endpoints.length + prefixes.length * owns.length > MAX_ROUTES) throw new Error(`its controllers lead to more than ${MAX_ROUTES.toLocaleString('en')} routes`);
         for (const prefix of prefixes) {
-          for (const own of nestPaths(info.arg) ?? []) {
+          for (const own of owns) {
             const route = `/${[prefix, own].filter(Boolean).join('/')}`.replace(/\/+/g, '/');
             out.endpoints.push({ id: stableId('endpoint', path, method, route), method, path: route, framework: 'nestjs', router, loc: loc(m), handler, ...hidden, hasValidation, readsBody });
           }

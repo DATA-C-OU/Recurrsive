@@ -42,6 +42,7 @@ import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, 
 import { CallRecorder } from './ts-calls.js';
 import { codeText } from './ts-code-text.js';
 import { checkedParameters, checksWhatItReads, handsBodyTo, takesFromBody } from './ts-input.js';
+import { parseSource } from './ts-parse.js';
 import { checksInput, registersRoute, routerFramework, routerOf } from './ts-routes.js';
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
 import { environmentDefinitions } from './ts-env.js';
@@ -202,8 +203,21 @@ function stringValue(node: ts.Node | undefined): string | undefined {
   return undefined;
 }
 
-/** Dotted text of a callee (`a.b.c`), or undefined when not a plain chain. */
+/**
+ * Dotted text of a callee (`a.b.c`), or undefined when not a plain chain.
+ * Kept per node: every link of a long chain asks for the text of what is to
+ * its left, and reading that again for each link is the chain's length squared.
+ */
+const chainTexts = new WeakMap<ts.Expression, string | null>();
 function chainText(expr: ts.Expression): string | undefined {
+  const known = chainTexts.get(expr);
+  if (known !== undefined) return known ?? undefined;
+  const text = readChainText(expr);
+  chainTexts.set(expr, text ?? null);
+  return text;
+}
+
+function readChainText(expr: ts.Expression): string | undefined {
   if (ts.isIdentifier(expr)) return expr.text;
   if (expr.kind === ts.SyntaxKind.ThisKeyword) return 'this';
   if (ts.isPropertyAccessExpression(expr)) {
@@ -308,7 +322,18 @@ function handedBy(handler: ts.Node | undefined, framework: HttpFramework, facts:
   return handed.length > 0 ? { bodyHandedTo: handed } : {};
 }
 
-const SQL_RE = /\b(select\s[\s\S]+\sfrom|insert\s+into|update\s+\S+\s+set|delete\s+from|drop\s+table|alter\s+table)\b/i;
+const SQL_STATEMENT = /\b(insert\s+into|update\s+\S+\s+set|delete\s+from|drop\s+table|alter\s+table)\b/i;
+/**
+ * Whether a text holds a SQL statement: one of those above, or a `select`
+ * with a `from` after it. The first `select` is the one asked: where it has
+ * no `from` after it, none that follows has (as one pattern, each `select`
+ * of a text read to the text's end for its own).
+ */
+function holdsSql(text: string): boolean {
+  if (SQL_STATEMENT.test(text)) return true;
+  const select = /\bselect\s/i.exec(text);
+  return select !== null && /[\s\S]\sfrom\b/i.test(text.slice(select.index + select[0].length));
+}
 
 const LOGICAL = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
 
@@ -488,7 +513,7 @@ interface CallSite {
 /** Whether a string is built at run time (a template with parts, or a concatenation) and reads as SQL. */
 function interpolatesSql(a: ts.Expression): boolean {
   return (ts.isTemplateExpression(a) || (ts.isBinaryExpression(a) && a.operatorToken.kind === ts.SyntaxKind.PlusToken))
-    && isDynamicString(a) && SQL_RE.test(templateText(a));
+    && isDynamicString(a) && holdsSql(templateText(a));
 }
 
 /** Each name a file's import statements bind, with the module it comes from. */
@@ -564,7 +589,7 @@ function variablesReadIn(e: ts.Node): ts.Identifier[] {
 }
 
 export function extractTypeScript(path: string, content: string): TsFileFacts {
-  const sf = ts.createSourceFile(path, content, ts.ScriptTarget.Latest, true, scriptKind(path));
+  const sf = parseSource(path, content, true, scriptKind(path));
   const erased = erasedImports(sf, path);
   const out: TsFileFacts = {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
@@ -631,8 +656,21 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   /** The model calls of this file by id: one learns that its answer is parsed where the parse is found, after the call. */
   const llmCallsById = new Map<string, LlmCallFact>();
   const scope = (): Scope => scopes[scopes.length - 1]!;
-  /** The code of the function being read. */
-  const functionCode = (): string => codeOf(scope().node);
+  /**
+   * What the code of the function being read says to a question, asked of
+   * the function once however many of its calls ask: a function of eight
+   * thousand calls was read eight thousand times over for each.
+   */
+  const saidBy = new WeakMap<ts.Node, Map<string, boolean>>();
+  const functionSays = (question: string, says: (code: string) => boolean, keep: 'code' | 'literals' = 'code'): boolean => {
+    const fn = scope().node;
+    if (!fn) return says('');
+    let said = saidBy.get(fn);
+    if (!said) saidBy.set(fn, said = new Map());
+    let yes = said.get(question);
+    if (yes === undefined) said.set(question, yes = says(codeOf(fn, keep)));
+    return yes;
+  };
 
   /** The parameters a named function checks, when it checks any. */
   const checksOf = (node: ts.Node, kind: SymbolFact['kind']): Pick<SymbolFact, 'checksHanded'> => {
@@ -735,8 +773,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const client = (clientKey && clientBindings.get(clientKey)) || (recv && clientBindings.get(recv));
     if (timeout === 'unknown' && client) timeout = client.timeout;
     // The function as written, values included (`type: 'json_schema'` is one), never what its comments say
-    const fnText = codeOf(scope().node, 'literals');
-    const schemaValidated = answerChecked(fnText);
+    const schemaValidated = functionSays('checks the answer', answerChecked, 'literals');
     const id = stableId('llm_call', path, call.getStart(sf));
     // Where the answer goes: the name it is assigned to, or straight into JSON.parse
     const parsedAtOnce = holdAnswer(call, id);
@@ -755,7 +792,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
       handled: scope().tryDepth > 0 || handledByCatch(call),
       unvalidatedJsonParse: parsedAtOnce && !schemaValidated,
       schemaValidated,
-      readsUsage: /\.usage\b|input_tokens|prompt_tokens|usageMetadata|usage_metadata/.test(fnText),
+      readsUsage: functionSays('reads usage', (code) => /\.usage\b|input_tokens|prompt_tokens|usageMetadata|usage_metadata/.test(code), 'literals'),
       loc: loc(call),
       ...(scope().name !== '<module>' ? { enclosingSymbol: scope().name } : {}),
     };
@@ -828,7 +865,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   /** Where an outbound call's URL comes from: the request, and whether the function checks its host. */
   const targetOrigin = (url: ts.Node | undefined): { targetFromInput?: boolean; targetGuarded?: boolean } => {
     if (!url || !readsInput(url) || fixedHost(url)) return {};
-    return { targetFromInput: true, ...(URL_GUARD.test(functionCode()) ? { targetGuarded: true } : {}) };
+    return { targetFromInput: true, ...(functionSays('guards the URL', (code) => URL_GUARD.test(code)) ? { targetGuarded: true } : {}) };
   };
   // Clients that bypass row-level security, by the name they are bound to
   const privilegedClients = new Set<string>();
@@ -1317,7 +1354,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
     const args = chainArguments(node);
     const query: DangerousCallFact = {
       kind: 'privileged_query', dynamic: false, inputDerived: args.some((a) => readsInput(a)),
-      signedIn: AUTH_CALL.test(functionCode()), scopedToUser: args.some((a) => readsIdentity(a)),
+      signedIn: functionSays('asks who is signed in', (code) => AUTH_CALL.test(code)), scopedToUser: args.some((a) => readsIdentity(a)),
       // An earlier query tied to the user looked the rows up as theirs; a comparison with the identity is learned when the function ends
       ...(scope().scopedQuery ? { ownershipChecked: true } : {}),
       snippet: snippet(node), loc: loc(node),
@@ -1457,3 +1494,5 @@ function hasDefaultValue(node: ts.Node): boolean {
   }
   return false;
 }
+
+export { forgetTypeScriptParse } from './ts-parse.js';

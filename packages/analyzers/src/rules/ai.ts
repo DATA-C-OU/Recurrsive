@@ -2,7 +2,7 @@
  * AI-system rules: how the code calls language models.
  */
 
-import { appendAll, plural } from '@recurrsive/core';
+import { addUnder, appendAll, plural } from '@recurrsive/core';
 import type { LlmCallFact } from '@recurrsive/core';
 import type { Rule, RuleHit } from './framework.js';
 import { perFile } from './framework.js';
@@ -126,7 +126,7 @@ export const aiRules: Rule[] = [
     effort: { baseHours: 1, perOccurrenceHours: 0.25 },
     check: (facts, ix) => {
       const byModel = new Map<string, LlmCallFact[]>();
-      for (const c of product(facts.llmCalls, (f) => ix.isProduct(f))) if (c.model) byModel.set(c.model, [...(byModel.get(c.model) ?? []), c]);
+      for (const c of product(facts.llmCalls, (f) => ix.isProduct(f))) if (c.model) addUnder(byModel, c.model, c);
       return [...byModel.entries()]
         .filter(([, l]) => new Set(l.map((c) => c.loc.file)).size >= 3)
         .map(([model, l]) => ({ key: model, message: `\`${model}\` is hard-coded in ${new Set(l.map((c) => c.loc.file)).size} files.`, locations: l.map((c) => c.loc), data: { model } }));

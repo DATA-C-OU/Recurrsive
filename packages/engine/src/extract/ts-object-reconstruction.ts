@@ -12,6 +12,8 @@ type TypeDeclaration = ts.InterfaceDeclaration | ts.TypeAliasDeclaration;
 /** The file's top-level interfaces and type aliases by name; a value's name is resolved where it is written (declarationOf). */
 interface Declarations {
   types: Map<string, TypeDeclaration[]>;
+  /** The type each name of the file holds, kept once known (see `shapesOf`: one answer per name is exact for the same reason). */
+  held: WeakMap<Binding, TypeInfo | null>;
 }
 
 interface ReconstructionContext {
@@ -72,7 +74,9 @@ function unwrapExpression(node: ts.Expression): ts.Expression {
 }
 
 function add<T>(map: Map<string, T[]>, name: string, value: T): void {
-  map.set(name, [...(map.get(name) ?? []), value]);
+  const held = map.get(name);
+  if (held) held.push(value);
+  else map.set(name, [value]);
 }
 
 function declarationsOf(sf: ts.SourceFile): Declarations {
@@ -82,7 +86,7 @@ function declarationsOf(sf: ts.SourceFile): Declarations {
   for (const st of sf.statements) {
     if (ts.isInterfaceDeclaration(st) || ts.isTypeAliasDeclaration(st)) add(types, st.name.text, st);
   }
-  return { types };
+  return { types, held: new WeakMap() };
 }
 
 function propertyFields(members: readonly ts.TypeElement[]): Set<string> {
@@ -152,18 +156,41 @@ function shapeOfDeclaration(
   return shapeOfTypeNode(declaration.type, declarations, seen);
 }
 
+/**
+ * How many names one question is followed through: a type through the types
+ * it is made of, a name through the names it was set from. Past that the
+ * answer is "not known", the same on every run, where following further
+ * would end on how much stack the process happened to have left.
+ */
+export const MAX_FOLLOWED = 64;
+
+/**
+ * The shape of each named type of a file, kept once known. A type made of
+ * the same type twice (`type A = B & B`) would otherwise be read once per
+ * way of reaching it, which doubles with every level. One answer per name is
+ * exact: a part that is not known makes the whole not known, so a type on a
+ * circle is not known from wherever it is asked.
+ */
+const shapesOf = new WeakMap<Map<string, TypeDeclaration[]>, Map<string, Set<string> | null>>();
+
 function shapeOfNamedType(
   name: string,
   declarations: Map<string, TypeDeclaration[]>,
   seen: Set<string>,
 ): Set<string> | undefined {
-  if (seen.has(name)) return undefined;
+  if (seen.has(name) || seen.size >= MAX_FOLLOWED) return undefined;
   const found = declarations.get(name);
   if (!found?.length) return undefined;
+  let known = shapesOf.get(declarations);
+  if (!known) shapesOf.set(declarations, known = new Map());
+  const shape = known.get(name);
+  if (shape !== undefined) return shape ?? undefined;
 
   const next = new Set(seen).add(name);
   const parts = found.map((declaration) => shapeOfDeclaration(declaration, declarations, next));
-  return parts.every((part): part is Set<string> => part !== undefined) ? mergeFields(parts) : undefined;
+  const read = parts.every((part): part is Set<string> => part !== undefined) ? mergeFields(parts) : undefined;
+  known.set(name, read ?? null);
+  return read;
 }
 
 function sameTypeInfo(a: TypeInfo | undefined, b: TypeInfo | undefined): a is TypeInfo {
@@ -178,11 +205,16 @@ function sameTypeInfo(a: TypeInfo | undefined, b: TypeInfo | undefined): a is Ty
  */
 function inferIdentifierType(name: ts.Identifier, declarations: Declarations, seen: Set<Binding>): TypeInfo | undefined {
   const binding = declarationOf(name);
-  if (!binding || seen.has(binding)) return undefined;
+  if (!binding || seen.has(binding) || seen.size >= MAX_FOLLOWED) return undefined;
   if (ts.isParameter(binding)) return typeReference(binding.type);
   if (!ts.isVariableDeclaration(binding)) return undefined;
   if (binding.type) return typeReference(binding.type);
-  return binding.initializer ? inferExpressionType(binding.initializer, declarations, new Set(seen).add(binding)) : undefined;
+  if (!binding.initializer) return undefined;
+  const known = declarations.held.get(binding);
+  if (known !== undefined) return known ?? undefined;
+  const read = inferExpressionType(binding.initializer, declarations, new Set(seen).add(binding));
+  declarations.held.set(binding, read ?? null);
+  return read;
 }
 
 /** The return type a function written in this file declares, for the binding a call's name refers to. */

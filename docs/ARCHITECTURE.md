@@ -246,26 +246,59 @@ without an error).
 - What the reading is given. An analysis reads code nobody here wrote, on a
   server other analyses wait behind, so every reader has a bound, and says
   when it reaches one: the file or the URL configuration is named among
-  what was not read (`stats.parseErrors`), never left out silently. The
+  what was not read (`stats.parseErrors`), never left out silently.
+  Whatever reads a file's content (a parser, a manifest's reader, a pattern
+  run over its text) does it through one `Reading` (`reading.ts`): when the
+  reader throws on a file, or the file holds it longer than a file of its
+  size is given (three seconds, and ten more for each megabyte; the runtime
+  stops the reader from outside, whatever code it is in), nothing of the
+  file is kept, it is named with why, the parsers are put back as they were
+  (`forgetParses`: a parser that did not finish keeps what it was doing for
+  the next file), and the rest is read. Files are read a few under one
+  watch; the one being read when the watch ends is the one named. Of 10,663
+  TypeScript and JavaScript files of 26 real projects, one minified bundle
+  of 1.5 MB came to 24% of its time and no other past 2%. A TypeScript or
+  JavaScript file nested deeper than 500 levels is refused before anything
+  walks it (`ts-parse.ts`), and a configuration written as JSON with
+  comments deeper than 100: the walks go down with the stack, and how deep
+  the stack lets them go differs between a first analysis and a second, a
+  worker thread and the main one. None of those files is refused: the
+  deepest written by hand has 58 levels, and a minified bundle 225. The
   Python parser has two seconds for a file and eight more for each megabyte
   (of 13,902 files of three real projects the nearest came to 2% of its
   time), and is told to start over after a parse it did not finish; a tree
   nested deeper than 1,000 levels is refused (the deepest of those files
   has 123), the same way every time, where recursion that ran out of stack
-  read a file or not by how much of it the caller had used. A repository's
-  URL configurations are read into at most 50,000 routes and 500,000
-  patterns followed (the largest project measured has 878 routes), a view's
-  bases are followed through 64 classes, and what a handler binds the body
-  to through 200 names. A name is followed once however many names lead to
-  it, and each pattern the readers match text with takes time in proportion
-  to the text. Two rules hold in every source of the product, read from its
-  syntax tree (`source-guards.test.ts`): no list is spread into a call
-  (`appendAll` and `largest` of `@recurrsive/core`: a call takes about
-  120,000 arguments, and a repository with more imports or findings ended
-  its analysis there), and no text is ordered by the language of the
-  machine (`inTextOrder`: a Czech locale listed the same analysis in
-  another order). The inputs these bounds came from are
-  `reading-ends.test.ts`.
+  read a file or not by how much of it the caller had used. A project is
+  read to have at most 50,000 routes (`MAX_ROUTES`: a repository's URL
+  configurations, one file's NestJS controllers, and all of them together;
+  the largest project measured has 1,349), and 500,000 URL patterns
+  followed to find them; a view's bases are followed through 64 classes, a
+  type through 64 of the types it is made of and a name through 64 of the
+  names it was set from, and what a handler binds the body to through 200
+  names. A name is followed once however many names lead to it, a scope's
+  declarations and a function's early returns are read once however many
+  calls ask, and the patterns the readers match text with take time in
+  proportion to the text. Each of the 383 patterns of the engine and the
+  rules was run on a short unit repeated: fourteen still take the square of
+  a text made of their own characters (the credential patterns among
+  them). Each reads one line, one key or one path: a path is at most 4 KB,
+  and the file's time bounds a line. A path pattern with more than three `**`
+  is not matched (the matcher takes a path apart once more for each). What
+  joins files is indexed, not held pair by pair: routes by their segments
+  from the last, a module's exports by name, the names a project defines
+  by how they begin, a version range read once. Four rules hold in every
+  source of the product, read from its syntax tree
+  (`source-guards.test.ts`): no list is spread into a call (`appendAll`
+  and `largest` of `@recurrsive/core`: a call takes about 120,000
+  arguments, and a repository with more imports or findings ended its
+  analysis there); no list a map keeps is rebuilt to add to it
+  (`addUnder`: a key with n items cost n² / 2 copies); no pattern that
+  reads line by line starts a line with `\s`, which takes line breaks too;
+  and no text is ordered by the language of the machine (`inTextOrder`: a
+  Czech locale listed the same analysis in another order). The inputs these
+  bounds came from are `reading-ends.test.ts` and
+  `ts-reading-ends.test.ts`.
 - `secrets.ts`: provider-specific credential patterns (no entropy check: a
   random-looking string alone is not reported), and for every language the
   test of whether a literal assigned to a secret-looking name is a real value.

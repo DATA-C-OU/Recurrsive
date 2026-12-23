@@ -18,14 +18,15 @@ import { gitHead, inventory, LOCKFILE, PARSED_LANGUAGES } from './inventory.js';
 import { frameworkOfPackage } from './extract/frameworks.js';
 import type { InventoryEntry } from './inventory.js';
 import { namedByPath } from './extract/named-paths.js';
-import { extractTypeScript } from './extract/typescript.js';
+import { extractTypeScript, forgetTypeScriptParse } from './extract/typescript.js';
 import type { TsFileFacts } from './extract/typescript.js';
 import type { FactCache } from './fact-cache.js';
-import { extractPython } from './extract/python.js';
+import { extractPython, forgetPythonParse } from './extract/python.js';
+import { MAX_ROUTES, Reading } from './reading.js';
 import { djangoRoutes } from './extract/django.js';
 import { placedRoutes } from './extract/placed-routes.js';
 import { PythonModules } from './extract/python-modules.js';
-import { aliasTarget, extractApiSpecs, extractPathAliasMappings, extractPathAliases, extractCi, extractContainers, extractDocs, extractEnvReferences, extractEnvironmentSetByContainers, extractJsxRuntimes, extractLockedPackages, extractMigrations, extractPackages } from './extract/project.js';
+import { aliasTarget, namesFor, extractApiSpecs, extractPathAliasMappings, aliasPrefixes, extractCi, extractContainers, extractDocs, extractEnvReferences, extractEnvironmentSetByContainers, extractJsxRuntimes, extractLockedPackages, extractMigrations, extractPackages } from './extract/project.js';
 
 /** Package names that imply an LLM provider when declared as dependencies. */
 const PROVIDER_PACKAGES: Record<string, LlmProvider> = {
@@ -110,15 +111,19 @@ const FILES_PER_TURN = 20;
 /** What the files a project builds with and does not maintain import. One that cannot be parsed says nothing: it is not the project's to fix. */
 async function importsOfTheRest(entries: readonly InventoryEntry[], cache: FactCache | undefined): Promise<TsFileFacts['imports']> {
   const imports: TsFileFacts['imports'] = [];
-  for (const [at, e] of entries.entries()) {
-    if (at % FILES_PER_TURN === FILES_PER_TURN - 1) await turn();
-    try {
-      appendAll(imports, factsOfFile(e, cache).imports);
-    } catch {
-      // not the project's code: its uses stay unknown, which no rule reports
-    }
+  // Not the project's code: where it cannot be read its uses stay unknown, which no rule reports, so the file is not named
+  const reading = new Reading(forgetParses);
+  for (let from = 0; from < entries.length; from += FILES_PER_TURN) {
+    if (from > 0) await turn();
+    appendAll(imports, reading.each(entries.slice(from, from + FILES_PER_TURN), (some) => some.flatMap((e) => factsOfFile(e, cache).imports)));
   }
   return imports;
+}
+
+/** Puts the parsers back as they were before a file they did not finish: each keeps what it was doing, and would read the next file with it. */
+function forgetParses(): void {
+  forgetTypeScriptParse();
+  forgetPythonParse();
 }
 
 /** One file's facts: kept ones when its content has not changed since they were extracted, else read from it (and kept). */
@@ -134,32 +139,33 @@ function factsOfFile(e: InventoryEntry, cache: FactCache | undefined): TsFileFac
 const BESIDE_THE_PRODUCT: ReadonlySet<InventoryEntry['role']> = new Set(['test', 'fixture', 'example']);
 
 /** The facts of every code file, together; a file that cannot be parsed is named with why, and skipped. */
-async function extractCode(codeEntries: readonly InventoryEntry[], cache: FactCache | undefined): Promise<{ all: TsFileFacts; parseErrors: ProjectFacts['stats']['parseErrors'] }> {
+async function extractCode(codeEntries: readonly InventoryEntry[], cache: FactCache | undefined, reading: Reading): Promise<TsFileFacts> {
   const all = emptyFileFacts();
-  const parseErrors: ProjectFacts['stats']['parseErrors'] = [];
-  for (const [at, e] of codeEntries.entries()) {
-    if (at % FILES_PER_TURN === FILES_PER_TURN - 1) await turn();
-    try {
-      const facts = factsOfFile(e, cache);
+  for (let from = 0; from < codeEntries.length; from += FILES_PER_TURN) {
+    if (from > 0) await turn();
+    const read = reading.each(codeEntries.slice(from, from + FILES_PER_TURN), (some) => some.map((e) => ({ e, facts: factsOfFile(e, cache) })));
+    for (const { e, facts } of read) {
       for (const key of Object.keys(all) as Array<keyof TsFileFacts>) {
         // What a project is built on is what its own code uses: a test's or a fixture's framework is not the project's
         if (key === 'frameworks') { if (!BESIDE_THE_PRODUCT.has(e.role)) facts.frameworks.forEach((f) => all.frameworks.add(f)); } else appendAll(all[key] as unknown[], facts[key] as unknown[]);
       }
-    } catch (err) {
-      parseErrors.push({ file: e.path, error: err instanceof Error ? err.message : String(err) });
     }
   }
-  return { all, parseErrors };
+  return all;
 }
 
 /** Suppressions written in the repository: comments in code and config, and .recurrsiveignore. */
-async function readSuppressions(entries: readonly InventoryEntry[]): Promise<Pick<ProjectFacts, 'suppressions' | 'invalidSuppressions'>> {
-  const { extractInlineSuppressions, parseIgnoreFile, IGNORE_FILE } = await import('./suppressions.js');
+async function readSuppressions(entries: readonly InventoryEntry[], reading: Reading): Promise<Pick<ProjectFacts, 'suppressions' | 'invalidSuppressions'>> {
+  const { extractInlineSuppressions, parseIgnoreFile, IGNORE_FILE, SUPPRESSION_MARKER } = await import('./suppressions.js');
   const suppressions: ProjectFacts['suppressions'] = [];
   const invalidSuppressions: ProjectFacts['invalidSuppressions'] = [];
   for (const e of entries) {
-    if (e.content === undefined || e.role === 'vendored' || e.role === 'generated' || e.role === 'docs' || LOCKFILE.test(e.path)) continue;
-    const found = e.path === IGNORE_FILE ? parseIgnoreFile(e.content) : extractInlineSuppressions(e.path, e.content);
+    const content = e.content;
+    if (content === undefined || e.role === 'vendored' || e.role === 'generated' || e.role === 'docs' || LOCKFILE.test(e.path)) continue;
+    // Most files hold no such comment: only one that names the marker is read for them
+    if (e.path !== IGNORE_FILE && !content.includes(SUPPRESSION_MARKER)) continue;
+    const found = reading.file(e, () => (e.path === IGNORE_FILE ? parseIgnoreFile(content) : extractInlineSuppressions(e.path, content)), undefined);
+    if (!found) continue;
     appendAll(suppressions, found.suppressions);
     appendAll(invalidSuppressions, found.invalid);
   }
@@ -167,15 +173,10 @@ async function readSuppressions(entries: readonly InventoryEntry[]): Promise<Pic
 }
 
 /** Secrets in the text files that are not code (configs, env files, notebooks, …). */
-async function secretsOutsideCode(entries: readonly InventoryEntry[], code: ReadonlySet<InventoryEntry>): Promise<TsFileFacts['secrets']> {
+async function secretsOutsideCode(entries: readonly InventoryEntry[], code: ReadonlySet<InventoryEntry>, reading: Reading): Promise<TsFileFacts['secrets']> {
   const { scanSecrets } = await import('./extract/secrets.js');
-  const secrets: TsFileFacts['secrets'] = [];
-  for (const e of entries) {
-    if (e.content === undefined || code.has(e) || e.role === 'vendored' || e.role === 'generated') continue;
-    if (/\.(lock|sum)$|lock\.(json|yaml)$/.test(e.path)) continue;
-    appendAll(secrets, scanSecrets(e.path, e.content));
-  }
-  return secrets;
+  const scanned = entries.filter((e) => e.content !== undefined && !code.has(e) && e.role !== 'vendored' && e.role !== 'generated' && !/\.(lock|sum)$|lock\.(json|yaml)$/.test(e.path));
+  return reading.each(scanned, (some) => some.flatMap((e) => scanSecrets(e.path, e.content!)));
 }
 
 /** What an import names, once every file is known: a file of the repository, a workspace package, or a package from outside. */
@@ -186,6 +187,7 @@ function resolveImports(
   const fileLanguage = new Map(entries.map((e) => [e.path, e.language]));
   const languageOf = (file: string): Language => fileLanguage.get(file) ?? 'typescript';
   const python = new PythonModules(filePaths);
+  const couldName = namesFor(aliasMappings);
   // One Python import can load several files (`from app import views, models`): each is an import of its own
   const more: ImportFact[] = [];
   for (const imp of imports) {
@@ -207,7 +209,8 @@ function resolveImports(
       else delete imp.resolved;
     } else if (imp.kind === 'package') {
       // A name the project defines (`@/lib/x`, `#app/x`, `$lib/x`) names a file of this repository: resolved, it is a relative import
-      const aliased = aliasTarget(aliasMappings, imp.file, withoutQuery(imp.specifier))
+      const specifier = withoutQuery(imp.specifier);
+      const aliased = aliasTarget(couldName(specifier), imp.file, specifier)
         .map((target) => resolveRelative({ ...imp, resolved: target }, filePaths, languageOf(imp.file)))
         .find((r) => r !== undefined);
       if (aliased) {
@@ -276,24 +279,61 @@ function frameworksOf(all: TsFileFacts, packages: ProjectFacts['packages']): str
   return [...frameworks].sort();
 }
 
-/** A module's first statement, past its comments, when it is one of React's boundary directives. */
-const BOUNDARY_DIRECTIVE = /^\uFEFF?(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*(?:(["'])use strict\1;?\s*)?(["'])use (client|server)\2/;
+/**
+ * A module's first statement, past its comments, when it is one of React's
+ * boundary directives (after `'use strict'` when the module starts with
+ * that). Read with one place in the text that only moves forward: as a
+ * pattern, thirty comments at the top of a file could be taken apart in
+ * half a billion ways when no directive followed them.
+ */
+export function boundaryDirective(content: string): 'client' | 'server' | undefined {
+  let at = content.charCodeAt(0) === 0xfeff ? 1 : 0;
+  const pastComments = (): void => {
+    for (;;) {
+      while (at < content.length && /\s/.test(content[at]!)) at++;
+      const closes = content.startsWith('//', at) ? '\n' : content.startsWith('/*', at) ? '*/' : undefined;
+      if (closes === undefined) return;
+      const end = content.indexOf(closes, at + 2);
+      at = end < 0 ? content.length : end + closes.length;
+    }
+  };
+  /** The directive written where the reading stands, if one is: a short text in quotes. */
+  const directive = (): string | undefined => {
+    const quote = content[at];
+    if (quote !== '"' && quote !== "'") return undefined;
+    const end = content.indexOf(quote, at + 1);
+    if (end < 0 || end - at > 16) return undefined;
+    const text = content.slice(at + 1, end);
+    at = end + 1;
+    return text;
+  };
+  pastComments();
+  let first = directive();
+  if (first === 'use strict') {
+    if (content[at] === ';') at++;
+    pastComments();
+    first = directive();
+  }
+  return first === 'use client' ? 'client' : first === 'use server' ? 'server' : undefined;
+}
 
 /** The side of the server and client boundary a TypeScript or JavaScript module declares. */
 function boundaryOf(language: Language, content: string | undefined): { boundary?: 'client' | 'server' } {
-  const side = (language === 'typescript' || language === 'javascript') && content !== undefined ? BOUNDARY_DIRECTIVE.exec(content)?.[3] : undefined;
-  return side ? { boundary: side as 'client' | 'server' } : {};
+  const side = (language === 'typescript' || language === 'javascript') && content !== undefined ? boundaryDirective(content) : undefined;
+  return side ? { boundary: side } : {};
 }
 
 /** Extract every fact for the project rooted at `root`. */
 export async function extractFacts(rootPath: string, options: ExtractOptions = {}): Promise<ProjectFacts> {
   const started = Date.now();
   const root = resolve(rootPath);
-  const [entries, commit] = await Promise.all([inventory(root), gitHead(root)]);
+  // Every reader of a file's content reads it through this: a file it cannot read is named, and the rest are read
+  const reading = new Reading(forgetParses);
+  const [entries, commit] = await Promise.all([inventory(root, reading), gitHead(root)]);
   const history = options.gitHistory === false ? undefined : await readHistory(root, new Set(entries.map((e) => e.path)), options.gitHistory);
 
-  const packages = extractPackages(entries);
-  const lockedPackages = extractLockedPackages(entries);
+  const packages = extractPackages(entries, reading);
+  const lockedPackages = reading.each(entries, extractLockedPackages);
   const rootPkg = packages.find((p) => p.dir === '' && p.ecosystem === 'npm') ?? packages.find((p) => p.dir === '');
 
   // Nearest manifest directory for each file.
@@ -302,14 +342,17 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     manifestDirs.find((d) => d === '' || path === d || path.startsWith(`${d}/`));
 
   const codeEntries = entries.filter(isCode);
-  const { all, parseErrors } = await extractCode(codeEntries, options.cache);
+  const all = await extractCode(codeEntries, options.cache, reading);
+  // A file's code was read when its facts were extracted: the project's own, in a parsed language, and read to its end
+  const notParsed = new Set(reading.notRead.map((e) => e.file));
   appendAll(all.imports, (await importsOfTheRest(entries.filter(isBuiltWithNotOwned), options.cache)));
-  const { suppressions, invalidSuppressions } = await readSuppressions(entries);
-  appendAll(all.secrets, (await secretsOutsideCode(entries, new Set(codeEntries))));
+  const { suppressions, invalidSuppressions } = await readSuppressions(entries, reading);
+  appendAll(all.secrets, (await secretsOutsideCode(entries, new Set(codeEntries), reading)));
 
   // ── Cross-file resolution ───────────────────────────────────────────────
   const workspaceNames = new Set(packages.filter((p) => p.name && p.ecosystem === 'npm').map((p) => p.name!));
-  resolveImports(all.imports, entries, extractPathAliasMappings(entries), workspaceNames);
+  const names = reading.each(entries, extractPathAliasMappings);
+  resolveImports(all.imports, entries, names, workspaceNames);
   inheritClientTimeouts(all);
   // Django names a route in one module and what answers it in another
   const pythonFiles = codeEntries.filter((e) => e.language === 'python');
@@ -317,13 +360,17 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   appendAll(all.endpoints, django.endpoints);
   appendAll(all.imports, django.loads);
   // A URL configuration whose routes were not all read is named with the files that were not read, and why
-  appendAll(parseErrors, django.unread);
+  appendAll(reading.notRead, django.unread);
   // Next.js, Nuxt, Astro and Remix name a route by its file's place, read from the package the file is in
   appendAll(all.endpoints, placedRoutes(all.routeModules, all.routeConfigs, all.imports, { files: entries.map((e) => e.path), packageDirOf }));
+  // The routes past as many as a project is read to have are left out, and the file they start in is named
+  const firstLeftOut = all.endpoints[MAX_ROUTES];
+  if (firstLeftOut) {
+    reading.notRead.push({ file: firstLeftOut.loc.file, error: `the project is read to have more than ${MAX_ROUTES.toLocaleString('en')} routes: those from this file on were not read` });
+    all.endpoints.length = MAX_ROUTES;
+  }
 
-  const named = namedByPath(entries, all.imports, manifestDirs);
-  // A file's code was read when its facts were extracted: the project's own, in a parsed language, and parsed without an error
-  const notParsed = new Set(parseErrors.map((e) => e.file));
+  const named = namedByPath(entries, all.imports, manifestDirs, reading);
   const parsed = new Set(codeEntries.filter((e) => !notParsed.has(e.path)).map((e) => e.path));
   const files: FileFact[] = entries.map(({ path, language, role, bytes, lines, hash, content }) => {
     const packageDir = packageDirOf(path);
@@ -333,6 +380,17 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
       ...(packageDir !== undefined ? { packageDir } : {}), ...(namedBy !== undefined ? { namedBy } : {}), ...boundaryOf(language, content),
     };
   });
+  // What only describes the repository, each read file by file
+  const docs = [...reading.each(entries, extractDocs), ...reading.each(entries, (some) => extractEnvReferences(some, new Set(all.envVars.filter((e) => !e.sets).map((e) => e.name))))];
+  const described = {
+    docs,
+    ci: reading.each(entries, (some) => extractCi(some, rootPkg?.scripts ?? {})),
+    containers: reading.each(entries, extractContainers),
+    migrations: reading.each(entries, extractMigrations),
+    apiSpecs: reading.each(entries, extractApiSpecs),
+    jsxRuntimes: reading.each(entries, extractJsxRuntimes),
+    setByContainers: reading.each(entries, extractEnvironmentSetByContainers),
+  };
   const languages: ProjectFacts['languages'] = {};
   for (const f of files) if (f.role === 'source' || f.role === 'test') languages[f.language] = (languages[f.language] ?? 0) + 1;
 
@@ -348,7 +406,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     outbound: all.outbound,
     llmClients: all.llmClients,
     llmCalls: all.llmCalls,
-    envVars: [...all.envVars, ...extractEnvironmentSetByContainers(entries)],
+    envVars: [...all.envVars, ...described.setByContainers],
     secrets: all.secrets,
     dangerous: all.dangerous,
     errorHandling: all.errorHandling,
@@ -359,16 +417,16 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     objectReconstructions: all.objectReconstructions,
     packages,
     lockedPackages,
-    docs: [...extractDocs(entries), ...extractEnvReferences(entries, new Set(all.envVars.filter((e) => !e.sets).map((e) => e.name)))],
-    ci: extractCi(entries, rootPkg?.scripts ?? {}),
-    containers: extractContainers(entries),
-    migrations: extractMigrations(entries),
-    apiSpecs: extractApiSpecs(entries),
+    docs: described.docs,
+    ci: described.ci,
+    containers: described.containers,
+    migrations: described.migrations,
+    apiSpecs: described.apiSpecs,
     ...(history ? { history } : {}),
     suppressions,
     invalidSuppressions,
-    pathAliases: extractPathAliases(entries),
-    jsxRuntimes: extractJsxRuntimes(entries),
+    pathAliases: aliasPrefixes(names),
+    jsxRuntimes: described.jsxRuntimes,
     languages,
     frameworks: frameworksOf(all, packages),
     aiProviders: aiProvidersOf(all, packages),
@@ -377,7 +435,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
       sourceFiles: files.filter((f) => f.role === 'source').length,
       testFiles: files.filter((f) => f.role === 'test').length,
       sourceLines: files.filter((f) => f.role === 'source').reduce((n, f) => n + f.lines, 0),
-      parseErrors,
+      parseErrors: reading.notRead,
       durationMs: Date.now() - started,
     },
   };

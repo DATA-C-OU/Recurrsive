@@ -243,12 +243,26 @@ export function runsOnce(call: ts.Node, fn: ts.Node | undefined): boolean {
     if (ts.isIfStatement(p) && p.thenStatement === n && setsWhatIsUnset(p)) return true;
   }
   const body = fn && (ts.isFunctionDeclaration(fn) || ts.isMethodDeclaration(fn) || ts.isFunctionExpression(fn) || ts.isArrowFunction(fn) || ts.isGetAccessorDeclaration(fn)) && fn.body && ts.isBlock(fn.body) ? fn.body : undefined;
-  if (!body) return false;
+  return body !== undefined && onceFrom(body) <= call.getStart();
+}
+
+/**
+ * Where in a function's body everything after runs once: the end of its
+ * first early return that says so, and nowhere (`Infinity`) when it has
+ * none. Read once per body, however many calls ask.
+ */
+const onceFromOf = new WeakMap<ts.Block, number>();
+function onceFrom(body: ts.Block): number {
+  let from = onceFromOf.get(body);
+  if (from !== undefined) return from;
+  from = Infinity;
   for (const st of body.statements) {
-    if (st.end > call.getStart()) break;
-    if (ts.isIfStatement(st) && (returnsWhatItChecks(st) || returnsWhileItsFlagIsSet(st, body))) return true;
+    if (!ts.isIfStatement(st) || !(returnsWhatItChecks(st) || returnsWhileItsFlagIsSet(st, body))) continue;
+    from = st.end;
+    break;
   }
-  return false;
+  onceFromOf.set(body, from);
+  return from;
 }
 
 /** The statement a branch is when it only returns: `return …;` or `{ return …; }`. */
@@ -263,26 +277,49 @@ function clears(e: ts.Expression): boolean {
     || (ts.isNumericLiteral(e) && Number(e.text) === 0) || (ts.isStringLiteralLike(e) && e.text === '') || ts.isVoidExpression(e);
 }
 
-/** `if (done) return;` in a function that sets `done` and never clears it: once it has run, it returns before anything after. */
-function returnsWhileItsFlagIsSet(st: ts.IfStatement, body: ts.Block): boolean {
-  const flag = onlyReturn(st.thenStatement) && plainChain(st.expression);
-  if (!flag) return false;
-  let sets = false;
-  let cleared = false;
+/** What a function's body assigns, name by name: whether something sets it, and whether something clears it. Read once per body. */
+const assignedOf = new WeakMap<ts.Block, Map<string, { sets: boolean; cleared: boolean }>>();
+function assignedIn(body: ts.Block): Map<string, { sets: boolean; cleared: boolean }> {
+  let assigned = assignedOf.get(body);
+  if (assigned) return assigned;
+  assigned = new Map();
+  const names = assigned;
   const visit = (n: ts.Node): void => {
     if (ts.isFunctionLike(n)) return;
-    if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && plainChain(n.left) === flag) {
-      if (clears(n.right)) cleared = true;
-      else sets = true;
+    const name = ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken ? plainChain(n.left) : undefined;
+    if (name !== undefined && ts.isBinaryExpression(n)) {
+      const said = names.get(name) ?? { sets: false, cleared: false };
+      if (clears(n.right)) said.cleared = true;
+      else said.sets = true;
+      names.set(name, said);
     }
     ts.forEachChild(n, visit);
   };
   visit(body);
-  return sets && !cleared;
+  assignedOf.set(body, assigned);
+  return assigned;
 }
 
-/** `if (!x) { …; x = … }` and its forms (`x === undefined`, `x == null`): the branch runs while the name is unset, and sets it. */
+/** `if (done) return;` in a function that sets `done` and never clears it: once it has run, it returns before anything after. */
+function returnsWhileItsFlagIsSet(st: ts.IfStatement, body: ts.Block): boolean {
+  const flag = onlyReturn(st.thenStatement) && plainChain(st.expression);
+  if (!flag) return false;
+  const said = assignedIn(body).get(flag);
+  return said !== undefined && said.sets && !said.cleared;
+}
+
+/** `if (!x) { …; x = … }` and its forms (`x === undefined`, `x == null`): the branch runs while the name is unset, and sets it. Read once per statement. */
+const setsUnsetOf = new WeakMap<ts.IfStatement, boolean>();
 function setsWhatIsUnset(st: ts.IfStatement): boolean {
+  let sets = setsUnsetOf.get(st);
+  if (sets === undefined) {
+    sets = readsAsSetWhenUnset(st);
+    setsUnsetOf.set(st, sets);
+  }
+  return sets;
+}
+
+function readsAsSetWhenUnset(st: ts.IfStatement): boolean {
   const cond = st.expression;
   let unset: string | undefined;
   if (ts.isPrefixUnaryExpression(cond) && cond.operator === ts.SyntaxKind.ExclamationToken) unset = plainChain(cond.operand);
