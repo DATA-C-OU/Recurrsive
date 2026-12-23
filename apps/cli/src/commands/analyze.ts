@@ -27,7 +27,7 @@
  * impact a measured series bounds is quantified.
  */
 
-import { projectDirProblem } from '../local/project-dir.js';
+import { projectDirProblem, writable } from '../local/project-dir.js';
 import { writeFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, resolve, join } from 'node:path';
 import type { Command } from 'commander';
@@ -152,7 +152,10 @@ async function requestOf(pathArg: string, opts: AnalyzeFlags): Promise<Request> 
   const llm = opts.explain ? llmFromEnvironment() : null;
   if (opts.explain && !llm) refuse('--explain asks a language model, and none is configured: set RECURRSIVE_LLM_API_KEY (RECURRSIVE_LLM_PROVIDER and RECURRSIVE_LLM_MODEL choose which one; Claude by default).');
   if (opts.metricsUrl && !/^https?:\/\//i.test(opts.metricsUrl)) refuse('--metrics-url must be an http(s) URL, e.g. https://app.example.com/metrics');
-  return { projectPath, loaded, format, analyzerIds: selection.ids, llm, outputDir: resolve(projectRoot, config.output.directory) };
+  const outputDir = resolve(projectRoot, config.output.directory);
+  // Where the analysis is kept must take it, and that is found out before the reading, not after it
+  await writable(outputDir);
+  return { projectPath, loaded, format, analyzerIds: selection.ids, llm, outputDir };
 }
 
 /** The deployment's metrics, when a URL was given: read first, and the analysis continues without them when they cannot be read. */

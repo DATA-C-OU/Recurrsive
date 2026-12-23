@@ -31,36 +31,17 @@
  * identity token. Nothing here reads or prints a credential: npm takes it
  * from its own configuration (docs/RELEASING.md).
  */
-import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, relative } from 'node:path';
+import { ROOT, answersAsBuilt, binOf, must, readJson, run, withNode, workspace } from './lib/answers.mjs';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION_SOURCE = 'packages/core/src/constants/index.ts';
 const VERSION_LINE = /export const VERSION = '([^']+)';/;
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 const DEPENDENCY_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
 /** What a tarball may hold: the three files npm always adds, and compiled code with its types. */
 const SHIPPED = /^package\/(package\.json|README\.md|LICENSE|dist\/.+\.(js|d\.ts))$/;
-const CLI = '@recurrsive/cli';
-const MCP = '@recurrsive/mcp';
-
-const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
-
-/** Every package of the workspace, read from the workspace's own globs. */
-function workspace() {
-  const globs = [...readFileSync(join(ROOT, 'pnpm-workspace.yaml'), 'utf8').matchAll(/^\s*-\s*['"]?([\w.-]+)\/\*['"]?\s*$/gm)];
-  return globs
-    .flatMap(([, parent]) => readdirSync(join(ROOT, parent), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => `${parent}/${e.name}`))
-    .filter((dir) => existsSync(join(ROOT, dir, 'package.json')))
-    .sort()
-    .map((dir) => {
-      const manifest = readJson(join(ROOT, dir, 'package.json'));
-      return { dir, manifest, name: manifest.name, published: manifest.private !== true };
-    });
-}
 
 /** The workspace packages a manifest needs at run time. */
 function workspaceDependencies(manifest) {
@@ -120,20 +101,6 @@ function manifestProblems(packages) {
   return problems;
 }
 
-function run(command, args, options = {}) {
-  const result = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...options });
-  if (result.error) throw result.error;
-  return result;
-}
-
-function must(command, args, options = {}) {
-  const result = run(command, args, options);
-  if (result.status !== 0) {
-    throw new Error(`${command} ${args.join(' ')} failed (${result.status})\n${(result.stderr || result.stdout).trim().split('\n').slice(-20).join('\n')}`);
-  }
-  return result.stdout;
-}
-
 /** One package as the registry would receive it. The license is the repository's one file, carried into each tarball. */
 function pack(pkg, into) {
   const license = join(ROOT, pkg.dir, 'LICENSE');
@@ -189,134 +156,14 @@ function tarballProblems(pkg, tarball) {
   return problems;
 }
 
-/** A small project with something for a TypeScript rule and a Python rule to find. */
-function writeFixture(dir) {
-  mkdirSync(join(dir, 'src'), { recursive: true });
-  writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ name: 'fixture', version: '1.0.0', type: 'module' }, null, 2)}\n`);
-  writeFileSync(
-    join(dir, 'src', 'index.ts'),
-    [
-      "import { run } from './run.js';",
-      'export async function main(input: string): Promise<unknown> {',
-      '  try {',
-      '    return await run(input);',
-      '  } catch {}',
-      '  return eval(input);',
-      '}',
-      '',
-    ].join('\n'),
-  );
-  writeFileSync(
-    join(dir, 'src', 'run.ts'),
-    [
-      "import { main } from './index.js';",
-      'export async function run(input: string): Promise<string> {',
-      '  const parts: string[] = [];',
-      "  for (const part of input.split(',')) {",
-      '    parts.push(await fetch(part).then((r) => r.text()));',
-      '  }',
-      '  return parts.join(String(main.length));',
-      '}',
-      '',
-    ].join('\n'),
-  );
-  writeFileSync(join(dir, 'src', 'tool.py'), ['import subprocess', '', '', 'def run(cmd):', '    return subprocess.call(cmd, shell=True)', ''].join('\n'));
-
-  // The package check expects a complete analysis. Give each generated fixture
-  // the same complete, reproducible Git history so evidence prerequisites run.
-  must('git', ['init', '--quiet', '--initial-branch=main'], { cwd: dir });
-  must('git', ['add', '--all'], { cwd: dir });
-  const gitEnv = {
-    ...process.env,
-    GIT_AUTHOR_NAME: 'Recurrsive Fixture',
-    GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
-    GIT_COMMITTER_NAME: 'Recurrsive Fixture',
-    GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
-    GIT_AUTHOR_DATE: '2026-12-08T00:00:00.000Z',
-    GIT_COMMITTER_DATE: '2026-12-08T00:00:00.000Z',
-  };
-  must('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'test: seed deterministic fixture'], { cwd: dir, env: gitEnv });
-}
-
-/** The report one build of the CLI writes for the fixture, without the moment it was written. */
-function reportOf(bin, work, label) {
-  const project = join(work, `project-${label}`, 'fixture');
-  writeFixture(project);
-  const output = join(work, `report-${label}.json`);
-  must('node', [bin, 'analyze', '.', '--format', 'json', '--output', output, '--no-graph'], { cwd: project, env: { ...process.env, NO_COLOR: '1' } });
-  const report = readJson(output);
-  delete report.analyzed_at;
-  return report;
-}
-
-/** The tool names an MCP server answers with over stdio. */
-function toolsOf(bin, cwd) {
-  return new Promise((resolveTools, reject) => {
-    const child = spawn('node', [bin], { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
-    let buffer = '';
-    let errors = '';
-    const finish = (outcome) => {
-      clearTimeout(timer);
-      child.kill();
-      outcome();
-    };
-    const timer = setTimeout(() => finish(() => reject(new Error(`${bin} did not list its tools within 30 s\n${errors.trim()}`))), 30_000);
-    const send = (message) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
-    child.stderr.on('data', (chunk) => (errors += chunk));
-    child.on('error', (error) => finish(() => reject(error)));
-    child.on('exit', (code) => finish(() => reject(new Error(`${bin} exited (${code}) before listing its tools\n${errors.trim()}`))));
-    child.stdout.on('data', (chunk) => {
-      buffer += chunk;
-      const lines = buffer.split('\n');
-      buffer = lines.pop() ?? '';
-      for (const line of lines.filter(Boolean)) {
-        const message = JSON.parse(line);
-        if (message.id === 1) {
-          send({ method: 'notifications/initialized' });
-          send({ id: 2, method: 'tools/list' });
-        }
-        if (message.id === 2) finish(() => resolveTools(message.result.tools.map((tool) => tool.name).sort()));
-      }
-    });
-    send({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'packages-check', version: '0' } } });
-  });
-}
-
 /** Rule 5: the tarballs installed with npm outside the workspace answer as this checkout's builds do. */
 async function installedProblems(packages, tarballs, work) {
-  const problems = [];
-  const version = readJson(join(ROOT, 'package.json')).version;
-  const cli = packages.find((p) => p.name === CLI);
-  const mcp = packages.find((p) => p.name === MCP);
-  if (!cli?.published || !mcp?.published) return [`${CLI} and ${MCP} are what people install: both must be published`];
-
   const home = join(work, 'installed');
   mkdirSync(home, { recursive: true });
   writeFileSync(join(home, 'package.json'), `${JSON.stringify({ name: 'installed', private: true }, null, 2)}\n`);
   must('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error', ...tarballs], { cwd: home });
-
-  const installed = (pkg, bin) => join(home, 'node_modules', pkg.name, Object.values(pkg.manifest.bin)[0] ?? bin);
-  const built = (pkg) => join(ROOT, pkg.dir, Object.values(pkg.manifest.bin)[0]);
-
-  const said = must('node', [installed(cli), '--version']).trim();
-  if (said !== version) problems.push(`installed ${CLI} says version ${said}, not ${version}`);
-
-  const here = reportOf(built(cli), work, 'built');
-  const there = reportOf(installed(cli), work, 'installed');
-  if (!(here.findings?.total > 0)) problems.push('the fixture gives no finding: the comparison below would prove nothing');
-  if (here.coverage?.complete !== true) problems.push(`the built CLI's analysis is incomplete: ${here.coverage?.summary}`);
-  if (JSON.stringify(here) !== JSON.stringify(there)) {
-    const differing = Object.keys({ ...here, ...there }).filter((key) => JSON.stringify(here[key]) !== JSON.stringify(there[key]));
-    problems.push(`installed ${CLI} reports the fixture differently from this checkout's build (${differing.join(', ')})`);
-  }
-
-  const fixture = join(work, 'project-built', 'fixture');
-  const [toolsHere, toolsThere] = await Promise.all([toolsOf(built(mcp), fixture), toolsOf(installed(mcp), fixture)]);
-  if (toolsHere.length === 0) problems.push(`${MCP} lists no tool`);
-  if (JSON.stringify(toolsHere) !== JSON.stringify(toolsThere)) {
-    problems.push(`installed ${MCP} lists ${toolsThere.length} tools, this checkout's build ${toolsHere.length}`);
-  }
-  return { problems, summary: `${CLI} ${said}: ${there.findings?.total} findings on the fixture, as built; ${MCP}: ${toolsThere.length} tools, as built` };
+  const installed = (pkg) => withNode(join(home, 'node_modules', pkg.name, binOf(pkg)));
+  return answersAsBuilt(packages, installed, work);
 }
 
 function report(problems) {
@@ -351,7 +198,7 @@ async function check() {
     const { packages, tarballs } = packed(work);
     console.log(`  ✓ ${tarballs.length} packages at ${tarballs[0].pkg.manifest.version}: manifests and tarballs keep the rule`);
     const outcome = await installedProblems(packages, tarballs.map((t) => t.tarball), work);
-    report(Array.isArray(outcome) ? outcome : outcome.problems);
+    report(outcome.problems);
     console.log(`  ✓ installed with npm outside the workspace: ${outcome.summary}`);
   });
 }
