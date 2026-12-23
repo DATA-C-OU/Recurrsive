@@ -140,7 +140,7 @@ export interface SymbolFact {
   ownText?: string[];
   /** What a method returns as its own text (`ownText`) may be what the object it is called on holds (`return self.base`; Python): nothing of its arguments. */
   readsSelf?: true;
-  /** What the function gives is kept for whoever calls it next (`@lru_cache`; Python): what it does is done once, not for each call. */
+  /** What the function gives is kept for whoever calls it next (`@lru_cache`, `once(() => …)`): what it does is done once, not for each call. */
   keepsResult?: true;
   /** The class a function gives an object of, as its file names it: by its annotation, or by what it returns (Python). A method called on what it gives is that class's. */
   returns?: string;

@@ -44,7 +44,7 @@ import type { RouteConfigFact, RouteModuleFact } from './placed-routes.js';
 import { assignsSecret, redact, scanSecrets } from './secrets.js';
 import { awaitsIterationWork, countedBy, endsOnLastTry, iterationsIndependent, saysItRanOut, statementsAfter } from './ts-loops.js';
 import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, reexportedNames, takenFrom } from './ts-module.js';
-import { CallRecorder, calleeRef } from './ts-calls.js';
+import { CallRecorder, calleeRef, resultIsKept } from './ts-calls.js';
 import { Carried, HANDS_ITEMS } from './ts-carried.js';
 import { UrlGuards } from './url-guard.js';
 import { distinctValues } from './carried-values.js';
@@ -528,12 +528,12 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   };
 
   /** What a named function does with what it is handed: the parameters it checks, and what it returns that carries none of them. */
-  const handedTo = (node: ts.Node, kind: SymbolFact['kind']): Pick<SymbolFact, 'checksHanded' | 'takesBody' | 'ownText' | 'guardsUrl'> => {
+  const handedTo = (node: ts.Node, kind: SymbolFact['kind']): Pick<SymbolFact, 'checksHanded' | 'takesBody' | 'ownText' | 'guardsUrl' | 'keepsResult'> => {
     if ((kind !== 'function' && kind !== 'method') || !ts.isFunctionLike(node) || ts.isTypeNode(node) || !('body' in node)) return {};
     const fn = node as ts.FunctionLikeDeclaration;
     const checked = checkedParameters(fn);
     const own = ownTextOf(fn, carried.namesHoldingInput(fn));
-    return { ...(checked.length > 0 ? { checksHanded: checked } : {}), ...takesBodyOf(fn, fw), ...(own ? { ownText: own } : {}), ...(fn.body && guards(fn) ? { guardsUrl: true as const } : {}) };
+    return { ...(checked.length > 0 ? { checksHanded: checked } : {}), ...takesBodyOf(fn, fw), ...(own ? { ownText: own } : {}), ...(fn.body && guards(fn) ? { guardsUrl: true as const } : {}), ...(isCallback(fn) && resultIsKept(fn) ? { keepsResult: true as const } : {}) };
   };
 
   const pushSymbol = (node: ts.Node, kind: SymbolFact['kind'], name: string, qualified: string, params: number, complexity = kind === 'function' || kind === 'method' ? complexityOf(node) : 0): void => {

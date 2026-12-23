@@ -14,7 +14,7 @@
 import ts from 'typescript';
 import { COMMON_METHODS } from '@recurrsive/core';
 import type { CallFact, CarriedValue, FactLocation, HandedOnFact, ImportFact, PerformanceFact, RequestHookFact, SymbolFact } from '@recurrsive/core';
-import { isCallback } from './ts-syntax.js';
+import { declarationOf, isCallback, unwrap } from './ts-syntax.js';
 
 /** Fastify's hooks that run on every request (the others run at startup, on close or as routes are added). */
 const PER_REQUEST_HOOKS = new Set(['onRequest', 'preParsing', 'preValidation', 'preHandler', 'preSerialization', 'onSend', 'onResponse', 'onError', 'onTimeout', 'onRequestAbort']);
@@ -250,6 +250,37 @@ function madeFrom(value: ts.Expression): string | undefined {
   let root: ts.Expression = e.expression;
   while (ts.isPropertyAccessExpression(root) || ts.isCallExpression(root) || ts.isNonNullExpression(root)) root = root.expression;
   return ts.isIdentifier(root) ? root.text : undefined;
+}
+
+/** What a library calls a function that keeps what it is handed gives: lodash's `once`, `memoize`, React's `cache`. */
+const KEEPS_RESULT = /^(?:once|lazy|singleton|memoi[sz]e\w*|cached?)$/i;
+
+/**
+ * Whether a function is handed to what calls it once and keeps what it gives
+ * (`export const version = once(() => hashOf(files))`): what it does is done
+ * once, not for each call. A wrapper of the file's own says so by its code,
+ * where every call of what it is handed runs once; another by its name.
+ */
+export function resultIsKept(fn: ts.ArrowFunction | ts.FunctionExpression): boolean {
+  const wrapped = fn.parent;
+  if (!ts.isCallExpression(wrapped)) return false;
+  const { expression: callee } = wrapped;
+  const declared = ts.isIdentifier(callee) ? declarationOf(callee) : undefined;
+  const wrapper = declared && (ts.isVariableDeclaration(declared) ? declared.initializer && unwrap(declared.initializer) : declared);
+  if (!wrapper || !(ts.isFunctionDeclaration(wrapper) || isCallback(wrapper))) {
+    const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : '';
+    return KEEPS_RESULT.test(name);
+  }
+  const parameter = wrapper.parameters[wrapped.arguments.indexOf(fn)]?.name;
+  if (!parameter || !ts.isIdentifier(parameter) || !wrapper.body) return false;
+  let kept: boolean | undefined;
+  const visit = (n: ts.Node, within: ts.Node): void => {
+    if (kept === false) return;
+    if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === parameter.text) kept = runsOnce(n, within);
+    ts.forEachChild(n, (child) => visit(child, ts.isFunctionLike(n) ? n : within));
+  };
+  visit(wrapper.body, wrapper);
+  return kept === true;
 }
 
 /**

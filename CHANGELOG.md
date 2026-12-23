@@ -91,6 +91,9 @@ they remain in the git history.
   schema or a validation, a pydantic model made of the body whose refusal is
   caught, a yes-or-no question (`validator.isEmail`), a form asked through
   the view that keeps it (`self.form.is_valid()`).
+- Work a wrapper does once and keeps (`once(…)`, `memoize(…)`) is not said
+  to hold the server's thread for each request, as Python's `@lru_cache`
+  was not.
 - A route in each arm of a condition, on what two functions are handed, or
   by two classes is no longer reported as registered twice. A schema's
   `load` (Marshmallow) counts as a check of the body, a value named on the
