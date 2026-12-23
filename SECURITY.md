@@ -37,13 +37,21 @@ What the code does today:
 - **The CLI writes only to `.recurrsive/`** in the repository it analyses
   (results, reports, the knowledge graph); the MCP server keeps its graph in
   memory. Neither changes your code.
-- **What leaves the machine**: nothing, unless you ask for explanations
-  (opportunity evidence and short code excerpts go to the language model you
-  configure, with every credential the secret patterns recognise redacted to
+- **What leaves the machine**: only what somebody turns on. Explanations send
+  opportunity evidence and short code excerpts to the language model you
+  configure, with every credential the secret patterns recognize redacted to
   its first four characters and its length; for a finding made from the git
   history, so do the day, id and subject of the commits it counted, never
-  their authors, with e-mail addresses in a subject removed) or pass a
-  metrics URL (one read of your deployment's metrics).
+  their authors, with e-mail addresses in a subject removed. The lookup of
+  known vulnerabilities sends the names and versions of installed packages to
+  osv.dev. A metrics URL is read once per analysis. A server also asks a
+  repository's git host for its code, and, where an admin connects them,
+  writes opportunities to the repository's GitHub issues, posts events to
+  webhook addresses and messages to Slack. The command line and the MCP tools
+  talk to your own server when you point them at one. There is no telemetry.
+  Each is listed with what is in it, beside everything the server stores and
+  for how long, on the website's page [Your data](https://recurrsive.com/docs/your-data);
+  a test holds that page to the code.
 
 ### The server
 - **Deny by default**: every API route declares the role it needs (viewer,

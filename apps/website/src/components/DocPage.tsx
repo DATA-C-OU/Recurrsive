@@ -45,24 +45,26 @@ export function Code({ children, label }: { children: string; label?: string }) 
   );
 }
 
+/**
+ * A table of the documentation. On a narrow screen each row becomes a block,
+ * every value under its column's name (globals.css, `.doc-table`): three
+ * columns of sentences on a phone are three threads of single words. The roles
+ * are written out because a table laid out as blocks loses its own.
+ */
 export function Table({ head, rows, label }: { head: string[]; rows: ReactNode[][]; label?: string }) {
   return (
     // A table wider than the screen scrolls; the keyboard reaches it, and a screen reader is told what it holds
     <div role="region" aria-label={label ?? head.join(', ')} tabIndex={0} style={{ overflowX: 'auto' }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.92rem' }}>
-        <thead>
-          <tr>
-            {head.map((h) => (
-              <th key={h} scope="col" style={{ textAlign: 'left', padding: '8px 10px', borderBottom: '1px solid var(--border)', color: 'var(--text-primary)' }}>{h}</th>
-            ))}
+      <table role="table" className="doc-table">
+        <thead role="rowgroup">
+          <tr role="row">
+            {head.map((h) => <th key={h} role="columnheader" scope="col">{h}</th>)}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((r, i) => (
-            <tr key={i}>
-              {r.map((cell, j) => (
-                <td key={j} style={{ padding: '8px 10px', borderBottom: '1px solid var(--border)', verticalAlign: 'top' }}>{cell}</td>
-              ))}
+            <tr key={i} role="row">
+              {r.map((cell, j) => <td key={j} role="cell" data-label={head[j]}>{cell}</td>)}
             </tr>
           ))}
         </tbody>

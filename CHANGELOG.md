@@ -32,6 +32,12 @@ they remain in the git history.
   a request reaches, shown with the calls that lead there. On Recurrsive
   before its analysis moved to a worker, it reports the analysis that held
   the server.
+- What Recurrsive sends, to whom and when, and what its server keeps and for
+  how long, on one page of the website ("Your data"), which a test holds to
+  every outbound request and every stored table in the code. The product page
+  and SECURITY.md each named two receivers and left out GitHub issues,
+  webhooks and Slack. The documentation's tables are read as blocks on a
+  phone, and their lines are drawn.
 - An opportunity whose rule a new version no longer has is closed at the
   next analysis, saying so and which rule looks for the same thing now. It
   used to stay open for ever, counted by the gate and fixed by nothing. A
