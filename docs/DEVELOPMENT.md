@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - Node.js 22.12 or later and pnpm 9 (`corepack enable`)
-- git (the inventory uses `git ls-files`)
+- git 2.31 or later (the inventory uses `git ls-files`; an older one cannot be told to run nothing the repository names)
 - Optional: Docker, to run PostgreSQL for the store's contract tests
 
 ## Commands
@@ -12,6 +12,7 @@
 pnpm install --frozen-lockfile
 pnpm turbo run build typecheck lint test      # what CI runs
 node scripts/packages.mjs check               # what would be published to npm keeps its rule (CI runs it too; docs/RELEASING.md)
+node scripts/images.mjs build && node scripts/images.mjs check   # the CLI and the MCP server as images, checked as a person runs them (needs Docker; CI does it on amd64 and arm64)
 node apps/server/dist/bin.js                   # API on :3000; open the dashboard: its first-run setup makes your admin account
 pnpm --filter @recurrsive/server dev          # recompile the server on change (tsc --watch)
 pnpm --filter @recurrsive/dashboard dev       # dashboard on :3100

@@ -3,6 +3,26 @@
 The `recurrsive` executable: analyze a project locally, inspect the results, and
 work with a Recurrsive server.
 
+## As an image
+
+From a checkout, without Node or pnpm. The repository to work on is mounted at
+`/repo`, and the container runs as its owner:
+
+```bash
+docker build --file docker/Dockerfile.package --tag recurrsive .
+docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/repo" recurrsive analyze
+docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/repo" recurrsive gate
+```
+
+Give a command its environment with `--env` (`--env RECURRSIVE_LLM_API_KEY` for
+`--explain`). What a command keeps outside the repository (the facts of files
+that did not change, the session `login` saves) is under `/home/recurrsive` and
+goes with the container; mount a volume there to keep it.
+
+A project without a `package.json` is named after its directory, which in the
+container is `repo`: `config set project.name <name>` gives it its own, kept in
+`.recurrsive/config.json`.
+
 ## Local commands (no server needed)
 
 `recurrsive analyze [path]` runs the deterministic pipeline (`@recurrsive/engine`:
@@ -21,6 +41,10 @@ These commands read those files:
 | `gate` | Whether the project passes its gate as it stands: the open opportunities of the latest analysis, with the decisions recorded since, judged by the project's rules (`gate` in its config) or the defaults (fail on high, warn on medium). Exit code 0 when it passes, 2 when it fails; `--json`; `--fail-on <severity>` |
 | `graph`, `search` | The SQLite knowledge graph (`graph.db`); IDs can be given as the 8-character prefix shown in tables. `graph --export <file>` writes the whole graph to one file: JSON, or GraphML (by the file's extension or `--format`) for tools that draw and query graphs |
 | `init`, `config` | Project configuration |
+
+Color is for a terminal: what a command prints to a file or a pipe is plain
+text. `NO_COLOR=1` turns it off on a terminal too, and `FORCE_COLOR=1` turns it
+on for a log that renders it.
 
 ## Server commands
 

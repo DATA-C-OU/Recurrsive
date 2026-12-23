@@ -17,9 +17,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The checks of every pull request, on the commit being released
+  # The checks of every pull request, on the commit being released. On a release they end by publishing the images
+  # under its version (ci.yml, tool-images-publish), which is what this call may write; by hand they publish nothing.
   verify:
     uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      packages: write
 
   publish:
     needs: verify

@@ -51,6 +51,7 @@ eslint.config.*
 
 # Agent / AI files
 .agents/
+.claude/
 .gemini/
 .recurrsive/
 

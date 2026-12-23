@@ -29,6 +29,14 @@ Claude Code, local tools only:
 claude mcp add recurrsive -- node /path/to/Recurrsive/apps/mcp/dist/bin.js
 ```
 
+The same as an image, without Node or pnpm. The assistant works on the repository
+you mount, as `/repo`:
+
+```bash
+docker build --file docker/Dockerfile.package --build-arg PACKAGE=mcp --tag recurrsive-mcp .
+claude mcp add recurrsive -- docker run --rm -i --user "$(id -u):$(id -g)" --volume "$PWD:/repo" recurrsive-mcp
+```
+
 With a Recurrsive server as well:
 
 ```bash

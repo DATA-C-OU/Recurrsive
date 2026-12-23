@@ -12,14 +12,19 @@
  */
 
 import { createProgram } from './index.js';
+import { failureOf } from './output/failure.js';
 import { bold, red, dim } from './output/terminal.js';
 
-// Catch unhandled rejections that escape Commander's error handling
-process.on('unhandledRejection', (reason) => {
-  const message = reason instanceof Error ? reason.message : String(reason);
-  process.stderr.write(`\n${red(bold('✖ Unhandled rejection:'))} ${message}\n`);
+/** A failure as the person meets it: the machine's refusal in words, a defect of ours with its trace. */
+function fail(err: unknown, defectIs: string): never {
+  const failure = failureOf(err);
+  process.stderr.write(`\n${red(bold(failure.defect ? `✖ ${defectIs}:` : '✖'))} ${failure.message}\n`);
+  for (const line of failure.detail) process.stderr.write(`${failure.defect ? dim(line) : `  ${line}`}\n`);
   process.exit(1);
-});
+}
+
+// Catch unhandled rejections that escape Commander's error handling
+process.on('unhandledRejection', (reason) => fail(reason, 'Unhandled rejection'));
 
 async function main(): Promise<void> {
   const program = createProgram();
@@ -27,13 +32,7 @@ async function main(): Promise<void> {
   try {
     await program.parseAsync(process.argv);
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    const stack = err instanceof Error ? err.stack : undefined;
-    process.stderr.write(`\n${red(bold('✖ Fatal error:'))} ${message}\n`);
-    if (stack) {
-      process.stderr.write(`${dim(stack)}\n`);
-    }
-    process.exit(1);
+    fail(err, 'Fatal error');
   }
 }
 

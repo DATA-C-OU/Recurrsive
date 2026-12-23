@@ -17,8 +17,26 @@ import { largest } from '@recurrsive/core';
 
 const ESC = '\x1b[';
 
-const isColorDisabled =
-  process.env['NO_COLOR'] !== undefined || process.env['TERM'] === 'dumb';
+/** What decides about color of a stream the CLI writes to: whether it is a terminal, and what that terminal shows. */
+export interface OutputStream {
+  isTTY?: boolean;
+  hasColors?: (env?: object) => boolean;
+}
+
+/**
+ * Whether a stream shows color. A terminal does, unless it cannot (`TERM=dumb`) or `NO_COLOR` asks it not to; a
+ * file, a pipe and a log do not, where the codes would be written among the words. `FORCE_COLOR` says otherwise
+ * for a log that renders them (`0` for never). Node decides about a terminal (`hasColors`).
+ */
+export function showsColor(stream: OutputStream, env: NodeJS.ProcessEnv): boolean {
+  const forced = env['FORCE_COLOR'];
+  if (forced) return forced !== '0' && forced !== 'false';
+  if (env['NO_COLOR']) return false;
+  return Boolean(stream.isTTY) && (stream.hasColors?.(env) ?? true);
+}
+
+/** The same words go to either stream, so they are colored only when both show it: neither ever receives raw codes. */
+const colored = [process.stdout, process.stderr].every((stream) => showsColor(stream, process.env));
 
 /**
  * Wrap text in an ANSI escape sequence pair.
@@ -26,10 +44,10 @@ const isColorDisabled =
  * @param open - Opening escape code number.
  * @param close - Closing escape code number.
  * @param text - The text to wrap.
- * @returns Colorized string (or plain if NO_COLOR is set).
+ * @returns Colorized string, or the text as it is where color is not shown.
  */
 function ansi(open: number, close: number, text: string): string {
-  if (isColorDisabled) return text;
+  if (!colored) return text;
   return `${ESC}${open}m${text}${ESC}${close}m`;
 }
 

@@ -515,6 +515,16 @@ they remain in the git history.
   MCP server with the builds the tests ran; `release.yml` publishes a GitHub
   release's packages with provenance. It waits for the owner's npm
   organisation and token.
+- Recurrsive runs from an image, for a person with Docker and neither Node nor
+  pnpm: `docker/Dockerfile.package` builds the CLI or the MCP server, the
+  repository to work on is mounted at `/repo`, and the container runs as
+  whoever owns it, so what it writes is theirs. `scripts/images.mjs check`
+  holds the images to one rule as a person runs them: they answer as the
+  checkout's builds do (the comparison the npm packages keep), a stranger to
+  the repository is refused in words, and an interrupted container stops. CI
+  does it on amd64 and arm64 for every pull request and rehearses publishing
+  to a registry of its own; from `main` it publishes to GitHub's container
+  registry. Nothing is published yet (docs/RELEASING.md).
 - Everything in the repository is and stays Apache-2.0, SAML SSO and the audit
   trail included; no feature is held back for a paid plan (docs/STRATEGY.md).
   The server's `ENABLE_ENTERPRISE` switch, which could turn SSO off as a
@@ -525,6 +535,15 @@ they remain in the git history.
 
 ### Fixed
 
+- What the CLI prints to a file or a pipe is plain text. It wrote terminal
+  color codes wherever it printed unless `NO_COLOR` was set, so a redirected
+  `recurrsive gate` was full of them. Color is now for a terminal that shows
+  it, and `FORCE_COLOR` turns it on for a log that renders it.
+- `recurrsive analyze` finds out that it may not write where the analysis is
+  kept before it reads the project, not after; and the CLI says what the
+  machine refuses (a directory that may not be written, a full disk) in words,
+  naming the place and what to do. It printed a stack trace, which is kept for
+  a defect of its own.
 - What the history rules report is still going on. "Files that keep needing
   fixes" counted fix commits over the year before the analyzed commit,
   whenever they were made: on Recurrsive's own repository three of the six
@@ -1311,6 +1330,17 @@ they remain in the git history.
 
 ### Security
 
+- An analysis runs nothing the repository names. Git starts programs a
+  repository's own configuration asks for, and `analyze`, `init` and `change`
+  ask git: on a repository whose `.git/config` came with it (an unpacked
+  archive, a shared directory; a clone does not bring one) all three ran them,
+  `change` also its filters and its checkout hook. Every question to git now
+  goes through one function that answers those settings with nothing to run,
+  and leaves the person's own configuration as it is. It needs git 2.31
+  (March 2021), and says so on an older one.
+- `hono`, installed for the MCP SDK, is raised to 4.13.28 (GHSA-fchq-xxfc-3c5m,
+  low, in an AWS Lambda adapter nothing here uses): Recurrsive's own analysis
+  named it.
 - No known advisory is left in what ships or in the tooling (`pnpm audit`:
   none; it had found 45, two of them in what ships). zod moved to 4 (an
   out-of-memory advisory on oversized constrained collections), the MCP SDK's
