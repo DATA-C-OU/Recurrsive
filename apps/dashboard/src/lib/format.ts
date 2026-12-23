@@ -45,6 +45,16 @@ export function formatDuration(ms: number | null | undefined): string {
   return `${m}m ${Math.round((ms % 60_000) / 1000)}s`;
 }
 
+/**
+ * How long the engine took over a run, without the model's explanations: what can be compared between runs.
+ * Null for a run that asked for explanations before their time was recorded.
+ */
+export function engineTime(run: { durationMs: number; explanations?: { requested: boolean; duration_ms?: number } | undefined }): number | null {
+  const model = run.explanations;
+  if (model?.duration_ms !== undefined) return Math.max(0, run.durationMs - model.duration_ms);
+  return model?.requested ? null : run.durationMs;
+}
+
 /** Bytes as `5.4 KB` etc. */
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) return DASH;

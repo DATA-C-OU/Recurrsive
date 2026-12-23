@@ -174,6 +174,8 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
       const sourceLines = (state.getFacts()?.stats ?? cache.stats)?.sourceLines ?? 0;
       const metrics = [
         { label: 'Analysis time', value: (cache.durationMs / 1000).toFixed(1), unit: 's' },
+        // The model's part of it: without it one run seems many times slower than another that asked for no explanations
+        ...(cache.explanations?.duration_ms !== undefined ? [{ label: 'Of it, explanations', value: (cache.explanations.duration_ms / 1000).toFixed(1), unit: 's' }] : []),
         { label: 'Source lines', value: sourceLines.toLocaleString('en-US'), unit: 'lines' },
         {
           label: 'Finding density',

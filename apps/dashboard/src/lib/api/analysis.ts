@@ -145,6 +145,8 @@ export interface ExplanationOutcome {
   error?: string;
   /** Each opportunity a failure left without an explanation, and why. */
   failures?: Array<{ opportunity_id: string; error: string }>;
+  /** How long the model's part of the run took, when the model was asked (recorded since 2026-12-23). */
+  duration_ms?: number;
   /** Tokens sent to and written by the model in this run (explanations and brief). */
   usage?: { input_tokens: number; output_tokens: number };
   /** What happened to the brief; `none` when no opportunity was open. */

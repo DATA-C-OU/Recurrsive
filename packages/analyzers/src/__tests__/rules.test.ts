@@ -4,6 +4,8 @@ import { FindingSchema, HISTORY_DEFAULTS, judgedPrecision } from '@recurrsive/co
 import {
   createDefaultAnalyzers,
   allRules,
+  replacementOf,
+  unknownRules,
   ANALYZER_DEFINITIONS,
   FactIndex,
   notAskedFor,
@@ -174,6 +176,15 @@ describe('rule catalog contract', () => {
   it('has unique rule IDs namespaced by domain', () => {
     expect(new Set(rules.map((r) => r.id)).size).toBe(rules.length);
     for (const r of rules) expect(r.id).toMatch(/^[a-z-]+\.[a-z0-9-]+$/);
+  });
+
+  it('a rule that took another\'s place names it: an id no rule has any more, claimed once', () => {
+    const replaced = rules.flatMap((r) => r.replaces ?? []);
+    expect(new Set(replaced).size).toBe(replaced.length);
+    expect(replaced.filter((id) => rules.some((r) => r.id === id))).toEqual([]);
+    expect(replacementOf('performance.blocking-io-in-async')?.id).toBe('performance.blocking-work');
+    expect(replacementOf('performance.blocking-work')).toBeUndefined();
+    expect(unknownRules(['no.such', 'performance.blocking-io-in-async'])).toBe('no.such, performance.blocking-io-in-async (performance.blocking-work took its place)');
   });
 
   it('states precision, its basis, rationale, fix and effort for every rule', () => {

@@ -14,7 +14,7 @@
  * @packageDocumentation
  */
 
-import { plural } from '@recurrsive/core';
+import { formatRunTime, plural } from '@recurrsive/core';
 import type { Command } from 'commander';
 import { apiGet } from '../config.js';
 import { reportApiError } from '../api-errors.js';
@@ -26,6 +26,8 @@ interface AnalysisRun {
   startedAt: string;
   completedAt: string | null;
   durationMs: number;
+  /** What the model's part of the run did, with how long it took. */
+  explanations?: { duration_ms?: number };
   findingCount: number;
   opportunityCount: number;
   includeReasoning: boolean;
@@ -91,7 +93,7 @@ export function registerComparisonsCommand(program: Command): void {
           r.status === 'success' ? r.status : red(r.status),
           String(r.findingCount),
           String(r.opportunityCount),
-          `${r.durationMs} ms`,
+          formatRunTime(r),
         ]),
       ));
       console.log('');

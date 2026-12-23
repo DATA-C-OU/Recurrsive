@@ -225,6 +225,14 @@ describe('the gate, with the project\'s own rules', () => {
     expect(verdict.notes[0]).toBe('The gate\'s rules name "security.no-such-rule", which is no rule of this analysis: it gates nothing.');
     expect(verdict.notes[1]).toContain('The gate did not assess');
   });
+
+  it('a rule that is gone is said with the one that took its place', async () => {
+    const own = await analysedWith('.recurrsive/config.json', JSON.stringify({
+      version: '1', project: { name: 'sample' }, gate: { fail_on: 'none', warn_on: 'none', rules: { 'performance.blocking-io-in-async': { fail_on: 'low' } } },
+    }));
+    expect(evaluateGate({ opportunities: own.opportunities, coverage: own.coverage, inForce: own.gate }).notes[0])
+      .toBe('The gate\'s rules name "performance.blocking-io-in-async" ("performance.blocking-work" took its place), which is no rule of this analysis: it gates nothing.');
+  });
 });
 
 describe('the gate over rules that ran on part of what they read', () => {

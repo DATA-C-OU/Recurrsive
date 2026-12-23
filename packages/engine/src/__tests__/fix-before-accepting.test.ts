@@ -62,6 +62,16 @@ describe('fixing what an analysis showed, and analyzing again', () => {
     await writeFile(join(root, 'src', 'server.ts'), UNSAFE);
   });
 
+  it('an opportunity of a rule that is gone is closed, naming the rule that took its place', () => {
+    const [kept] = first.opportunities;
+    const gone = { ...kept!, id: 'gone', tags: ['performance.blocking-io-in-async'], status: 'proposed' as const };
+    const { opportunities } = reconcileOpportunities([...first.opportunities, gone], first.opportunities, '2026-12-22T00:00:00.000Z', reconcileScopeOf(first, undefined, first.engineVersion).scope);
+    expect(opportunities.find((o) => o.id === 'gone')).toMatchObject({
+      status: 'archived',
+      decision_reason: 'Closed on 2026-12-22: this version of Recurrsive no longer has the rule that found it (performance.blocking-io-in-async), so no analysis checks it. "Work that holds the server\'s thread" looks for this now. Not counted as a fix.',
+    });
+  });
+
   it('the rules that count commits in a window of the history are never credited that way', () => {
     const { scope } = reconcileScopeOf(first);
     const history = allRules().filter((rule) => (rule.needs ?? []).some((need) => need.startsWith('git.history'))).map((rule) => rule.id).sort();

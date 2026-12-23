@@ -329,6 +329,10 @@ function foundIn(locations: ReadonlyArray<{ file?: string | undefined }>, hashOf
 /** The rules that count commits in a window of the git history: what they reported leaves when the window moves, with no change to the code. */
 const LEAVE_WITH_TIME: ReadonlySet<string> = new Set(allRules().filter((rule) => (rule.needs ?? []).some((need) => need.startsWith('git.history'))).map((rule) => rule.id));
 
+/** Every rule of this version, and for each one that is gone the title of the rule that took its place. */
+const RULES: ReadonlySet<string> = new Set(allRules().map((rule) => rule.id));
+const REPLACED_BY: ReadonlyMap<string, string> = new Map(allRules().flatMap((rule) => (rule.replaces ?? []).map((id): [string, string] => [id, rule.title])));
+
 /**
  * What a run checked, as the comparison with the analysis before reads it, and
  * the locations it had suppressed by rule (kept for the next comparison): one
@@ -349,6 +353,8 @@ export function reconcileScopeOf(
       // The two analyses compare as a before and an after of the code only when one engine made both
       sameEngine: madeBefore != null && madeBefore === run.engineVersion,
       rulesRun: new Set(run.rulesRun),
+      rules: RULES,
+      replacedBy: REPLACED_BY,
       partial: new Set((run.coverage.evidencePartial ?? []).map((p) => p.ruleId)),
       notAssessed: new Map((run.coverage.notAssessed ?? []).map((n) => [n.ruleId, new Set(n.files)])),
       ruleBasis: run.ruleBasis,

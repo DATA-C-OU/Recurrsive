@@ -231,6 +231,11 @@ export interface NotAssessed {
 
 interface RuleDefinition {
   id: string;
+  /**
+   * Rules this one took the place of, by the ids they had. What an earlier analysis, a gate or a suppression
+   * still names by such an id is met with what looks for it now, never with silence.
+   */
+  replaces?: string[];
   /** Evidence that must be available before this rule can make a meaningful assessment, beyond what `reads` says. */
   needs?: EvidenceNeedId[];
   /**

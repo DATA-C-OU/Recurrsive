@@ -5,7 +5,7 @@ import { Page, Section, Stat } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { useLiveApi } from "@/hooks/useApi";
 import { getAnalysisHistory, getFindingsSummary, getTopCategories } from "@/lib/api";
-import { formatDate, formatDuration, humanize } from "@/lib/format";
+import { engineTime, formatDate, formatDuration, humanize } from "@/lib/format";
 
 function Bars({ entries }: { entries: Array<{ name: string; count: number }> }) {
   const max = entries.reduce((most, e) => Math.max(most, e.count), 1);
@@ -40,14 +40,16 @@ export default function AnalyticsPage() {
             Findings: r.findingCount,
             "Open opportunities": r.opportunityCount,
           }));
-          const avgDuration = ok.length ? ok.reduce((s, r) => s + r.durationMs, 0) / ok.length : null;
+          // Without the model's explanations, which a run may or may not ask for: one average over both kinds is the speed of neither
+          const times = ok.flatMap((r) => engineTime(r) ?? []);
+          const average = times.length ? times.reduce((s, t) => s + t, 0) / times.length : null;
           return (
             <>
               <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                 <Stat label="Analysis runs" value={list.length} />
                 <Stat label="Successful" value={ok.length} />
                 <Stat label="Failed" value={list.length - ok.length} />
-                <Stat label="Average duration" value={formatDuration(avgDuration)} />
+                <Stat label="Average time, explanations aside" value={formatDuration(average)} />
               </div>
               <Section title="Findings and open opportunities per run" description="Successful analyses of this project, oldest to newest">
                 <div className="h-[260px]" role="img" aria-label={`Bar chart of findings and open opportunities for ${ok.length} successful analysis runs`}>

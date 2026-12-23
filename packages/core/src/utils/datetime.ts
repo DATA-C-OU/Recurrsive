@@ -61,3 +61,17 @@ export function formatDuration(ms: number): string {
   return `${seconds}s`;
 }
 
+/**
+ * How long a run took, and how much of it the model's explanations did, as
+ * every surface says it. The two are not one speed: a run that asks the model
+ * takes minutes longer than one that does not, with the engine as fast in both.
+ *
+ * @example
+ * ```ts
+ * formatRunTime({ durationMs: 287000, explanations: { duration_ms: 245000 } }); // '4m 47s, 4m 5s of it for the model\'s explanations'
+ * ```
+ */
+export function formatRunTime(run: { durationMs: number; explanations?: { duration_ms?: number | undefined } | undefined }): string {
+  const model = run.explanations?.duration_ms;
+  return `${formatDuration(run.durationMs)}${model === undefined ? '' : `, ${formatDuration(model)} of it for the model's explanations`}`;
+}

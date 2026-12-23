@@ -137,6 +137,7 @@ export {
   RECURRSIVE_ID_NAMESPACE,
   nowISO,
   formatDuration,
+  formatRunTime,
   plural,
   versionBefore,
   isPreRelease,

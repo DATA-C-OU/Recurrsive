@@ -107,6 +107,8 @@ describe('the reasoning step with a budget', () => {
     const result = await reasonOverAnalysis(input(3), { requested: true, llm: { adapter: withTokenBudget(provider, { tokens: 0, reason: REASON }), model: 'test-model' } });
     expect(provider.calls).toBe(0);
     expect(result.record).toMatchObject({ requested: true, explained: 0, failed: 0, error: REASON });
+    // the model was not asked, so none of the run's time was its
+    expect(result.record.duration_ms).toBeUndefined();
     expect(result.opportunities.every((o) => !o.explanation)).toBe(true);
   });
 
@@ -128,7 +130,7 @@ describe('the reasoning step with a budget', () => {
   it('within its budget, the step runs whole', async () => {
     const provider = new Provider();
     const result = await reasonOverAnalysis(input(2), { requested: true, llm: { adapter: withTokenBudget(provider, { tokens: 1_000_000, reason: REASON }), model: 'test-model' } });
-    expect(result.record).toMatchObject({ explained: 2, failed: 0 });
+    expect(result.record).toMatchObject({ explained: 2, failed: 0, duration_ms: expect.any(Number) });
     expect(result.record.error).toBeUndefined();
     // two explanations and the brief were asked for (this provider answers a brief with an explanation, which is refused)
     expect(provider.calls).toBeGreaterThanOrEqual(3);

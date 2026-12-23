@@ -714,6 +714,11 @@ the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).
   count commits in a window of the git history are never credited this way
   (their findings leave when the window moves), nor is a file that was
   relabeled as generated or vendored.
+  A rule that did not run leaves its opportunities as they were, since it
+  may run again; a rule this version does not have closes them, saying so
+  and which rule looks for the same thing now. The rule that took
+  another's place names it (`replaces`), and whatever meets an id no rule
+  has (this comparison, the gate, a suppression) reads it from there.
   `ruleFeedback` turns decisions into calibration counts.
   What an analysis is compared with is read in one place
   (`engine/src/stored-analysis.ts`): the record `recurrsive analyze` keeps in

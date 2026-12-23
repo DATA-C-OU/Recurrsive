@@ -29,6 +29,17 @@ describe('buildTimeline', () => {
     expect(t.trends.find((s) => s.dimension === 'security')!.data_points.map((p) => p.value)).toEqual([61, 82]);
   });
 
+  it('says how long a run took, and how much of it the model did when it was asked', () => {
+    const t = buildTimeline([
+      run('engine', '2026-11-01T10:00:00.000Z', '2026-11-01T10:00:42.000Z'),
+      run('model', '2026-11-02T10:00:00.000Z', '2026-11-02T10:04:47.000Z', { explanations: { ...EXPLANATIONS, requested: true, duration_ms: 245_000 } }),
+    ], [], () => undefined);
+    expect(t.events.map((e) => e.description)).toEqual([
+      '4 findings, 3 open opportunities, health 80; took 4m 47s, 4m 5s of it for the model\'s explanations.',
+      '4 findings, 3 open opportunities, health 80; took 42s.',
+    ]);
+  });
+
   it('attributes each outcome to the run that observed it and lists events newest first', () => {
     const outcomes: StoredOutcome[] = [
       { opportunityId: 'o1', ruleId: 'security.x', kind: 'validated', before: 2, after: 0, at: '2026-11-02T10:00:03.000Z' },

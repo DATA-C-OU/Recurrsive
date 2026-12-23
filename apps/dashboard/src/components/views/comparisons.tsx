@@ -111,7 +111,10 @@ export default function ComparisonsPage() {
                       <tr key={r.id}>
                         <td className="px-3 py-2 text-text-primary">{formatDateTime(r.startedAt)}</td>
                         <td className="px-3 py-2 text-text-secondary">{r.status === "error" ? `error: ${r.error ?? "unknown"}` : r.status}</td>
-                        <td className="px-3 py-2 tabular-nums text-text-secondary">{formatDuration(r.durationMs)}</td>
+                        <td className="px-3 py-2 tabular-nums text-text-secondary">
+                          {formatDuration(r.durationMs)}
+                          {r.explanations?.duration_ms !== undefined ? <span className="block text-xs">{formatDuration(r.explanations.duration_ms)} of it explanations</span> : null}
+                        </td>
                         <td className="px-3 py-2 tabular-nums text-text-primary">{r.findingCount}</td>
                         <td className="px-3 py-2 tabular-nums text-text-primary">{r.opportunityCount}</td>
                       </tr>

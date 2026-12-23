@@ -324,7 +324,10 @@ function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) 
           About this analysis
         </summary>
         <div className="mt-3 space-y-3">
-          <p className="text-sm text-text-secondary">Took {formatDuration(lastRun.durationMs)}.</p>
+          <p className="text-sm text-text-secondary">
+            Took {formatDuration(lastRun.durationMs)}
+            {lastRun.explanations?.duration_ms !== undefined ? `, ${formatDuration(lastRun.explanations.duration_ms)} of it for the model's explanations` : ''}.
+          </p>
           <ExplanationsLine outcome={lastRun.explanations} />
           <DataView state={metrics} loadingLabel="Loading analysis metrics…">
             {(list) =>
