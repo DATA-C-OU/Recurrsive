@@ -54,15 +54,19 @@ async function getGraphClient(): Promise<{
   return { client, projectRoot };
 }
 
-/**
- * Resolve a full entity ID from an ID or a unique ID prefix (as shown in the
- * 8-character ID columns).
- */
-async function resolveEntityId(client: ExtendedGraphClient, idOrPrefix: string): Promise<string | null | 'ambiguous'> {
-  if (await client.getEntity(idOrPrefix)) return idOrPrefix;
-  const matches = (await client.getEntities()).filter((e) => e.id.startsWith(idOrPrefix)).map((e) => e.id);
-  if (matches.length === 1) return matches[0]!;
-  return matches.length === 0 ? null : 'ambiguous';
+/** The entity a word names, or null after saying why there is none: nothing has that name, or several do. */
+async function entityNamed(client: ExtendedGraphClient, word: string): Promise<Entity | null> {
+  const { entity, candidates, more } = await client.named(word);
+  if (entity) return entity;
+  if (candidates.length === 0) {
+    error(`Entity not found: ${word}`);
+    info('Name it by its path, its name or its ID; find it with --search or --type.');
+  } else {
+    error(`"${word}" could be any of ${more ? 'more than ' : ''}${plural(candidates.length, 'entity', 'entities')}. Name one by its path or its ID:`);
+    console.log(table(['Qualified Name', 'Type', 'ID'], candidates.map((e) => [e.qualified_name, e.type, e.id.slice(0, 8)])));
+  }
+  process.exitCode = 1;
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -81,7 +85,7 @@ export function registerGraphCommand(program: Command): void {
     .option('--stats', 'Show entity/relationship counts by type')
     .option('--type <entityType>', 'List entities of a specific type')
     .option('--search <pattern>', 'Find entities whose name, path or description contains the pattern')
-    .option('--neighbors <id>', 'Show what an entity is connected to, a kind at a time (imported by, contains, …)')
+    .option('--neighbors <entity>', 'Show what an entity is connected to, a kind at a time (imported by, contains, …): its path, name or ID')
     .option('--depth <n>', 'With --neighbors: the entities within this many steps, nearest first', wholeNumber())
     .option('--limit <n>', `With --neighbors: how many to list (default: ${CONNECTIONS_SHOWN} of each kind, or the nearest ${NEAREST_SHOWN})`, wholeNumber())
     .option('--export <file>', 'Write the whole graph to this file')
@@ -196,15 +200,9 @@ async function searchGraph(client: ExtendedGraphClient, pattern: string): Promis
 }
 
 /** What an entity is connected to, a kind at a time; or, to a greater depth, the entities within reach of it. */
-async function showNeighbors(client: ExtendedGraphClient, id: string, depth: number, limit: number | undefined): Promise<void> {
-  const resolved = await resolveEntityId(client, id);
-  const entity = resolved && resolved !== 'ambiguous' ? await client.getEntity(resolved) : null;
-  if (!entity) {
-    error(resolved === 'ambiguous' ? `ID prefix "${id}" matches several entities; use more characters.` : `Entity not found: ${id}`);
-    info('Find IDs with --search or --type.');
-    process.exitCode = 1;
-    return;
-  }
+async function showNeighbors(client: ExtendedGraphClient, word: string, depth: number, limit: number | undefined): Promise<void> {
+  const entity = await entityNamed(client, word);
+  if (!entity) return;
   header(depth === 1 ? `Connections of: ${entity.name}` : `Within ${depth} steps of: ${entity.name}`);
   console.log(`  ${bold('Entity:')}  ${cyan(entity.qualified_name)} (${entity.type})`);
   console.log(`  ${bold('ID:')}      ${dim(entity.id)}`);

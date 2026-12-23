@@ -136,8 +136,8 @@
      "Find entities whose name, path or description contains the pattern"
     ],
     [
-     "--neighbors <id>",
-     "Show what an entity is connected to, a kind at a time (imported by, contains, …)"
+     "--neighbors <entity>",
+     "Show what an entity is connected to, a kind at a time (imported by, contains, …): its path, name or ID"
     ],
     [
      "--depth <n>",

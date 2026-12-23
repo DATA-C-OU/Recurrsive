@@ -18,7 +18,7 @@ import type { Entity, EntityType, Relationship } from '@recurrsive/core';
 import { GraphError, plural, inTextOrder, RelationTypeSchema, relationWords } from '@recurrsive/core';
 // GraphClient interface is implemented via ExtendedGraphClient
 import type {
-  ConnectionGroup, ConnectionOptions, ExtendedGraphClient, GraphListOptions, GraphStats, Neighborhood, NeighborOptions, Reach, ReachOptions,
+  ConnectionGroup, ConnectionOptions, ExtendedGraphClient, GraphListOptions, GraphStats, Named, Neighborhood, NeighborOptions, Reach, ReachOptions,
 } from './types.js';
 import { migrate } from '../migrations/index.js';
 
@@ -98,6 +98,12 @@ function rowToRelationship(row: Record<string, unknown>): Relationship {
 
 /** Connections of each kind returned when no number is asked for. */
 export const CONNECTIONS_SHOWN = 20;
+
+/** The most entities named as what a word could mean. */
+const CANDIDATES_SHOWN = 10;
+
+/** The first characters of an id, enough of them that a word is not taken for one by chance. */
+const ID_PREFIX = /^[0-9a-f]{8}[0-9a-f-]{0,27}$/i;
 
 /** Where the entities around a starting one are: how far, and which one each was reached from. */
 interface Distances {
@@ -248,6 +254,47 @@ export class SqliteGraphClient implements ExtendedGraphClient {
         'QUERY_FAILED',
         error,
       );
+    }
+  }
+
+  /**
+   * The entity a word names, as a person or an agent has it: its id, its
+   * qualified name (`src/auth.ts`, `src/auth.ts#login`), the first eight or
+   * more characters of its id, or its name or the end of its path when only
+   * one entity has it. The first of these that finds anything answers; when
+   * it finds several, they are the candidates and none is picked.
+   *
+   * @param word - What the entity is called.
+   * @throws {GraphError} If the query fails.
+   */
+  async named(word: string): Promise<Named> {
+    const asked = word.trim();
+    if (asked === '') return { entity: null, candidates: [], more: false };
+    const exact = await this.getEntity(asked);
+    if (exact) return { entity: exact, candidates: [], more: false };
+    try {
+      const db = this.getDb();
+      // One more than is shown, to say when there are more
+      const room = CANDIDATES_SHOWN + 1;
+      const rows = (where: string, values: readonly string[]): Entity[] =>
+        (db.prepare(`SELECT * FROM entities WHERE ${where} ORDER BY qualified_name, id LIMIT ?`).all([...values, room]) as Record<string, unknown>[]).map(rowToEntity);
+      // The name of what a path ends with (`lib/auth.ts`, `lib/auth.ts#Session.open`): with it, the names' own index finds the few to compare
+      const ends = [asked, asked.split('/').pop()!, asked.split(/[#.]/).pop()!];
+      const ways = [
+        () => rows('qualified_name = ?', [asked]),
+        // As a range of the ids' own index: `g` follows every character an id holds
+        () => (ID_PREFIX.test(asked) ? rows('id >= ? AND id < ?', [asked.toLowerCase(), `${asked.toLowerCase()}g`]) : []),
+        () => rows(`name IN (?, ?, ?) AND (name = ? OR substr(qualified_name, -length(?) - 1) = '/' || ?)`, [...ends, asked, asked, asked]),
+      ];
+      for (const way of ways) {
+        const found = way();
+        if (found.length === 1) return { entity: found[0]!, candidates: [], more: false };
+        if (found.length > 1) return { entity: null, candidates: found.slice(0, CANDIDATES_SHOWN), more: found.length > CANDIDATES_SHOWN };
+      }
+      return { entity: null, candidates: [], more: false };
+    } catch (error) {
+      if (error instanceof GraphError) throw error;
+      throw new GraphError(`Failed to look up "${word}"`, 'QUERY_FAILED', error);
     }
   }
 

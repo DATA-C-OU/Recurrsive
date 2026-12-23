@@ -41,6 +41,7 @@ export {
   type ExtendedGraphClient,
   type GraphListOptions,
   type GraphStats,
+  type Named,
   type Neighborhood,
   type NeighborOptions,
   type Reach,

@@ -50,6 +50,54 @@ afterAll(async () => {
   await client.dispose();
 });
 
+describe('named', () => {
+  const told = async (word: string) => {
+    const { entity: one, candidates, more } = await client.named(word);
+    return one ? one.qualified_name : [candidates.map((e) => e.qualified_name), more];
+  };
+
+  it('finds an entity by its id, its path or qualified name, the first characters of its id, its name or the end of its path', async () => {
+    expect(await told(db.id)).toBe('src/db.ts');
+    expect(await told('src/db.ts')).toBe('src/db.ts');
+    expect(await told('src/db.ts#open')).toBe('src/db.ts#open');
+    expect(await told('db.ts')).toBe('src/db.ts');
+    expect(await told(' open ')).toBe('src/db.ts#open');
+    expect(await told('npm:pg')).toBe('npm:pg');
+    const known = entity('file', 'src/known.ts');
+    await client.upsertEntity({ ...known, id: 'abcdef01-0000-4000-8000-000000000000' });
+    for (const start of ['abcdef01', 'ABCDEF01-0000']) expect(await told(start)).toBe('src/known.ts');
+    await client.deleteEntity('abcdef01-0000-4000-8000-000000000000');
+  });
+
+  it('gives those a word could mean when there are several, and picks none', async () => {
+    const others = [entity('file', 'src/lib/config.ts'), entity('file', 'src/config.ts'), entity('file', 'test/lib/config.ts')];
+    await client.upsertMany(others, []);
+    // Its whole path names one, though others end with it
+    expect(await told('src/config.ts')).toBe('src/config.ts');
+    expect(await told('lib/config.ts')).toEqual([['src/lib/config.ts', 'test/lib/config.ts'], false]);
+    expect((await told('config.ts') as [string[], boolean])[0].sort()).toEqual(['src/config.ts', 'src/lib/config.ts', 'test/lib/config.ts']);
+    // The ids of this graph all begin alike: the first ten, and that there are more
+    const [shown, more] = await told('00000000') as [string[], boolean];
+    expect([shown.length, more]).toEqual([10, true]);
+    for (const e of others) await client.deleteEntity(e.id);
+  });
+
+  it('finds a name among many that differ from it only in case, and what a path ends with inside a file', async () => {
+    const lower = Array.from({ length: 30 }, (_, i) => entity('function', `src/r/${i}.ts#router`));
+    const upper = entity('class', 'src/r/z.ts#Router');
+    const method = { ...entity('function', 'src/r/z.ts#Router.open'), name: 'open' };
+    await client.upsertMany([...lower, upper, method], []);
+    expect(await told('Router')).toBe('src/r/z.ts#Router');
+    expect((await told('router') as [string[], boolean])[1]).toBe(true);
+    expect(await told('r/z.ts#Router.open')).toBe('src/r/z.ts#Router.open');
+    for (const e of [...lower, upper, method]) await client.deleteEntity(e.id);
+  });
+
+  it('says nothing has a name that is only part of one', async () => {
+    for (const word of ['', '  ', 'b.ts', 'src', 'no-such-file.ts', 'deadbeef', '%', "'"]) expect(await told(word), word).toEqual([[], false]);
+  });
+});
+
 describe('connections', () => {
   it('gives an entity\'s own relationships, a kind at a time, with how many there are and the first of them by name', async () => {
     const kinds = await client.connections(db.id);

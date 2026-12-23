@@ -33,6 +33,16 @@ export interface Neighborhood {
   truncated: boolean;
 }
 
+/** The entities a person's or an agent's word for one could mean: one when it names it, several when it could be any of them, none when it names nothing. */
+export interface Named {
+  /** The entity, when the word names exactly one. */
+  entity: Entity | null;
+  /** Those it could mean when there are several, the first ten. */
+  candidates: Entity[];
+  /** Whether it could mean more than those. */
+  more: boolean;
+}
+
 /** Which way a relationship is read from an entity: `out` from it, `in` to it. */
 export type ConnectionDirection = 'out' | 'in';
 
@@ -98,6 +108,14 @@ export interface ExtendedGraphClient extends GraphClient {
    * ways), each visited once, and the relationships between them.
    */
   getNeighbors(entityId: string, depth?: number, options?: NeighborOptions): Promise<Neighborhood>;
+
+  /**
+   * The entity a word names: its id, its qualified name (a file's path), the
+   * first characters of its id as tables show them, or its name or the end of
+   * its path when only one has it. The first of these that finds anything
+   * answers; several found are candidates, never one of them picked.
+   */
+  named(word: string): Promise<Named>;
 
   /**
    * An entity's own relationships, a kind at a time (one type, one way): how

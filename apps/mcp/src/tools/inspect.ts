@@ -17,9 +17,10 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import type { Finding } from '@recurrsive/core';
-import { EntityTypeSchema, OpportunityCategorySchema, RelationTypeSchema, SeveritySchema, inListingOrder } from '@recurrsive/core';
+import type { Entity, Finding } from '@recurrsive/core';
+import { EntityTypeSchema, OpportunityCategorySchema, RelationTypeSchema, SeveritySchema, inListingOrder, plural } from '@recurrsive/core';
 import { CATEGORY_DIMENSION, HEALTH_DIMENSIONS } from '@recurrsive/engine';
+import type { ExtendedGraphClient } from '@recurrsive/graph';
 import { state } from '../state.js';
 import { noAnalysisResult } from './result.js';
 import { defineTool } from './define.js';
@@ -65,6 +66,20 @@ function formatFindingSummary(finding: Finding): string {
   }
 
   return lines.join('\n');
+}
+
+/** How a tool takes an entity. */
+const ENTITY = 'its path ("src/auth.ts"), its qualified name ("src/auth.ts#login"), its name when only one entity has it, or its id';
+
+/** The entity a word names, or what to tell the agent when it names none or could mean several. */
+async function entityNamed(graph: ExtendedGraphClient, word: string): Promise<Entity | { content: Array<{ type: 'text'; text: string }>; isError: true }> {
+  const { entity, candidates, more } = await graph.named(word);
+  if (entity) return entity;
+  const text = candidates.length === 0
+    ? `Entity not found: ${word}. Name it by its path, its qualified name or its id; \`search_graph\` finds them.`
+    : [`"${word}" could be any of ${more ? 'more than ' : ''}${plural(candidates.length, 'entity', 'entities')}. Ask again with the qualified name or the id of one:`, '',
+       ...candidates.map((e) => `- **${e.qualified_name}** (${e.type}) — \`${e.id}\``)].join('\n');
+  return { content: [{ type: 'text' as const, text }], isError: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -156,32 +171,23 @@ export function registerInspectTools(server: McpServer): void {
     '("Imported by", "Contains"), each with how many there are and a page of the entities at the other end, by path ' +
     'or qualified name.',
     {
-      entity_id: z.string().describe('UUID of the entity to retrieve'),
+      entity: z.string().describe(`The entity to retrieve: ${ENTITY}`),
       direction: z.enum(['out', 'in']).optional().describe('Only relationships from the entity ("out": what it imports, contains) or to it ("in": what imports it)'),
       relationship: RelationTypeSchema.optional().describe('Only relationships of this type'),
       limit: z.number().int().min(1).max(200).optional().describe('Connections of each kind to list (default 20)'),
       offset: z.number().int().min(0).optional().describe('Connections of each kind to skip first (default 0)'),
     },
-    async ({ entity_id, direction, relationship, limit, offset }) => {
+    async ({ entity: word, direction, relationship, limit, offset }) => {
       try {
         if (!state.isInitialized()) {
           return noAnalysisResult();
         }
 
         const graph = state.getGraph();
-        const entity = await graph.getEntity(entity_id);
+        const entity = await entityNamed(graph, word);
+        if ('isError' in entity) return entity;
 
-        if (!entity) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: `Entity not found: ${entity_id}`,
-            }],
-            isError: true,
-          };
-        }
-
-        const connections = await graph.connections(entity_id, {
+        const connections = await graph.connections(entity.id, {
           ...(direction ? { direction } : {}), ...(relationship ? { type: relationship } : {}), limit: limit ?? 20, offset: offset ?? 0,
         });
         const output = [
@@ -218,15 +224,10 @@ export function registerInspectTools(server: McpServer): void {
     'shortest chain. Calls between functions are not extracted, so a function, class or endpoint is answered for the ' +
     'file that contains it, and the answer says so.',
     {
-      source_id: z.string().describe('UUID of the entity to trace from'),
-      target_id: z
-        .string()
-        .optional()
-        .describe(
-          'Optional UUID of another entity: whether the first depends on it, and the shortest chain between them.',
-        ),
+      entity: z.string().describe(`The entity to trace from: ${ENTITY}`),
+      target: z.string().optional().describe('Another entity, named the same way: whether the first depends on it, and the shortest chain between them'),
     },
-    async ({ source_id, target_id }) => {
+    async ({ entity: word, target: targetWord }) => {
       try {
         if (!state.isInitialized()) {
           return noAnalysisResult();
@@ -234,24 +235,12 @@ export function registerInspectTools(server: McpServer): void {
 
         const graph = state.getGraph();
 
-        // Verify the source entity exists
-        const sourceEntity = await graph.getEntity(source_id);
-        if (!sourceEntity) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: `Source entity not found: ${source_id}`,
-            }],
-            isError: true,
-          };
-        }
-
+        const sourceEntity = await entityNamed(graph, word);
+        if ('isError' in sourceEntity) return sourceEntity;
         const source = await answeredFor(graph, sourceEntity);
         if (typeof source === 'string') return { content: [{ type: 'text' as const, text: source }] };
-        const asked = target_id ? await graph.getEntity(target_id) : null;
-        if (target_id && !asked) {
-          return { content: [{ type: 'text' as const, text: `Target entity not found: ${target_id}` }], isError: true };
-        }
+        const asked = targetWord ? await entityNamed(graph, targetWord) : null;
+        if (asked && 'isError' in asked) return asked;
         const target = asked ? await answeredFor(graph, asked) : null;
         if (typeof target === 'string') return { content: [{ type: 'text' as const, text: target }] };
         const text = dependencyReport(
@@ -279,21 +268,19 @@ export function registerInspectTools(server: McpServer): void {
     `${EXPLAINED_CONNECTIONS} of each kind. ` +
     'NOTE: Requires RECURRSIVE_LLM_API_KEY environment variable to be set.',
     {
-      entity_id: z.string().describe('UUID of the entity to explain'),
+      entity: z.string().describe(`The entity to explain: ${ENTITY}`),
     },
-    async ({ entity_id }) => {
+    async ({ entity: word }) => {
       try {
         if (!state.isInitialized()) {
           return noAnalysisResult();
         }
 
         const graph = state.getGraph();
-        const entity = await graph.getEntity(entity_id);
-        if (!entity) {
-          return { content: [{ type: 'text' as const, text: `Entity not found: ${entity_id}` }], isError: true };
-        }
+        const entity = await entityNamed(graph, word);
+        if ('isError' in entity) return entity;
 
-        const connections = await graph.connections(entity_id, { limit: EXPLAINED_CONNECTIONS });
+        const connections = await graph.connections(entity.id, { limit: EXPLAINED_CONNECTIONS });
         const apiKey = process.env['RECURRSIVE_LLM_API_KEY'];
         const text = apiKey ? await modelExplanation(entity, connections, apiKey) : structuredExplanation(entity, connections);
         return { content: [{ type: 'text' as const, text }] };
@@ -317,19 +304,17 @@ export function registerInspectTools(server: McpServer): void {
     'manifests that use a dependency or a model, followed transitively. Calls between functions are not extracted, so ' +
     'for a function, class or endpoint the tool analyses the file that contains it, and says so.',
     {
-      entity_id: z.string().describe('UUID of the entity (file, module, dependency or model; a function, class or endpoint is answered for its file)'),
+      entity: z.string().describe(`The entity (a file, module, dependency or model; a function, class or endpoint is answered for its file): ${ENTITY}`),
     },
-    async ({ entity_id }) => {
+    async ({ entity: word }) => {
       try {
         if (!state.isInitialized()) {
           return noAnalysisResult();
         }
 
         const graph = state.getGraph();
-        const asked = await graph.getEntity(entity_id);
-        if (!asked) {
-          return { content: [{ type: 'text' as const, text: `Entity not found: ${entity_id}` }], isError: true };
-        }
+        const asked = await entityNamed(graph, word);
+        if ('isError' in asked) return asked;
         const answer = await answeredFor(graph, asked);
         if (typeof answer === 'string') return { content: [{ type: 'text' as const, text: answer }] };
         const text = impactReport(answer.entity, answer.notes, await dependenceOf(graph, answer.entity, 'in'));
