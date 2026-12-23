@@ -7,8 +7,8 @@
  * export is made, what its code does with a request's body), and the
  * project's files are then joined: a convention says which place is a
  * route's and which export answers which method. One table holds the
- * conventions (Next.js, Nuxt, Astro, Remix and React Router), so another
- * framework is another row. Where an application lists its routes in a file
+ * conventions (Next.js, Nuxt, Astro, Remix and React Router, SvelteKit,
+ * SolidStart), so another framework is another row. Where an application lists its routes in a file
  * instead (React Router's `app/routes.ts`), the list names the URL and the
  * place does not.
  */
@@ -67,8 +67,8 @@ export interface RouteConfigFact {
 }
 
 const METHODS: ReadonlySet<string> = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
-/** The names a convention reads among a module's exports: a method's, `ALL`, and Remix's two. */
-const READ_EXPORTS: ReadonlySet<string> = new Set([...METHODS, 'ALL', 'loader', 'action']);
+/** The names a convention reads among a module's exports: a method's, `ALL`, Remix's two, and SvelteKit's three. */
+const READ_EXPORTS: ReadonlySet<string> = new Set([...METHODS, 'ALL', 'loader', 'action', 'fallback', 'load', 'actions']);
 /** Where a default export alone can be a route: Next.js's `pages/api`, Nuxt's `server/api` and `server/routes`. */
 const DEFAULT_EXPORT_PLACES = /(^|\/)(pages\/api|server\/(api|routes))\//;
 const CODE_FILE = /\.[cm]?[jt]sx?$/;
@@ -345,6 +345,50 @@ const astro: Convention = {
   answers: byMethodName(new Set([...METHODS, 'ALL'])),
 };
 
+/** The folders of a route under `src/routes` that are in its URL: a group `(name)` is not, and a parameter's matcher is not written (`[id=integer]` is `[id]`). */
+const svelteFolders = (folders: readonly string[]): string[] => folders.filter((f) => !/^\(.*\)$/.test(f)).map((f) => f.replace(/=[^\]]*\]/g, ']'));
+
+/** A SvelteKit route's file, by its name: the folders above it under `src/routes` are its URL. */
+const sveltePlace = (file: RegExp) => (path: string): Place | undefined => {
+  const at = under(path, 'src/routes');
+  return at && file.test(at.rest.at(-1)!) ? { url: urlOf(svelteFolders(at.rest.slice(0, -1))), root: rootOf(at.before, 'src/routes') } : undefined;
+};
+
+/** The exports a convention names for what they do, each with the method it answers. */
+const byRole = (roles: ReadonlyArray<readonly [string, string]>) => (module: RouteModuleFact): Answer[] =>
+  roles.flatMap(([name, method]) => module.exports.filter((e) => e.name === name).map((e) => answering(e, method)));
+
+/** SvelteKit's endpoints: a `+server` module answers with the functions it names for a method, and with `fallback` for the rest. */
+const svelteServer: Convention = {
+  framework: 'sveltekit',
+  place: sveltePlace(/^\+server\.[cm]?[jt]s$/),
+  answers: (module) => [...byMethodName(METHODS)(module), ...byRole([['fallback', 'ALL']])(module)],
+};
+
+/** SvelteKit's pages: a `+page.server` module answers GET with its `load` and a form's POST with its `actions`. A layout's `load` is no route of its own. */
+const sveltePage: Convention = {
+  framework: 'sveltekit',
+  place: sveltePlace(/^\+page\.server\.[cm]?[jt]s$/),
+  answers: byRole([['load', 'GET'], ['actions', 'POST']]),
+};
+
+/**
+ * SolidStart's API routes: a module under `src/routes` that exports a
+ * function named for a method. What a name holds in parentheses is not in
+ * the URL (a group `(admin)`, `users(details)`), nor is `index`.
+ */
+const solidStart: Convention = {
+  framework: 'solid-start',
+  place(path) {
+    const at = under(path, 'src/routes');
+    const file = at?.rest.at(-1);
+    if (!at || !file || !CODE_FILE.test(file) || isDeclarations(file) || file.startsWith('+') || /\.(test|spec)\.[cm]?[jt]sx?$/.test(file)) return undefined;
+    const segments = [...at.rest.slice(0, -1), withoutExtension(file)].map((s) => s.replace(/\([^)]*\)/g, '')).filter((s) => s !== '');
+    return { url: urlOf(segments.at(-1) === 'index' ? segments.slice(0, -1) : segments), root: rootOf(at.before, 'src/routes') };
+  },
+  answers: byMethodName(METHODS),
+};
+
 /** A character of a route file's name, and whether the name escapes it (`[.]`). */
 interface Written { ch: string; literal: boolean }
 
@@ -410,15 +454,36 @@ const remix: Convention = {
   answers: (module) => remixAnswers(module),
 };
 
-const REMIX_EXPORTS: ReadonlyArray<readonly [string, string]> = [['loader', 'GET'], ['action', 'ALL']];
-
 /** A Remix route module's handlers: its `loader` answers GET, its `action` whatever else reaches the route. */
-function remixAnswers(module: RouteModuleFact): Answer[] {
-  return REMIX_EXPORTS.flatMap(([name, method]) => module.exports.filter((e) => e.name === name).map((e) => answering(e, method)));
+const remixAnswers = byRole([['loader', 'GET'], ['action', 'ALL']]);
+
+/**
+ * File names that say whose a directory of routes is, where two frameworks
+ * read a directory of the same name: SvelteKit's routes are its `+` files
+ * and nothing else under `src/routes`, so a module beside them that exports
+ * a function named for a method is not SolidStart's route.
+ */
+const SAYS_WHOSE: ReadonlyArray<{ root: string; file: RegExp; framework: HttpFramework }> = [
+  { root: 'src/routes', file: /^\+(page|layout|server|error)[.@]/, framework: 'sveltekit' },
+];
+
+/** The directories of routes a file's name says are one framework's, by their path in the repository. */
+function claimedRoots(files: readonly string[], packageDirOf: (path: string) => string | undefined): Map<string, HttpFramework> {
+  const claimed = new Map<string, HttpFramework>();
+  for (const file of files) {
+    const name = file.slice(file.lastIndexOf('/') + 1);
+    for (const says of SAYS_WHOSE) {
+      if (!says.file.test(name)) continue;
+      const packageDir = packageDirOf(file) ?? '';
+      const at = under(packageDir === '' ? file : file.slice(packageDir.length + 1), says.root);
+      if (at) claimed.set(inDir(packageDir, rootOf(at.before, says.root)), says.framework);
+    }
+  }
+  return claimed;
 }
 
 /** The conventions read, in the order a module is offered to them: the first that names its place and finds a handler in it is the module's. */
-const CONVENTIONS: readonly Convention[] = [nextApp, nextPages, nitro, astro, remix];
+const CONVENTIONS: readonly Convention[] = [nextApp, nextPages, nitro, astro, remix, svelteServer, sveltePage, solidStart];
 
 // ── The join ─────────────────────────────────────────────────────────────
 
@@ -500,12 +565,19 @@ function addListed(configs: readonly RouteConfigFact[], into: PlacedEndpoints): 
   return listed;
 }
 
+/** Whose the directories of routes are, where that is known: listed by a configuration alone, or one framework's by its files' names. */
+interface Roots {
+  listedOnly: ReadonlySet<string>;
+  claimed: ReadonlyMap<string, HttpFramework>;
+}
+
 /** The route a module's place names, by the first convention that names it and finds a handler in the module. */
-function addPlaced(module: RouteModuleFact, packageDir: string, listedOnly: ReadonlySet<string>, into: PlacedEndpoints): void {
+function addPlaced(module: RouteModuleFact, packageDir: string, roots: Roots, into: PlacedEndpoints): void {
   const path = packageDir === '' ? module.file : module.file.slice(packageDir.length + 1);
   for (const convention of CONVENTIONS) {
     const place = convention.place(path);
-    if (!place || listedOnly.has(inDir(packageDir, place.root))) continue;
+    const root = place ? inDir(packageDir, place.root) : '';
+    if (!place || roots.listedOnly.has(root) || (roots.claimed.get(root) ?? convention.framework) !== convention.framework) continue;
     const answers = convention.answers(module, place);
     if (answers.length === 0) continue;
     for (const answer of answers) into.add(module, convention.framework, place.url, answer);
@@ -521,18 +593,22 @@ function addPlaced(module: RouteModuleFact, packageDir: string, listedOnly: Read
  * application's routes and does not read their places, a module under its
  * `routes` directory is a route only when the list names it. A handler a
  * module passes on from another (`export { action } from './editor.server'`)
- * is read where it is written.
+ * is read where it is written. `files` are the repository's, by path: some
+ * say by their names whose a directory of routes is.
  */
 export function placedRoutes(
   modules: readonly RouteModuleFact[],
   configs: readonly RouteConfigFact[],
   imports: readonly ImportFact[],
-  packageDirOf: (path: string) => string | undefined,
+  project: { files: readonly string[]; packageDirOf: (path: string) => string | undefined },
 ): EndpointFact[] {
   const into = new PlacedEndpoints(modules, imports);
   const listed = addListed(configs, into);
-  /** The directories whose routes a configuration lists without reading their places. */
-  const listedOnly = new Set(configs.filter((c) => !c.byPlace).map((c) => inDir(dirOf(c.file), 'routes')));
-  for (const module of modules) if (!listed.has(module.file)) addPlaced(module, packageDirOf(module.file) ?? '', listedOnly, into);
+  const roots: Roots = {
+    // The directories whose routes a configuration lists without reading their places
+    listedOnly: new Set(configs.filter((c) => !c.byPlace).map((c) => inDir(dirOf(c.file), 'routes'))),
+    claimed: claimedRoots(project.files, project.packageDirOf),
+  };
+  for (const module of modules) if (!listed.has(module.file)) addPlaced(module, project.packageDirOf(module.file) ?? '', roots, into);
   return into.endpoints;
 }

@@ -174,7 +174,7 @@ export interface ExportFact {
   local?: string;
 }
 
-export type HttpFramework = 'fastify' | 'express' | 'hono' | 'koa' | 'nextjs' | 'nuxt' | 'astro' | 'remix' | 'nestjs' | 'flask' | 'fastapi' | 'django' | 'unknown';
+export type HttpFramework = 'fastify' | 'express' | 'hono' | 'koa' | 'nextjs' | 'nuxt' | 'astro' | 'remix' | 'sveltekit' | 'solid-start' | 'nestjs' | 'flask' | 'fastapi' | 'django' | 'unknown';
 
 export interface EndpointFact {
   id: string;

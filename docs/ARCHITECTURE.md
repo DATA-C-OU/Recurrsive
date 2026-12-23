@@ -203,7 +203,12 @@ without an error).
   endpoints (`src/pages`, a function named for a method), Remix and React
   Router (`app/routes`, read once for the conventions in use: a `.` or a
   folder parts the URL, `_name` has no segment, `$name` is a parameter; the
-  loader answers GET and the action whatever else reaches the route). A
+  loader answers GET and the action whatever else reaches the route),
+  SvelteKit (`src/routes`: a `+server` module's functions named for a
+  method, a `+page.server` module's `load` and `actions`) and SolidStart's
+  API routes (a module under `src/routes` exporting a function named for a
+  method). Where two frameworks read a directory of the same name, the
+  names of its files say whose it is (SvelteKit's `+` files). A
   place is read from the package the file is in. Where React Router's
   `app/routes.ts` lists the routes (`route`, `index`, `layout`, `prefix`),
   the list names the URL, and a module it does not list is no route unless
@@ -363,7 +368,7 @@ not called unused. A rule that concludes from the routes a project
 registers needs them read (`code.routes`): one table in the core
 (`frameworks.ts`) says of each web framework whether its routes are read,
 and in a project that answers requests with one whose routes are not
-(SvelteKit, SolidStart, Tornado, Falcon, Pyramid) the rule is reported as not run, or, where
+(Tornado, Falcon, Pyramid) the rule is reported as not run, or, where
 other routes were read, as having seen part. Coverage carries how much of the source was read (`code`),
 an analysis is complete only when all of it was, the health index divides
 over the lines that were, and the gate cannot pass a project with source of

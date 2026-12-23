@@ -32,9 +32,9 @@ export const WEB_FRAMEWORKS: readonly WebFramework[] = [
   { id: 'astro', name: 'Astro', routes: 'read' },
   { id: 'remix', name: 'Remix', routes: 'read' },
   { id: 'react-router', name: 'React Router', routes: 'read' },
+  { id: 'sveltekit', name: 'SvelteKit', routes: 'read' },
+  { id: 'solid-start', name: 'SolidStart', routes: 'read' },
   // Recognized; their routes are not read yet
-  { id: 'sveltekit', name: 'SvelteKit', routes: 'not_read' },
-  { id: 'solid-start', name: 'SolidStart', routes: 'not_read' },
   { id: 'tornado', name: 'Tornado', routes: 'not_read' },
   { id: 'falcon', name: 'Falcon', routes: 'not_read' },
   { id: 'pyramid', name: 'Pyramid', routes: 'not_read' },

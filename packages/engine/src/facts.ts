@@ -311,7 +311,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   all.endpoints.push(...django.endpoints);
   all.imports.push(...django.loads);
   // Next.js, Nuxt, Astro and Remix name a route by its file's place, read from the package the file is in
-  all.endpoints.push(...placedRoutes(all.routeModules, all.routeConfigs, all.imports, packageDirOf));
+  all.endpoints.push(...placedRoutes(all.routeModules, all.routeConfigs, all.imports, { files: entries.map((e) => e.path), packageDirOf }));
 
   const named = namedByPath(entries, all.imports, manifestDirs);
   // A file's code was read when its facts were extracted: the project's own, in a parsed language, and parsed without an error

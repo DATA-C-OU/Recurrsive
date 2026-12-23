@@ -503,21 +503,23 @@ they remain in the git history.
 
 ### Fixed
 
-- The routes of Nuxt, Astro, Remix and React Router are read. Each names a
-  route by where its file is, as Next.js does, and a project that answered
-  its requests with one of them was told that the rules about routes had
-  not run on it. One table of conventions now says which place is a route's
+- The routes of Nuxt, Astro, Remix, React Router, SvelteKit and SolidStart
+  are read. Each names a route by where its file is, as Next.js does; a
+  project that answered its requests with Nuxt, Astro or Remix was told
+  that the rules about routes had not run on it, and one on SvelteKit or
+  SolidStart was told nothing. One table of conventions now says which place is a route's
   and which export answers which method: Next.js's route handlers and API
   routes, Nuxt's server routes (`server/api`, `server/routes`, the method a
   file's name ends with), Astro's endpoints, the loaders and actions of
-  Remix and React Router, and the routes React Router's `app/routes.ts`
-  lists. A place is read from the package its file is in, and a handler a
+  Remix and React Router, the routes React Router's `app/routes.ts`
+  lists, SvelteKit's endpoints, page loads and form actions (`+server`,
+  `+page.server`), and SolidStart's API routes. A place is read from the package its file is in, and a handler a
   route module passes on from another (`export { action } from
   './editor.server'`) where that one writes it. Next.js handlers exported by
   a name (`export const GET = handler`, `export { GET, POST } from …`) were
-  missed and are read. SvelteKit, SolidStart, Tornado, Falcon and Pyramid are
-  recognized, and a project that answers requests with one of them is told
-  its routes were not read.
+  missed and are read. Tornado, Falcon and Pyramid are recognized, and a
+  project that answers requests with one of them is told its routes were
+  not read.
 - A TypeScript or JavaScript handler that checks what it took from the body
   is not called unchecked, and one that only asks about the body is not
   said to read it. A check counted only when it was handed the read of the
