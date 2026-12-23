@@ -119,7 +119,7 @@ export default function AuditPage() {
               })}
             </ol>
             <Pager
-              offset={offset} shown={page.data.length} total={page.total} size={PAGE_SIZE} onChange={setOffset}
+              offset={offset} total={page.total} size={PAGE_SIZE} loading={log.loading} onChange={setOffset}
               back="Newer" on="Older" className="border-t border-white/10 px-4 py-3"
             />
           </div>

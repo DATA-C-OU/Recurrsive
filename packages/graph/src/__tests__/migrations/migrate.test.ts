@@ -12,7 +12,7 @@ import { migrate, MIGRATIONS, type Migration } from '../../migrations/index.js';
 import { createSqliteClient } from '../../providers/sqlite.js';
 
 const at = '2026-12-01T00:00:00.000Z';
-const ALL = ['001_initial_schema', '002_entity_search', '003_drop_word_index', '004_connections_by_kind'];
+const ALL = ['001_initial_schema', '002_entity_search', '003_drop_word_index', '004_connections_by_kind', '005_entity_names'];
 let dir = '';
 let file = '';
 let db: Database.Database;
@@ -64,6 +64,13 @@ describe('migrate', () => {
       const plan = db.prepare(`EXPLAIN QUERY PLAN SELECT type, COUNT(*) FROM relationships WHERE ${end} = ? GROUP BY type`).all('x') as Array<{ detail: string }>;
       expect(plan.map((step) => step.detail)).toEqual([`SEARCH relationships USING COVERING INDEX ${index} (${end}=?)`]);
     }
+  });
+
+  it('leaves an index that gives the entities in the order of their names without reading them', () => {
+    migrate(db);
+    expect(objects('index').filter((i) => i.startsWith('idx_entities') && i.includes('name'))).toEqual(['idx_entities_name', 'idx_entities_names']);
+    const plan = db.prepare('EXPLAIN QUERY PLAN SELECT id FROM entities ORDER BY qualified_name, id LIMIT 10').all() as Array<{ detail: string }>;
+    expect(plan.map((step) => step.detail)).toEqual(['SCAN entities USING COVERING INDEX idx_entities_names']);
   });
 
   it('applies only what a database written by an earlier release lacks', () => {

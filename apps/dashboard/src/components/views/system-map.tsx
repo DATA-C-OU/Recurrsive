@@ -105,7 +105,7 @@ export default function SystemMapPage() {
           {({ list, total }) => (
             <>
               <EntityList entities={list} label="Entities" />
-              {total !== null && <Pager offset={offset} shown={list.length} total={total} size={LISTED} onChange={setOffset} className="mt-3" />}
+              {total !== null && <Pager offset={offset} total={total} size={LISTED} loading={entities.loading} onChange={setOffset} className="mt-3" />}
               {total === null && list.length === LISTED && (
                 <p className="mt-3 text-xs text-text-secondary" role="status" data-testid="entities-note">
                   The closest {LISTED} matches. Add to the search to narrow them.

@@ -20,6 +20,7 @@ import { INITIAL_SCHEMA } from './001_initial_schema.js';
 import { ENTITY_SEARCH } from './002_entity_search.js';
 import { DROP_WORD_INDEX } from './003_drop_word_index.js';
 import { CONNECTIONS_BY_KIND } from './004_connections_by_kind.js';
+import { ENTITY_NAMES } from './005_entity_names.js';
 
 /** One step of the schema: a name it is recorded under, and its statements in order. */
 export interface Migration {
@@ -28,7 +29,7 @@ export interface Migration {
 }
 
 /** Every migration, in the order they are applied. */
-export const MIGRATIONS: readonly Migration[] = [INITIAL_SCHEMA, ENTITY_SEARCH, DROP_WORD_INDEX, CONNECTIONS_BY_KIND];
+export const MIGRATIONS: readonly Migration[] = [INITIAL_SCHEMA, ENTITY_SEARCH, DROP_WORD_INDEX, CONNECTIONS_BY_KIND, ENTITY_NAMES];
 
 const TRACKING_TABLE = `
 CREATE TABLE IF NOT EXISTS recurrsive_migrations (

@@ -131,6 +131,27 @@ describe('connections', () => {
     expect(new Set(seen)).toEqual(new Set(users.map((u) => u.id)));
   });
 
+  it('gives a large kind in the same order, wherever its names lie among all the others', async () => {
+    const big = await createSqliteClient({ path: ':memory:' }, true);
+    try {
+      const all = entity('repository', 'all');
+      const late = entity('dependency', 'npm:late');
+      const none = entity('dependency', 'npm:none');
+      // Written in no order: 3,000 names, all of them in the repository, the last 1,200 of them importing one package
+      const files = Array.from({ length: 3000 }, (_, i) => entity('file', `src/${String((i * 7919) % 3000).padStart(4, '0')}.ts`));
+      const byName = [...files].sort((a, b) => (a.qualified_name < b.qualified_name ? -1 : 1)).map((f) => f.qualified_name);
+      const importers = files.filter((f) => f.qualified_name >= byName[1800]!);
+      await big.upsertMany([all, late, none, ...files], [...files.map((f) => rel('contains', all, f)), ...importers.map((f) => rel('imports', f, late))]);
+      const names = async (id: string, limit: number, offset: number) => (await big.connections(id, { limit, offset }))[0]!.connections.map((c) => c.entity.qualified_name);
+      for (const [limit, offset] of [[20, 0], [20, 1500], [200, 2900], [20, 3000]] as const) {
+        expect(await names(all.id, limit, offset), `all ${offset}`).toEqual(byName.slice(offset, offset + limit));
+        expect(await names(late.id, limit, offset), `late ${offset}`).toEqual(byName.slice(1800).slice(offset, offset + limit));
+      }
+    } finally {
+      await big.dispose();
+    }
+  });
+
   it('counts without reading, and says nothing of an entity connected to nothing', async () => {
     expect((await client.connections(db.id, { limit: 0 })).map((k) => [k.label, k.total, k.connections])).toEqual([
       ['Contains', 2, []], ['Contained in', 1, []], ['Imports', 1, []], ['Imported by', 45, []],
