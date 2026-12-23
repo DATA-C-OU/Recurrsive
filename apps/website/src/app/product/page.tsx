@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { ArrowRight, CheckCircle2, ClipboardList, Gauge, Lock, RefreshCw, Scale, Server, Terminal, Workflow, Layers } from 'lucide-react';
+import { LEAVES_ONLY_WHEN_TURNED_ON } from '@/lib/data-handling';
 
 export const metadata: Metadata = {
   title: 'Product',
@@ -37,7 +38,7 @@ const SECURITY = [
   'Refuses to start in production with weak secrets; no built-in accounts',
   'Outbound requests limited to public addresses, checked at connect time',
   'Audit trail of every API call, with tokens redacted',
-  'Self-hosted: your code and results stay on your infrastructure. Two things leave it, each only if you turn it on: excerpts of code to the model provider you configure, and the names and versions of installed packages to osv.dev',
+  LEAVES_ONLY_WHEN_TURNED_ON,
 ];
 
 export default function ProductPage() {

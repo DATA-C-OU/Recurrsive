@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { BookOpen, Code2, Network, Server, Terminal } from 'lucide-react';
+import { BookOpen, Code2, Database, Network, Server, Terminal } from 'lucide-react';
 
 export const metadata: Metadata = {
   title: 'Documentation',
@@ -12,6 +12,7 @@ const PAGES = [
   { href: '/docs/cli-reference', icon: Terminal, title: 'CLI reference', text: 'Every command, option and subcommand, generated from the CLI itself.' },
   { href: '/docs/api-reference', icon: Code2, title: 'API reference', text: 'Authentication, roles, errors, real-time events and signed webhooks.' },
   { href: '/docs/deployment', icon: Server, title: 'Deployment', text: 'Docker Compose or EasyPanel, configuration and operations.' },
+  { href: '/docs/your-data', icon: Database, title: 'Your data', text: 'Every request that can leave your machine, and everything the server keeps, for how long.' },
   { href: '/docs/architecture', icon: Network, title: 'How it works', text: 'The pipeline from files to verified outcomes, and how confidence and ranking are computed.' },
 ];
 

@@ -1,0 +1,59 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { DocPage, Section, Table } from '@/components/DocPage';
+import { KEPT, SENT } from '@/lib/data-handling';
+
+export const metadata: Metadata = {
+  title: 'Your data · Docs',
+  description: 'What Recurrsive sends, to whom and when, and what its server keeps and for how long. Each line is held to the code by a test.',
+};
+
+export default function DataPage() {
+  return (
+    <DocPage
+      badge="Your data"
+      title="What it sends, and what it keeps"
+      intro={
+        <p>
+          Recurrsive runs on your own machine or server. An analysis reads the code there and runs nothing in it. This page lists every
+          request that can leave that machine and everything the server stores. A test reads the source for both, and fails when either has
+          no line here.
+        </p>
+      }
+    >
+      <Section id="sent" title="What it sends">
+        <p>
+          None of these happens by itself: each is turned on by somebody. There is no telemetry, no usage tracking and no check for updates.
+        </p>
+        <Table label="What Recurrsive sends" head={['To', 'What', 'When']} rows={SENT.map((s) => [<strong key="to">{s.to}</strong>, s.what, s.when])} />
+        <p>
+          With single sign-on, a person&apos;s own browser goes to the identity provider and back; the server makes no request to it. The
+          server connects to public addresses only, unless its operator allows an internal one (<code>OUTBOUND_ALLOWED_HOSTS</code>).
+        </p>
+      </Section>
+
+      <Section id="kept" title="What the server keeps">
+        <p>
+          The code itself is not kept: a repository given by its address is cloned for the analysis and removed after it. The command line
+          keeps its results in <code>.recurrsive/</code> inside the project, and what it read of each file in your user cache directory so
+          that the next analysis is faster. The MCP tools keep that same cache and nothing else.
+        </p>
+        <Table label="What the server keeps" head={['What', 'What is in it', 'Until']} rows={KEPT.map((k) => [<strong key="what">{k.what}</strong>, k.holds, k.until])} />
+        <p>
+          Deleting a project removes its results, history, graph, schedules and reports. Backups are separate copies: the newest 7 are kept
+          (<code>BACKUP_KEEP</code>), so something deleted today is in them until they are replaced. The dashboard sets only the cookies
+          that sign a person in, and this website sets none.
+        </p>
+      </Section>
+
+      <Section title="What this page is not">
+        <p>
+          It says what the software does. It is not a privacy policy or a processing agreement: whoever runs a server decides who may use it
+          and on what terms. How secrets, sessions and roles are protected is in the{' '}
+          <a href="https://github.com/DATA-C-OU/Recurrsive/blob/main/SECURITY.md" style={{ textDecoration: 'underline' }}>security policy</a>;
+          the settings named here are in <Link href="/docs/deployment" style={{ textDecoration: 'underline' }}>Deployment</Link>.
+        </p>
+      </Section>
+    </DocPage>
+  );
+}
