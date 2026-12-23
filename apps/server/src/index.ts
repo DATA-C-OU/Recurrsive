@@ -17,6 +17,7 @@ import formbody from '@fastify/formbody';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import { registerRoutes } from './routes/index.js';
+import type { ServerLog } from './log.js';
 import { registerWebSocket } from './ws/index.js';
 import { registerRateLimit } from './middleware/rate-limit.js';
 import { registerErrorHandler } from './middleware/error-handler.js';
@@ -55,8 +56,8 @@ export interface ServerOptions {
   port?: number;
   /** Host to bind to (default: '0.0.0.0'). */
   host?: string;
-  /** Enable Fastify request logging (default: true). */
-  logger?: boolean;
+  /** Request logging: on by default to standard output, off with `false`, or to the log the caller opened (and will end: ./log.ts). */
+  logger?: boolean | ServerLog;
   /** CORS allowed origins (default: true = allow all). */
   corsOrigin?: boolean | string | string[];
   /** Max requests per minute per client (default: 100). Set 0 to disable. */
@@ -138,6 +139,7 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
 
   const app = Fastify({
     logger: options?.logger === false ? false : {
+      ...(typeof options?.logger === 'object' ? { stream: options.logger } : {}),
       serializers: {
         // Credentials never reach the logs: the event stream's ?ticket=, an invite link's token
         req: (req: { method?: string; url?: string; hostname?: string; ip?: string }) => ({

@@ -38,16 +38,27 @@ function serve(answers: Record<string, unknown>) {
 describe('the workspace home', () => {
   beforeEach(() => goTo('/'));
 
-  it('names the analysis that runs, from the queue, and asks no project for its status', async () => {
-    serve({ '/api/v1/analysis/queue': { data: { running: { projectId: 'p2', name: 'Caime', trigger: 'push' }, queued: 1 } } });
+  it('names the analysis that runs and who waits, from the queue, and asks no project for its status', async () => {
+    serve({ '/api/v1/analysis/queue': { data: { running: { projectId: OTHER.id, name: OTHER.name, trigger: 'push' }, queued: 1, waiting: [{ projectId: PROJECT.id, name: PROJECT.name }] } } });
     render(<ProjectsPage />, { wrapper: ProjectsProvider });
-    expect(await screen.findByText(/Analyzing Caime \(1 more queued\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/Analyzing Caime\./)).toHaveTextContent(`Analyzing ${OTHER.name}. 1 more waits its turn: ${PROJECT.name}. One analysis runs at a time.`);
     expect(urls.some((u) => u.startsWith('/api/v1/analysis/status'))).toBe(false);
     expect(screen.queryByText(/Last analysis failed/)).not.toBeInTheDocument();
+    // Each project says its own part, and only those two cannot be asked for again
+    const places = screen.getAllByTestId('project-in-line').map((p) => p.textContent);
+    expect(places.sort()).toEqual(['Being analyzed now.', 'Waits its turn to be analyzed. 1 analysis runs before it.']);
+  });
+
+  it('lets a project be asked for while another is analyzed: only the one running or waiting is held', async () => {
+    serve({ '/api/v1/analysis/queue': { data: { running: { projectId: OTHER.id, name: OTHER.name, trigger: 'manual' }, queued: 0, waiting: [] } } });
+    render(<ProjectsPage />, { wrapper: ProjectsProvider });
+    await screen.findByText(/Analyzing Caime\./);
+    const buttons = screen.getAllByRole('button', { name: 'Analyze' }) as HTMLButtonElement[];
+    expect(buttons.map((b) => b.disabled).sort()).toEqual([false, true]);
   });
 
   it('shows nothing about analyses when none runs', async () => {
-    serve({ '/api/v1/analysis/queue': { data: { running: null, queued: 0 } } });
+    serve({ '/api/v1/analysis/queue': { data: { running: null, queued: 0, waiting: [] } } });
     render(<ProjectsPage />, { wrapper: ProjectsProvider });
     await screen.findByRole('link', { name: `Open ${OTHER.name}` });
     await waitFor(() => expect(urls).toContain('/api/v1/analysis/queue'));

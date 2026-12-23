@@ -12,16 +12,18 @@
  */
 
 import { createServer } from './index.js';
+import { closeLog, openLog } from './log.js';
 import { recoverAsLeasesLapse } from './boot-recovery.js';
 
 const PORT = parseInt(process.env['PORT'] ?? '3000', 10);
 const HOST = process.env['HOST'] ?? '0.0.0.0';
 
 async function main(): Promise<void> {
+  const log = openLog();
   const app = await createServer({
     port: PORT,
     host: HOST,
-    logger: true,
+    logger: log,
   });
 
   // Close what a stopped server left open (runs, batches, clones): now for a process that has stopped, and for one
@@ -29,18 +31,27 @@ async function main(): Promise<void> {
   const stopRecovery = recoverAsLeasesLapse((err) => app.log.warn(`Could not close the work a restart interrupted: ${err instanceof Error ? err.message : String(err)}`));
   app.addHook('preClose', async () => { stopRecovery(); });
 
-  // Handle graceful shutdown
+  /** The process ends once its log has: what was logged last is written where it can be, and holds nothing where it cannot (./log.ts). */
+  const exit = async (code: number): Promise<never> => {
+    await closeLog(log);
+    process.exit(code);
+  };
+
+  // A server told to stop closes what it has open, ends its log, and exits; a second signal starts nothing again
+  let stopping = false;
   const shutdown = async (signal: string): Promise<void> => {
+    if (stopping) return;
+    stopping = true;
+    let code = 0;
     app.log.info(`Received ${signal}, shutting down gracefully…`);
     try {
       await app.close();
       app.log.info('Server closed');
-      process.exit(0);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      app.log.error(`Error during shutdown: ${message}`);
-      process.exit(1);
+      code = 1;
+      app.log.error(`Error during shutdown: ${err instanceof Error ? err.message : String(err)}`);
     }
+    await exit(code);
   };
 
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
@@ -80,7 +91,7 @@ async function main(): Promise<void> {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     app.log.error(`Failed to start server: ${message}`);
-    process.exit(1);
+    await exit(1);
   }
 }
 

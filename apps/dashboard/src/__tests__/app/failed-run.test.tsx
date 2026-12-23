@@ -17,7 +17,7 @@ vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', u
 const OK = { id: 'r1', startedAt: '2026-12-01T07:00:00.000Z', completedAt: '2026-12-01T07:00:30.000Z', durationMs: 30000, findingCount: 20, opportunityCount: 12, includeReasoning: false, status: 'success', error: null };
 const FAILED = { id: 'r2', startedAt: '2026-12-02T07:00:00.000Z', completedAt: '2026-12-02T07:00:01.000Z', durationMs: 1000, findingCount: 0, opportunityCount: 0, includeReasoning: false, status: 'error', error: 'Cloning the repository failed: authentication required' };
 
-function serve(history: unknown[]) {
+function serve(history: unknown[], status: Record<string, unknown> = {}) {
   fetchMock.mockReset();
   fetchMock.mockImplementation((url: string) => {
     const u = String(url);
@@ -27,7 +27,7 @@ function serve(history: unknown[]) {
     if (u.startsWith('/api/v1/gate')) return Promise.resolve(jsonResponse({ error: 'Not Found', code: 'NO_ANALYSIS', message: 'No analysis yet.' }, 404));
     if (u.startsWith('/api/v1/analysis/history')) return Promise.resolve(jsonResponse({ data: history, total: history.length }));
     if (u.startsWith('/api/v1/findings/summary')) return Promise.resolve(jsonResponse({ data: { total: 20, by_severity: { critical: 0, high: 4, medium: 10, low: 6 }, by_category: {}, by_analyzer: {} } }));
-    if (u.startsWith('/api/v1/analysis/status')) return Promise.resolve(jsonResponse({ data: { phase: 'error', progress: 0, message: '', startedAt: null, completedAt: null, error: null, project_id: 'p1', running: null, queued: 0 } }));
+    if (u.startsWith('/api/v1/analysis/status')) return Promise.resolve(jsonResponse({ data: { phase: 'error', progress: 0, message: '', startedAt: null, completedAt: null, error: null, project_id: 'p1', waiting: null, running: null, queued: 0, ...status } }));
     return Promise.resolve(jsonResponse({ data: [], total: 0 }));
   });
 }
@@ -52,6 +52,15 @@ describe('a failed latest analysis', () => {
     expect(await screen.findByText('No successful analysis yet')).toBeInTheDocument();
     expect(screen.getByTestId('failed-run')).toHaveTextContent('No analysis of this project has succeeded yet.');
     expect(screen.queryByText(/0 findings/)).toBeNull();
+  });
+
+  it('Overview of a project whose first analysis waits its turn says so, and does not ask for what was already asked', async () => {
+    serve([], { phase: 'idle', waiting: { ahead: 2 }, running: { projectId: 'p9', name: 'litellm', trigger: 'manual' }, queued: 2 });
+    renderProjectPage(<OverviewPage />);
+    expect(await screen.findByTestId('analysis-waiting')).toHaveTextContent('Waiting for its turn to be analyzed, behind litellm. 2 analyses run before it; one analysis runs at a time.');
+    expect(await screen.findByText('Its first analysis has been asked for. This page shows what it found once it has run.')).toBeInTheDocument();
+    expect(screen.queryByText(/Analyze it \(above\)/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Analyze' })).toBeDisabled();
   });
 
   it('Reports describe the last successful run and download for the project in the address', async () => {

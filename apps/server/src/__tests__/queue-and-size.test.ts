@@ -112,6 +112,104 @@ describe('the analysis queue', () => {
   }, 60_000);
 });
 
+describe('a person\'s request while another analysis runs', () => {
+  /** An analysis that holds its turn for as long as the test needs: its clone asks a host that never answers. */
+  async function holdTheTurn(): Promise<{ running: Promise<unknown>; let: () => void }> {
+    const sockets = new Set<Socket>();
+    const hanging = createHttpServer(() => undefined);
+    hanging.on('connection', (s) => sockets.add(s));
+    await new Promise<void>((r) => hanging.listen(0, '127.0.0.1', r));
+    const running = projects.start({ gitUrl: `http://127.0.0.1:${(hanging.address() as AddressInfo).port}/stuck.git`, trigger: 'schedule' });
+    running.catch(() => undefined); // each test says how it ends
+    await waitWhile(() => !projects.runningAnalysis(), '!projects.runningAnalysis()');
+    return { running, let: () => { for (const s of sockets) s.destroy(); hanging.close(); } };
+  }
+  const ask = (payload: Record<string, string>) => app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload });
+  const statusOf = async (project: string) => (await app.inject({ method: 'GET', url: `/api/v1/analysis/status?project=${project}`, headers: admin })).json().data;
+  const historyOf = async (project: string) => (await app.inject({ method: 'GET', url: `/api/v1/analysis/history?project=${project}`, headers: admin })).json().data as Array<{ status: string; startedAt: string; error?: string }>;
+
+  it('takes its place in the line and says how many run before it; asked again, it keeps that place', async () => {
+    const first = join(base, 'first-in-line');
+    const second = join(base, 'second-in-line');
+    await cp(FIXTURE, first, { recursive: true });
+    await cp(FIXTURE, second, { recursive: true });
+    const turn = await holdTheTurn();
+
+    const one = await ask({ path: first });
+    expect(one.statusCode, one.body).toBe(202);
+    expect(one.json()).toMatchObject({ message: 'Analysis queued: 1 analysis runs before it.', project: { name: 'first-in-line' }, status: { phase: 'idle', waiting: { ahead: 1 }, queued: 1 } });
+    const two = await ask({ path: second });
+    expect(two.json()).toMatchObject({ message: 'Analysis queued: 2 analyses run before it.', status: { waiting: { ahead: 2 }, queued: 2 } });
+    const again = await ask({ path: first });
+    expect(again.statusCode).toBe(202);
+    expect(again.json()).toMatchObject({ message: 'Analysis queued: 1 analysis runs before it.', project: { id: one.json().project.id }, status: { waiting: { ahead: 1 }, queued: 2 } });
+
+    // The workspace's queue names who waits, first in line first
+    const line = (await app.inject({ method: 'GET', url: '/api/v1/analysis/queue', headers: admin })).json().data;
+    expect(line).toMatchObject({ running: { name: 'stuck', trigger: 'schedule' }, queued: 2, waiting: [{ projectId: one.json().project.id, name: 'first-in-line' }, { projectId: two.json().project.id, name: 'second-in-line' }] });
+
+    // The project is recorded when it takes its place: its page says it waits, and it is not deleted from under its turn
+    expect(await statusOf(one.json().project.id)).toMatchObject({ phase: 'idle', project_id: one.json().project.id, waiting: { ahead: 1 }, queued: 2 });
+    const removed = await app.inject({ method: 'DELETE', url: `/api/v1/projects/${one.json().project.id}`, headers: admin });
+    expect(removed.statusCode).toBe(409);
+    expect(removed.json()).toMatchObject({ code: 'ANALYSIS_RUNNING' });
+
+    // The turn is given up: each has its own, in the order it was asked for
+    turn.let();
+    await expect(turn.running).rejects.toMatchObject({ statusCode: 422 });
+    await idle();
+    const [ranFirst] = await historyOf(one.json().project.id);
+    const [ranSecond] = await historyOf(two.json().project.id);
+    expect([ranFirst?.status, ranSecond?.status]).toEqual(['success', 'success']);
+    expect(Date.parse(ranFirst!.startedAt)).toBeLessThanOrEqual(Date.parse(ranSecond!.startedAt));
+    expect(await statusOf(one.json().project.id)).toMatchObject({ phase: 'complete', waiting: null, queued: 0 });
+  }, 90_000);
+
+  it('refuses a second analysis of the project being analyzed now, naming it', async () => {
+    const only = join(base, 'analyzed-now');
+    await cp(FIXTURE, only, { recursive: true });
+    const started = await ask({ path: only });
+    expect(started.statusCode, started.body).toBe(202);
+    expect(started.json()).toMatchObject({ message: 'Analysis started', status: { waiting: null } });
+    const again = await ask({ path: only });
+    expect(again.statusCode).toBe(409);
+    expect(again.json()).toMatchObject({ code: 'ANALYSIS_RUNNING', message: 'analyzed-now is being analyzed now; its results follow when it finishes.' });
+  }, 60_000);
+
+  it('says what is wrong with an address when it is given, not when its turn comes', async () => {
+    const turn = await holdTheTurn();
+    const before = (await store.all('projects')).length;
+    const nowhere = await ask({ gitUrl: git.url.replace(/app\.git$/, 'nothing-here.git') });
+    expect(nowhere.statusCode, nowhere.body).toBe(422);
+    expect(nowhere.json()).toMatchObject({ code: 'CLONE_FAILED' });
+    const noBranch = await ask({ gitUrl: git.url, branch: 'no-such-branch' });
+    expect(noBranch.statusCode).toBe(422);
+    expect(noBranch.json()).toMatchObject({ code: 'CLONE_FAILED', message: 'The repository has no branch "no-such-branch".' });
+    expect((await store.all('projects')).length).toBe(before);
+    expect(projects.queued()).toBe(0);
+    turn.let();
+    await expect(turn.running).rejects.toMatchObject({ statusCode: 422 });
+  }, 60_000);
+
+  it('records in the project\'s history an analysis whose repository could not be fetched when its turn came', async () => {
+    const turn = await holdTheTurn();
+    const queued = await ask({ gitUrl: git.url });
+    expect(queued.statusCode, queued.body).toBe(202);
+    expect(queued.json()).toMatchObject({ project: { name: 'app' }, status: { waiting: { ahead: 1 } } });
+    // While it waits, the server is told to analyze nothing this large: its clone is refused when its turn comes
+    process.env['RECURRSIVE_MAX_REPOSITORY_FILES'] = '2';
+    turn.let();
+    await expect(turn.running).rejects.toMatchObject({ statusCode: 422 });
+    await idle();
+    const history = await historyOf(queued.json().project.id);
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({ status: 'error', findingCount: 0 });
+    expect(history[0]!.error).toContain('more than 2 files (without .git), the most this server analyses');
+    expect(await statusOf(queued.json().project.id)).toMatchObject({ phase: 'error', waiting: null });
+    expect(await exists(analysedPathOf(git.url))).toBe(false);
+  }, 90_000);
+});
+
 describe('the size of a cloned repository', () => {
   it('beyond RECURRSIVE_MAX_REPOSITORY_FILES, is refused naming the limit, and its clone removed', async () => {
     process.env['RECURRSIVE_MAX_REPOSITORY_FILES'] = '2';

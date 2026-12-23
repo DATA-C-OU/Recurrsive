@@ -73,13 +73,24 @@ reads that one, and a server with several answers
 `400 { code: 'PROJECT_REQUIRED' }` naming them (what a request reads never
 changes because another project was analyzed); an unknown project answers
 `404 { code: 'UNKNOWN_PROJECT' }`. `GET /api/v1/analysis/queue` is the
-workspace's: the analysis running now, whichever project, and how many wait. `POST /api/v1/analyze` (`{ gitUrl, branch? }` or `{ path }`, and optionally `analyzers` and `include_reasoning`; any other field is refused with `400` naming it) answers `202`
-with the `project` it belongs to; one branch of a repository is its own project. One analysis runs at a time: a second request
-gets `409 { code: 'ANALYSIS_RUNNING' }`; scheduled and batch analyses wait
-their turn, at most `RECURRSIVE_MAX_QUEUED_ANALYSES` of them (default 20):
-beyond, a batch, a schedule's run that re-analyses or a push is refused with
+workspace's: the analysis running now, whichever project, how many wait (`queued`), and the projects that wait, first in line first (`waiting: [{ projectId, name }]`). `POST /api/v1/analyze` (`{ gitUrl, branch? }` or `{ path }`, and optionally `analyzers` and `include_reasoning`; any other field is refused with `400` naming it) answers `202`
+with the `project` it belongs to; one branch of a repository is its own project. One analysis runs at a time, and the
+others wait in one line, in the order they were asked for. A request made while
+another analysis runs or waits is answered `202` at once with its place:
+`message` reads "Analysis queued: 2 analyses run before it." and
+`status.waiting` is `{ ahead: 2 }` (null on a project none of whose analyses
+waits; `GET /api/v1/analysis/status` carries it too). Its address is checked
+then (`422 { code: 'CLONE_FAILED' }` for a repository or a branch that is not
+there) and its project is recorded, so that it is listed while it waits; a
+repository that cannot be fetched when its turn comes is a failed run in its
+project's history. Asked again for a project that already waits, the answer
+is that same place; for the project being analyzed now, it is
+`409 { code: 'ANALYSIS_RUNNING' }`. At most `RECURRSIVE_MAX_QUEUED_ANALYSES`
+wait (default 20): beyond, a request, a batch, a schedule's run that
+re-analyses or a push is refused with
 `429 { code: 'QUEUE_FULL' }`, and a batch entry whose turn finds the queue full
-is recorded as failed with `error: "Refused: …"`. A server that is stopping
+is recorded as failed with `error: "Refused: …"`. A project that is being
+analyzed, or waits to be, is not deleted or moved to another address (`409`). A server that is stopping
 starts no analysis and no snapshot import (`503 { code: 'SERVER_STOPPING' }`;
 one waiting its turn is refused when the turn comes), and the one running is
 recorded as interrupted. A clone larger than

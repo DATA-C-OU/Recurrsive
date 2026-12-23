@@ -427,7 +427,7 @@ export default function OverviewPage() {
           <AnalyzeButton
             repository={project.repository}
             branch={project.branch ?? null}
-            disabled={status.running}
+            disabled={status.busy}
             onStarted={() => {
               status.reload();
               reloadProjects();
@@ -446,7 +446,11 @@ export default function OverviewPage() {
           <EmptyState
             icon={<Rocket className="h-6 w-6" aria-hidden="true" />}
             title="Not analyzed yet"
-            description={canAnalyze ? 'Analyze it (above) to see its findings, opportunities and health here.' : 'An analyst or admin runs its first analysis; this page then shows what it found.'}
+            description={
+              status.busy
+                ? 'Its first analysis has been asked for. This page shows what it found once it has run.'
+                : canAnalyze ? 'Analyze it (above) to see its findings, opportunities and health here.' : 'An analyst or admin runs its first analysis; this page then shows what it found.'
+            }
           />
         }
       >

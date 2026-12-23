@@ -503,6 +503,24 @@ they remain in the git history.
 
 ### Fixed
 
+- A server told to stop exits. Its log is written without holding a request
+  for each line, and the logger writes what is left when the process exits,
+  retrying a write it cannot make for ever: a server whose log was piped to
+  a reader that had gone (`recurrsive-server | pino-pretty` and one Ctrl-C
+  for both) closed everything it had open and then stayed running until it
+  was killed. The server now ends its log itself before it exits, through
+  the event loop and within two seconds: what can be written is, and what
+  cannot holds nothing.
+- An analysis asked for while another runs waits its turn. The server runs
+  one analysis at a time, and answered a person's request made meanwhile
+  with "try again when it finishes": for the 15 minutes a large repository
+  takes, nothing else could be asked for. The request now takes its place in
+  the line a push and a schedule already waited in, and is answered at once
+  with how many analyses run before it; its project is recorded, and its
+  page says it waits and behind which. An address that is wrong is said when
+  it is given, not when its turn comes, and a repository that cannot be
+  fetched at its turn is a failed run in its project's history, whoever
+  asked. A project that waits is not deleted from under its turn.
 - Analyzing a large Python project no longer needs the memory of every file
   it parsed. A parser's syntax tree is freed between turns of the event loop,
   and the code was read in one unbroken loop, so every tree was held until

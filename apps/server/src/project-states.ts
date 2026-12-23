@@ -11,7 +11,9 @@
  *
  * This module is also the one way an analysis starts (a person, a batch, a
  * schedule or a push): one analysis runs at a time, because each one uses a
- * full CPU core and memory proportional to the repository.
+ * full CPU core and memory proportional to the repository. The others wait
+ * in one line, in the order they were asked for, and each can say how many
+ * run before it.
  */
 
 import * as path from 'node:path';
@@ -19,7 +21,7 @@ import type { FastifyRequest } from 'fastify';
 import { createLogger, nowISO, plural } from '@recurrsive/core';
 import { store } from './store.js';
 import { rename, rm } from 'node:fs/promises';
-import { cloneRepository, projectFactCachePath, projectGraphPath, removeClone, repositoryHeads, RepositoryTooLargeError, ServerState, type AnalysisCache } from './state.js';
+import { assertFetchable, cloneRepository, projectFactCachePath, projectGraphPath, removeClone, repositoryHeads, RepositoryTooLargeError, ServerState, type AnalysisCache } from './state.js';
 import { deleteProductionSource } from './production.js';
 import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject, gitUrlProblem, isValidBranch, type ProjectRecord } from './project-records.js';
 import { checkLocalPath } from './security/paths.js';
@@ -75,6 +77,19 @@ export interface StartedAnalysis {
   done: Promise<void>;
 }
 
+/** What a person's request to analyze was answered with: it started, or it waits its turn behind `ahead` others. */
+export type AskedAnalysis =
+  | { started: StartedAnalysis }
+  | { waiting: { project: ProjectRecord; ahead: number } };
+
+/** Where an analysis runs and what it is called. */
+interface AnalysisTarget {
+  gitUrl: string | null;
+  branch: string | null;
+  analysedPath: string;
+  name: string;
+}
+
 /** A readable project name from a git URL or a path: "https://github.com/org/app.git" → "app". */
 export function projectNameOf(repository: string): string {
   const last = repository.replace(/\/+$/, '').replace(/\.git$/, '').split(/[/\\:]/).pop();
@@ -98,7 +113,7 @@ function checkedRepository(request: AnalysisRequest): RequestedRepository {
 }
 
 /** Where an analysis runs and what it is called. A local path must be under an allowed root (403); a git URL is cloned when its turn comes. */
-async function targetOf(repository: RequestedRepository): Promise<{ gitUrl: string | null; branch: string | null; analysedPath: string; name: string }> {
+async function targetOf(repository: RequestedRepository): Promise<AnalysisTarget> {
   if ('gitUrl' in repository) {
     const { gitUrl, branch } = repository;
     return { gitUrl, branch, analysedPath: analysedPathOf(gitUrl, branch), name: projectNameOf(gitUrl) };
@@ -123,11 +138,14 @@ export class ProjectStates {
   /** What routes see while the server has no project. */
   private readonly empty = new ServerState();
   private running: { projectId: string; name: string; trigger: AnalysisTrigger } | null = null;
-  private waiting = 0;
+  /** Whether something has the turn now: an analysis from its clone to its end, or a graph written outside one. */
+  private turnHeld = false;
   /** Set once the server is closing: no analysis or graph write starts after it. */
   private stopping = false;
-  /** Analyzed paths of the analyses waiting for their turn. */
-  private readonly waitingPaths = new Set<string>();
+  /** The analyzed paths of what waits for its turn, first in line first. */
+  private readonly line: string[] = [];
+  /** The analyzed path of what has the turn. */
+  private turnOf: string | null = null;
   private tail: Promise<void> = Promise.resolve();
 
   /** The analysis running now, if any. */
@@ -137,12 +155,51 @@ export class ProjectStates {
 
   /** Whether an analysis of this repository is waiting for its turn (so a push need not queue another). */
   isWaiting(record: Pick<ProjectRecord, 'repository' | 'branch'>): boolean {
-    return this.waitingPaths.has(analysedPathOfProject(record));
+    return this.line.includes(analysedPathOfProject(record));
   }
 
   /** Analyses queued behind the running one. */
   queued(): number {
-    return this.waiting;
+    return this.line.length;
+  }
+
+  /** The projects whose analyses wait, first in line first (an analysis of a repository with no project yet is counted by `queued` alone). */
+  async waitingProjects(): Promise<Array<{ projectId: string; name: string }>> {
+    if (this.line.length === 0) return [];
+    const byPath = new Map((await store.all<ProjectRecord>('projects')).map((p) => [analysedPathOfProject(p), p]));
+    return this.line.flatMap((analysedPath) => {
+      const project = byPath.get(analysedPath);
+      return project ? [{ projectId: project.id, name: project.name }] : [];
+    });
+  }
+
+  /** How many analyses run before this project's, when one of it waits for its turn; null when none does. */
+  aheadOf(record: Pick<ProjectRecord, 'repository' | 'branch'>): number | null {
+    return this.placeOf(analysedPathOfProject(record));
+  }
+
+  private placeOf(analysedPath: string): number | null {
+    const at = this.line.indexOf(analysedPath);
+    return at < 0 ? null : at + (this.turnHeld ? 1 : 0);
+  }
+
+  /** The project a request names and its state; without a name, the server's only project (none while it has none). */
+  async selected(selector: string | undefined): Promise<{ record: ProjectRecord | null; state: ServerState }> {
+    if (selector) {
+      const record = await findProject(selector);
+      if (!record) throw new HttpError(404, `No project with id or slug "${selector}".`, 'UNKNOWN_PROJECT');
+      return { record, state: await this.stateOf(record) };
+    }
+    const all = await store.all<ProjectRecord>('projects');
+    if (all.length === 0) return { record: null, state: this.empty };
+    if (all.length === 1) return { record: all[0]!, state: await this.stateOf(all[0]!) };
+    const slugs = all.map((p) => p.slug).sort();
+    const named = `${slugs.slice(0, 10).join(', ')}${slugs.length > 10 ? ', …' : ''}`;
+    throw new HttpError(
+      400,
+      `This server has ${all.length} projects (${named}): name the one to read with ?project=<slug>.`,
+      'PROJECT_REQUIRED',
+    );
   }
 
   /**
@@ -152,21 +209,7 @@ export class ProjectStates {
    * @throws {HttpError} 400 PROJECT_REQUIRED when none is named and the server has several.
    */
   async resolve(selector: string | undefined): Promise<ServerState> {
-    if (selector) {
-      const record = await findProject(selector);
-      if (!record) throw new HttpError(404, `No project with id or slug "${selector}".`, 'UNKNOWN_PROJECT');
-      return this.stateOf(record);
-    }
-    const all = await store.all<ProjectRecord>('projects');
-    if (all.length === 0) return this.empty;
-    if (all.length === 1) return this.stateOf(all[0]!);
-    const slugs = all.map((p) => p.slug).sort();
-    const named = `${slugs.slice(0, 10).join(', ')}${slugs.length > 10 ? ', …' : ''}`;
-    throw new HttpError(
-      400,
-      `This server has ${all.length} projects (${named}): name the one to read with ?project=<slug>.`,
-      'PROJECT_REQUIRED',
-    );
+    return (await this.selected(selector)).state;
   }
 
   /**
@@ -193,40 +236,84 @@ export class ProjectStates {
    */
   assertCanQueue(): void {
     const max = limit('maxQueuedAnalyses');
-    if (this.waiting >= max) {
+    if (this.line.length >= max) {
       throw new HttpError(
         429,
-        `The analysis queue is full: ${plural(this.waiting, 'analysis waits', 'analyses wait')} for a turn, the most this server queues (RECURRSIVE_MAX_QUEUED_ANALYSES=${max}). Try again when some have run.`,
+        `The analysis queue is full: ${plural(this.line.length, 'analysis waits', 'analyses wait')} for a turn, the most this server queues (RECURRSIVE_MAX_QUEUED_ANALYSES=${max}). Try again when some have run.`,
         'QUEUE_FULL',
       );
     }
   }
 
   /**
-   * Start an analysis. A person's request is refused with 409 while another
-   * runs; batches, schedules and pushes wait their turn, up to
-   * RECURRSIVE_MAX_QUEUED_ANALYSES of them (429 beyond).
+   * A person's request to analyze. With nothing running or waiting it starts,
+   * and the answer is the analysis under way. Otherwise it takes its place in
+   * the line and is answered at once with how many analyses run before it:
+   * a team with several repositories is not told to try again. Asked again
+   * for a repository that already waits, it is given that place, not a
+   * second one; for the one being analyzed now, it is refused (409).
    *
-   * @throws {HttpError} 400 (no repository), 403 (path not allowed), 409 (busy), 422 (clone failed), 429 (queue full).
+   * What waits is checked when it is asked for, not when its turn comes: a
+   * mistyped address is said to the person who typed it, and the project is
+   * recorded, so that its page says it waits.
+   *
+   * @throws {HttpError} 400, 403, 422 as `start`; 409 ANALYSIS_RUNNING for the repository being analyzed; 429 when the line is full.
+   */
+  async ask(request: AnalysisRequest): Promise<AskedAnalysis> {
+    this.assertTaking();
+    const target = await targetOf(checkedRepository(request));
+    if (!this.turnHeld && this.line.length === 0) return { started: await this.run(request, target, this.turnFor(target.analysedPath)) };
+    if (this.turnOf === target.analysedPath && this.running) {
+      throw new HttpError(409, `${this.running.name} is being analyzed now; its results follow when it finishes.`, 'ANALYSIS_RUNNING');
+    }
+    this.assertCanQueue();
+    if (target.gitUrl && this.placeOf(target.analysedPath) === null) {
+      try {
+        await assertFetchable(target.gitUrl, target.branch);
+      } catch (err) {
+        throw new HttpError(422, err instanceof Error ? err.message : String(err), 'CLONE_FAILED');
+      }
+    }
+    const project = await ensureProjectRecord({ repository: target.gitUrl ?? target.analysedPath, branch: target.branch, analysedPath: target.analysedPath, name: target.branch ? `${target.name} (${target.branch})` : target.name });
+    // Counted and taken with nothing awaited between: two requests cannot be given one place
+    const waits = this.placeOf(target.analysedPath);
+    if (waits !== null) return { waiting: { project, ahead: waits } };
+    const ahead = this.line.length + (this.turnHeld ? 1 : 0);
+    const turn = this.turnFor(target.analysedPath);
+    void inBackground(`Analysis of ${project.name}, waiting its turn`, () => this.run(request, target, turn).then(
+      (started) => started.done,
+      (err: unknown) => { logger.warn(`The analysis of ${project.name} that waited its turn did not start: ${err instanceof Error ? err.message : String(err)}`); },
+    ));
+    return { waiting: { project, ahead } };
+  }
+
+  /**
+   * Start an analysis and wait for its turn: what a batch, a schedule and a
+   * push do, up to RECURRSIVE_MAX_QUEUED_ANALYSES waiting (429 beyond). A
+   * person's request goes through `ask`, which answers before the turn.
+   *
+   * @throws {HttpError} 400 (no repository), 403 (path not allowed), 422 (clone failed), 429 (queue full), 503 (the server is stopping).
    */
   async start(request: AnalysisRequest): Promise<StartedAnalysis> {
     this.assertTaking();
-    const repository = checkedRepository(request);
-    if (request.trigger === 'manual' && (this.running || this.waiting > 0)) {
-      const r = this.running;
-      throw new HttpError(409, r ? `An analysis of ${r.name} is running; try again when it finishes.` : 'Analyses are queued; try again shortly.', 'ANALYSIS_RUNNING');
-    }
-    const target = await targetOf(repository);
-    const release = await this.turnFor(target.analysedPath);
+    const target = await targetOf(checkedRepository(request));
+    return this.run(request, target, this.turnFor(target.analysedPath));
+  }
+
+  /** An analysis from its turn on: the record of what runs, the clone, the project, and the run in the background. */
+  private async run(request: AnalysisRequest, target: AnalysisTarget, turn: Promise<() => void>): Promise<StartedAnalysis> {
+    const release = await turn;
+    const startedAt = nowISO();
+    let includeReasoning = false;
     let cloned: string | null = null;
     try {
       // What waited its turn while the server began to close does not start
       this.assertTaking();
       // Recorded before any work: a restart from here on is closed as an interrupted run at the next boot
       // (boot-recovery.ts). The reasoning default is read once, here, for the run and its record alike
-      const includeReasoning = request.includeReasoning ?? (await getAnalysisSettings()).enable_reasoning ?? false;
+      includeReasoning = request.includeReasoning ?? (await getAnalysisSettings()).enable_reasoning ?? false;
       const { analysedPath, name, branch } = target;
-      await store.set<RunningAnalysis>(RUNNING_ANALYSES, analysedPath, { analysedPath, name, trigger: request.trigger, startedAt: nowISO(), includeReasoning, instance: INSTANCE });
+      await store.set<RunningAnalysis>(RUNNING_ANALYSES, analysedPath, { analysedPath, name, trigger: request.trigger, startedAt, includeReasoning, instance: INSTANCE });
       if (target.gitUrl) {
         this.running = { projectId: '', name, trigger: request.trigger };
         cloned = await cloneFor(target.gitUrl, branch);
@@ -242,8 +329,30 @@ export class ProjectStates {
         .finally(() => this.ended(analysedPath, clone, release)));
       return { project, state, done };
     } catch (err) {
+      // Recorded while it still has the turn: the next analysis of the same project starts from a status that is not this one's
+      await this.recordNotStarted(target, startedAt, includeReasoning, err);
       await this.ended(target.analysedPath, cloned, release);
       throw err;
+    }
+  }
+
+  /**
+   * An analysis whose repository could not be fetched when its turn came is a
+   * failed run in its project's history, whoever asked for it: the person
+   * who asked may be gone by then, and the project's page is where they look.
+   * A repository that has no project yet (a first analysis, asked for while
+   * nothing ran) has nowhere to say it: its request was answered with the
+   * reason.
+   */
+  private async recordNotStarted(target: AnalysisTarget, startedAt: string, includeReasoning: boolean, err: unknown): Promise<void> {
+    if (!(err instanceof HttpError) || err.statusCode !== 422) return;
+    try {
+      const project = (await store.all<ProjectRecord>('projects')).find((p) => analysedPathOfProject(p) === target.analysedPath);
+      if (!project) return;
+      const state = this.touch(target.analysedPath) ?? (await this.openState(target.analysedPath, project.name, project.repository));
+      await state.recordNotStarted(startedAt, includeReasoning, err);
+    } catch (recording) {
+      logger.warn(`Could not record that the analysis of ${target.name} did not start: ${recording instanceof Error ? recording.message : String(recording)}`);
     }
   }
 
@@ -254,15 +363,19 @@ export class ProjectStates {
    */
   private async turnFor(analysedPath: string): Promise<() => void> {
     this.assertCanQueue();
-    this.waiting++;
-    this.waitingPaths.add(analysedPath);
-    let release!: () => void;
+    this.line.push(analysedPath);
+    let next!: () => void;
     const turn = this.tail;
-    this.tail = new Promise<void>((r) => { release = r; });
+    this.tail = new Promise<void>((r) => { next = r; });
     await turn;
-    this.waiting--;
-    this.waitingPaths.delete(analysedPath);
-    return release;
+    this.line.splice(this.line.indexOf(analysedPath), 1);
+    this.turnHeld = true;
+    this.turnOf = analysedPath;
+    return () => {
+      this.turnHeld = false;
+      this.turnOf = null;
+      next();
+    };
   }
 
   /**
@@ -275,7 +388,7 @@ export class ProjectStates {
    */
   async writeOutsideAnalysis<T>(analysedPath: string, work: () => Promise<T>): Promise<T> {
     this.assertTaking();
-    if (this.running || this.waiting > 0) {
+    if (this.turnHeld || this.line.length > 0) {
       const r = this.running;
       throw new HttpError(409, r ? `An analysis of ${r.name} is writing a knowledge graph; try again when it finishes.` : 'Analyses are queued; try again shortly.', 'ANALYSIS_RUNNING');
     }
@@ -324,11 +437,11 @@ export class ProjectStates {
   /**
    * Delete a project and everything recorded about it: results, history,
    * outcomes, knowledge graph, exports, and its schedules with their reports.
-   * Refused while it is being analyzed.
+   * Refused while it is being analyzed or waits to be (its turn would record it again).
    */
   async forget(record: ProjectRecord): Promise<void> {
-    if (this.running?.projectId === record.id) {
-      throw new HttpError(409, `${record.name} is being analyzed; delete it when the analysis finishes.`, 'ANALYSIS_RUNNING');
+    if (this.running?.projectId === record.id || this.isWaiting(record)) {
+      throw new HttpError(409, `${record.name} is being analyzed, or waits to be; delete it when the analysis finishes.`, 'ANALYSIS_RUNNING');
     }
     const analysedPath = analysedPathOfProject(record);
     const open = this.open.get(analysedPath);
