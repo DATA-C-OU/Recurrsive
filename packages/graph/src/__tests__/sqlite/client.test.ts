@@ -379,6 +379,25 @@ describe('SqliteGraphClient', () => {
       expect(all.truncated).toBe(true); // 64 entities fit, their 3,544 relationships do not fit in 640
       expect((await client.getNeighbors(clique[0]!.id, 1, { limit: 1000 })).truncated).toBe(false);
     });
+
+    it('tells a limit that is exactly filled from one that leaves something out, wherever in the distances it falls', async () => {
+      const { hub, chain, clique } = await denseGraph();
+      const reached = async (depth: number, limit: number) => { const r = await client.getNeighbors(hub.id, depth, { limit }); return [r.entities.length, r.truncated]; };
+      // hub, c1 and c2: the third is two away, and the clique begins after it
+      expect(await reached(2, 3)).toEqual([3, false]);
+      expect(await reached(3, 3)).toEqual([3, true]); // filled at distance 2, with more at 3
+      expect(await reached(3, 2)).toEqual([2, true]); // filled at distance 1
+      expect(await reached(3, 1)).toEqual([1, true]); // the entity itself
+      expect(await reached(3, 4)).toEqual([4, false]); // the fourth, at 3, is the last within reach
+      expect((await client.getNeighbors(hub.id, 3, { limit: 4 })).hops).toEqual({ [hub.id]: 0, [chain[0]!.id]: 1, [chain[1]!.id]: 2, [clique[0]!.id]: 3 });
+    });
+
+    it('reads without writing: no temporary table is made on the way', async () => {
+      const { hub } = await denseGraph();
+      const before = await client.query('SELECT name FROM sqlite_temp_master');
+      await client.getNeighbors(hub.id, 3);
+      expect(await client.query('SELECT name FROM sqlite_temp_master')).toEqual(before);
+    });
   });
 
   describe('listRelationships', () => {

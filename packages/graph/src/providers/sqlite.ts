@@ -95,6 +95,32 @@ function rowToRelationship(row: Record<string, unknown>): Relationship {
 // ---------------------------------------------------------------------------
 
 /**
+ * The entities within `depth` relationships of one, followed both ways, with
+ * their distance: nearest first, then by id. At most `limit` of them (none
+ * left out when it is negative); `truncated` when there are more.
+ */
+function nearest(db: Database.Database, from: string, depth: number, limit: number): { hops: Record<string, number>; truncated: boolean } {
+  const beyond = db.prepare(`
+    SELECT id FROM (
+      SELECT target_id AS id FROM relationships WHERE source_id IN (SELECT value FROM json_each(@edge))
+      UNION
+      SELECT source_id FROM relationships WHERE target_id IN (SELECT value FROM json_each(@edge))
+    ) WHERE id NOT IN (SELECT value FROM json_each(@seen)) ORDER BY id LIMIT @room
+  `).pluck();
+  const hops = new Map([[from, 0]]);
+  let edge = [from];
+  for (let distance = 1; distance <= depth && edge.length > 0; distance++) {
+    // One more than there is room for, to tell "exactly the limit" from "more than it"
+    const room = limit < 0 ? -1 : limit - hops.size + 1;
+    edge = beyond.all({ edge: JSON.stringify(edge), seen: JSON.stringify([...hops.keys()]), room }).map(String);
+    const over = limit >= 0 && edge.length === room;
+    for (const id of over ? edge.slice(0, -1) : edge) hops.set(id, distance);
+    if (over) return { hops: Object.fromEntries(hops), truncated: true };
+  }
+  return { hops: Object.fromEntries(hops), truncated: false };
+}
+
+/**
  * SQLite implementation of {@link ExtendedGraphClient}.
  *
  * All methods are synchronous under the hood via `better-sqlite3` but
@@ -328,14 +354,14 @@ export class SqliteGraphClient implements ExtendedGraphClient {
    * The entities within `depth` hops of an entity (relationships followed
    * both ways), each with its distance, and the relationships between them.
    *
-   * Each entity is visited once per distance at most: the recursive CTE
-   * keeps distinct (entity, distance) pairs (`UNION`, not `UNION ALL`), so
-   * its work grows with the relationships within reach times the depth,
-   * never with the number of paths (which grows exponentially in a dense
-   * graph, and better-sqlite3 runs on the caller's thread). An entity's
-   * distance is the shortest. With `limit`, the nearest `limit` entities are
-   * kept (by distance, then id) with at most `limit × 10` relationships
-   * between them (by id), and `truncated` says whether anything was left out.
+   * Read one distance at a time, each from the entities of the one before, so
+   * an entity is visited once, at its shortest distance. With `limit`, the
+   * nearest `limit` entities are kept (by distance, then id) with at most
+   * `limit × 10` relationships between them (by id), and `truncated` says
+   * whether anything was left out; reading stops where the limit is reached,
+   * whatever lies beyond. The driver runs on the caller's thread: on a large
+   * graph, reading all that is within reach to keep the nearest few held a
+   * server for as long as it took.
    *
    * @param entityId - Starting entity UUID.
    * @param depth - Maximum traversal depth (default: `1`).
@@ -352,39 +378,20 @@ export class SqliteGraphClient implements ExtendedGraphClient {
       const db = this.getDb();
       const limit = options.limit !== undefined && options.limit > 0 ? Math.floor(options.limit) : -1;
 
-      const reachSql = `
-        WITH RECURSIVE reach(entity_id, hops) AS (
-          SELECT ?, 0
-          UNION
-          SELECT r.target_id, reach.hops + 1 FROM reach JOIN relationships r ON r.source_id = reach.entity_id WHERE reach.hops < ?
-          UNION
-          SELECT r.source_id, reach.hops + 1 FROM reach JOIN relationships r ON r.target_id = reach.entity_id WHERE reach.hops < ?
-        )
-        SELECT entity_id, MIN(hops) AS hops FROM reach GROUP BY entity_id ORDER BY hops, entity_id LIMIT ?
-      `;
-      // One more than the limit, to tell "exactly the limit" from "more than it"
-      const rows = db.prepare(reachSql).all(entityId, depth, depth, limit < 0 ? -1 : limit + 1) as Array<{ entity_id: string; hops: number }>;
-      const truncatedEntities = limit >= 0 && rows.length > limit;
-      const hops: Record<string, number> = {};
-      for (const r of truncatedEntities ? rows.slice(0, limit) : rows) hops[String(r.entity_id)] = Number(r.hops);
-      const entityIds = Object.keys(hops);
+      const { hops, truncated: truncatedEntities } = nearest(db, entityId, depth, limit);
 
-      // The ids go through a temporary table: thousands of them would pass SQLite's limit on variables
-      db.exec('CREATE TEMP TABLE IF NOT EXISTS neighborhood_ids (id TEXT PRIMARY KEY)');
+      // The ids go in as one JSON value: thousands of them would pass SQLite's limit on variables
+      const ids = JSON.stringify(Object.keys(hops));
       const maxRelationships = limit >= 0 ? limit * 10 : -1;
-      const found = db.transaction(() => {
-        db.exec('DELETE FROM neighborhood_ids');
-        const add = db.prepare('INSERT OR IGNORE INTO neighborhood_ids (id) VALUES (?)');
-        for (const id of entityIds) add.run(id);
-        const entityRows = db.prepare('SELECT * FROM entities WHERE id IN (SELECT id FROM neighborhood_ids)').all() as Record<string, unknown>[];
-        const relRows = db.prepare(`
+      const found = {
+        entityRows: db.prepare('SELECT * FROM entities WHERE id IN (SELECT value FROM json_each(?))').all(ids) as Record<string, unknown>[],
+        // `+`: found by their source alone, then held to the targets; by both, SQLite looks up every pair of ids
+        relRows: db.prepare(`
           SELECT * FROM relationships
-          WHERE source_id IN (SELECT id FROM neighborhood_ids) AND target_id IN (SELECT id FROM neighborhood_ids)
-          ORDER BY id LIMIT ?
-        `).all(maxRelationships < 0 ? -1 : maxRelationships + 1) as Record<string, unknown>[];
-        db.exec('DELETE FROM neighborhood_ids');
-        return { entityRows, relRows };
-      })();
+          WHERE source_id IN (SELECT value FROM json_each(@ids)) AND +target_id IN (SELECT value FROM json_each(@ids))
+          ORDER BY id LIMIT @most
+        `).all({ ids, most: maxRelationships < 0 ? -1 : maxRelationships + 1 }) as Record<string, unknown>[],
+      };
 
       const truncatedRelationships = maxRelationships >= 0 && found.relRows.length > maxRelationships;
       const entities = found.entityRows.map(rowToEntity).sort((a, b) => (hops[a.id]! - hops[b.id]!) || inTextOrder(a.id, b.id));
