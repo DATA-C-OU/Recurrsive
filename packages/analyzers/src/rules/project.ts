@@ -137,6 +137,13 @@ const pythonName = (name: string): string => name.toLowerCase().replace(/[-_.]+/
 
 type Reach = 'product' | 'tests' | 'declared' | 'transitive' | 'unread';
 
+/** A lockfile inside tests, evals, fixtures, examples, or docs does not ship with the product. */
+function isNonProductLockfile(lockfile: string, ix: FactIndex): boolean {
+  const role = ix.role(lockfile);
+  if (role === 'test' || role === 'fixture' || role === 'example' || role === 'docs') return true;
+  return /(^|\/)docs?\//i.test(lockfile);
+}
+
 /**
  * How a project reaches an installed package version, and where the version
  * is set. Only the part of the repository whose lockfile pins this version
@@ -146,14 +153,16 @@ type Reach = 'product' | 'tests' | 'declared' | 'transitive' | 'unread';
 function reachOf(facts: RepositoryFacts, ix: FactIndex, { ecosystem, package: name, version }: AdvisoryFact) {
   const named = (other: string): boolean => (ecosystem === 'pypi' ? pythonName(other) === pythonName(name) : other === name);
   const pins = facts.lockedPackages.filter((l) => l.ecosystem === ecosystem && l.name === name && l.version === version);
+  const nonProductOnly = pins.length > 0 && pins.every((l) => isNonProductLockfile(l.lockfile, ix));
   const lockfiles = new Set(pins.map((l) => l.lockfile));
   const governed = (p: PackageFact | undefined): boolean => p?.lockfile === undefined || lockfiles.has(p.lockfile);
   // The rule reads the lockfile whatever the code is written in; the imports say more where code was read, and nothing where it was not
   const imports = ix.facts.imports.filter((i) => i.packageName !== undefined && named(i.packageName) && governed(ix.packageOf(i.file)));
   const unread = unreadFiles(facts, IMPORTING_LANGUAGES[ecosystem]).filter((f) => f.role === 'source' && governed(ix.packageOf(f.path))).length;
-  const productFiles = [...new Set(imports.filter((i) => ix.isProduct(i.file)).map((i) => i.file))].sort();
+  const productFiles = nonProductOnly ? [] : [...new Set(imports.filter((i) => ix.isProduct(i.file)).map((i) => i.file))].sort();
   const declaring = facts.packages.filter((p) => p.ecosystem === ecosystem && governed(p) && [...Object.keys(p.dependencies), ...Object.keys(p.devDependencies)].some(named));
-  const [reach, said]: [Reach, string] = productFiles.length > 0 ? ['product', `the product imports it in ${plural(productFiles.length, 'file')}`]
+  const [reach, said]: [Reach, string] = nonProductOnly ? ['tests', 'it is only in a non-product lockfile (tests, docs, evals, fixtures, or examples)']
+    : productFiles.length > 0 ? ['product', `the product imports it in ${plural(productFiles.length, 'file')}`]
     // code that may import it was not read: whether the product uses it is not known, and is not said to be unused
     : unread > 0 ? ['unread', `whether the product imports it is not known: ${plural(unread, 'source file')} that may ${unread === 1 ? 'was' : 'were'} not read`]
     : imports.length > 0 ? ['tests', 'only tests and tooling import it']
@@ -163,7 +172,7 @@ function reachOf(facts: RepositoryFacts, ix: FactIndex, { ecosystem, package: na
   const locations = declaring.length > 0
     ? declaring.map((p) => dependencyLoc(p, Object.keys({ ...p.dependencies, ...p.devDependencies }).find(named)!))
     : pins.map((l) => fileLoc(l.lockfile, l.line ?? 1));
-  return { reach, said, locations, productFiles };
+  return { reach, said, locations, productFiles, nonProductOnly };
 }
 
 /**
@@ -202,7 +211,7 @@ function knownVulnerabilities(facts: RepositoryFacts, ix: FactIndex): RuleHit[] 
   }
   return [...installed].flatMap(([key, advisories]): RuleHit[] => {
     const { ecosystem, package: name, version } = advisories[0]!;
-    const { reach, said, locations, productFiles } = reachOf(facts, ix, advisories[0]!);
+    const { reach, said, locations, productFiles, nonProductOnly } = reachOf(facts, ix, advisories[0]!);
     if (locations.length === 0) return [];
     // an advisory that states no severity is taken as medium, the rule's own
     const worst = advisories.map((a) => a.severity ?? 'medium').sort((a, b) => BY_SEVERITY.indexOf(b) - BY_SEVERITY.indexOf(a))[0]!;
@@ -213,7 +222,7 @@ function knownVulnerabilities(facts: RepositoryFacts, ix: FactIndex): RuleHit[] 
       key,
       message: `\`${name}\` ${version} has ${plural(advisories.length, 'known vulnerability', 'known vulnerabilities')}: ${spelled}${more}. ${fix.sentence} Here, ${said}.`,
       locations,
-      severity: reach === 'product' || reach === 'unread' ? worst : STEP_DOWN[worst],
+      severity: nonProductOnly ? 'low' : reach === 'product' || reach === 'unread' ? worst : STEP_DOWN[worst],
       problems: 1, // one package to upgrade, however many advisories it closes
       data: {
         package: name, version, ecosystem, reach, ...(fix.version ? { fixed_in: fix.version } : {}),
@@ -233,7 +242,7 @@ export const dependencyRules: Rule[] = [
     category: 'security',
     severity: 'medium',
     precision: 0.95,
-    basis: 'An advisory database (osv.dev) lists the exact version a lockfile installs as affected. Run only when the analysis asks for the lookup: it sends the names and versions of what the lockfiles install, and nothing else, to that database; names under a scope the project keeps on a registry of its own are not sent. The version named as the fix is the first one outside what every advisory of the package says is affected, and the database was asked about that version too; what else changes in it is not checked. Whether the vulnerable part of a package is reached is not traced: a finding says whether the product imports the package, only tests do, or nothing does, and is one step less severe than its advisory when the product does not',
+    basis: 'An advisory database (osv.dev) lists the exact version a lockfile installs as affected. Run only when the analysis asks for the lookup: it sends the names and versions of what the lockfiles install, and nothing else, to that database; names under a scope the project keeps on a registry of its own are not sent. The version named as the fix is the first one outside what every advisory of the package says is affected, and the database was asked about that version too; what else changes in it is not checked. Whether the vulnerable part of a package is reached is not traced: a finding says whether the product imports the package, only tests do, or nothing does, is one step less severe than its advisory when the product does not, and is capped at low when only a non-product lockfile (tests, docs, evals, fixtures, or examples) pins it',
     rationale: 'A published vulnerability is one attackers have read too. Which ones matter depends on whether the code runs in the product: a flaw in a package the product imports can be reached from its inputs, one in a build tool mostly cannot.',
     fix: 'Upgrade to the version the finding names, at the line it points to, and run the tests: it is the first version the advisories say is not affected, and a later one of the same major version does as well. For a package installed for another one, upgrade the package that brings it in, or set the fixed version with the package manager\'s override (`overrides`, `pnpm.overrides`, `resolutions`). Where no fix is named, read the advisory for a workaround, or replace the package.',
     // one occurrence is one place a version is set. Most are transitive and move together when the package that brings them in is upgraded; an upgrade across a major version takes longer than this says

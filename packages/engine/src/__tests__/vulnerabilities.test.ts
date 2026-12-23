@@ -385,4 +385,52 @@ describe('in an analysis', () => {
       await rm(declined, { recursive: true, force: true });
     }
   });
+
+  it('caps vulnerabilities pinned only by non-product lockfiles (docs, evals, tests) at low', async () => {
+    const repo = await mkdtemp(join(tmpdir(), 'recurrsive-vulns-nonprod-'));
+    try {
+      await mkdir(join(repo, 'src'));
+      await mkdir(join(repo, 'docs'));
+      await mkdir(join(repo, 'evals'));
+      await writeFile(join(repo, 'package.json'), JSON.stringify({ name: 'app', version: '1.0.0', private: true, dependencies: { lodash: '^4.17.20' } }));
+      await writeFile(join(repo, 'package-lock.json'), JSON.stringify({
+        name: 'app', lockfileVersion: 3,
+        packages: { '': { name: 'app', version: '1.0.0' }, 'node_modules/lodash': { version: '4.17.20' } },
+      }));
+      await writeFile(join(repo, 'src', 'index.ts'), "import { template } from 'lodash';\nexport const render = () => template('hi')();\n");
+      await writeFile(join(repo, 'docs', 'package.json'), JSON.stringify({ name: 'docs', version: '1.0.0', private: true, dependencies: { 'cross-spawn': '7.0.6' } }));
+      await writeFile(join(repo, 'docs', 'package-lock.json'), JSON.stringify({
+        name: 'docs', lockfileVersion: 3,
+        packages: { '': { name: 'docs', version: '1.0.0' }, 'node_modules/cross-spawn': { version: '7.0.6' } },
+      }));
+      await writeFile(join(repo, 'evals', 'package.json'), JSON.stringify({ name: 'evals', version: '1.0.0', private: true, dependencies: { vite: '5.4.21' } }));
+      await writeFile(join(repo, 'evals', 'package-lock.json'), JSON.stringify({
+        name: 'evals', lockfileVersion: 3,
+        packages: { '': { name: 'evals', version: '1.0.0' }, 'node_modules/vite': { version: '5.4.21' } },
+      }));
+      const env = { ...process.env, GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com' };
+      execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: repo });
+      execFileSync('git', ['add', '--all'], { cwd: repo });
+      execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'test: non-product lockfiles'], { cwd: repo, env });
+
+      const known = [
+        advisory({ id: 'GHSA-prod-1', package: 'lodash', version: '4.17.20', severity: 'high', fixedIn: '4.17.21', ranges: [{ introduced: '0', fixed: '4.17.21' }] }),
+        advisory({ id: 'GHSA-docs-1', package: 'cross-spawn', version: '7.0.6', severity: 'critical', fixedIn: '7.1.1', ranges: [{ introduced: '0', fixed: '7.1.1' }] }),
+        advisory({ id: 'GHSA-eval-1', package: 'vite', version: '5.4.21', severity: 'high', fixedIn: '6.4.6', ranges: [{ introduced: '0', fixed: '6.4.6' }] }),
+      ];
+      const source: AdvisorySource = {
+        name: 'stub',
+        lookup: async (packages) => packages.flatMap((p) => known.filter((a) => a.package === p.name && a.version === p.version)),
+      };
+      const run = await analyzeProject(repo, { vulnerabilities: source });
+      const found = run.findings.filter((f) => f.metadata?.['rule_id'] === 'dependency.known-vulnerability');
+      const of = (name: string) => found.find((f) => f.description.includes(`\`${name}\``))!;
+      expect(of('lodash').severity).toBe('high');
+      expect(of('cross-spawn').severity).toBe('low');
+      expect(of('cross-spawn').description).toContain('non-product lockfile');
+      expect(of('vite').severity).toBe('low');
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  });
 });
