@@ -18,7 +18,7 @@
 import type { FastifyInstance } from 'fastify';
 import websocket from '@fastify/websocket';
 import { createLogger } from '@recurrsive/core';
-import { setWSBroadcast } from '../state.js';
+import { setWSBroadcast } from '../events/bus.js';
 import { CLOSE_UNAUTHENTICATED, broadcastEvent, registerClient } from './events.js';
 import { principalIsCurrent, redeemSocketTicket } from './tickets.js';
 

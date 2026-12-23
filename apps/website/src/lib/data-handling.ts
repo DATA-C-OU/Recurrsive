@@ -33,7 +33,7 @@ export const SENT: readonly Sent[] = [
     to: 'The git host of a repository',
     what: 'The repository’s address and branch, with the access token saved for that host when there is one. Nothing is pushed.',
     when: 'A project is given by its git address: each time it is analyzed',
-    code: ['apps/server/src/state.ts'],
+    code: ['apps/server/src/checkout.ts'],
   },
   {
     to: 'The model provider you configure',

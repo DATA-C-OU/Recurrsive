@@ -1023,7 +1023,10 @@ Fastify 5. `createServer()` in `src/index.ts`:
   variable.
 - **State** (`state.ts`): runs analyses and applies the stored analysis
   defaults, disabled rules and calibration. It reconciles with the previous run,
-  records outcomes, persists decisions and emits events. A clone larger than
+  records outcomes, persists decisions and emits events (`events/bus.ts`: to
+  the dashboards listening, webhooks and notifications).
+- **Checkout** (`checkout.ts`): the clone an analysis reads, and what a remote
+  holds now, over the transports and addresses allowed. A clone larger than
   `RECURRSIVE_MAX_REPOSITORY_FILES` files or `RECURRSIVE_MAX_REPOSITORY_MB`
   megabytes (measured without `.git`, never following a link) is removed and
   refused before anything reads it.

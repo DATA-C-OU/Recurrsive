@@ -21,7 +21,7 @@ vi.hoisted(() => {
 
 import { createServer } from '../index.js';
 import { projects } from '../project-states.js';
-import { measureCheckout } from '../state.js';
+import { measureCheckout } from '../checkout.js';
 import { analysedPathOf } from '../project-records.js';
 import { runBatchAnalysis, type BatchRun } from '../routes/batch.js';
 import { store } from '../store.js';

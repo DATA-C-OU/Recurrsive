@@ -56,8 +56,8 @@ vi.mock('@recurrsive/core', async (importOriginal) => ({
   nowISO: vi.fn().mockReturnValue('2024-06-15T00:00:00.000Z'),
 }));
 
-import { ServerState, setWSBroadcast } from '../state.js';
-import type { WSEvent } from '../state.js';
+import { ServerState } from '../state.js';
+import { setWSBroadcast, type WSEvent } from '../events/bus.js';
 
 describe('ServerState', () => {
   let state: ServerState;

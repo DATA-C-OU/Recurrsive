@@ -288,7 +288,5 @@ export type {
   SuccessfulRun,
   FailedRun,
   AnalysisCache,
-  WSEventType,
-  WSEvent,
-  WSBroadcast,
 } from './state.js';
+export type { WSEventType, WSEvent, WSBroadcast } from './events/bus.js';

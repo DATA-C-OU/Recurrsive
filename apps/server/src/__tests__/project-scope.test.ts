@@ -16,7 +16,7 @@ import type { FastifyInstance } from 'fastify';
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 
 import { createServer } from '../index.js';
-import { onServerEvent, type WSEvent } from '../state.js';
+import { onServerEvent, type WSEvent } from '../events/bus.js';
 import { projects } from '../project-states.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually, waitWhile } from './helpers/eventually.js';

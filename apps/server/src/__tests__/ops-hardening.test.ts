@@ -23,7 +23,7 @@ const cloneDir = vi.hoisted(() => {
 
 import { createServer } from '../index.js';
 import { store } from '../store.js';
-import { cloneRepository } from '../state.js';
+import { cloneRepository } from '../checkout.js';
 import { analysedPathOf } from '../project-records.js';
 import { recoverAfterRestart, INTERRUPTED } from '../boot-recovery.js';
 import { MAX_SCHEDULES } from '../routes/scheduling.js';
