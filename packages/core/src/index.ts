@@ -174,6 +174,9 @@ export {
   addUnder,
   appendAll,
   largest,
+  ANY_ITEM,
+  isItem,
+  leftAfterReading,
 } from './utils/index.js';
 
 // ─── Constants ───────────────────────────────────────────────────────────────

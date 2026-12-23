@@ -65,6 +65,24 @@ describe('request input in the text of a query', () => {
     expect(sqlFromInput('const { sort } = req.query;', 'if (!/[a-z]/.test(sort)) return res.status(400).end();', 'res.json(await db.query(`select * from users order by ${sort}`));')).toBe(true);
   });
 
+  it('is still anything where the check does not hold: in the other branch, or after one that goes on', () => {
+    const run = 'res.json(await db.query(`select * from users order by ${sort}`));';
+    const asked = (...body: string[]) => sqlFromInput('const { sort, other } = req.query;', ...body);
+    expect(asked(`if (SORTS.includes(sort)) { ${run} }`)).toBe(false);
+    expect(asked(`if (SORTS.includes(sort)) log(sort); else ${run}`)).toBe(true);
+    expect(asked('if (SORTS.includes(sort)) log(sort);', run)).toBe(true);
+    expect(asked("if (!SORTS.includes(sort)) log('odd');", run)).toBe(true);
+    expect(asked(`if (!sort || !SORTS.includes(sort)) { log('odd'); throw new Error('no such column'); }`, run)).toBe(false);
+    expect(asked("if (other && !SORTS.includes(sort)) return;", run)).toBe(true);
+    expect(asked(`if (other && SORTS.includes(sort)) { ${run} }`)).toBe(false);
+    expect(asked(`if (other || SORTS.includes(sort)) { ${run} }`)).toBe(true);
+    expect(asked('if (!SORTS.includes(sort)) notFound();', run)).toBe(false);
+    expect(asked("res.json(await db.query(`select * from users order by ${SORTS.includes(sort) ? 'name' : sort}`));")).toBe(true);
+    expect(asked('assert(SORTS.includes(sort));', run)).toBe(false);
+    // A check inside a block says nothing past it
+    expect(asked('if (other) { if (!SORTS.includes(sort)) return; log(sort); }', run)).toBe(true);
+  });
+
   it('is told apart by the variable, not by how it is spelled, and by the property that is read', () => {
     expect(sqlFromInput('for (const sort of req.query.sorts) log(sort);', "const run = (sort) => db.query(`select * from users order by ${sort}`);", "res.json(await run('name'));")).toBe(false);
     expect(sqlFromInput("const options = { table: 'users', note: req.query.note };", 'res.json(await db.query(`select * from ${options.table}`));')).toBe(false);
@@ -86,6 +104,13 @@ describe('request input that decides where a server connects', () => {
   it('is still a host the request chose when only its characters were checked, and is not when it was found in a list', () => {
     expect(hostFromInput('const { host } = req.query;', 'if (!/^[a-z0-9.-]+$/.test(host)) return res.status(400).end();', 'await fetch(`https://${host}/status`);')).toBe(true);
     expect(hostFromInput('const { host } = req.query;', 'if (!REGIONS.includes(host)) return res.status(400).end();', 'await fetch(`https://${host}/status`);')).toBe(false);
+  });
+
+  it('is not an address found to start with the project\'s own, host and all', () => {
+    const asked = (check: string) => hostFromInput('const { next } = req.query;', `if (!${check}) return res.status(400).end();`, 'await fetch(next);');
+    for (const check of ['next.startsWith(`${API}/`)', "next.startsWith(API + '/v1/')", "next.startsWith('https://api.example.com/')", 'next.startsWith(API)', '/^https:\\/\\/([a-z]+\\.)?example\\.com\\//.test(next)', '/^https:\\/\\/example\\.com\\/.*\\.json$/.test(next)']) expect(asked(check), check).toBe(false);
+    // A scheme, a host another one can start with, a path, an address the request gave itself, a pattern any host fits
+    for (const check of ["next.startsWith('https://')", "next.startsWith('https://api.example.com')", "next.startsWith('/')", 'next.startsWith(`${req.query.base}/`)', '/^https:\\/\\/[\\w.-]+\\//.test(next)', '/^https:\\/\\/.*example\\.com\\//.test(next)']) expect(asked(check), check).toBe(true);
   });
 
   it('is not the server\'s own address, which every request carries, and is what that address\'s query says', () => {
@@ -152,6 +177,15 @@ describe('a value inside an object or a list', () => {
     expect(query("const parts = [{ column: req.query.column, value: 'x' }];", "const where = parts.map((p, i) => `${p.column} = $${i + 1}`).join(' and ');", 'await db.query(`select * from users where ${where}`);')).toBe(true);
     expect(query("const options = { ...req.query, order: 'name' };", 'await db.query(`select * from users order by ${options.order}`);')).toBe(false);
     expect(query('const { page, ...rest } = req.query;', 'await db.query(`select * from users order by ${rest.order}`);')).toBe(true);
+    // Each at its position in a list written out, wherever a loop, a pattern or a helper takes it from
+    const range = (column: string) => query('const where = [];', `for (const [column, op, at] of [${column}]) where.push(\`\${column} \${op} $\${where.length + 1}\`);`, "await db.query(`select * from users where ${where.join(' and ')}`);");
+    expect(range("['created_at', '>=', req.query.from], ['created_at', '<', req.query.to]")).toBe(false);
+    expect(range("['created_at', '>=', req.query.from], [req.query.column, '<', 1]")).toBe(true);
+    expect(query('const [table, ...values] = ["users", req.query.a, req.query.b];', 'await db.query(`select * from ${table}`);')).toBe(false);
+    expect(query('const [table, ...values] = ["users", req.query.a, req.query.b];', "await db.query(`select * from users where id in (${values.join(', ')})`);")).toBe(true);
+    expect(query('const [user, table] = await Promise.all([find(req.query.id), "users"]);', 'await db.query(`select * from ${table}`);')).toBe(false);
+    expect(query("const pair = ['name', req.query.dir];", 'await db.query(`select * from users order by ${pair[0]}`);')).toBe(false);
+    expect(query("const pair = ['name', req.query.dir].reverse();", 'await db.query(`select * from users order by ${pair[0]}`);')).toBe(true);
     expect(query('const sets = [];', 'for (const [column, value] of Object.entries(req.body)) sets.push(`${column} = $1`);', "await db.query(`update users set ${sets.join(', ')} where id = 1`);")).toBe(true);
   });
 });
@@ -228,6 +262,25 @@ describe('request data handed from one function to another', () => {
     expect(found[0]).toMatchObject({ rule: 'request-chooses-server-url', file: 'src/remote.ts' });
     expect(found[0]!.message).toContain('1 server-side request in src/remote.ts');
     expect(found[0]!.message).toContain('Request data gets there from GET /orders: preview() → load().');
+  });
+
+  it('is not past a check that it starts with an address the function has from elsewhere', async () => {
+    const pages = (check: string): string => lines(
+      'const api = (ctx: Context) => `${ctx.config.API}/v1`;',
+      'export async function preview(ctx: Context, query: { next?: string; base?: string }) {',
+      '  const base = api(ctx);',
+      '  let url = `${base}/items`;',
+      `  if (query.next) { if (!${check}) throw new Error('not one of these'); url = query.next; }`,
+      '  return ask(ctx, url);',
+      '}',
+      'const ask = (ctx: Context, url: string) => fetch(url, { signal: AbortSignal.timeout(1000) });',
+      'export const avatar = preview;',
+      'export const page = preview;',
+    );
+    const app = route('await preview(context, req.query);');
+    expect(await analyzed({ 'src/app.ts': app, 'src/remote.ts': pages('query.next.startsWith(`${base}/`)') })).toEqual([]);
+    expect(await analyzed({ 'src/app.ts': app, 'src/remote.ts': pages('query.next.startsWith(`${query.base}/`)') })).toHaveLength(1);
+    expect(await analyzed({ 'src/app.ts': app, 'src/remote.ts': pages("query.next.startsWith('https://')") })).toHaveLength(1);
   });
 
   it('comes back from a function that gives back what it was handed, and not from one nobody can read', async () => {

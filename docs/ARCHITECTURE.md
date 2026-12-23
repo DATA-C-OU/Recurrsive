@@ -130,7 +130,8 @@ without an error).
   not said to be in another. A text carries what is written into it; a
   number, a flag, a choice among literals, a value escaped for SQL, a
   look-up by it in a table, or a value found in a list of what is allowed
-  carries nothing. Its sinks (`ts-sinks.ts`, by what a call is bound to):
+  carries nothing (a check counts where the code makes it hold, `ts-holds.ts`:
+  in the branch it opens, after one that leaves when it fails). Its sinks (`ts-sinks.ts`, by what a call is bound to):
   SQL and shell text, a program that is started, HTML, `eval`, the host of a
   server-side request (and whether the function checks it), and the
   arguments of a query through a client created with a service-role key (and
