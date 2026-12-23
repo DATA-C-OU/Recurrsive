@@ -400,7 +400,6 @@ export function callsWorthResolving<C extends { to: string }>(calls: readonly C[
   // What a name holds is known: a common method's name is then its class's own (`service.search(term)`)
   const holding = new Set([
     ...imports.flatMap((imp) => (imp.kind === 'builtin' ? [] : Object.values(imp.holders ?? {}).flat())),
-    ...symbols.flatMap((s) => s.heldAs ?? []),
   ]);
   return calls.filter(({ to }) => {
     if (to.includes('#')) return true;

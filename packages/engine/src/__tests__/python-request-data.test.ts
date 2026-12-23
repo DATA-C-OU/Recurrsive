@@ -220,7 +220,7 @@ describe('request data handed from one Python function to the next', () => {
       ['async def find(self, limit, term):', '    return await session.execute(text(f"SELECT * FROM orders WHERE name = \'{term}\'"))'],
     ));
     expect(at).toEqual(['app/repository.py:5']);
-    expect(says).toContain('Request data gets there from GET /orders: service.search() → this.repo.find().');
+    expect(says).toContain('Request data gets there from GET /orders: OrderService.search() → OrderRepository.find().');
   });
 
   it('is not what the parameter\'s type says it cannot be', async () => {

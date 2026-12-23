@@ -15,20 +15,15 @@ const BEFORE_HOST = /^\s*(https?:?)?(\/\/[^/?#]*)?$/i;
 /** The part of an address whose values the request chooses freely, as each framework names it. */
 const QUERY_PART = new Set(['searchParams', 'query', 'args', 'query_params']);
 
-/** A list a value is checked against, by how it is named: `ALLOWED_SORTS`, `validColumns`, `KNOWN`. */
-const NAMES_A_LIST = /^[A-Z][A-Z0-9_]+$|allow|valid|permit|support|known|sortable|white_?list/i;
-/** And one that names what is refused: `BLOCKED_HOSTS`, `invalidNames`. */
-const NAMES_REFUSALS = /invalid|disallow|unsupport|unknown|forbid|block|deny|denied|reserved|banned|black_?list/i;
-/** Whether a list is of what is allowed, by its name. */
-export const namesAllowed = (name: string): boolean => NAMES_A_LIST.test(name) && !NAMES_REFUSALS.test(name);
-/** Whether a name says that what is in the list is refused. */
-export const namesRefused = (name: string): boolean => NAMES_REFUSALS.test(name);
-
 /** A function that gives what is kept under what it is handed, by its name: `get_session_by_id(id)`, `findUserByEmail(email)`. What comes back is what was kept, not the key. */
 export const LOOKS_UP = /^(get|find|fetch|load|lookup|look_up|retrieve|read|select|query)\w*(_by_|By[A-Z])/;
 
 /** What lets any character through: `.`, `\S`, `\W`, `\D`, a list of what is left out (`[^/]`). */
-export const ANY_CHARACTER = /\\[SWD]|\[\^|(^|[^\\])\.(?![^[\]]*\])/;
+const ANY_CHARACTER = /\\[SWD]|\[\^|(^|[^\\])\.(?![^[\]]*\])/;
+/** Whether a pattern lets any character through; one longer than a person writes is taken to. */
+export const letsAnyThrough = (pattern: string): boolean => pattern.length > 1000 || ANY_CHARACTER.test(pattern);
+/** Whether a pattern says what every character of a text may be: with nothing in it that lets any character through, and matched to the text's end. */
+export const isPlainPattern = (pattern: string | undefined, whole: boolean): boolean => pattern !== undefined && (whole || /(\$|\\Z)$/.test(pattern)) && !letsAnyThrough(pattern);
 
 /** An address written with the whole of its host: what starts with it goes there and nowhere else. One without the `/` after the host does not say so (`https://api.example.com` starts `https://api.example.com.evil.net` too). */
 export const WHOLE_HOST = /^https?:\/\/[^/?#]+\//i;
@@ -44,8 +39,24 @@ export const NONE: readonly CarriedValue[] = [];
 /** What a check says of a value: it is one of a list, a pattern of plain characters matched all of it, or it is an address of a host the check names. */
 export type Limit = 'listed' | 'shaped' | 'placed';
 
-/** What a value is, whichever way it came: two entries of one value differ only in the calls between. */
-const keyOf = (v: CarriedValue): string => JSON.stringify([v.parameter ?? 0, v.under ?? 0, v.through ?? 0, v.shaped ?? false, v.leads ?? false, v.itself ?? false, v.except ?? 0]);
+/** Whether a value is still what someone chose freely: it can end the text it is written into, or decide a host. */
+export const isFree = (v: CarriedValue): boolean => !v.shaped || v.leads === true;
+
+/** What a value is, as one text: two of the same say nothing more than one. */
+function keyOf(v: CarriedValue): string {
+  const p = v.parameter;
+  const flags = (v.shaped ? 1 : 0) + (v.leads ? 2 : 0) + (v.itself ? 4 : 0);
+  return `${p ? `${p.of}\0${p.at}\0${p.property ?? ''}` : ''}\0${v.under ?? ''}\0${flags}${v.through ? JSON.stringify(v.through) : ''}${v.except ? `\0${v.except.join('\0')}` : ''}`;
+}
+
+/**
+ * Whether what a value is checked against comes from elsewhere than the
+ * value: the code's own, or another argument of the function
+ * (`field in model.names()`). Of what the request sent beside it, or the
+ * same argument holds, a check says nothing.
+ */
+export const isFromElsewhere = (against: readonly CarriedValue[], asked: readonly CarriedValue[]): boolean =>
+  against.every((v) => v.parameter !== undefined && !asked.some((a) => a.parameter?.of === v.parameter!.of && a.parameter.at === v.parameter!.at));
 
 /** Several expressions' values together, each once. */
 export function together(lists: ReadonlyArray<readonly CarriedValue[]>): readonly CarriedValue[] {
@@ -93,27 +104,46 @@ export function moved(values: readonly CarriedValue[]): CarriedValue[] {
   });
 }
 
+/** Whether a name taken out of an object is this one: the same, or an item when every item was. */
+const covers = (out: string, name: string): boolean => out === name || (out === ANY_ITEM && isItem(name));
+
+/** What was taken out of an object, of what is read of it at a name: undefined when that is all of what was read. */
+function takenOutOf(except: readonly string[], name: string): string[] | undefined {
+  const left: string[] = [];
+  for (const path of except) {
+    const [first = '', ...rest] = path.split('.');
+    if (!covers(first, name)) continue;
+    if (rest.length === 0) return undefined;
+    left.push(rest.join('.'));
+  }
+  return left;
+}
+
 /** What is read at a name of what carries `values`: a property, or an item of a list; `name` is undefined when it cannot be read here. */
 export function propertyOf(values: readonly CarriedValue[], name: string | undefined): readonly CarriedValue[] {
   return values.flatMap((v): CarriedValue[] => {
+    const { except, ...value } = v;
     if (v.under !== undefined) {
       const left = leftAfterReading(v.under, name ?? ANY_ITEM);
       if (left === undefined) return [];
       const { under: _under, ...rest } = v;
       return [left === '' ? rest : { ...rest, under: left }];
     }
-    if (name !== undefined && v.except?.includes(name)) return [];
-    const { except: _except, ...value } = v;
+    const out = except && name !== undefined ? takenOutOf(except, name) : [];
+    if (out === undefined) return [];
+    const less = out.length > 0 ? { except: out } : {};
     const last = v.through?.[v.through.length - 1];
     if (v.itself && name !== undefined && last) {
       const gives = deeper(last.gives, name);
-      return gives === false || gives === undefined ? [] : [{ ...value, through: [...v.through!.slice(0, -1), { ...last, gives }] }];
+      return gives === false || gives === undefined ? [] : [{ ...value, ...less, through: [...v.through!.slice(0, -1), { ...last, gives }] }];
     }
     if (v.itself && name !== undefined && v.parameter) {
       const property = deeper(v.parameter.property, name);
-      return property === false || property === undefined ? [] : [{ ...value, parameter: { ...v.parameter, property } }];
+      return property === false || property === undefined ? [] : [{ ...value, ...less, parameter: { ...v.parameter, property } }];
     }
-    return [made(v, v.leads === true || (!v.parameter && name !== undefined && QUERY_PART.has(name)))];
+    const read = made(v, v.leads === true || (!v.parameter && name !== undefined && QUERY_PART.has(name)));
+    // Of what the request says, a part read by its name is as it was sent
+    return [v.itself && !v.parameter && name !== undefined ? { ...read, itself: true, ...less } : read];
   });
 }
 
@@ -133,12 +163,13 @@ export function inside(v: CarriedValue): CarriedValue {
   return rest;
 }
 
-/** What is left of an object when these properties are taken out of it, or written over. */
-export function without(values: readonly CarriedValue[], names: readonly string[]): readonly CarriedValue[] {
-  if (names.length === 0) return values;
+/** What is left of an object when what is at these paths is taken out of it, or written over. */
+export function without(values: readonly CarriedValue[], paths: readonly string[]): readonly CarriedValue[] {
+  if (paths.length === 0) return values;
   return values.flatMap((v): CarriedValue[] => {
-    if (v.under === undefined) return [{ ...v, except: [...(v.except ?? []), ...names] }];
-    return names.some((n) => v.under === n || v.under!.startsWith(`${n}.`)) ? [] : [v];
+    if (v.under === undefined) return [{ ...v, except: [...new Set([...(v.except ?? []), ...paths])] }];
+    const names = v.under.split('.');
+    return paths.some((path) => path.split('.').every((p, i) => names[i] !== undefined && covers(p, names[i]!))) ? [] : [v];
   });
 }
 
@@ -161,9 +192,19 @@ export function writtenInOrder(pieces: Iterable<Piece>): readonly CarriedValue[]
   return together(lists);
 }
 
-/** What is left of what a value was where these checks hold: nothing of one found in a list; of one a pattern matched whole, the text alone; of an address of a named host, what does not decide the host. */
-export function heldTo(values: readonly CarriedValue[], limits: ReadonlySet<Limit>): readonly CarriedValue[] {
-  if (limits.size === 0) return values;
-  if (limits.has('listed')) return NONE;
-  return values.map(({ leads, ...v }) => ({ ...v, ...(limits.has('shaped') ? { shaped: true as const } : {}), ...(leads && !limits.has('placed') ? { leads } : {}) }));
+/** What a value is known to be where a check of it held: of one found in a list, or of plain characters, a text that cannot end where it stands; of the first, and of an address of a named host, nothing that decides one. */
+const heldTo = (values: readonly CarriedValue[], limit: Limit): CarriedValue[] => values.map(({ leads, ...v }) => ({ ...v, ...(limit === 'placed' ? {} : { shaped: true as const }), ...(leads && limit === 'shaped' ? { leads } : {}) }));
+
+/**
+ * What an expression carries where what is at a path of it was checked: the
+ * whole of it (an empty path), one property, or, for a check of each item
+ * of a list, every item.
+ */
+export function limitedAt(values: readonly CarriedValue[], path: string, limit: Limit): readonly CarriedValue[] {
+  if (values.length === 0) return values;
+  if (path === '') return heldTo(values, limit);
+  const names = path.split('.');
+  const there = names.reduce<readonly CarriedValue[]>((at, name) => propertyOf(at, name), values);
+  if (there.length === 0) return values;
+  return together([without(values, [path]), names.reduceRight<readonly CarriedValue[]>((at, name) => at.flatMap((v) => put(v, name)), heldTo(there, limit))]);
 }

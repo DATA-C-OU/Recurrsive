@@ -6,31 +6,37 @@
  * whatever touches a value handed in is taken to hold it.
  */
 
-import { functionAround } from './python-holds.js';
-import { ANSWERS, ASKS, ESCAPES, GIVES_NAMED, NUMBER_FORMAT, lastName, namesOf, unwrapped } from './python-carried.js';
-import { positional, strValue } from './python-syntax.js';
+import type { SymbolFact } from '@recurrsive/core';
+import { ANSWERS, ASKS, ESCAPES, GIVES_NAMED, NUMBER_FORMAT } from './python-names.js';
+import { functionAround, lastName, namesOf, positional, strValue, unwrapped } from './python-syntax.js';
 import type { PyNode } from './python-tree.js';
-import { parametersOf } from './python-types.js';
+import { ownName, parametersOf } from './python-types.js';
 
 /** The value itself, not one of its parts. */
 const WHOLE = '';
 const NEVER_TEXT = new Set(['integer', 'float', 'true', 'false', 'none', 'comparison_operator', 'not_operator', 'unary_operator', 'lambda']);
 
+/** A value handed on from one name to the next against the order they are written in takes a pass for each. */
+const MOST_PASSES = 8;
+
 /** The names of a function that hold something it was handed. */
 class Handed {
   private readonly names: Set<string>;
 
-  constructor(fn: PyNode, private readonly nodes: readonly PyNode[]) {
-    this.names = new Set(parametersOf(fn).map((p) => p.name));
+  /** @param own - What the function calls the object it is called on, when what that holds is not asked about. */
+  constructor(fn: PyNode, private readonly nodes: readonly PyNode[], own?: string) {
+    this.names = new Set(parametersOf(fn).map((p) => p.name).filter((name) => name !== own));
     for (const p of fn.childForFieldName('parameters')?.namedChildren ?? []) if (/_splat_pattern$/.test(p.type)) this.names.add(p.namedChildren[0]?.text ?? '');
   }
 
-  /** Follows what was handed in through the names it is given to, until no other name is. */
-  follow(): void {
-    for (let before = -1; before !== this.names.size;) {
-      before = this.names.size;
+  /** Follows what was handed in through the names it is given to, until no other name is; false when that takes more passes than a function a person wrote needs. */
+  follow(): boolean {
+    for (let pass = 0; pass < MOST_PASSES; pass++) {
+      const before = this.names.size;
       for (const n of this.nodes) this.read(n);
+      if (this.names.size === before) return true;
     }
+    return false;
   }
 
   private hold(target: PyNode | null | undefined): void {
@@ -130,7 +136,7 @@ function partsOf(x: PyNode): Map<string, PyNode | undefined> {
 }
 
 /** The parts of what a function returns that carry nothing it was handed, in every return: names, positions, or an empty name for the value itself; undefined when there are none. */
-export function ownTextOf(fn: PyNode): string[] | undefined {
+export function ownTextOf(fn: PyNode): Pick<SymbolFact, 'ownText' | 'readsSelf'> | undefined {
   if (parametersOf(fn).length === 0 || functionAround(fn).type === 'function_definition') return undefined;
   const nodes: PyNode[] = [];
   const collect = (n: PyNode): void => {
@@ -142,11 +148,15 @@ export function ownTextOf(fn: PyNode): string[] | undefined {
   if (nodes.some((n) => n.type === 'yield')) return undefined;
   const values = nodes.filter((n) => n.type === 'return_statement').flatMap((n) => (n.namedChildren[0] ? valuesOf(n.namedChildren[0]) : []));
   if (!values.some((v) => !NEVER_TEXT.has(v.type))) return undefined;
-  const handed = new Handed(fn, nodes);
-  if (!ownIn(values, handed)) return undefined;
-  handed.follow();
-  return ownIn(values, handed);
+  const own = ownName(fn);
+  const ownText = ownBeside(new Handed(fn, nodes), values);
+  if (ownText || own === undefined) return ownText && { ownText };
+  // `return self.server.url`: nothing of the arguments, and of the object nobody here can say
+  const beside = ownBeside(new Handed(fn, nodes, own), values);
+  return beside && { ownText: beside, readsSelf: true };
 }
+
+const ownBeside = (handed: Handed, values: readonly PyNode[]): string[] | undefined => (ownIn(values, handed) && handed.follow() ? ownIn(values, handed) : undefined);
 
 function ownIn(values: readonly PyNode[], handed: Handed): string[] | undefined {
   if (!values.some(isWrittenInParts)) return values.some((v) => handed.carries(v)) ? undefined : [WHOLE];

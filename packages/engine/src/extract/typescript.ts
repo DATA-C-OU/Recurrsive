@@ -42,6 +42,7 @@ import { awaitsIterationWork, countedBy, endsOnLastTry, iterationsIndependent, s
 import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, reexportedNames, takenFrom } from './ts-module.js';
 import { CallRecorder } from './ts-calls.js';
 import { Carried, HANDS_ITEMS } from './ts-carried.js';
+import { UrlGuards } from './url-guard.js';
 import { distinctValues } from './carried-values.js';
 import { holdsSql } from './sql-text.js';
 import { codeText } from './ts-code-text.js';
@@ -350,8 +351,6 @@ const AUTH_CALL = /\b(getUser|getSession|getServerSession|getServerProfile|getSe
 const PRIVILEGED_KEY = /SERVICE_ROLE|SERVICE_KEY|serviceRole/;
 /** Names a privileged client is commonly imported under. */
 const PRIVILEGED_NAME = /^(supabaseAdmin|adminSupabase|supabaseService|serviceSupabase|serviceRoleClient)$/;
-/** A visible check of a URL's host before it is fetched: an allow-list, a public-address guard, a comparison of its host. */
-const URL_GUARD = /(assert|check|ensure|is)(Public|Safe|Allowed|Trusted)(Url|Host|Hostname|Origin|Domain)|allow(ed)?_?(hosts?|origins?|domains?|list)|ssrf\w{0,40}\s{0,4}\(|private_?(ip|addr|net|host)|\.(hostname|host|origin)\s*(===|!==|==|!=)|\.(includes|has)\(\s*[\w.]*\.(hostname|host|origin)\b/i;
 const EQUALITY = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
 
 /** Whether a string is built at run time (a template with parts, or a concatenation) and reads as SQL. */
@@ -497,6 +496,8 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   };
 
   const carried = new Carried(sf);
+  const urlGuards = new UrlGuards(content, () => ({ text: codeText(sf, sf), from: sf.getStart(sf) }));
+  const guards = (fn: ts.Node): boolean => urlGuards.within(fn.getStart(sf), fn.end);
   const scopes: Scope[] = [{ name: '<module>', graphNode: '<module>', tryDepth: 0, loopDepth: 0, async: true, node: undefined, identity: new Map(), answers: new Map(), privileged: [], checksIdentity: false, scopedQuery: false, cleanup: 0 }];
   /** The model calls of this file by id: one learns that its answer is parsed where the parse is found, after the call. */
   const llmCallsById = new Map<string, LlmCallFact>();
@@ -518,12 +519,12 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   };
 
   /** What a named function does with what it is handed: the parameters it checks, and what it returns that carries none of them. */
-  const handedTo = (node: ts.Node, kind: SymbolFact['kind']): Pick<SymbolFact, 'checksHanded' | 'ownText'> => {
+  const handedTo = (node: ts.Node, kind: SymbolFact['kind']): Pick<SymbolFact, 'checksHanded' | 'ownText' | 'guardsUrl'> => {
     if ((kind !== 'function' && kind !== 'method') || !ts.isFunctionLike(node) || ts.isTypeNode(node) || !('body' in node)) return {};
     const fn = node as ts.FunctionLikeDeclaration;
     const checked = checkedParameters(fn);
     const own = ownTextOf(fn, carried.namesHoldingInput(fn));
-    return { ...(checked.length > 0 ? { checksHanded: checked } : {}), ...(own ? { ownText: own } : {}) };
+    return { ...(checked.length > 0 ? { checksHanded: checked } : {}), ...(own ? { ownText: own } : {}), ...(fn.body && guards(fn) ? { guardsUrl: true as const } : {}) };
   };
 
   const pushSymbol = (node: ts.Node, kind: SymbolFact['kind'], name: string, qualified: string, params: number, complexity = kind === 'function' || kind === 'method' ? complexityOf(node) : 0): void => {
@@ -712,8 +713,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     const carries = distinctValues((Array.isArray(a) ? a : [a]).flatMap((part) => carried.freeInText(part)));
     return { inputDerived: carries.some((v) => !v.parameter), ...(carries.length > 0 ? { carries, runsIn: scope().graphNode } : {}) };
   };
-  const mayGuardUrl = URL_GUARD.test(content);
-  const guardsUrl = (): boolean => mayGuardUrl && functionSays('guards the URL', (code) => URL_GUARD.test(code));
+  const guardsUrl = (): boolean => { const fn = scope().node; return fn !== undefined && guards(fn); };
   /** Where the host of an outbound call's URL comes from: the request, or what the function was handed; and whether the function checks it. */
   const targetOrigin = (given: ts.Expression | undefined): Pick<OutboundCallFact, 'targetFromInput' | 'targetGuarded' | 'targetCarries' | 'runsIn'> => {
     const deciding = distinctValues(addressIn(given).flatMap((a) => carried.inText(a)).filter((v) => v.leads));
@@ -1268,7 +1268,6 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     if (ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node) || ts.isParameter(node) || ts.isBinaryExpression(node)) calls.kept(node);
     if (ts.isBinaryExpression(node)) assigned(node);
     if (ts.isForOfStatement(node) || ts.isForInStatement(node)) iterated(node);
-    if (ts.isCallExpression(node) || ts.isBinaryExpression(node)) carried.checked(node);
     if (ts.isReturnStatement(node)) returned(node.expression);
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) methodCall(node, node.expression);
     // row.user_id !== profile.user_id, user.role === 'admin': the function decides by who is signed in
@@ -1295,6 +1294,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   const visit = (node: ts.Node, qualifier: string): void => {
     importStatement(node);
     const { inside, opened } = declares(node, qualifier);
+    carried.enter(node);
     if (ts.isTryStatement(node)) {
       tryStatement(node, inside);
     } else {
@@ -1306,6 +1306,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
       if (ts.isArrowFunction(node) && !ts.isBlock(node.body)) returned(node.body);
       leave();
     }
+    carried.leave(node);
   };
 
   // A default export that answers a route by the file's place is a handler: named as one before the walk enters it

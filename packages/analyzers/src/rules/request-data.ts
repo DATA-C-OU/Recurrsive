@@ -16,6 +16,8 @@
 
 import { addUnder, isItem, leftAfterReading, plural, routeName } from '@recurrsive/core';
 import type { ArgumentPlace, CarriedValue, DangerousCallFact, EndpointFact, FactLocation, HandedOnFact, OutboundCallFact, ProjectFacts } from '@recurrsive/core';
+import { ClassFields } from './class-fields.js';
+import type { OfClass } from './class-fields.js';
 import type { FactIndex } from './framework.js';
 import type { GraphNode } from './call-graph.js';
 
@@ -24,13 +26,17 @@ type CallThrough = NonNullable<CarriedValue['through']>[number];
 /** What is asked of a value where it arrives: that it is in the text, or that it decides a URL's host. */
 type Question = 'text' | 'host';
 
-/** Request data in a parameter of a function (or one property of what it is handed there), and how it got in. */
-interface Arrived {
+/** What is known of request data as an object: the class a framework made it of, and the paths at which it holds nothing someone chose freely (it was checked there, or written over). */
+interface Shape {
+  type?: OfClass | undefined;
+  except?: readonly string[] | undefined;
+}
+
+/** Request data in a parameter of a function (or at one path of what it is handed there), and how it got in. */
+interface Arrived extends Shape {
   node: GraphNode;
   at: number;
   property?: string;
-  /** What of it is never text someone chose, by the types a framework held it to: `limit`, `page.size`. */
-  plain?: readonly string[];
   /** On the way it was written into SQL, which is where the query is reported. */
   built: boolean;
   /** What the request's data was read in, in words: a route, or a function. */
@@ -58,14 +64,20 @@ const place = (node: GraphNode, at: number): string => `${node}\0${at}`;
 
 const whole = (node: GraphNode, at: number, property: string | undefined): string => `${place(node, at)}\0${property ?? ''}`;
 
-/** Whether what is read of a value (`limit` of a body) is one of its parts that is never text someone chose. */
-const isPlainPart = (plain: readonly string[] | undefined, read: string | undefined): boolean => read !== undefined && plain?.some((p) => read === p || read.startsWith(`${p}.`)) === true;
+/** What is read of a value found at a path, when what is read is the value or a part of it: `sort` of `body.sort`, for one at `body`. */
+const partRead = (at: string | undefined, read: string | undefined): string | undefined => read?.split('.').slice(at?.split('.').length ?? 0).join('.') || undefined;
 
-/** What of a value's part is never text someone chose, by what is of the whole. */
-const plainIn = (plain: readonly string[] | undefined, read: string | undefined, under: string | undefined): readonly string[] => {
-  const left = read === undefined ? plain ?? [] : (plain ?? []).flatMap((p) => (p.startsWith(`${read}.`) ? [p.slice(read.length + 1)] : []));
-  return under === undefined ? left : left.map((p) => `${under}.${p}`);
-};
+/** The path one is inside another, or undefined when it is not: `size` for `page.size` in `page`; empty for the same path. */
+const pathIn = (path: string, outer: string): string | undefined => (path === outer ? '' : path.startsWith(`${outer}.`) ? path.slice(outer.length + 1) : undefined);
+
+/** Functions that take apart what they are handed: a part of what they give is a part of that. */
+const PARSES = /(^|[._])(parse|load|decode|deserial|unpack|unmarshal|from_?json|to_?(dict|object)|validate|normali[sz]e|clean|convert|extract|split|match|exec|search)\w*$/i;
+
+/** Functions that are there to check what they are handed, by their name: `validate_client_id`, `assertAllowed`, `isPublic`. */
+const CHECKS = /(^|\.)_*(assert|check|ensure|is|can|must|validate|verify|require|refuse|reject|restrict|forbid|guard|prevent|deny)(_|[A-Z]|$)[^.]*$/;
+
+/** Whether a name is a class's. */
+const namesClass = (to: string): boolean => /(^|\.)_*[A-Z]\w*[a-z]\w*$/.test(to);
 
 /** How a call was written, in a chain a person reads: `runSearch()`, `this.store.find()`. */
 const asCall = (to: string): string => `${to.replace(/^\./, '…')}()`;
@@ -74,6 +86,14 @@ const asCall = (to: string): string => `${to.replace(/^\./, '…')}()`;
 function nameOf(from: string): string | undefined {
   const last = from.split('.').pop()!;
   return last.startsWith('<') ? undefined : last;
+}
+
+/** Which of the values of its function one is: a parameter, with the path read of it; empty for what was read of the request. */
+const nameOfValue = (v: CarriedValue): string => (v.parameter ? [v.parameter.at, v.parameter.property].filter((p) => p !== undefined).join(' ') : '');
+
+/** Whether what is known of one is no more than what is known of the other: where it goes, the other goes too. */
+function saysNoMore(a: Shape, b: Shape): boolean {
+  return (a.type === undefined || (a.type.cls === b.type?.cls && a.type.list === b.type.list)) && (a.except ?? []).every((p) => b.except?.includes(p));
 }
 
 function reached<T extends object>(call: T, here: boolean, elsewhere: () => string[] | undefined): Array<Reached<T>> {
@@ -88,7 +108,11 @@ export class RequestData {
   private handedFrom: Map<string, Array<{ call: HandedOnFact; value: CarriedValue }>> | undefined;
   private routes: Map<GraphNode, EndpointFact> | undefined;
 
-  constructor(private readonly facts: ProjectFacts, private readonly ix: FactIndex) {}
+  private readonly classes: ClassFields;
+
+  constructor(private readonly facts: ProjectFacts, private readonly ix: FactIndex) {
+    this.classes = new ClassFields(ix, (method) => this.functionSays(method, { to: method, at: 0 }, 'text', MOST_GIVEN) === 'keeps');
+  }
 
   /** The calls whose text holds request data: read in the function that makes the call, or handed to it from where it is read. */
   reachesText(calls: readonly DangerousCallFact[]): Array<Reached<DangerousCallFact>> {
@@ -120,9 +144,10 @@ export class RequestData {
   /**
    * Whether request input read in the function itself is in the text of a
    * call. What it was only handed to is followed: a function of the project
-   * that returns text of its own (placeholders, a column of its own table)
-   * keeps the input out of it. A function that is not the project's, or that
-   * writes what it was handed into what it returns, does not.
+   * that returns text of its own (placeholders, a column of its own table),
+   * or gives back only what it found allowed, keeps the input out of it. A
+   * function that is not the project's, or that writes what it was handed
+   * into what it returns, does not.
    */
   private inText(d: DangerousCallFact): boolean {
     if (!d.inputDerived || !d.carries) return d.inputDerived;
@@ -132,11 +157,28 @@ export class RequestData {
   /** Whether request input read in the function itself decides the host an outbound call goes to. */
   private decidesHost(o: OutboundCallFact): boolean {
     if (!o.targetFromInput || !o.targetCarries) return o.targetFromInput === true;
-    return this.own(o.targetCarries, o.loc.file, o.runsIn, 'host');
+    return this.own(o.targetCarries.filter((v) => !this.isGuarded(o.loc.file, o.runsIn, v)), o.loc.file, o.runsIn, 'host');
   }
 
   private own(values: readonly CarriedValue[], file: string, from = '', question: Question): boolean {
-    return values.some((v) => !v.parameter && !(question === 'text' && v.shaped) && !(v.through ?? []).some((c) => this.says(c, file, from, question) === 'keeps'));
+    return values.some((v) => !v.parameter && !(question === 'text' && v.shaped) && !(v.through ?? []).some((c) => this.keepsOut(c, file, from, question)));
+  }
+
+  /**
+   * Whether input read in the function itself is not in what a call gave
+   * back. Where nobody can say what a call does, a text it was handed counts
+   * as being in the text it gives. Not in what a method of an object makes
+   * of the object, nor in one part of what is given for a key (`url` of the
+   * row found by an id), and as the host of an address only when the address
+   * was the first thing handed over (`normalized(url)`, not
+   * `url_for("file", name=…)`).
+   */
+  private keepsOut(c: CallThrough, file: string, from: string, question: Question): boolean {
+    const says = this.says(c, file, from, question);
+    if (says !== 'unknown') return says === 'keeps';
+    if (c.at === 'self') return !namesClass(c.to);
+    if (this.ix.callGraph.resolve(file, from, c.to).length > 0) return false;
+    return (c.gives !== undefined && !PARSES.test(c.to)) || (question === 'host' && c.at !== 0);
   }
 
   /** How request data read elsewhere gets into the text of a call, step by step; undefined when it is not seen to. */
@@ -151,9 +193,9 @@ export class RequestData {
 
   private chainTo(values: readonly CarriedValue[] | undefined, file: string, from: string | undefined, question: Question, built = true): string[] | undefined {
     for (const v of values ?? []) {
-      if (!v.parameter || !this.givenBack(v, file, from ?? '', question)) continue;
+      if (!v.parameter || !this.givenBack(v, file, from ?? '', question) || (question === 'host' && this.isGuarded(file, from, v))) continue;
       for (const arrived of this.arrivedIn(question).get(place(`${file}#${v.parameter.of}`, v.parameter.at)) ?? []) {
-        if (leftAfterReading(arrived.property, v.parameter.property) !== '' || isPlainPart(arrived.plain, v.parameter.property) || (arrived.built && !built)) continue;
+        if (leftAfterReading(arrived.property, v.parameter.property) !== '' || !this.partOf(arrived, partRead(arrived.property, v.parameter.property)) || (arrived.built && !built)) continue;
         const chain: string[] = [];
         for (let a: Arrived | undefined = arrived; a; a = a.via?.from) {
           if (a.via) chain.unshift(asCall(a.via.call));
@@ -220,8 +262,7 @@ export class RequestData {
       const there = arrivals.get(place(a.node, a.at)) ?? [];
       if (there.length >= MOST_ARRIVALS) return;
       // Data known to be anywhere in what is handed there is in each of its properties too
-      if (there.length >= MOST_ARRIVALS) return;
-      if (there.some((b) => (b.property === undefined || b.property === a.property) && b.built === a.built && (b.plain ?? []).every((p) => a.plain?.includes(p)))) return;
+      if (there.some((b) => (b.property === undefined || b.property === a.property) && b.built === a.built && saysNoMore(b, a))) return;
       addUnder(arrivals, place(a.node, a.at), a);
       queue.push(a);
     };
@@ -230,7 +271,7 @@ export class RequestData {
       if (!this.followed(call, question)) continue;
       for (const v of call.carries) {
         if (v.parameter || !this.answers(call) || !this.passes(v, call, question)) continue;
-        this.handIn(call, v.under, { entry: this.entryOf(call) }, arrive);
+        this.handIn(call, v.under, { entry: this.entryOf(call) }, arrive, { except: v.except });
       }
     }
     for (let i = 0; i < queue.length; i++) this.handOn(queue[i]!, question, arrive);
@@ -255,37 +296,23 @@ export class RequestData {
     }
   }
 
-  /**
-   * One parameter filled from the request, held to its type: one that lists
-   * its values carries nothing, and the fields of a class are what their own
-   * types say. A type that names no class of the project may be another
-   * function's to fill (`CurrentUser = Annotated[…]`), and is not taken for
-   * the request's.
-   */
+  /** One parameter filled from the request, held to its type ({@link ClassFields.named}). */
   private fill(node: GraphNode, at: number, entry: string, arrive: (a: Arrived) => void): void {
-    const type = this.ix.symbol(node)?.parameters?.[at]?.type;
-    if (type === undefined) return arrive({ node, at, built: false, entry });
-    const cls = this.ix.callGraph.classNamed(node.slice(0, node.indexOf('#')), type);
-    if (cls === undefined || this.ix.symbol(cls)?.enumerates) return;
-    const plain = this.plainFields(cls);
-    arrive({ node, at, built: false, entry, ...(plain.length > 0 ? { plain } : {}) });
+    const type = this.classes.named(node.slice(0, node.indexOf('#')), this.ix.symbol(node)?.parameters?.[at] ?? {});
+    if (type !== 'plain') arrive({ node, at, built: false, entry, ...(type ? { type } : {}) });
   }
 
-  /** The parts of a class's objects that are never text someone chose, by the types it and the classes it is made from declare. */
-  private plainFields(cls: GraphNode, within: readonly GraphNode[] = []): string[] {
-    const symbol = this.ix.symbol(cls);
-    if (!symbol || within.includes(cls) || within.length >= MOST_NAMES) return [];
-    const file = symbol.loc.file;
-    const named = (name: string): GraphNode | undefined => this.ix.callGraph.classNamed(file, name);
-    const own = (symbol.fields ?? []).flatMap((f): string[] => {
-      const type = f.type === undefined ? undefined : named(f.type);
-      if (f.plain || (type !== undefined && this.ix.symbol(type)?.enumerates)) return [f.name];
-      return type === undefined ? [] : this.plainFields(type, [...within, cls]).map((p) => `${f.name}.${p}`);
-    });
-    const inherited = (symbol.extends ?? []).flatMap((name) => { const base = named(name); return base === undefined ? [] : this.plainFields(base, [...within, cls]); });
-    // What the class declares again takes the place of what it inherits
-    const again = new Set((symbol.fields ?? []).filter((f) => !f.plain).map((f) => f.name));
-    return [...new Set([...own, ...inherited.filter((p) => !again.has(first(p)))])];
+  /** What is known of a part of request data, or undefined when nothing in it is what someone chose freely. */
+  private partOf(whole: Shape, path: string | undefined): Shape | undefined {
+    if (path === undefined) return whole;
+    const except: string[] = [];
+    for (const out of whole.except ?? []) {
+      if (pathIn(path, out) !== undefined) return undefined;
+      const left = pathIn(out, path);
+      if (left) except.push(left);
+    }
+    const type = whole.type && this.classes.at(whole.type, path);
+    return type === 'plain' ? undefined : { type, ...(except.length > 0 ? { except } : {}) };
   }
 
   /** Request data in a parameter goes on into every call that hands it further. */
@@ -293,21 +320,28 @@ export class RequestData {
     this.handedFrom ??= this.byParameter();
     for (const { call, value } of this.handedFrom.get(place(arrived.node, arrived.at)) ?? []) {
       if (!this.followed(call, question) || !this.passes(value, call, question)) continue;
-      const left = leftAfterReading(arrived.property, value.parameter!.property);
-      if (left === undefined || isPlainPart(arrived.plain, value.parameter!.property)) continue;
+      const read = value.parameter!.property;
+      const left = leftAfterReading(arrived.property, read);
+      if (left === undefined) continue;
       // An object is handed on with the data somewhere in it: only as it came, and still at that place
       if (left !== '' && (!value.itself || value.through || value.except?.includes(first(left)))) continue;
-      this.handIn(call, [value.under, left].filter(Boolean).join('.') || undefined, { from: arrived }, arrive, value.itself && !value.through ? plainIn(arrived.plain, value.parameter!.property, value.under) : []);
+      const known = left === '' ? this.partOf(arrived, partRead(arrived.property, read)) : arrived;
+      if (!known) continue;
+      const as = value.itself && !value.through ? { type: known.type, except: left === '' ? [...(known.except ?? []), ...(value.except ?? [])] : known.except } : {};
+      this.handIn(call, [value.under, left].filter(Boolean).join('.') || undefined, { from: arrived }, arrive, as);
     }
   }
 
-  private handIn(call: HandedOnFact, property: string | undefined, came: { from: Arrived } | { entry: string }, arrive: (a: Arrived) => void, plain: readonly string[] = []): void {
+  private handIn(call: HandedOnFact, property: string | undefined, came: { from: Arrived } | { entry: string }, arrive: (a: Arrived) => void, known: Shape): void {
     if (property !== undefined && property.split('.').length > MOST_NAMES) return;
     const from = 'from' in came ? came.from : undefined;
     for (const node of this.ix.callGraph.resolve(call.loc.file, call.from, call.to, call.kind)) {
       const at = this.position(node, call.at);
       if (at === undefined) continue;
-      arrive({ node, at, ...(property !== undefined ? { property } : {}), ...(plain.length > 0 ? { plain } : {}), built: call.sql !== undefined || from?.built === true, entry: 'entry' in came ? came.entry : came.from.entry, via: { ...(from ? { from } : {}), call: call.to } });
+      arrive({
+        node, at, ...(property !== undefined ? { property } : {}), ...(known.type ? { type: known.type } : {}), ...(known.except?.length ? { except: known.except } : {}),
+        built: call.sql !== undefined || from?.built === true, entry: 'entry' in came ? came.entry : came.from.entry, via: { ...(from ? { from } : {}), call: call.to },
+      });
     }
   }
 
@@ -340,7 +374,31 @@ export class RequestData {
   }
 
   private passes(v: CarriedValue, call: HandedOnFact, question: Question): boolean {
-    return this.givenBack(v, call.loc.file, call.from, question);
+    return this.givenBack(v, call.loc.file, call.from, question) && !(question === 'host' && this.isGuarded(call.loc.file, call.from, v));
+  }
+
+  /** What each function hands to one that is there to check where an address goes, by function: its parameters (and a path of one), or, as an empty name, what it read of the request. */
+  private guarded: Map<GraphNode, Set<string>> | undefined;
+
+  /** Whether a function has a value checked by another: `validate(url)`, whatever file that is written in. */
+  private isGuarded(file: string, from: string | undefined, v: CarriedValue): boolean {
+    this.guarded ??= this.readGuarded();
+    const checked = this.guarded.get(`${file}#${from ?? ''}`);
+    return checked !== undefined && (checked.has(nameOfValue(v)) || (v.parameter?.property !== undefined && checked.has(String(v.parameter.at))));
+  }
+
+  private readGuarded(): Map<GraphNode, Set<string>> {
+    const guarded = new Map<GraphNode, Set<string>>();
+    if (!this.facts.symbols.some((s) => s.guardsUrl)) return guarded;
+    for (const call of this.facts.handedOn) {
+      // One that checks the address it goes to itself says nothing of where its caller goes
+      if (!CHECKS.test(call.to) || !this.ix.callGraph.resolve(call.loc.file, call.from, call.to, call.kind).some((node) => this.ix.symbol(node)?.guardsUrl)) continue;
+      const from = `${call.loc.file}#${call.from}`;
+      const checked = guarded.get(from) ?? new Set();
+      for (const v of call.carries) checked.add(nameOfValue(v));
+      guarded.set(from, checked);
+    }
+    return guarded;
   }
 
   /** Where the request's data is read, in words: the route its function answers, or the function. */
@@ -381,6 +439,9 @@ export class RequestData {
 
   private functionSays(node: GraphNode, c: CallThrough, question: Question, deep: number): Says {
     const fn = this.ix.symbol(node);
+    // An object made of the value by its class: `Page.model_validate(body).limit`
+    if (fn?.kind === 'class' && c.at === 'self') return c.gives !== undefined && this.classes.at({ cls: node }, c.gives) === 'plain' ? 'keeps' : 'gives';
+    if (c.at === 'self' && fn?.readsSelf) return 'unknown';
     if (fn?.ownText?.includes('') || (c.gives !== undefined && fn?.ownText?.includes(first(c.gives)))) return 'keeps';
     if (!fn?.givesBack || deep === 0) return 'unknown';
     const own = node.slice(node.indexOf('#') + 1);
@@ -397,8 +458,8 @@ export class RequestData {
     });
     if (back.length === 0) return 'unknown';
     if (back.some((v) => this.givenBack(v, fn.loc.file, own, question, deep - 1))) return 'gives';
-    // Seen in what it returns, and never where a URL's host is decided: a path after the project's own address
-    return question === 'host' && back.every((v) => !v.leads) ? 'keeps' : 'unknown';
+    // Seen in what it returns, and never as it can do harm there: found allowed first, or, for a host, a path after the project's own address
+    return back.every((v) => (question === 'text' ? v.shaped : !v.leads)) ? 'keeps' : 'unknown';
   }
 }
 

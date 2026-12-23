@@ -68,7 +68,7 @@ export class CallGraph {
   /** Each file's imported names: its own name → the import and the name the module exports it under. */
   private readonly bindings = new Map<string, Map<string, { imp: ProjectFacts['imports'][number]; exported: string }>>();
   /** Each file's names that hold what an import made (`client`, `this.db`), with the import and the name it was made from. */
-  private readonly holders = new Map<string, Map<string, { imp: ProjectFacts['imports'][number]; exported: string } | { own: GraphNode }>>();
+  private readonly holders = new Map<string, Map<string, { imp: ProjectFacts['imports'][number]; exported: string }>>();
   /** The classes, by qualified name. */
   private readonly classes = new Map<GraphNode, SymbolFact>();
 
@@ -93,7 +93,6 @@ export class CallGraph {
       addUnder(names, s.name, s);
       this.qualified.add(s.qualifiedName);
       if (s.kind === 'class') this.classes.set(s.qualifiedName, s);
-      for (const name of s.heldAs ?? []) this.holds(file).set(name, { own: s.qualifiedName });
       if ((s.kind === 'method' || s.kind === 'function') && isProduct(file)) addUnder(this.byName, s.name, s);
     }
     for (const imp of facts.imports) {
@@ -103,23 +102,17 @@ export class CallGraph {
       const own = this.bindings.get(imp.file) ?? new Map();
       if (!imp.typeOnly) for (const [local, exported] of Object.entries(imp.bindings)) own.set(local, { imp, exported });
       this.bindings.set(imp.file, own);
-      const held = this.holds(imp.file);
+      const held: NonNullable<ReturnType<typeof this.holders.get>> = this.holders.get(imp.file) ?? new Map();
       for (const [local, names] of Object.entries(imp.holders ?? {})) {
         for (const name of names) held.set(name, { imp, exported: imp.bindings[local] ?? '*' });
       }
+      if (held.size > 0) this.holders.set(imp.file, held);
     }
     for (const call of facts.calls) this.add(call);
   }
 
   private declaredIn(file: string, name: string): readonly SymbolFact[] {
     return this.symbolsOf.get(file)?.get(name) ?? [];
-  }
-
-  /** The names of a file that hold what is made of an import or of one of its own classes. */
-  private holds(file: string): Map<string, { imp: ProjectFacts['imports'][number]; exported: string } | { own: GraphNode }> {
-    let held = this.holders.get(file);
-    if (!held) this.holders.set(file, held = new Map());
-    return held;
   }
 
   /** The function a class's object runs under a name: the class's own method, or one of a class it is made from (Python says which). */
@@ -198,6 +191,9 @@ export class CallGraph {
       // `this.name` the class does not declare is inherited; `this.a.name`, a member of what it holds: methods either way
       return this.byItsName(file, last, 'method');
     }
+    // A method of a class, by the class: Python's calls say what they are called on when the code does
+    const called = this.python.has(file) ? this.classNamed(file, parts.slice(0, -1).join('.')) : undefined;
+    if (called !== undefined) return orNone(this.methodOf(called, last)) ?? this.byItsName(file, last, 'method');
     const binding = root !== '' ? this.bindings.get(file)?.get(root) : undefined;
     const targets = binding ? this.exportUse.targetsOf(binding.imp) : [];
     // A member of what a package from outside the repository exports never leads into the repository
@@ -228,7 +224,6 @@ export class CallGraph {
     const prefix = held.has(parts.slice(0, 2).join('.')) && parts.length > 2 ? 2 : held.has(parts[0]!) ? 1 : 0;
     if (prefix === 0) return undefined;
     const made = held.get(parts.slice(0, prefix).join('.'))!;
-    if ('own' in made) return parts.length === prefix + 1 ? orNone(this.methodOf(made.own, parts[prefix]!)) : undefined;
     const targets = this.exportUse.targetsOf(made.imp);
     if (targets.length === 0) return [];
     if (parts.length !== prefix + 1 || made.exported === '*') return undefined;

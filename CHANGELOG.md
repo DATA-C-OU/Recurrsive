@@ -46,8 +46,13 @@ they remain in the git history.
 - The same for Python (FastAPI, Flask, Django, GraphQL): of 36 flaws planted
   in nine public training projects, the rules found 13 and now find 32; of
   the 15 in the five nobody had looked at, 6 and then 10, before what they
-  missed was read. A handler's types count: a field that is a number or one
-  of listed words is not reported.
+  missed was read. What a handler's types and a model's class say counts: a
+  number, listed words, a pattern, a method that checks the field.
+- What a name holds is followed through branches, loops and `try`, in both
+  languages: `if x not in COLUMNS: x = "name"`, `limit = int(limit)` in a
+  `try`, and a check of every item of a list are read as what they do, and a
+  value counts as checked when it was found in any collection the code holds
+  itself, whatever that is called.
 - A query built from request data is reported at the line its text is
   written, not where it is run.
 - Requests a Python project sends through a client it makes (a requests

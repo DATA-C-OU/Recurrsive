@@ -10,15 +10,18 @@ import type { TsFileFacts } from './typescript.js';
 import { assignsSecret, redact } from './secrets.js';
 import { awaitsParallelWork } from './python-loops.js';
 import { plainTree, type PyNode, type TreeCursor } from './python-tree.js';
-import { chainOf, keywordArguments, positional, pythonCodeText, strValue } from './python-syntax.js';
-import { PythonCarried, unwrapped } from './python-carried.js';
+import { chainOf, keywordArguments, positional, pythonCodeText, strValue, unwrapped } from './python-syntax.js';
+import { PythonCarried } from './python-carried.js';
 import { distinctValues } from './carried-values.js';
+import { PUTS_IN } from './python-names.js';
 import { ownTextOf } from './python-own-text.js';
 import { PythonCallRecorder } from './python-calls.js';
-import { KeptSql, URL_GUARD, clientHanded, clientMade, commandRun, evaluates, queryRun, requestSent } from './python-sinks.js';
-import type { Client } from './python-sinks.js';
+import { KeptSql, commandRun, evaluates, fullName, queryRun, requestSent, speaksToDatabase } from './python-sinks.js';
+import type { CallReading } from './python-sinks.js';
 import { declaredTypes, dependencyOf, handedParameters, isPlain } from './python-types.js';
+import type { Declared } from './python-types.js';
 import { scanSecrets } from './secrets.js';
+import { UrlGuards } from './url-guard.js';
 import { bodyUse } from './python-input.js';
 import { readDjango } from './python-django.js';
 import { OutOfTime, stretched } from '../reading.js';
@@ -205,7 +208,7 @@ function forTheTypeChecker(n: TSNode): boolean {
 }
 
 /** A function or class being read, or the module: what the facts found inside it are attributed to. */
-interface Scope { name: string; tryDepth: number; node: TSNode | null; async: boolean; sql: KeptSql; /** The HTTP clients it makes or is handed, by name; a name that holds none is one too. */ clients: Map<string, Client | undefined>; guardsUrl?: boolean }
+interface Scope { name: string; tryDepth: number; node: TSNode | null; async: boolean; sql: KeptSql }
 
 /** A call being read: its callee as written, and its arguments. */
 interface CallSite { node: TSNode; text: string; kw: Map<string, TSNode>; args: TSNode[] }
@@ -235,20 +238,32 @@ class PythonFile {
   private readonly routers = new Map<string, { line: number; prefix: string; hidden: boolean }>();
   /** What each name an import gives stands for: `run` of `from subprocess import run` is `subprocess.run`. */
   private readonly origins = new Map<string, string>();
-  /** The HTTP clients kept on an object (`self.session`), by the name they are kept under. */
-  private readonly heldClients = new Map<string, Client>();
-  /** What each name of the file was last given, in the order the file is read. */
-  private readonly lastGiven = new Map<string, TSNode>();
   private readonly carried: PythonCarried;
+  /** What the file's top level gives a name. */
+  private readonly declared: Declared;
+  private readonly reading: CallReading;
   private readonly calls: PythonCallRecorder;
   private readonly stack: Scope[];
-  private readonly mayGuardUrl: boolean;
+  private readonly urlGuards: UrlGuards;
 
   constructor(private readonly path: string, private readonly content: string, /** The file's syntax tree: what module-level code is read from. */ private readonly root: TSNode, private readonly followed: boolean) {
     this.carried = new PythonCarried(root, this.importedFrom);
-    this.calls = new PythonCallRecorder(this.out, (n) => this.loc(n));
-    this.stack = [{ name: '<module>', tryDepth: 0, node: null, async: false, sql: new KeptSql(this.carried), clients: new Map() }];
-    this.mayGuardUrl = URL_GUARD.test(content);
+    this.declared = (name) => this.carried.scopes.declaredAtTop(name);
+    this.calls = new PythonCallRecorder(this.out, (callee) => this.carried.named(callee), (n) => this.loc(n));
+    const { carried, origins, importedFrom } = this;
+    let database: boolean | undefined;
+    // Each call is asked its name by every kind of call it may be
+    const known: { callee?: TSNode; name?: string | undefined } = {};
+    this.reading = {
+      carried, fullName: (callee) => {
+        if (known.callee !== callee) { known.callee = callee; known.name = fullName(callee, origins, (name) => carried.scopes.isGiven(name, carried.givenTo(name))); }
+        return known.name;
+      },
+      mounts: /\.mount\(/.test(content),
+      get database() { return database ??= speaksToDatabase(importedFrom.values()); },
+    };
+    this.stack = [{ name: '<module>', tryDepth: 0, node: null, async: false, sql: new KeptSql(this.carried) }];
+    this.urlGuards = new UrlGuards(content, () => ({ text: pythonCodeText(root), from: root.startIndex }));
   }
 
   read(): TsFileFacts {
@@ -289,22 +304,21 @@ class PythonFile {
     this.look(n);
     if (!this.followed) return;
     this.carried.leave(n);
-    if (n.type === 'assignment' || n.type === 'augmented_assignment' || n.type === 'as_pattern') this.given(n);
+    if (n.type === 'assignment' || n.type === 'augmented_assignment' || n.type === 'call') this.given(n);
   }
 
-  /** A name is given a value: the SQL, the HTTP client or the object it now holds. */
+  /** A name is given a text, or a list one is put into: the SQL it now holds. */
   private given(n: TSNode): void {
-    const target = n.type === 'as_pattern' ? n.childForFieldName('alias')?.namedChildren[0] : n.childForFieldName('left');
-    const value = n.type === 'as_pattern' ? n.namedChildren[0] : n.childForFieldName('right');
-    if (!target || !value) return;
-    if (target.type === 'identifier') this.top().sql.given(target.text, value, n);
-    if (n.type === 'augmented_assignment') return;
-    this.calls.kept(target, value, n.childForFieldName('type'));
-    if (target.type === 'identifier') this.lastGiven.set(target.text, value);
-    // `async with client as session`: the same one under another name
-    const client = clientMade(value, this.origins, this.lastGiven) ?? this.clientNamed(unwrapped(value));
-    if (target.type === 'identifier') this.top().clients.set(target.text, client);
-    else if (client) this.heldClients.set(target.text, client);
+    if (n.type === 'call') {
+      const callee = n.childForFieldName('function')!;
+      const list = callee.childForFieldName('object');
+      const [value] = positional(n);
+      if (list?.type === 'identifier' && value && PUTS_IN.has(callee.childForFieldName('attribute')?.text ?? '')) this.top().sql.given(list.text, value, value);
+      return;
+    }
+    const target = n.childForFieldName('left');
+    const value = n.childForFieldName('right');
+    if (target?.type === 'identifier' && value) this.top().sql.given(target.text, value, n);
   }
 
   private look(n: TSNode): void {
@@ -420,18 +434,16 @@ class PythonFile {
       async: isAsync,
       lineCount: (l.endLine ?? l.line) - l.line + 1, complexity: isFn ? pythonComplexity(n) : 0,
       parameterCount: isFn ? (n.childForFieldName('parameters')?.namedChildren.filter((p) => p.text !== 'self' && p.text !== 'cls').length ?? 0) : 0,
-      ...declaredTypes(n),
+      ...declaredTypes(n, this.declared),
     });
     const symbol = this.out.symbols[this.out.symbols.length - 1]!;
     const decorated = n.parent?.type === 'decorated_definition' ? n.parent : null;
     if (isFn && decorated) this.routes(n, decorated, q);
     const around = this.runsIn;
-    this.stack.push({ name: q, tryDepth: 0, node: n, async: isAsync, sql: new KeptSql(this.carried), clients: new Map() });
-    if (isFn) for (const p of handedParameters(n)) this.top().clients.set(p.name, clientHanded(p.type, this.origins));
+    this.stack.push({ name: q, tryDepth: 0, node: n, async: isAsync, sql: new KeptSql(this.carried) });
     if (isFn && this.followed) {
       this.carried.entered(n, q);
-      this.calls.entered(n, q);
-      this.dependencies(n);
+      this.dependencies(n, q);
       this.resolver(n, decorated, q);
       // A function written inside another runs when it does, or later
       if (around !== '<module>') this.out.calls.push({ from: around, to: `${this.path}#${q}`, kind: 'reference', loc: l });
@@ -442,17 +454,19 @@ class PythonFile {
     if (back.length > 0) symbol.givesBack = distinctValues(back);
     // One that reads the request itself says nothing of its own
     const own = isFn && this.followed && !this.carried.onRequests.has(n) ? ownTextOf(n) : undefined;
-    if (own) symbol.ownText = own;
+    if (own) Object.assign(symbol, own);
+    if (isFn && this.followed && this.guards(n)) symbol.guardsUrl = true;
     // Flask's own `request`, read where no route names the function: a view of another kind, or what one calls
     if (this.carried.onRequests.has(n) && !this.out.endpoints.some((e) => e.handler === `${this.path}#${q}`)) this.out.requestHooks.push({ hook: `${q}()`, handler: `${this.path}#${q}`, loc: l });
   }
 
   /** The functions that fill a function's parameters when a request comes in (`Depends(current_user)`): a request runs them too. */
-  private dependencies(fn: TSNode): void {
+  private dependencies(fn: TSNode, q: string): void {
     for (const p of handedParameters(fn)) {
-      const fills = dependencyOf(p);
+      const fills = dependencyOf(p, this.declared);
       const by = fills && positional(fills)[0];
       const handler = by && chainOf(unwrapped(by));
+      if (by) this.calls.filledBy(q, [by]);
       if (fills && handler) this.out.requestHooks.push({ hook: fills.text.slice(0, 80), handler, filled: true, loc: this.loc(fills) });
     }
   }
@@ -469,7 +483,7 @@ class PythonFile {
     const by = decorated?.namedChildren.find((d) => d.type === 'decorator' && GRAPHQL_DECORATOR.test(d.text));
     if ((!named && !by) || ![...this.importedFrom.values()].some((m) => GRAPHQL_MODULE.test(m))) return;
     // What it is called on comes before `info`; the rest are the field's arguments
-    const inputs = parameters.flatMap((p, at) => (at <= info || (info < 0 && /^(root|parent|obj|_)$/.test(p.name)) || isPlain(p) ? [] : [at]));
+    const inputs = parameters.flatMap((p, at) => (at <= info || (info < 0 && /^(root|parent|obj|_)$/.test(p.name)) || isPlain(p, this.declared) ? [] : [at]));
     if (inputs.length > 0) this.out.requestHooks.push({ hook: `the GraphQL field ${q.split('.').pop()!.replace(/^resolve_/, '')}`, handler: `${this.path}#${q}`, inputParameters: inputs, loc: this.loc(fn) });
   }
 
@@ -501,7 +515,7 @@ class PythonFile {
       const params = fn.childForFieldName('parameters')?.text ?? '';
       const body = bodyUse(pythonCodeText(fn.childForFieldName('body') ?? fn), fwk === 'fastapi' ? params : '');
       // FastAPI fills every parameter from the request but those that say otherwise
-      const inputs = fwk === 'fastapi' ? handedParameters(fn).flatMap((p, at) => (isPlain(p) ? [] : [at])) : [];
+      const inputs = fwk === 'fastapi' ? handedParameters(fn).flatMap((p, at) => (isPlain(p, this.declared) ? [] : [at])) : [];
       for (const method of this.routeMethods(m[2]!, call)) {
         this.out.endpoints.push({
           id: stableId('endpoint', this.path, method, route, fn.startIndex), method, path: route, framework: fwk, loc: this.loc(d), handler: `${this.path}#${q}`,
@@ -613,22 +627,20 @@ class PythonFile {
     });
   }
 
-  /** Whether the function being read, or one it is written in, shows a check of a URL's host. */
-  private guardsUrl(): boolean {
-    if (!this.mayGuardUrl) return false;
-    return this.stack.some((scope) => scope.node?.type === 'function_definition' && (scope.guardsUrl ??= URL_GUARD.test(pythonCodeText(scope.node.childForFieldName('body') ?? scope.node))));
+  /** Whether a function's code shows a check of where an address goes. */
+  private guards(fn: TSNode): boolean {
+    const body = fn.childForFieldName('body') ?? fn;
+    return this.urlGuards.within(body.startIndex, body.endIndex);
   }
 
-  /** The HTTP client an expression names: one the function makes or is handed, one of what it is written in, or one kept on an object. */
-  private clientNamed(e: TSNode): Client | undefined {
-    if (e.type !== 'identifier') return e.type === 'attribute' ? this.heldClients.get(e.text) : undefined;
-    for (let i = this.stack.length - 1; i >= 0; i--) if (this.stack[i]!.clients.has(e.text)) return this.stack[i]!.clients.get(e.text);
-    return undefined;
+  /** Whether the function being read, or one it is written in, shows a check of a URL's host. */
+  private guardsUrl(): boolean {
+    return this.stack.some((scope) => scope.node?.type === 'function_definition' && this.guards(scope.node));
   }
 
   /** An outbound HTTP request: who sends it, whether it waits without end, and what decides the host it goes to. */
   private outboundRequest({ node }: CallSite): void {
-    const sent = requestSent(node, this.origins, (name) => this.clientNamed(name), this.lastGiven);
+    const sent = requestSent(node, this.reading);
     if (!sent || !this.importedFrom.size) return;
     const target = strValue(sent.address);
     const deciding = distinctValues(this.carried.inText(sent.address).filter((v) => v.leads));
@@ -655,10 +667,10 @@ class PythonFile {
       });
     };
     const [first] = args;
-    if (first && evaluates(node, this.origins)) record('eval', isDynamic(first), this.carried.freeInText(first));
-    const command = commandRun(node, this.origins, this.carried);
-    if (command && (command.kind === 'child_process_exec' || command.values.length > 0)) record(command.kind, isDynamic(command.text), command.values);
-    const query = queryRun(node, this.origins);
+    if (first && evaluates(node, this.reading)) record('eval', isDynamic(first), this.carried.freeInText(first));
+    const command = commandRun(node, this.reading);
+    if (command && (command.kind === 'child_process_exec' || command.values.length > 0)) record(command.kind, !command.own && isDynamic(command.text), command.values);
+    const query = queryRun(node, this.reading);
     if (query) {
       const values = this.carried.freeInText(query.text);
       const built = this.top().sql.builtAs(query.text, node);

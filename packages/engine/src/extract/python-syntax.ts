@@ -89,3 +89,45 @@ export function chainOf(callee: PyNode): string | undefined {
   if (at.type !== 'identifier') return `.${names[names.length - 1]}`;
   return [at.text === 'self' || at.text === 'cls' ? 'this' : at.text, ...names].join('.');
 }
+
+/** The expression a node is, without the brackets and the `await` around it. */
+export function unwrapped(node: PyNode): PyNode {
+  let x = node;
+  while ((x.type === 'parenthesized_expression' || x.type === 'await') && x.namedChildren[0]) x = x.namedChildren[0];
+  return x;
+}
+
+/** The name of a function being called, past what it is reached through: `quote` of `shlex.quote`. */
+export const lastName = (callee: PyNode): string | undefined => (callee.type === 'identifier' ? callee.text : callee.type === 'attribute' ? callee.childForFieldName('attribute')?.text : undefined);
+
+/** The function a node stands in, or its file. */
+export function functionAround(node: PyNode): PyNode {
+  let at = node.parent ?? node;
+  while (at.parent && at.type !== 'function_definition' && at.type !== 'lambda') at = at.parent;
+  return at;
+}
+
+export const COMPREHENSIONS: ReadonlySet<string> = new Set(['list_comprehension', 'set_comprehension', 'generator_expression', 'dictionary_comprehension']);
+export const LISTS: ReadonlySet<string> = new Set(['list', 'tuple', 'set', 'expression_list', 'pattern_list', 'tuple_pattern', 'list_pattern']);
+
+/** Whether an expression is a text written in place, nothing put into it. */
+export const isText = (e: PyNode): boolean => e.type === 'string' && !e.namedChildren.some((c) => c.type === 'interpolation');
+
+/** The operands of `a + b + c`, in order. */
+export function operandsOf(x: PyNode, operator: string): PyNode[] {
+  const pieces: PyNode[] = [];
+  let at = unwrapped(x);
+  while (at.type === 'binary_operator' && at.childForFieldName('operator')?.type === operator) {
+    pieces.push(unwrapped(at.childForFieldName('right')!));
+    at = unwrapped(at.childForFieldName('left')!);
+  }
+  pieces.push(at);
+  return pieces.reverse();
+}
+
+/** The names a target gives a value to: `a`, `(a, b)`, `a, *rest`. */
+export function namesOf(target: PyNode | null | undefined): string[] {
+  if (!target) return [];
+  if (target.type === 'identifier') return [target.text];
+  return LISTS.has(target.type) || target.type === 'list_splat_pattern' || target.type === 'as_pattern_target' ? target.namedChildren.flatMap(namesOf) : [];
+}
