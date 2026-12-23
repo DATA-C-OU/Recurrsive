@@ -96,7 +96,7 @@ function refusalProblems(cli, stranger, work) {
   const project = join(work, 'project-refused', 'fixture');
   writeFixture(project);
   const { command, args } = container(cli, stranger)(project);
-  const result = run(command, [...args, 'analyze'], { env: { ...process.env, NO_COLOR: '1' } });
+  const result = run(command, [...args, 'analyze']);
   const printed = `${result.stdout}${result.stderr}`;
   const problems = [];
   if (result.status !== 1) problems.push(`run as someone who may not write to the repository, the CLI exits ${result.status}, not 1`);

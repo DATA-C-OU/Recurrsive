@@ -535,6 +535,10 @@ they remain in the git history.
 
 ### Fixed
 
+- What the CLI prints to a file or a pipe is plain text. It wrote terminal
+  color codes wherever it printed unless `NO_COLOR` was set, so a redirected
+  `recurrsive gate` was full of them. Color is now for a terminal that shows
+  it, and `FORCE_COLOR` turns it on for a log that renders it.
 - `recurrsive analyze` finds out that it may not write where the analysis is
   kept before it reads the project, not after; and the CLI says what the
   machine refuses (a directory that may not be written, a full disk) in words,

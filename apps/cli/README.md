@@ -42,6 +42,10 @@ These commands read those files:
 | `graph`, `search` | The SQLite knowledge graph (`graph.db`); IDs can be given as the 8-character prefix shown in tables. `graph --export <file>` writes the whole graph to one file: JSON, or GraphML (by the file's extension or `--format`) for tools that draw and query graphs |
 | `init`, `config` | Project configuration |
 
+Color is for a terminal: what a command prints to a file or a pipe is plain
+text. `NO_COLOR=1` turns it off on a terminal too, and `FORCE_COLOR=1` turns it
+on for a log that renders it.
+
 ## Server commands
 
 | Command | Server endpoints |

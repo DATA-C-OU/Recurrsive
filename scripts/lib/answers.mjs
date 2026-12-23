@@ -104,10 +104,10 @@ export function writeFixture(dir) {
   must('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'test: seed deterministic fixture'], { cwd: dir, env: gitEnv });
 }
 
-/** What a copy of the CLI prints for the tool's arguments, run on a project. */
+/** What a copy of the CLI prints, to a pipe, for the tool's arguments, run on a project. The machine's own wishes about color are left out. */
 export function said(start, project, args) {
   const { command, args: before, options } = start(project);
-  return must(command, [...before, ...args], { ...options, env: { ...process.env, NO_COLOR: '1' } });
+  return must(command, [...before, ...args], { ...options, env: { ...process.env, NO_COLOR: undefined, FORCE_COLOR: undefined } });
 }
 
 /**
@@ -191,6 +191,7 @@ export async function answersAsBuilt(packages, copy, work) {
     problems.push(`${CLI} reports the fixture differently from this checkout's build (${differing.join(', ')})`);
   }
 
+  if (graphThere.includes('\u001b[')) problems.push(`${CLI} writes color codes to a pipe`);
   if (graphHere !== graphThere) problems.push(`${CLI} reads another graph from what it stored than this checkout's build does`);
 
   const [toolsHere, toolsThere] = await Promise.all([toolsOf(built(mcp), fixture), toolsOf(copy(mcp), fixture)]);
