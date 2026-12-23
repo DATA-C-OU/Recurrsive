@@ -114,6 +114,23 @@ export function outcomeCounts(outcome: Pick<Outcome, 'kind' | 'before' | 'after'
   return `${counts} (${rest} ${outcome.kind === 'resolved_untracked' ? 'no longer detected' : 'fixed'}, ${hidden} suppressed in the repository)`;
 }
 
+/**
+ * What changed since the analysis before, in one line, as every surface that compares two analyses says it:
+ * "1 validated (fixed, confirmed by this run), 2 new". "no change" when nothing did.
+ */
+export function describeOutcomes(outcomes: ReadonlyArray<Pick<Outcome, 'kind'>>): string {
+  const count = (kind: OutcomeKind): number => outcomes.filter((o) => o.kind === kind).length;
+  const parts = ([
+    ['validated', 'validated (fixed, confirmed by this run)'],
+    ['progress', 'with fewer occurrences'],
+    ['regressed', 'regressed'],
+    ['resolved_untracked', 'no longer detected (not counted as a fix)'],
+    ['suppressed', 'suppressed in the repository'],
+    ['new', 'new'],
+  ] as const).filter(([kind]) => count(kind) > 0).map(([kind, label]) => `${count(kind)} ${label}`);
+  return parts.length > 0 ? parts.join(', ') : 'no change';
+}
+
 export interface ReconcileResult {
   opportunities: Opportunity[];
   outcomes: Outcome[];
