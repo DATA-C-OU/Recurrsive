@@ -1,0 +1,9 @@
+{
+  "name": "purpose-express",
+  "version": "1.0.0",
+  "type": "module",
+  "dependencies": {
+    "express": "^5.0.0",
+    "axios": "^1.0.0"
+  }
+}
