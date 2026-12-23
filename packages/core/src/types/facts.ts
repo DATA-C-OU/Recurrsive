@@ -132,6 +132,70 @@ export interface SymbolFact {
    * up in its own table. A query built with what it returns is read with it.
    */
   ownText?: string[];
+  /** What a function was handed that is in what it returns: a helper that writes a path after a base gives back both. */
+  givesBack?: CarriedValue[];
+}
+
+/**
+ * A value found in an expression, by where it comes from: request input, or
+ * what a function was handed. Followed through the names of a file as the
+ * language binds them, and through what builds text (templates, `+`, the
+ * methods of strings and lists). A number, a flag, one of the file's own
+ * literals or a look-up in a table carries none of it.
+ *
+ * Where a value stands inside an object or a list is a path of names:
+ * `options.url`, `[].name` for the name of each item of a list. Data known
+ * to be in one property is not said to be in another.
+ */
+export interface CarriedValue {
+  /** The parameter it was handed as; absent for input read from the request where it stands. */
+  parameter?: ParameterRef;
+  /**
+   * The calls it came through, the innermost first: each was handed it (as
+   * argument `at`, at the path `property` of an object written there), and
+   * what it gave back (at the path `gives`, when only that is read) is what
+   * is here.
+   */
+  through?: Array<{ to: string; at: number; property?: string; gives?: string }>;
+  /** The expression is an object or a list, and the value is at this path of it. */
+  under?: string;
+  /** The value is an object spread or destructured without these properties. */
+  except?: string[];
+  /** A pattern of plain characters was found to match all of it (`/^[\w-]+$/`): it cannot end the text it is written into. It may still name any host. */
+  shaped?: true;
+  /** Nothing is written before it but a scheme: in a URL, it decides the host. */
+  leads?: true;
+  /** It is the value as it was handed, nothing made of it: a property of it is a property of what was handed. */
+  itself?: true;
+}
+
+/** A parameter of a function, or what is at one path of the object it is handed there. */
+export interface ParameterRef {
+  /** The function, as {@link CallFact.from} names it. */
+  of: string;
+  at: number;
+  property?: string;
+}
+
+/**
+ * What a call hands on: request input, or what its caller was itself handed.
+ * With the call graph, these say where a value given to one function ends up
+ * in another. Only calls worth resolving are kept, and of each only the
+ * arguments that carry something.
+ */
+export interface HandedOnFact {
+  /** The calling function and what is called, as {@link CallFact} writes them. */
+  from: string;
+  to: string;
+  kind: 'call' | 'new';
+  /** Which argument. */
+  at: number;
+  carries: CarriedValue[];
+  /** The argument is SQL with those values written into it: as it is written, shortened. */
+  sql?: string;
+  /** The calling function checks a URL's host (an allow-list, a public-address guard). */
+  guarded?: true;
+  loc: FactLocation;
 }
 
 export type ImportKind = 'relative' | 'package' | 'builtin' | 'workspace';
@@ -217,6 +281,8 @@ export interface EndpointFact {
    * resolves like a call. Absent when the route names none.
    */
   handler?: string;
+  /** The handler's parameters that are request input themselves (`@Body() dto`, `@Query('sort') sort`), by position. */
+  inputParameters?: number[];
   /**
    * Where the handler is written, when it is not where the route is
    * registered: a Django view, which a URL configuration in another module
@@ -279,16 +345,22 @@ export type Presence = 'present' | 'absent' | 'unknown';
 
 export interface OutboundCallFact {
   id: string;
-  api: 'fetch' | 'axios' | 'got' | 'http' | 'requests' | 'httpx';
+  api: 'fetch' | 'axios' | 'got' | 'ky' | 'needle' | 'superagent' | 'request' | 'undici' | 'ofetch' | 'http' | 'requests' | 'httpx';
+  /** The function called is the project's own, under the platform's name (`import fetch from './fetch'`): what it adds is in it. */
+  own?: true;
   /** URL or host literal when statically known. */
   target?: string;
   timeout: Presence;
   /** The call is inside a try block or has a .catch handler. */
   handled: boolean;
-  /** The URL is built from request input (the body, query, params or headers, through any variables): the request chooses where the server connects. */
+  /** The part of the URL that decides its host comes from request input (the body, query, params or headers, through any variables): the request chooses where the server connects. */
   targetFromInput?: boolean;
   /** The function checks the URL's host before the call (an allow-list, a public-address guard). */
   targetGuarded?: boolean;
+  /** The values that decide the URL's host: request input, and what the function was handed. */
+  targetCarries?: CarriedValue[];
+  /** The function the call graph counts this call for, as {@link CallFact.from} names it (TypeScript and JavaScript). */
+  runsIn?: string;
   loc: FactLocation;
   enclosingSymbol?: string;
 }
@@ -393,7 +465,11 @@ export type DangerousKind =
   | 'eval'
   | 'new_function'
   | 'child_process_exec'
+  /** A program run without a shell (`spawn`, `execFile`), or through one it asks for: said only when request input, or what the function was handed, names the program or is in what the shell reads. */
+  | 'child_process_spawn'
   | 'sql_interpolation'
+  /** A database is given a query just as the function was handed it, or as the request sent it: what is in it is for whoever built it to say. */
+  | 'sql_handed'
   | 'inner_html'
   | 'dangerously_set_inner_html'
   | 'insecure_random_token'
@@ -412,13 +488,14 @@ export interface DangerousCallFact {
    */
   inputDerived: boolean;
   /**
-   * When all of that input came through calls that were handed it, those
-   * calls, each as {@link CallFact.to} names it, with the property (or the
-   * position) read of what it gave back, and the function they are made in
-   * as {@link CallFact.from} names it. Whether the input is in the text is
-   * then for the functions reached to say ({@link SymbolFact.ownText}).
+   * The values in the text of the risky argument: request input, and what
+   * the function was handed. Whether one that came through a call is still in
+   * the text is for the function the call reaches to say
+   * ({@link SymbolFact.ownText}, {@link SymbolFact.givesBack}).
    */
-  inputThrough?: { from: string; calls: Array<{ to: string; property?: string }> };
+  carries?: CarriedValue[];
+  /** The function the call graph counts this code for, as {@link CallFact.from} names it. */
+  runsIn?: string;
   /** For a privileged query: the function asks who is signed in. */
   signedIn?: boolean;
   /** For a privileged query: one of its arguments comes from the signed-in identity, tying its rows to that person. */
@@ -810,6 +887,8 @@ export interface ProjectFacts {
   objectReconstructions?: ObjectReconstructionFact[];
   /** Calls between functions as each file writes them (TypeScript and JavaScript); resolved into a graph by the rules' index. */
   calls: CallFact[];
+  /** What those calls hand on of request input and of what their callers were handed (TypeScript and JavaScript). */
+  handedOn: HandedOnFact[];
   accessibility: AccessibilityFact[];
   packages: PackageFact[];
   /** Every package the repository's lockfiles install, at the version each pins (npm, pnpm, yarn; poetry, uv, pdm, pipenv, pinned requirements). */

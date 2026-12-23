@@ -82,6 +82,7 @@ interface Controller {
 /** What a method says of every route it declares: its handler, whether what it is given is checked, whether it reads a body, its version, whether it is hidden. */
 function methodSays(sf: ts.SourceFile, path: string, { cls }: Controller, m: ts.MethodDeclaration) {
   const params = m.parameters.map((p) => ({ text: p.getText(sf), decorators: (ts.getDecorators(p) ?? []).map((pd) => pd.getText(sf)) }));
+  const given = params.flatMap((p, at) => (p.decorators.some((pd) => /^@(Body|Query|Param|Headers)\b/.test(pd)) ? [at] : []));
   const version = nestVersion(m) ?? nestVersion(cls);
   return {
     handler: `${path}#${cls.name?.text ?? 'Controller'}.${propName(m.name) ?? ''}`,
@@ -89,6 +90,7 @@ function methodSays(sf: ts.SourceFile, path: string, { cls }: Controller, m: ts.
     ...(version ? { version } : {}),
     // A pipe on the parameter, on the method or on the controller is what checks what the route is given
     hasValidation: usesPipes(cls) || usesPipes(m) || params.some((p) => p.decorators.some((pd) => /Body|Query|Param/.test(pd)) && /Pipe|Dto/.test(p.text)),
+    ...(given.length > 0 ? { inputParameters: given } : {}),
     readsBody: params.some((p) => p.decorators.some((pd) => /^@Body\b/.test(pd))) ? 'present' as const : 'absent' as const,
   };
 }

@@ -32,6 +32,17 @@ they remain in the git history.
   a request reaches, shown with the calls that lead there. On Recurrsive
   before its analysis moved to a worker, it reports the analysis that held
   the server.
+- Request data is followed from the function that reads it to the one where it
+  does harm, across files (TypeScript and JavaScript): into a query, a shell
+  command, evaluated code, or the address a server connects to, and the
+  finding shows the route and the calls between. It was followed inside one
+  function. The same reading replaces the old one inside a function: SQL kept
+  in a variable before it is run is seen, `exec` is known however it is bound,
+  and an address that only ends with request data, or a look-up in the
+  project's own table, is no longer reported. Of 39 flaws planted in seven
+  public training projects, the rules found 10 and now find 32; of the 16 in
+  the three projects nobody had looked at before, 3 and now 13
+  (`scripts/planted.mjs`).
 - What an entity of the graph is connected to is said a kind at a time, in
   words ("Imported by", 1,307), each kind a page of named entities, in the
   dashboard, the API, the CLI and MCP. The dashboard's page listed every

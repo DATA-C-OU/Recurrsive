@@ -13,7 +13,7 @@
 
 import ts from 'typescript';
 import { COMMON_METHODS } from '@recurrsive/core';
-import type { CallFact, FactLocation, ImportFact, PerformanceFact, RequestHookFact, SymbolFact } from '@recurrsive/core';
+import type { CallFact, CarriedValue, FactLocation, HandedOnFact, ImportFact, PerformanceFact, RequestHookFact, SymbolFact } from '@recurrsive/core';
 
 /** Fastify's hooks that run on every request (the others run at startup, on close or as routes are added). */
 const PER_REQUEST_HOOKS = new Set(['onRequest', 'preParsing', 'preValidation', 'preHandler', 'preSerialization', 'onSend', 'onResponse', 'onError', 'onTimeout', 'onRequestAbort']);
@@ -29,6 +29,7 @@ export interface CallScope {
 /** What a file's calls are recorded into. */
 interface CallFacts {
   calls: CallFact[];
+  handedOn: HandedOnFact[];
   performance: PerformanceFact[];
   requestHooks: RequestHookFact[];
   symbols: SymbolFact[];
@@ -96,6 +97,30 @@ export class CallRecorder {
     });
   }
 
+  /**
+   * What a call hands on of request input, or of what the function it is made
+   * in was itself handed. One fact per caller, callee, argument and what it
+   * carries, where it is first written; nothing from a module's top level,
+   * which answers no request. An argument after a list spread over the
+   * parameters is at no known place.
+   */
+  handsOn(node: ts.CallExpression | ts.NewExpression, scope: CallScope, carried: { of(e: ts.Node): readonly CarriedValue[] }, says: { guardsUrl(): boolean; sqlIn(e: ts.Expression): string | undefined }): void {
+    const { graphNode: from } = scope;
+    const to = from === '<module>' || !node.arguments?.length ? undefined : calleeRef(node.expression);
+    if (to === undefined) return;
+    const kind = ts.isNewExpression(node) ? 'new' : 'call';
+    for (const [at, argument] of node.arguments!.entries()) {
+      if (ts.isSpreadElement(argument)) return;
+      const carries = [...carried.of(argument)];
+      if (carries.length === 0) continue;
+      const key = `${from}\0${to}\0${kind}\0${at}\0${JSON.stringify(carries)}`;
+      if (this.seen.has(key)) continue;
+      this.seen.add(key);
+      const sql = says.sqlIn(argument);
+      this.out.handedOn.push({ from, to, kind, at, carries, ...(sql !== undefined ? { sql } : {}), ...(carries.some((v) => v.leads) && says.guardsUrl() ? { guarded: true as const } : {}), loc: this.loc(node) });
+    }
+  }
+
   /** One edge per caller, callee and kind, where it is first written. Code at a module's top level runs once, at load, and is no caller. */
   private edge(to: string | undefined, kind: CallFact['kind'], node: ts.Node, scope: CallScope): void {
     const from = scope.graphNode;
@@ -139,6 +164,7 @@ export class CallRecorder {
       if (held.length > 0) imp.holders = Object.fromEntries(held.map((local) => [local, [...this.holders.get(local)!].sort()]));
     }
     this.out.calls = callsWorthResolving(this.out.calls, this.out.symbols, this.out.imports);
+    this.out.handedOn = callsWorthResolving(this.out.handedOn, this.out.symbols, this.out.imports);
   }
 }
 
@@ -362,7 +388,7 @@ export function handedOver(call: ts.CallExpression | ts.NewExpression): Array<{ 
  * of the repository (see the module's comment). Calls into a module of the
  * runtime (`fs.readFile`, `path.join`) never do.
  */
-export function callsWorthResolving(calls: CallFact[], symbols: readonly SymbolFact[], imports: readonly ImportFact[]): CallFact[] {
+export function callsWorthResolving<C extends { to: string }>(calls: readonly C[], symbols: readonly SymbolFact[], imports: readonly ImportFact[]): C[] {
   const declared = new Set(symbols.filter((s) => s.kind === 'function' || s.kind === 'method' || s.kind === 'class').map((s) => s.name));
   const bound = new Map<string, ImportFact['kind']>();
   for (const imp of imports) {

@@ -530,7 +530,7 @@ export function roleOf(path: string, language: Language, head = '', layout: Repo
   const named = withoutProductPackageName(path, layout.productPackages);
   if (TEST_PATTERNS.some((p) => p.test(named))) return 'test';
   if (EXAMPLE_PATTERNS.some((p) => p.test(path))) return 'example';
-  if (LOCKFILE.test(path) || language === 'dockerfile' || /(^|\/)(Makefile|Procfile|Justfile)$/.test(path)) return 'build';
+  if (LOCKFILE.test(path) || language === 'dockerfile' || /(^|\/)(Makefile|Procfile|Justfile|([Gg]runt|[Gg]ulp|[Jj]ake)file\.[cm]?[jt]s)$/.test(path)) return 'build';
   if (MIGRATION_PATTERNS.some((p) => p.test(path)) && (language === 'sql' || isProgrammingLanguage(language))) return 'migration';
   if (CONFIG_FILE.test(path) || (language === 'yaml' && !path.includes('/')) || path.startsWith('.github/')) return 'config';
   // Code in a directory whose name starts with a dot is a tool's (.storybook/main.ts, .vitepress/config.ts): the tool loads it by its place

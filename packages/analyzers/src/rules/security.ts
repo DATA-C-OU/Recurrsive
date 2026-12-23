@@ -4,8 +4,9 @@
 
 import { plural } from '@recurrsive/core';
 import type { DangerousCallFact, SecretKind } from '@recurrsive/core';
-import type { FactIndex, Rule, RuleHit } from './framework.js';
+import type { Rule, RuleHit } from './framework.js';
 import { perFile } from './framework.js';
+import { saysHow, saysWhich } from './request-data.js';
 
 const STRONG_SECRET: Set<SecretKind> = new Set([
   'aws_access_key', 'openai_key', 'anthropic_key', 'github_token', 'stripe_secret_key', 'slack_token', 'google_api_key', 'private_key',
@@ -16,24 +17,11 @@ function dangerous(kind: DangerousCallFact['kind'][], filter: (d: DangerousCallF
     facts.dangerous.filter((d) => kind.includes(d.kind) && isProduct(d.loc.file) && filter(d));
 }
 
-/**
- * Whether request input is in the text a call is given. What the input was
- * only handed to is followed one call: a function of the project that
- * returns text of its own (placeholders, a column of its own table) keeps
- * the input out of it. A function that is not the project's, or that writes
- * what it was handed into what it returns, does not.
- */
-function inputInText(d: DangerousCallFact, ix: FactIndex): boolean {
-  if (!d.inputDerived || !d.inputThrough) return d.inputDerived;
-  const { from, calls } = d.inputThrough;
-  return !calls.every(({ to, property }) => {
-    const reached = ix.callGraph.resolve(d.loc.file, from, to);
-    return reached.length > 0 && reached.every((fn) => {
-      const own = ix.symbol(fn)?.ownText;
-      return own !== undefined && (own.includes('') || (property !== undefined && own.includes(property)));
-    });
-  });
-}
+/** The function something is in, when it has a name to say. */
+const named = (symbol: string | undefined): string => {
+  const last = symbol?.split('.').pop();
+  return last && !last.startsWith('<') ? ` (in ${last})` : '';
+};
 
 export const securityRules: Rule[] = [
   {
@@ -67,13 +55,13 @@ export const securityRules: Rule[] = [
     category: 'security',
     severity: 'high',
     precision: 0.6,
-    basis: 'AST: query text is a template/concatenation whose interpolated expressions reference request-like names (req, body, params, query, input…), directly or through the variables of the file; input handed to a function of the project is followed into it, one call: it is not in the query when what the function returns carries nothing it was handed (placeholders, a column of its own table)',
+    basis: 'AST data flow: request input (the body, query, params, headers) is written into the text of a query, where the query is run, in a variable first, or in a piece a query builder takes raw. Followed through variables, objects and lists and, in TypeScript and JavaScript, from the function that reads it through the calls that hand it on, across files, with those calls shown. Not in the text: a placeholder, a number, a value escaped for SQL, a column looked up in the project\'s own table, a value found in a list of what is allowed or matched whole by a pattern, and what a function of the project returns that carries nothing it was handed. What a package made of a value another function handed on is not followed',
     rationale: 'Interpolating request data into SQL allows SQL injection: reading or modifying other tenants\' data, or the whole database.',
     fix: 'Pass values as bound parameters ($1, ?, :name); for identifiers (columns, sort keys) map input through an allow-list of known names.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
-    check: (facts, ix) => perFile(
-      dangerous(['sql_interpolation'], (d) => inputInText(d, ix))(facts, (f) => ix.isProduct(f)),
-      (file, l) => `${l.length} quer${l.length === 1 ? 'y' : 'ies'} in ${file} interpolate request-derived values: ${l.map((d) => `\`${d.snippet.slice(0, 80)}\``).join('; ')}`,
+    check: (_facts, ix) => perFile(
+      ix.requestData.queries((f) => ix.isProduct(f)),
+      (file, l) => `${plural(l.length, 'query', 'queries')} in ${file} ${l.length === 1 ? 'is' : 'are'} written with request data: ${l.map((d) => `\`${d.snippet.slice(0, 80)}\``).join('; ')}.${saysHow(l)}`,
     ),
   },
   {
@@ -82,13 +70,13 @@ export const securityRules: Rule[] = [
     category: 'security',
     severity: 'high',
     precision: 0.75,
-    basis: 'AST data flow within a file: the URL of a server-side fetch/axios call is built from request input (the body, query, params or headers, through variables, loops, array pushes and callbacks; reduced to a number, it is not), and the function shows no check of the URL\'s host (an allow-list, a public-address guard, a comparison of its host)',
+    basis: 'AST data flow: request input (the body, query, params, headers) is what a server-side request\'s address starts with, so it decides the host: fetch and axios and, in TypeScript and JavaScript, got, ky, needle, superagent, request, undici, ofetch and Node\'s http and https. Followed as the text of a query is, across functions and files, with the calls shown; and no function on the way shows a check of the host (an allow-list, a refusal of private addresses, a comparison of its host). Not a path written after an address of the project\'s own, nor the server\'s own address (request.url)',
     rationale: 'Server-side request forgery: whoever sends the request picks where the server connects, from inside its network: cloud metadata endpoints (credentials), internal services and admin ports, with the server\'s own headers and credentials attached.',
     fix: 'Resolve the host and refuse private, loopback and link-local addresses at connect time (not only by name), or allow only a configured list of hosts; never forward headers the request chose.',
     effort: { baseHours: 1, perOccurrenceHours: 0.5 },
     check: (facts, ix) => perFile(
-      facts.outbound.filter((o) => o.targetFromInput && !o.targetGuarded && ix.isProduct(o.loc.file) && !ix.isBrowserCall(o)),
-      (file, l) => `${plural(l.length, 'server-side request')} in ${file} ${l.length === 1 ? 'goes' : 'go'} to a URL built from the request, with no check of its host${l[0]?.enclosingSymbol ? ` (in ${l[0].enclosingSymbol.split('.').pop()})` : ''}.`,
+      ix.requestData.reachesHost(facts.outbound.filter((o) => ix.isProduct(o.loc.file) && !ix.isBrowserCall(o))),
+      (file, l) => `${plural(l.length, 'server-side request')} in ${file} ${l.length === 1 ? 'goes' : 'go'} to a URL built from the request, with no check of its host${named(l[0]?.enclosingSymbol)}.${saysHow(l)}`,
     ),
   },
   {
@@ -113,15 +101,24 @@ export const securityRules: Rule[] = [
     category: 'security',
     severity: 'high',
     precision: 0.7,
-    basis: 'AST: child_process exec/execSync (or subprocess with shell=True / os.system) with a non-literal command string',
+    basis: 'AST: child_process exec/execSync, however the file binds it (or subprocess with shell=True / os.system), with a command that is not all the program\'s own text; and, in TypeScript and JavaScript, a spawn or execFile whose program, or whose text for a shell, comes from the request. Critical where request data is in it, read in the function or handed to it by others, with the calls shown',
     rationale: 'A shell parses the whole string, so any attacker-influenced part can append commands (command injection), which means code execution on the server.',
     fix: 'Use execFile/spawn (or subprocess with an argument list) so arguments are never parsed by a shell, and validate inputs against an allow-list.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
-    check: (facts, ix) => perFile(
-      dangerous(['child_process_exec'], (d) => d.dynamic)(facts, (f) => ix.isProduct(f)),
-      (file, l) => `${plural(l.length, 'shell command')} in ${file} ${l.length === 1 ? 'is' : 'are'} built dynamically.`,
-      (_f, l) => (l.some((d) => inputInText(d, ix)) ? { severity: 'critical', confidence: 0.85 } : {}),
-    ),
+    check: (facts, ix) => {
+      const product = (f: string): boolean => ix.isProduct(f);
+      const commands = [...dangerous(['child_process_exec'], (d) => d.dynamic)(facts, product), ...ix.requestData.reachesText(dangerous(['child_process_spawn'], () => true)(facts, product))];
+      return perFile(commands, (file, l) => {
+        const shell = l.filter((d) => d.kind === 'child_process_exec');
+        const programs = l.filter((d) => d.kind === 'child_process_spawn');
+        const says = [
+          ...(shell.length > 0 ? [`${plural(shell.length, 'shell command')} in ${file} ${shell.length === 1 ? 'is' : 'are'} built dynamically.`] : []),
+          ...(programs.length > 0 ? [`${plural(programs.length, 'process', 'processes')} in ${file} ${programs.length === 1 ? 'is' : 'are'} started with request data: ${programs.map((d) => `\`${d.snippet.slice(0, 80)}\``).join('; ')}.`] : []),
+        ];
+        const reached = ix.requestData.reachesText(l);
+        return `${says.join(' ')}${programs.length > 0 ? saysHow(reached) : saysWhich(reached, l.length)}`;
+      }, (_f, l) => (ix.requestData.reachesText(l).length > 0 ? { severity: 'critical', confidence: 0.85 } : {}));
+    },
   },
   {
     id: 'security.dynamic-code-evaluation',
@@ -129,13 +126,14 @@ export const securityRules: Rule[] = [
     category: 'security',
     severity: 'high',
     precision: 0.85,
-    basis: 'AST: eval / new Function / exec with a non-literal argument',
+    basis: 'AST: eval / new Function / exec with a non-literal argument; critical where request data is in it, read in the function or, in TypeScript and JavaScript, handed to it by others, with the calls shown',
     rationale: 'Evaluating strings as code turns any influence over that string into remote code execution, and defeats CSP and static analysis.',
     fix: 'Replace with explicit parsing (JSON.parse, a lookup table, or a sandboxed expression evaluator with a fixed grammar).',
     effort: { baseHours: 1, perOccurrenceHours: 2 },
     check: (facts, ix) => perFile(
       dangerous(['eval', 'new_function'], (d) => d.dynamic)(facts, (f) => ix.isProduct(f)),
-      (file, l) => `${plural(l.length, 'dynamic evaluation')} in ${file}.`,
+      (file, l) => `${plural(l.length, 'dynamic evaluation')} in ${file}.${saysWhich(ix.requestData.reachesText(l), l.length)}`,
+      (_f, l) => (ix.requestData.reachesText(l).length > 0 ? { severity: 'critical', confidence: 0.9 } : {}),
     ),
   },
   {
@@ -150,8 +148,8 @@ export const securityRules: Rule[] = [
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
     check: (facts, ix) => perFile(
       dangerous(['inner_html', 'dangerously_set_inner_html'], (d) => d.dynamic)(facts, (f) => ix.isProduct(f)),
-      (file, l) => `${plural(l.length, 'HTML injection point')} in ${file}.`,
-      (_f, l) => (l.some((d) => inputInText(d, ix)) ? { severity: 'high', confidence: 0.8 } : {}),
+      (file, l) => `${plural(l.length, 'HTML injection point')} in ${file}.${saysWhich(ix.requestData.reachesText(l), l.length)}`,
+      (_f, l) => (ix.requestData.reachesText(l).length > 0 ? { severity: 'high', confidence: 0.8 } : {}),
     ),
   },
   {

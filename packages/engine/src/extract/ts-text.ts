@@ -16,7 +16,7 @@
  */
 
 import ts from 'typescript';
-import { FLAG_OPERATORS, bindingNames, placeholderSpans, rootIdentifier, unwrap } from './ts-syntax.js';
+import { FLAG_OPERATORS, bindingNames, isAssignment, isCallback, placeholderSpans, rootIdentifier, unwrap } from './ts-syntax.js';
 
 /** What is said of a returned value as a whole, beside the properties of an object. */
 const WHOLE = '';
@@ -34,11 +34,8 @@ const ITEM_METHODS = new Set(['map', 'flatMap', 'filter', 'some', 'every', 'find
 /** The language's own namespaces: calling one of their functions puts nothing into them (`Object.entries(x)`). */
 const NAMESPACES = new Set(['Object', 'JSON', 'Math', 'Array', 'String', 'Number', 'Date', 'Promise', 'Reflect', 'Buffer', 'Intl', 'Symbol']);
 
-type Callback = ts.ArrowFunction | ts.FunctionExpression;
-const isCallback = (n: ts.Node | undefined): n is Callback => n !== undefined && (ts.isArrowFunction(n) || ts.isFunctionExpression(n));
-
 /** The returns of a function itself, not of those written inside it. */
-function returnsOf(fn: ts.FunctionLikeDeclaration): ts.Expression[] {
+export function returnsOf(fn: ts.FunctionLikeDeclaration): ts.Expression[] {
   if (!fn.body) return [];
   if (!ts.isBlock(fn.body)) return [fn.body];
   const out: ts.Expression[] = [];
@@ -205,8 +202,6 @@ class Handed {
   }
 }
 
-const isAssignment = (operator: ts.SyntaxKind): boolean => operator >= ts.SyntaxKind.FirstAssignment && operator <= ts.SyntaxKind.LastAssignment;
-
 /** The name a value is reached from, whatever is read or called on the way (`parts` in `parts[0].x`). */
 const rootOf = (e: ts.Expression): string | undefined => {
   let x = unwrap(e);
@@ -215,7 +210,7 @@ const rootOf = (e: ts.Expression): string | undefined => {
 };
 
 /** Whether a call gives a number, a flag or a position: nothing of what it is asked about. */
-function givesOnlyAnAnswer(callee: ts.Expression): boolean {
+export function givesOnlyAnAnswer(callee: ts.Expression): boolean {
   if (ts.isIdentifier(callee)) return ASKS.has(callee.text);
   return ts.isPropertyAccessExpression(callee) && (ASKING_METHODS.has(callee.name.text) || rootOf(callee) === 'Math' || (rootOf(callee) === 'Number' && ts.isIdentifier(callee.expression)));
 }
