@@ -104,7 +104,7 @@ export class CallRecorder {
    * which answers no request. An argument after a list spread over the
    * parameters is at no known place.
    */
-  handsOn(node: ts.CallExpression | ts.NewExpression, scope: CallScope, carried: { of(e: ts.Node): readonly CarriedValue[] }, says: { guardsUrl(): boolean; sqlIn(e: ts.Expression): string | undefined }): void {
+  handsOn(node: ts.CallExpression | ts.NewExpression, scope: CallScope, carried: { of(e: ts.Node): readonly CarriedValue[] }, says: { guardsUrl(): boolean; sqlIn(e: ts.Expression): HandedOnFact['sql'] }): void {
     const { graphNode: from } = scope;
     const to = from === '<module>' || !node.arguments?.length ? undefined : calleeRef(node.expression);
     if (to === undefined) return;
@@ -387,14 +387,21 @@ export function handedOver(call: ts.CallExpression | ts.NewExpression): Array<{ 
  * The calls of a file worth resolving: those that could lead to a function
  * of the repository (see the module's comment). Calls into a module of the
  * runtime (`fs.readFile`, `path.join`) never do.
+ *
+ * @param common - The methods every program of the language calls on its values.
  */
-export function callsWorthResolving<C extends { to: string }>(calls: readonly C[], symbols: readonly SymbolFact[], imports: readonly ImportFact[]): C[] {
+export function callsWorthResolving<C extends { to: string }>(calls: readonly C[], symbols: readonly SymbolFact[], imports: readonly ImportFact[], common = COMMON_METHODS): C[] {
   const declared = new Set(symbols.filter((s) => s.kind === 'function' || s.kind === 'method' || s.kind === 'class').map((s) => s.name));
   const bound = new Map<string, ImportFact['kind']>();
   for (const imp of imports) {
     if (imp.typeOnly) continue;
     for (const local of Object.keys(imp.bindings ?? {})) bound.set(local, imp.kind);
   }
+  // What a name holds is known: a common method's name is then its class's own (`service.search(term)`)
+  const holding = new Set([
+    ...imports.flatMap((imp) => (imp.kind === 'builtin' ? [] : Object.values(imp.holders ?? {}).flat())),
+    ...symbols.flatMap((s) => s.heldAs ?? []),
+  ]);
   return calls.filter(({ to }) => {
     if (to.includes('#')) return true;
     const parts = to.split('.');
@@ -403,10 +410,11 @@ export function callsWorthResolving<C extends { to: string }>(calls: readonly C[
     if (parts.length === 1) return declared.has(to) || (bound.has(to) && bound.get(to) !== 'builtin');
     const root = parts[0]!;
     if (root === 'this') return true;
-    if (root === '') return !COMMON_METHODS.has(last);
+    if (root === '') return !common.has(last);
     const kind = bound.get(root);
     if (kind !== undefined) return kind !== 'builtin';
-    return !COMMON_METHODS.has(last);
+    if (holding.has(root)) return true;
+    return !common.has(last);
   });
 }
 

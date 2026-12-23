@@ -15,6 +15,23 @@ const BEFORE_HOST = /^\s*(https?:?)?(\/\/[^/?#]*)?$/i;
 /** The part of an address whose values the request chooses freely, as each framework names it. */
 const QUERY_PART = new Set(['searchParams', 'query', 'args', 'query_params']);
 
+/** A list a value is checked against, by how it is named: `ALLOWED_SORTS`, `validColumns`, `KNOWN`. */
+const NAMES_A_LIST = /^[A-Z][A-Z0-9_]+$|allow|valid|permit|support|known|sortable|white_?list/i;
+/** And one that names what is refused: `BLOCKED_HOSTS`, `invalidNames`. */
+const NAMES_REFUSALS = /invalid|disallow|unsupport|unknown|forbid|block|deny|denied|reserved|banned|black_?list/i;
+/** Whether a list is of what is allowed, by its name. */
+export const namesAllowed = (name: string): boolean => NAMES_A_LIST.test(name) && !NAMES_REFUSALS.test(name);
+/** Whether a name says that what is in the list is refused. */
+export const namesRefused = (name: string): boolean => NAMES_REFUSALS.test(name);
+
+/** A function that gives what is kept under what it is handed, by its name: `get_session_by_id(id)`, `findUserByEmail(email)`. What comes back is what was kept, not the key. */
+export const LOOKS_UP = /^(get|find|fetch|load|lookup|look_up|retrieve|read|select|query)\w*(_by_|By[A-Z])/;
+
+/** What lets any character through: `.`, `\S`, `\W`, `\D`, a list of what is left out (`[^/]`). */
+export const ANY_CHARACTER = /\\[SWD]|\[\^|(^|[^\\])\.(?![^[\]]*\])/;
+
+/** An address written with the whole of its host: what starts with it goes there and nowhere else. One without the `/` after the host does not say so (`https://api.example.com` starts `https://api.example.com.evil.net` too). */
+export const WHOLE_HOST = /^https?:\/\/[^/?#]+\//i;
 /** More values than this in one expression: those past it are left out, the request's own kept first. */
 const MOST_VALUES = 16;
 /** A value deeper than this in an object is not followed: past it, nothing hands the object on by name. */

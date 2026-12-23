@@ -5,12 +5,19 @@
 import { createRequire } from 'node:module';
 import { posix } from 'node:path';
 import { stableId, appendAll } from '@recurrsive/core';
-import type { FactLocation, LlmProvider, Presence } from '@recurrsive/core';
+import type { CarriedValue, DangerousCallFact, FactLocation, LlmProvider, Presence } from '@recurrsive/core';
 import type { TsFileFacts } from './typescript.js';
 import { assignsSecret, redact } from './secrets.js';
 import { awaitsParallelWork } from './python-loops.js';
 import { plainTree, type PyNode, type TreeCursor } from './python-tree.js';
-import { keywordArguments, positional, pythonCodeText, strValue } from './python-syntax.js';
+import { chainOf, keywordArguments, positional, pythonCodeText, strValue } from './python-syntax.js';
+import { PythonCarried, unwrapped } from './python-carried.js';
+import { distinctValues } from './carried-values.js';
+import { ownTextOf } from './python-own-text.js';
+import { PythonCallRecorder } from './python-calls.js';
+import { KeptSql, URL_GUARD, clientHanded, clientMade, commandRun, evaluates, queryRun, requestSent } from './python-sinks.js';
+import type { Client } from './python-sinks.js';
+import { declaredTypes, dependencyOf, handedParameters, isPlain } from './python-types.js';
 import { scanSecrets } from './secrets.js';
 import { bodyUse } from './python-input.js';
 import { readDjango } from './python-django.js';
@@ -97,46 +104,6 @@ function isDynamic(n: TSNode | null | undefined): boolean {
   return n.type !== 'integer' && n.type !== 'float';
 }
 
-const PY_INPUT = /\brequest\.(json|form|args|values|data|files|get_json|query_params|path_params|body|headers|cookies|GET|POST)\b|\bsys\.argv\b|\binput\(/;
-/** The code of a node with the contents of its string literals blanked (an f-string's interpolations stay). */
-function pyCode(n: TSNode): string {
-  const chars = n.text.split('');
-  const blank = (c: TSNode) => {
-    if (c.type === 'string_content') {
-      for (let i = c.startIndex - n.startIndex; i < c.endIndex - n.startIndex; i++) chars[i] = ' ';
-      return;
-    }
-    for (const child of c.children) blank(child);
-  };
-  blank(n);
-  return chars.join('');
-}
-
-/** The variables a node reads: identifiers in the tree, not attribute names (`x.request`) or string contents. */
-function pyVariablesRead(n: TSNode): TSNode[] {
-  const out: TSNode[] = [];
-  const visit = (c: TSNode) => {
-    if (c.type === 'identifier') {
-      const parent = c.parent;
-      if (!(parent && parent.type === 'attribute' && parent.childForFieldName('attribute') === c)) out.push(c);
-      return;
-    }
-    if (c.type === 'string_content') return;
-    for (const child of c.children) visit(child);
-  };
-  visit(n);
-  return out;
-}
-
-function pyInput(n: TSNode | null | undefined, tainted: ReadonlyMap<string, number> = new Map()): boolean {
-  if (!n) return false;
-  const parts = n.type === 'string' ? n.namedChildren.filter((c) => c.type === 'interpolation') : [n];
-  return parts.some((p) => PY_INPUT.test(pyCode(p)) || pyVariablesRead(p).some((id) => {
-    const from = tainted.get(id.text);
-    return from !== undefined && id.startIndex >= from;
-  }));
-}
-
 /** Whether a value is written as nothing: `None`, or a condition between two of them. */
 function isNone(value: TSNode): boolean {
   if (value.type === 'parenthesized_expression') return value.namedChildren.length === 1 && isNone(value.namedChildren[0]!);
@@ -204,6 +171,16 @@ function pythonComplexity(fn: TSNode): number {
   return total;
 }
 
+/** The modules GraphQL servers are written with. */
+const GRAPHQL_MODULE = /^(graphene|graphene_\w+|strawberry|ariadne)(\.|$)/;
+/** How Graphene names the functions that answer a field. */
+const GRAPHQL_RESOLVER = /(^|\.)(resolve_\w+|mutate|mutate_and_get_payload)$/;
+/** What makes a function one of Strawberry's or Ariadne's. */
+const GRAPHQL_DECORATOR = /^@(strawberry\.(field|mutation|subscription)|\w+\.field)\b/;
+
+/** How much of a call is kept to show it. */
+const SNIPPET = 160;
+
 /** A test of `TYPE_CHECKING` is short: a longer condition is not read for one. */
 const TYPE_CHECK_LENGTH = 200;
 const NOT_TYPE_CHECKING = /^\(*\s*not\s+\(*\s*(?:\w+\.)*TYPE_CHECKING\s*\)*\s*\)*$/;
@@ -228,7 +205,7 @@ function forTheTypeChecker(n: TSNode): boolean {
 }
 
 /** A function or class being read, or the module: what the facts found inside it are attributed to. */
-interface Scope { name: string; tryDepth: number; node: TSNode | null; async: boolean; tainted: Map<string, number> }
+interface Scope { name: string; tryDepth: number; node: TSNode | null; async: boolean; sql: KeptSql; /** The HTTP clients it makes or is handed, by name; a name that holds none is one too. */ clients: Map<string, Client | undefined>; guardsUrl?: boolean }
 
 /** A call being read: its callee as written, and its arguments. */
 interface CallSite { node: TSNode; text: string; kw: Map<string, TSNode>; args: TSNode[] }
@@ -256,16 +233,28 @@ class PythonFile {
   private readonly clients = new Map<string, { provider: LlmProvider; timeout: Presence }>();
   /** The applications and routers the file makes, by name: where each is made, what its routes' paths start with, and whether they are in the API's description. */
   private readonly routers = new Map<string, { line: number; prefix: string; hidden: boolean }>();
-  private readonly stack: Scope[] = [{ name: '<module>', tryDepth: 0, node: null, async: false, tainted: new Map() }];
+  /** What each name an import gives stands for: `run` of `from subprocess import run` is `subprocess.run`. */
+  private readonly origins = new Map<string, string>();
+  /** The HTTP clients kept on an object (`self.session`), by the name they are kept under. */
+  private readonly heldClients = new Map<string, Client>();
+  /** What each name of the file was last given, in the order the file is read. */
+  private readonly lastGiven = new Map<string, TSNode>();
+  private readonly carried: PythonCarried;
+  private readonly calls: PythonCallRecorder;
+  private readonly stack: Scope[];
+  private readonly mayGuardUrl: boolean;
 
-  /** The file's syntax tree: what module-level code is read from. */
-  private root: TSNode | null = null;
+  constructor(private readonly path: string, private readonly content: string, /** The file's syntax tree: what module-level code is read from. */ private readonly root: TSNode, private readonly followed: boolean) {
+    this.carried = new PythonCarried(root, this.importedFrom);
+    this.calls = new PythonCallRecorder(this.out, (n) => this.loc(n));
+    this.stack = [{ name: '<module>', tryDepth: 0, node: null, async: false, sql: new KeptSql(this.carried), clients: new Map() }];
+    this.mayGuardUrl = URL_GUARD.test(content);
+  }
 
-  constructor(private readonly path: string, private readonly content: string) {}
-
-  read(root: TSNode): TsFileFacts {
-    this.root = root;
+  read(): TsFileFacts {
+    const { root } = this;
     this.visit(root);
+    this.calls.finish();
     for (const [, mod] of this.importedFrom) {
       const fw = /^(fastapi|flask|django)(\.|$)/.exec(mod)?.[1];
       if (fw) this.out.frameworks.add(fw);
@@ -285,11 +274,40 @@ class PythonFile {
     return this.stack[this.stack.length - 1]!;
   }
 
+  /** The function whose calls the code here is counted for: a class's body and the module's run once, at load. */
+  private get runsIn(): string {
+    for (let i = this.stack.length - 1; i > 0; i--) if (this.stack[i]!.node?.type === 'function_definition') return this.stack[i]!.name;
+    return '<module>';
+  }
+
   private enclosing(): { enclosingSymbol?: string } {
     return this.top().name !== '<module>' ? { enclosingSymbol: this.top().name } : {};
   }
 
   private visit(n: TSNode): void {
+    if (this.followed) this.carried.enter(n);
+    this.look(n);
+    if (!this.followed) return;
+    this.carried.leave(n);
+    if (n.type === 'assignment' || n.type === 'augmented_assignment' || n.type === 'as_pattern') this.given(n);
+  }
+
+  /** A name is given a value: the SQL, the HTTP client or the object it now holds. */
+  private given(n: TSNode): void {
+    const target = n.type === 'as_pattern' ? n.childForFieldName('alias')?.namedChildren[0] : n.childForFieldName('left');
+    const value = n.type === 'as_pattern' ? n.namedChildren[0] : n.childForFieldName('right');
+    if (!target || !value) return;
+    if (target.type === 'identifier') this.top().sql.given(target.text, value, n);
+    if (n.type === 'augmented_assignment') return;
+    this.calls.kept(target, value, n.childForFieldName('type'));
+    if (target.type === 'identifier') this.lastGiven.set(target.text, value);
+    // `async with client as session`: the same one under another name
+    const client = clientMade(value, this.origins, this.lastGiven) ?? this.clientNamed(unwrapped(value));
+    if (target.type === 'identifier') this.top().clients.set(target.text, client);
+    else if (client) this.heldClients.set(target.text, client);
+  }
+
+  private look(n: TSNode): void {
     switch (n.type) {
       case 'import_statement':
         this.importStatement(n);
@@ -328,7 +346,7 @@ class PythonFile {
    * module is loaded: the two ways a Python project keeps two modules that
    * name each other from being a cycle.
    */
-  private addImport(module: string, n: TSNode, names?: string[]): void {
+  private addImport(module: string, n: TSNode, bindings: Record<string, string>, names?: string[]): void {
     const relative = module.startsWith('.');
     const top = module.replace(/^\.+/, '').split('.')[0] ?? module;
     let resolved: string | undefined;
@@ -343,7 +361,7 @@ class PythonFile {
       file: this.path, specifier: module, kind: relative ? 'relative' : PY_STDLIB.has(top) ? 'builtin' : 'package',
       ...(relative ? { resolved } : PY_STDLIB.has(top) ? {} : { packageName: top.toLowerCase() }),
       typeOnly: forTheTypeChecker(n), dynamic: this.stack.some((scope) => scope.node?.type === 'function_definition'),
-      ...(names ? { names } : {}), loc: this.loc(n),
+      ...(names ? { names } : {}), ...(Object.keys(bindings).length > 0 ? { bindings } : {}), loc: this.loc(n),
     });
   }
 
@@ -353,8 +371,11 @@ class PythonFile {
       const name = aliased ? c.childForFieldName('name')?.text : c.text;
       const alias = aliased ? c.childForFieldName('alias')?.text : c.text.split('.')[0];
       if (!name) continue;
-      this.addImport(name, n);
-      if (alias) this.importedFrom.set(alias, name);
+      // `import app.db` is called as it is written, `app.db.run()`
+      this.addImport(name, n, { [aliased && alias ? alias : name]: '*' });
+      if (!alias) continue;
+      this.importedFrom.set(alias, name);
+      this.origins.set(alias, aliased ? name : alias);
     }
   }
 
@@ -365,11 +386,16 @@ class PythonFile {
     // (a comment may stand among the names of an import written over several lines)
     const taken = n.namedChildren.slice(1).filter((c) => c.type !== 'comment');
     const names = taken.flatMap((c) => (c.type === 'wildcard_import' ? ['*'] : (c.type === 'aliased_import' ? c.childForFieldName('name')?.text : c.text) ?? []));
-    this.addImport(mod, n, names);
+    const bindings: Record<string, string> = {};
     for (const c of taken) {
       const local = c.type === 'aliased_import' ? c.childForFieldName('alias')?.text : c.text;
-      if (local && c.type !== 'wildcard_import') this.importedFrom.set(local, mod);
+      const name = c.type === 'aliased_import' ? c.childForFieldName('name')?.text : c.text;
+      if (!local || !name || c.type === 'wildcard_import') continue;
+      bindings[local] = name;
+      this.importedFrom.set(local, mod);
+      this.origins.set(local, `${mod}.${name}`);
     }
+    this.addImport(mod, n, bindings, names);
   }
 
   /** The provider a name stands for, from the module it was imported from. */
@@ -394,12 +420,57 @@ class PythonFile {
       async: isAsync,
       lineCount: (l.endLine ?? l.line) - l.line + 1, complexity: isFn ? pythonComplexity(n) : 0,
       parameterCount: isFn ? (n.childForFieldName('parameters')?.namedChildren.filter((p) => p.text !== 'self' && p.text !== 'cls').length ?? 0) : 0,
+      ...declaredTypes(n),
     });
+    const symbol = this.out.symbols[this.out.symbols.length - 1]!;
     const decorated = n.parent?.type === 'decorated_definition' ? n.parent : null;
     if (isFn && decorated) this.routes(n, decorated, q);
-    this.stack.push({ name: q, tryDepth: 0, node: n, async: isAsync, tainted: new Map() });
+    const around = this.runsIn;
+    this.stack.push({ name: q, tryDepth: 0, node: n, async: isAsync, sql: new KeptSql(this.carried), clients: new Map() });
+    if (isFn) for (const p of handedParameters(n)) this.top().clients.set(p.name, clientHanded(p.type, this.origins));
+    if (isFn && this.followed) {
+      this.carried.entered(n, q);
+      this.calls.entered(n, q);
+      this.dependencies(n);
+      this.resolver(n, decorated, q);
+      // A function written inside another runs when it does, or later
+      if (around !== '<module>') this.out.calls.push({ from: around, to: `${this.path}#${q}`, kind: 'reference', loc: l });
+    }
     for (const c of n.namedChildren) this.visit(c);
     this.stack.pop();
+    const back = isFn && this.followed ? this.carried.givenBack(n, q) : [];
+    if (back.length > 0) symbol.givesBack = distinctValues(back);
+    // One that reads the request itself says nothing of its own
+    const own = isFn && this.followed && !this.carried.onRequests.has(n) ? ownTextOf(n) : undefined;
+    if (own) symbol.ownText = own;
+    // Flask's own `request`, read where no route names the function: a view of another kind, or what one calls
+    if (this.carried.onRequests.has(n) && !this.out.endpoints.some((e) => e.handler === `${this.path}#${q}`)) this.out.requestHooks.push({ hook: `${q}()`, handler: `${this.path}#${q}`, loc: l });
+  }
+
+  /** The functions that fill a function's parameters when a request comes in (`Depends(current_user)`): a request runs them too. */
+  private dependencies(fn: TSNode): void {
+    for (const p of handedParameters(fn)) {
+      const fills = dependencyOf(p);
+      const by = fills && positional(fills)[0];
+      const handler = by && chainOf(unwrapped(by));
+      if (fills && handler) this.out.requestHooks.push({ hook: fills.text.slice(0, 80), handler, filled: true, loc: this.loc(fills) });
+    }
+  }
+
+  /**
+   * A function that answers a GraphQL field: its arguments are the query's.
+   * Graphene's `resolve_name(root, info, …)` and `mutate(root, info, …)`,
+   * and those a decorator of Strawberry's or Ariadne's makes one.
+   */
+  private resolver(fn: TSNode, decorated: TSNode | null, q: string): void {
+    const parameters = handedParameters(fn);
+    const info = parameters.findIndex((p) => p.name === 'info');
+    const named = info >= 0 && GRAPHQL_RESOLVER.test(q) && this.stack.some((s) => s.node?.type === 'class_definition');
+    const by = decorated?.namedChildren.find((d) => d.type === 'decorator' && GRAPHQL_DECORATOR.test(d.text));
+    if ((!named && !by) || ![...this.importedFrom.values()].some((m) => GRAPHQL_MODULE.test(m))) return;
+    // What it is called on comes before `info`; the rest are the field's arguments
+    const inputs = parameters.flatMap((p, at) => (at <= info || (info < 0 && /^(root|parent|obj|_)$/.test(p.name)) || isPlain(p) ? [] : [at]));
+    if (inputs.length > 0) this.out.requestHooks.push({ hook: `the GraphQL field ${q.split('.').pop()!.replace(/^resolve_/, '')}`, handler: `${this.path}#${q}`, inputParameters: inputs, loc: this.loc(fn) });
   }
 
   /** An application or a router the file makes (`users = APIRouter(prefix="/users")`, `bp = Blueprint("x", __name__, url_prefix="/x")`). */
@@ -429,10 +500,12 @@ class PythonFile {
       const hidden = saysNotInSchema(call) || made?.hidden;
       const params = fn.childForFieldName('parameters')?.text ?? '';
       const body = bodyUse(pythonCodeText(fn.childForFieldName('body') ?? fn), fwk === 'fastapi' ? params : '');
+      // FastAPI fills every parameter from the request but those that say otherwise
+      const inputs = fwk === 'fastapi' ? handedParameters(fn).flatMap((p, at) => (isPlain(p) ? [] : [at])) : [];
       for (const method of this.routeMethods(m[2]!, call)) {
         this.out.endpoints.push({
           id: stableId('endpoint', this.path, method, route, fn.startIndex), method, path: route, framework: fwk, loc: this.loc(d), handler: `${this.path}#${q}`,
-          router, ...(hidden ? { hidden } : {}),
+          router, ...(hidden ? { hidden } : {}), ...(inputs.length > 0 ? { inputParameters: inputs } : {}),
           readsBody: body.reads ? 'present' : 'absent',
           hasValidation: body.checks || (fwk !== 'fastapi' && /validate|schema|marshmallow|pydantic/i.test(pythonCodeText(decorated))),
         });
@@ -483,8 +556,10 @@ class PythonFile {
     this.outboundRequest(site);
     this.envRead(site);
     this.dangerousCall(site);
+    if (this.followed) this.calls.call(n, this.runsIn);
+    if (this.followed) this.calls.handsOn(n, this.runsIn, this.carried, { guardsUrl: () => this.guardsUrl(), sqlIn: (e) => { const built = this.top().sql.builtAs(e, e); return built && { text: built.text.slice(0, SNIPPET), loc: this.loc(built) }; } });
     if (/^(open|os\.listdir|os\.path\.exists|time\.sleep)$/.test(site.text) && this.top().async) {
-      // Without a call graph for Python, a blocking call is known to run after start only inside an async function
+      // A blocking call is known to hold up other requests only inside an async function: what it is reached from is not asked yet
       this.out.performance.push({ kind: 'blocking_call', detail: site.text, loc: this.loc(n), ...this.enclosing(), inAsync: true });
     }
   }
@@ -538,18 +613,30 @@ class PythonFile {
     });
   }
 
-  /** Outbound HTTP: requests has no default timeout; httpx defaults to 5s, which `timeout=None` turns off. */
-  private outboundRequest({ node, text, kw, args }: CallSite): void {
-    const httpm = /^(requests|httpx)\.(get|post|put|patch|delete|head|request)$/.exec(text);
-    if (!httpm || !this.importedFrom.has(httpm[1]!)) return;
-    const lib = httpm[1] as 'requests' | 'httpx';
-    const target = strValue(args[0]);
-    const turnedOff = keywordArguments(node).has('timeout') && !kw.has('timeout');
-    const stated = kw.has('timeout') || (lib === 'httpx' && !turnedOff);
+  /** Whether the function being read, or one it is written in, shows a check of a URL's host. */
+  private guardsUrl(): boolean {
+    if (!this.mayGuardUrl) return false;
+    return this.stack.some((scope) => scope.node?.type === 'function_definition' && (scope.guardsUrl ??= URL_GUARD.test(pythonCodeText(scope.node.childForFieldName('body') ?? scope.node))));
+  }
+
+  /** The HTTP client an expression names: one the function makes or is handed, one of what it is written in, or one kept on an object. */
+  private clientNamed(e: TSNode): Client | undefined {
+    if (e.type !== 'identifier') return e.type === 'attribute' ? this.heldClients.get(e.text) : undefined;
+    for (let i = this.stack.length - 1; i >= 0; i--) if (this.stack[i]!.clients.has(e.text)) return this.stack[i]!.clients.get(e.text);
+    return undefined;
+  }
+
+  /** An outbound HTTP request: who sends it, whether it waits without end, and what decides the host it goes to. */
+  private outboundRequest({ node }: CallSite): void {
+    const sent = requestSent(node, this.origins, (name) => this.clientNamed(name), this.lastGiven);
+    if (!sent || !this.importedFrom.size) return;
+    const target = strValue(sent.address);
+    const deciding = distinctValues(this.carried.inText(sent.address).filter((v) => v.leads));
     this.out.outbound.push({
-      id: stableId('outbound', this.path, node.startIndex), api: lib, ...(target ? { target } : {}),
-      timeout: stated ? 'present' : node.text.includes('**') ? 'unknown' : 'absent',
-      handled: this.top().tryDepth > 0, loc: this.loc(node), ...this.enclosing(),
+      id: stableId('outbound', this.path, node.startIndex), api: sent.api, ...(target ? { target } : {}),
+      timeout: sent.timeout, handled: this.top().tryDepth > 0,
+      ...(deciding.some((v) => !v.parameter) ? { targetFromInput: true } : {}), ...(deciding.length > 0 ? { targetCarries: deciding, ...(sent.connects || this.guardsUrl() ? { targetGuarded: true } : {}) } : {}),
+      runsIn: this.runsIn, loc: this.loc(node), ...this.enclosing(),
     });
   }
 
@@ -559,18 +646,28 @@ class PythonFile {
     if (name) this.out.envVars.push({ name, hasDefault: args.length > 1 || kw.has('default'), loc: this.loc(node) });
   }
 
-  /** Calls that run code or a command, build SQL from text, or turn TLS verification off. */
+  /** Calls that run code or a command, run a query put together from text, or turn TLS verification off. */
   private dangerousCall({ node, text, kw, args }: CallSite): void {
-    const first = args[0];
-    const record = (kind: TsFileFacts['dangerous'][number]['kind'], dynamic: boolean, inputDerived: boolean): void => {
-      this.out.dangerous.push({ kind, dynamic, inputDerived, snippet: node.text.slice(0, 160), loc: this.loc(node) });
+    const record = (kind: DangerousCallFact['kind'], dynamic: boolean, values: readonly CarriedValue[], built: TSNode = node): void => {
+      const carries = distinctValues(values);
+      this.out.dangerous.push({
+        kind, dynamic, inputDerived: carries.some((v) => !v.parameter), ...(carries.length > 0 ? { carries, runsIn: this.runsIn } : {}), snippet: built.text.slice(0, SNIPPET), loc: this.loc(built),
+      });
     };
-    const fromInput = (): boolean => pyInput(first, this.top().tainted);
-    if ((text === 'eval' || text === 'exec') && first) record('eval', isDynamic(first), fromInput());
-    if (/^subprocess\.(run|call|check_call|check_output|Popen)$/.test(text) && kw.get('shell')?.text === 'True') record('child_process_exec', isDynamic(first), fromInput());
-    if (text === 'os.system' || text === 'os.popen') record('child_process_exec', isDynamic(first), fromInput());
-    if (/\.(execute|executemany|raw)$/.test(text) && first && buildsSql(first)) record('sql_interpolation', true, fromInput());
-    if (/\.(get|post|put|patch|delete|request)$/.test(text) && kw.get('verify')?.text === 'False') record('tls_verification_disabled', false, false);
+    const [first] = args;
+    if (first && evaluates(node, this.origins)) record('eval', isDynamic(first), this.carried.freeInText(first));
+    const command = commandRun(node, this.origins, this.carried);
+    if (command && (command.kind === 'child_process_exec' || command.values.length > 0)) record(command.kind, isDynamic(command.text), command.values);
+    const query = queryRun(node, this.origins);
+    if (query) {
+      const values = this.carried.freeInText(query.text);
+      const built = this.top().sql.builtAs(query.text, node);
+      if (built) record('sql_interpolation', true, values, built);
+      // Run as it was handed over: whoever built it is asked
+      else if (query.database && values.some((v) => v.itself && !v.through)) record('sql_handed', true, values);
+      else if (query.piece && values.length > 0) record('sql_interpolation', true, values);
+    }
+    if (/\.(get|post|put|patch|delete|request)$/.test(text) && kw.get('verify')?.text === 'False') record('tls_verification_disabled', false, []);
   }
 
   private subscript(n: TSNode): void {
@@ -579,13 +676,10 @@ class PythonFile {
     if (name) this.out.envVars.push({ name, hasDefault: false, loc: this.loc(n) });
   }
 
-  /** An assignment: a name bound to request input is tainted from here on; a secret-named one bound to a real-looking literal is a secret. */
+  /** An assignment: a secret-named one bound to a real-looking literal is a secret. */
   private assignment(n: TSNode): void {
     const left = n.childForFieldName('left')?.text ?? '';
     const right = n.childForFieldName('right');
-    if (right && PY_INPUT.test(pyCode(right))) {
-      for (const id of left.split(',').map((x) => x.trim())) if (/^[A-Za-z_]\w*$/.test(id)) this.top().tainted.set(id, n.endIndex);
-    }
     const lit = strValue(right);
     if (lit && assignsSecret(left.split('.').pop() ?? '', lit)) {
       this.out.secrets.push({ kind: 'password_assignment', preview: redact(lit), loc: this.loc(n) });
@@ -593,14 +687,13 @@ class PythonFile {
   }
 }
 
-/** Whether an argument is SQL put together from text: an f-string or a concatenation that reads as a statement. */
-function buildsSql(arg: TSNode): boolean {
-  const assembled = (arg.type === 'string' && isDynamic(arg)) || arg.type === 'binary_operator';
-  return assembled && /\b(select|insert|update|delete)\b/i.test(arg.text);
-}
-
-export function extractPython(path: string, content: string): TsFileFacts {
-  return new PythonFile(path, content).read(plainTree(parsed(content), content));
+/**
+ * The facts of a Python file.
+ *
+ * @param followed - Whether calls are followed from it: the calls it makes, and what they hand on, are read only then.
+ */
+export function extractPython(path: string, content: string, followed = true): TsFileFacts {
+  return new PythonFile(path, content, plainTree(parsed(content), content), followed).read();
 }
 
 const PY_STDLIB = new Set(('abc argparse array ast asyncio base64 binascii bisect builtins bz2 calendar collections concurrent contextlib contextvars copy csv ctypes dataclasses datetime decimal difflib dis email enum errno fnmatch fractions functools gc getpass gettext glob gzip hashlib heapq hmac html http importlib inspect io ipaddress itertools json keyword logging lzma math mimetypes multiprocessing numbers operator os pathlib pickle platform pprint queue random re sched secrets select shlex shutil signal site socket sqlite3 ssl stat statistics string struct subprocess sys tempfile textwrap threading time timeit tkinter token tokenize traceback types typing unicodedata unittest urllib uuid warnings weakref xml zipfile zlib zoneinfo __future__').split(' '));

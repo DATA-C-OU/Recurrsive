@@ -1,38 +1,55 @@
 {
-  "found": 32,
-  "planted": 39,
-  "held_out": {
-    "found": 13,
-    "planted": 16
+  "found": 64,
+  "planted": 75,
+  "by_language": {
+    "JavaScript": {
+      "found": 32,
+      "planted": 39,
+      "held_out": {
+        "found": 13,
+        "planted": 16,
+        "found_at_first_run": 13
+      }
+    },
+    "Python": {
+      "found": 32,
+      "planted": 36,
+      "held_out": {
+        "found": 12,
+        "planted": 15,
+        "found_at_first_run": 10
+      }
+    }
   },
   "by_rule": {
     "security.sql-built-from-input": {
-      "found": 11,
-      "planted": 15
+      "found": 25,
+      "planted": 31
     },
     "security.shell-command-from-input": {
-      "found": 7,
-      "planted": 7
+      "found": 16,
+      "planted": 16
     },
     "security.dynamic-code-evaluation": {
-      "found": 7,
-      "planted": 8
+      "found": 13,
+      "planted": 14
     },
     "security.request-chooses-server-url": {
-      "found": 7,
-      "planted": 9
+      "found": 10,
+      "planted": 14
     }
   },
   "repositories": [
     {
       "url": "https://github.com/NeuraLegion/brokencrystals",
       "commit": "fb70bc57356720c1f475ed14ff1e5d9079cc2bd8",
+      "language": "JavaScript",
       "held_out": false,
       "flaws": [
         {
           "expects": "security.sql-built-from-input",
           "file": "src/products/products.service.ts",
-          "line": 61,
+          "line": 56,
           "flaw": "GET /api/products/search writes the name it is asked for into a query, in the service",
           "found": true,
           "severity": "high"
@@ -127,6 +144,7 @@
     {
       "url": "https://github.com/juice-shop/juice-shop",
       "commit": "2ce4a9b3f6eabb27affe2cdb80cee71958142ac2",
+      "language": "JavaScript",
       "held_out": false,
       "flaws": [
         {
@@ -166,6 +184,7 @@
     {
       "url": "https://github.com/appsecco/dvna",
       "commit": "9ba473add536f66ac9007966acb2a775dd31277a",
+      "language": "JavaScript",
       "held_out": false,
       "flaws": [
         {
@@ -196,6 +215,7 @@
     {
       "url": "https://github.com/OWASP/NodeGoat",
       "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8",
+      "language": "JavaScript",
       "held_out": false,
       "flaws": [
         {
@@ -235,6 +255,7 @@
     {
       "url": "https://github.com/cr0hn/vulnerable-node",
       "commit": "d68f2a3c9277ece2c2feb9976052033bdecd7fbe",
+      "language": "JavaScript",
       "held_out": true,
       "flaws": [
         {
@@ -322,6 +343,7 @@
     {
       "url": "https://github.com/payatu/vuln-nodejs-app",
       "commit": "bc3c90920ba4e1c668d954e5027d9ca814d2d5c6",
+      "language": "JavaScript",
       "held_out": true,
       "flaws": [
         {
@@ -335,7 +357,7 @@
         {
           "expects": "security.sql-built-from-input",
           "file": "controllers/vuln_controller.js",
-          "line": 83,
+          "line": 79,
           "flaw": "The two stations are written into a query kept in a variable, run in a callback",
           "found": true,
           "severity": "high"
@@ -366,6 +388,7 @@
     {
       "url": "https://github.com/snyk-labs/nodejs-goof",
       "commit": "add14ba59e98240d9e00a235dd7d42cd61ae9912",
+      "language": "JavaScript",
       "held_out": true,
       "flaws": [
         {
@@ -375,6 +398,362 @@
           "flaw": "An address found in the text of an item is written into a shell command",
           "found": true,
           "severity": "critical"
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/adeyosemanputra/pygoat",
+      "commit": "ade9cd1f918e97b67fdbf4ae2faf4159a7407bf1",
+      "language": "Python",
+      "held_out": false,
+      "flaws": [
+        {
+          "expects": "security.sql-built-from-input",
+          "file": "introduction/views.py",
+          "line": 190,
+          "flaw": "POST /sql_lab writes the form's name and password into a raw query",
+          "found": true,
+          "severity": "high"
+        },
+        {
+          "expects": "security.sql-built-from-input",
+          "file": "introduction/views.py",
+          "line": 1090,
+          "flaw": "POST /injection_sql_lab writes the form's name and password into a raw query",
+          "found": true,
+          "severity": "high"
+        },
+        {
+          "expects": "security.sql-built-from-input",
+          "file": "dockerized_labs/sql_injection_lab/app.py",
+          "line": 51,
+          "flaw": "The SQL lab's POST /lab writes the form's name and password into a query",
+          "found": true,
+          "severity": "high"
+        },
+        {
+          "expects": "security.shell-command-from-input",
+          "file": "introduction/views.py",
+          "line": 537,
+          "flaw": "POST /cmd_lab writes the domain it is sent into a shell command",
+          "found": true,
+          "severity": "critical"
+        },
+        {
+          "expects": "security.shell-command-from-input",
+          "file": "introduction/mitre.py",
+          "line": 261,
+          "flaw": "POST /mitre/17/lab/api puts the address it is sent into an nmap command a helper runs in a shell",
+          "found": true,
+          "severity": "critical"
+        },
+        {
+          "expects": "security.shell-command-from-input",
+          "file": "dockerized_labs/command_injection_lab/app.py",
+          "line": 29,
+          "flaw": "The command lab's POST /lab1 writes the domain it is sent into a shell command",
+          "found": true,
+          "severity": "critical"
+        },
+        {
+          "expects": "security.dynamic-code-evaluation",
+          "file": "introduction/views.py",
+          "line": 566,
+          "flaw": "POST /cmd_lab2 evaluates the value it is sent",
+          "found": true,
+          "severity": "critical"
+        },
+        {
+          "expects": "security.dynamic-code-evaluation",
+          "file": "introduction/views.py",
+          "line": 727,
+          "flaw": "POST /a9_lab2 evaluates the image expression it is sent with ImageMath.eval",
+          "found": true,
+          "severity": "critical"
+        },
+        {
+          "expects": "security.dynamic-code-evaluation",
+          "file": "introduction/mitre.py",
+          "line": 244,
+          "flaw": "POST /mitre/25/lab/api evaluates the expression it is sent",
+          "found": true,
+          "severity": "critical"
+        },
+        {
+          "expects": "security.dynamic-code-evaluation",
+          "file": "dockerized_labs/command_injection_lab/app.py",
+          "line": 49,
+          "flaw": "The command lab's POST /lab2 evaluates the value it is sent",
+          "found": true,
+          "severity": "critical"
+        },
+        {
+          "expects": "security.dynamic-code-evaluation",
+          "file": "dockerized_labs/a9_uckv_lab/app.py",
+          "line": 94,
+          "flaw": "POST /process_image evaluates the expression it is sent with ImageMath.eval",
+          "found": true,
+          "severity": "critical"
+        },
+        {
+          "expects": "security.request-chooses-server-url",
+          "file": "introduction/views.py",
+          "line": 1207,
+          "flaw": "POST /ssrf_lab2 fetches the address it is sent",
+          "found": true,
+          "severity": "high"
+        },
+        {
+          "expects": "security.request-chooses-server-url",
+          "file": "dockerized_labs/ssrf_lab/app.py",
+          "line": 37,
+          "flaw": "The SSRF lab's POST /lab2 fetches the address it is sent",
+          "found": true,
+          "severity": "high"
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/dolevf/Damn-Vulnerable-GraphQL-Application",
+      "commit": "a961308c02d1fb462b192681c336b0739e432da7",
+      "language": "Python",
+      "held_out": false,
+      "flaws": [
+        {
+          "expects": "security.sql-built-from-input",
+          "file": "core/views.py",
+          "line": 320,
+          "flaw": "The pastes query's filter argument is written into a textual SQL condition",
+          "found": true,
+          "severity": "high"
+        },
+        {
+          "expects": "security.shell-command-from-input",
+          "file": "core/helpers.py",
+          "line": 9,
+          "flaw": "GraphQL arguments (importPaste, systemDebug, systemDiagnostics) reach a shell through run_cmd",
+          "found": true,
+          "severity": "critical"
+        },
+        {
+          "expects": "security.request-chooses-server-url",
+          "file": "core/helpers.py",
+          "line": 9,
+          "flaw": "importPaste has run_cmd call curl on the scheme, host, port and path it is given",
+          "found": false
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/anxolerd/dvpwa",
+      "commit": "4a8f4a43fafcc1b304f1b97d0f0a8dea755a7756",
+      "language": "Python",
+      "held_out": false,
+      "flaws": [
+        {
+          "expects": "security.sql-built-from-input",
+          "file": "sqli/dao/student.py",
+          "line": 42,
+          "flaw": "POST /students/ writes the new student's name into a query, in the data layer",
+          "found": true,
+          "severity": "high"
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/naryal2580/vfapi",
+      "commit": "f36f177e1a32aa49272f4eb52f8be0af3e8f6bc3",
+      "language": "Python",
+      "held_out": false,
+      "flaws": [
+        {
+          "expects": "security.sql-built-from-input",
+          "file": "main.py",
+          "line": 182,
+          "flaw": "GET /select writes the username into a query a helper runs",
+          "found": true,
+          "severity": "high"
+        },
+        {
+          "expects": "security.sql-built-from-input",
+          "file": "main.py",
+          "line": 188,
+          "flaw": "PUT /user writes the body's fields into an insert a helper runs",
+          "found": true,
+          "severity": "high"
+        },
+        {
+          "expects": "security.sql-built-from-input",
+          "file": "main.py",
+          "line": 231,
+          "flaw": "DELETE /user writes the username into a delete a helper runs",
+          "found": true,
+          "severity": "high"
+        },
+        {
+          "expects": "security.sql-built-from-input",
+          "file": "main.py",
+          "line": 235,
+          "flaw": "DELETE /user writes the body's address into a delete a helper runs",
+          "found": true,
+          "severity": "high"
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/theowni/Damn-Vulnerable-RESTaurant-API-Game",
+      "commit": "d32d09972aec7830f5f1d4a5d274cac7aae7eb82",
+      "language": "Python",
+      "held_out": true,
+      "flaws": [
+        {
+          "expects": "security.shell-command-from-input",
+          "file": "app/apis/admin/utils.py",
+          "line": 8,
+          "flaw": "GET /admin/stats/disk appends its parameters to a shell command, in a utility",
+          "found": true,
+          "severity": "critical"
+        },
+        {
+          "expects": "security.request-chooses-server-url",
+          "file": "app/apis/menu/utils.py",
+          "line": 10,
+          "flaw": "PUT /menu and PUT /menu/{item_id} fetch the image address they are sent, two calls on",
+          "found": true,
+          "severity": "high"
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/sgabe/DSVPWA",
+      "commit": "2e2abd644c39ad0d82a6a02f0e9d944f7bc123a0",
+      "language": "Python",
+      "held_out": true,
+      "flaws": [
+        {
+          "expects": "security.sql-built-from-input",
+          "file": "dsvpwa/attacks.py",
+          "line": 105,
+          "flaw": "The users lesson writes the id parameter into a query",
+          "found": false
+        },
+        {
+          "expects": "security.sql-built-from-input",
+          "file": "dsvpwa/attacks.py",
+          "line": 494,
+          "flaw": "The login lesson writes the password it is sent into a query",
+          "found": false
+        },
+        {
+          "expects": "security.shell-command-from-input",
+          "file": "dsvpwa/attacks.py",
+          "line": 319,
+          "flaw": "The DNS lesson writes the domain parameter into a shell command",
+          "found": true,
+          "severity": "high"
+        },
+        {
+          "expects": "security.shell-command-from-input",
+          "file": "dsvpwa/handlers.py",
+          "line": 205,
+          "flaw": "The BDR method runs the request path as a shell command",
+          "found": true,
+          "severity": "critical"
+        },
+        {
+          "expects": "security.request-chooses-server-url",
+          "file": "dsvpwa/attacks.py",
+          "line": 391,
+          "flaw": "The file lesson opens a path holding :// as an address and fetches it",
+          "found": false
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/fportantier/vulpy",
+      "commit": "5249cc8b05a1c37f6b2f757b1cf16a509c327122",
+      "language": "Python",
+      "held_out": true,
+      "flaws": [
+        {
+          "expects": "security.sql-built-from-input",
+          "file": "bad/libuser.py",
+          "line": 12,
+          "flaw": "POST /user/login and /api/key write the name and password into a query, in the user library",
+          "found": true,
+          "severity": "high"
+        },
+        {
+          "expects": "security.sql-built-from-input",
+          "file": "bad/libuser.py",
+          "line": 25,
+          "flaw": "POST /user/create writes the new name and password into an insert, in the user library",
+          "found": true,
+          "severity": "high"
+        },
+        {
+          "expects": "security.sql-built-from-input",
+          "file": "bad/libuser.py",
+          "line": 53,
+          "flaw": "POST /user/chpasswd writes the new password and the cookie's username into an update",
+          "found": true,
+          "severity": "high"
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/nVisium/django.nV",
+      "commit": "a48901f106da4888417339b7b44b8ed56b64c63f",
+      "language": "Python",
+      "held_out": true,
+      "flaws": [
+        {
+          "expects": "security.sql-built-from-input",
+          "file": "taskManager/views.py",
+          "line": 184,
+          "flaw": "The project upload view writes the file's name into an insert",
+          "found": true,
+          "severity": "high"
+        },
+        {
+          "expects": "security.shell-command-from-input",
+          "file": "taskManager/misc.py",
+          "line": 33,
+          "flaw": "Upload and profile views put a name from the form into a shell mv command, in a helper",
+          "found": true,
+          "severity": "critical"
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/stephenbradshaw/breakableflask",
+      "commit": "553e8b2f51c14f259f565d5df478339c366a9172",
+      "language": "Python",
+      "held_out": true,
+      "flaws": [
+        {
+          "expects": "security.shell-command-from-input",
+          "file": "main.py",
+          "line": 172,
+          "flaw": "POST /lookup writes the address into a shell command a helper runs",
+          "found": true,
+          "severity": "critical"
+        },
+        {
+          "expects": "security.dynamic-code-evaluation",
+          "file": "main.py",
+          "line": 379,
+          "flaw": "POST /evaluate evaluates the expression it is sent",
+          "found": true,
+          "severity": "critical"
+        },
+        {
+          "expects": "security.sql-built-from-input",
+          "file": "main.py",
+          "line": 481,
+          "flaw": "GET /listservices writes the category into a query's condition",
+          "found": true,
+          "severity": "high"
         }
       ]
     }

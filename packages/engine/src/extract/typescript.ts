@@ -43,6 +43,7 @@ import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, 
 import { CallRecorder } from './ts-calls.js';
 import { Carried, HANDS_ITEMS } from './ts-carried.js';
 import { distinctValues } from './carried-values.js';
+import { holdsSql } from './sql-text.js';
 import { codeText } from './ts-code-text.js';
 import { checkedParameters } from './ts-input.js';
 import { parseSource, scriptKindOf } from './ts-parse.js';
@@ -213,19 +214,6 @@ function templateText(node: ts.Node): string {
   if (ts.isTemplateExpression(node)) return node.head.text + node.templateSpans.map((s) => `?${s.literal.text}`).join('');
   if (ts.isBinaryExpression(node)) return templateText(node.left) + templateText(node.right);
   return stringValue(node) ?? '?';
-}
-
-const SQL_STATEMENT = /\b(insert\s+into|update\s+\S+\s+set|delete\s+from|drop\s+table|alter\s+table)\b/i;
-/**
- * Whether a text holds a SQL statement: one of those above, or a `select`
- * with a `from` after it. The first `select` is the one asked: where it has
- * no `from` after it, none that follows has (as one pattern, each `select`
- * of a text read to the text's end for its own).
- */
-function holdsSql(text: string): boolean {
-  if (SQL_STATEMENT.test(text)) return true;
-  const select = /\bselect\s/i.exec(text);
-  return select !== null && /[\s\S]\sfrom\b/i.test(text.slice(select.index + select[0].length));
 }
 
 /**
@@ -444,7 +432,7 @@ function variablesReadIn(e: ts.Node): ts.Identifier[] {
   return out;
 }
 
-export function extractTypeScript(path: string, content: string, kind: ts.ScriptKind = scriptKindOf(path)): TsFileFacts {
+export function extractTypeScript(path: string, content: string, kind: ts.ScriptKind = scriptKindOf(path), followed = true): TsFileFacts {
   const sf = parseSource(path, content, true, kind);
   const erased = erasedImports(sf, path);
   const out: TsFileFacts = {
@@ -984,7 +972,8 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     if (!run) return;
     const values = inputIn(run.text);
     const built = sqlIn(run.text, call) ?? (run.piece && run.database && values.carries ? call : undefined);
-    if (built) out.dangerous.push({ kind: 'sql_interpolation', dynamic: true, ...values, snippet: snippet(built), loc: loc(call) });
+    // Where its text is written is where it is fixed
+    if (built) out.dangerous.push({ kind: 'sql_interpolation', dynamic: true, ...values, snippet: snippet(built), loc: loc(built) });
     else if (run.database && values.carries?.some((v) => v.itself && !v.through)) out.dangerous.push({ kind: 'sql_handed', dynamic: true, ...values, snippet: snippet(call), loc: loc(call) });
   };
 
@@ -1047,8 +1036,10 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     modelCall(site);
     dangerousCall(site);
     requestHook(site);
-    calls.call(node, scope());
-    calls.handsOn(node, scope(), carried, { guardsUrl, sqlIn: (a) => { const built = sqlIn(a); return built && snippet(built); } });
+    if (followed) {
+      calls.call(node, scope());
+      calls.handsOn(node, scope(), carried, { guardsUrl, sqlIn: (a) => { const built = sqlIn(a); return built && { text: snippet(built), loc: loc(built) }; } });
+    }
     emptyCatchHandler(site);
     denoEnvRead(site);
   };
@@ -1266,8 +1257,10 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     if (ts.isCallExpression(node)) call(node);
     if (ts.isNewExpression(node)) {
       construction(node);
-      calls.call(node, scope());
-      calls.handsOn(node, scope(), carried, { guardsUrl, sqlIn: (a) => { const built = sqlIn(a); return built && snippet(built); } });
+      if (followed) {
+        calls.call(node, scope());
+        calls.handsOn(node, scope(), carried, { guardsUrl, sqlIn: (a) => { const built = sqlIn(a); return built && { text: snippet(built), loc: loc(built) }; } });
+      }
     }
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) environmentRead(node);
     unsafeWrite(node);

@@ -23,8 +23,8 @@ they remain in the git history.
   (`reliability.silent-wait`): a loop bounded by a count of tries that
   sleeps and can stop early, after which nothing says it ran out, in product
   code and in tests. It is what Recurrsive missed in its own tests.
-- A call graph of each project's TypeScript and JavaScript: the calls each
-  function writes, resolved through imports, re-exports, workspace
+- A call graph of each project's TypeScript, JavaScript and Python: the calls
+  each function writes, resolved through imports, re-exports, workspace
   packages, classes and what a file holds, and searched from every route and
   request hook. Its first use is `performance.blocking-work` ("Work that
   holds the server's thread", in place of `performance.blocking-io-in-async`):
@@ -33,7 +33,7 @@ they remain in the git history.
   before its analysis moved to a worker, it reports the analysis that held
   the server.
 - Request data is followed from the function that reads it to the one where it
-  does harm, across files (TypeScript and JavaScript): into a query, a shell
+  does harm, across files: into a query, a shell
   command, evaluated code, or the address a server connects to, and the
   finding shows the route and the calls between. It was followed inside one
   function. The same reading replaces the old one inside a function: SQL kept
@@ -43,6 +43,16 @@ they remain in the git history.
   public training projects, the rules found 10 and now find 32; of the 16 in
   the three projects nobody had looked at before, 3 and now 13
   (`scripts/planted.mjs`).
+- The same for Python (FastAPI, Flask, Django, GraphQL): of 36 flaws planted
+  in nine public training projects, the rules found 13 and now find 32; of
+  the 15 in the five nobody had looked at, 6 and then 10, before what they
+  missed was read. A handler's types count: a field that is a number or one
+  of listed words is not reported.
+- A query built from request data is reported at the line its text is
+  written, not where it is run.
+- Requests a Python project sends through a client it makes (a requests
+  session, httpx, aiohttp) or through urllib are read too: for a timeout, and
+  for where they go.
 - What an entity of the graph is connected to is said a kind at a time, in
   words ("Imported by", 1,307), each kind a page of named entities, in the
   dashboard, the API, the CLI and MCP. The dashboard's page listed every

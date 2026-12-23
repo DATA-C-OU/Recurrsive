@@ -142,6 +142,10 @@ without an error).
   it, loops and callbacks over it, a stream's chunks added up): the call
   whose answer is parsed is the one that parses model output, not every call
   that shares a function with some `JSON.parse`.
+  What becomes of a value as code makes something of it (put under a name,
+  read back, written into a text) and where a check is known to hold are the
+  same in every language: `carried-values.ts` and `holds.ts`, which the
+  readers of each language's own syntax use (`ts-carried.ts`, `ts-holds.ts`).
 - `ts-module.ts`: what a module takes and gives. Each import says what it
   takes from its module (`default`, named imports by the module's own names,
   `*` for the whole of it), and so does a `require` or a dynamic import where
@@ -222,6 +226,22 @@ without an error).
   at the same time and match the same requests: the arms of one `if` are
   not each other's neighbors, and two regular expressions that read as one
   path are compared as they are written (`EndpointFact.pattern`).
+- `python-carried.ts`, `python-sinks.ts`, `python-calls.ts`: the same reading
+  as TypeScript's of what an expression carries, where it does harm and what
+  a call hands on, for how Python writes them. Request input is what Flask,
+  Django and its REST framework, Starlette, aiohttp, Tornado and others hold
+  on the request; what FastAPI fills a handler's parameters with, and those
+  of the functions it runs first (`Depends`); the parts of a path Flask and
+  Django hand over by name; and a GraphQL field's arguments. What a type
+  says of it is believed where the framework holds the request to it
+  (`python-types.ts`): a number, an `Enum`'s value, a model's field of
+  either, inherited or nested, is never text someone chose, and a parameter
+  whose type names no class of the project may be another function's to
+  fill, so it is not taken for the request's. Calls are recorded by the
+  recorder's rules for TypeScript; an argument handed over by name is found
+  by the name of the parameter (`SymbolFact.parameters`), and a function
+  handed to a thread, a queue or a background task is called with the
+  arguments beside it.
 - `python-modules.ts`: which file of the repository a Python module name
   is. Python finds a module from the directories it is started with, which
   a repository does not say, so a name is looked up by its end. An `import`
@@ -310,7 +330,7 @@ without an error).
   unchecked input follows each as the call graph follows any call: when
   the function reached checks what it is handed there, the body is
   checked. One call from the handler, and no further.
-- Where request data ends up (TypeScript and JavaScript). A file says what
+- Where request data ends up. A file says what
   its queries, commands and requests carry (`DangerousCallFact.carries`,
   `OutboundCallFact.targetCarries`), what its calls hand on
   (`ProjectFacts.handedOn`: request input, or what the caller was itself
@@ -328,8 +348,12 @@ without an error).
   project's and returns text of its own: nobody can say what a library did.
   Data handed on by another function is followed only where each step is
   seen: a call the graph resolves, a function seen to give the value back.
-  Neither says that something is not reached. Where a query's text is written
-  in one function and run by another, it is reported where it is written.
+  Neither says that something is not reached. A query is reported where its
+  text is written, whether that function runs it or another does: that is
+  where it is fixed. Functions that give one another's results back in
+  circles, or wrap a value round and round, end at a bound (`MOST_GIVEN`,
+  `MOST_ARRIVALS`). Calls are not read in tests, fixtures and examples:
+  nothing follows them from there, and in a large project most are there.
   `scripts/planted.mjs` measures it against flaws planted in public training
   projects (`evaluation/planted/`).
 - What the reading is given. An analysis reads code nobody here wrote, on a

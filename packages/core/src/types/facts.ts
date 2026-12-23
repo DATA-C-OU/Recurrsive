@@ -134,7 +134,30 @@ export interface SymbolFact {
   ownText?: string[];
   /** What a function was handed that is in what it returns: a helper that writes a path after a base gives back both. */
   givesBack?: CarriedValue[];
+  /**
+   * The parameters of a function called with names (Python), in order and
+   * without the object a method is called on, each with the class its
+   * annotation names; `plain` for one that is never text someone chose: a
+   * number, a flag, what another function fills, a framework's own object.
+   */
+  parameters?: Array<{ name: string; type?: string; plain?: true }>;
+  /**
+   * The fields a class declares with their types (Python): `plain` for one
+   * that is never text someone chose (a number, a flag, a date, one of the
+   * words it lists), and the class of any other that names one. A framework
+   * that makes the class of a request checks them.
+   */
+  fields?: Array<{ name: string; plain?: true; type?: string }>;
+  /** The classes a class is made from, by the names its file gives them (Python): it has their fields too. */
+  extends?: string[];
+  /** The names of its file that hold an object made of the class (`store`, `this.store`; Python). */
+  heldAs?: string[];
+  /** The class lists every value it can have (an `Enum`). */
+  enumerates?: true;
 }
+
+/** Which argument of a call: its position, or its name where it is handed by name (Python's `run(query=q)`). */
+export type ArgumentPlace = number | string;
 
 /**
  * A value found in an expression, by where it comes from: request input, or
@@ -157,7 +180,7 @@ export interface CarriedValue {
    * what it gave back (at the path `gives`, when only that is read) is what
    * is here.
    */
-  through?: Array<{ to: string; at: number; property?: string; gives?: string }>;
+  through?: Array<{ to: string; at: ArgumentPlace; property?: string; gives?: string }>;
   /** The expression is an object or a list, and the value is at this path of it. */
   under?: string;
   /** The value is an object spread or destructured without these properties. */
@@ -189,11 +212,10 @@ export interface HandedOnFact {
   from: string;
   to: string;
   kind: 'call' | 'new';
-  /** Which argument. */
-  at: number;
+  at: ArgumentPlace;
   carries: CarriedValue[];
-  /** The argument is SQL with those values written into it: as it is written, shortened. */
-  sql?: string;
+  /** The argument is SQL with those values written into it: as it is written, shortened, and where. */
+  sql?: { text: string; loc: FactLocation };
   /** The calling function checks a URL's host (an allow-list, a public-address guard). */
   guarded?: true;
   loc: FactLocation;
@@ -338,6 +360,10 @@ export interface RequestHookFact {
   hook: string;
   /** The function it runs, as {@link EndpointFact.handler} names one. */
   handler?: string;
+  /** Its parameters that are request input themselves, as {@link EndpointFact.inputParameters}: the arguments of a GraphQL field. */
+  inputParameters?: number[];
+  /** The framework fills its parameters from the request (a FastAPI dependency): each is request input, but for those its declaration says are not ({@link SymbolFact.parameters}). */
+  filled?: true;
   loc: FactLocation;
 }
 
@@ -346,7 +372,7 @@ export type Presence = 'present' | 'absent' | 'unknown';
 
 export interface OutboundCallFact {
   id: string;
-  api: 'fetch' | 'axios' | 'got' | 'ky' | 'needle' | 'superagent' | 'request' | 'undici' | 'ofetch' | 'http' | 'requests' | 'httpx';
+  api: 'fetch' | 'axios' | 'got' | 'ky' | 'needle' | 'superagent' | 'request' | 'undici' | 'ofetch' | 'http' | 'requests' | 'httpx' | 'aiohttp' | 'urllib' | 'urllib3';
   /** The function called is the project's own, under the platform's name (`import fetch from './fetch'`): what it adds is in it. */
   own?: true;
   /** URL or host literal when statically known. */

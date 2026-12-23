@@ -15,7 +15,7 @@
 import ts from 'typescript';
 import { ANY_ITEM, appendAll } from '@recurrsive/core';
 import type { CarriedValue } from '@recurrsive/core';
-import { MOST_CALLS, NONE, asText, heldTo, inside, made, moved, propertyOf, put, together, without, writtenInOrder } from './carried-values.js';
+import { ANY_CHARACTER, LOOKS_UP, MOST_CALLS, NONE, WHOLE_HOST, asText, heldTo, inside, made, moved, namesAllowed, namesRefused, propertyOf, put, together, without, writtenInOrder } from './carried-values.js';
 import type { Limit } from './carried-values.js';
 import { calleeRef } from './ts-calls.js';
 import { whereHolds } from './holds.js';
@@ -55,17 +55,8 @@ const GIVES_SAME = new Set(['filter', 'slice', 'reverse', 'sort', 'flat', 'toSor
 const TAKES_APART = new Set(['split', 'match', 'matchAll']);
 /** Methods of a list whose callback is handed each item; `reduce` hands it second. */
 export const HANDS_ITEMS: ReadonlySet<string> = new Set(['map', 'forEach', 'filter', 'find', 'findLast', 'findIndex', 'some', 'every', 'flatMap', 'reduce']);
-/** A list a value is checked against, by how it is named: `ALLOWED_SORTS`, `validColumns`, `KNOWN`. */
-const NAMES_A_LIST = /^[A-Z][A-Z0-9_]+$|allow|valid|permit|support|known|sortable|white_?list/i;
-/** And one that names what is refused: `BLOCKED_HOSTS`, `invalidNames`. */
-const NAMES_REFUSALS = /invalid|disallow|unsupport|unknown|forbid|block|deny|denied|reserved|banned|black_?list/i;
 /** A pattern that must match from the first character to the last (with `m`, a line of it is enough). */
 const WHOLE_PATTERN = /^\/\^.*\$\/[a-ln-z]*$/s;
-/** What lets any character through: `.`, `\S`, `\W`, `\D`, a list of what is left out (`[^/]`). */
-const ANY_CHARACTER = /\\[SWD]|\[\^|(^|[^\\])\.(?![^[\]]*\])/;
-
-/** An address written with the whole of its host: what starts with it goes there and nowhere else. One without the `/` after the host does not say so (`https://api.example.com` starts `https://api.example.com.evil.net` too). */
-const WHOLE_HOST = /^https?:\/\/[^/?#]+\//i;
 /** A pattern for an address of a host it names: `/^https:\/\/([a-z]+\.)?example\.com\//`. */
 const HOST_PATTERN = /^\/\^https?\??:\\\/\\\/[^]*?\\\.[a-z]{2,}(\\\/|\((\?:)?\\\/|\$)/i;
 
@@ -371,6 +362,7 @@ export class Carried {
     if (givesOnlyAnAnswer(callee)) return NONE;
     const text = chainText(callee);
     if ((ts.isPropertyAccessExpression(callee) && ESCAPES.test(callee.name.text)) || (text !== undefined && ESCAPES.test(text))) return NONE;
+    if (LOOKS_UP.test(ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : '')) return NONE;
     if (text !== undefined && REWRITES.has(text)) return this.rewritten(text, x.arguments);
     if (!ts.isPropertyAccessExpression(callee)) return together([this.through(callee, x.arguments), this.readBy(callee)]);
     const given = x.arguments[0];
@@ -571,10 +563,10 @@ function isAllowList(e: ts.Expression): boolean {
   if (ts.isArrayLiteralExpression(x) || ts.isObjectLiteralExpression(x)) return true;
   if (ts.isCallExpression(x)) return /^Object\.(keys|values)$/.test(chainText(x.expression) ?? '') && x.arguments[0] !== undefined && isAllowList(x.arguments[0]);
   if (ts.isNewExpression(x)) return x.arguments?.[0] !== undefined && isAllowList(x.arguments[0]);
-  if (ts.isPropertyAccessExpression(x)) return NAMES_A_LIST.test(x.name.text) && !NAMES_REFUSALS.test(x.name.text);
-  if (!ts.isIdentifier(x) || NAMES_REFUSALS.test(x.text)) return false;
+  if (ts.isPropertyAccessExpression(x)) return namesAllowed(x.name.text);
+  if (!ts.isIdentifier(x) || namesRefused(x.text)) return false;
   const value = constantOf(x);
-  return NAMES_A_LIST.test(x.text) || (value !== undefined && !ts.isIdentifier(value) && isAllowList(value));
+  return namesAllowed(x.text) || (value !== undefined && !ts.isIdentifier(value) && isAllowList(value));
 }
 
 /** Whether a pattern says what every character of a text may be: anchored at both ends, and with nothing in it that lets any character through. */

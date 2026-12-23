@@ -342,6 +342,7 @@ export class FactIndex {
    * otherwise.
    */
   isClientCode(at: { file: string; line: number }): boolean {
+    if (this.files.get(at.file)?.language === 'python') return false; // no browser runs it
     const said = this.sideSaid(at.file, at.line);
     if (said) return said === 'client';
     if (this.browserOnly().has(at.file)) return true;

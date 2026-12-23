@@ -133,3 +133,20 @@ export const COMMON_METHODS: ReadonlySet<string> = new Set([
   // Databases and query builders
   'query', 'execute', 'prepare', 'run', 'transaction', 'begin', 'commit', 'rollback', 'release',
 ]);
+
+/** The same for Python: what every program calls on the values of the language, its files, its databases and its frameworks' objects. */
+export const COMMON_METHODS_PYTHON: ReadonlySet<string> = new Set([
+  ...COMMON_METHODS,
+  // Lists, dictionaries, sets, strings, files, numbers, dates
+  'append', 'extend', 'insert', 'remove', 'index', 'count', 'copy', 'items', 'update', 'setdefault', 'popitem', 'union', 'intersection', 'difference',
+  'format', 'strip', 'lstrip', 'rstrip', 'lower', 'upper', 'title', 'startswith', 'endswith', 'encode', 'decode', 'splitlines', 'partition',
+  'read', 'readline', 'readlines', 'writelines', 'open', 'seek', 'flush', 'exists', 'mkdir', 'unlink', 'group', 'groups', 'groupdict', 'findall', 'finditer', 'fullmatch', 'sub',
+  'isoformat', 'strftime', 'timestamp', 'total_seconds', 'dict', 'model_dump', 'model_validate', 'loads', 'dumps', 'load', 'dump',
+  // Threads, tasks and processes
+  'start', 'stop', 'cancel', 'result', 'done', 'submit', 'put', 'acquire', 'wait', 'communicate', 'gather', 'sleep',
+  // Database sessions, cursors and query sets
+  'first', 'last', 'one', 'one_or_none', 'scalar', 'scalars', 'fetchone', 'fetchall', 'fetchmany', 'cursor', 'refresh', 'merge', 'save', 'create', 'exclude', 'order_by', 'filter_by',
+  'limit', 'offset', 'options', 'where', 'select', 'annotate', 'aggregate', 'select_related', 'prefetch_related', 'values_list', 'get_or_create', 'update_or_create', 'bulk_create',
+  // Requests and their answers
+  'post', 'patch', 'head', 'request', 'raise_for_status', 'getlist', 'warning', 'exception', 'critical',
+]);

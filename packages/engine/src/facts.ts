@@ -136,13 +136,18 @@ function forgetParses(): void {
   forgetPythonParse();
 }
 
+/** Roles of files that exercise or show the project rather than being it. */
+const BESIDE_THE_PRODUCT: ReadonlySet<InventoryEntry['role']> = new Set(['test', 'fixture', 'example']);
+
 /** One file's facts: kept ones when its content has not changed since they were extracted, else read from it (and kept). */
 function factsOfFile(e: InventoryEntry, cache: FactCache | undefined): TsFileFacts {
-  const kept = cache?.get(e.path, e.content!);
+  // No rule follows a call from a test, and in a large project most calls are made in one
+  const followed = !BESIDE_THE_PRODUCT.has(e.role);
+  const kept = cache?.get(e.path, e.content!, followed);
   if (kept) return kept;
-  const facts = e.language === 'python' ? extractPython(e.path, e.content!)
-    : COMPONENT_LANGUAGES.has(e.language) ? factsOfComponent(e) : extractTypeScript(e.path, e.content!);
-  cache?.set(e.path, e.content!, facts);
+  const facts = e.language === 'python' ? extractPython(e.path, e.content!, followed)
+    : COMPONENT_LANGUAGES.has(e.language) ? factsOfComponent(e, followed) : extractTypeScript(e.path, e.content!, undefined, followed);
+  cache?.set(e.path, e.content!, facts, followed);
   return facts;
 }
 
@@ -152,14 +157,11 @@ function factsOfFile(e: InventoryEntry, cache: FactCache | undefined): TsFileFac
  * (a Svelte component's props, the options a page declares), not names another
  * module imports: none is kept as an export, so none is ever said to be unused.
  */
-function factsOfComponent(e: InventoryEntry): TsFileFacts {
+function factsOfComponent(e: InventoryEntry, followed: boolean): TsFileFacts {
   const embedded = embeddedCode(e.language, e.content!);
-  const facts = extractTypeScript(e.path, embedded.code, embedded.kind);
+  const facts = extractTypeScript(e.path, embedded.code, embedded.kind, followed);
   return { ...facts, exports: [], routeModules: [] };
 }
-
-/** Roles of files that exercise or show the project rather than being it. */
-const BESIDE_THE_PRODUCT: ReadonlySet<InventoryEntry['role']> = new Set(['test', 'fixture', 'example']);
 
 /** The facts of every code file, together; a file that cannot be parsed is named with why, and skipped. */
 async function extractCode(codeEntries: readonly InventoryEntry[], cache: FactCache | undefined, reading: Reading): Promise<TsFileFacts> {
@@ -255,9 +257,9 @@ function resolveImports(
       }
       // A module of this repository, however the import names it: from the top of the project or from where the file is
       imp.kind = 'relative';
-      imp.resolved = first;
       delete imp.packageName;
-      for (const target of rest) more.push({ ...imp, resolved: target });
+      for (const { file, bindings } of rest) more.push({ ...imp, resolved: file, bindings });
+      Object.assign(imp, { resolved: first.file, bindings: first.bindings });
     } else if (imp.kind === 'relative') {
       const r = resolveRelative(imp, filePaths, languageOf(imp.file));
       if (r) imp.resolved = r;
@@ -281,21 +283,58 @@ function resolveImports(
 }
 
 /**
- * The files of the repository a Python import loads. `from pkg import a, b`
- * loads the modules `pkg.a` and `pkg.b` where they are modules; a name that
- * is not one is taken from the package itself, which is then what is loaded.
+ * The files of the repository a Python import loads, each with the names it
+ * gives the importing file. `from pkg import a, b` loads the modules `pkg.a`
+ * and `pkg.b` where they are modules; a name that is not one is taken from
+ * the package itself, which is then what is loaded.
  */
-function pythonTargets(imp: ImportFact, modules: PythonModules): string[] {
+function pythonTargets(imp: ImportFact, modules: PythonModules): Array<{ file: string; bindings: Record<string, string> }> {
   const module = imp.specifier;
-  const targets = new Set<string>();
+  const locals = Object.entries(imp.bindings ?? {});
+  const submodules = new Map<string, Record<string, string>>();
+  const own: Record<string, string> = {};
   let fromThePackage = imp.names === undefined || imp.names.length === 0;
-  for (const name of imp.names ?? []) {
-    const submodule = name === '*' ? undefined : modules.imported(`${module}${module.endsWith('.') ? '' : '.'}${name}`, imp.file);
-    if (submodule) targets.add(submodule);
-    else fromThePackage = true;
+  for (const name of new Set(imp.names ?? [])) {
+    const file = name === '*' ? undefined : modules.imported(`${module}${module.endsWith('.') ? '' : '.'}${name}`, imp.file);
+    const named = locals.filter(([, exported]) => exported === name).map(([local]) => local);
+    if (file) submodules.set(file, { ...submodules.get(file), ...Object.fromEntries(named.map((local) => [local, '*'])) });
+    else {
+      fromThePackage = true;
+      for (const local of named) own[local] = name;
+    }
   }
   const itself = fromThePackage ? modules.imported(module, imp.file) : undefined;
-  return [...(itself ? [itself] : []), ...targets].filter((target) => target !== imp.file);
+  return [...(itself ? [{ file: itself, bindings: imp.names === undefined ? { ...imp.bindings } : own }] : []), ...[...submodules].map(([file, bindings]) => ({ file, bindings }))]
+    .filter(({ file }) => file !== imp.file);
+}
+
+/** A part of a path a framework hands its handler by name: `<name>`, `<slug:title>`. */
+const PATH_PART = /<(?:([^:<>]+):)?(\w+)>/g;
+/** Converters whose values are never text someone chose freely: a number, an identifier, letters and dashes. */
+const PLAIN_PART = /^(int|float|uuid|slug|any)\b/;
+
+/**
+ * The parts of a route's path a handler is handed as parameters of the same
+ * names (Flask, Django): request input, unless what the path takes there is
+ * a number or a word.
+ */
+function handPathParts(all: TsFileFacts): void {
+  const declared = new Map(all.symbols.map((s) => [s.qualifiedName, s]));
+  for (const e of all.endpoints) {
+    if ((e.framework !== 'flask' && e.framework !== 'django') || !e.handler) continue;
+    const parameters = declared.get(e.handler)?.parameters ?? [];
+    const at = [...e.path.matchAll(PATH_PART)].filter(([, converter, name]) => !PLAIN_PART.test(converter ?? '') && !plainInPattern(e.pattern, name!))
+      .map(([, , name]) => parameters.findIndex((p) => p.name === name && !p.plain)).filter((i) => i >= 0);
+    if (at.length > 0) e.inputParameters = [...new Set(at)];
+  }
+}
+
+/** Whether a path's own pattern takes only plain characters for a part (`(?P<pk>\d+)`, `(?P<name>[\w-]+)`). */
+function plainInPattern(pattern: string | undefined, name: string): boolean {
+  const from = pattern?.indexOf(`(?P<${name}>`) ?? -1;
+  if (from < 0) return false;
+  const rest = pattern!.slice(from + name.length + 5);
+  return /^(\\[dw]|\[(\\[dw]|[\w-])+\])([+*?]|\{[\d,]+\})?\)/.test(rest);
 }
 
 /** A `fetch` a file imports from the project is the project's own function, not the platform's: known once every import is resolved. */
@@ -429,6 +468,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   const pythonFiles = codeEntries.filter((e) => e.language === 'python');
   const django = djangoRoutes(all.urlLists, all.views, new Map(pythonFiles.map((e) => [e.path, e.content!])), new Set(pythonFiles.filter((e) => e.role === 'test').map((e) => e.path)));
   appendAll(all.endpoints, django.endpoints);
+  handPathParts(all);
   appendAll(all.imports, django.loads);
   // A URL configuration whose routes were not all read is named with the files that were not read, and why
   appendAll(reading.notRead, django.unread);
