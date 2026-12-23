@@ -32,6 +32,11 @@ they remain in the git history.
   a request reaches, shown with the calls that lead there. On Recurrsive
   before its analysis moved to a worker, it reports the analysis that held
   the server.
+- Reading what surrounds an entity of the graph no longer holds the server on
+  a large project: the nearest entities are read a distance at a time and
+  reading stops at the limit, where everything within three relationships was
+  read to keep 500 (1,020 ms to 21 ms on a graph of 285,000 entities, the same
+  answer).
 - What Recurrsive sends, to whom and when, and what its server keeps and for
   how long, on one page of the website ("Your data"), which a test holds to
   every outbound request and every stored table in the code. The product page
