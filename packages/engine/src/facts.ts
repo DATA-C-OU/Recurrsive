@@ -13,8 +13,9 @@ import type {
   ProjectFacts,
   PackageFact,
 } from '@recurrsive/core';
-import { turn, appendAll } from '@recurrsive/core';
+import { COMPONENT_LANGUAGES, turn, appendAll } from '@recurrsive/core';
 import { readHistory, type HistoryOptions } from './history.js';
+import { codeLines, embeddedCode } from './extract/embedded.js';
 import { gitHead, inventory, LOCKFILE, PARSED_LANGUAGES } from './inventory.js';
 import { frameworkOfPackage } from './extract/frameworks.js';
 import type { InventoryEntry } from './inventory.js';
@@ -138,9 +139,22 @@ function forgetParses(): void {
 function factsOfFile(e: InventoryEntry, cache: FactCache | undefined): TsFileFacts {
   const kept = cache?.get(e.path, e.content!);
   if (kept) return kept;
-  const facts = e.language === 'python' ? extractPython(e.path, e.content!) : extractTypeScript(e.path, e.content!);
+  const facts = e.language === 'python' ? extractPython(e.path, e.content!)
+    : COMPONENT_LANGUAGES.has(e.language) ? factsOfComponent(e) : extractTypeScript(e.path, e.content!);
   cache?.set(e.path, e.content!, facts);
   return facts;
+}
+
+/**
+ * The facts of a component (Vue, Svelte, Astro): those of its script, read at
+ * its place in the file. What a component exports is its framework's to read
+ * (a Svelte component's props, the options a page declares), not names another
+ * module imports: none is kept as an export, so none is ever said to be unused.
+ */
+function factsOfComponent(e: InventoryEntry): TsFileFacts {
+  const embedded = embeddedCode(e.language, e.content!);
+  const facts = extractTypeScript(e.path, embedded.code, embedded.kind);
+  return { ...facts, exports: [], routeModules: [] };
 }
 
 /** Roles of files that exercise or show the project rather than being it. */
@@ -357,9 +371,15 @@ export function boundaryDirective(content: string): 'client' | 'server' | undefi
   return first === 'use client' ? 'client' : first === 'use server' ? 'server' : undefined;
 }
 
-/** The side of the server and client boundary a TypeScript or JavaScript module declares. */
-function boundaryOf(language: Language, content: string | undefined): { boundary?: 'client' | 'server' } {
-  const side = (language === 'typescript' || language === 'javascript') && content !== undefined ? boundaryDirective(content) : undefined;
+/**
+ * What a file says itself of where its code runs: the side of the server and
+ * client boundary a TypeScript or JavaScript module declares, and the runs of
+ * code a component holds with the side of each.
+ */
+function sideOf(language: Language, content: string | undefined, parsed: boolean): Pick<FileFact, 'boundary' | 'codeLines'> {
+  if (content === undefined) return {};
+  if (COMPONENT_LANGUAGES.has(language)) return parsed ? { codeLines: codeLines(language, content) } : {};
+  const side = language === 'typescript' || language === 'javascript' ? boundaryDirective(content) : undefined;
   return side ? { boundary: side } : {};
 }
 
@@ -418,7 +438,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     const namedBy = named.get(path);
     return {
       path, language, role, bytes, lines, hash, ...(parsed.has(path) ? { parsed: true as const } : {}),
-      ...(packageDir !== undefined ? { packageDir } : {}), ...(namedBy !== undefined ? { namedBy } : {}), ...boundaryOf(language, content),
+      ...(packageDir !== undefined ? { packageDir } : {}), ...(namedBy !== undefined ? { namedBy } : {}), ...sideOf(language, content, parsed.has(path)),
     };
   });
   // What only describes the repository, each read file by file

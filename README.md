@@ -136,9 +136,12 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 52 rules 
 The full catalog, with each rule's precision, basis, rationale and fix, is served
 at `GET /api/v1/rules`. Rules can be disabled per deployment.
 
-**Languages:** TypeScript, JavaScript and Python are read. Source in another
-programming language (Go, Java, C#, Rust, Vue and Svelte components and the
-rest of a list of about thirty) is recognized and not read: an analysis says
+**Languages:** TypeScript, JavaScript and Python are read, and the script of
+Vue, Svelte and Astro components, at its lines in the component's file. A
+component's markup and styles are not: the rules that read markup say of each
+component that they did not judge it. Source in another programming language
+(Go, Java, C#, Rust and the rest of a list of about thirty) is recognized
+and not read: an analysis says
 how many source files the rules that read code did not read, those rules say
 nothing is absent where an unread file could hold it, and a project none of
 whose source was read cannot pass the gate. What does not depend on the

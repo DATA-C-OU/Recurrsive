@@ -525,6 +525,34 @@ they remain in the git history.
 
 ### Fixed
 
+- The script of Vue, Svelte and Astro components is read, and every rule
+  knows where code runs. A component's code (a Vue or Svelte component's
+  script elements, an Astro component's frontmatter and script elements) is
+  read at its lines in the component's file: what it imports is joined, and
+  the rules that read code report in it at the line a person opens. Its
+  markup and styles are not read: the three rules that read markup name
+  every component as a file they did not judge, and the size an analysis is
+  measured over counts a component's code lines alone. With components read,
+  the rule for exports nothing uses runs in SvelteKit and Astro projects (a
+  component uses what it imports, and exports nothing a module is said not
+  to use); in a package built with a tool that imports names by itself
+  (Nuxt, unplugin-auto-import), or one that holds MDX or Marko files, it
+  names the files it could not judge, where it used to say nothing.
+  Where code runs was a guess from a package's dependencies, and the guess
+  took every Nuxt, SvelteKit, Astro and Remix application for browser code:
+  their server routes were passed over by the rules for server-side request
+  forgery, privileged queries and blocking calls, and a call without a
+  timeout in one weighed as a browser's. Now the place says it where it can
+  (a component's script elements are the browser's and Astro's frontmatter
+  the server's; `'use client'` and `'use server'`; a file named `.client.`
+  or `.server.`), a module that says nothing is the browser's when only
+  browser code loads it, and a package that answers requests is a server's:
+  one test, the same that says whether a package serves requests. A `fetch`
+  of a path with no host is a browser's call wherever it is written. What
+  several rules could not judge for the same reason is said once in the
+  coverage sentence, not once per rule. A sentence that names what is read
+  says "TypeScript, JavaScript and Python, and the script of Vue, Svelte
+  and Astro components".
 - What a first run says, each number saying what it is of. A person's first
   commands on the sample app read "51 rules" beside a README that says 52,
   "opportunities: 7" in a list of 29 opportunities, "Severity: CRITICAL" above

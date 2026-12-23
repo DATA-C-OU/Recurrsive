@@ -17,7 +17,7 @@ export const reliabilityRules: Rule[] = [
     category: 'reliability',
     severity: 'medium',
     precision: 0.85,
-    basis: 'AST: fetch/axios/requests call whose options set no timeout or abort signal (one written as `undefined`, `null` or `None` is none; what a spread adds is read when it is written in the call, and a call whose options cannot all be read there is left)',
+    basis: 'AST: fetch/axios/requests call whose options set no timeout or abort signal (one written as `undefined`, `null` or `None` is none; what a spread adds is read when it is written in the call, and a call whose options cannot all be read there is left). Of low severity where a browser makes every such call of the file: by the place of the call (a component\'s script, a module that says it is the browser\'s or that only browser code loads, a package that builds a UI and answers no request), or because it is a fetch of a path with no host',
     rationale: 'Python requests and axios wait indefinitely by default, Node\'s fetch for up to 5 minutes (undici\'s header and body timeouts), and a browser\'s fetch as long as the browser allows. On a server, one slow dependency then holds connections and workers and turns a partial outage into a full one; in a browser, the page waits with no error and the person cannot recover.',
     fix: 'Pass a timeout (fetch: `signal: AbortSignal.timeout(ms)`; axios/requests: `timeout`) sized to the dependency, and handle the timeout path.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
@@ -25,7 +25,7 @@ export const reliabilityRules: Rule[] = [
     check: (facts, ix) => perFile(
       facts.outbound.filter((o) => o.timeout === 'absent' && ix.isProduct(o.loc.file)),
       (file, l) => `${plural(l.length, 'outbound call')} in ${file} ${l.length === 1 ? 'has' : 'have'} no timeout${l.some((o) => o.target) ? ` (${[...new Set(l.map((o) => o.target).filter(Boolean))].slice(0, 3).join(', ')})` : ''}.`,
-      (file) => (ix.isClientCode(file) ? { severity: 'low' } : {}),
+      (_file, l) => (l.every((o) => ix.isBrowserCall(o)) ? { severity: 'low' } : {}),
     ),
   },
   {
@@ -122,7 +122,7 @@ export const performanceRules: Rule[] = [
     effort: { baseHours: 0.25, perOccurrenceHours: 0.25 },
     quantifiableWith: ['Event-loop delay or p99 latency of the routes that reach the call'],
     check: (facts, ix) => {
-      const blocking = facts.performance.filter((p) => p.kind === 'blocking_call' && !p.once && ix.isProduct(p.loc.file) && !ix.isClientCode(p.loc.file));
+      const blocking = facts.performance.filter((p) => p.kind === 'blocking_call' && !p.once && ix.isProduct(p.loc.file) && !ix.isClientCode(p.loc));
       if (blocking.length === 0) return [];
       const graph = ix.callGraph;
       const entries: Array<{ label: string; handler?: string; loc: FactLocation }> = [
@@ -523,12 +523,14 @@ export const architectureRules: Rule[] = [
     effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
     notAssessed: (facts, ix) => {
       const use = ix.exportUse;
-      const files = facts.files
-        .filter((f) => ix.isProduct(f.path) && /\.[cm]?[jt]sx?$/.test(f.path) && !/\.d\.[cm]?ts$/.test(f.path) && use.undecided(f.path))
-        .map((f) => f.path).sort();
-      return files.length > 0
-        ? { files, reason: 'nothing in their package is known to start (no entry a manifest exposes or runs, no file a script, container or CI command names, none a framework loads), so whether they are used is not known' }
-        : undefined;
+      const scripts = facts.files.filter((f) => ix.isProduct(f.path) && /\.[cm]?[jt]sx?$/.test(f.path) && !/\.d\.[cm]?ts$/.test(f.path)).map((f) => f.path);
+      // Where imports are not all written where they are read, and where nothing is known to start: two ways of not knowing
+      const notKnown = scripts.filter((file) => use.notKnown(file) !== undefined);
+      const undecided = scripts.filter((file) => use.undecided(file));
+      const reasons = [...new Set(notKnown.map((file) => use.notKnown(file)!))].sort();
+      if (undecided.length > 0) reasons.push('nothing in their package is known to start (no entry a manifest exposes or runs, no file a script, container or CI command names, none a framework loads), so whether they are used is not known');
+      const files = [...notKnown, ...undecided].sort();
+      return files.length > 0 ? { files, reason: reasons.join('; ') } : undefined;
     },
     check: (facts, ix) => {
       const use = ix.exportUse;

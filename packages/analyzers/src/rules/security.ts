@@ -68,7 +68,7 @@ export const securityRules: Rule[] = [
     fix: 'Resolve the host and refuse private, loopback and link-local addresses at connect time (not only by name), or allow only a configured list of hosts; never forward headers the request chose.',
     effort: { baseHours: 1, perOccurrenceHours: 0.5 },
     check: (facts, ix) => perFile(
-      facts.outbound.filter((o) => o.targetFromInput && !o.targetGuarded && ix.isProduct(o.loc.file) && !ix.isClientCode(o.loc.file)),
+      facts.outbound.filter((o) => o.targetFromInput && !o.targetGuarded && ix.isProduct(o.loc.file) && !ix.isBrowserCall(o)),
       (file, l) => `${plural(l.length, 'server-side request')} in ${file} ${l.length === 1 ? 'goes' : 'go'} to a URL built from the request, with no check of its host${l[0]?.enclosingSymbol ? ` (in ${l[0].enclosingSymbol.split('.').pop()})` : ''}.`,
     ),
   },
@@ -83,7 +83,7 @@ export const securityRules: Rule[] = [
     fix: 'Query through the signed-in user\'s client so row-level security applies; where the service role is needed, first check that the rows belong to the signed-in user (filter by their id from the auth call, never from the request).',
     effort: { baseHours: 1, perOccurrenceHours: 1 },
     check: (facts, ix) => perFile(
-      dangerous(['privileged_query'], (d) => d.inputDerived && !d.scopedToUser && !d.ownershipChecked)(facts, (f) => ix.isProduct(f) && !ix.isClientCode(f)),
+      dangerous(['privileged_query'], (d) => d.inputDerived && !d.scopedToUser && !d.ownershipChecked && !ix.isClientCode(d.loc))(facts, (f) => ix.isProduct(f)),
       (file, l) => `${plural(l.length, 'query', 'queries')} in ${file} ${l.length === 1 ? 'takes' : 'take'} request data through a client that bypasses row-level security${l.some((d) => !d.signedIn) ? ', in code that checks no sign-in' : ', and nothing ties the rows to the signed-in user'}: ${l.map((d) => `\`${d.snippet.slice(0, 70)}\``).join('; ')}.`,
       (_f, l) => (l.some((d) => !d.signedIn) ? { severity: 'critical' } : {}),
     ),

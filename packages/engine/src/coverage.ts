@@ -270,7 +270,15 @@ export function describeCoverage(coverage: AnalysisCoverage): string {
   // what was asked outside the repository is part of what the analysis checked, and is said with it; so is what was not asked
   const asked = [...(coverage.asked ?? []), ...describeNotAsked(coverage)].map((sentence) => ` ${sentence}`).join('');
   const partial = partialGaps(coverage);
-  const unjudged = (coverage.notAssessed ?? []).map((n) => `${n.ruleId} could not judge ${plural(n.files.length, 'file')}: ${n.reason}`);
+  // said once for the rules that could not judge the same files for the same reason, not once per rule
+  const together = new Map<string, { rules: string[]; files: number; reason: string }>();
+  for (const n of coverage.notAssessed ?? []) {
+    const key = `${n.reason}\0${n.files.join('\0')}`;
+    const same = together.get(key);
+    if (same) same.rules.push(n.ruleId);
+    else together.set(key, { rules: [n.ruleId], files: n.files.length, reason: n.reason });
+  }
+  const unjudged = [...together.values()].map((n) => `${list(n.rules)} could not judge ${plural(n.files, 'file')}: ${n.reason}`);
   if (coverage.complete && partial.length === 0 && unjudged.length === 0) return `All ${coverage.rules.total} rules ran.${asked}`;
   const parts = [coverage.rules.run === coverage.rules.total ? `All ${coverage.rules.total} rules ran` : `${coverage.rules.run} of ${coverage.rules.total} rules ran`];
   const unread = unreadCode(coverage);

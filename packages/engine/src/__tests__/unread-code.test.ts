@@ -73,13 +73,13 @@ describe('a project none of whose code is in a language that is read', () => {
     const skipped = new Set(forCode(run).map((skip) => skip.ruleId));
     expect([...skipped].sort()).toEqual([...READS_CODE].sort());
     expect(new Set(forCode(run).map((skip) => skip.reason))).toEqual(new Set([
-      'none of the 2 source files was read (Go 1, Java 1; Recurrsive reads TypeScript, JavaScript and Python)',
+      'none of the 2 source files was read (Go 1, Java 1; Recurrsive reads TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components)',
     ]));
     expect(run.coverage.code).toEqual({ files: 2, read: 0, unread: { go: 1, java: 1 } });
     expect(run.coverage.complete).toBe(false);
     expect(run.coverage.rules.run).toBeLessThanOrEqual(run.coverage.rules.total - READS_CODE.size);
     // the sentence names a few rules and counts the rest: forty names say nothing more than the reason does
-    expect(describeCoverage(run.coverage)).toMatch(/^\d+ of \d+ rules ran; none of the 2 source files was read \(Go 1, Java 1; Recurrsive reads TypeScript, JavaScript and Python\): [\w.-]+, [\w.-]+, [\w.-]+, [\w.-]+ and \d+ more[;.]/);
+    expect(describeCoverage(run.coverage)).toMatch(/^\d+ of \d+ rules ran; none of the 2 source files was read \(Go 1, Java 1; Recurrsive reads TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components\): [\w.-]+, [\w.-]+, [\w.-]+, [\w.-]+ and \d+ more[;.]/);
   });
 
   it('still reads what is read whatever the language: a credential written in a file, the files\' size', () => {
@@ -95,14 +95,14 @@ describe('a project none of whose code is in a language that is read', () => {
   it('cannot be said to pass its gate, whatever is open', () => {
     const verdict = evaluateGate({ opportunities: [], coverage: run.coverage });
     expect(verdict.verdict).toBe('fail');
-    expect(verdict.reasons).toEqual(['None of the project\'s 2 source files was read (Go 1, Java 1; Recurrsive reads TypeScript, JavaScript and Python), so it cannot be said to pass.']);
+    expect(verdict.reasons).toEqual(['None of the project\'s 2 source files was read (Go 1, Java 1; Recurrsive reads TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components), so it cannot be said to pass.']);
   });
 });
 
 describe('a repository with no code at all', () => {
   it('says the rules that read code did not run, and passes its gate: there is no source it left unread', async () => {
     const run = await analyzeProject(await repository({ 'README.md': '# notes\n', 'docs/guide.md': '# guide\n', 'deploy/values.yaml': 'replicas: 2\n' }));
-    expect(new Set(forCode(run).map((skip) => skip.reason))).toEqual(new Set(['no code in a language Recurrsive reads was found (it reads TypeScript, JavaScript and Python)']));
+    expect(new Set(forCode(run).map((skip) => skip.reason))).toEqual(new Set(['no code in a language Recurrsive reads was found (it reads TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components)']));
     expect(run.coverage.code).toEqual({ files: 0, read: 0, unread: {} });
     expect(evaluateGate({ opportunities: [], coverage: run.coverage }).verdict).toBe('pass');
   });
@@ -122,9 +122,9 @@ describe('a project of which some code is read and some is not', () => {
       'README.md': '# mixed\n',
       'openapi.yaml': 'openapi: 3.0.0\ninfo: { title: mixed, version: 1.0.0 }\npaths:\n  /run:\n    post: { responses: { "200": { description: ok } } }\n  /users:\n    get: { responses: { "200": { description: ok } } }\n',
       'src/server.ts': "import express from 'express';\nimport { exec } from 'node:child_process';\nimport { helper } from './helper';\n\nconst app = express();\napp.post('/run', (req, res) => {\n  exec('ls ' + req.query.dir, () => res.send(helper()));\n});\napp.listen(3000);\n",
-      // `onlyTheViewUsesIt` is imported by the Vue file alone: no file that was read uses it
+      // `onlyTheViewUsesIt` is imported by the Vue file alone, which is over the size code is read at (4 MB): no file that was read uses it
       'src/helper.ts': "export function helper(): string { return 'ok'; }\nexport function onlyTheViewUsesIt(): number { return 1; }\n",
-      'web/App.vue': "<script setup lang=\"ts\">\nimport { ref } from 'vue';\nimport { onlyTheViewUsesIt } from '../src/helper';\nconst html = ref(String(onlyTheViewUsesIt()));\n</script>\n<template><div v-html=\"html\" @click=\"go\"></div><img src=\"a.png\"></template>\n",
+      'web/App.vue': `<script setup lang="ts">\nimport { ref } from 'vue';\nimport { onlyTheViewUsesIt } from '../src/helper';\nconst html = ref(String(onlyTheViewUsesIt()));\n</script>\n<template><div v-html="html" @click="go"></div><img src="a.png">${'<p>row</p>\n'.repeat(400_000)}</template>\n`,
       'svc/main.go': GO,
       'svc/App.java': JAVA,
       'tests/helper.test.ts': "import { helper } from '../src/helper';\ntest('helper', () => { expect(helper()).toBe('ok'); });\n",
@@ -134,7 +134,7 @@ describe('a project of which some code is read and some is not', () => {
   it('says how much of the source the rules that read code read, on every surface that says what was checked', () => {
     expect(run.coverage.code).toEqual({ files: 5, read: 2, unread: { go: 1, java: 1, vue: 1 } });
     expect(run.coverage.complete).toBe(false);
-    const said = '3 of 5 source files were not read by the rules that read code (Go 1, Java 1, Vue 1; Recurrsive reads TypeScript, JavaScript and Python)';
+    const said = '3 of 5 source files were not read by the rules that read code (Go 1, Java 1, Vue 1; Recurrsive reads TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components)';
     expect(unreadCode(run.coverage)).toBe(said);
     expect(describeCoverage(run.coverage)).toContain(said);
     expect(evaluateGate({ opportunities: [], coverage: run.coverage })).toMatchObject({ verdict: 'pass', notes: expect.arrayContaining([`${said}: the gate says nothing about them.`]) });

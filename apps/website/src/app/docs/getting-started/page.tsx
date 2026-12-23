@@ -54,7 +54,7 @@ alias recurrsive="node $PWD/apps/cli/dist/bin.js"`}</Code>
       <Section title="2. Analyze a repository">
         <Code label="Analyze">{`recurrsive analyze /path/to/your/repo`}</Code>
         <p>
-          It parses TypeScript, JavaScript and Python, builds the knowledge graph and prints the ranked opportunities. Results are
+          It parses TypeScript, JavaScript and Python (and the script of Vue, Svelte and Astro components), builds the knowledge graph and prints the ranked opportunities. Results are
           written to <code>.recurrsive/</code> in the repository: <code>opportunities.json</code>, <code>findings.json</code>,{' '}
           <code>analysis.json</code>, <code>graph.db</code> and a report. The first analysis also writes{' '}
           <code>.recurrsive/.gitignore</code>, which keeps those results out of git and leaves the project&apos;s configuration

@@ -62,7 +62,7 @@ describe('CoverageNotice', () => {
   });
 
   it('says a reason many rules share once, naming a few of them and counting the rest', () => {
-    const reason = 'none of the 2 source files was read (Go 1, Java 1; Recurrsive reads TypeScript, JavaScript and Python)';
+    const reason = 'none of the 2 source files was read (Go 1, Java 1; Recurrsive reads TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components)';
     const rules = Array.from({ length: 37 }, (_, i) => `security.rule-${String(i).padStart(2, '0')}`);
     render(<CoverageNotice coverage={{
       ...base, complete: false, conclusive: false, rules: { run: 14, total: 51 },
@@ -76,7 +76,7 @@ describe('CoverageNotice', () => {
   });
 
   it('says the numbers are of the source that was read when every rule ran over part of it', () => {
-    const summary = 'All 51 rules ran; 3 of 5 source files were not read by the rules that read code (Go 1, Java 1, Vue 1; Recurrsive reads TypeScript, JavaScript and Python).';
+    const summary = 'All 51 rules ran; 3 of 5 source files were not read by the rules that read code (Go 1, Java 1, Vue 1; Recurrsive reads TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components).';
     render(<CoverageNotice coverage={{ ...base, complete: false, rules: { run: 51, total: 51 }, code: { files: 5, read: 2, unread: { go: 1, java: 1, vue: 1 } }, summary }} />);
     expect(screen.getByRole('status')).toHaveTextContent(`The numbers here are from the source files that were read. ${summary}`);
   });

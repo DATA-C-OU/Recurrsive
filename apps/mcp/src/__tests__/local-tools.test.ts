@@ -380,7 +380,7 @@ describe('a project whose code is not read', () => {
       await writeFile(join(go, 'go.mod'), 'module example.com/svc\n\ngo 1.22\n');
       const { text, isError } = await callTool('analyze_project', { path: go });
       expect(isError, text).toBe(false);
-      const reason = 'none of the 1 source file was read (Go 1; Recurrsive reads TypeScript, JavaScript and Python)';
+      const reason = 'none of the 1 source file was read (Go 1; Recurrsive reads TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components)';
       const said = text.split('\n').filter((line) => line.startsWith('- ') && line.includes(reason));
       expect(said).toHaveLength(1);
       expect(said[0]).toMatch(/^- [\w.-]+, [\w.-]+, [\w.-]+, [\w.-]+ and \d+ more: none of the 1 source file was read/);

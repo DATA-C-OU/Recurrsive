@@ -1081,16 +1081,34 @@ describe('exported code nothing uses', () => {
     }
     // not product code
     await silent({ files: [file('src/app.ts'), file('test/helpers.ts', 'test')], imports: [use('src/app.ts', 'test/helpers.ts', ['a'])], exports: [exp('test/helpers.ts', 'a'), exp('test/helpers.ts', 'b')] }, 'a test file');
-    // a package with components whose imports are not read
-    await silent({
-      files: [file('web/src/app.ts', 'source', 'web'), file('web/src/util.ts', 'source', 'web'), { ...file('web/src/App.vue', 'source', 'web'), language: 'other' as never }],
-      imports: [use('web/src/app.ts', 'web/src/util.ts', ['parse'])], exports: [exp('web/src/util.ts', 'parse'), exp('web/src/util.ts', 'other')], packages: [pkg('web', 'web')],
-    }, 'single-file components');
+    // a package whose imports are not all written where they are read: MDX or Marko files, or a tool that imports names by itself
+    const web = { files: [file('web/src/app.ts', 'source', 'web'), file('web/src/util.ts', 'source', 'web')], imports: [use('web/src/app.ts', 'web/src/util.ts', ['parse'])], exports: [exp('web/src/util.ts', 'parse'), exp('web/src/util.ts', 'other')] };
+    await silent({ ...web, files: [...web.files, { ...file('web/src/intro.mdx', 'source', 'web'), language: 'other' as never }], packages: [pkg('web', 'web')] }, 'MDX files');
+    await silent({ ...web, packages: [pkg('web', 'web', { dependencies: { nuxt: '4.0.0' } })] }, 'Nuxt imports names by itself');
+    await silent({ ...web, packages: [pkg('web', 'web', { devDependencies: { 'unplugin-auto-import': '20.0.0' } })] }, 'unplugin-auto-import');
     // a published package that does not say what it exposes: every file of it can be imported from outside
     await silent({
       files: [file('lib/src/app.ts', 'source', 'lib'), file('lib/src/util.ts', 'source', 'lib')], imports: [use('lib/src/app.ts', 'lib/src/util.ts', ['parse'])],
       exports: [exp('lib/src/util.ts', 'parse'), exp('lib/src/util.ts', 'other')], packages: [pkg('lib', 'lib', { private: false })],
     }, 'published, no entries');
+  });
+
+  it('counts what a component imports, and says what it could not know of', async () => {
+    const component = { ...file('web/src/App.vue', 'source', 'web'), language: 'vue' as const, codeLines: [{ first: 1, last: 4, side: 'client' as const }] };
+    const files = [file('web/src/main.ts', 'source', 'web'), file('web/src/util.ts', 'source', 'web'), component];
+    const exports = [exp('web/src/util.ts', 'parse'), exp('web/src/util.ts', 'other')];
+    const imports = [use('web/src/main.ts', 'web/src/App.vue', ['default']), use('web/src/App.vue', 'web/src/util.ts', ['parse'])];
+    // What the component takes is in use; what nothing takes is not, in a package that holds components
+    expect((await found({ files, imports, exports, packages: [pkg('web', 'web')] })).map((h) => h.description.split('\n')[0])).toEqual([
+      '`other` is exported from web/src/util.ts, and no product code uses it.',
+    ]);
+    // Where a tool imports names by itself, the rule names the files it could not judge
+    const nuxt = facts({ files, imports, exports, packages: [pkg('web', 'web', { dependencies: { nuxt: '4.0.0' } })] });
+    const rule = allRules().find((r) => r.id === RULE)!;
+    expect(rule.notAssessed?.(nuxt, new FactIndex(nuxt))).toEqual({
+      files: ['web/src/main.ts', 'web/src/util.ts'],
+      reason: 'their package is built with a tool that imports names by itself (Nuxt, unplugin-auto-import), so an export that no import names may be in use',
+    });
   });
 
   it('reports a module no product code imports, with what it exports, and says when only tests import it', async () => {

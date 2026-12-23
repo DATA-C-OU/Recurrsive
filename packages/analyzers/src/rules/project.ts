@@ -5,7 +5,7 @@
 
 import { addUnder, appendAll, inVersionRanges, isProgrammingLanguage, largest, plural, routeName, versionBefore, inTextOrder } from '@recurrsive/core';
 import type { AdvisoryFact, EndpointFact, EnvVarFact, FileFact, PackageFact, ProjectFacts, Severity } from '@recurrsive/core';
-import type { FactIndex, RepositoryFacts, Rule, RuleHit } from './framework.js';
+import type { FactIndex, NotAssessed, RepositoryFacts, Rule, RuleHit } from './framework.js';
 import { answers, byLanguage, dependencyLoc, fileLoc, IMPORTING_LANGUAGES, perFile, SERVER_FRAMEWORKS, unreadFiles, wholeFile } from './framework.js';
 import semver from 'semver';
 
@@ -760,9 +760,20 @@ export const dataRules: Rule[] = [
   },
 ];
 
+/**
+ * The components whose markup was not read: of a Vue, a Svelte or an Astro
+ * component only the script is, so a rule that reads markup did not judge
+ * them, and says so.
+ */
+function componentMarkup(facts: ProjectFacts, ix: FactIndex): NotAssessed | undefined {
+  const files = facts.files.filter((f) => f.codeLines !== undefined && ix.isProduct(f.path)).map((f) => f.path).sort();
+  return files.length > 0 ? { files, reason: 'the markup of a Vue, Svelte or Astro component is not read, only its script' } : undefined;
+}
+
 export const uxRules: Rule[] = [
   {
     id: 'ux.image-without-alt',
+    notAssessed: componentMarkup,
     title: 'Images without alternative text',
     category: 'accessibility',
     severity: 'medium',
@@ -775,6 +786,7 @@ export const uxRules: Rule[] = [
   },
   {
     id: 'ux.click-handler-not-keyboard-accessible',
+    notAssessed: componentMarkup,
     title: 'Clickable elements that keyboards cannot reach',
     category: 'accessibility',
     severity: 'medium',
@@ -787,6 +799,7 @@ export const uxRules: Rule[] = [
   },
   {
     id: 'ux.anchor-without-href',
+    notAssessed: componentMarkup,
     title: 'Links without a destination',
     category: 'accessibility',
     severity: 'low',

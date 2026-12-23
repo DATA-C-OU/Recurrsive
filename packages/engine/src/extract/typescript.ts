@@ -554,8 +554,8 @@ function variablesReadIn(e: ts.Node): ts.Identifier[] {
   return out;
 }
 
-export function extractTypeScript(path: string, content: string): TsFileFacts {
-  const sf = parseSource(path, content, true, scriptKindOf(path));
+export function extractTypeScript(path: string, content: string, kind: ts.ScriptKind = scriptKindOf(path)): TsFileFacts {
+  const sf = parseSource(path, content, true, kind);
   const erased = erasedImports(sf, path);
   const out: TsFileFacts = {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],

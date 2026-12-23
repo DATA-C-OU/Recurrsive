@@ -71,10 +71,11 @@ not maintain, up to 1 MB. Code larger than its limit is still measured as a
 stream (its lines and its hash), so a rule about a file's size sees the
 largest files and a recorded fix can tell that one changed.
 
-A file's language comes from one table (`core/src/languages.ts`): the three
-whose code is parsed (TypeScript, JavaScript, Python) and about thirty that
-are recognized by an extension only one of them uses (Go, Java, C#, Rust,
-Vue and Svelte components and others). A file in a recognized language is
+A file's language comes from one table (`core/src/languages.ts`): those
+whose code is parsed (TypeScript, JavaScript and Python, and the script of
+the three kinds of component: Vue, Svelte and Astro) and about thirty that
+are recognized by an extension only one of them uses (Go, Java, C#, Rust
+and others). A file in a recognized language is
 the project's source like any other: it has a role, a size and a history,
 and what is written in it as text is read. Its code is not, and each file's
 facts say whether it was (`parsed`: its language is parsed, it is the
@@ -83,6 +84,20 @@ without an error).
 
 ### Extraction (`engine/src/extract/`)
 
+- `embedded.ts`: the code a component holds. A Vue or a Svelte component's
+  script elements, an Astro component's frontmatter and script elements, are
+  given to `typescript.ts` at their place: the file's own text with all that
+  is not code blanked, line breaks kept, so a fact read from a component
+  points at the line a person opens and nothing maps positions back. Tags
+  are found by scanning (attributes with their quotes; a `type` that names
+  data, and an element the markup comments out, left out), in time bounded
+  by the file's size. Each file's facts keep
+  the runs of lines that are code and the side each runs on (`codeLines`: a
+  script element is the browser's, Astro's frontmatter the server's): the
+  size an analysis is measured over counts those lines alone, and the rules
+  that read markup say of every component that they did not judge it. A
+  component exports nothing a module is said not to use (its exports are its
+  framework's to read), and what it imports is joined like any import.
 - `typescript.ts`: the TypeScript compiler API over TS, JS, TSX and JSX. It
   extracts symbols and complexity, imports (resolved, including those
   written with a name the project defines: below, `project.ts`), HTTP endpoints (Fastify, Express, Hono, Koa, Nest, Next route
@@ -487,8 +502,11 @@ files ("nothing imports it") also needs every file that could hold the thing
 to have been read (`code.importers.<ecosystem>`: the files in a language that
 can import what the rule reports, so a Python file that was not read does not
 stop a rule about TypeScript exports; or per package or document through
-`notAssessed`): where a Vue component was not read, an export it may use is
-not called unused. A rule that concludes from the routes a project
+`notAssessed`): where a component was not read (it is over the size code is
+read at), an export it may use is not called unused, and neither is one in
+a package built with a tool that imports names by itself (Nuxt,
+unplugin-auto-import) or that holds MDX or Marko files, whose imports are
+not read: the rule names those files as not judged. A rule that concludes from the routes a project
 registers needs them read (`code.routes`): one table in the core
 (`frameworks.ts`) says of each web framework whether its routes are read,
 and in a project that answers requests with one whose routes are not
@@ -496,7 +514,31 @@ and in a project that answers requests with one whose routes are not
 other routes were read, as having seen part. Coverage carries how much of the source was read (`code`),
 an analysis is complete only when all of it was, the health index divides
 over the lines that were, and the gate cannot pass a project with source of
-which none was read. `check(facts, index)` returns hits, usually one per
+which none was read.
+
+Where code runs is one reading for every rule that asks
+(`FactIndex.isClientCode`: a call without a timeout weighs less in a
+browser, and a server-side request forgery, a blocking call or a privileged
+query is a server's). The place says it where it can: a component's script
+elements are the browser's and an Astro component's frontmatter the
+server's (`codeLines`); a module that starts with `'use client'` or `'use
+server'`; a file named `.client.` or `.server.`, as the frameworks that
+split a module by side name it (`client` counts where the package builds a
+UI: a server's own client of another service is named so too). A module
+that says nothing is the browser's when only browser code loads it:
+reached through imports from what says it is the browser's, and from
+nothing else (a place that says it is the server's, or a module nothing
+imports, with all they import in turn). Failing all of that its package
+says: one that depends on a UI framework and neither answers requests
+(routes are read in it, or it depends on a server framework: the test
+`servesRequests` uses) nor holds a database client. So the code of a
+full-stack application (Next.js, Nuxt, SvelteKit, Astro with endpoints,
+Remix) is the server's unless something says otherwise, and its routes are
+read by the rules about servers. An outbound call is also a browser's when
+it is a `fetch` of a path with no host, which a server's fetch refuses
+(`isBrowserCall`).
+
+`check(facts, index)` returns hits, usually one per
 file. `RuleAnalyzer` turns hits into schema-valid findings with deterministic
 IDs and:
 

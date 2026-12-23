@@ -3,8 +3,11 @@
  * knows them: one table for what it reads and what it only recognizes.
  *
  * A language that is `parsed` has its code read: functions, calls, imports
- * and routes become facts, and the rules that read code check them. A
- * language that is not is recognized by its files' extension, so its files
+ * and routes become facts, and the rules that read code check them. Of a
+ * `component` (a Vue, Svelte or Astro file) the code is the script it holds
+ * inside its markup: the script is read at its place in the file, the markup
+ * and the styles are not, and a sentence that names what is read says so. A
+ * language that is not parsed is recognized by its files' extension, so its files
  * count as the project's source (their size, their history, the credentials
  * written in them are read as any text is), and every surface can say that
  * the rules that read code did not read them. An extension two languages
@@ -23,6 +26,8 @@ interface ProgrammingLanguage {
   extensions: readonly string[];
   /** Its code is read: facts are extracted from it and the rules that read code check them. */
   parsed?: true;
+  /** Its files hold their code inside markup: of one, the script is what is read. */
+  component?: true;
 }
 
 export const PROGRAMMING_LANGUAGES = {
@@ -52,9 +57,9 @@ export const PROGRAMMING_LANGUAGES = {
   julia: { name: 'Julia', extensions: ['.jl'] },
   zig: { name: 'Zig', extensions: ['.zig'] },
   solidity: { name: 'Solidity', extensions: ['.sol'] },
-  vue: { name: 'Vue', extensions: ['.vue'] },
-  svelte: { name: 'Svelte', extensions: ['.svelte'] },
-  astro: { name: 'Astro', extensions: ['.astro'] },
+  vue: { name: 'Vue', extensions: ['.vue'], parsed: true, component: true },
+  svelte: { name: 'Svelte', extensions: ['.svelte'], parsed: true, component: true },
+  astro: { name: 'Astro', extensions: ['.astro'], parsed: true, component: true },
 } as const satisfies Record<string, ProgrammingLanguage>;
 
 /** A programming language Recurrsive knows a file to be in. */
@@ -82,8 +87,20 @@ export function languageName(language: string): string {
   return isProgrammingLanguage(language) ? PROGRAMMING_LANGUAGES[language].name : language;
 }
 
-/** "TypeScript, JavaScript and Python": the languages whose code is read, as a sentence names them. */
+/** The languages whose files hold their code inside markup: of one, the script is what is read. */
+export const COMPONENT_LANGUAGES: ReadonlySet<string> = new Set<string>(
+  IDS.filter((id) => 'component' in PROGRAMMING_LANGUAGES[id]),
+);
+
+const listed = (names: readonly string[]): string => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(''));
+
+/**
+ * "TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro
+ * components": what is read, as a sentence names it. A component is named
+ * for what is read of it, never as a language read whole.
+ */
 export function parsedLanguageNames(): string {
-  const names = [...PARSED_LANGUAGES].map(languageName);
-  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join('');
+  const whole = [...PARSED_LANGUAGES].filter((id) => !COMPONENT_LANGUAGES.has(id)).map(languageName);
+  const components = [...PARSED_LANGUAGES].filter((id) => COMPONENT_LANGUAGES.has(id)).map(languageName);
+  return components.length > 0 ? `${listed(whole)}, and the script of ${listed(components)} components` : listed(whole);
 }

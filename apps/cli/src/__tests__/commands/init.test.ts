@@ -95,8 +95,8 @@ describe('recurrsive init', () => {
 
     const { output, exitCode } = await run(dir, 'init', dir);
     expect(exitCode).toBe(0);
-    expect(output).toContain('No TypeScript, JavaScript and Python code found here: the rules that read code will not run, and an analysis will say so.');
-    expect(output).toContain('1 source file will not be read by the rules that read code (Go 1): Recurrsive reads TypeScript, JavaScript and Python.');
+    expect(output).toContain('No code that Recurrsive reads was found here (it reads TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components): the rules that read code will not run, and an analysis will say so.');
+    expect(output).toContain('1 source file will not be read by the rules that read code (Go 1): Recurrsive reads TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components.');
     expect(output).not.toMatch(/Code:/);
     // No package.json: the directory names the project
     const config = JSON.parse(await readFile(join(dir, '.recurrsive', 'config.json'), 'utf-8'));
