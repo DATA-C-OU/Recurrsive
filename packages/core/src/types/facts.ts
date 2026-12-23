@@ -105,6 +105,15 @@ export interface SymbolFact {
   /** Cognitive complexity (Campbell, SonarSource 2017): breaks in the flow weighted by nesting; 0 for classes and types. */
   complexity: number;
   parameterCount: number;
+  /**
+   * The parameters a function checks: its code says what the value it is
+   * handed there, or something it took from it, may be (a schema's parse, a
+   * function named for checking, a test of its kind). For a parameter that
+   * is an object of several values, the properties the checks are made
+   * through. A handler that hands a request's body to the function is read
+   * with it.
+   */
+  checksHanded?: Array<{ parameter: number; properties?: string[] }>;
 }
 
 export type ImportKind = 'relative' | 'package' | 'builtin' | 'workspace';
@@ -202,6 +211,14 @@ export interface EndpointFact {
    * routers that each answer `/` are two routes. Absent when it is not a name.
    */
   router?: string;
+  /**
+   * The calls the handler hands the request's body to, when its own code
+   * does not check it: what is called, as the handler's file names it, and
+   * where in the arguments the body is (as a property of an object written
+   * in place, when it is one). A function of the project that checks what
+   * it is handed there checks the body.
+   */
+  bodyHandedTo?: Array<{ to: string; argument: number; property?: string }>;
   /**
    * The pattern the route is matched by, as the code writes it, where `path`
    * is a reading of it (a regular expression's groups read as parameters):

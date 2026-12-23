@@ -234,7 +234,15 @@ without an error).
   does. A check is one made of the body or of what was taken from it: a
   function named for checking handed one of them, a test of its kind
   (`typeof`, `instanceof`, `Array.isArray`, a typed getter). A conversion
-  that refuses nothing (`parseInt`, `String`) is not one.
+  that refuses nothing (`parseInt`, `String`) is not one. The same reading
+  is given to every named function for what it is handed: the parameters
+  its code checks, and for an object of several values the properties the
+  checks are made through (`SymbolFact.checksHanded`). A handler that takes
+  the body and does not check it carries the calls it hands it to, with
+  where in the arguments (`EndpointFact.bodyHandedTo`), and the rule about
+  unchecked input follows each as the call graph follows any call: when
+  the function reached checks what it is handed there, the body is
+  checked. One call from the handler, and no further.
 - What the reading is given. An analysis reads code nobody here wrote, on a
   server other analyses wait behind, so every reader has a bound, and says
   when it reaches one: the file or the URL configuration is named among

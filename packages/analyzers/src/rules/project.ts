@@ -724,6 +724,23 @@ export const uxRules: Rule[] = [
 const WRITES = ['POST', 'PUT', 'PATCH'];
 
 /**
+ * Whether a function of the project that a handler hands the body to checks
+ * what it is handed there: the call followed as the call graph follows any
+ * (a function of the file, one it imports, a method), one call from the
+ * handler and no further. A body handed in as a property of an object is
+ * checked when the function's checks are made through that property.
+ */
+function checkedOneCallOn(e: EndpointFact, ix: FactIndex): boolean {
+  if (!e.bodyHandedTo || e.bodyHandedTo.length === 0) return false;
+  const file = (e.handlerLoc ?? e.loc).file;
+  const from = e.handler?.startsWith(`${file}#`) ? e.handler.slice(file.length + 1) : '<module>';
+  return e.bodyHandedTo.some((handed) => ix.callGraph.resolve(file, from, handed.to).some((reached) => {
+    const checked = ix.symbol(reached)?.checksHanded?.find((c) => c.parameter === handed.argument);
+    return checked !== undefined && (handed.property === undefined || checked.properties?.includes(handed.property) === true);
+  }));
+}
+
+/**
  * The handlers that take a write's body without checking it, each once and
  * where it is written: a route registered in one module and answered in
  * another (a Django view) is reported at the view, and a view several routes
@@ -734,6 +751,7 @@ function uncheckedWrites(facts: ProjectFacts, ix: FactIndex): Array<EndpointFact
   for (const e of facts.endpoints) {
     const loc = e.handlerLoc ?? e.loc;
     if (!WRITES.some((method) => answers(e, method)) || e.hasValidation || e.readsBody !== 'present' || !ix.isProduct(loc.file)) continue;
+    if (checkedOneCallOn(e, ix)) continue;
     const key = e.handlerLoc ? `${loc.file}:${loc.line}` : e.id;
     const seen = byHandler.get(key);
     if (seen) seen.alsoAt++;
@@ -777,7 +795,7 @@ export const apiRules: Rule[] = [
     category: 'security',
     severity: 'medium',
     precision: 0.55,
-    basis: 'Route that answers POST, PUT or PATCH (registered for one of them, or for every method) whose handler takes something from the request body (asking whether a field is there, or is a value the code names, takes nothing), with no schema option, no validation middleware, and nothing in the handler that says what the body, or what it took from it, may be: a parse/validate call, a function named for checking handed one of them, a test of its kind (typeof, instanceof, Array.isArray, a typed getter); a conversion that refuses nothing (parseInt, String) is not a check, and validation in called functions is not traced. A route named by its file\'s place (Next.js, Nuxt, Astro, Remix, React Router, SvelteKit, SolidStart) is read with the whole of its module, and a handler the module passes on from another where that one writes it. Python: the handler takes values from the body (JSON, a form, uploaded files, or bytes it parses; bytes only passed on or signed are not read) and neither its signature (a model, Form, File or UploadFile parameter) nor its code (a schema\'s validate, a form or a serializer asked whether it is valid, a function named for checking, isinstance or compare_digest, on the body or on what it takes from it) refuses a body that does not fit. Django: a view is read where it is written, whichever module registers its route, and reported once however many routes lead to it; the create and update handlers of the framework\'s own classes check the body against the form or the serializer the class declares',
+    basis: 'Route that answers POST, PUT or PATCH (registered for one of them, or for every method) whose handler takes something from the request body (asking whether a field is there, or is a value the code names, takes nothing), with no schema option, no validation middleware, and nothing in the handler that says what the body, or what it took from it, may be: a parse/validate call, a function named for checking handed one of them, a test of its kind (typeof, instanceof, Array.isArray, a typed getter); a conversion that refuses nothing (parseInt, String) is not a check. A check in a function of the project the handler hands the body to counts, one call from the handler (TypeScript and JavaScript); further than that, and in a library, validation is not traced. A route named by its file\'s place (Next.js, Nuxt, Astro, Remix, React Router, SvelteKit, SolidStart) is read with the whole of its module, and a handler the module passes on from another where that one writes it. Python: the handler takes values from the body (JSON, a form, uploaded files, or bytes it parses; bytes only passed on or signed are not read) and neither its signature (a model, Form, File or UploadFile parameter) nor its code (a schema\'s validate, a form or a serializer asked whether it is valid, a function named for checking, isinstance or compare_digest, on the body or on what it takes from it) refuses a body that does not fit. Django: a view is read where it is written, whichever module registers its route, and reported once however many routes lead to it; the create and update handlers of the framework\'s own classes check the body against the form or the serializer the class declares',
     rationale: 'Unvalidated bodies reach business logic and the database with unexpected types and fields (mass assignment, type confusion, crashes).',
     fix: 'Declare a request schema on the route (Fastify `schema`, zod/valibot middleware, Nest DTO + ValidationPipe, pydantic model) and reject unknown fields.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },

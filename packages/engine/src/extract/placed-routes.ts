@@ -16,7 +16,7 @@
 import ts from 'typescript';
 import { stableId } from '@recurrsive/core';
 import type { EndpointFact, ExportFact, FactLocation, HttpFramework, ImportFact, Presence, SymbolFact } from '@recurrsive/core';
-import { checksWhatItReads, takesFromBody } from './ts-input.js';
+import { checksWhatItReads, handsBodyTo, takesFromBody, type HandedTo } from './ts-input.js';
 import { checksInput } from './ts-routes.js';
 import { unwrap } from './ts-syntax.js';
 
@@ -50,6 +50,8 @@ export interface RouteModuleFact {
   default?: DefaultExport;
   readsBody: Presence;
   hasValidation: boolean;
+  /** The calls the module hands the body to, when it takes the body and nothing in it checks it. */
+  handsBodyTo?: HandedTo[];
 }
 
 /** A route an application lists in its route configuration: the URL, and the module that answers it. */
@@ -123,6 +125,19 @@ function defaultExportOf(sf: ts.SourceFile): ts.Node | undefined {
 }
 
 /**
+ * What a module's code does with the request's body: whether it takes
+ * something from it, whether anything in it checks it, and, when it takes
+ * the body and nothing checks it, what it hands it to (a function that
+ * checks what it is handed is one call away).
+ */
+function bodyOf(sf: ts.SourceFile, code: string): Pick<RouteModuleFact, 'readsBody' | 'hasValidation' | 'handsBodyTo'> {
+  const readsBody: Presence = takesFromBody(sf, 'unknown') ? 'present' : 'absent';
+  const hasValidation = checksInput(code) || checksWhatItReads(sf, 'unknown');
+  const handed = readsBody === 'present' && !hasValidation ? handsBodyTo(sf, 'unknown') : [];
+  return { readsBody, hasValidation, ...(handed.length > 0 ? { handsBodyTo: handed } : {}) };
+}
+
+/**
  * What a TypeScript or JavaScript module offers a framework that routes by
  * placement, or undefined when it offers nothing one reads: no export named
  * for a method or as Remix names its two, and no default export in a place
@@ -165,8 +180,7 @@ export function routeModuleOf(
         takesEvent: takesEvent(made),
       },
     } : {}),
-    readsBody: takesFromBody(sf, 'unknown') ? 'present' : 'absent',
-    hasValidation: checksInput(read.code) || checksWhatItReads(sf, 'unknown'),
+    ...bodyOf(sf, read.code),
   };
 }
 
@@ -508,6 +522,7 @@ interface Answered {
   elsewhere: boolean;
   readsBody: Presence;
   hasValidation: boolean;
+  handsBodyTo?: HandedTo[];
 }
 
 /** The endpoints being made of route modules: each handler read where it is written. */
@@ -527,11 +542,11 @@ class PlacedEndpoints {
   }
 
   private answered(module: RouteModuleFact, answer: Answer): Answered {
-    if (!answer.from) return { ...(answer.handler ? { handler: answer.handler } : {}), at: answer.loc, elsewhere: false, readsBody: module.readsBody, hasValidation: module.hasValidation };
+    if (!answer.from) return { ...(answer.handler ? { handler: answer.handler } : {}), at: answer.loc, elsewhere: false, readsBody: module.readsBody, hasValidation: module.hasValidation, ...(module.handsBodyTo ? { handsBodyTo: module.handsBodyTo } : {}) };
     const source = this.byFile.get(this.passedOnFrom.get(`${module.file}\n${answer.from.specifier}`) ?? '');
     const written = source?.exports.find((e) => e.name === answer.from!.name && !e.from);
     if (!source || !written) return { at: answer.loc, elsewhere: false, readsBody: 'unknown', hasValidation: false };
-    return { ...(written.handler ? { handler: written.handler } : {}), at: written.loc, elsewhere: true, readsBody: source.readsBody, hasValidation: source.hasValidation };
+    return { ...(written.handler ? { handler: written.handler } : {}), at: written.loc, elsewhere: true, readsBody: source.readsBody, hasValidation: source.hasValidation, ...(source.handsBodyTo ? { handsBodyTo: source.handsBodyTo } : {}) };
   }
 
   /** A route a module answers: located where a list names it when one does, else at the export. */
@@ -547,6 +562,7 @@ class PlacedEndpoints {
       ...(listedAt || by.elsewhere ? { handlerLoc: by.at } : {}),
       hasValidation: by.hasValidation,
       readsBody: by.readsBody,
+      ...(by.handsBodyTo ? { bodyHandedTo: by.handsBodyTo } : {}),
     });
   }
 }

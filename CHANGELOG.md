@@ -503,6 +503,16 @@ they remain in the git history.
 
 ### Fixed
 
+- A handler that hands the request's body to a function of the project is
+  read with that function. `return submit(review, await request.json())`
+  was reported as taking a body nothing checks, though `submit` begins with
+  a schema's check of the parameter the body arrives in. Every named
+  function now says which of its parameters its code checks, a handler says
+  what it hands its body to and where in the arguments, and the rule follows
+  the call as the call graph follows any: one call from the handler, and no
+  further. A body handed in as a property of an object
+  (`receive({ secret, body })`) is checked when the function's checks are
+  made through that property, not through another.
 - An import written with a name the project defines is joined to the file
   it names, whatever defined the name. Only a tsconfig's `paths` were read.
   A package.json's `imports` (Node's own names, `#app/*`) and the names a
