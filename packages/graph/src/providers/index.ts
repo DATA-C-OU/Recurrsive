@@ -7,7 +7,7 @@
  */
 
 export type {
-  ConnectionDirection, ConnectionGroup, ConnectionOptions, ExtendedGraphClient, GraphListOptions, GraphStats, Neighborhood, NeighborOptions, Reach, ReachOptions,
+  ConnectionDirection, ConnectionGroup, ConnectionOptions, ExtendedGraphClient, GraphListOptions, GraphStats, Named, Neighborhood, NeighborOptions, Reach, ReachOptions,
 } from './types.js';
 
 export {

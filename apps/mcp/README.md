@@ -101,7 +101,7 @@ Local (run `analyze_project` first):
 | `list_findings` | Findings, filtered by severity, category or health dimension |
 | `query_graph` | Knowledge-graph entities by type or name, each with how many connections of each kind it has |
 | `search_graph` | Entities whose name, qualified name or description contains a term of the query, the closest first (a file's own path finds that file first) |
-| `get_entity` | One entity and what it is connected to: its own relationships a kind at a time ("Imported by"), a page of each |
+| `get_entity` | One entity (by its path, name or id, as every tool below takes one) and what it is connected to: its own relationships a kind at a time ("Imported by"), a page of each |
 | `trace_dependency` | What an entity depends on, directly and through others; with a target, the shortest chain that leads to it |
 | `analyze_impact` | Dependents of an entity (what a change could affect) |
 | `explain_entity` | LLM explanation grounded in the entity's graph context |

@@ -44,6 +44,7 @@ await graph.dispose();
 | Method | Description |
 |--------|-------------|
 | `getEntity(id)`, `getEntities(type?)` | One entity; every entity of a type, or of the graph |
+| `named(word)` | The entity a word names: its id or its first characters, its path or qualified name, or its name when only one has it; several are given as candidates, never one of them picked |
 | `listEntities(options)`, `listRelationships(options)` | A page (`type`, `limit`, `offset`) in a stable order, and how many there are in all: two queries, however large the graph |
 | `searchEntities(query, options)` | Entities whose name, qualified name or description contains a term of the query, wherever in it and whatever its case; ranked the same way on every run (a name or a path that is the query, a path that ends with it, more terms in the name, a name that begins with it, the shorter name) |
 | `connections(id, options)` | An entity's own relationships a kind at a time (one type, one way), in words ("Imported by"): how many there are, and a page of them with the entity at the other end |

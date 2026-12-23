@@ -90,6 +90,17 @@ describe('graph --neighbors', () => {
     expect(few).toContain('The nearest 3; more are within 2 steps (list more with --limit <n>).');
   });
 
+  it('takes an entity by its path or its name, and asks which when it could be several', async () => {
+    const byId = await run('--neighbors', db.id);
+    for (const word of ['src/db.ts', 'db.ts']) expect(await run('--neighbors', word)).toBe(byId);
+    // The first characters of these ids are the same but for the last ones
+    const several = await run('--neighbors', '00000000'.slice(0, 7) + '1');
+    expect(several).toContain('Connections of: db.ts');
+    const unknown = await run('--neighbors', 'user');
+    expect(unknown).toContain('Entity not found: user');
+    expect(unknown).toContain('Name it by its path, its name or its ID; find it with --search or --type.');
+  });
+
   it('says when nothing is connected, and when there is no such entity', async () => {
     expect(await run('--neighbors', alone.id)).toContain('Nothing in the graph is connected to it.');
     expect(process.exitCode).toBeUndefined();

@@ -129,8 +129,8 @@ describe('MCP server', () => {
   it('every local tool that reads an analysis answers, before any, with one error that says what to do', async () => {
     // The least each tool's schema accepts: what it would be asked before the assistant has analyzed anything
     const least: Record<string, Record<string, unknown>> = {
-      get_opportunity_detail: { id: 'x' }, query_graph: { query: 'x' }, get_entity: { entity_id: 'x' },
-      trace_dependency: { source_id: 'x' }, explain_entity: { entity_id: 'x' }, analyze_impact: { entity_id: 'x' },
+      get_opportunity_detail: { id: 'x' }, query_graph: { query: 'x' }, get_entity: { entity: 'x' },
+      trace_dependency: { entity: 'x' }, explain_entity: { entity: 'x' }, analyze_impact: { entity: 'x' },
       search_graph: { query: 'x' },
     };
     // check_change judges a repository, not an analysis: before any, it asks for the repository's path

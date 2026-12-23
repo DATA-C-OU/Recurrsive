@@ -43,6 +43,10 @@ they remain in the git history.
   gave no answer in 40 seconds for a much-used file of a project of 1,200.
   Each file is visited once now (milliseconds), and `trace_dependency` gives
   the shortest chain by which one file depends on another.
+- Every graph tool of MCP, and `graph --neighbors` of the CLI, takes an entity
+  by what it is called: its path (`src/auth.ts`), its qualified name, its name
+  when only one has it, or its id. They took an id alone, which had to be
+  searched for first. A name several entities have is answered with those.
 - Searching for a file by its path finds that file first, before what is
   inside it.
 - A number given to a CLI option (`--limit`, `--depth`, `--top`, `--timeout`,
