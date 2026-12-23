@@ -175,6 +175,9 @@ without an error).
   by the name of the parameter (`SymbolFact.parameters`), and a function
   handed to a thread, a queue or a background task is called with the
   arguments beside it.
+- `python-blocking.ts`: the calls that hold the thread until they are done, by
+  the module a name comes from or the class of what it is called on
+  (`Session.execute`), and which of them run once.
 - `python-modules.ts`: which file of the repository a Python module name
   is. Python finds a module from the directories it is started with, which
   a repository does not say, so a name is looked up by its end. An `import`
@@ -638,6 +641,29 @@ with single-file components or MDX (their imports are not read), and
 wherever an import takes a module whole. Use only by tests is said, and is
 not use. A module imported only by a module that is itself never imported
 is reported once that one is gone, not before.
+The call graph (`rules/call-graph.ts`) is the other reading of the whole
+project: each call a function writes, joined to the function it names, and
+searched from every route and request hook. A call is joined by what the code
+says: the file's own functions, its imports and what their modules give or
+pass on, the modules of a package it imports (`models.orders.create`), the
+class of what a method is called on and the classes that one is made from.
+In Python that class is known of an object a module keeps under a name
+(`ProjectFacts.objects`), of what a function gives (`SymbolFact.returns`) and
+of what a class holds in a field, wherever they are imported.
+Where nothing says what it is called on it follows the method's name, when few
+functions of the project have it, and the edge says so (`guessed`). Request
+data is followed along both kinds, since what arrives there is checked on the
+way; "Work that holds the server's thread" in Python takes only what is known,
+because a name in common (`reset`, `create_artifact`) would lead a request to
+work it never does. An event loop is what an `async` function runs on: that
+rule starts from the asynchronous handlers, WebSocket handlers, middleware and
+dependencies, goes through what they call and the asynchronous functions they
+hand over, and stops where a thread takes over, a result is kept or a call is
+made once (`CallFact.once`). An asynchronous function no route is known to
+lead to says less: only what it waits for itself counts, and only in a module
+the server loads (`FactIndex.loadedToServe`), which leaves out a command or a
+benchmark kept in the same package.
+
 Package READMEs are held to the same truth from the other side: every name
 one lists as an export is exported by its package's entry point, read with
 the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).

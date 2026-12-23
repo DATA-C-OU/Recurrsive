@@ -134,6 +134,10 @@ export interface SymbolFact {
   ownText?: string[];
   /** What a method returns as its own text (`ownText`) may be what the object it is called on holds (`return self.base`; Python): nothing of its arguments. */
   readsSelf?: true;
+  /** What the function gives is kept for whoever calls it next (`@lru_cache`; Python): what it does is done once, not for each call. */
+  keepsResult?: true;
+  /** The class a function gives an object of, as its file names it: by its annotation, or by what it returns (Python). A method called on what it gives is that class's. */
+  returns?: string;
   /** The function's code shows a check of where an address goes (an allow-list of hosts, a test for private addresses): one that hands it an address has it checked. */
   guardsUrl?: true;
   /** What a function was handed that is in what it returns: a helper that writes a path after a base gives back both. */
@@ -575,6 +579,8 @@ export interface PerformanceFact {
    * return held`, or it makes the value of `x ??= …`).
    */
   once?: boolean;
+  /** For a blocking call: it waits for the disk alone (Python): quick for a small file, unlike a wait, a request or a query. */
+  onDisk?: true;
 }
 
 /**
@@ -595,6 +601,16 @@ export interface CallFact {
   to: string;
   /** A call, a `new`, or a function handed over to be called (`app.get('/x', handler)`, `items.map(format)`) or written inside the caller. */
   kind: 'call' | 'new' | 'reference';
+  /** Made once, at first use, whoever comes after (`if self._app is None: self._app = self._build()`; Python). */
+  once?: true;
+  loc: FactLocation;
+}
+
+/** What a module keeps an object of under a name of its top level (`orders = OrderService()`; Python): a method called on the name, there or where it is imported, is that class's. */
+export interface ModuleObjectFact {
+  name: string;
+  /** The class, or the function that gives the object, as the file names it. */
+  of: string;
   loc: FactLocation;
 }
 
@@ -924,6 +940,7 @@ export interface ProjectFacts {
   calls: CallFact[];
   /** What those calls hand on of request input and of what their callers were handed (TypeScript and JavaScript). */
   handedOn: HandedOnFact[];
+  objects: ModuleObjectFact[];
   accessibility: AccessibilityFact[];
   packages: PackageFact[];
   /** Every package the repository's lockfiles install, at the version each pins (npm, pnpm, yarn; poetry, uv, pdm, pipenv, pinned requirements). */

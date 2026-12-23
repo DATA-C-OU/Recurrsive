@@ -22,7 +22,7 @@ import type { RuleAnalyzer } from '../index.js';
 function facts(overrides: Partial<ProjectFacts> = {}): ProjectFacts {
   return {
     root: '/repo', name: 'repo', files: [], symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [],
-    envVars: [], secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], accessibility: [], packages: [], lockedPackages: [], docs: [], ci: [],
+    envVars: [], secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], accessibility: [], packages: [], lockedPackages: [], docs: [], ci: [],
     containers: [], migrations: [], apiSpecs: [], pathAliases: [], languages: {}, frameworks: [], aiProviders: [],
     stats: { files: 0, sourceFiles: 0, testFiles: 0, sourceLines: 0, parseErrors: [], durationMs: 0 },
     ...overrides,
@@ -288,7 +288,7 @@ describe('FactIndex', () => {
     expect(retired.sort()).toEqual([1, 2, 3]); // not claude-opus-5-5, and not Haiku 3.5 (no retirement listed)
   });
 
-  it('flags a blocking call where a route reaches it, and in Python only inside async code of a package that serves requests', async () => {
+  it('flags a blocking call where a route reaches it, and in Python where async code of a package that serves requests makes it', async () => {
     const pkg = (dir: string, dependencies: Record<string, string>) => ({
       manifest: `${dir}/package.json`, dir, ecosystem: 'npm' as const, name: dir, private: true,
       dependencies, devDependencies: {}, peerDependencies: {}, scripts: {}, isWorkspaceRoot: false,
@@ -300,7 +300,7 @@ describe('FactIndex', () => {
       id: name, kind: 'function' as const, name, qualifiedName: `${f}#${name}`, loc: { file: f, line: 1 }, exported: false, async: true, lineCount: 5, complexity: 0, parameterCount: 0,
     });
     const f = facts({
-      files: [file('apps/api/src/h.ts', 'source', 'apps/api'), file('apps/api/src/boot.ts', 'source', 'apps/api'), file('apps/api/src/once.ts', 'source', 'apps/api'), file('apps/py/app.py', 'source', 'apps/py')],
+      files: [file('apps/api/src/h.ts', 'source', 'apps/api'), file('apps/api/src/boot.ts', 'source', 'apps/api'), file('apps/api/src/once.ts', 'source', 'apps/api'), { ...file('apps/py/app.py', 'source', 'apps/py'), language: 'python' }, { ...file('apps/py/files.py', 'source', 'apps/py'), language: 'python' }],
       packages: [pkg('apps/api', { fastify: '^5' }), pkg('apps/py', { fastapi: '*' })],
       symbols: [symbol('apps/api/src/h.ts', 'load'), symbol('apps/api/src/boot.ts', 'start'), symbol('apps/api/src/once.ts', 'cached')],
       endpoints: [{ id: 'e', method: 'GET', path: '/x', framework: 'fastify', loc: { file: 'apps/api/src/h.ts', line: 1 }, hasValidation: false, readsBody: 'absent', handler: 'apps/api/src/h.ts#<module>.<anonymous@1>' }],
@@ -312,13 +312,16 @@ describe('FactIndex', () => {
         blocking('apps/api/src/h.ts', 'load'),
         blocking('apps/api/src/boot.ts', 'start'),
         blocking('apps/api/src/once.ts', 'cached', { once: true }),
-        { kind: 'blocking_call' as const, detail: 'open', loc: { file: 'apps/py/app.py', line: 3 }, inAsync: true },
+        blocking('apps/py/app.py', 'poll', { detail: 'time.sleep' }),
+        // One file opened is not worth a word where nothing says a request waits for it
+        blocking('apps/py/files.py', 'keep', { detail: 'open', onDisk: true }),
       ],
     });
     const analyzer = createDefaultAnalyzers().find((a) => a.id === 'performance') as RuleAnalyzer;
     const findings = (await analyzer.analyze(ctx(f))).filter((x) => x.metadata?.['rule_id'] === 'performance.blocking-work');
     expect(findings.map((x) => x.locations[0]!.file).sort()).toEqual(['apps/api/src/h.ts', 'apps/py/app.py']);
     expect(findings.find((x) => x.locations[0]!.file === 'apps/api/src/h.ts')!.description).toContain('GET /x reaches it: GET /x → load → readFileSync.');
+    expect(findings.find((x) => x.locations[0]!.file === 'apps/py/app.py')!.description).toContain('poll() is asynchronous: everything else on its event loop waits too.');
   });
 
   it('exempts published libraries from the lockfile rule but not applications', async () => {

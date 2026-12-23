@@ -4,7 +4,7 @@ import type { CarriedValue } from '@recurrsive/core';
 import type { PythonScopes } from './python-scopes.js';
 import { unwrapped } from './python-syntax.js';
 import type { PyNode } from './python-tree.js';
-import { classIn, ownName } from './python-types.js';
+import { classIn, ownName, parametersOf } from './python-types.js';
 
 /** What of a request is data someone sent, as Flask, Django and its REST framework, Starlette, aiohttp, Sanic, Bottle, Pyramid, Falcon and Tornado name it. */
 const REQUEST_DATA = new Set([
@@ -30,6 +30,8 @@ export const SENT: readonly CarriedValue[] = [{ leads: true, itself: true }];
 export class PythonRequests {
   /** The functions that read the request a framework keeps under a name of its own (Flask's `request`): only a request runs them. */
   readonly onRequests = new Set<PyNode>();
+  /** The functions whose code reads a request in a way only a framework's handler can: those, Tornado's (`self.get_argument('q')`), and one that calls either for it. */
+  private readonly answering = new Set<PyNode>();
   /** What `request` was last given, where the code gives it something. */
   private readonly given = new Map<PyNode, boolean>();
 
@@ -47,11 +49,29 @@ export class PythonRequests {
     if (member?.type !== 'attribute') return undefined;
     const object = member.childForFieldName('object')!;
     const name = member.childForFieldName('attribute')?.text ?? '';
-    if (HANDLER_READS.test(name) && x.type === 'call' && object.text === 'self') return SENT;
+    if (HANDLER_READS.test(name) && x.type === 'call' && object.text === 'self') {
+      this.answering.add(this.scopes.giving(x));
+      return SENT;
+    }
     if (HANDLER_HOLDS.has(name) && object.type === 'identifier' && this.isServersHandler(object)) return SENT;
     const own = OWN_ADDRESS.has(name);
     if ((!own && !REQUEST_DATA.has(name)) || !this.isRequest(object)) return undefined;
     return own ? [{ itself: true }] : SENT;
+  }
+
+  /** Whether only a request runs a function: by what it reads, or because it is handed one of a framework's (`request: web.Request`). */
+  answers(fn: PyNode): boolean {
+    return this.onRequests.has(fn) || this.answering.has(fn) || parametersOf(fn).some((p) => this.isFrameworks(classIn(p.type)));
+  }
+
+  /** Code asks another function for what that reads of the request: a request runs it too. */
+  asked(at: PyNode): void {
+    this.answering.add(this.scopes.giving(at));
+  }
+
+  /** Whether a class is the one a web framework hands a request over as, and imported from it. */
+  private isFrameworks(cls: string | undefined): boolean {
+    return cls !== undefined && REQUEST_CLASS.test(cls) && FRAMEWORK.test(this.importedFrom.get(cls.split('.', 1)[0]!) ?? '');
   }
 
   /** Whether a name is what a method of a handler of the standard library's HTTP server calls its own object. */

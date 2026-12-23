@@ -7,6 +7,7 @@
 import { COMMON_METHODS_PYTHON } from '@recurrsive/core';
 import type { CallFact, CarriedValue, FactLocation, HandedOnFact, ImportFact, SymbolFact } from '@recurrsive/core';
 import { callsWorthResolving } from './ts-calls.js';
+import { runsOnce } from './python-blocking.js';
 import { argumentsOf, chainOf, unwrapped } from './python-syntax.js';
 import type { PyNode } from './python-tree.js';
 
@@ -65,17 +66,19 @@ export class PythonCallRecorder {
 
   /** A call: the edges it makes. Code at a module's top level runs once, at load, and is no caller. */
   call(node: PyNode, from: string): void {
-    for (const { to, kind } of calledBy(node, this.named)) this.edge(from, to, kind, node);
+    const once = runsOnce(node);
+    for (const { to, kind } of calledBy(node, this.named)) this.edge(from, to, kind, node, once);
     // A function handed over by its name, to be called: `map(format_row, rows)`, `callback=self.done`
     for (const { value } of argumentsOf(node)) if (value.type === 'identifier' || (value.type === 'attribute' && isOwnMember(value))) this.edge(from, this.named(value), 'reference', node);
   }
 
-  private edge(from: string, to: string | undefined, kind: CallFact['kind'], node: PyNode): void {
+  private edge(from: string, to: string | undefined, kind: CallFact['kind'], node: PyNode, once = false): void {
     if (to === undefined || from === '<module>') return;
-    const key = `${from}\0${to}\0${kind}`;
+    // The same call written where it runs each time is another one
+    const key = `${from}\0${to}\0${kind}\0${once}`;
     if (this.seen.has(key)) return;
     this.seen.add(key);
-    this.out.calls.push({ from, to, kind, loc: this.loc(node) });
+    this.out.calls.push({ from, to, kind, ...(once ? { once: true as const } : {}), loc: this.loc(node) });
   }
 
   /** What a call hands on of request input, or of what the function it is made in was itself handed (see ./ts-calls.ts). */
