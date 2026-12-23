@@ -51,3 +51,48 @@ describe('a body that is not read', () => {
     expect(bodyUse(code, params)).toEqual({ reads: false, checks: false });
   });
 });
+
+// Django's and the REST framework's request: `request.POST`, `request.FILES`, `request.body` (bytes it holds), `request.data`.
+// A view's parameters say nothing of the body, so none are given.
+describe('a Django view that reads the body and does not check it', () => {
+  it.each([
+    ['a field of a form taken as it came', 'title = request.POST[""]\nArticle.objects.create(title=title)'],
+    ['the bytes parsed by hand', 'order = json.loads(request.body)\nsave(order)'],
+    ['a field of the parsed body used in place', 'note = get_object_or_404(Notes, id=request.data[""])\nnote.delete()'],
+    ['an uploaded file stored', 'upload = request.FILES[""]\nstore(upload)'],
+    ['a list of fields under another name for the form', 'post = request.POST\nids = post.getlist("")\nThing.objects.filter(id__in=ids).delete()'],
+    ['a form made of the body and never asked whether it is valid', 'form = DeleteForm(request.POST, instance=thing)\nthing.delete()'],
+  ])('%s', (_what, code) => {
+    expect(bodyUse(code, '')).toEqual({ reads: true, checks: false });
+  });
+});
+
+describe('a Django view that checks the body', () => {
+  it.each([
+    ['a form asked whether it is valid', 'form = ArticleForm(request.POST)\nif form.is_valid():\n    form.save()'],
+    ['a form given the body over several lines', 'form = RefundForm(\n    request.POST,\n    order=order,\n)\nif not form.is_valid():\n    return bad()'],
+    ['a serializer', 'serializer = NoteSerializer(data=request.data)\nserializer.is_valid(raise_exception=True)'],
+    ['a form asked in the expression that makes it', 'if ArticleForm(request.POST).is_valid():\n    done()'],
+    ['forms asked one by one', 'forms = [make(request.POST, prefix=p) for p in parts]\nfor form in forms:\n    if form.is_valid():\n        form.save()'],
+    ['a value held against the ones allowed', 'theme = request.POST.get("", "")\nif theme in ("", "", ""):\n    profile.theme = theme'],
+    ['a value held against a constant', 'kind = request.POST[""]\nif kind not in KINDS:\n    return bad()'],
+    ['a function that says whether it is valid', 'code = request.POST.get("", "")\nif not is_valid_uuid_string(code):\n    return bad()'],
+    ['a pattern it has to match', 'token = request.POST.get("", "").strip()\nif token and re.fullmatch(r"", token):\n    save(token)'],
+    ['a number made of it', 'count = int(request.POST[""])\nsave(count)'],
+  ])('%s', (_what, code) => {
+    expect(bodyUse(code, '')).toEqual({ reads: true, checks: true });
+  });
+});
+
+describe('a Django view that only asks about the body', () => {
+  it.each([
+    ['whether a field is there', 'if request.method == "" and "" in request.POST:\n    profile.totp = None\n    profile.save()'],
+    ['whether a field is the value expected', 'if request.POST.get("") == request.user.email:\n    user.delete()'],
+    ['whether a switch is on', 'if request.POST.get("") == "":\n    channel.checks.add(check)\nelse:\n    channel.checks.remove(check)'],
+    ['whether a field is set', 'if request.POST.get("") and ids:\n    purge(ids)'],
+    ['whether a field is one of a few values', 'if request.POST.get("") in ("", ""):\n    mark_failed()'],
+  ])('%s', (_what, code) => {
+    expect(bodyUse(code, '')).toEqual({ reads: false, checks: false });
+  });
+});
+

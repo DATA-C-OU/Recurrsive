@@ -10,8 +10,10 @@ import type { TsFileFacts } from './typescript.js';
 import { assignsSecret, redact } from './secrets.js';
 import { awaitsParallelWork } from './python-loops.js';
 import { plainTree, type PyNode, type TreeCursor } from './python-tree.js';
+import { keywordArguments, positional, pythonCodeText, strValue } from './python-syntax.js';
 import { scanSecrets } from './secrets.js';
 import { bodyUse } from './python-input.js';
+import { readDjango } from './python-django.js';
 
 const require = createRequire(import.meta.url);
 
@@ -53,38 +55,6 @@ const PY_CHAINS: Array<{ re: RegExp; api: string; provider?: LlmProvider }> = [
   { re: /\.(generate_content|generate_content_async)$/, api: 'generate_content', provider: 'google' },
   { re: /\.chat\.complete(_async)?$/, api: 'chat.complete', provider: 'mistral' },
 ];
-
-/**
- * The code of a node, with everything that is not code blanked: what its
- * strings say (docstrings included) and its comments. The Python reading of
- * `codeText` in ./typescript.ts: a rule that asks what code does reads this,
- * and one that also reads the values the code is written with keeps the
- * `literals` (then only comments are blanked).
- */
-function pythonCodeText(node: TSNode, keep: 'code' | 'literals' = 'code'): string {
-  const spans: Array<[from: number, to: number]> = [];
-  const collect = (n: TSNode): void => {
-    if (n.type === 'comment' || (keep === 'code' && n.type === 'string_content')) spans.push([n.startIndex, n.endIndex]);
-    else for (const child of n.children) collect(child);
-  };
-  collect(node);
-  const text = node.text;
-  const base = node.startIndex;
-  let code = '';
-  let at = 0;
-  for (const [from, to] of spans) {
-    code += text.slice(at, from - base) + ' '.repeat(to - from);
-    at = to - base;
-  }
-  return code + text.slice(at);
-}
-
-function strValue(n: TSNode | null | undefined): string | undefined {
-  if (!n || n.type !== 'string') return undefined;
-  if (n.namedChildren.some((c) => c.type === 'interpolation')) return undefined;
-  const content = n.namedChildren.find((c) => c.type === 'string_content');
-  return content ? content.text : n.text.replace(/^[rbuRBU]*("""|'''|"|')/, '').replace(/("""|'''|"|')$/, '');
-}
 
 function isDynamic(n: TSNode | null | undefined): boolean {
   if (!n) return false;
@@ -160,24 +130,6 @@ function kwargs(call: TSNode): Map<string, TSNode> {
   return out;
 }
 
-/** Every keyword argument as written, `None` included. */
-function keywordArguments(call: TSNode): Map<string, TSNode> {
-  const out = new Map<string, TSNode>();
-  const args = call.childForFieldName('arguments');
-  for (const a of args?.namedChildren ?? []) {
-    if (a.type === 'keyword_argument') {
-      const name = a.childForFieldName('name')?.text;
-      const value = a.childForFieldName('value');
-      if (name && value) out.set(name, value);
-    }
-  }
-  return out;
-}
-
-function positional(call: TSNode): TSNode[] {
-  return (call.childForFieldName('arguments')?.namedChildren ?? []).filter((a) => a.type !== 'keyword_argument' && a.type !== 'comment');
-}
-
 /** The parts of a complexity count that a node type adds, and how its children nest. */
 function pythonComplexity(fn: TSNode): number {
   let total = 0;
@@ -240,7 +192,7 @@ const saysNotInSchema = (call: TSNode): boolean => keywordArguments(call).get('i
 class PythonFile {
   readonly out: TsFileFacts = {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
-    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], objectReconstructions: [], frameworks: new Set(),
+    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], frameworks: new Set(),
   };
   /** A local name → the module it was imported from. */
   private readonly importedFrom = new Map<string, string>();
@@ -260,7 +212,10 @@ class PythonFile {
     for (const [, mod] of this.importedFrom) {
       const fw = /^(fastapi|flask|django)(\.|$)/.exec(mod)?.[1];
       if (fw) this.out.frameworks.add(fw);
+      // The REST framework is Django's
+      if (/^rest_framework(\.|$)/.test(mod)) this.out.frameworks.add('django');
     }
+    Object.assign(this.out, readDjango(this.path, root));
     this.out.secrets.push(...scanSecrets(this.path, this.content));
     return this.out;
   }

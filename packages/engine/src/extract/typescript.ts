@@ -33,6 +33,7 @@ import type {
   SecretFact,
   SymbolFact,
 } from '@recurrsive/core';
+import type { UrlListFact, ViewFact } from './python-django.js';
 import { assignsSecret, redact, scanSecrets } from './secrets.js';
 import { awaitsIterationWork, countedBy, endsOnLastTry, iterationsIndependent, saysItRanOut, statementsAfter } from './ts-loops.js';
 import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, reexportedNames, takenFrom } from './ts-module.js';
@@ -63,6 +64,9 @@ export interface TsFileFacts {
   calls: CallFact[];
   accessibility: AccessibilityFact[];
   objectReconstructions: ObjectReconstructionFact[];
+  /** Python: the lists of URL patterns the file builds and the views it defines, joined across files into Django's endpoints (./django.ts). */
+  urlLists: UrlListFact[];
+  views: ViewFact[];
   frameworks: Set<string>;
 }
 
@@ -553,7 +557,7 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
   const erased = erasedImports(sf, path);
   const out: TsFileFacts = {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
-    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], objectReconstructions: [], frameworks: new Set(),
+    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], frameworks: new Set(),
   };
 
   const loc = (node: ts.Node): FactLocation => {

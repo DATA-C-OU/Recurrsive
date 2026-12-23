@@ -160,6 +160,24 @@ without an error).
   them for one place in a file are not always the same object (its cache of
   nodes is emptied by the garbage collector), so a comparison of nodes gave
   different facts on different runs. A plain node is made once.
+- `python-django.ts`, `django.ts`: a Django project's routes. Django names a
+  route in one module and what answers it in another, so one file knows half
+  of a route. `python-django.ts` reads each half as a file writes it: the
+  lists of URL patterns it builds (`urlpatterns`, a list a pattern takes in
+  with `include()`, a REST framework router and what is registered on it,
+  what a function registers on the router it is handed) and the views it
+  defines (a function that takes a request, with the methods a decorator
+  restricts it to; a class, with what it extends and the handlers it
+  defines). These are kept per file like every other fact. `django.ts`
+  joins them once all files are read: lists are followed from each
+  `urlpatterns` nothing takes in, prefix by prefix; a view is found through
+  the module that names it (`python-modules.ts`: `app.urls` is the file
+  whose path ends that way, nearest the one that names it); a class answers
+  what it and its bases define, the classes of Django and the REST
+  framework known by name; a router's viewset gets the routes the router
+  makes of its actions. An endpoint is located where its pattern is
+  written and carries where its handler is (`handlerLoc`). A view no
+  decorator restricts answers every method (`ALL`).
 - `secrets.ts`: provider-specific credential patterns (no entropy check: a
   random-looking string alone is not reported), and for every language the
   test of whether a literal assigned to a secret-looking name is a real value.
@@ -303,7 +321,7 @@ not called unused. A rule that concludes from the routes a project
 registers needs them read (`code.routes`): one table in the core
 (`frameworks.ts`) says of each web framework whether its routes are read,
 and in a project that answers requests with one whose routes are not
-(Django, Nuxt, Astro, Remix) the rule is reported as not run, or, where
+(Nuxt, Astro, Remix) the rule is reported as not run, or, where
 other routes were read, as having seen part. Coverage carries how much of the source was read (`code`),
 an analysis is complete only when all of it was, the health index divides
 over the lines that were, and the gate cannot pass a project with source of

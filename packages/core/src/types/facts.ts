@@ -191,6 +191,12 @@ export interface EndpointFact {
    */
   handler?: string;
   /**
+   * Where the handler is written, when it is not where the route is
+   * registered: a Django view, which a URL configuration in another module
+   * names. What a rule says of the handler's code it says there.
+   */
+  handlerLoc?: FactLocation;
+  /**
    * What the route is registered on: the application, router or controller as
    * the file names it, with the line that binds the name (`users@3`), so two
    * routers that each answer `/` are two routes. Absent when it is not a name.
