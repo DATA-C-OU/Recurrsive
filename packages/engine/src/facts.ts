@@ -56,9 +56,15 @@ function emptyFileFacts(): TsFileFacts {
   };
 }
 
+/** A specifier without what a bundler is asked of the module after `?` (`./worker?worker`, `$lib/logo.svg?url`): the file is the same. */
+function withoutQuery(specifier: string): string {
+  const at = specifier.indexOf('?');
+  return at < 0 ? specifier : specifier.slice(0, at);
+}
+
 function resolveRelative(imp: ImportFact, files: Set<string>, language: Language): string | undefined {
-  const base = imp.resolved;
-  if (!base) return undefined;
+  if (!imp.resolved) return undefined;
+  const base = language === 'python' ? imp.resolved : withoutQuery(imp.resolved);
   if (language === 'python') {
     for (const c of [`${base}.py`, `${base}/__init__.py`, base]) if (files.has(c)) return c;
     return undefined;
@@ -200,8 +206,8 @@ function resolveImports(
       if (r) imp.resolved = r;
       else delete imp.resolved;
     } else if (imp.kind === 'package') {
-      // A tsconfig path alias (`@/lib/x`) names a file of this repository: resolved, it is a relative import
-      const aliased = aliasTarget(aliasMappings, imp.file, imp.specifier)
+      // A name the project defines (`@/lib/x`, `#app/x`, `$lib/x`) names a file of this repository: resolved, it is a relative import
+      const aliased = aliasTarget(aliasMappings, imp.file, withoutQuery(imp.specifier))
         .map((target) => resolveRelative({ ...imp, resolved: target }, filePaths, languageOf(imp.file)))
         .find((r) => r !== undefined);
       if (aliased) {

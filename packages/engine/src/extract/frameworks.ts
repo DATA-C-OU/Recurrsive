@@ -18,6 +18,17 @@ export function packageNameOf(spec: string): string {
   return spec.startsWith('@') ? parts.slice(0, 2).join('/') : (parts[0] ?? spec);
 }
 
+/**
+ * Whether a name can be a package's: a registry takes a name of letters,
+ * digits, dots, dashes and underscores that starts with a letter or a digit,
+ * with a scope of the same before it (`@scope/name`). What an import names
+ * otherwise (`#app/x`, `~/x`, `$lib/x`, `@/x`, `virtual:pwa`) is a name the
+ * project, its framework or its bundler defines, never a dependency.
+ */
+export function isPackageName(name: string): boolean {
+  return /^(?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*$/i.test(name);
+}
+
 /** The framework a package is, or undefined when it is none the analysis knows. */
 export function frameworkOfPackage(name: string): string | undefined {
   return Object.hasOwn(FRAMEWORK_PACKAGES, name) ? FRAMEWORK_PACKAGES[name] : undefined;

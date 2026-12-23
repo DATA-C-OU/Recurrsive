@@ -40,12 +40,18 @@ const SCRIPT_FILE = /(?<!\.d)\.[cm]?[jt]sx?$/;
 const IMPORTS_NOT_READ = /\.(vue|svelte|astro|mdx|marko)$/;
 
 /**
- * Routers that make every file of a directory a route, whatever it is
- * called: the dependency that brings the router, and where its routes live
- * in the package that declares it.
+ * What a framework loads by its place in the package that depends on it,
+ * whatever imports it: the directories in which a router makes every file a
+ * route, and the files it starts from, each without its extension. Only in
+ * a package that declares the dependency: `src/app.tsx` is SolidStart's
+ * root there, and any other project's own file.
  */
-const FILE_ROUTERS: ReadonlyArray<{ dependency: string; directories: readonly string[] }> = [
+const LOADED_BY_PLACE: ReadonlyArray<{ dependency: string; directories?: readonly string[]; files?: readonly string[] }> = [
   { dependency: 'expo-router', directories: ['app', 'src/app'] },
+  // The root route, the list of routes, and what starts the application in the browser and on the server
+  { dependency: '@react-router/dev', files: ['app/root', 'app/routes', 'app/entry.client', 'app/entry.server'] },
+  { dependency: '@remix-run/dev', files: ['app/root', 'app/routes', 'app/entry.client', 'app/entry.server'] },
+  { dependency: '@solidjs/start', files: ['src/app', 'src/entry-client', 'src/entry-server', 'src/middleware'] },
 ];
 
 /**
@@ -81,6 +87,8 @@ export class ExportUse {
   private readonly packageDirOf: Map<string, string>;
   /** Directories in which a file-based router makes every file a route. */
   private readonly routeDirectories: string[] = [];
+  /** The files a framework starts from, each without its extension. */
+  private readonly startedFrom = new Set<string>();
   /** The files that are one module on different platforms, by the module's key (only modules that have variants). */
   private readonly variants = new Map<string, string[]>();
   /** The repository's modules each import names (several when the module has platform variants). */
@@ -91,9 +99,11 @@ export class ExportUse {
     this.packageDirOf = new Map(facts.files.map((f) => [f.path, f.packageDir ?? '']));
     for (const e of facts.exports) this.own.set(e.file, (this.own.get(e.file) ?? new Map<string, ExportFact>()).set(e.name, e));
     for (const p of facts.packages) {
-      for (const router of FILE_ROUTERS) {
-        if (p.dependencies[router.dependency] === undefined) continue;
-        for (const directory of router.directories) this.routeDirectories.push(`${p.dir ? `${p.dir}/` : ''}${directory}/`);
+      for (const framework of LOADED_BY_PLACE) {
+        if (p.dependencies[framework.dependency] === undefined && p.devDependencies[framework.dependency] === undefined) continue;
+        const under = p.dir ? `${p.dir}/` : '';
+        for (const directory of framework.directories ?? []) this.routeDirectories.push(`${under}${directory}/`);
+        for (const file of framework.files ?? []) this.startedFrom.add(`${under}${file}`);
       }
     }
     for (const f of facts.files) {
@@ -295,6 +305,7 @@ export class ExportUse {
 
   /** Whether a framework or a tool loads the file by its place, whatever imports it. */
   private loadedByConvention(file: string): boolean {
-    return LOADED_BY_CONVENTION.test(file) || this.routeDirectories.some((directory) => file.startsWith(directory));
+    return LOADED_BY_CONVENTION.test(file) || this.routeDirectories.some((directory) => file.startsWith(directory))
+      || (this.startedFrom.size > 0 && this.startedFrom.has(file.replace(/\.[cm]?[jt]sx?$/, '')));
   }
 }

@@ -219,7 +219,7 @@ export const dependencyRules: Rule[] = [
     category: 'reliability',
     severity: 'high',
     precision: 0.85,
-    basis: 'Every non-type import resolved against the importing package\'s manifest and its ancestors (workspace root); tsconfig path aliases excluded',
+    basis: 'Every non-type import of a package resolved against the importing package\'s manifest and its ancestors (workspace root); names a tsconfig, a manifest (`imports`), a framework or a bundler defines are not packages',
     rationale: 'The code works only because the package happens to be hoisted from another dependency. A clean or isolated install (Docker, pnpm strict mode, a different lockfile resolution) breaks at runtime with "module not found".',
     fix: 'Add each package to the dependencies of the package that imports it.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
@@ -230,7 +230,8 @@ export const dependencyRules: Rule[] = [
       for (const imp of facts.imports) {
         if ((imp.kind !== 'package' && imp.kind !== 'workspace') || imp.typeOnly || !imp.packageName) continue;
         if (!ix.isProduct(imp.file) || ix.files.get(imp.file)?.language === 'python') continue;
-        if (aliases.some((a) => a && imp.specifier.startsWith(a)) || /^(#|~\/|@\/|\$|virtual:|astro:|bun:|cloudflare:)/.test(imp.specifier)) continue;
+        // An import carries a package's name only when its specifier can be one: `~~/x`, `#app/x`, `$lib/x` and `virtual:x` name no package
+        if (aliases.some((a) => a && imp.specifier.startsWith(a))) continue;
         const chain = ix.manifestChain(imp.file);
         if (chain.length === 0 || declaredIn(chain, imp.packageName)) continue;
         if (chain[0]!.name === imp.packageName) continue; // self-reference
