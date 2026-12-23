@@ -190,7 +190,11 @@ counted. It is named instead: `not_asked` lists each such rule with what it
 reads and why (`{ rule_id, need_id, reason }`), and `summary` says it ("1 more
 rule was no part of this analysis (the lookup of known vulnerabilities was not
 asked for): dependency.known-vulnerability."), so a count of rules is never
-read as every rule the product has. `asked` is what the analysis asked outside
+read as every rule the product has. A rule for code in a language the project
+has none of is named there too, with `need_id` `code` ("12 more rules were no
+part of this analysis (for TypeScript and JavaScript code, which this project
+does not have): …"): it did not run and find nothing, there was nothing of its
+kind to read. `asked` is what the analysis asked outside
 the repository, each in a sentence ("osv.dev was asked about 783 installed
 package versions: none has a known vulnerability."); `summary` ends with it. A rule
 that history only narrows, such as the one for destructive migrations, still
@@ -411,7 +415,8 @@ advisory's affected ranges, which the database was asked about as well) and
 `advisories` with each one's `id`, `aliases`, `severity`, `fixed_in` and
 `url`). Its location is the line that sets the version: the manifest's
 declaration, or the lockfile's entry for a package nothing declares. `GET /api/v1/rules`
-marks such a rule `when_asked: true`. Each rule there has `precision` (what a
+marks such a rule `when_asked: true`. Each rule there has `languages` (those
+whose code it reads, or `null` for one that reads the repository itself), `precision` (what a
 finding shows as its confidence), `stated_precision` (its author's estimate)
 and `judged` (`true_positive`, `false_positive`, `debatable`: what reviewers
 judged of its findings on audited repositories, or `null` when none was

@@ -355,8 +355,8 @@ function printCoverage(run: Run): void {
 
 /** The rules that were no part of the analysis, and how to ask for them: a count of rules never passes one over. */
 function printNotAsked(run: Run): void {
-  for (const { said, how } of notAskedLines(run.coverage)) {
-    console.log(`  ${bold('Not asked:')}      ${said}`);
+  for (const { label, said, how } of notAskedLines(run.coverage)) {
+    console.log(`  ${bold(label.padEnd(16))}${said}`);
     for (const line of how) console.log(dim(`                  ${line}`));
   }
 }

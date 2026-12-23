@@ -77,6 +77,8 @@ export interface Rule {
   fix: string;
   effort: { baseHours: number; perOccurrenceHours: number };
   quantifiable_with: string[];
+  /** The languages whose code it reads (a project with none of it does not count the rule); null for one that reads the repository, whatever its code is written in. Absent from a server before it was served. */
+  languages?: string[] | null;
   /** Reads evidence gathered only when an analysis asks for it (the lookup of known vulnerabilities): no part of an analysis that did not ask. */
   when_asked: boolean;
   enabled: boolean;

@@ -27,7 +27,7 @@ import type {
   ProjectFacts,
   Severity,
 } from '@recurrsive/core';
-import { addUnder, HISTORY_DEFAULTS, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks, inTextOrder } from '@recurrsive/core';
+import { addUnder, HISTORY_DEFAULTS, listed, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks, inTextOrder } from '@recurrsive/core';
 import type { Judged, RuleFeedback } from '@recurrsive/core';
 import { CallGraph } from './call-graph.js';
 import { RequestData } from './request-data.js';
@@ -123,10 +123,14 @@ type CodeFactKey = 'symbols' | 'imports' | 'exports' | 'endpoints' | 'requestHoo
  */
 export type RepositoryFacts = Omit<ProjectFacts, CodeFactKey>;
 
+/** The readers of code: one reads TypeScript, JavaScript and the script of components, another Python. */
+export type CodeReader = 'js' | 'python';
+
 /** What a rule declares of the evidence it reads. */
 interface RuleEvidence {
   needs?: EvidenceNeedId[];
   reads?: 'code' | 'repository';
+  languages?: readonly CodeReader[];
 }
 
 /**
@@ -179,6 +183,15 @@ export const IMPORTING_LANGUAGES: Record<Ecosystem, ReadonlySet<string>> = {
   go: new Set(['go']),
 };
 
+/** The languages each reader reads, and what they are called together. */
+const READ_BY: Readonly<Record<CodeReader, { names: readonly string[]; languages: ReadonlySet<string> }>> = {
+  js: { names: ['TypeScript', 'JavaScript'], languages: IMPORTING_LANGUAGES.npm },
+  python: { names: ['Python'], languages: IMPORTING_LANGUAGES.pypi },
+};
+
+/** The languages whose code a rule reads, by name; undefined for one that reads the repository, whatever its code is written in. */
+export const languagesRead = (rule: Pick<Rule, 'languages'>): string[] | undefined => rule.languages?.flatMap((reader) => READ_BY[reader].names);
+
 /** The ecosystem whose importers a need names, when it is one of those needs. */
 const IMPORTERS_NEEDED: Partial<Record<EvidenceNeedId, Ecosystem>> = {
   'code.importers.npm': 'npm',
@@ -218,7 +231,7 @@ export const isOptIn = (rule: RuleEvidence): boolean => needsOf(rule).some((need
  */
 export function notAskedFor(rule: RuleEvidence, facts: ProjectFacts): { needId: EvidenceNeedId; reason: string } | undefined {
   for (const need of needsOf(rule)) {
-    const evidence = evidenceFor(need, facts);
+    const evidence = evidenceFor(need, facts, rule);
     if (evidence.state === 'not_applicable') return { needId: need, reason: evidence.reason ?? 'the evidence it reads was not asked for' };
   }
   return undefined;
@@ -273,11 +286,13 @@ interface RuleDefinition {
  * A rule reads code unless it says it reads the repository: then it is given
  * no fact extracted from code (the compiler refuses one that asks), and it
  * runs whatever language the project is written in. Every other rule needs
- * code that was read, and says it did not run where none was.
+ * code that was read, says it did not run where none was, and names the
+ * languages it reads: in a project with no code in any of them it is no part
+ * of the analysis, and is never counted as a rule that ran and found nothing.
  */
 export type Rule = RuleDefinition & (
-  | { reads?: 'code'; check(facts: ProjectFacts, index: FactIndex): RuleHit[] }
-  | { reads: 'repository'; check: (facts: RepositoryFacts, index: FactIndex) => RuleHit[] }
+  | { reads?: 'code'; languages: readonly CodeReader[]; check(facts: ProjectFacts, index: FactIndex): RuleHit[] }
+  | { reads: 'repository'; languages?: never; check: (facts: RepositoryFacts, index: FactIndex) => RuleHit[] }
 );
 
 /** Precomputed lookups shared by all rules. */
@@ -772,9 +787,21 @@ export function partialEvidence(rule: RuleEvidence, facts: ProjectFacts): { need
  * words a sentence can carry ("…: rule, rule"): short, the same for every
  * rule that lacks the same thing.
  */
-function evidenceFor(need: EvidenceNeedId, facts: ProjectFacts): EvidenceRequirementResult {
+/** Whether a project whose code was read has any the rule reads: read, there and not read, or not there at all, and then there is nothing for it to say. */
+function codeInItsLanguages(facts: ProjectFacts, readers: readonly CodeReader[] | undefined): EvidenceRequirementResult {
+  const read = (readers ?? []).map((reader) => READ_BY[reader]);
+  const isIts = (file: FileFact): boolean => read.some((r) => r.languages.has(file.language));
+  if (read.length === 0 || facts.files.some((file) => file.parsed && isIts(file))) return { id: 'code', state: 'available' };
+  const names = listed(read.flatMap((r) => r.names));
+  const unread = facts.files.filter((file) => file.role === 'source' && isIts(file)).length;
+  return unread > 0
+    ? { id: 'code', state: 'unavailable', reason: `${plural(unread, 'source file')} in ${names} ${unread === 1 ? 'was' : 'were'} not read` }
+    : { id: 'code', state: 'not_applicable', reason: `for ${names} code, which this project does not have` };
+}
+
+function evidenceFor(need: EvidenceNeedId, facts: ProjectFacts, rule: RuleEvidence): EvidenceRequirementResult {
   if (need === 'code') {
-    if (facts.files.some((file) => file.parsed)) return { id: need, state: 'available' };
+    if (facts.files.some((file) => file.parsed)) return codeInItsLanguages(facts, rule.languages);
     const code = codeRead(facts);
     return {
       id: need, state: 'unavailable',
@@ -842,7 +869,12 @@ export class RuleAnalyzer implements Analyzer {
         ctx.recordRuleExecution?.({ analyzerId: this.id, ruleId: rule.id, status: 'disabled', evidence: [] });
         continue;
       }
-      const evidence = needsOf(rule).map((need) => evidenceFor(need, ctx.facts!));
+      const evidence = needsOf(rule).map((need) => evidenceFor(need, ctx.facts!, rule));
+      // Nothing in its languages is nothing to find: what it once reported in code that is gone is gone with it
+      if (evidence.some((item) => item.id === 'code' && item.state === 'not_applicable')) {
+        ctx.recordRuleExecution?.({ analyzerId: this.id, ruleId: rule.id, status: 'ran', evidence });
+        continue;
+      }
       if (evidence.some((item) => item.state !== 'available')) {
         ctx.recordRuleExecution?.({ analyzerId: this.id, ruleId: rule.id, status: 'skipped', evidence });
         continue;

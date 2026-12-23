@@ -15,6 +15,9 @@ export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+/** Names in a sentence: `a`, `a and b`, `a, b and c`. */
+export const listed = (names: readonly string[]): string => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(''));
+
 /** A version as its numbers and what follows them: `1.10.2-rc.1` → [[1, 10, 2], '-rc.1']. */
 function versionParts(version: string): [number[], string] {
   const numbers = /^v?(\d+(?:\.\d+)*)/.exec(version);

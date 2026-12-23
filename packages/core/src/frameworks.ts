@@ -9,6 +9,8 @@
  * a clean result.
  */
 
+import { listed } from './utils/text.js';
+
 /** A framework that answers HTTP requests, by the name an analysis gives it (`frameworks` in the facts). */
 export interface WebFramework {
   id: string;
@@ -43,9 +45,6 @@ export const WEB_FRAMEWORKS: readonly WebFramework[] = [
 ];
 
 const BY_ID: ReadonlyMap<string, WebFramework> = new Map(WEB_FRAMEWORKS.map((f) => [f.id, f]));
-
-/** "A, B and C" of names. */
-const listed = (names: readonly string[]): string => (names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
 /** Of the frameworks a project uses, those that answer requests and whose routes are not read, by name. */
 export function frameworksWithUnreadRoutes(frameworks: readonly string[]): string[] {

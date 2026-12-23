@@ -3,7 +3,7 @@
  */
 
 import { posix } from 'node:path';
-import { addUnder, COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, plural, repairsItsFiles, SCREEN_LINES, routeName, inTextOrder } from '@recurrsive/core';
+import { listed, addUnder, COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, plural, repairsItsFiles, SCREEN_LINES, routeName, inTextOrder } from '@recurrsive/core';
 import type { FactLocation, PerformanceFact, ProjectFacts } from '@recurrsive/core';
 import type { FactIndex, Rule, RuleHit } from './framework.js';
 import { commitEvidence, fileLoc, listedCommits, perFile, quantile, wholeFile } from './framework.js';
@@ -13,6 +13,7 @@ import type { GraphNode, Reached } from './call-graph.js';
 export const reliabilityRules: Rule[] = [
   {
     id: 'reliability.http-call-without-timeout',
+    languages: ['js', 'python'],
     title: 'Outbound HTTP calls without a timeout',
     category: 'reliability',
     severity: 'medium',
@@ -30,6 +31,7 @@ export const reliabilityRules: Rule[] = [
   },
   {
     id: 'reliability.swallowed-error',
+    languages: ['js', 'python'],
     title: 'Errors silently swallowed',
     category: 'reliability',
     severity: 'medium',
@@ -45,6 +47,7 @@ export const reliabilityRules: Rule[] = [
   },
   {
     id: 'reliability.silent-wait',
+    languages: ['js'],
     title: 'Waits and retries that give up without saying so',
     category: 'reliability',
     severity: 'medium',
@@ -102,6 +105,7 @@ const OWN_LOOP_EACH: ReadonlySet<string> = new Set(['flask']);
 export const performanceRules: Rule[] = [
   {
     id: 'performance.sequential-await-in-loop',
+    languages: ['js', 'python'],
     title: 'Independent async calls awaited one at a time',
     category: 'performance',
     severity: 'low',
@@ -118,6 +122,7 @@ export const performanceRules: Rule[] = [
   },
   {
     id: 'performance.blocking-work',
+    languages: ['js', 'python'],
     replaces: ['performance.blocking-io-in-async'],
     title: 'Work that holds the server\'s thread',
     category: 'performance',
@@ -375,6 +380,7 @@ const MODULE_EXPORTS_SHOWN = 6;
 export const architectureRules: Rule[] = [
   {
     id: 'architecture.import-cycle',
+    languages: ['js', 'python'],
     title: 'Circular dependencies between modules',
     category: 'architecture',
     severity: 'medium',
@@ -400,6 +406,7 @@ export const architectureRules: Rule[] = [
   },
   {
     id: 'architecture.complex-function',
+    languages: ['js', 'python'],
     title: 'Functions too complex to change safely',
     category: 'architecture',
     severity: 'medium',
@@ -416,6 +423,7 @@ export const architectureRules: Rule[] = [
   },
   {
     id: 'architecture.hotspot',
+    languages: ['js', 'python'],
     needs: ['git.history'],
     title: 'Complex code that changes often (hotspots)',
     category: 'architecture',
@@ -451,6 +459,7 @@ export const architectureRules: Rule[] = [
   },
   {
     id: 'architecture.change-coupling',
+    languages: ['js', 'python'],
     needs: ['git.history'],
     title: 'Files that always change together',
     category: 'architecture',
@@ -485,6 +494,7 @@ export const architectureRules: Rule[] = [
   },
   {
     id: 'architecture.knowledge-concentration',
+    languages: ['js', 'python'],
     needs: ['git.history.complete-window'],
     title: 'Code only one person changes',
     category: 'developer_experience',
@@ -533,6 +543,7 @@ export const architectureRules: Rule[] = [
   },
   {
     id: 'architecture.unused-export',
+    languages: ['js'],
     // "Nothing uses it" is said only when every file that could import a TypeScript or JavaScript module was read
     needs: ['code.importers.npm'],
     title: 'Exported code nothing uses',
@@ -558,7 +569,6 @@ export const architectureRules: Rule[] = [
       const use = ix.exportUse;
       const tested = (tests: ReadonlySet<string>): string => (tests.size > 0 ? `: only ${plural(tests.size, 'test file')} ${tests.size === 1 ? 'does' : 'do'}` : '');
       const named = (e: { name: string }): string => (e.name === 'default' ? 'the default export' : `\`${e.name}\``);
-      const listed = (names: string[]): string => (names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
       const hits: RuleHit[] = [];
 
       // A module product code never loads: all of it is unused, whatever it exports

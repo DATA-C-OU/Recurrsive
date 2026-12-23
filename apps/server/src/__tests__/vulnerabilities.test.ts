@@ -103,6 +103,13 @@ describe('the lookup of known vulnerabilities on a server', () => {
     expect(rules.filter((r) => r.when_asked).map((r) => r.id)).toEqual(['dependency.known-vulnerability']);
   });
 
+  it('says of each rule which languages it reads, or that it reads the repository', async () => {
+    const rules = new Map(((await get('/api/v1/rules')).json().data as Array<{ id: string; languages: string[] | null }>).map((r) => [r.id, r.languages]));
+    expect(rules.get('security.sql-built-from-input')).toEqual(['TypeScript', 'JavaScript', 'Python']);
+    expect(rules.get('ux.image-without-alt')).toEqual(['TypeScript', 'JavaScript']);
+    expect(rules.get('security.unpinned-ci-actions')).toBeNull();
+  });
+
   it('is an admin\'s to turn on', async () => {
     const refused = await app.inject({ method: 'PATCH', url: '/api/v1/config', headers: analyst, payload: { lookup_vulnerabilities: true } });
     expect(refused.statusCode).toBe(403);

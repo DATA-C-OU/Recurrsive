@@ -21,6 +21,7 @@ vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', u
 const rule = (id: string, analyzer: string, analyzer_name: string, severity: string, enabled = true): Rule => ({
   id, analyzer, analyzer_name, title: `Rule ${id}`, category: 'security', severity, precision: 0.9, stated_precision: 0.9, judged: null,
   basis: 'basis', rationale: 'why', fix: 'fix', effort: { baseHours: 1, perOccurrenceHours: 0.5 }, quantifiable_with: [], when_asked: false, enabled,
+  languages: id.startsWith('docs') ? null : ['TypeScript', 'JavaScript'],
 });
 
 const RULES = [rule('security.sql', 'security', 'Security', 'critical'), rule('security.ssrf', 'security', 'Security', 'high', false), rule('docs.env', 'docs', 'Documentation', 'low')];
@@ -91,6 +92,15 @@ describe('Rules page', () => {
     fireEvent.click(sql);
     expect(await screen.findByRole('alert')).toHaveTextContent('Only an admin can switch rules');
     expect(screen.getByRole('switch', { name: 'Run the rule Rule security.sql' })).toBeChecked();
+  });
+
+  it('says which languages a rule reads, and of one that reads the repository, that it does', async () => {
+    serve();
+    render(<RulesPage />, { wrapper: ProjectsProvider });
+    const [sql, , env] = (await screen.findAllByRole('listitem')).filter((item) => within(item).queryByText(/^Rule /));
+    expect(within(sql!).getByText('TypeScript, JavaScript')).toBeInTheDocument();
+    expect(within(sql!).getByText(/TypeScript, JavaScript code\. A project with none is not told this rule ran\./)).toBeInTheDocument();
+    expect(within(env!).getByText(/the repository itself, whatever its code is written in\./)).toBeInTheDocument();
   });
 
   it('filters by what runs, and shows a viewer the state without switches', async () => {
