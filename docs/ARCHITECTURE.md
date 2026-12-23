@@ -192,6 +192,15 @@ without an error).
   too (`django.ts`, `loads`): a module taken in with `include('app.urls')`,
   and the project's URL configuration for a test that asks its test client
   for a URL.
+- `mounted-routes.ts`: where a route answers when its router is given an
+  address somewhere else. The readers say what a file registers routes on
+  and by which names others reach it (`ProjectFacts.routers`), and what it
+  mounts where (`mounts`; `ts-mounts.ts`, and `python.ts` for FastAPI's
+  `include_router`, Flask's `register_blueprint` and Starlette's `mount`);
+  this joins them through imports, re-exports, `require` and a Fastify
+  plugin's parameter, outward from each router, in at most 200 steps, and
+  puts the address before the route's own path. The product's routers are
+  mounted by the product: what a test mounts is the test's.
 - `placed-routes.ts`: the routes a framework names by where their files
   are. Each TypeScript or JavaScript file gives what it offers one (kept per
   file): the exports a convention reads (a function named for a method,

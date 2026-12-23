@@ -65,6 +65,13 @@ they remain in the git history.
   imported class was looked for by its name alone, which could lead to
   another class's method and miss its own. Request data is followed the same
   ways.
+- A route is known by its whole address. Its own path was all that was read
+  of it, so the routes of a router another file mounts were `GET /` or
+  `GET /:id` on every surface. Where routers are mounted is followed now
+  through as many files and routers as there are: Express, Koa (with
+  koa-mount), Hono and Fastify's plugins, FastAPI and Flask. A router
+  mounted at several addresses has them all, and one whose prefix the code
+  computes keeps what is known.
 - A Python function that a web framework hands its request to, or that asks
   Tornado's handler for it, is known to answer one though no route that was
   read leads there. Such a function was believed only in a package where no

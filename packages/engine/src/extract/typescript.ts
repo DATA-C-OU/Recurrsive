@@ -22,6 +22,8 @@ import type {
   FactLocation,
   HandedOnFact,
   ModuleObjectFact,
+  RouterFact,
+  RouterMountFact,
   HttpFramework,
   ImportFact,
   LlmCallFact,
@@ -50,6 +52,7 @@ import { codeText } from './ts-code-text.js';
 import { checkedParameters } from './ts-input.js';
 import { parseSource, scriptKindOf } from './ts-parse.js';
 import { routerFramework } from './ts-routes.js';
+import { MountRecorder } from './ts-mounts.js';
 import { ROUTER_RECEIVER, routeRegistrations, type CallSite } from './ts-route-calls.js';
 import { addressIn, commandRun, httpClientOf, isOwnText, queryRun } from './ts-sinks.js';
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
@@ -78,6 +81,8 @@ export interface TsFileFacts {
   calls: CallFact[];
   handedOn: HandedOnFact[];
   objects: ModuleObjectFact[];
+  routers: RouterFact[];
+  mounts: RouterMountFact[];
   accessibility: AccessibilityFact[];
   objectReconstructions: ObjectReconstructionFact[];
   /** Python: the lists of URL patterns the file builds and the views it defines, joined across files into Django's endpoints (./django.ts). */
@@ -438,7 +443,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   const erased = erasedImports(sf, path);
   const out: TsFileFacts = {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
-    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
+    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], routers: [], mounts: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
   };
 
   const loc = (node: ts.Node): FactLocation => {
@@ -744,7 +749,8 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
 
   // ── Calls between functions (the call graph's part, in ts-calls.ts) ──────
   const calls = new CallRecorder(path, out, loc, (name) => importedFrom.get(name) ?? loadedFrom.get(name));
-  const routes = routeRegistrations({ path, sf, framework: fw, loc, add: (endpoint, handler) => { calls.handler(endpoint, handler); out.endpoints.push(endpoint); } });
+  const mounts = new MountRecorder(sf, out, loc);
+  const routes = routeRegistrations({ path, sf, framework: fw, loc, add: (endpoint, handler, on) => { calls.handler(endpoint, handler); mounts.registeredOn(on); out.endpoints.push(endpoint); } });
 
   // ── Imports ─────────────────────────────────────────────────────────────
   const importStatement = (node: ts.Node): void => {
@@ -999,7 +1005,10 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     const recv = rootIdentifier(callee);
     // The router its binding shows, or one the file's framework makes and its name says it is
     const framework = routerFramework(callee.expression) ?? (recv && fw !== 'unknown' && fw !== 'nestjs' && ROUTER_RECEIVER.test(recv) ? fw : undefined);
-    if (recv && framework) calls.hook(call, recv, last, framework);
+    if (recv && framework) {
+      calls.hook(call, recv, last, framework);
+      mounts.call(call, callee.expression, last, framework);
+    }
   };
 
   // Empty .catch(() => {}), except a best-effort cleanup while an error is handled or in finally

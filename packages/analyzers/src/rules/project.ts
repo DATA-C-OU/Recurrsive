@@ -510,6 +510,23 @@ class ByPath<T> {
   }
 }
 
+/** Every address a route answers at, as documents are compared by. */
+const addressesOf = (route: EndpointFact): string[] => [route.path, ...(route.otherAddresses ?? [])].map(normalizePath);
+
+/** Routes, by every address they answer at. */
+function byAddress(routes: readonly EndpointFact[]): ByPath<EndpointFact> {
+  const placed = new ByPath<EndpointFact>();
+  for (const route of routes) for (const path of addressesOf(route)) placed.add(path, route);
+  return placed;
+}
+
+/** How many there are of each HTTP method. */
+function byMethod(items: ReadonlyArray<{ method: string }>): Map<string, number> {
+  const count = new Map<string, number>();
+  for (const { method } of items) count.set(method, (count.get(method) ?? 0) + 1);
+  return count;
+}
+
 const packageDirOf = (route: EndpointFact, ix: FactIndex): string => ix.packageOf(route.loc.file)?.dir ?? '';
 
 /**
@@ -943,7 +960,7 @@ export const apiRules: Rule[] = [
     category: 'documentation',
     severity: 'medium',
     precision: 0.7,
-    basis: 'Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalized, prefix differences tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, are not API operations; a route the code keeps out of the description is not missing from it; a path that is only `/` is a router\'s whose mount path is set elsewhere, and is not compared; a document none of whose operations is a route in code describes another API, or routes the analysis does not read, and is not compared; in a repository of several packages it describes those whose routes answer its operations best, and another service\'s routes are not missing from it). Where the routes\' framework builds the description from them (FastAPI, or @nestjs/swagger, @fastify/swagger, @hono/zod-openapi, hono-openapi, tsoa, drf-spectacular, drf-yasg, flask-smorest, APIFlask, flask-openapi3 or SpecTree as a dependency), a document out of date is one copy to generate again, not a page to write per route',
+    basis: 'Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalized, a route at every address its router is mounted at as far as the code says one, prefix differences beyond that tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, are not API operations; a route the code keeps out of the description is not missing from it; a path that is only `/` is a router\'s whose mount path could not be read, and is not compared; a document none of whose operations is a route in code describes another API, or routes the analysis does not read, and is not compared; in a repository of several packages it describes those whose routes answer its operations best, and another service\'s routes are not missing from it). Where the routes\' framework builds the description from them (FastAPI, or @nestjs/swagger, @fastify/swagger, @hono/zod-openapi, hono-openapi, tsoa, drf-spectacular, drf-yasg, flask-smorest, APIFlask, flask-openapi3 or SpecTree as a dependency), a document out of date is one copy to generate again, not a page to write per route',
     rationale: 'Clients, SDK generators and API gateways rely on the description; undocumented routes are unusable or untested by consumers, and documented-but-removed routes break them.',
     fix: 'Generate the OpenAPI document from route schemas (e.g. @fastify/swagger, zod-to-openapi) and check it in CI.',
     effort: { baseHours: 2, perOccurrenceHours: 0.25 },
@@ -958,8 +975,7 @@ export const apiRules: Rule[] = [
       const routes = facts.endpoints.filter((e) => ix.isProduct(e.loc.file) && !SITE_FILE.test(e.path));
       // A route registered for every method answers any operation on its path; it is not itself an operation to document
       const code = routes.filter((e) => e.method !== 'ALL');
-      const routesByPath = new ByPath<EndpointFact>();
-      for (const e of routes) routesByPath.add(normalizePath(e.path), e);
+      const routesByPath = byAddress(routes);
       const isRoute = (o: { method: string; norm: string }): boolean => routesByPath.matching(o.norm).some((e) => answers(e, o.method));
       // Each document is compared only when it describes this code: at least one of its operations is a route here
       const specs = facts.apiSpecs
@@ -972,16 +988,11 @@ export const apiRules: Rule[] = [
       const described = code.filter((e) => packages.has(packageDirOf(e, ix)) && !e.hidden && !UNPLACED.test(normalizePath(e.path)));
       const opsByPath = new ByPath<{ method: string }>();
       for (const o of ops) opsByPath.add(o.norm, o);
-      const undocumented = described.filter((e) => !opsByPath.matching(normalizePath(e.path)).some((o) => o.method === e.method));
+      const undocumented = described.filter((e) => !addressesOf(e).some((path) => opsByPath.matching(path).some((o) => o.method === e.method)));
       // Such a route may answer a documented operation: only operations they are too few to answer are without a route
       const noRouteSeen = ops.filter((o) => !isRoute(o));
-      const counted = (methods: readonly string[]): Map<string, number> => {
-        const count = new Map<string, number>();
-        for (const method of methods) count.set(method, (count.get(method) ?? 0) + 1);
-        return count;
-      };
-      const withoutRoute = counted(noRouteSeen.map((o) => o.method));
-      const unplaced = counted(code.filter((e) => UNPLACED.test(normalizePath(e.path))).map((e) => e.method));
+      const withoutRoute = byMethod(noRouteSeen);
+      const unplaced = byMethod(code.filter((e) => UNPLACED.test(normalizePath(e.path))));
       const stale = unreadSource(facts).length > 0 ? [] : noRouteSeen.filter((o) => (withoutRoute.get(o.method) ?? 0) > (unplaced.get(o.method) ?? 0));
       if (undocumented.length === 0 && stale.length === 0) return [];
       const names = specs.map((s) => s.path).join(', ');

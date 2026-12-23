@@ -238,6 +238,12 @@ function isMiddleware(method: TSNode, cls: TSNode): boolean {
 }
 /** What a router or an application made in another file is called, when its name is all there is to go by. */
 const ROUTER_NAME = /^(app|router|api|bp|blueprint|[a-z_]+_router|[a-z_]+_bp)$/;
+/** How a router is given its address: where the call takes the router and the prefix, and whether the prefix takes the place of the router's own. */
+const MOUNTS: ReadonlyMap<string, { router: number; named: string; at: number; prefix: string; replaces?: true }> = new Map([
+  ['include_router', { router: 0, named: 'router', at: Infinity, prefix: 'prefix' }],
+  ['register_blueprint', { router: 0, named: 'blueprint', at: Infinity, prefix: 'url_prefix', replaces: true }],
+  ['mount', { router: 1, named: 'app', at: 0, prefix: 'path' }],
+]);
 /** What makes one, in FastAPI and Flask. */
 const MAKES_ROUTER = /(^|\.)(FastAPI|APIRouter|Flask|Blueprint)$/;
 /** Whether a route or a router is made with `include_in_schema=False`: FastAPI leaves it out of the description it builds. */
@@ -251,7 +257,7 @@ const saysNotInSchema = (call: TSNode): boolean => keywordArguments(call).get('i
 class PythonFile {
   readonly out: TsFileFacts = {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
-    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
+    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], routers: [], mounts: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
   };
   /** A local name → the module it was imported from. */
   private readonly importedFrom = new Map<string, string>();
@@ -548,7 +554,28 @@ class PythonFile {
     const name = n.childForFieldName('left')?.text;
     if (!name || made?.type !== 'call' || !MAKES_ROUTER.test(made.childForFieldName('function')?.text ?? '')) return;
     const kw = keywordArguments(made);
-    this.routers.set(name, { line: this.loc(n).line, prefix: strValue(kw.get('prefix') ?? kw.get('url_prefix')) ?? '', hidden: saysNotInSchema(made) });
+    const prefix = strValue(kw.get('prefix') ?? kw.get('url_prefix')) ?? '';
+    const { line } = this.loc(n);
+    this.routers.set(name, { line, prefix, hidden: saysNotInSchema(made) });
+    this.out.routers.push({ router: `${name}@${line}`, known: [name], ...(prefix !== '' ? { prefix } : {}), loc: this.loc(n) });
+  }
+
+  /** `app.include_router(users, prefix="/users")`, `app.register_blueprint(users, url_prefix="/users")`, `app.mount("/users", users)`: a router is given its address. */
+  private mounts(call: TSNode): void {
+    const callee = call.childForFieldName('function')!;
+    const how = callee.type === 'attribute' ? MOUNTS.get(callee.childForFieldName('attribute')?.text ?? '') : undefined;
+    const onto = how && callee.childForFieldName('object');
+    if (!how || !onto) return;
+    const args = positional(call);
+    const kw = keywordArguments(call);
+    const router = args[how.router] ?? kw.get(how.named);
+    const named = router && chainOf(unwrapped(router));
+    if (named === undefined || named.startsWith('.')) return;
+    const given = kw.get(how.prefix) ?? args[how.at];
+    const isGiven = given !== undefined && given.type !== 'none';
+    const prefix = isGiven ? strValue(given) : '';
+    const made = (name: string): string => { const line = this.routers.get(name)?.line; return line === undefined ? name : `${name}@${line}`; };
+    this.out.mounts.push({ router: made(named), onto: made(onto.text), ...(prefix !== undefined ? { prefix } : {}), ...(how.replaces && isGiven ? { replaces: true as const } : {}), loc: this.loc(call) });
   }
 
   /** The endpoints a function's decorators declare (`@app.get("/x")`, `@bp.route("/x", methods=[…])`). */
@@ -628,6 +655,7 @@ class PythonFile {
     if (this.followed) this.calls.call(n, this.runsIn);
     if (this.followed) this.calls.handsOn(n, this.runsIn, this.carried, { guardsUrl: () => this.guardsUrl(), sqlIn: (e) => { const built = this.top().sql.builtAs(e, e); return built && { text: built.text.slice(0, SNIPPET), loc: this.loc(built) }; } });
     this.blockingWork(n);
+    this.mounts(n);
   }
 
   /** A call that holds the thread until it is done, in a function: whether anything waits for it is the rule's to ask. */
