@@ -38,6 +38,9 @@ they remain in the git history.
   relationship at once and named only those near by; MCP's `get_entity` and
   `explain_entity` also listed relationships between other entities as if
   they were its own, half of all they said on one project, to the model too.
+- The first pages of a very large kind of connections (the files of a
+  repository) come without reading all of it, and a list says "Loading 21–40 of
+  45…" while its next page is on its way.
 - MCP's `analyze_impact` and `trace_dependency` answer on a real project:
   they followed every way from one file to another, whose number explodes, and
   gave no answer in 40 seconds for a much-used file of a project of 1,200.

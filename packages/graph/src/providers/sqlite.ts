@@ -99,6 +99,9 @@ function rowToRelationship(row: Record<string, unknown>): Relationship {
 /** Connections of each kind returned when no number is asked for. */
 export const CONNECTIONS_SHOWN = 20;
 
+/** A kind of connections this large is worth looking for among the names in order before its own are all read and sorted. */
+const LARGE_KIND = 1000;
+
 /** The most entities named as what a word could mean. */
 const CANDIDATES_SHOWN = 10;
 
@@ -533,20 +536,38 @@ export class SqliteGraphClient implements ExtendedGraphClient {
     }
   }
 
-  /** A page of one kind of an entity's connections, by the qualified name of the entity at the other end. */
+  /**
+   * A page of one kind of an entity's connections, by the qualified name of
+   * the entity at the other end. Which ones it holds is found from the
+   * indexes and the names; only their rows are read whole.
+   */
   private connectionPage(
-    db: Database.Database, entityId: string, kind: Pick<ConnectionGroup, 'direction' | 'type'>, limit: number, offset: number,
+    db: Database.Database, entityId: string, kind: Pick<ConnectionGroup, 'direction' | 'type' | 'total'>, limit: number, offset: number,
   ): ConnectionGroup['connections'] {
-    const [own, other] = kind.direction === 'out' ? ['source_id', 'target_id'] : ['target_id', 'source_id'];
-    // The page is chosen from the index and the names, and only its rows are read whole; each as its two tables, whose columns share names
+    const [own, other, index] = kind.direction === 'out' ? ['source_id', 'target_id', 'idx_relationships_from'] : ['target_id', 'source_id', 'idx_relationships_to'];
+    const page = { id: entityId, type: kind.type, limit, offset };
+    // Every name of the graph in order, keeping those related, as far as a budget goes: a kind that is a large part of the
+    // graph has its first pages among the first names. A kind whose names lie together further on is not found this way
+    const budget = kind.total * 2;
+    const held = kind.total < LARGE_KIND ? 0 : (db.prepare('SELECT MAX(rowid) FROM entities').pluck().get() as number);
+    const within = held > 0 && ((offset + limit) * held) / kind.total <= budget;
+    const walked = !within ? [] : db.prepare(`
+      SELECT entities.id FROM (SELECT id FROM entities ORDER BY qualified_name, id LIMIT @budget) AS entities
+      WHERE EXISTS (SELECT 1 FROM relationships INDEXED BY ${index} WHERE ${own} = @id AND type = @type AND ${other} = entities.id)
+      LIMIT @limit OFFSET @offset
+    `).pluck().all({ ...page, budget }) as string[];
+    // Fewer than a page: the budget ran out before it was full, or the kind did. Then its own names are read, and sorted
+    const ids = walked.length === limit ? walked : db.prepare(`
+      SELECT entities.id FROM relationships JOIN entities ON entities.id = relationships.${other}
+      WHERE relationships.${own} = @id AND relationships.type = @type
+      ORDER BY entities.qualified_name, entities.id LIMIT @limit OFFSET @offset
+    `).pluck().all(page) as string[];
+    // Each row as its two tables, whose columns share names
     const rows = db.prepare(`
-      SELECT relationships.*, entities.* FROM (
-        SELECT r.rowid AS relationship, e.rowid AS entity FROM relationships r JOIN entities e ON e.id = r.${other}
-        WHERE r.${own} = @id AND r.type = @type
-        ORDER BY e.qualified_name, e.id LIMIT @limit OFFSET @offset
-      ) AS page JOIN relationships ON relationships.rowid = page.relationship JOIN entities ON entities.rowid = page.entity
+      SELECT relationships.*, entities.* FROM relationships JOIN entities ON entities.id = relationships.${other}
+      WHERE relationships.${own} = @id AND relationships.type = @type AND relationships.${other} IN (SELECT value FROM json_each(@ids))
       ORDER BY entities.qualified_name, entities.id
-    `).expand().all({ id: entityId, type: kind.type, limit, offset }) as Array<{ relationships: Record<string, unknown>; entities: Record<string, unknown> }>;
+    `).expand().all({ id: entityId, type: kind.type, ids: JSON.stringify(ids) }) as Array<{ relationships: Record<string, unknown>; entities: Record<string, unknown> }>;
     return rows.map((row) => ({ relationship: rowToRelationship(row.relationships), entity: rowToEntity(row.entities) }));
   }
 

@@ -157,7 +157,7 @@ export default function FindingsPage() {
                 );
               })}
             </ul>
-            <Pager offset={offset} shown={page.data.length} total={page.total} size={PAGE_SIZE} onChange={setOffset} />
+            <Pager offset={offset} total={page.total} size={PAGE_SIZE} loading={findings.loading} onChange={setOffset} />
           </div>
         )}
       </DataView>

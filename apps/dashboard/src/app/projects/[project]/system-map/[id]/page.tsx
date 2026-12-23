@@ -90,7 +90,7 @@ function Connections({ entityId, first }: { entityId: string; first: GraphConnec
           <>
             <EntityList entities={kind.connections.map((c) => c.entity)} label={first.label} />
             {total > size && (
-              <Pager offset={offset} shown={kind.connections.length} total={total} size={size} onChange={setOffset} label={`${first.label}: pages`} className="mt-3" />
+              <Pager offset={offset} total={total} size={size} loading={state.loading} onChange={setOffset} label={`${first.label}: pages`} className="mt-3" />
             )}
           </>
         )}
