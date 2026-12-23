@@ -266,7 +266,8 @@ describe('commands on real analyze output', () => {
     const [entity] = JSON.parse((await run(dir, 'search', 'summarize', '--json')).output) as Array<{ id: string }>;
     const { output, exitCode } = await run(dir, 'graph', '--neighbors', entity!.id.slice(0, 8));
     expect(exitCode).toBe(0);
-    expect(output).toContain('Neighbors of: summarize');
+    expect(output).toContain('Connections of: summarize');
+    expect(output).toMatch(/Contained in.* \(1\)/);
   });
 
   it('graph --export writes the whole graph to one file: JSON with every record, or GraphML by the file\'s extension', async () => {

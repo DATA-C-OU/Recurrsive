@@ -37,8 +37,9 @@ export default function ArchitecturePage() {
       <Section title="Knowledge graph">
         <p>
           Facts become entities (files, modules, functions, classes, endpoints, models, dependencies) and relationships (contains,
-          imports, depends on, uses model) with deterministic IDs, synchronised into a SQLite graph in one transaction. Search and
-          neighbourhood queries run as recursive SQL and are tested against a real graph. Calls between functions are not extracted.
+          imports, depends on, uses model) with deterministic IDs, synchronised into a SQLite graph in one transaction. What an
+          entity is connected to, what depends on it and what a search finds are read from the graph, the same way for the
+          dashboard, the command line, the API and MCP. Calls between functions are not extracted.
         </p>
       </Section>
 

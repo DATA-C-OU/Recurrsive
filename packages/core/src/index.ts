@@ -22,6 +22,7 @@ export {
   type SourceLocationRef,
   // Relationships
   RelationTypeSchema,
+  relationWords,
   RelationshipSchema,
   type RelationType,
   type Relationship,

@@ -11,7 +11,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Mock all external dependencies
-vi.mock('@recurrsive/graph', () => ({
+// the graph client is replaced; what the package computes without one is the real thing
+vi.mock('@recurrsive/graph', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   createGraphClient: vi.fn().mockResolvedValue({
     getStats: vi.fn().mockResolvedValue({ entityCount: 0, relationshipCount: 0, entityTypes: {}, relationshipTypes: {} }),
     getEntities: vi.fn().mockResolvedValue([]),

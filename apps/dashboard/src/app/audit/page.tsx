@@ -10,6 +10,7 @@
 
 import { useState } from "react";
 import { Page, inputClass } from "@/components/page";
+import { Pager } from "@/components/pager";
 import { DataView, EmptyState } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
 import { getAuditLog, getUsers } from "@/lib/api";
@@ -117,29 +118,10 @@ export default function AuditPage() {
                 );
               })}
             </ol>
-            <nav className="flex items-center justify-between border-t border-white/10 px-4 py-3 text-sm text-text-secondary" aria-label="Pagination">
-              <span>
-                {offset + 1}–{offset + page.data.length} of {page.total}
-              </span>
-              <span className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={offset === 0}
-                  onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-                  className="rounded-lg border border-white/10 px-3 py-1.5 disabled:opacity-50"
-                >
-                  Newer
-                </button>
-                <button
-                  type="button"
-                  disabled={offset + page.data.length >= page.total}
-                  onClick={() => setOffset(offset + PAGE_SIZE)}
-                  className="rounded-lg border border-white/10 px-3 py-1.5 disabled:opacity-50"
-                >
-                  Older
-                </button>
-              </span>
-            </nav>
+            <Pager
+              offset={offset} shown={page.data.length} total={page.total} size={PAGE_SIZE} onChange={setOffset}
+              back="Newer" on="Older" className="border-t border-white/10 px-4 py-3"
+            />
           </div>
         )}
       </DataView>

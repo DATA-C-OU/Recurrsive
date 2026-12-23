@@ -200,8 +200,9 @@ describe('the dashboard\'s API client against the real server', () => {
     await call('getGraphStats');
     const entities = await call('getGraphEntities', { limit: 20 });
     await call('searchGraphEntities', 'server');
-    await call('getEntityWithRelationships', entities.data[0]!.id);
-    await call('getEntityNeighbors', entities.data[0]!.id);
+    await call('getEntity', entities.data[0]!.id);
+    // Whatever comes first in the graph is held by something: a file by its repository, a function by its file
+    await call('getEntityConnections', entities.data[0]!.id, { direction: 'in', limit: 5 });
     await call('setProductionSource', { url: `${receiverUrl}/metrics` });
     await call('readProductionNow');
     await call('getProduction');

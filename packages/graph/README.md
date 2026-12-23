@@ -1,6 +1,6 @@
 # @recurrsive/graph
 
-The Recurrsive knowledge graph: entities and relationships in SQLite, written by the engine as one snapshot per source (upserts and prunes in a transaction), read with recursive-SQL query builders that are tested against a real graph. SQLite is the only backend.
+The Recurrsive knowledge graph: entities and relationships in SQLite, written by the engine as one snapshot per source (upserts and prunes in a transaction), walked one distance at a time, so an answer never depends on how many ways lead from one entity to another. SQLite is the only backend.
 
 ## Using it
 
@@ -23,6 +23,8 @@ await graph.upsertMany(entities, relationships);
 const functions = await graph.getEntities('function');             // every entity of a type (all types when omitted)
 const page = await graph.listRelationships({ type: 'imports', limit: 50, offset: 0 });   // { data, total }
 const found = await graph.searchEntities('analysis', { limit: 20 });                     // finds runAnalysis; the closest first
+const kinds = await graph.connections(found[0].id, { limit: 20 });                       // "Imported by", 1307, the first 20
+const users = await graph.reach(found[0].id, { direction: 'in', types: ['imports'] });   // everything that imports it, directly or not
 const around = await graph.getNeighbors(found[0].id, 2, { limit: 500 });                 // within 2 hops
 const snapshot = await exportGraphSnapshot(graph, 'my-project');                         // the whole graph as one document
 
@@ -43,8 +45,10 @@ await graph.dispose();
 |--------|-------------|
 | `getEntity(id)`, `getEntities(type?)` | One entity; every entity of a type, or of the graph |
 | `listEntities(options)`, `listRelationships(options)` | A page (`type`, `limit`, `offset`) in a stable order, and how many there are in all: two queries, however large the graph |
-| `searchEntities(query, options)` | Entities whose name, qualified name or description contains a term of the query, wherever in it and whatever its case; ranked the same way on every run (a name that is the query, more terms in the name, a name that begins with it, the shorter name) |
-| `getRelationships(id, direction)`, `getNeighbors(id, depth, options)` | An entity's relationships; the entities within some hops, each once, nearest first |
+| `searchEntities(query, options)` | Entities whose name, qualified name or description contains a term of the query, wherever in it and whatever its case; ranked the same way on every run (a name or a path that is the query, a path that ends with it, more terms in the name, a name that begins with it, the shorter name) |
+| `connections(id, options)` | An entity's own relationships a kind at a time (one type, one way), in words ("Imported by"): how many there are, and a page of them with the entity at the other end |
+| `reach(id, options)` | The entities within reach along some types of relationship, one way or both, each once at its shortest distance, with the one it was reached from: what depends on an entity, what it depends on, and by which chain |
+| `getNeighbors(id, depth, options)` | The entities within some hops along every relationship, and the relationships between them |
 | `upsertMany(entities, relationships)` | Upsert in one transaction: all are written, or none |
 | `syncSnapshot(source, entities, relationships)` | Make the graph hold exactly this for a source: upsert, then remove what is no longer there, in one transaction. How an analysis is stored |
 | `getStats()` | Counts of entities and relationships, by type |
@@ -58,12 +62,6 @@ One definition for every surface that offers the download (the server's route, t
 | `exportGraphSnapshot(graph, project)` | The whole graph as one document, with counts of what it holds |
 | `renderGraphExport(snapshot, format)` | That document as the text of a format: `json` (everything the graph holds) or `graphml` (a node for each entity with its name, type, qualified name and file, an edge for each relationship with its type) |
 | `GRAPH_EXPORT_FORMATS`, `GRAPH_EXPORT_FILE_TYPES`, `graphExportFormatOf(name)` | The formats, how each is served and saved, and the format a name asks for (null when it is not one) |
-
-### Query Builders
-
-| Function | Description |
-|----------|-------------|
-| `findDependencyTree()` | Recursive dependency traversal (`depends_on`, `imports`, `references`), cycle-safe; MCP's `trace_dependencies` uses it |
 
 ### Providers
 

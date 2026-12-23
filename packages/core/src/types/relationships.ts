@@ -63,6 +63,62 @@ export const RelationTypeSchema = z.enum([
 /** Discriminated union of all relationship type string literals. */
 export type RelationType = z.infer<typeof RelationTypeSchema>;
 
+/** Each type of relationship in words: as its source has it ("Imports"), and as its target does ("Imported by"). */
+const RELATION_WORDS: Readonly<Record<RelationType, readonly [fromSource: string, fromTarget: string]>> = {
+  contains: ['Contains', 'Contained in'],
+  imports: ['Imports', 'Imported by'],
+  exports: ['Exports', 'Exported by'],
+  calls: ['Calls', 'Called by'],
+  implements: ['Implements', 'Implemented by'],
+  extends: ['Extends', 'Extended by'],
+  overrides: ['Overrides', 'Overridden by'],
+  references: ['References', 'Referenced by'],
+  instantiates: ['Instantiates', 'Instantiated by'],
+  uses_model: ['Uses the model', 'Model used by'],
+  uses_tool: ['Uses the tool', 'Tool used by'],
+  has_prompt: ['Has the prompt', 'Prompt of'],
+  invokes_agent: ['Invokes the agent', 'Agent invoked by'],
+  retrieves_from: ['Retrieves from', 'Retrieval source of'],
+  embeds_with: ['Embeds with', 'Embedding used by'],
+  evaluates_with: ['Evaluates with', 'Evaluation used by'],
+  queries_table: ['Queries the table', 'Table queried by'],
+  writes_to: ['Writes to', 'Written by'],
+  reads_from: ['Reads from', 'Read by'],
+  migrates: ['Migrates', 'Migrated by'],
+  depends_on: ['Depends on', 'Depended on by'],
+  deploys_to: ['Deploys to', 'Deployment target of'],
+  routes_to: ['Routes to', 'Route target of'],
+  caches: ['Caches', 'Cached by'],
+  load_balances: ['Load-balances', 'Load-balanced by'],
+  scales_with: ['Scales with', 'Scaling basis of'],
+  owns: ['Owns', 'Owned by'],
+  maintains: ['Maintains', 'Maintained by'],
+  reviews: ['Reviews', 'Reviewed by'],
+  triggers: ['Triggers', 'Triggered by'],
+  produces: ['Produces', 'Produced by'],
+  consumes: ['Consumes', 'Consumed by'],
+  transforms: ['Transforms', 'Transformed by'],
+  monitors: ['Monitors', 'Monitored by'],
+  alerts_on: ['Alerts on', 'Alerts raised by'],
+  supersedes: ['Supersedes', 'Superseded by'],
+  conflicts_with: ['Conflicts with', 'Conflicts with'],
+  enables: ['Enables', 'Enabled by'],
+  blocks: ['Blocks', 'Blocked by'],
+  tests: ['Tests', 'Tested by'],
+  validates: ['Validates', 'Validated by'],
+  authenticates: ['Authenticates', 'Authenticated by'],
+  rate_limits: ['Rate-limits', 'Rate-limited by'],
+};
+
+/**
+ * What an entity's relationships of a type are, said from that entity:
+ * `out` when it is their source ("Imports"), `in` when it is their target
+ * ("Imported by"). How every surface names them.
+ */
+export function relationWords(type: RelationType, direction: 'out' | 'in'): string {
+  return RELATION_WORDS[type][direction === 'out' ? 0 : 1];
+}
+
 /**
  * A directed edge in the Recurrsive knowledge graph.
  *

@@ -12,7 +12,7 @@ import { migrate, MIGRATIONS, type Migration } from '../../migrations/index.js';
 import { createSqliteClient } from '../../providers/sqlite.js';
 
 const at = '2026-12-01T00:00:00.000Z';
-const ALL = ['001_initial_schema', '002_entity_search', '003_drop_word_index'];
+const ALL = ['001_initial_schema', '002_entity_search', '003_drop_word_index', '004_connections_by_kind'];
 let dir = '';
 let file = '';
 let db: Database.Database;
@@ -43,7 +43,8 @@ describe('migrate', () => {
     expect(migrate(db)).toEqual(ALL);
     expect(recorded()).toEqual(ALL);
     expect(objects('table')).toEqual(expect.arrayContaining(['entities', 'relationships', 'recurrsive_migrations', 'entities_search']));
-    expect(objects('index')).toEqual(expect.arrayContaining(['idx_entities_type', 'idx_relationships_source_id', 'idx_relationships_target_id']));
+    // An entity's relationships are read by kind from either end: one index each way, and none of those they replaced
+    expect(objects('index').filter((i) => i.startsWith('idx_relationships'))).toEqual(['idx_relationships_from', 'idx_relationships_to', 'idx_relationships_type']);
     // One search index, kept by its triggers; the word index of the first schema is gone
     expect(objects('trigger')).toEqual(['entities_search_delete', 'entities_search_insert', 'entities_search_update']);
     expect(objects('table').filter((t) => t.startsWith('entities_fts'))).toEqual([]);
@@ -55,6 +56,14 @@ describe('migrate', () => {
     expect(migrate(db)).toEqual([]);
     expect(recorded()).toEqual(ALL);
     expect(db.prepare('SELECT COUNT(*) AS n FROM entities').get()).toEqual({ n: 1 });
+  });
+
+  it('leaves an index that counts an entity\'s relationships by kind without reading them, from either end', () => {
+    migrate(db);
+    for (const [end, index] of [['source_id', 'idx_relationships_from'], ['target_id', 'idx_relationships_to']]) {
+      const plan = db.prepare(`EXPLAIN QUERY PLAN SELECT type, COUNT(*) FROM relationships WHERE ${end} = ? GROUP BY type`).all('x') as Array<{ detail: string }>;
+      expect(plan.map((step) => step.detail)).toEqual([`SEARCH relationships USING COVERING INDEX ${index} (${end}=?)`]);
+    }
   });
 
   it('applies only what a database written by an earlier release lacks', () => {
@@ -121,7 +130,7 @@ describe('003_drop_word_index: the contract step, a release after nothing reads 
     addEntity('runAnalysis');
     addEntity('analysisOf');
     const before = db.prepare('SELECT id, name FROM entities ORDER BY name').all();
-    expect(migrate(db)).toEqual(['003_drop_word_index']);
+    expect(migrate(db, MIGRATIONS.slice(0, 3))).toEqual(['003_drop_word_index']);
     expect(objects('table').filter((t) => t.startsWith('entities_fts'))).toEqual([]);
     expect(objects('trigger')).toEqual(['entities_search_delete', 'entities_search_insert', 'entities_search_update']);
     // The entities are what they were, writes still work, and search answers from the trigram index

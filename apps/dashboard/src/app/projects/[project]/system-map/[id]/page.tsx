@@ -1,27 +1,32 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight } from "lucide-react";
-import { Page, Section } from "@/components/page";
+import { ArrowLeft } from "lucide-react";
+import { OnThisPage, Page, Section } from "@/components/page";
 import { DataView } from "@/components/data-state";
+import { EntityList } from "@/components/entity-list";
+import { Pager } from "@/components/pager";
 import { useLiveApi } from "@/hooks/useApi";
 import { useRouteParam } from '@/hooks/useRouteParam';
-import { getEntityNeighbors, getEntityWithRelationships } from "@/lib/api";
+import { getEntity, getEntityConnections, type GraphConnections } from "@/lib/api";
 import { humanize } from "@/lib/format";
 import { useProjectHref } from '@/lib/projects-context';
 
 function formatValue(v: unknown): string {
-  if (v === null || v === undefined) return "—";
+  if (v === null || v === undefined || v === "") return "—";
   if (typeof v === "object") return JSON.stringify(v);
   return String(v);
 }
 
+const anchorOf = (kind: GraphConnections): string => `${kind.type}-${kind.direction}`;
+const titleOf = (kind: GraphConnections): string => `${kind.label} (${kind.total.toLocaleString("en")})`;
+
+/** One entity of the graph: what the analysis recorded of it, and what it is connected to, a kind at a time. */
 export default function EntityPage() {
   const href = useProjectHref();
   const id = useRouteParam('id');
-  const entity = useLiveApi(() => getEntityWithRelationships(id), [id]);
-  const neighbors = useLiveApi(() => getEntityNeighbors(id), [id]);
-  const names = new Map((neighbors.data?.entities ?? []).map((e) => [e.id, e]));
+  const entity = useLiveApi(() => getEntity(id), [id]);
 
   return (
     <Page
@@ -35,8 +40,9 @@ export default function EntityPage() {
       }
     >
       <DataView state={entity} loadingLabel="Loading entity…">
-        {({ entity: e, relationships }) => (
+        {({ entity: e, connections }) => (
           <>
+            {connections.length > 1 && <OnThisPage items={connections.map((kind) => ({ id: anchorOf(kind), label: titleOf(kind) }))} />}
             <Section title="Properties" description={e.qualified_name ? <code>{e.qualified_name}</code> : undefined}>
               {Object.keys(e.properties ?? {}).length === 0 ? (
                 <p className="text-sm text-text-secondary">No properties recorded.</p>
@@ -52,34 +58,43 @@ export default function EntityPage() {
               )}
               {e.source && <p className="mt-3 text-xs text-text-secondary">Source: {e.source}</p>}
             </Section>
-
-            <Section title={`Relationships (${relationships.length})`}>
-              {relationships.length === 0 ? (
-                <p className="text-sm text-text-secondary">No relationships.</p>
-              ) : (
-                <ul className="divide-y divide-white/5">
-                  {relationships.map((r) => {
-                    const outgoing = r.source_id === e.id;
-                    const otherId = outgoing ? r.target_id : r.source_id;
-                    const other = names.get(otherId);
-                    return (
-                      <li key={r.id} className="flex items-center gap-3 py-2 text-sm">
-                        <span className="w-28 shrink-0 text-xs text-text-secondary">
-                          {outgoing ? humanize(r.type) : `${humanize(r.type)} (incoming)`}
-                        </span>
-                        <ArrowRight className={`h-3.5 w-3.5 shrink-0 text-text-secondary ${outgoing ? "" : "rotate-180"}`} aria-hidden="true" />
-                        <Link href={href(`/system-map/${encodeURIComponent(otherId)}`)} className="min-w-0 truncate text-link">
-                          {other ? `${other.name} (${humanize(other.type)})` : otherId}
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </Section>
+            {connections.length === 0 && (
+              <Section title="Connections">
+                <p className="text-sm text-text-secondary">Nothing in the graph is connected to it.</p>
+              </Section>
+            )}
+            {connections.map((kind) => <Connections key={`${e.id}-${anchorOf(kind)}`} entityId={e.id} first={kind} />)}
           </>
         )}
       </DataView>
     </Page>
+  );
+}
+
+/** One kind of connection: the entities at the other end, the first of them given, the rest read a page at a time. */
+function Connections({ entityId, first }: { entityId: string; first: GraphConnections }) {
+  const [offset, setOffset] = useState(0);
+  const { direction, type, total } = first;
+  const size = first.connections.length;
+  const later = useLiveApi(
+    async () => (await getEntityConnections(entityId, { direction, type, limit: size, offset }))[0] ?? first,
+    [entityId, direction, type, size, offset],
+    { enabled: offset > 0 },
+  );
+  // The first page came with the entity, and stays until the next one is here
+  const state = offset === 0 || (later.data === undefined && !later.error) ? { ...later, data: first, error: null } : later;
+  return (
+    <Section id={anchorOf(first)} title={titleOf(first)}>
+      <DataView state={state} loadingLabel="Loading connections…">
+        {(kind) => (
+          <>
+            <EntityList entities={kind.connections.map((c) => c.entity)} label={first.label} />
+            {total > size && (
+              <Pager offset={offset} shown={kind.connections.length} total={total} size={size} onChange={setOffset} label={`${first.label}: pages`} className="mt-3" />
+            )}
+          </>
+        )}
+      </DataView>
+    </Section>
   );
 }

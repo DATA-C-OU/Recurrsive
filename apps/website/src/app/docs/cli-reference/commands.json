@@ -137,11 +137,15 @@
     ],
     [
      "--neighbors <id>",
-     "Show neighbors of an entity"
+     "Show what an entity is connected to, a kind at a time (imported by, contains, …)"
     ],
     [
      "--depth <n>",
-     "Neighbor traversal depth"
+     "With --neighbors: the entities within this many steps, nearest first"
+    ],
+    [
+     "--limit <n>",
+     "With --neighbors: how many to list (default: 20 of each kind, or the nearest 50)"
     ],
     [
      "--export <file>",
@@ -162,7 +166,7 @@
    "options": [
     [
      "--limit <n>",
-     "Number of most recent runs to show (default: \"10\")"
+     "Number of most recent runs to show (default: 10)"
     ],
     [
      "--compare <runs>",
@@ -254,7 +258,7 @@
     ],
     [
      "--limit <number>",
-     "Maximum number of results"
+     "Maximum number of results (default: 20)"
     ],
     [
      "--json",

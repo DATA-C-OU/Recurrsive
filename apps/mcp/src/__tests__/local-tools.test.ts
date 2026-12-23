@@ -200,14 +200,96 @@ describe('local tools on a real analysis', () => {
       expect(explained.text).toMatch(/^# Entity Explanation: /);
       expect(explained.text).toContain('LLM explanation unavailable');
       expect(explained.text).toContain('## Graph Context');
-      // each relationship says its direction and names the entity at its other end
-      expect(explained.text).toMatch(/- \*\*incoming\*\* `imports` → \S*server/);
+      // each kind of connection in words, with how many there are and the entities at the other end
+      expect(explained.text).toContain('- Imported by (1): src/server.ts (file)');
       const missing = await callTool('explain_entity', { entity_id: 'no-such-entity' });
       expect(missing).toEqual({ text: 'Entity not found: no-such-entity', isError: true });
     } finally {
       if (key !== undefined) process.env['RECURRSIVE_LLM_API_KEY'] = key;
     }
   });
+
+  /** The entity of a kind whose qualified name is the one given. */
+  const named = async (type: string, qualified: string): Promise<string> =>
+    ((await state.getGraph().query('SELECT id FROM entities WHERE type = ? AND qualified_name = ?', [type, qualified]))[0] as { id: string }).id;
+
+  it('what is said of an entity\'s connections is its own, on every entity of the project', async () => {
+    const graph = state.getGraph();
+    const rows = (await graph.query(`
+      SELECT e.id, e.qualified_name AS name, COUNT(r.id) AS own FROM entities e
+      LEFT JOIN relationships r ON r.source_id = e.id OR r.target_id = e.id GROUP BY e.id ORDER BY own DESC`, [])) as Array<{ id: string; name: string; own: number }>;
+    expect(rows.length).toBeGreaterThan(20);
+    for (const row of rows) {
+      const { text } = await callTool('get_entity', { entity_id: row.id, limit: 200 });
+      const listed = text.slice(text.indexOf('## Connections')).split('\n').filter((line) => line.startsWith('- **'));
+      // As many as it has, each naming an entity it is related to (between two others is not a connection of this one)
+      expect(listed, row.name).toHaveLength(row.own);
+      for (const line of listed) {
+        const other = /`([0-9a-f-]{36})`$/.exec(line)![1]!;
+        const related = await graph.query('SELECT 1 FROM relationships WHERE (source_id = ? AND target_id = ?) OR (source_id = ? AND target_id = ?)', [row.id, other, other, row.id]);
+        expect(related.length, `${row.name}: ${line}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('get_entity reads one kind a page at a time, and says how to read the rest', async () => {
+    const repo = ((await state.getGraph().query(`SELECT id FROM entities WHERE type = 'repository'`))[0] as { id: string }).id;
+    const total = Number(/### Contains \((\d+)/.exec((await callTool('get_entity', { entity_id: repo })).text)![1]);
+    const first = await callTool('get_entity', { entity_id: repo, direction: 'out', relationship: 'contains', limit: 3 });
+    expect(first.text).toContain(`### Contains (${total}, 1 to 3 shown)`);
+    expect(first.text).toContain('_The rest: `get_entity` with `direction` "out", `relationship` "contains" and `offset` 3._');
+    const last = await callTool('get_entity', { entity_id: repo, direction: 'out', relationship: 'contains', limit: 3, offset: total - 1 });
+    expect(last.text).toContain(`### Contains (${total}, ${total} to ${total} shown)`);
+    expect(last.text).not.toContain('_The rest:');
+    expect((await callTool('get_entity', { entity_id: repo, direction: 'in' })).text).toContain('No connections of this kind are in the graph.');
+    expect(await callTool('get_entity', { entity_id: repo, relationship: 'likes' })).toMatchObject({ isError: true });
+  });
+
+  it('query_graph says how many of a type there are, and what each is connected to', async () => {
+    const { text } = await callTool('query_graph', { query: 'file', limit: 2 });
+    expect(text).toMatch(/\*\*Results:\*\* 2 entities of \d+\n/);
+    expect((await callTool('query_graph', { query: 'src/server.ts', limit: 1 })).text).toMatch(/- \*\*Connections:\*\* Contains \d+ · Contained in 1 · Imports 3\n/);
+  });
+
+  it('trace_dependency says whether one entity depends on another, and by which chain', async () => {
+    const [server, db, a, b] = [await named('file', 'src/server.ts'), await named('file', 'src/db.ts'), await named('file', 'src/cycle-a.ts'), await named('file', 'src/cycle-b.ts')];
+    const direct = await callTool('trace_dependency', { source_id: server, target_id: db });
+    expect(direct.text).toContain('## Does it depend on src/db.ts?\n\nYes, directly. The shortest chain:\n\n1. **src/server.ts** (file)');
+    expect(direct.text).toContain('\n2. **src/db.ts** (file)');
+    expect(direct.text).toMatch(/\*\*Direct dependencies:\*\* 3\n/);
+    expect((await callTool('trace_dependency', { source_id: db, target_id: server })).text).toContain('No: no chain of imports, package dependencies or model use leads to it.');
+    // Two files that import each other: each depends on the other, and neither on itself twice
+    const cycle = await callTool('trace_dependency', { source_id: a, target_id: b });
+    expect(cycle.text).toContain('Yes, directly.');
+    expect(cycle.text).toContain('- **All dependencies (transitively):** 1');
+    expect((await callTool('trace_dependency', { source_id: a, target_id: a })).text).toContain('It is the same entity.');
+    expect(await callTool('trace_dependency', { source_id: a, target_id: 'no-such-entity' })).toEqual({ text: 'Target entity not found: no-such-entity', isError: true });
+    // A function is answered for its file, and the answer says so
+    const fn = ((await state.getGraph().query(`SELECT id FROM entities WHERE type = 'function' AND qualified_name LIKE 'src/cycle-a.ts#%'`))[0] as { id: string }).id;
+    expect((await callTool('trace_dependency', { source_id: fn })).text).toMatch(/is a function; calls between functions are not extracted, so this answers for its file, src\/cycle-a\.ts\./);
+  });
+
+  it('analyze_impact and trace_dependency answer however many ways lead from one file to another', async () => {
+    // Eighteen layers of six files, each importing every file of the next: 6^17 ways from the first to the last
+    const at = '2026-12-23T00:00:00.000Z';
+    const uuid = (n: number) => `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`;
+    const files = Array.from({ length: 18 * 6 }, (_, n) => ({
+      id: uuid(n), type: 'file' as const, name: `${n}.ts`, qualified_name: `dense/${n}.ts`, source: 'dense', properties: {}, tags: [], created_at: at, updated_at: at, last_seen_at: at,
+    }));
+    const imports = files.slice(0, -6).flatMap((from, n) => Array.from({ length: 6 }, (_, i) => ({
+      id: uuid(1000 + n * 6 + i), type: 'imports' as const, source_id: from.id, target_id: uuid((Math.floor(n / 6) + 1) * 6 + i), properties: {}, confidence: 1, source: 'dense', created_at: at, updated_at: at,
+    })));
+    const graph = state.getGraph();
+    await graph.syncSnapshot('dense', files, imports);
+    try {
+      expect((await callTool('analyze_impact', { entity_id: uuid(107) })).text).toContain('- **All dependents (transitively):** 102\n');
+      const chain = await callTool('trace_dependency', { source_id: uuid(0), target_id: uuid(107) });
+      expect(chain.text).toContain('Yes, by 17 steps. The shortest chain:');
+      expect(chain.text).toMatch(/\n18\. \*\*dense\/107\.ts\*\*/);
+    } finally {
+      await graph.syncSnapshot('dense', [], []);
+    }
+  }, 20_000);
 
   it('the local resources render the run, as parts of the one report', async () => {
     const read = async (uri: string) => ((await client.readResource({ uri })).contents[0] as { text: string }).text;

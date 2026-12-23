@@ -19,7 +19,6 @@ import type {
   Opportunity,
   ProjectBrief,
   Entity,
-  Relationship,
   Finding,
 } from '@recurrsive/core';
 import {
@@ -33,6 +32,8 @@ import { buildReport, labelledStatements, reasoningLines } from '@recurrsive/pre
 import { CATEGORY_DIMENSION, describeCoverage, describeHealthSize, evidenceGaps, namedRules, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
 import { CLOSED_STATUSES, describeOutcomes } from '@recurrsive/opportunities';
 import { noAnalysisResult } from './result.js';
+import type { ConnectionGroup } from '@recurrsive/graph';
+import { connectionCounts } from './connections.js';
 import { opportunityDetail } from './opportunity-detail.js';
 import { defineTool } from './define.js';
 
@@ -120,8 +121,8 @@ function coverageLines(coverage: AnalysisCoverage): string[] {
   return lines;
 }
 
-/** An entity of the graph in a few lines: what it is, where it is, where it came from. */
-function entityLines(entity: Entity): string[] {
+/** An entity of the graph in a few lines: what it is, where it is, where it came from, and how many connections of each kind it has. */
+function entityLines(entity: Entity, connections: readonly ConnectionGroup[]): string[] {
   const loc = entity.source_location;
   const lineRange = loc?.start_line ? `:${loc.start_line}${loc.end_line ? `-${loc.end_line}` : ''}` : '';
   return [
@@ -133,17 +134,8 @@ function entityLines(entity: Entity): string[] {
     ...(loc?.file ? [`- **Location:** \`${loc.file}${lineRange}\``] : []),
     `- **Source:** ${entity.source}`,
     `- **Tags:** ${entity.tags.join(', ') || 'none'}`,
-    '',
-  ];
-}
-
-/** The relationships of a query's entities, the first twenty, or nothing when there are none. */
-function relationshipLines(relationships: readonly Relationship[]): string[] {
-  if (relationships.length === 0) return [];
-  return [
-    '## Relationships',
-    '',
-    ...relationships.slice(0, 20).map((rel) => `- \`${rel.source_id}\` —[**${rel.type}**]→ \`${rel.target_id}\` (confidence: ${(rel.confidence * 100).toFixed(0)}%)`),
+    ...(connections.length > 0 ? [`- **Connections:** ${connectionCounts(connections)}`] : []),
+    `- **ID:** ${entity.id}`,
     '',
   ];
 }
@@ -433,7 +425,7 @@ export function registerAnalyzeTools(server: McpServer): void {
     server,
     'query_graph',
     'Query the Recurrsive knowledge graph: an entity type (file, module, function, class, endpoint, model, ' +
-    'dependency, pipeline, infrastructure_resource) lists those entities with their relationships; any other text ' +
+    'dependency, pipeline, infrastructure_resource) lists those entities with how many connections of each kind they have; any other text ' +
     'is searched for in entity names, qualified names and descriptions (as search_graph does), the closest matches first.',
     {
       query: z
@@ -459,23 +451,9 @@ export function registerAnalyzeTools(server: McpServer): void {
           entity_type ?? query.toLowerCase().replace(/\s+/g, '_'),
         );
 
-        let entities: Entity[] = [];
-        let relationships: Relationship[] = [];
-
-        if (entityTypeParse.success) {
-          // Direct entity type query
-          entities = await graph.getEntities(entityTypeParse.data);
-          entities = entities.slice(0, maxResults);
-
-          // Gather relationships for found entities
-          const relSets = await Promise.all(
-            entities.slice(0, 10).map((e) => graph.getRelationships(e.id, 'both')),
-          );
-          relationships = relSets.flat().slice(0, maxResults);
-        } else {
-          // No type given: the graph's own search, as `search_graph` and every other surface
-          entities = await graph.searchEntities(query, { limit: maxResults });
-        }
+        // A type lists its entities; anything else is the graph's own search, as `search_graph` and every other surface
+        const listed = entityTypeParse.success ? await graph.listEntities({ type: entityTypeParse.data, limit: maxResults }) : null;
+        const entities: Entity[] = listed?.data ?? await graph.searchEntities(query, { limit: maxResults });
 
         if (entities.length === 0) {
           return {
@@ -490,10 +468,10 @@ export function registerAnalyzeTools(server: McpServer): void {
           `# Graph Query Results`,
           '',
           `**Query:** ${query}`,
-          `**Results:** ${plural(entities.length, 'entity', 'entities')}`,
+          `**Results:** ${plural(entities.length, 'entity', 'entities')}${
+            listed ? (listed.total > entities.length ? ` of ${listed.total.toLocaleString('en-US')}` : '') : entities.length === maxResults ? ' (the closest; more may match)' : ''}`,
           '',
-          ...entities.flatMap(entityLines),
-          ...relationshipLines(relationships),
+          ...(await Promise.all(entities.map(async (e) => entityLines(e, await graph.connections(e.id, { limit: 0 }))))).flat(),
         ];
 
         return {

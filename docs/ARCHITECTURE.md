@@ -490,29 +490,35 @@ only input the rules see.
 
 Facts become entities (repository, file, module, function, class, endpoint,
 model, dependency, pipeline, infrastructure resource) and relationships
-(`contains`, `imports`, `depends_on`, `uses_model`; calls between functions are
-not extracted)
+(`contains`, `imports`, `depends_on`, `uses_model`, and `references` from a
+document to its file; calls between functions are not extracted)
 with deterministic UUIDv5 IDs. `SqliteGraphClient.syncSnapshot` upserts and
 prunes one source's snapshot in a transaction: what an analysis found is what
 the graph holds. `snapshot.ts` gives the whole graph as one file (JSON, or
-GraphML for graph tools), the same from the server and from the CLI. Traversals use recursive CTEs
-(`graph/src/queries/builders.ts`), and each query is tested against a real
-SQLite graph. A neighbourhood (`getNeighbors`) keeps distinct (entity,
-distance) pairs, so each entity is visited once per distance and the work
-grows with the relationships in reach, never with the number of paths (which
-explodes in a dense graph, on the thread better-sqlite3 runs on); the API
-allows 3 hops and returns the 500 nearest entities, saying when there were
-more. Lists are pages: `listEntities` and `listRelationships` return a page
+GraphML for graph tools), the same from the server and from the CLI. The graph
+is walked in one way (`nearest` in `graph/src/providers/sqlite.ts`): one
+distance at a time, each entity visited once at its shortest distance, so the
+work grows with the relationships in reach, never with the number of ways that
+lead from one entity to another (which explodes in a dense graph, on the
+thread better-sqlite3 runs on). What an entity depends on, what depends on it
+(`reach`: some types of relationship, one way) and its neighbourhood
+(`getNeighbors`: every type, both ways) are that walk; the API allows a
+neighbourhood 3 hops and returns the 500 nearest entities, saying when there
+were more. What an entity is connected to (`connections`) is its own
+relationships a kind at a time, each with how many there are and a page of
+them, answered from an index on the entity, the type and the other end; the
+API, the dashboard, the CLI and MCP all say an entity's connections with it. Lists are pages: `listEntities` and `listRelationships` return a page
 in a stable order and the count, in two queries however large the graph.
 Search is one function for every surface (`searchEntities`): an entity is
 found when its name, qualified name or description contains a term of the
 query, wherever in it and whatever its case, through an FTS5 index on
 trigrams (a term shorter than three characters reads the entities instead);
-the order is a rule, not a relevance score: a name that is the query, more of
-the terms in the name, a name that begins with it, the shorter name, then the
-qualified name and the id, so the same query gives the same list on every
-run. A snapshot file has one definition too (`graph/src/snapshot.ts`): the
-server, the CLI and MCP export and import through it, under the same checks.
+the order is a rule, not a relevance score: a name or a path that is the
+query, a path that ends with it, more of the terms in the name, a name that
+begins with it, the shorter name, then the qualified name and the id, so the
+same query gives the same list on every run. A snapshot file has one
+definition too (`graph/src/snapshot.ts`): the server and the CLI write it
+through the same function, and nothing reads one back into a graph.
 
 The schema is a list of migrations (`graph/src/migrations/`), applied when a
 graph file is opened: each once, in order, in a transaction of its own,

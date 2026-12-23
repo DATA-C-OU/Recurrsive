@@ -2,7 +2,7 @@
  * Graph client interfaces shared by every storage backend.
  */
 
-import type { Entity, GraphClient, Relationship } from '@recurrsive/core';
+import type { Entity, GraphClient, Relationship, RelationType } from '@recurrsive/core';
 
 /** Summary statistics for the knowledge graph. */
 export interface GraphStats {
@@ -33,6 +33,57 @@ export interface Neighborhood {
   truncated: boolean;
 }
 
+/** Which way a relationship is read from an entity: `out` from it, `in` to it. */
+export type ConnectionDirection = 'out' | 'in';
+
+/** Which of an entity's connections to read, and how many of each kind. */
+export interface ConnectionOptions {
+  /** Only relationships from the entity (`out`) or to it (`in`). Default: both, apart. */
+  direction?: ConnectionDirection;
+  /** Only relationships of this type. Default: every type, apart. */
+  type?: RelationType;
+  /** At most this many of each kind (default 20); 0 counts them only. */
+  limit?: number;
+  /** Skip this many of each kind first. Default: none. */
+  offset?: number;
+}
+
+/** An entity's connections of one kind: the relationships of one type, one way. */
+export interface ConnectionGroup {
+  direction: ConnectionDirection;
+  type: RelationType;
+  /** What they are in words, said from the entity: `Imports`, `Imported by`. */
+  label: string;
+  /** How many there are in all. */
+  total: number;
+  /** Those asked for, by the qualified name of the entity at the other end. */
+  connections: Array<{ relationship: Relationship; entity: Entity }>;
+}
+
+/** What to follow from an entity, and how far. */
+export interface ReachOptions {
+  /** From source to target (`out`), from target to source (`in`), or both ways (the default). */
+  direction?: ConnectionDirection | 'both';
+  /** Only relationships of these types. Default: every type. */
+  types?: readonly RelationType[];
+  /** Relationships to follow at most. Default: as far as they lead. */
+  depth?: number;
+  /** The most entities to return: the nearest ones, and among those equally far, by id. Default: all. */
+  limit?: number;
+}
+
+/** The entities within reach of one, each once. */
+export interface Reach {
+  /** Nearest first (by distance, then qualified name), the starting entity included. */
+  entities: Entity[];
+  /** Each returned entity's distance from the starting one, in relationships (the shortest). */
+  hops: Record<string, number>;
+  /** The entity each was reached from: followed back, the shortest chain to the starting one. */
+  via: Record<string, string>;
+  /** Whether `limit` left entities out. */
+  truncated: boolean;
+}
+
 // ---------------------------------------------------------------------------
 // Extended Graph Client Interface
 // ---------------------------------------------------------------------------
@@ -47,6 +98,20 @@ export interface ExtendedGraphClient extends GraphClient {
    * ways), each visited once, and the relationships between them.
    */
   getNeighbors(entityId: string, depth?: number, options?: NeighborOptions): Promise<Neighborhood>;
+
+  /**
+   * An entity's own relationships, a kind at a time (one type, one way): how
+   * many there are of each, and a page of them, each with the entity at its
+   * other end. In the order of the vocabulary, from the entity before to it.
+   */
+  connections(entityId: string, options?: ConnectionOptions): Promise<ConnectionGroup[]>;
+
+  /**
+   * The entities within reach of one, following relationships of some types
+   * one way or both, each visited once at its shortest distance, whatever the
+   * number of ways that lead to it.
+   */
+  reach(entityId: string, options?: ReachOptions): Promise<Reach>;
 
   /**
    * Upsert entities and relationships in one transaction: all are written,
@@ -112,8 +177,9 @@ export interface ExtendedGraphClient extends GraphClient {
    * Entities whose name, qualified name or description contains a term of
    * the query (terms separated by spaces), wherever in it and whatever its
    * case: `analysis` finds `runAnalysis`. The closest first, in the same
-   * order on every run: a name that is the query, then more of the terms in
-   * the name, a name that begins with the first term, the shorter name.
+   * order on every run: a name or a qualified name (a file's path) that is
+   * the query, a path that ends with it, then more of the terms in the name,
+   * a name that begins with the first term, the shorter name.
    *
    * @param query - The terms to look for.
    * @param options - Only entities of `type`; at most `limit` (default 50).

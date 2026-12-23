@@ -18,6 +18,7 @@ import type { Command } from 'commander';
 import { apiGet, apiPost } from '../config.js';
 import { reportApiError } from '../api-errors.js';
 import { header, info, error, bold, cyan, green, red, yellow, dim, table } from '../output/terminal.js';
+import { wholeNumber } from '../options.js';
 
 type ProjectStatus = 'pending' | 'running' | 'completed' | 'failed';
 type BatchStatus = 'pending' | 'running' | 'completed' | 'partial' | 'failed';
@@ -87,9 +88,9 @@ export function registerBatchCommand(program: Command): void {
     .description('Analyze several projects on the server, one after another')
     .argument('<projects...>', 'Each a project on the server (slug or ID), a git URL, or a directory on the server under its RECURRSIVE_ALLOWED_PATHS')
     .option('--wait', 'Poll until the batch finishes')
-    .option('--timeout <seconds>', 'Maximum time to wait with --wait', '600')
+    .option('--timeout <seconds>', 'Maximum time to wait with --wait', wholeNumber(), 600)
     .option('--json', 'Output as JSON')
-    .action(async (projects: string[], opts: { wait?: boolean; timeout: string; json?: boolean }) => {
+    .action(async (projects: string[], opts: { wait?: boolean; timeout: number; json?: boolean }) => {
       if (projects.length > 10) {
         error(`At most 10 projects per batch (got ${projects.length}).`);
         process.exitCode = 1;
@@ -112,7 +113,7 @@ export function registerBatchCommand(program: Command): void {
       }
 
       if (opts.wait) {
-        const deadline = Date.now() + Math.max(1, parseInt(opts.timeout, 10) || 600) * 1000;
+        const deadline = Date.now() + opts.timeout * 1000;
         while (run.status === 'pending' || run.status === 'running') {
           if (Date.now() > deadline) {
             error(`Batch ${run.batch_id} still ${run.status} after ${opts.timeout}s.`);
@@ -167,9 +168,9 @@ export function registerBatchCommand(program: Command): void {
   batch
     .command('history')
     .description('List recent batches')
-    .option('--limit <n>', 'Maximum entries to show', '10')
+    .option('--limit <n>', 'Maximum entries to show', wholeNumber(), 10)
     .option('--json', 'Output as JSON')
-    .action(async (opts: { limit: string; json?: boolean }) => {
+    .action(async (opts: { limit: number; json?: boolean }) => {
       let runs: BatchRun[];
       try {
         runs = await apiGet<BatchRun[]>('/api/v1/batch/history');
@@ -177,7 +178,7 @@ export function registerBatchCommand(program: Command): void {
         reportApiError('Could not load batch history', err);
         return;
       }
-      const shown = runs.slice(0, Math.max(1, parseInt(opts.limit, 10) || 10));
+      const shown = runs.slice(0, opts.limit);
       if (opts.json) {
         console.log(JSON.stringify(shown, null, 2));
         return;

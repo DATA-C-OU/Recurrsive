@@ -19,6 +19,7 @@ export {
 // Relationships
 export {
   RelationTypeSchema,
+  relationWords,
   RelationshipSchema,
   type RelationType,
   type Relationship,

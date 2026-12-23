@@ -34,6 +34,7 @@ describe('providers barrel export', () => {
       // Only runtime (non-type) exports should appear
       const runtimeKeys = Object.keys(providers).sort();
       expect(runtimeKeys).toEqual([
+        'CONNECTIONS_SHOWN',
         'SqliteGraphClient',
         'createSqliteClient',
       ]);

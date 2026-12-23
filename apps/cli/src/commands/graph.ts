@@ -3,7 +3,7 @@
  *
  * `recurrsive graph`: explore the knowledge graph, or take it away.
  *
- * Statistics, entities of a type, search and an entity's neighbours; and
+ * Statistics, entities of a type, search and what an entity is connected to; and
  * `--export <file>`, the whole graph as one file (JSON, or GraphML for the
  * tools that draw and query graphs): the file the server's download gives.
  *
@@ -13,8 +13,8 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, resolve } from 'node:path';
 import type { Command } from 'commander';
-import { plural, type EntityType } from '@recurrsive/core';
-import { exportGraphSnapshot, graphExportFormatOf, GRAPH_EXPORT_FORMATS, renderGraphExport, type ExtendedGraphClient, type GraphStats } from '@recurrsive/graph';
+import { plural, type Entity, type EntityType } from '@recurrsive/core';
+import { CONNECTIONS_SHOWN, exportGraphSnapshot, graphExportFormatOf, GRAPH_EXPORT_FORMATS, renderGraphExport, type ExtendedGraphClient, type GraphStats } from '@recurrsive/graph';
 import { loadConfig } from '../config/loader.js';
 import { openProjectGraph, outputDirOf } from '../local/analysis-output.js';
 import {
@@ -25,10 +25,10 @@ import {
   bold,
   cyan,
   dim,
-  magenta,
   table,
   progressBar,
 } from '../output/terminal.js';
+import { wholeNumber } from '../options.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -36,6 +36,9 @@ import {
 
 /** Matches `--search` lists: the closest ones, as the graph ranks them. */
 const SEARCH_SHOWN = 50;
+
+/** Entities `--neighbors --depth <n>` lists: the nearest ones. */
+const NEAREST_SHOWN = 50;
 
 /**
  * Create and return a graph client from the current config.
@@ -78,11 +81,12 @@ export function registerGraphCommand(program: Command): void {
     .option('--stats', 'Show entity/relationship counts by type')
     .option('--type <entityType>', 'List entities of a specific type')
     .option('--search <pattern>', 'Find entities whose name, path or description contains the pattern')
-    .option('--neighbors <id>', 'Show neighbors of an entity')
-    .option('--depth <n>', 'Neighbor traversal depth', parseInt)
+    .option('--neighbors <id>', 'Show what an entity is connected to, a kind at a time (imported by, contains, …)')
+    .option('--depth <n>', 'With --neighbors: the entities within this many steps, nearest first', wholeNumber())
+    .option('--limit <n>', `With --neighbors: how many to list (default: ${CONNECTIONS_SHOWN} of each kind, or the nearest ${NEAREST_SHOWN})`, wholeNumber())
     .option('--export <file>', 'Write the whole graph to this file')
     .option('--format <format>', `Format of the exported file: ${GRAPH_EXPORT_FORMATS.join(', ')} (default: by the file's extension, else json)`)
-    .action(async (opts: { stats?: boolean; type?: string; search?: string; neighbors?: string; depth?: number; export?: string; format?: string }) => {
+    .action(async (opts: { stats?: boolean; type?: string; search?: string; neighbors?: string; depth?: number; limit?: number; export?: string; format?: string }) => {
       let client: ExtendedGraphClient | null = null;
       try {
         if (opts.format !== undefined && opts.export === undefined) {
@@ -105,7 +109,7 @@ export function registerGraphCommand(program: Command): void {
         if (opts.stats || (!opts.type && !opts.search && !opts.neighbors)) await showStats(client);
         if (opts.type) await listByType(client, opts.type as EntityType);
         if (opts.search) await searchGraph(client, opts.search);
-        if (opts.neighbors) await showNeighbors(client, opts.neighbors, opts.depth ?? 1);
+        if (opts.neighbors) await showNeighbors(client, opts.neighbors, opts.depth ?? 1, opts.limit);
       } catch (err: unknown) {
         error(`Graph error: ${err instanceof Error ? err.message : String(err)}`);
         process.exitCode = 1;
@@ -191,8 +195,8 @@ async function searchGraph(client: ExtendedGraphClient, pattern: string): Promis
   console.log('');
 }
 
-/** An entity's neighbours to a depth: the entities it is connected to, and how. */
-async function showNeighbors(client: ExtendedGraphClient, id: string, depth: number): Promise<void> {
+/** What an entity is connected to, a kind at a time; or, to a greater depth, the entities within reach of it. */
+async function showNeighbors(client: ExtendedGraphClient, id: string, depth: number, limit: number | undefined): Promise<void> {
   const resolved = await resolveEntityId(client, id);
   const entity = resolved && resolved !== 'ambiguous' ? await client.getEntity(resolved) : null;
   if (!entity) {
@@ -201,26 +205,37 @@ async function showNeighbors(client: ExtendedGraphClient, id: string, depth: num
     process.exitCode = 1;
     return;
   }
-  header(`Neighbors of: ${entity.name} (depth ${depth})`);
-  console.log(`  ${bold('Entity:')}  ${cyan(entity.name)} (${entity.type})`);
+  header(depth === 1 ? `Connections of: ${entity.name}` : `Within ${depth} steps of: ${entity.name}`);
+  console.log(`  ${bold('Entity:')}  ${cyan(entity.qualified_name)} (${entity.type})`);
   console.log(`  ${bold('ID:')}      ${dim(entity.id)}`);
   console.log('');
+  await (depth === 1 ? showConnections(client, entity, limit ?? CONNECTIONS_SHOWN) : showReach(client, entity, depth, limit ?? NEAREST_SHOWN));
+}
 
-  const subgraph = await client.getNeighbors(entity.id, depth);
-  if (subgraph.entities.length === 0) {
-    info('No neighbors found.');
+/** An entity's own relationships, a kind at a time: how many there are, and the first of them. */
+async function showConnections(client: ExtendedGraphClient, entity: Entity, limit: number): Promise<void> {
+  const kinds = await client.connections(entity.id, { limit });
+  if (kinds.length === 0) info('Nothing in the graph is connected to it.');
+  for (const kind of kinds) {
+    console.log(`  ${bold(kind.label)} (${kind.total.toLocaleString('en-US')})\n`);
+    console.log(table(['Name', 'Type', 'Qualified Name', 'ID'], kind.connections.map(({ entity: e }) => [e.name, e.type, cut(e.qualified_name, 60), e.id.slice(0, 8)])));
+    const more = kind.total - kind.connections.length;
+    if (more > 0) console.log(dim(`  ... and ${more.toLocaleString('en-US')} more (list more with --limit <n>)`));
+    console.log('');
+  }
+}
+
+/** The entities within some steps of one, nearest first, each with the one it was reached from. */
+async function showReach(client: ExtendedGraphClient, entity: Entity, depth: number, limit: number): Promise<void> {
+  // The entity itself is among those counted
+  const { entities, hops, via, truncated } = await client.reach(entity.id, { depth, limit: limit + 1 });
+  const nameOf = new Map(entities.map((e) => [e.id, e.name]));
+  const others = entities.filter((e) => e.id !== entity.id);
+  if (others.length === 0) {
+    info('Nothing in the graph is connected to it.');
     return;
   }
-  const entityRows = subgraph.entities.filter((e) => e.id !== entity.id).map((e) => [e.name, e.type, e.id.slice(0, 8)]);
-  if (entityRows.length > 0) {
-    console.log(bold('  Connected entities:\n'));
-    console.log(table(['Name', 'Type', 'ID'], entityRows));
-    console.log('');
-  }
-  if (subgraph.relationships.length > 0) {
-    const nameOf = (entityId: string): string => subgraph.entities.find((e) => e.id === entityId)?.name ?? entityId.slice(0, 8);
-    console.log(bold('  Relationships:\n'));
-    console.log(table(['From', 'Relationship', 'To'], subgraph.relationships.map((r) => [nameOf(r.source_id), magenta(r.type), nameOf(r.target_id)])));
-    console.log('');
-  }
+  console.log(table(['Steps', 'Name', 'Type', 'Reached from', 'ID'], others.map((e) => [String(hops[e.id]), e.name, e.type, nameOf.get(via[e.id]!) ?? '', e.id.slice(0, 8)])));
+  if (truncated) console.log(dim(`\n  The nearest ${others.length}; more are within ${depth} steps (list more with --limit <n>).`));
+  console.log('');
 }

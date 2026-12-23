@@ -33,7 +33,9 @@ import type { FastifyInstance } from 'fastify';
 // Mock all external dependencies before imports (same as routes.test.ts)
 // ---------------------------------------------------------------------------
 
-vi.mock('@recurrsive/graph', () => ({
+// the graph client is replaced; what the package computes without one is the real thing
+vi.mock('@recurrsive/graph', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   createGraphClient: vi.fn().mockResolvedValue({
     getStats: vi.fn().mockResolvedValue({
       entityCount: 42,

@@ -1,15 +1,15 @@
 /**
  * @module @recurrsive/server/routes/graph
  *
- * Knowledge graph routes: entity listing, detail, neighborhood traversal,
+ * Knowledge graph routes: entity listing, detail, connections, neighborhood traversal,
  * search, and the whole graph as one file.
  *
  * @packageDocumentation
  */
 
 import type { FastifyInstance } from 'fastify';
-import { EntityTypeSchema } from '@recurrsive/core';
-import { exportGraphSnapshot, graphExportFormatOf, GRAPH_EXPORT_FILE_TYPES, GRAPH_EXPORT_FORMATS, renderGraphExport } from '@recurrsive/graph';
+import { EntityTypeSchema, RelationTypeSchema, type RelationType } from '@recurrsive/core';
+import { CONNECTIONS_SHOWN, type ConnectionDirection, exportGraphSnapshot, graphExportFormatOf, GRAPH_EXPORT_FILE_TYPES, GRAPH_EXPORT_FORMATS, renderGraphExport } from '@recurrsive/graph';
 import { sendNoAnalysis } from './errors.js';
 import * as Q from './query.js';
 import { projectState } from '../project-states.js';
@@ -32,6 +32,13 @@ interface EntityParams {
 
 interface NeighborsQuery {
   depth: number;
+}
+
+interface ConnectionsQuery {
+  direction?: ConnectionDirection;
+  type?: RelationType;
+  limit: number;
+  offset: number;
 }
 
 /** Hops a neighbourhood may span: each one multiplies what is within reach. */
@@ -122,7 +129,10 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
   /**
    * GET /api/v1/graph/entities/:id
    *
-   * Retrieve a single entity by UUID, including its relationships.
+   * Retrieve a single entity by UUID, with what it is connected to: its own
+   * relationships a kind at a time (one type, one way), each with its words
+   * (`label`), how many there are (`total`) and the first of them with the
+   * entity at the other end. The rest: `…/connections`, below.
    */
   app.get<{ Params: EntityParams }>(
     '/api/v1/graph/entities/:id',
@@ -146,16 +156,54 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
           });
         }
 
-        const relationships = await graph.getRelationships(id);
-
-        return reply.status(200).send({
-          data: {
-            entity,
-            relationships,
-          },
-        });
+        return reply.status(200).send({ data: { entity, connections: await graph.connections(id) } });
       } catch (err) {
         return sendInternalError(request, reply, err, 'Failed to fetch entity by ID');
+      }
+    },
+  );
+
+  /**
+   * GET /api/v1/graph/entities/:id/connections
+   *
+   * An entity's own relationships, a kind at a time, a page of each: by the
+   * qualified name of the entity at the other end.
+   *
+   * Query parameters:
+   * - `direction` (optional) — `out` (from the entity) or `in` (to it).
+   * - `type` (optional) — Only relationships of this type (e.g. `imports`).
+   * - `limit` (optional) — Maximum of each kind (default 20, max 200).
+   * - `offset` (optional) — How many of each kind to skip (default 0).
+   */
+  app.get<{ Params: EntityParams; Querystring: ConnectionsQuery }>(
+    '/api/v1/graph/entities/:id/connections',
+    {
+      preHandler: [authMiddleware],
+      schema: {
+        querystring: Q.queryOf({
+          direction: Q.oneOf(['out', 'in'], 'From the entity (`out`) or to it (`in`)'),
+          type: Q.oneOf(RelationTypeSchema.options, 'Kind of relationship'),
+          ...Q.page(CONNECTIONS_SHOWN, 200),
+        }),
+      },
+    },
+    async (request, reply) => {
+      const state = await projectState(request);
+      if (!state.isInitialized()) {
+        return sendNoAnalysis(reply);
+      }
+
+      const { id } = request.params;
+      const { limit, offset } = request.query;
+
+      try {
+        const graph = state.getGraph();
+        if (!(await graph.getEntity(id))) {
+          return reply.status(404).send({ error: 'Not found', message: `Entity ${id} not found` });
+        }
+        return reply.status(200).send({ data: await graph.connections(id, request.query), limit, offset });
+      } catch (err) {
+        return sendInternalError(request, reply, err, 'Failed to fetch the connections of an entity');
       }
     },
   );
@@ -271,8 +319,9 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
    *
    * Entities whose name, qualified name or description contains a term
    * of the query, wherever in it and whatever its case (`analysis` finds
-   * `runAnalysis`), the closest first: a name that is the query, then more
-   * of the terms in the name, a name that begins with it, the shorter name.
+   * `runAnalysis`), the closest first: a name or a path that is the query, a
+   * path that ends with it, then more of the terms in the name, a name that
+   * begins with it, the shorter name.
    *
    * Query parameters:
    * - `q` (required) — Search query string.

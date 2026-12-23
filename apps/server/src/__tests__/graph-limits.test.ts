@@ -1,7 +1,8 @@
 /**
  * The knowledge graph's heavy requests on the real server and a real SQLite
  * graph: a neighbourhood visits each entity once, spans at most 3 hops and
- * returns at most 500 entities (saying so when there were more); the
+ * returns at most 500 entities (saying so when there were more); an entity
+ * comes with its own connections, a kind and a page at a time; the
  * entities are listed a page at a time with how many there are in all; a
  * search finds a term anywhere inside a name, in every entity of the graph;
  * and the whole graph is given as one file, in each of its formats.
@@ -55,6 +56,48 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   await rm(dir, { recursive: true, force: true });
+});
+
+describe('an entity and its connections', () => {
+  interface Kind { direction: string; type: string; label: string; total: number; connections: Array<{ relationship: Relationship; entity: Entity }> }
+  const get = (path: string) => app.inject({ method: 'GET', url: `/api/v1/graph/entities/${path}${path.includes('?') ? '&' : '?'}project=${project}`, headers: admin });
+
+  it('gives the first of each kind and how many there are, in words, whatever their number', async () => {
+    // The one entity that is in the clique of 40 and the center of the star of 600
+    const res = await get(id(40));
+    expect(res.statusCode, res.body).toBe(200);
+    const data = res.json().data as { entity: Entity; connections: Kind[] };
+    expect(Object.keys(data)).toEqual(['entity', 'connections']);
+    expect(data.entity.id).toBe(id(40));
+    expect(data.connections.map((k) => [k.label, k.direction, k.type, k.total, k.connections.length])).toEqual([
+      ['Calls', 'out', 'calls', 639, 20], ['Called by', 'in', 'calls', 39, 20],
+    ]);
+    // Its own: every one has it at one end, and the entity given with it at the other
+    for (const kind of data.connections) {
+      for (const { relationship: r, entity: other } of kind.connections) expect([r.source_id, r.target_id]).toEqual(kind.direction === 'out' ? [id(40), other.id] : [other.id, id(40)]);
+    }
+  });
+
+  it('gives the rest a page at a time, by name', async () => {
+    const seen: string[] = [];
+    for (let offset = 0; offset < 800; offset += 200) {
+      const res = await get(`${id(40)}/connections?direction=out&type=calls&limit=200&offset=${offset}`);
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.json()).toMatchObject({ limit: 200, offset });
+      const kinds = res.json().data as Kind[];
+      expect(kinds.map((k) => [k.label, k.total])).toEqual([['Calls', 639]]);
+      seen.push(...kinds[0]!.connections.map((c) => c.entity.qualified_name));
+    }
+    expect(seen).toHaveLength(639);
+    expect(seen).toEqual([...new Set(seen)].sort());
+  });
+
+  it('refuses what it does not take, and says when there is no such entity', async () => {
+    expect((await get(`${id(40)}/connections?limit=201`)).statusCode).toBe(400);
+    expect((await get(`${id(40)}/connections?type=no-such-kind`)).json().message).toMatch(/^Query parameter "type" must be one of: contains, imports/);
+    expect((await get(`${id(40)}/connections?direction=both`)).statusCode).toBe(400);
+    for (const path of [id(9_999_999), `${id(9_999_999)}/connections`]) expect((await get(path)).statusCode).toBe(404);
+  });
 });
 
 describe('a neighbourhood', () => {

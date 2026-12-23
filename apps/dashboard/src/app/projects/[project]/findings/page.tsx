@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { buttonClass } from "@/components/button-class";
 import { Page, Stat } from "@/components/page";
+import { Pager } from "@/components/pager";
 import { DataView, EmptyState } from "@/components/data-state";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import { useLiveApi } from "@/hooks/useApi";
@@ -156,29 +157,7 @@ export default function FindingsPage() {
                 );
               })}
             </ul>
-            <nav className="flex items-center justify-between text-sm text-text-secondary" aria-label="Pagination">
-              <span>
-                {offset + 1}–{offset + page.data.length} of {page.total}
-              </span>
-              <span className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={offset === 0}
-                  onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-                  className="rounded-lg border border-white/10 px-3 py-1.5 disabled:opacity-50"
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  disabled={offset + page.data.length >= page.total}
-                  onClick={() => setOffset(offset + PAGE_SIZE)}
-                  className="rounded-lg border border-white/10 px-3 py-1.5 disabled:opacity-50"
-                >
-                  Next
-                </button>
-              </span>
-            </nav>
+            <Pager offset={offset} shown={page.data.length} total={page.total} size={PAGE_SIZE} onChange={setOffset} />
           </div>
         )}
       </DataView>

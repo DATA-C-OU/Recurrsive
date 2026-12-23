@@ -4,8 +4,8 @@
  * Knowledge Graph engine for Recurrsive — the digital twin storage
  * layer.
  *
- * Storage is SQLite (a persistent file, or `:memory:`), with recursive
- * CTE-based traversal and transactional snapshot sync.
+ * Storage is SQLite (a persistent file, or `:memory:`), walked one distance
+ * at a time, with transactional snapshot sync.
  *
  * ## Quick Start
  *
@@ -35,11 +35,17 @@ export {
 // ─── Providers ───────────────────────────────────────────────────────────────
 
 export {
+  type ConnectionDirection,
+  type ConnectionGroup,
+  type ConnectionOptions,
   type ExtendedGraphClient,
+  type GraphListOptions,
   type GraphStats,
   type Neighborhood,
   type NeighborOptions,
-  type GraphListOptions,
+  type Reach,
+  type ReachOptions,
+  CONNECTIONS_SHOWN,
   SqliteGraphClient,
   createSqliteClient,
   type SqliteConfig,
@@ -60,7 +66,3 @@ export {
 // ─── Migrations ──────────────────────────────────────────────────────────────
 
 export { migrate, MIGRATIONS, type Migration } from './migrations/index.js';
-
-// ─── Query Builders ──────────────────────────────────────────────────────────
-
-export { findDependencyTree, type ParameterizedQuery } from './queries/index.js';

@@ -1,0 +1,146 @@
+/**
+ * What an entity is connected to and what is within reach of it, on a real
+ * SQLite graph: its own relationships a kind at a time, and every entity
+ * reached once, by the shortest way, however many ways lead to it.
+ */
+
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import type { Entity, EntityType, Relationship, RelationType } from '@recurrsive/core';
+import { createSqliteClient, type SqliteGraphClient } from '../../providers/sqlite.js';
+
+const now = '2026-12-23T00:00:00.000Z';
+let n = 0;
+const id = (): string => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
+
+const entity = (type: EntityType, qualified: string): Entity => ({
+  id: id(), type, name: qualified.split(/[/#]/).pop()!, qualified_name: qualified, source: 'test',
+  source_location: { file: qualified.split('#')[0]! }, properties: { of: qualified }, tags: [], created_at: now, updated_at: now, last_seen_at: now,
+});
+const rel = (type: RelationType, from: Entity, to: Entity): Relationship =>
+  ({ id: id(), type, source_id: from.id, target_id: to.id, properties: { by: type }, confidence: 1, source: 'test', created_at: now, updated_at: now });
+
+/** db.ts holds two functions, imports a package, and is imported by 45 files; one of them imports another. */
+const repo = entity('repository', 'app');
+const db = entity('file', 'src/db.ts');
+const open = entity('function', 'src/db.ts#open');
+const close = entity('function', 'src/db.ts#close');
+const pg = entity('dependency', 'npm:pg');
+// Stored last to first: the order they come back in is their names', not the order they were written in
+const users = Array.from({ length: 45 }, (_, i) => entity('file', `src/user-${String(45 - i).padStart(2, '0')}.ts`));
+const alone = entity('document', 'docs/alone.md');
+
+/** Eighteen layers of six files, each importing every file of the next: 6^17 ways from the first to the last. */
+const layers = Array.from({ length: 18 }, (_, l) => Array.from({ length: 6 }, (_, i) => entity('file', `dense/${String(l).padStart(2, '0')}-${i}.ts`)));
+
+let client: SqliteGraphClient;
+
+beforeAll(async () => {
+  client = await createSqliteClient({ path: ':memory:' }, true);
+  const relationships = [
+    rel('contains', repo, db), ...users.map((u) => rel('contains', repo, u)),
+    rel('contains', db, open), rel('contains', db, close), rel('imports', db, pg),
+    ...users.map((u) => rel('imports', u, db)),
+    rel('imports', users[0]!, users[1]!), // between two entities next to db.ts: not a relationship of db.ts
+    ...layers.slice(0, -1).flatMap((layer, l) => layer.flatMap((from) => layers[l + 1]!.map((to) => rel('imports', from, to)))),
+  ];
+  await client.upsertMany([repo, db, open, close, pg, ...users, alone, ...layers.flat()], relationships);
+});
+
+afterAll(async () => {
+  await client.dispose();
+});
+
+describe('connections', () => {
+  it('gives an entity\'s own relationships, a kind at a time, with how many there are and the first of them by name', async () => {
+    const kinds = await client.connections(db.id);
+    expect(kinds.map((k) => [k.label, k.type, k.direction, k.total, k.connections.length])).toEqual([
+      ['Contains', 'contains', 'out', 2, 2],
+      ['Contained in', 'contains', 'in', 1, 1],
+      ['Imports', 'imports', 'out', 1, 1],
+      ['Imported by', 'imports', 'in', 45, 20],
+    ]);
+    expect(kinds[0]!.connections.map((c) => c.entity.qualified_name)).toEqual(['src/db.ts#close', 'src/db.ts#open']);
+    expect(kinds[3]!.connections.map((c) => c.entity.qualified_name)).toEqual(Array.from({ length: 20 }, (_, i) => `src/user-${String(i + 1).padStart(2, '0')}.ts`));
+    // Each with its own relationship and the whole entity at its other end, neither read as the other
+    for (const kind of kinds) {
+      for (const { relationship, entity: other } of kind.connections) {
+        expect(relationship).toMatchObject({ type: kind.type, properties: { by: kind.type }, ...(kind.direction === 'out' ? { source_id: db.id, target_id: other.id } : { source_id: other.id, target_id: db.id }) });
+        expect(other.properties).toEqual({ of: other.qualified_name });
+      }
+    }
+  });
+
+  it('reads the rest of a kind a page at a time, each entity once', async () => {
+    const seen: string[] = [];
+    for (let offset = 0; ; offset += 20) {
+      const [kind, ...others] = await client.connections(db.id, { direction: 'in', type: 'imports', limit: 20, offset });
+      expect(others).toEqual([]);
+      expect(kind!.total).toBe(45);
+      if (kind!.connections.length === 0) break;
+      seen.push(...kind!.connections.map((c) => c.entity.id));
+    }
+    expect(seen).toHaveLength(45);
+    expect(new Set(seen)).toEqual(new Set(users.map((u) => u.id)));
+  });
+
+  it('counts without reading, and says nothing of an entity connected to nothing', async () => {
+    expect((await client.connections(db.id, { limit: 0 })).map((k) => [k.label, k.total, k.connections])).toEqual([
+      ['Contains', 2, []], ['Contained in', 1, []], ['Imports', 1, []], ['Imported by', 45, []],
+    ]);
+    expect((await client.connections(db.id, { direction: 'out', limit: 0 })).map((k) => k.label)).toEqual(['Contains', 'Imports']);
+    expect(await client.connections(alone.id)).toEqual([]);
+    expect(await client.connections('no-such-entity')).toEqual([]);
+  });
+});
+
+describe('reach', () => {
+  const IMPORTS = { direction: 'out', types: ['imports'] } as const;
+
+  it('follows relationships of the types asked for, the way asked for', async () => {
+    const uses = await client.reach(users[0]!.id, IMPORTS);
+    expect(uses.entities.map((e) => [e.qualified_name, uses.hops[e.id]])).toEqual([
+      ['src/user-45.ts', 0], ['src/db.ts', 1], ['src/user-44.ts', 1], ['npm:pg', 2],
+    ]);
+    const usedBy = await client.reach(pg.id, { direction: 'in', types: ['imports'] });
+    expect(usedBy.entities.map((e) => e.qualified_name)).toEqual(['npm:pg', 'src/db.ts', ...users.map((u) => u.qualified_name).sort()]);
+    // Both ways and every type: all that is connected, however
+    expect((await client.reach(open.id)).entities).toHaveLength(1 + 1 + 2 + 1 + 1 + 45 - 1);
+    expect((await client.reach(alone.id)).entities.map((e) => e.id)).toEqual([alone.id]);
+    expect(await client.reach('no-such-entity')).toEqual({ entities: [], hops: {}, via: {}, truncated: false });
+  });
+
+  it('says which entity each was reached from: followed back, a shortest chain', async () => {
+    const { via, hops } = await client.reach(users[0]!.id, IMPORTS);
+    expect([pg.id, via[pg.id], via[via[pg.id]!], via[users[0]!.id]]).toEqual([pg.id, db.id, users[0]!.id, undefined]);
+    expect(hops[pg.id]).toBe(2);
+  });
+
+  it('visits each entity once, however many ways lead to it', async () => {
+    const [first, last] = [layers[0]![0]!, layers[17]![0]!];
+    const started = performance.now();
+    const down = await client.reach(first.id, IMPORTS);
+    const up = await client.reach(last.id, { direction: 'in', types: ['imports'] });
+    // By every way (6^17 of them) neither would ever answer; the time only has to tell the two apart
+    expect(performance.now() - started).toBeLessThan(5000);
+    expect(down.entities).toHaveLength(1 + 17 * 6);
+    expect(up.entities).toHaveLength(1 + 17 * 6);
+    expect(down.hops[last.id]).toBe(17);
+    expect(up.hops[first.id]).toBe(17);
+  });
+
+  it('stops at the depth and at the limit asked for, and says when the limit left entities out', async () => {
+    const first = layers[0]![0]!;
+    const near = await client.reach(first.id, { ...IMPORTS, depth: 2 });
+    expect([near.entities.length, near.truncated, Math.max(...Object.values(near.hops))]).toEqual([13, false, 2]);
+    const few = await client.reach(first.id, { ...IMPORTS, limit: 10 });
+    expect([few.entities.length, few.truncated, few.hops[few.entities[9]!.id]]).toEqual([10, true, 2]);
+    const all = await client.reach(first.id, { ...IMPORTS, depth: 2, limit: 13 });
+    expect([all.entities.length, all.truncated]).toEqual([13, false]);
+  });
+
+  it('is what a neighbourhood is made of: the same entities, at the same distances', async () => {
+    const [reached, around] = [await client.reach(db.id, { depth: 2, limit: 30 }), await client.getNeighbors(db.id, 2, { limit: 30 })];
+    expect(around.hops).toEqual(reached.hops);
+    expect(around.truncated).toBe(true);
+  });
+});

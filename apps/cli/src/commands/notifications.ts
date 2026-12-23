@@ -16,6 +16,7 @@ import type { Command } from 'commander';
 import { apiGet, apiPost } from '../config.js';
 import { reportApiError } from '../api-errors.js';
 import { header, info, error, success, bold, cyan, green, red, dim, table } from '../output/terminal.js';
+import { wholeNumber } from '../options.js';
 
 /** Slack is the channel events are posted to; other HTTP endpoints are webhooks (`recurrsive webhooks`). */
 type ChannelType = 'slack';
@@ -116,10 +117,10 @@ export function registerNotificationsCommand(program: Command): void {
   notif
     .command('history')
     .description('Show recent notifications')
-    .option('--limit <n>', 'Maximum entries to show', '20')
+    .option('--limit <n>', 'Maximum entries to show', wholeNumber(), 20)
     .option('--channel <type>', 'Only this channel')
     .option('--json', 'Output as JSON')
-    .action(async (opts: { limit: string; channel?: string; json?: boolean }) => {
+    .action(async (opts: { limit: number; channel?: string; json?: boolean }) => {
       let records: NotificationRecord[];
       try {
         records = await apiGet<NotificationRecord[]>('/api/v1/notifications/history');
@@ -129,7 +130,7 @@ export function registerNotificationsCommand(program: Command): void {
       }
       const shown = records
         .filter((r) => !opts.channel || r.channel === opts.channel)
-        .slice(0, Math.max(1, parseInt(opts.limit, 10) || 20));
+        .slice(0, opts.limit);
       if (opts.json) {
         console.log(JSON.stringify(shown, null, 2));
         return;
