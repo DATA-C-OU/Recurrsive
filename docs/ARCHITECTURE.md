@@ -285,7 +285,15 @@ without an error).
   file is kept, it is named with why, the parsers are put back as they were
   (`forgetParses`: a parser that did not finish keeps what it was doing for
   the next file), and the rest is read. Files are read a few under one
-  watch; the one being read when the watch ends is the one named. Of 10,663
+  watch; the one being read when the watch ends is the one named. The time
+  a file is given is the reader's own: the watch counts the clock, and when
+  it runs out the processor time the reading thread had says who was slow.
+  A reader held by its file takes all it is given; one that had less than
+  half was kept waiting by a busy machine, and reads the file once more,
+  alone, with the watch stretched by how slow the machine was (eight times
+  at most; a parser that keeps a watch of its own stretches it the same).
+  What a repository is read to hold does not depend on what else the
+  machine was doing. Of 10,663
   TypeScript and JavaScript files of 26 real projects, one minified bundle
   of 1.5 MB came to 24% of its time and no other past 2%. A TypeScript or
   JavaScript file nested deeper than 500 levels is refused before anything

@@ -30,6 +30,8 @@ export interface Coverage {
   not_assessed?: Array<{ rule_id: string; files: string[]; reason: string }>;
   /** What the analysis asked outside the repository, each in a sentence (the lookup of known vulnerabilities). */
   asked: string[];
+  /** Rules that were no part of the analysis, reading evidence it did not ask for: not counted in `rules`, and named in `summary` (absent from a server before it was reported). */
+  not_asked?: Array<{ rule_id: string; need_id: string; reason: string }>;
   /**
    * The project's source files, how many the rules that read code read, and
    * those they did not by language; null when not recorded (absent from a

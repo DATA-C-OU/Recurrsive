@@ -6,7 +6,7 @@ import {
   allRules,
   ANALYZER_DEFINITIONS,
   FactIndex,
-  isAskedFor,
+  notAskedFor,
   isOptIn,
   needsOf,
   standingRules,
@@ -89,12 +89,13 @@ describe('a rule that reads evidence gathered only when asked for', () => {
     expect(isOptIn(rule)).toBe(true);
     expect(standingRules().map((r) => r.id)).not.toContain(rule.id);
     expect(standingRules()).toHaveLength(allRules().length - allRules().filter(isOptIn).length);
-    expect(isAskedFor(rule, facts())).toBe(false);
-    expect(isAskedFor(rule, facts({ vulnerabilities: lookup([]) }))).toBe(true);
+    // not asked for: named with what it reads and why, so the count beside it can say so
+    expect(notAskedFor(rule, facts())).toEqual({ needId: 'vulnerabilities.lookup', reason: 'the lookup of known vulnerabilities was not asked for' });
+    expect(notAskedFor(rule, facts({ vulnerabilities: lookup([]) }))).toBeUndefined();
     // asked for and not obtained is still asked for: its silence is a gap, not a clean result
-    expect(isAskedFor(rule, facts({ vulnerabilities: lookup([], 'osv.dev answered 503') }))).toBe(true);
+    expect(notAskedFor(rule, facts({ vulnerabilities: lookup([], 'osv.dev answered 503') }))).toBeUndefined();
     // every other rule is part of every analysis
-    for (const other of standingRules()) expect(isAskedFor(other, facts()), other.id).toBe(true);
+    for (const other of standingRules()) expect(notAskedFor(other, facts()), other.id).toBeUndefined();
   });
 
   it('is recorded as skipped for each of the three reasons, and as run when its evidence arrived', async () => {

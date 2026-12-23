@@ -26,7 +26,7 @@ export {
   HEALTH_DIMENSIONS, CATEGORY_DIMENSION, SEVERITY_HEALTH_POINTS, HEALTH_INDEX_EXPLANATION,
 } from './health.js';
 export type { DimensionHealth, HealthCoverage, HealthIndex } from './health.js';
-export { COVERAGE_NOT_RECORDED, coverageOf, coverageReport, describeCoverage, evidenceGaps, partialGaps, fullCoverage, isConclusive, namedRules, storedCoverage, unreadCode } from './coverage.js';
+export { COVERAGE_NOT_RECORDED, coverageOf, coverageReport, describeCoverage, describeNotAsked, evidenceGaps, partialGaps, fullCoverage, isConclusive, namedRules, storedCoverage, unreadCode } from './coverage.js';
 export type { AnalysisCoverage, CoverageReport, EvidenceCoverageSkip } from './coverage.js';
 export { describeLookup, lookupVulnerabilities, osvSource, privateScopes, withoutDuplicates } from './vulnerabilities.js';
 export type { AdvisorySource } from './vulnerabilities.js';

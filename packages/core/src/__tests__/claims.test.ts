@@ -10,6 +10,10 @@
  *
  * The repository's address: stated once, in the root manifest; every other
  * mention of it agrees.
+ *
+ * The kinds of opportunity: the dashboard does not depend on this package,
+ * so it keeps the words a person reads for them in a table of its own, held
+ * here to this package's.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -171,5 +175,18 @@ describe('where the repository lives', () => {
     expect(found(`      - uses: Someone/${name}@v1`)).toEqual([`Someone/${name}`]);
     expect(found(`https://github.com/${address}/blob/main/LICENSE`)).toEqual([address]);
     expect(found('https://github.com/expressjs/express')).toEqual([]);
+  });
+});
+
+describe('what a person reads for an opportunity\'s kind', () => {
+  it('is the same words in the dashboard as on every other surface, and never names a kind as the whole list is named', async () => {
+    const product = (await import('../types/opportunities.js')).OPPORTUNITY_KINDS;
+    const dashboard = (await import(join(ROOT, 'apps/dashboard/src/lib/opportunity-kinds.ts'))).OPPORTUNITY_KINDS as Record<string, { one: string; many: string }>;
+    expect(dashboard).toEqual(product);
+    // The list is "opportunities": no kind is called that, so a count of one kind is never read as the count of all
+    for (const kind of Object.values(product)) {
+      expect(kind.one).not.toMatch(/^opportunit/);
+      expect(kind.many).not.toMatch(/^opportunit/);
+    }
   });
 });

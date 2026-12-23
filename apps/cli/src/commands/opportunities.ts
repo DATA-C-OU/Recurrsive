@@ -14,7 +14,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Command } from 'commander';
 import type { OpportunityCategory, OpportunityStatus, Opportunity } from '@recurrsive/core';
-import { evidenceLines, plural } from '@recurrsive/core';
+import { evidenceLines, OPPORTUNITY_KINDS, plural } from '@recurrsive/core';
 import { debateLine, debateRoundLines, EXPLANATION_ATTRIBUTION, problemStatements, readingLine } from '@recurrsive/presentation';
 import { OpportunityManager, priorityFormula, rankingOf, type Ranking } from '@recurrsive/opportunities';
 import { loadConfig } from '../config/loader.js';
@@ -89,7 +89,7 @@ function printSummary(opp: Opportunity, ranking?: Ranking): void {
   console.log(bold(`  ${opp.title}`));
   console.log(`  ${dim(opp.id)}`);
   console.log('');
-  console.log(`  ${bold('Type:')}       ${opp.type}`);
+  console.log(`  ${bold('Kind:')}       ${OPPORTUNITY_KINDS[opp.type].one}`);
   console.log(`  ${bold('Category:')}   ${opp.category}`);
   console.log(`  ${bold('Severity:')}   ${severityColor(opp.severity)}`);
   console.log(`  ${bold('Status:')}     ${formatStatus(opp.status)}`);
@@ -102,7 +102,8 @@ function printSummary(opp: Opportunity, ranking?: Ranking): void {
   console.log(`  ${bold('Effort:')}     ${opp.effort.t_shirt.toUpperCase()}${hours !== undefined ? ` (~${hours}h)` : ''}`);
   const effortAssumption = (opp.assumptions ?? []).find((a) => a.startsWith('Effort'));
   if (effortAssumption) console.log(dim(`              ${effortAssumption}`));
-  console.log(`  ${bold('Risk:')}       ${opp.risk.level}`);
+  // The fix's risk, said as the fix's: the severity above is the problem's
+  console.log(`  ${bold('Fix risk:')}   ${opp.risk.level}`);
   if (ranking) printRanking(ranking);
   console.log('');
 }
@@ -166,7 +167,8 @@ function printEvidence(opp: Opportunity): void {
 
 /** What acting on it risks, and how it is checked afterwards. */
 function printRiskAndValidation(opp: Opportunity): void {
-  header('Risk Assessment');
+  // The fix's risk, said as the fix's: the severity above is the problem's
+  header('Risk of the Fix');
   console.log(`  ${bold('Level:')} ${opp.risk.level}`);
   console.log(`  ${opp.risk.description}`);
   if (opp.risk.mitigations.length > 0) {
@@ -343,23 +345,24 @@ function listOpportunities(manager: OpportunityManager, opts: OpportunitiesOptio
   }
   const byType = new Map<string, number>();
   for (const opp of all) byType.set(opp.type, (byType.get(opp.type) ?? 0) + 1);
+  // Three kinds of opportunity, each under its own word: the whole list is the opportunities
   console.log(
     `  ${bold('Total:')} ${manager.count}  │  ` +
-      `${magenta('opportunities:')} ${byType.get('opportunity') ?? 0}  │  ` +
-      `${red('risks:')} ${byType.get('risk') ?? 0}  │  ` +
-      `${yellow('debt:')} ${byType.get('debt') ?? 0}`,
+      `${red(`${OPPORTUNITY_KINDS.risk.many}:`)} ${byType.get('risk') ?? 0}  │  ` +
+      `${yellow(`${OPPORTUNITY_KINDS.debt.many}:`)} ${byType.get('debt') ?? 0}  │  ` +
+      `${magenta(`${OPPORTUNITY_KINDS.opportunity.many}:`)} ${byType.get('opportunity') ?? 0}`,
   );
   console.log('');
   const rows = opportunities.map((opp) => [
     severityBadge(opp.severity),
     opp.title.slice(0, 50) + (opp.title.length > 50 ? '…' : ''),
     opp.category,
-    opp.type,
+    OPPORTUNITY_KINDS[opp.type].one,
     formatStatus(opp.status),
     `${Math.round(opp.confidence * 100)}%`,
     opp.id.slice(0, 8),
   ]);
-  console.log(table(['', 'Title', 'Category', 'Type', 'Status', 'Conf', 'ID'], rows));
+  console.log(table(['', 'Title', 'Category', 'Kind', 'Status', 'Conf', 'ID'], rows));
   console.log('');
   console.log(dim('  Use ') + cyan(`recurrsive opportunities --detail <id>`) + dim(' for full details.'));
   console.log(dim('  Use ') + cyan(`recurrsive opportunities --accept <id>`) + dim(' to accept an opportunity.'));

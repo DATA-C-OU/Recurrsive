@@ -28,6 +28,7 @@ export {
 export {
   OpportunityCategorySchema,
   OpportunityTypeSchema,
+  OPPORTUNITY_KINDS,
   SeveritySchema,
   OpportunityStatusSchema,
   EvidenceSchema,

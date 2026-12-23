@@ -10,7 +10,7 @@
  * @packageDocumentation
  */
 
-import { appendAll, plural } from '@recurrsive/core';
+import { appendAll, OPPORTUNITY_KINDS, plural } from '@recurrsive/core';
 import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
@@ -130,7 +130,7 @@ function opportunity(o: ReportOpportunity): string {
   const parts = [
     `<article class="card" id="o-${esc(o.id)}">`,
     `<h3>${o.ranking.rank}. ${esc(o.title)}</h3>`,
-    `<p class="meta"><span class="badge sev-${severity}">${esc(o.severity)}</span> ${esc(o.type)} · ${esc(o.category)} · confidence ${Math.round(o.confidence * 100)}% · ${esc(o.status.replace(/_/g, ' '))} · <code>${esc(o.id)}</code></p>`,
+    `<p class="meta"><span class="badge sev-${severity}">${esc(o.severity)}</span> ${esc(OPPORTUNITY_KINDS[o.type].one)} · ${esc(o.category)} · confidence ${Math.round(o.confidence * 100)}% · ${esc(o.status.replace(/_/g, ' '))} · <code>${esc(o.id)}</code></p>`,
     `<p><span class="label">Priority:</span> ${esc(priorityLine(o))}</p>`,
     ...problemHtml(o.problem),
     `<p><span class="label">Recommendation:</span> ${esc(o.recommendation)}</p>`,

@@ -47,6 +47,13 @@ export interface EvidencePartial {
   reason: string;
 }
 
+/** A rule that was no part of an analysis: it reads evidence the analysis did not ask for. */
+export interface RuleNotAsked {
+  ruleId: string;
+  needId: string;
+  reason: string;
+}
+
 /** Files one rule could not judge in an analysis, and why. */
 export interface RuleNotAssessed {
   ruleId: string;
@@ -75,6 +82,14 @@ export interface AnalysisCoverage {
    * versions). Absent when it asked nothing.
    */
   asked?: string[];
+  /**
+   * The rules that were no part of the analysis, each reading evidence it
+   * did not ask for (the lookup of known vulnerabilities, which sends what a
+   * project installs to an advisory database). They are not in `rules`, and
+   * are named beside it. Absent when the analysis had every rule, and in
+   * coverage recorded before it was kept.
+   */
+  notAsked?: RuleNotAsked[];
   /** For each health dimension: its rules that ran, of its rules. */
   dimensions: Record<MaturityDimension, { run: number; total: number }>;
   /** Every rule ran, and the rules that read code read all of the project's source. */
@@ -109,10 +124,11 @@ interface RunRecord {
   rulesRun: readonly string[];
   evidenceSkipped?: readonly EvidenceCoverageSkip[];
   /**
-   * Rules that were no part of this run, reading evidence it did not ask for.
-   * Left out, they are the opt-in rules that neither ran nor lacked evidence.
+   * Rules that were no part of this run, reading evidence it did not ask for,
+   * each with why. Left out, they are the opt-in rules that neither ran nor
+   * lacked evidence.
    */
-  notAskedFor?: readonly string[];
+  notAsked?: readonly RuleNotAsked[];
   asked?: readonly string[];
   evidencePartial?: readonly EvidencePartial[];
   notAssessed?: readonly RuleNotAssessed[];
@@ -131,7 +147,7 @@ function countRules(run: RunRecord, skippedRuleIds: ReadonlySet<string>): Pick<A
   const dimensions = Object.fromEntries(HEALTH_DIMENSIONS.map((d) => [d, { run: 0, total: 0 }])) as Record<MaturityDimension, { run: number; total: number }>;
   const counted = { run: 0, total: 0 };
   const disabledRules: string[] = [];
-  const notAskedFor = run.notAskedFor ? new Set(run.notAskedFor) : undefined;
+  const notAskedFor = run.notAsked ? new Set(run.notAsked.map((rule) => rule.ruleId)) : undefined;
   const outside = (rule: RuleDefinition): boolean => notAskedFor
     ? notAskedFor.has(rule.id)
     : isOptIn(rule) && !rulesRun.has(rule.id) && !skippedRuleIds.has(rule.id);
@@ -169,6 +185,7 @@ export function coverageOf(run: RunRecord): AnalysisCoverage {
     evidenceSkipped: evidenceSkipped.sort(byRuleThenNeed),
     evidencePartial: [...(run.evidencePartial ?? [])].sort(byRuleThenNeed),
     ...(run.asked && run.asked.length > 0 ? { asked: [...run.asked] } : {}),
+    ...(run.notAsked && run.notAsked.length > 0 ? { notAsked: [...run.notAsked].sort(byRuleThenNeed) } : {}),
     ...(notAssessed.length > 0 ? { notAssessed } : {}),
     dimensions,
     complete: rules.run === rules.total && (run.code === undefined || run.code.read === run.code.files),
@@ -237,12 +254,21 @@ function byReason(items: ReadonlyArray<{ ruleId: string; reason: string }>): Arr
 }
 
 /**
+ * The rules that were no part of the analysis, in a sentence for each thing
+ * that was not asked for: the count beside them is of the rules the analysis
+ * had, and a reader who knows the product has one more is told which, and why.
+ */
+export function describeNotAsked(coverage: Pick<AnalysisCoverage, 'notAsked'>): string[] {
+  return byReason(coverage.notAsked ?? []).map(([reason, rules]) => `${plural(rules.length, 'more rule')} ${rules.length === 1 ? 'was' : 'were'} no part of this analysis (${reason}): ${list(rules)}.`);
+}
+
+/**
  * What ran, in one sentence, for every surface that shows a number computed
  * from findings. Says nothing more than "all rules ran" when they did.
  */
 export function describeCoverage(coverage: AnalysisCoverage): string {
-  // what was asked outside the repository is part of what the analysis checked, and is said with it
-  const asked = (coverage.asked ?? []).map((sentence) => ` ${sentence}`).join('');
+  // what was asked outside the repository is part of what the analysis checked, and is said with it; so is what was not asked
+  const asked = [...(coverage.asked ?? []), ...describeNotAsked(coverage)].map((sentence) => ` ${sentence}`).join('');
   const partial = partialGaps(coverage);
   const unjudged = (coverage.notAssessed ?? []).map((n) => `${n.ruleId} could not judge ${plural(n.files.length, 'file')}: ${n.reason}`);
   if (coverage.complete && partial.length === 0 && unjudged.length === 0) return `All ${coverage.rules.total} rules ran.${asked}`;
@@ -285,7 +311,7 @@ export interface CoverageReport {
   complete: boolean | null;
   /** No analyzer failed, no rule lacked required evidence and none ran on part of it; null when not recorded. */
   conclusive: boolean | null;
-  /** Rules that ran, of the rules the product has; null when not recorded. */
+  /** Rules that ran, of the rules the analysis had (every rule, less those in `not_asked`); null when not recorded. */
   rules: { run: number; total: number } | null;
   /** Analyzers that could not finish, and why. */
   failed: Array<{ id: string; error: string }>;
@@ -299,6 +325,8 @@ export interface CoverageReport {
   evidence_partial: Array<{ rule_id: string; need_id: string; reason: string }>;
   /** What the analysis asked outside the repository, each in a sentence. */
   asked: string[];
+  /** Rules that were no part of the analysis, reading evidence it did not ask for: not counted in `rules`, and named here. */
+  not_asked: Array<{ rule_id: string; need_id: string; reason: string }>;
   /** Files a rule ran over but could not judge, and why: what it did not find there was not checked. */
   not_assessed: Array<{ rule_id: string; files: string[]; reason: string }>;
   /** The project's source files, how many the rules that read code read, and those they did not by language; null when not recorded. */
@@ -315,7 +343,7 @@ export const COVERAGE_NOT_RECORDED = 'What this analysis checked was not recorde
 /** The report of a coverage record; a missing record is said to be missing, never assumed complete. */
 export function coverageReport(coverage: AnalysisCoverage | undefined | null): CoverageReport {
   if (!coverage) {
-    return { recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_assessed: [], code: null, product_lines: null, summary: COVERAGE_NOT_RECORDED };
+    return { recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_asked: [], not_assessed: [], code: null, product_lines: null, summary: COVERAGE_NOT_RECORDED };
   }
   return {
     recorded: true,
@@ -328,6 +356,7 @@ export function coverageReport(coverage: AnalysisCoverage | undefined | null): C
     evidence_skipped: (coverage.evidenceSkipped ?? []).map((skip) => ({ rule_id: skip.ruleId, need_id: skip.needId, state: skip.state, reason: skip.reason })),
     evidence_partial: (coverage.evidencePartial ?? []).map((p) => ({ rule_id: p.ruleId, need_id: p.needId, reason: p.reason })),
     asked: coverage.asked ?? [],
+    not_asked: (coverage.notAsked ?? []).map((rule) => ({ rule_id: rule.ruleId, need_id: rule.needId, reason: rule.reason })),
     not_assessed: (coverage.notAssessed ?? []).map((n) => ({ rule_id: n.ruleId, files: n.files, reason: n.reason })),
     code: coverage.code ?? null,
     product_lines: coverage.productLines ?? null,

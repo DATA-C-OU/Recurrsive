@@ -14,6 +14,7 @@ import { keywordArguments, positional, pythonCodeText, strValue } from './python
 import { scanSecrets } from './secrets.js';
 import { bodyUse } from './python-input.js';
 import { readDjango } from './python-django.js';
+import { OutOfTime, stretched } from '../reading.js';
 
 const require = createRequire(import.meta.url);
 
@@ -41,12 +42,14 @@ const PARSE_MICROS_PER_CHARACTER = 8;
 /** The parser's tree of a file, or an error that says the parser ran out of time. */
 function parsed(content: string): { walk(): TreeCursor } {
   const parser = getParser();
-  const budget = PARSE_MICROS + content.length * PARSE_MICROS_PER_CHARACTER;
+  const own = PARSE_MICROS + content.length * PARSE_MICROS_PER_CHARACTER;
+  // On a machine that kept the reading waiting the file is read once more, and the parser's watch is stretched as the reading's is
+  const budget = stretched(own);
   parser.setTimeoutMicros(budget);
   const tree = parser.parse(content);
   if (tree) return tree;
   parser.reset();
-  throw new Error(`the parser did not finish it in the ${Math.round(budget / 1_000_000)} s a file of its size is given`);
+  throw new OutOfTime(`the parser did not finish it in the ${Math.round(own / 1_000_000)} s a file of its size is given`, budget / 1000);
 }
 
 let parser: TSParser | undefined;

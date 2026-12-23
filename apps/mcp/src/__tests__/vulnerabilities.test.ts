@@ -71,7 +71,7 @@ describe('analyze_project and known vulnerabilities', () => {
     expect(isError, text).toBe(false);
     expect(asked).toEqual([]);
     expect(text).not.toContain('**Asked:**');
-    expect(text).not.toContain('known vulnerabilities');
+    expect(text).not.toContain('osv.dev');
   }, 60_000);
 
   it('asks when told to, says what was asked and ranks what is found', async () => {

@@ -525,6 +525,23 @@ they remain in the git history.
 
 ### Fixed
 
+- What a first run says, each number saying what it is of. A person's first
+  commands on the sample app read "51 rules" beside a README that says 52,
+  "opportunities: 7" in a list of 29 opportunities, "Severity: CRITICAL" above
+  "Risk: low", and a security score of 33 beside an index of 66. Now: the rule
+  that was no part of the analysis is named beside the count, with why and how
+  to ask for it ("1 more rule was no part of this analysis (the lookup of
+  known vulnerabilities was not asked for): dependency.known-vulnerability",
+  then `--vulnerabilities`), in the CLI's summary and `health`, in every
+  report, and in the API's coverage (`not_asked`). The three kinds of
+  opportunity are a risk, debt and an improvement wherever a person reads
+  them (the CLI, the report, MCP, the dashboard); the stored word for the
+  third stays `opportunity`. The risk shown with an opportunity is labelled
+  as the fix's ("Fix risk", "Risk of the Fix"), the severity being the
+  problem's. The explanation of the health index says the dimension scores'
+  own formula too, and that the two are not on one scale. `recurrsive change`
+  outside a git repository, or in one with no commit, says so in words
+  instead of printing git's error.
 - TypeScript and JavaScript read as projects write them. Routes that were
   missed are read: Express's `router.route('/books').get(…).post(…)`, routes
   chained on a router where it is made (`new Hono().get(…).post(…)`), Hono's
@@ -565,7 +582,12 @@ they remain in the git history.
   throws, or the file holds it longer than a file of its size is given
   (three seconds, and ten more for each megabyte), the file is listed among
   what was not read, with why, and the rest of the repository is read; the
-  parsers are put back as they were after a file they did not finish. Code
+  parsers are put back as they were after a file they did not finish. That
+  time is the reader's own: on a machine busy with other work the clock ran
+  out on a file that reads in half a second, and an analysis lost its
+  routes. When the clock runs out, a reader that had less than half the
+  time from the processor reads the file once more, with the watch
+  stretched by how slow the machine was (eight times at most). Code
   nested deeper than 500 levels and a configuration nested deeper than 100
   are refused, the same way on every run and every thread (none of 10,663
   files of 26 real projects is). A project is read to have at most 50,000

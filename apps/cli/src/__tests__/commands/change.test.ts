@@ -6,7 +6,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { cp, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { runCli as run } from '../helpers/run-cli.js';
@@ -63,5 +63,27 @@ describe('recurrsive change', () => {
     expect(missing.output).toContain('No commit "no-such-branch" in this repository.');
     expect((await run(dir, 'change', join(dir, 'nowhere'))).output).toContain('Path does not exist');
     expect((await run(dir, 'change', dir, '--fail-on', 'urgent')).exitCode).toBe(1);
+  }, 60_000);
+
+  it('says in words that a change needs a repository with a commit, never as git\'s own error', async () => {
+    // A directory in no repository
+    const plain = join(root, 'plain');
+    await mkdir(plain);
+    await writeFile(join(plain, 'app.py'), 'print("hello")\n');
+    const outside = await run(plain, 'change', plain);
+    expect(outside.exitCode).toBe(1);
+    expect(outside.output).toContain('is not in a git repository. A change is what the working tree does against a commit, and there is none here to compare it with.');
+    // A repository nothing was committed to yet
+    const unborn = join(root, 'unborn');
+    await mkdir(unborn);
+    await writeFile(join(unborn, 'app.py'), 'print("hello")\n');
+    execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: unborn });
+    const empty = await run(unborn, 'change', unborn);
+    expect(empty.exitCode).toBe(1);
+    expect(empty.output).toContain('This repository has no commit yet.');
+    for (const said of [outside.output, empty.output]) {
+      expect(said).not.toMatch(/fatal:|Command failed|rev-parse/);
+      expect(said).not.toContain('It passes');
+    }
   }, 60_000);
 });

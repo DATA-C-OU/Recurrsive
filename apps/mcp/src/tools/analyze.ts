@@ -26,7 +26,7 @@ import {
   OpportunityCategorySchema,
   SeveritySchema,
   OpportunityStatusSchema,
-  EntityTypeSchema, appendAll, plural } from '@recurrsive/core';
+  EntityTypeSchema, appendAll, OPPORTUNITY_KINDS, plural } from '@recurrsive/core';
 import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, HEALTH_INDEX_EXPLANATION } from '../health.js';
 import { buildReport, labelledStatements, reasoningLines } from '@recurrsive/presentation';
@@ -50,7 +50,7 @@ function formatOpportunitySummary(opp: Opportunity): string {
   return [
     `## ${opp.title}`,
     `- **ID:** ${opp.id}`,
-    `- **Type:** ${opp.type}`,
+    `- **Kind:** ${OPPORTUNITY_KINDS[opp.type].one}`,
     `- **Category:** ${opp.category}`,
     `- **Severity:** ${opp.severity}`,
     `- **Confidence:** ${(opp.confidence * 100).toFixed(0)}%`,

@@ -25,7 +25,7 @@ import type {
 import { addUnder, nowISO, plural, type GateRulesInForce, appendAll } from '@recurrsive/core';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { allRules, ANALYZER_DEFINITIONS, codeRead, createDefaultAnalyzers, FactIndex, isAskedFor, partialEvidence } from '@recurrsive/analyzers';
+import { allRules, ANALYZER_DEFINITIONS, codeRead, createDefaultAnalyzers, FactIndex, notAskedFor, partialEvidence } from '@recurrsive/analyzers';
 import { applySuppressions, type SuppressionResult } from './suppressions.js';
 import { coverageOf, type AnalysisCoverage } from './coverage.js';
 import { FileFactCache } from './fact-cache.js';
@@ -272,9 +272,12 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     return execution ? execution.status === 'ran' : !disabled.has(rule.id);
   });
   const rulesRun = rulesChecked.map((rule) => rule.id).sort();
-  // Evidence that was not asked for is not missing: a rule that reads it is no part of this analysis
-  const notAskedFor = allRules().filter((rule) => !isAskedFor(rule, facts)).map((rule) => rule.id);
-  const outside = new Set(notAskedFor);
+  // Evidence that was not asked for is not missing: a rule that reads it is no part of this analysis, and is named beside its count
+  const notAsked = allRules().flatMap((rule) => {
+    const why = notAskedFor(rule, facts);
+    return why ? [{ ruleId: rule.id, needId: why.needId, reason: why.reason }] : [];
+  });
+  const outside = new Set(notAsked.map((rule) => rule.ruleId));
   const evidenceSkipped = completedRuleExecutions
     .filter((execution) => execution.status === 'skipped' && !outside.has(execution.ruleId))
     .flatMap((execution) => execution.evidence.flatMap((evidence) => (evidence.state === 'unavailable' || evidence.state === 'failed'
@@ -299,7 +302,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     ruleBasis: Object.fromEntries(rulesChecked.map((r) => [r.id, r.basis])),
     engineVersion: engineVersion(),
     coverage: coverageOf({
-      analyzers: { run, failed }, rulesRun, evidenceSkipped, notAskedFor, evidencePartial, notAssessed,
+      analyzers: { run, failed }, rulesRun, evidenceSkipped, notAsked, evidencePartial, notAssessed,
       // a lookup that did not complete is said as the evidence gap it is
       asked: facts.vulnerabilities && !facts.vulnerabilities.failed ? [describeLookup(facts.vulnerabilities)] : [],
       // How much of the project's source the rules that read code read, and its size: what the health index's points are divided over

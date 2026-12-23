@@ -17,6 +17,8 @@ import { runCli as run } from '../helpers/run-cli.js';
 
 const FIXTURE = resolve(__dirname, '../../../../../packages/engine/src/__tests__/fixtures/sample-app');
 let root: string;
+/** What the latest `analyze` printed: what a person reads first. */
+let analysisSaid = '';
 let dir: string;
 
 async function readJson<T>(path: string): Promise<T> {
@@ -44,7 +46,9 @@ beforeAll(async () => {
   execFileSync('git', ['add', '--all'], { cwd: dir });
   const secondCommitEnv = { ...gitEnv, GIT_AUTHOR_DATE: '2026-12-09T00:00:00.000Z', GIT_COMMITTER_DATE: '2026-12-09T00:00:00.000Z' };
   execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'test: remove sample Python file'], { cwd: dir, env: secondCommitEnv });
-  expect((await run(dir, 'analyze', dir)).exitCode).toBe(0);
+  const second = await run(dir, 'analyze', dir);
+  expect(second.exitCode).toBe(0);
+  analysisSaid = second.output;
 }, 60_000);
 
 afterAll(async () => {
@@ -70,6 +74,43 @@ describe('commands on real analyze output', () => {
     expect(text).toContain('The weights are a choice, not a measurement');
     expect(text).not.toMatch(/Health Score/i);
   });
+
+  it('a first run says what each number is of: the rule it was not asked to run, the kinds under their own words, the fix\'s risk as the fix\'s', async () => {
+    const NOT_ASKED = '1 more rule was no part of this analysis (the lookup of known vulnerabilities was not asked for): dependency.known-vulnerability.';
+    // The analysis: its count of rules never passes over the one the product has besides, and says how to ask for it
+    expect(analysisSaid).toContain(`Not asked:      ${NOT_ASKED}`);
+    expect(analysisSaid).toContain('`recurrsive analyze --vulnerabilities` asks an advisory database (osv.dev)');
+
+    // Health: the rules that ran, the one that was not asked for, and both numbers explained
+    const health = (await run(dir, 'health')).output;
+    const rulesRun = [...health.matchAll(/│ (\d+) of (\d+)\s*$/gm)].map((m) => [Number(m[1]), Number(m[2])]);
+    const total = rulesRun.reduce((sum, [, of]) => sum + of!, 0);
+    expect(total).toBeGreaterThan(40);
+    expect(health).toContain(`Rules:      All ${total} rules ran. ${NOT_ASKED}`);
+    expect(health).toContain('Health index: 100 × e^(−points / (200 × size))');
+    expect(health).toContain("A dimension's score is 100 × e^(−findings / (10 × size))");
+    expect(health).toMatch(/Open items: \d+ of \d+ {2}│ {2}risks: \d+ {2}│ {2}debt: \d+ {2}│ {2}improvements: \d+/);
+
+    // The list: three kinds under three words, none of them the list's own name
+    const listed = (await run(dir, 'opportunities')).output;
+    expect(listed).toMatch(/Total: \d+ {2}│ {2}risks: \d+ {2}│ {2}debt: \d+ {2}│ {2}improvements: \d+/);
+    expect(listed).not.toMatch(/opportunities: \d/);
+    expect(listed).toMatch(/│ Kind\s+│/);
+    expect(listed).toMatch(/│ improvement\s+│/);
+    expect(listed).not.toMatch(/│ opportunity\s+│/);
+    const kinds = [...listed.matchAll(/(risks|debt|improvements): (\d+)/g)].reduce((sum, m) => sum + Number(m[2]), 0);
+    expect(kinds).toBe(Number(/Total: (\d+)/.exec(listed)![1]));
+
+    // One opportunity: the problem's severity and the fix's risk are told apart
+    const id = /│ (\w{8})\s*$/m.exec(listed)![1]!;
+    const detail = (await run(dir, 'opportunities', '--detail', id)).output;
+    expect(detail).toMatch(/Kind: {7}(risk|debt|improvement)\n/);
+    expect(detail).toMatch(/Severity: {3}(CRITICAL|HIGH|MEDIUM|LOW)/);
+    expect(detail).toMatch(/Fix risk: {3}(low|medium|high)/);
+    expect(detail).toContain('Risk of the Fix');
+    expect(detail).not.toMatch(/^\s*(Type|Risk):/m);
+    expect(detail).not.toContain('Risk Assessment');
+  }, 60_000);
 
   it('health fails clearly when there is no analysis output', async () => {
     const empty = join(root, 'empty');

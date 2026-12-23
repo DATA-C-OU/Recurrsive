@@ -85,7 +85,10 @@ describe('what an analysis checked', () => {
     const health = await get<Health>('/api/v1/health-score');
     expect(health.coverage).toEqual({
       recorded: true, complete: true, conclusive: true, rules: { run: ALL_RULES, total: ALL_RULES },
-      failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_assessed: [], code: { files: expect.any(Number), read: expect.any(Number), unread: {} }, product_lines: expect.any(Number), summary: `All ${ALL_RULES} rules ran.`,
+      failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_assessed: [], code: { files: expect.any(Number), read: expect.any(Number), unread: {} }, product_lines: expect.any(Number),
+      // the lookup of known vulnerabilities is off unless a workspace or a project turns it on: its rule is named, not passed over
+      not_asked: [{ rule_id: 'dependency.known-vulnerability', need_id: 'vulnerabilities.lookup', reason: 'the lookup of known vulnerabilities was not asked for' }],
+      summary: `All ${ALL_RULES} rules ran. 1 more rule was no part of this analysis (the lookup of known vulnerabilities was not asked for): dependency.known-vulnerability.`,
     });
     expect(Object.values(health.dimensions).every((s) => typeof s === 'number')).toBe(true);
     // The sample app is far below the 20,000 lines the scale is set for: its points are counted whole, and every point is on one scale
