@@ -36,6 +36,11 @@ export interface ReasoningRecord {
   error?: string;
   /** Each opportunity left without an explanation by a failure, and why (the next run tries again). */
   failures?: Array<{ opportunity_id: string; error: string }>;
+  /**
+   * How long the step took in this run, in milliseconds, when the model was
+   * asked: part of the run's duration, and most of it on a first run.
+   */
+  duration_ms?: number;
   /** Tokens the model was sent and wrote in this run, every part together (none when everything was reused). */
   usage?: { input_tokens: number; output_tokens: number };
   /**
@@ -134,6 +139,7 @@ export function filesTheStepReads(input: Pick<ReasoningInput, 'opportunities' | 
 
 /** Explain, debate, brief: the model's part of an analysis, with what stands kept and what changed dropped. */
 export async function reasonOverAnalysis(input: ReasoningInput, options: ReasoningOptions): Promise<ReasoningResult> {
+  const started = performance.now();
   // What the step reads of the checkout is read first, without holding the thread: the code the opportunities
   // point at, and the code files a debate's lookups search when a debate is held or checked
   const checkout = new Checkout(input.root);
@@ -163,7 +169,7 @@ export async function reasonOverAnalysis(input: ReasoningInput, options: Reasoni
   const briefed = await briefProject({ ...input.brief, opportunities: debated.opportunities }, adapter, {
     model, ...(input.previousBrief ? { previous: input.previousBrief } : {}),
   });
-  return { opportunities: debated.opportunities, ...withBrief(briefed.brief ?? undefined), record: ranRecord(prep, explained, debated, briefed, options) };
+  return { opportunities: debated.opportunities, ...withBrief(briefed.brief ?? undefined), record: { ...ranRecord(prep, explained, debated, briefed, options), duration_ms: Math.round(performance.now() - started) } };
 }
 
 /** How the debate stands across the opportunities, with what this run did to it. */

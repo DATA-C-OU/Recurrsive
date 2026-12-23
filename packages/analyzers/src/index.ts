@@ -30,6 +30,8 @@ export {
   cycleLocations,
   createRuleAnalyzers,
   allRules,
+  replacementOf,
+  unknownRules,
   standingRules,
   ANALYZER_DEFINITIONS,
   type Rule,

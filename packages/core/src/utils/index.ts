@@ -8,7 +8,7 @@
 
 export { generateId, stableId, RECURRSIVE_ID_NAMESPACE } from './id.js';
 
-export { nowISO, formatDuration } from './datetime.js';
+export { nowISO, formatDuration, formatRunTime } from './datetime.js';
 export { plural, versionBefore, isPreRelease, inVersionRanges, firstVersionOutside } from './text.js';
 export { historyEvidenceOf, commitLine, evidenceLines, repairsItsFiles } from './evidence.js';
 export { COMPLEX, SCREEN_LINES, COMPLEX_AT_ANY_LENGTH, isComplexFunction } from './complexity.js';

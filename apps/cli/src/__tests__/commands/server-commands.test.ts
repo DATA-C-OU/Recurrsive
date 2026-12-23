@@ -272,6 +272,17 @@ describe('comparisons', () => {
     expect(JSON.parse(output)).toHaveLength(2);
   });
 
+  it('list says how long each run took, and how much of it the model did', async () => {
+    const row = { completedAt: 'x', findingCount: 27, opportunityCount: 27, status: 'success', error: null };
+    api.on('GET /api/v1/analysis/history', { body: { data: [
+      { ...row, id: 'r2', startedAt: '2026-12-23T03:07:00.000Z', durationMs: 287_000, includeReasoning: true, explanations: { duration_ms: 245_000 } },
+      { ...row, id: 'r1', startedAt: '2026-12-12T18:56:00.000Z', durationMs: 42_000, includeReasoning: false },
+    ], total: 2 } });
+    const { output } = await run('comparisons', 'list');
+    expect(output).toContain("4m 47s, 4m 5s of it for the model's explanations");
+    expect(output).toMatch(/42s\s/);
+  });
+
   const twoRuns = { body: { data: [
     { id: 'r3', startedAt: '2026-11-27T20:40:00.000Z', completedAt: 'x', durationMs: 46, findingCount: 27, opportunityCount: 27, includeReasoning: false, status: 'success', error: null },
     { id: 'r2', startedAt: '2026-11-27T20:32:31.817Z', completedAt: null, durationMs: 5, findingCount: 0, opportunityCount: 0, includeReasoning: false, status: 'error', error: 'clone failed' },

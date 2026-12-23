@@ -26,7 +26,7 @@ import {
   OpportunityCategorySchema,
   SeveritySchema,
   OpportunityStatusSchema,
-  EntityTypeSchema, appendAll, OPPORTUNITY_KINDS, plural } from '@recurrsive/core';
+  EntityTypeSchema, appendAll, OPPORTUNITY_KINDS, formatRunTime, plural } from '@recurrsive/core';
 import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, HEALTH_INDEX_EXPLANATION } from '../health.js';
 import { buildReport, labelledStatements, reasoningLines } from '@recurrsive/presentation';
@@ -195,7 +195,7 @@ function analysisSummary(path: string, cache: AnalysisCache): string {
     `# Analysis Complete`,
     '',
     `**Project:** ${path}`,
-    `**Duration:** ${(cache.durationMs / 1000).toFixed(1)}s`,
+    `**Duration:** ${formatRunTime(cache)}`,
     `**Findings:** ${cache.findings.length}`,
     `**Opportunities:** ${report ? `${report.opportunities.open.length} open${closedCount > 0 ? ` (${closedCount} closed: validated, rejected or archived)` : ''}` : cache.opportunities.length}`,
     `**Analyzed at:** ${cache.analyzedAt}`,

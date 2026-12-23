@@ -28,6 +28,11 @@
  *   it is carried over unchanged, never counted as fixed or gone; the same
  *   for a rule that ran on evidence that shows only what is there (a git
  *   history shorter than its window), when it did not find it;
+ * - an opportunity whose rule this version of Recurrsive does not have was
+ *   not checked either, and never will be: it is closed saying so, with the
+ *   rule that looks for the same thing now when one took its place. Left
+ *   open it would stay so for ever, counted by the gate and fixed by
+ *   nothing;
  * - locations taken out by suppressions written in the repository are not a
  *   fix: they are counted apart from the locations that were fixed. Fixes
  *   next to a suppression are still fixes (progress, or a validation that
@@ -42,7 +47,7 @@ import type { Impact, Opportunity, OpportunityStatus, RuleFeedback } from '@recu
  * - validated: the rule stopped firing after a tracked change (accepted → implemented), or after the code it was found in changed
  * - progress: fewer occurrences than before a tracked change
  * - regressed: a validated opportunity fires again
- * - resolved_untracked: stopped firing with neither a tracked change nor a change to the code it was found in, or under a rule that changed in between (archived as no longer detected; not counted as a fix)
+ * - resolved_untracked: stopped firing with neither a tracked change nor a change to the code it was found in, under a rule that changed in between, or because its rule is gone (archived as no longer detected; not counted as a fix)
  * - suppressed: every location that left was suppressed in the repository (closed; not counted as a fix)
  * - new: first seen (or detected again after being no longer detected)
  */
@@ -52,6 +57,10 @@ export type OutcomeKind = 'validated' | 'progress' | 'regressed' | 'resolved_unt
 export interface ReconcileScope {
   /** Rules that ran; an opportunity of any other rule was not checked and is carried over unchanged. Omitted: every rule ran. */
   rulesRun?: ReadonlySet<string>;
+  /** Every rule this version has, whether or not it ran. Omitted: not known, and a rule that did not run is taken as one that may run again. */
+  rules?: ReadonlySet<string>;
+  /** For a rule this version does not have, the title of the one that took its place. */
+  replacedBy?: ReadonlyMap<string, string>;
   /**
    * Rules that ran on evidence that shows what is there but not what is not (a git history shorter than
    * its window): what they found counts, but their silence was not a check, so an opportunity of theirs
@@ -296,6 +305,7 @@ class Reconciliation {
   /** One the previous run had and that does not fire now. */
   noLongerFiring(old: Opportunity): Step {
     if (old.status === 'validated' || old.status === 'archived' || old.status === 'rejected') return { opportunity: old };
+    if (this.scope.rules && !this.scope.rules.has(ruleOf(old))) return this.ruleGone(old);
     // Its rule did not run this time, or ran on less than it reads: its absence was not checked, nothing changes
     if (this.scope.rulesRun && !this.scope.rulesRun.has(ruleOf(old))) return { opportunity: old };
     if (this.scope.partial?.has(ruleOf(old))) return { opportunity: old };
@@ -305,11 +315,11 @@ class Reconciliation {
     const hidden = this.suppressedOf(ruleOf(old), before);
     if (hidden > 0 && hidden === before) return this.suppressedAway(old, before);
     // Under a rule that changed, a count that fell to 0 does not show that anyone fixed anything
-    if (this.ruleChanged(old)) return this.gone(old, before, hidden, true);
+    if (this.ruleChanged(old)) return this.gone(old, before, hidden, 'the rule has changed since the analysis before, so this does not show a fix');
     if (WORKED_ON.has(old.status)) return this.verified(old, before, hidden);
     // Nobody had accepted it: it is a fix when the code it was found in changed, and only gone when it did not
     const files = this.codeChanged(old);
-    return files ? this.verified(old, before, hidden, files) : this.gone(old, before, hidden, false);
+    return files ? this.verified(old, before, hidden, files) : this.gone(old, before, hidden);
   }
 
   /** Every location that was there is suppressed in the repository: closed on purpose, not fixed. */
@@ -343,26 +353,31 @@ class Reconciliation {
     };
   }
 
-  /** It stopped firing and that shows no fix: its rule changed, or nobody was working on it and the code it was found in did not change. */
-  private gone(old: Opportunity, before: number, hidden: number, ruleChanged: boolean): Step {
+  /**
+   * It stopped firing and that shows no fix: nobody was working on it and the code it was found in did not
+   * change, or `because` of something else than the code.
+   */
+  private gone(old: Opportunity, before: number, hidden: number, because?: string): Step {
     const outcome = this.outcome(old, 'resolved_untracked', before, 0, hidden);
-    const counts = outcomeCounts(outcome);
-    return {
-      opportunity: {
-        ...old,
-        status: 'archived',
-        resolution: 'no_longer_detected',
-        updated_at: this.now,
-        decision_reason: ruleChanged
-          ? `No longer detected on ${this.day} (${counts}): the rule has changed since the analysis before, so this does not show a fix. Not counted as a fix.`
-          : old.found_in && this.scope.files && this.scope.sameEngine === false
-            ? `No longer detected on ${this.day} (${counts}): another version of Recurrsive made the analysis before, so this does not show a fix. Not counted as a fix.`
-            : old.found_in && this.scope.files
-              ? `No longer detected on ${this.day} (${counts}) with no change to all of the code it was found in: resolved by a change elsewhere, or with time. Not counted as a fix.`
-              : `No longer detected on ${this.day} (${counts}) without a tracked change: fixed outside Recurrsive, or the rules changed. Not counted as a fix.`,
-      },
-      outcome,
-    };
+    return this.archived(old, outcome, `No longer detected on ${this.day} (${outcomeCounts(outcome)})${because ? `: ${because}` : this.whyGone(old)}. Not counted as a fix.`);
+  }
+
+  /** Why one nobody was working on is no longer detected, as far as this analysis can say. */
+  private whyGone(old: Opportunity): string {
+    if (!old.found_in || !this.scope.files) return ' without a tracked change: fixed outside Recurrsive, or the rules changed';
+    if (this.scope.sameEngine === false) return ': another version of Recurrsive made the analysis before, so this does not show a fix';
+    return ' with no change to all of the code it was found in: resolved by a change elsewhere, or with time';
+  }
+
+  /** The rule that found it is not one of this version's: no analysis will look for it again, so it is closed, and says what does look now. */
+  private ruleGone(old: Opportunity): Step {
+    const now = this.scope.replacedBy?.get(ruleOf(old));
+    return this.archived(old, this.outcome(old, 'resolved_untracked', occurrences(old), 0),
+      `Closed on ${this.day}: this version of Recurrsive no longer has the rule that found it (${ruleOf(old)}), so no analysis checks it. ${now ? `"${now}" looks for this now. ` : ''}Not counted as a fix.`);
+  }
+
+  private archived(old: Opportunity, outcome: Outcome, decision_reason: string): Step {
+    return { opportunity: { ...old, status: 'archived', resolution: 'no_longer_detected', updated_at: this.now, decision_reason }, outcome };
   }
 }
 

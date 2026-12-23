@@ -49,6 +49,19 @@ export function allRules(): Rule[] {
   return ANALYZER_DEFINITIONS.flatMap((d) => d.rules);
 }
 
+/** The rule that took the place of one that is gone, by the id that one had; undefined for a rule that is still here, that never was, or that nothing replaced. */
+export function replacementOf(id: string): Rule | undefined {
+  return allRules().find((rule) => rule.replaces?.includes(id));
+}
+
+/** Ids no rule has, as a sentence says them: each with the rule that took its place, when one did. */
+export function unknownRules(ids: readonly string[], quote = ''): string {
+  return ids.map((id) => {
+    const now = replacementOf(id);
+    return `${quote}${id}${quote}${now ? ` (${quote}${now.id}${quote} took its place)` : ''}`;
+  }).join(', ');
+}
+
 /** The rules of every analysis: all of them, less those that read evidence gathered only when an analysis asks for it. */
 export function standingRules(): Rule[] {
   return allRules().filter((rule) => !isOptIn(rule));

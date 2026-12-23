@@ -437,9 +437,11 @@ Each successful run in `/api/v1/analysis/history` names the commit it
 analyzed (`commit`, when the project is a git repository; runs recorded
 before 2026-12-12 have none), and records what the step did:
 `explanations: { requested, considered, explained, reused, failed,
-stale_dropped, model?, error?, failures?, usage?, brief? }`, where `considered`
+stale_dropped, model?, error?, failures?, duration_ms?, usage?, brief? }`, where `considered`
 is the number of open opportunities, `failures` lists each opportunity left
-without an explanation and why (the next run tries again), `usage` the tokens
+without an explanation and why (the next run tries again), `duration_ms` how
+much of the run's `durationMs` the step took when the model was asked (runs
+recorded before 2026-12-23 do not say), `usage` the tokens
 the model read and wrote for explanations and brief together (`input_tokens`,
 `output_tokens`), and `brief` `{ status: written | reused | failed | none,
 error? }`. A failed step never fails the analysis.

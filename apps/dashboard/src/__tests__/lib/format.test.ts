@@ -1,5 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import { describeClient } from '@/lib/format';
+import { describeClient, engineTime } from '@/lib/format';
+
+describe('engineTime', () => {
+  it('is a run without what the model took of it, so runs that asked it and runs that did not compare', () => {
+    expect(engineTime({ durationMs: 287_000, explanations: { requested: true, duration_ms: 245_000 } })).toBe(42_000);
+    expect(engineTime({ durationMs: 40_000, explanations: { requested: false } })).toBe(40_000);
+    expect(engineTime({ durationMs: 40_000 })).toBe(40_000);
+  });
+
+  it('is not known for a run that asked the model before its time was recorded', () => {
+    expect(engineTime({ durationMs: 287_000, explanations: { requested: true } })).toBeNull();
+  });
+});
 
 describe('describeClient', () => {
   it.each([

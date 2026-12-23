@@ -32,6 +32,13 @@ they remain in the git history.
   a request reaches, shown with the calls that lead there. On Recurrsive
   before its analysis moved to a worker, it reports the analysis that held
   the server.
+- An opportunity whose rule a new version no longer has is closed at the
+  next analysis, saying so and which rule looks for the same thing now. It
+  used to stay open for ever, counted by the gate and fixed by nothing. A
+  gate or a suppression that names such a rule is told its replacement too.
+- How long an analysis took says how much of it was the model's
+  explanations, on every surface; the dashboard's average leaves them out,
+  so runs that asked for them and runs that did not can be compared.
 - Request input handed to a function of the project is followed into it
   before a query, a command or a page is said to be built from it: a helper
   that writes placeholders and keeps the values beside them, or picks a

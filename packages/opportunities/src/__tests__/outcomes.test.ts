@@ -217,6 +217,24 @@ describe('reconcileOpportunities: what the analysis did not check', () => {
     expect(reconcileOpportunities(previous, [opp('c', 3)], T1, { rulesRun: new Set(['a', 'b', 'c']) }).outcomes.map((o) => o.kind).sort()).toEqual(['resolved_untracked', 'validated']);
   });
 
+  it('an opportunity whose rule this version no longer has is closed saying so, with what looks for it now; nothing is credited', () => {
+    const previous = [opp('old', 4, 'proposed'), opp('dropped', 2, 'accepted'), opp('off', 1, 'proposed'), opp('old-too', 3, 'rejected')];
+    const scope = { rulesRun: new Set(['new']), rules: new Set(['new', 'off']), replacedBy: new Map([['old', 'What it is called now']]) };
+    const r = reconcileOpportunities(previous, [], T1, scope);
+    const of = (id: string) => r.opportunities.find((o) => o.id === id)!;
+    expect(of('old')).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
+    expect(of('old').decision_reason).toBe('Closed on 2026-11-27: this version of Recurrsive no longer has the rule that found it (old), so no analysis checks it. "What it is called now" looks for this now. Not counted as a fix.');
+    // one a person was working on too: no analysis can ever verify it
+    expect(of('dropped')).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
+    expect(of('dropped').decision_reason).toBe('Closed on 2026-11-27: this version of Recurrsive no longer has the rule that found it (dropped), so no analysis checks it. Not counted as a fix.');
+    // a rule that is only turned off may run again, and a person's decision stands
+    expect(of('off')).toMatchObject({ status: 'proposed' });
+    expect(of('old-too')).toMatchObject({ status: 'rejected' });
+    expect(r.outcomes.map((o) => [o.ruleId, o.kind])).toEqual([['old', 'resolved_untracked'], ['dropped', 'resolved_untracked']]);
+    // the next analysis leaves them closed, and says nothing more
+    expect(reconcileOpportunities(r.opportunities, [], T1, scope).outcomes).toEqual([]);
+  });
+
   it('a rule that ran on part of what it reads (a shallow clone\'s history) proves what it finds, never an absence', () => {
     const previous = [opp('a', 4, 'implemented'), opp('b', 2, 'proposed'), opp('c', 3, 'accepted')];
     const partial = new Set(['a', 'b', 'c']);

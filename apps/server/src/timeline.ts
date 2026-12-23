@@ -9,7 +9,7 @@
 import { coverageReport, dimensionScore, HEALTH_DIMENSIONS, sameHealthScale, storedCoverage, type CoverageReport } from '@recurrsive/engine';
 import { outcomeCounts, type Outcome } from '@recurrsive/opportunities';
 import type { AnalysisHistoryEntry, SuccessfulRun } from './state.js';
-import { inTextOrder } from '@recurrsive/core';
+import { formatRunTime, inTextOrder } from '@recurrsive/core';
 
 /** An outcome as stored in the ledger: what the reconciliation recorded, and the project it was recorded for. */
 export type StoredOutcome = Outcome & { project?: string };
@@ -134,7 +134,7 @@ export function buildTimeline(
     const parts = [plural(run.findingCount, 'finding'), `${run.opportunityCount} open ${run.opportunityCount === 1 ? 'opportunity' : 'opportunities'}`, `health ${run.healthScore}`];
     events.push({
       id: run.id, type: 'analysis', timestamp: run.completedAt, title: 'Analysis completed',
-      description: `${parts.join(', ')}; took ${(run.durationMs / 1000).toFixed(1)} s.`,
+      description: `${parts.join(', ')}; took ${formatRunTime(run)}.`,
       metadata: { finding_count: run.findingCount, opportunity_count: run.opportunityCount, health_score: run.healthScore, duration_ms: run.durationMs, ...changes },
     });
     for (const o of during) {

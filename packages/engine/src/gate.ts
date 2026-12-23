@@ -16,7 +16,7 @@ import {
   DEFAULT_GATE_RULES, SeveritySchema, parsedLanguageNames, plural,
   type GateHit, type GateRuleSource, type GateRules, type GateRulesInForce, type GateThreshold, type GateVerdict, type Opportunity, type Severity,
 } from '@recurrsive/core';
-import { allRules, unreadByLanguage } from '@recurrsive/analyzers';
+import { allRules, unknownRules, unreadByLanguage } from '@recurrsive/analyzers';
 import { isClosed, ruleOf } from '@recurrsive/opportunities';
 import { evidenceGaps, namedRules, partialGaps, they, unreadCode, type AnalysisCoverage } from './coverage.js';
 
@@ -117,7 +117,7 @@ export function evaluateGate(input: GateInput): GateVerdict {
   const known = new Set(allRules().map((r) => r.id));
   const unknown = Object.keys(inForce.rules.rules).filter((id) => !known.has(id)).sort();
   const notes = unknown.length > 0
-    ? [`The gate's rules name ${unknown.map((id) => `"${id}"`).join(', ')}, which ${unknown.length === 1 ? 'is no rule' : 'are no rules'} of this analysis: ${unknown.length === 1 ? 'it gates' : 'they gate'} nothing.`]
+    ? [`The gate's rules name ${unknownRules(unknown, '"')}, which ${unknown.length === 1 ? 'is no rule' : 'are no rules'} of this analysis: ${unknown.length === 1 ? 'it gates' : 'they gate'} nothing.`]
     : [];
   const unavailable = [...new Set(evidenceSkipped.filter((skip) => skip.state !== 'failed').map((skip) => skip.ruleId))];
   if (unavailable.length > 0) {

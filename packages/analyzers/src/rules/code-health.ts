@@ -115,6 +115,7 @@ export const performanceRules: Rule[] = [
   },
   {
     id: 'performance.blocking-work',
+    replaces: ['performance.blocking-io-in-async'],
     title: 'Work that holds the server\'s thread',
     category: 'performance',
     severity: 'medium',
