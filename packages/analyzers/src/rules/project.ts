@@ -651,6 +651,8 @@ export const uxRules: Rule[] = [
 export const apiRules: Rule[] = [
   {
     id: 'api.mutating-endpoint-without-validation',
+    // Concludes from the routes the project registers: where its framework's routes are not read, it is said not to have run
+    needs: ['code.routes'],
     title: 'Write endpoints without input validation',
     category: 'security',
     severity: 'medium',
@@ -666,6 +668,8 @@ export const apiRules: Rule[] = [
   },
   {
     id: 'api.duplicate-route',
+    // Concludes from the routes the project registers: where its framework's routes are not read, it is said not to have run
+    needs: ['code.routes'],
     title: 'Same route registered twice',
     category: 'reliability',
     severity: 'medium',
@@ -690,6 +694,8 @@ export const apiRules: Rule[] = [
   },
   {
     id: 'api.spec-drift',
+    // Concludes from the routes the project registers: where its framework's routes are not read, it is said not to have run
+    needs: ['code.routes'],
     title: 'API description out of sync with the code',
     category: 'documentation',
     severity: 'medium',

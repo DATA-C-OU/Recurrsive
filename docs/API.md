@@ -173,7 +173,7 @@ scores `null`, "not measured", never 100. A dimension's score is computed from
 the findings in the categories it covers, and `GET /api/v1/findings?dimension=<dimension>`
 lists exactly those (an unknown dimension is a `400` that names the known ones). `evidence_skipped` lists each rule
 not run because evidence it reads was unavailable, as `{ rule_id, need_id,
-state, reason }` (`need_id` is `code`, `code.importers.npm`, `git.history`,
+state, reason }` (`need_id` is `code`, `code.importers.npm`, `code.routes`, `git.history`,
 `git.history.complete-window` or `vulnerabilities.lookup`; `state` is
 `unavailable` for what was never there and `failed` for what was asked for and
 did not arrive; `reason` is what was missing, such as "no git history was

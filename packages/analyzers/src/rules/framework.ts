@@ -25,7 +25,7 @@ import type {
   ProjectFacts,
   Severity,
 } from '@recurrsive/core';
-import { HISTORY_DEFAULTS, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, languageName, parsedLanguageNames } from '@recurrsive/core';
+import { HISTORY_DEFAULTS, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks } from '@recurrsive/core';
 import type { Judged, RuleFeedback } from '@recurrsive/core';
 import { CallGraph } from './call-graph.js';
 import { ExportUse } from './export-use.js';
@@ -94,9 +94,12 @@ export function listedCommits(evidence: HistoryEvidence, noun = 'commit'): strin
 /**
  * What a rule can need. `code.importers.<ecosystem>` is the need of a rule
  * that says nothing imports or uses something written in that ecosystem's
- * languages: every file that could import it was read.
+ * languages: every file that could import it was read. `code.routes` is the
+ * need of a rule that concludes from the routes a project registers: the
+ * framework it answers requests with is one whose routes are read
+ * (`WEB_FRAMEWORKS` in the core).
  */
-export type EvidenceNeedId = 'code' | `code.importers.${Ecosystem}` | 'git.history' | 'git.history.complete-window' | 'vulnerabilities.lookup';
+export type EvidenceNeedId = 'code' | `code.importers.${Ecosystem}` | 'code.routes' | 'git.history' | 'git.history.complete-window' | 'vulnerabilities.lookup';
 
 /** The facts that come from reading code: functions, calls, imports, routes and what else an extractor finds in a parsed file. */
 type CodeFactKey = 'symbols' | 'imports' | 'exports' | 'endpoints' | 'requestHooks' | 'outbound' | 'llmClients' | 'llmCalls' | 'envVars'
@@ -534,7 +537,14 @@ const HISTORY_SHORT = 'the git history read is shorter than its window (a shallo
  * such a history at all (`git.history.complete-window`).
  */
 export function partialEvidence(rule: RuleEvidence, facts: ProjectFacts): { needId: EvidenceNeedId; reason: string } | undefined {
-  return needsOf(rule).includes('git.history') && facts.history?.window.truncated ? { needId: 'git.history', reason: HISTORY_SHORT } : undefined;
+  const needs = needsOf(rule);
+  if (needs.includes('git.history') && facts.history?.window.truncated) return { needId: 'git.history', reason: HISTORY_SHORT };
+  // Some routes were read, and some are registered with a framework whose routes are not: what the rule found is there, the rest it did not see
+  const unread = frameworksWithUnreadRoutes(facts.frameworks);
+  if (needs.includes('code.routes') && unread.length > 0 && facts.endpoints.length > 0) {
+    return { needId: 'code.routes', reason: `the routes registered with ${namedFrameworks(unread)} were not read` };
+  }
+  return undefined;
 }
 
 /**
@@ -559,6 +569,13 @@ function evidenceFor(need: EvidenceNeedId, facts: ProjectFacts): EvidenceRequire
     return facts.vulnerabilities.failed
       ? { id: need, state: 'failed', reason: `the lookup of known vulnerabilities did not complete (${facts.vulnerabilities.failed})` }
       : { id: need, state: 'available' };
+  }
+  if (need === 'code.routes') {
+    // A project with no route that was read and a framework whose routes are not read: the rule would find nothing, and nothing is not what is there
+    const unread = frameworksWithUnreadRoutes(facts.frameworks);
+    return unread.length === 0 || facts.endpoints.length > 0
+      ? { id: need, state: 'available' }
+      : { id: need, state: 'unavailable', reason: `the project answers requests with ${namedFrameworks(unread)}, whose routes Recurrsive does not read (it reads those of ${frameworksWithRoutesRead()})` };
   }
   const importersOf = IMPORTERS_NEEDED[need];
   if (importersOf !== undefined) {

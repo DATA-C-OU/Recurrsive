@@ -201,3 +201,5 @@ export {
   parsedLanguageNames,
   type ProgrammingLanguageId,
 } from './languages.js';
+export { WEB_FRAMEWORKS, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks } from './frameworks.js';
+export type { WebFramework } from './frameworks.js';
