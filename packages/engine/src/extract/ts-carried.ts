@@ -13,9 +13,11 @@
  */
 
 import ts from 'typescript';
-import { appendAll } from '@recurrsive/core';
+import { ANY_ITEM, appendAll, isItem, leftAfterReading } from '@recurrsive/core';
 import type { CarriedValue } from '@recurrsive/core';
 import { calleeRef } from './ts-calls.js';
+import { whereHolds } from './ts-holds.js';
+import type { Stretch } from './ts-holds.js';
 import { propName } from './ts-options.js';
 import { EITHER_OPERATORS, bindingNames, chainText, constantOf, declarationOf, isCallback, placeholderSpans, stringValue, unwrap } from './ts-syntax.js';
 import { givesOnlyAnAnswer, returnsOf } from './ts-text.js';
@@ -38,7 +40,7 @@ const BEFORE_HOST = /^\s*(https?:?)?(\/\/[^/?#]*)?$/i;
 const REWRITES = new Set([
   'String', 'encodeURIComponent', 'encodeURI', 'decodeURIComponent', 'decodeURI', 'unescape', 'structuredClone',
   'JSON.stringify', 'JSON.parse', 'Object.freeze', 'Object.assign', 'Object.entries', 'Object.keys', 'Object.values', 'Object.fromEntries',
-  'Array.from', 'Promise.resolve', 'Buffer.from', 'path.join', 'path.posix.join', 'path.resolve', 'path.normalize', 'posix.join',
+  'Array.from', 'Promise.resolve', 'Promise.all', 'Buffer.from', 'path.join', 'path.posix.join', 'path.resolve', 'path.normalize', 'posix.join',
 ]);
 /** Methods that give what they are handed once it has been checked against a schema. */
 const CHECKS_SHAPE = new Set(['parse', 'parseAsync', 'safeParse', 'safeParseAsync', 'validate', 'validateSync', 'validateAsync', 'cast']);
@@ -65,12 +67,18 @@ const WHOLE_PATTERN = /^\/\^.*\$\/[a-ln-z]*$/s;
 /** What lets any character through: `.`, `\S`, `\W`, `\D`, a list of what is left out (`[^/]`). */
 const ANY_CHARACTER = /\\[SWD]|\[\^|(^|[^\\])\.(?![^[\]]*\])/;
 
+/** An address written with the whole of its host: what starts with it goes there and nowhere else. One without the `/` after the host does not say so (`https://api.example.com` starts `https://api.example.com.evil.net` too). */
+const WHOLE_HOST = /^https?:\/\/[^/?#]+\//i;
+/** A pattern for an address of a host it names: `/^https:\/\/([a-z]+\.)?example\.com\//`. */
+const HOST_PATTERN = /^\/\^https?\??:\\\/\\\/[^]*?\\\.[a-z]{2,}(\\\/|\((\?:)?\\\/|\$)/i;
+
+/** What a check says of a value: it is one of a list, a pattern of plain characters matched all of it, or it is an address of a host the check names. */
+type Limit = 'listed' | 'shaped' | 'placed';
+
 /** More values than this in one expression: those past it are left out, the request's own kept first. */
 const MOST_VALUES = 16;
 /** A value deeper than this in an object is not followed: past it, nothing hands the object on by name. */
 const MOST_NAMES = 4;
-/** The place of a list's items in a path: each of them, whichever it is. */
-const ITEM = '[]';
 /** More calls than this between a value and where it is used, and it is not followed further. */
 const MOST_CALLS = 4;
 
@@ -133,24 +141,32 @@ function put(v: CarriedValue, name: string): CarriedValue[] {
   return under === false || under === undefined ? [] : [{ ...v, under }];
 }
 
-/** What is read at a name of what carries `values`: a property, or `[]` for an item; `name` is undefined when it cannot be read here. */
+/** The same values, of a list whose items may have moved: at no known position. */
+function moved(values: readonly CarriedValue[]): CarriedValue[] {
+  return values.map((v) => {
+    const [first, ...rest] = v.under?.split('.') ?? [];
+    return first !== undefined && first !== ANY_ITEM && isItem(first) ? { ...v, under: [ANY_ITEM, ...rest].join('.') } : v;
+  });
+}
+
+/** What is read at a name of what carries `values`: a property, or an item of a list; `name` is undefined when it cannot be read here. */
 function propertyOf(values: readonly CarriedValue[], name: string | undefined): readonly CarriedValue[] {
-  const read = name !== undefined && /^\d+$/.test(name) ? ITEM : name;
   return values.flatMap((v): CarriedValue[] => {
     if (v.under !== undefined) {
-      const { under, ...rest } = v;
-      if (under === (read ?? ITEM)) return [rest];
-      return under.startsWith(`${read ?? ITEM}.`) ? [{ ...rest, under: under.slice((read ?? ITEM).length + 1) }] : [];
+      const left = leftAfterReading(v.under, name ?? ANY_ITEM);
+      if (left === undefined) return [];
+      const { under: _under, ...rest } = v;
+      return [left === '' ? rest : { ...rest, under: left }];
     }
-    if (read !== undefined && v.except?.includes(read)) return [];
+    if (name !== undefined && v.except?.includes(name)) return [];
     const { except: _except, ...value } = v;
     const last = v.through?.[v.through.length - 1];
-    if (v.itself && read !== undefined && last) {
-      const gives = deeper(last.gives, read);
+    if (v.itself && name !== undefined && last) {
+      const gives = deeper(last.gives, name);
       return gives === false || gives === undefined ? [] : [{ ...value, through: [...v.through!.slice(0, -1), { ...last, gives }] }];
     }
-    if (v.itself && read !== undefined && v.parameter) {
-      const property = deeper(v.parameter.property, read);
+    if (v.itself && name !== undefined && v.parameter) {
+      const property = deeper(v.parameter.property, name);
       return property === false || property === undefined ? [] : [{ ...value, parameter: { ...v.parameter, property } }];
     }
     return [made(v, v.leads === true || (!v.parameter && name !== undefined && QUERY_PART.has(name)))];
@@ -161,7 +177,7 @@ function propertyOf(values: readonly CarriedValue[], name: string | undefined): 
 function asText(values: readonly CarriedValue[]): CarriedValue[] {
   return values.flatMap((v): CarriedValue[] => {
     if (v.under === undefined) return [v];
-    if (v.under !== ITEM) return [];
+    if (!isItem(v.under)) return [];
     const { under: _under, ...rest } = v;
     return [rest];
   });
@@ -228,8 +244,8 @@ export class Carried {
   private readonly read = new Map<ts.Node, readonly CarriedValue[]>();
   /** The functions the call graph counts on their own, with the name it knows them by. */
   private readonly functions = new Map<ts.Node, string>();
-  /** Variables, and properties of one, found in a list of what is allowed (`listed`), or matched whole by a pattern of plain characters (`shaped`), from there on. */
-  private readonly limited = new Map<Variable, Map<string, 'listed' | 'shaped'>>();
+  /** What was checked of each variable, or of a property of it, and where in the file that is known to hold. */
+  private readonly limited = new Map<Variable, Array<Stretch & { property: string; limit: Limit }>>();
 
   /** Whether the file says any of the names a request is read by: most files read none, and are not asked at each of their calls. */
   private readonly namesRequest: boolean;
@@ -302,7 +318,7 @@ export class Carried {
     if (ts.isNewExpression(x)) return this.ofNew(x);
     if (ts.isTaggedTemplateExpression(x)) return ts.isTemplateExpression(x.template) ? this.through(x.tag, x.template.templateSpans.map((s) => s.expression)) : NONE;
     if (ts.isObjectLiteralExpression(x)) return this.ofObject(x);
-    if (ts.isArrayLiteralExpression(x)) return together(x.elements.map((e) => (ts.isSpreadElement(e) ? this.of(e.expression) : this.of(e).flatMap((v) => put(v, ITEM)))));
+    if (ts.isArrayLiteralExpression(x)) return this.ofList(x);
     if (ts.isSpreadElement(x)) return this.of(x.expression);
     return NONE; // a literal, a flag, a function, a class
   }
@@ -322,14 +338,18 @@ export class Carried {
   private ofName(name: ts.Identifier): readonly CarriedValue[] {
     if (name.text === 'userInput') return [{ leads: true, itself: true }];
     const variable = variableOf(name);
-    return variable ? this.within(variable, '', this.holds(variable)) : NONE;
+    return variable ? this.within(variable, '', this.holds(variable), name) : NONE;
   }
 
-  /** What is left of what a variable (or a property of it) holds once it has been checked. */
-  private within(variable: Variable, property: string, values: readonly CarriedValue[]): readonly CarriedValue[] {
-    const limit = this.limited.get(variable)?.get(property);
-    if (limit === undefined || values.length === 0) return values;
-    return limit === 'listed' ? NONE : values.map((v) => ({ ...v, shaped: true }));
+  /** What is left of what a variable (or a property of it) holds where it has been checked. */
+  private within(variable: Variable, property: string, values: readonly CarriedValue[], use: ts.Node): readonly CarriedValue[] {
+    const checks = this.limited.get(variable);
+    if (!checks || values.length === 0) return values;
+    const at = use.getStart(this.sf);
+    const limits = new Set(checks.filter((c) => c.property === property && at >= c.from && at < c.to).map((c) => c.limit));
+    if (limits.size === 0) return values;
+    if (limits.has('listed')) return NONE;
+    return values.map(({ leads, ...v }) => ({ ...v, ...(limits.has('shaped') ? { shaped: true as const } : {}), ...(leads && !limits.has('placed') ? { leads } : {}) }));
   }
 
   /** What a variable holds: what was last given to it, what a parameter is handed, or, for one the walk has not come to yet, what it is declared with. */
@@ -362,11 +382,15 @@ export class Carried {
     const outer = ts.isBindingElement(pattern.parent) ? this.taken(whole, pattern.parent, type) : whole;
     if (outer.length === 0) return outer;
     const named = (e: ts.BindingElement): string | undefined => (e.propertyName ? propName(e.propertyName) : ts.isIdentifier(e.name) ? e.name.text : undefined);
-    if (element.dotDotDotToken) {
-      const taken = ts.isObjectBindingPattern(pattern) ? pattern.elements.filter((e) => e !== element).map(named).filter((n) => n !== undefined) : [];
-      return without(outer, taken);
+    if (ts.isArrayBindingPattern(pattern)) {
+      const at = pattern.elements.indexOf(element);
+      if (!element.dotDotDotToken) return propertyOf(outer, String(at));
+      // `[first, ...rest]`: what stood before is not in the rest, whose positions start again
+      return moved(outer.filter((v) => { const first = v.under?.split('.', 1)[0]; return first === undefined || first === ANY_ITEM || Number(first) >= at; }));
     }
-    if (ts.isArrayBindingPattern(pattern)) return propertyOf(outer, ITEM);
+    if (element.dotDotDotToken) {
+      return without(outer, pattern.elements.filter((e) => e !== element).map(named).filter((n) => n !== undefined));
+    }
     const property = named(element);
     if (neverTextByDefault(element.initializer)) return NONE;
     if (property !== undefined && !ts.isBindingElement(pattern.parent) && neverText(memberType(type, property, this.sf))) return NONE;
@@ -380,7 +404,7 @@ export class Carried {
     const method = call.expression.name.text;
     if (method === 'then') return at === 0 ? this.of(call.expression.expression) : NONE;
     if (!HANDS_ITEMS.has(method) || at !== (method === 'reduce' ? 1 : 0)) return NONE;
-    return propertyOf(this.of(call.expression.expression), ITEM);
+    return propertyOf(this.of(call.expression.expression), ANY_ITEM);
   }
 
   private ofProperty(object: ts.Expression, name: string | undefined): readonly CarriedValue[] {
@@ -388,7 +412,7 @@ export class Carried {
     const variable = ts.isIdentifier(x) && name !== undefined ? variableOf(x) : undefined;
     if (!variable || name === undefined) return propertyOf(this.of(x), name);
     if (ts.isParameter(variable) && neverText(memberType(variable.type, name, this.sf))) return NONE;
-    return this.within(variable, name, propertyOf(this.of(x), name));
+    return this.within(variable, name, propertyOf(this.of(x), name), x);
   }
 
   private ofOperation(x: ts.BinaryExpression): readonly CarriedValue[] {
@@ -418,6 +442,15 @@ export class Carried {
     return together(lists);
   }
 
+  /** A list written out: each item at its position, until a list spread into it makes the positions after it unknown. */
+  private ofList(x: ts.ArrayLiteralExpression): readonly CarriedValue[] {
+    const spread = x.elements.findIndex(ts.isSpreadElement);
+    return together(x.elements.map((e, i) => {
+      if (ts.isSpreadElement(e)) return i === 0 && x.elements.length === 1 ? this.of(e.expression) : moved(this.of(e.expression));
+      return this.of(e).flatMap((v) => put(v, spread >= 0 && i > spread ? ANY_ITEM : String(i)));
+    }));
+  }
+
   private ofObject(x: ts.ObjectLiteralExpression): readonly CarriedValue[] {
     let values: readonly CarriedValue[] = [];
     for (const p of x.properties) {
@@ -426,7 +459,7 @@ export class Carried {
       // Written after a spread, it takes the place of what the spread put there
       if (name !== undefined) values = without(values, [name]);
       const value = ts.isPropertyAssignment(p) ? this.of(p.initializer) : ts.isShorthandPropertyAssignment(p) ? this.ofName(p.name) : NONE;
-      values = [...values, ...value.flatMap((v) => put(v, name ?? ITEM))];
+      values = [...values, ...value.flatMap((v) => put(v, name ?? ANY_ITEM))];
     }
     return together([values]);
   }
@@ -483,10 +516,10 @@ export class Carried {
 
   /** `path.join(base, name)` is written like a text, one after the other; the others give what they are handed. */
   private rewritten(name: string, args: readonly ts.Expression[]): readonly CarriedValue[] {
-    if (name === 'Object.assign' || name === 'Object.freeze' || name === 'structuredClone' || name === 'Promise.resolve' || name === 'Array.from') return together(args.map((a) => this.of(a)));
+    if (name === 'Object.assign' || name === 'Object.freeze' || name === 'structuredClone' || name === 'Promise.resolve' || name === 'Promise.all' || name === 'Array.from') return together(args.map((a) => this.of(a)));
     // All that is in an object is in what it is written as
     if (name === 'JSON.stringify') return together(args.slice(0, 1).map((a) => this.of(a).map((v) => inside(v))));
-    if (name.startsWith('Object.')) return together(args.map((a) => this.of(a).filter((v) => v.under === undefined).flatMap((v) => put(made(v), ITEM))));
+    if (name.startsWith('Object.')) return together(args.map((a) => this.of(a).filter((v) => v.under === undefined).flatMap((v) => put(made(v), ANY_ITEM))));
     return together(args.map((a, i) => this.inText(a).map((v) => made(v, i === 0 && v.leads === true))));
   }
 
@@ -494,14 +527,14 @@ export class Carried {
   private ofMethod(callee: ts.PropertyAccessExpression, args: readonly ts.Expression[]): readonly CarriedValue[] {
     const method = callee.name.text;
     const receiver = this.of(callee.expression);
-    if (GIVES_ITEM.has(method)) return propertyOf(receiver, ITEM);
-    if (GIVES_SAME.has(method)) return receiver;
+    if (GIVES_ITEM.has(method)) return propertyOf(receiver, ANY_ITEM);
+    if (GIVES_SAME.has(method)) return moved(receiver);
     const callback = args[0];
-    if ((method === 'map' || method === 'flatMap') && isCallback(callback)) return together(returnsOf(callback).map((r) => this.of(r).flatMap((v) => put(v, ITEM))));
-    if (TAKES_APART.has(method)) return asText(receiver).flatMap((v) => put(made(v), ITEM));
+    if ((method === 'map' || method === 'flatMap') && isCallback(callback)) return together(returnsOf(callback).map((r) => this.of(r).flatMap((v) => put(v, ANY_ITEM))));
+    if (TAKES_APART.has(method)) return asText(receiver).flatMap((v) => put(made(v), ANY_ITEM));
     // The items of a list a function was handed, one after the other
-    if (method === 'join') return asText(receiver.flatMap((v) => (v.under === undefined && v.itself && v.parameter ? [...propertyOf([v], ITEM)] : [v]))).map((v) => made(v));
-    if (WRITES_IN.has(method)) return together([receiver, ...args.map((a) => this.of(a).map((v) => (v.under === undefined ? made(v, false) : v)))]);
+    if (method === 'join') return asText(receiver.flatMap((v) => (v.under === undefined && v.itself && v.parameter ? [...propertyOf([v], ANY_ITEM)] : [v]))).map((v) => made(v));
+    if (WRITES_IN.has(method)) return together([moved(receiver), ...args.map((a) => moved(this.of(a)).map((v) => (v.under === undefined ? made(v, false) : v)))]);
     // Looked up by a key: what the map holds, not the key
     if (receiver.length > 0 || (method === 'get' && args.length === 1)) return asText(receiver).map((v) => made(v));
     return this.through(callee, args);
@@ -543,7 +576,7 @@ export class Carried {
     let target: ts.Expression = node.left;
     const names: string[] = [];
     while (ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target)) {
-      names.push(ts.isPropertyAccessExpression(target) ? target.name.text : stringValue(target.argumentExpression) ?? ITEM);
+      names.push(ts.isPropertyAccessExpression(target) ? target.name.text : stringValue(target.argumentExpression) ?? ANY_ITEM);
       target = target.expression;
     }
     const variable = ts.isIdentifier(target) ? variableOf(target) : undefined;
@@ -561,7 +594,7 @@ export class Carried {
   iterated(node: ts.ForOfStatement | ts.ForInStatement): void {
     if (!ts.isVariableDeclarationList(node.initializer)) return;
     const over = this.of(node.expression);
-    const items = ts.isForOfStatement(node) ? propertyOf(over, ITEM) : over.filter((v) => v.under === undefined).map((v) => made(v));
+    const items = ts.isForOfStatement(node) ? propertyOf(over, ANY_ITEM) : over.filter((v) => v.under === undefined).map((v) => made(v));
     if (items.length === 0) return;
     for (const d of node.initializer.declarations) {
       if (ts.isIdentifier(d.name)) this.held.set(d, items);
@@ -572,19 +605,22 @@ export class Carried {
   /** `list.push(x)`: the list holds x. */
   appended(list: ts.Identifier, args: readonly ts.Expression[]): void {
     const variable = variableOf(list);
-    const values = together(args.map((a) => (ts.isSpreadElement(a) ? this.of(a.expression) : this.of(a).flatMap((v) => put(v, ITEM)))));
+    const values = together(args.map((a) => (ts.isSpreadElement(a) ? this.of(a.expression) : this.of(a).flatMap((v) => put(v, ANY_ITEM)))));
     if (variable && values.length > 0) this.held.set(variable, together([this.holds(variable), values]));
   }
 
   /**
-   * A value looked up in a list of what is allowed (`if (!SORTS.includes(sort))
-   * return`, `if (!(sort in COLUMNS)) throw`) is one of them from there on;
+   * What a check says of a value, where it is known to hold ({@link whereHolds}).
+   * One looked up in a list of what is allowed (`if (!SORTS.includes(sort))
+   * return`, `if (!(sort in COLUMNS)) throw`) is one of them;
    * one matched whole by a pattern of plain characters (`/^\w+$/.test(name)`)
-   * has none that could end the text it is written into.
+   * has none that could end the text it is written into; an address found to
+   * start with the project's own (`if (!next.startsWith(`${API}/`)) throw`)
+   * goes there.
    */
   checked(node: ts.CallExpression | ts.BinaryExpression): void {
     let value: ts.Expression | undefined;
-    let limit: 'listed' | 'shaped' = 'listed';
+    let limit: Limit = 'listed';
     if (ts.isBinaryExpression(node)) {
       if (node.operatorToken.kind === ts.SyntaxKind.InKeyword && isAllowList(node.right)) value = node.left;
     } else if (ts.isPropertyAccessExpression(node.expression) && node.arguments.length > 0) {
@@ -592,6 +628,8 @@ export class Carried {
       if ((name.text === 'includes' || name.text === 'has') && isAllowList(list)) value = node.arguments[0];
       else if (name.text === 'hasOwn' && node.arguments.length === 2) value = node.arguments[1];
       else if (name.text === 'test' && isPlainPattern(list)) [value, limit] = [node.arguments[0], 'shaped'];
+      else if (name.text === 'test' && namesHost(list)) [value, limit] = [node.arguments[0], 'placed'];
+      else if (name.text === 'startsWith' && this.isOwnAddress(node.arguments[0]!, list)) [value, limit] = [list, 'placed'];
     }
     const x = value && unwrap(value);
     if (!x) return;
@@ -599,9 +637,29 @@ export class Carried {
     const name = ts.isPropertyAccessExpression(x) ? unwrap(x.expression) : x;
     const variable = ts.isIdentifier(name) ? variableOf(name) : undefined;
     if (!variable) return;
-    const limits = this.limited.get(variable) ?? new Map<string, 'listed' | 'shaped'>();
-    if (limits.get(property) !== 'listed') limits.set(property, limit);
-    this.limited.set(variable, limits);
+    const checks = this.limited.get(variable) ?? [];
+    for (const stretch of whereHolds(node)) checks.push({ ...stretch, property, limit });
+    this.limited.set(variable, checks);
+  }
+
+  /**
+   * Whether what an address is asked to start with is one of the project's
+   * own, with all of its host: written so, or a value from elsewhere than
+   * the address asked about (neither the request nor the same argument),
+   * followed by the `/` that ends it. Of a value kept elsewhere
+   * (`startsWith(API_URL)`) nobody here can say whether it ends there: it is
+   * taken for a check.
+   */
+  private isOwnAddress(e: ts.Expression, address: ts.Expression): boolean {
+    const x = unwrap(e);
+    const asked = this.of(address);
+    if (this.of(x).some((v) => v.leads && (!v.parameter || asked.some((a) => a.parameter?.of === v.parameter!.of && a.parameter.at === v.parameter!.at)))) return false;
+    const written = stringValue(ts.isIdentifier(x) ? constantOf(x) : x);
+    if (written !== undefined) return WHOLE_HOST.test(written);
+    const pieces = ts.isTemplateExpression(x) ? templatePieces(x) : ts.isBinaryExpression(x) ? concatenated(x) : [x];
+    const start = pieces.map((p) => (typeof p === 'string' ? p : stringValue(p) ?? '\0')).join('').replace(/^https?:\/\//i, '');
+    // `${base}/`: something, then the slash; `https://` alone names no host
+    return pieces.length === 1 ? ts.isIdentifier(x) || ts.isPropertyAccessExpression(x) : /^[^/?#]*\0[^/?#]*\//.test(start);
   }
 
   /** The checks a condition makes, before what it guards is read (`SORTS.includes(sort) ? sort : 'id'`). */
@@ -649,6 +707,15 @@ function isPlainPattern(e: ts.Expression): boolean {
   if (pattern?.kind !== ts.SyntaxKind.RegularExpressionLiteral) return false;
   const text = pattern.getText();
   return WHOLE_PATTERN.test(text) && !ANY_CHARACTER.test(text);
+}
+
+/** Whether a pattern names the host of the addresses it lets through, with nothing in it that lets any character stand before the host's own name ends. */
+function namesHost(e: ts.Expression): boolean {
+  const x = unwrap(e);
+  const pattern = ts.isIdentifier(x) ? constantOf(x) : x;
+  if (pattern?.kind !== ts.SyntaxKind.RegularExpressionLiteral) return false;
+  const host = HOST_PATTERN.exec(pattern.getText());
+  return host !== null && !ANY_CHARACTER.test(host[0].replace(/^\/\^/, ''));
 }
 
 /** A template's text and what is written into it, in order; a placeholder's number (`$${n}`) is text of its own. */

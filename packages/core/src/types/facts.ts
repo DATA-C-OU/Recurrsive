@@ -144,8 +144,9 @@ export interface SymbolFact {
  * literals or a look-up in a table carries none of it.
  *
  * Where a value stands inside an object or a list is a path of names:
- * `options.url`, `[].name` for the name of each item of a list. Data known
- * to be in one property is not said to be in another.
+ * `options.url`, `2` for the third item of a list written out, `[].name`
+ * for the name of an item at no known position. Data known to be in one
+ * place is not said to be in another (`leftAfterReading`).
  */
 export interface CarriedValue {
   /** The parameter it was handed as; absent for input read from the request where it stands. */

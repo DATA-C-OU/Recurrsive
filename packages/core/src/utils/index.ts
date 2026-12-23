@@ -32,6 +32,7 @@ export {
 export { batchProcess, turn } from './async.js';
 export { inListingOrder, inTextOrder } from './order.js';
 export { addUnder, appendAll, largest } from './lists.js';
+export { ANY_ITEM, isItem, leftAfterReading } from './value-path.js';
 
 export { calibratedPrecision, judgedPrecision } from './calibration.js';
 export type { Judged, RuleFeedback } from './calibration.js';

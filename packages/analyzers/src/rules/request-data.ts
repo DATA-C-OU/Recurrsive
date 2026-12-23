@@ -15,7 +15,7 @@
  * data gets there and nothing is guessed; no report says nothing.
  */
 
-import { addUnder, plural, routeName } from '@recurrsive/core';
+import { addUnder, leftAfterReading, plural, routeName } from '@recurrsive/core';
 import type { CarriedValue, DangerousCallFact, EndpointFact, FactLocation, HandedOnFact, OutboundCallFact, ProjectFacts } from '@recurrsive/core';
 import type { FactIndex } from './framework.js';
 import type { GraphNode } from './call-graph.js';
@@ -40,18 +40,6 @@ interface Arrived {
 
 /** What a function reached by a call does with one of its arguments. */
 type Says = 'keeps' | 'gives' | 'unknown';
-
-/**
- * What reading an object at `read` gives of data known to be at `at` in it
- * (paths; undefined for the object itself): `''` when what is read is the
- * data or a part of it, the path the data is still at when what is read
- * holds it, undefined when the data is elsewhere in the object.
- */
-function seenAt(at: string | undefined, read: string | undefined): string | undefined {
-  if (at === undefined || at === read || read?.startsWith(`${at}.`)) return '';
-  if (read === undefined) return at;
-  return at.startsWith(`${read}.`) ? at.slice(read.length + 1) : undefined;
-}
 
 /** A path deeper than this is not followed: a function that puts what it is handed into an object, and hands it to itself, would lengthen it forever. */
 const MOST_NAMES = 4;
@@ -149,7 +137,7 @@ export class RequestData {
     for (const v of values ?? []) {
       if (!v.parameter || !this.givenBack(v, file, from ?? '', question)) continue;
       for (const arrived of this.arrivedIn(question).get(place(`${file}#${v.parameter.of}`, v.parameter.at)) ?? []) {
-        if (seenAt(arrived.property, v.parameter.property) !== '' || (arrived.built && !built)) continue;
+        if (leftAfterReading(arrived.property, v.parameter.property) !== '' || (arrived.built && !built)) continue;
         const chain: string[] = [];
         for (let a: Arrived | undefined = arrived; a; a = a.via?.from) {
           if (a.via) chain.unshift(asCall(a.via.call));
@@ -234,7 +222,7 @@ export class RequestData {
     this.handedFrom ??= this.byParameter();
     for (const { call, value } of this.handedFrom.get(place(arrived.node, arrived.at)) ?? []) {
       if (!this.followed(call, question) || !this.passes(value, call, question)) continue;
-      const left = seenAt(arrived.property, value.parameter!.property);
+      const left = leftAfterReading(arrived.property, value.parameter!.property);
       if (left === undefined) continue;
       // An object is handed on with the data somewhere in it: only as it came, and still at that place
       if (left !== '' && (!value.itself || value.through || value.except?.includes(first(left)))) continue;
@@ -315,9 +303,9 @@ export class RequestData {
     const own = node.slice(node.indexOf('#') + 1);
     const back = fn.givesBack.filter((v) => {
       if (v.parameter?.at !== c.at) return false;
-      const left = seenAt(c.property, v.parameter.property);
+      const left = leftAfterReading(c.property, v.parameter.property);
       if (left === undefined || (left !== '' && (!v.itself || v.except?.includes(first(left))))) return false;
-      return seenAt([v.under, left].filter(Boolean).join('.') || undefined, c.gives) === '';
+      return leftAfterReading([v.under, left].filter(Boolean).join('.') || undefined, c.gives) === '';
     });
     if (back.length === 0) return 'unknown';
     this.asking.add(key);
