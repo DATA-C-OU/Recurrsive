@@ -1,11 +1,9 @@
 /**
  * @module @recurrsive/server/state
  *
- * Shared server state manager for the Fastify API server.
- *
- * Holds references to the knowledge graph client, opportunity manager,
- * analysis status, and evolution timeline so that route handlers can
- * access shared state without global variables.
+ * What the server holds of one project: its knowledge graph, its
+ * opportunities, its last analysis and the runs before it, and the running
+ * of an analysis from its start to its record.
  *
  * @packageDocumentation
  */
@@ -22,14 +20,11 @@ import { readProduction, summarizeRun, type ProductionRunSummary } from './produ
 import { reconcileOpportunities, ruleFeedback, rankOpportunities, CLOSED_STATUSES } from '@recurrsive/opportunities';
 import type { Outcome } from '@recurrsive/opportunities';
 import { getRuleConfig } from './rule-config.js';
-import { cloneRoot, isWithin } from './security/paths.js';
-import { explainCloneFailure, gitAuthEnv } from './git-credentials.js';
-import { analysedPathOf, analysedPathOfProject, gitUrlProblem, upsertProjectForAnalysis, type ProjectRecord } from './project-records.js';
+import { analysedPathOfProject, upsertProjectForAnalysis, type ProjectRecord } from './project-records.js';
 import { createHash } from 'node:crypto';
-import { access, lstat, mkdir, readdir, rm } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { getAnalysisSettings, type AnalysisSettings } from './analysis-settings.js';
 import { budgetedAdapter } from './model-budget.js';
-import { limit } from './config/limits.js';
 import type { PipelineStage } from '@recurrsive/engine';
 import type {
   Finding,
@@ -41,13 +36,9 @@ import type {
   ProjectFacts,
   OpportunityStatus,
 } from '@recurrsive/core';
-import { createLogger, generateId, HISTORY_DEFAULTS, nowISO, plural } from '@recurrsive/core';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { createLogger, generateId, nowISO, plural } from '@recurrsive/core';
+import { emit, type WSEvent } from './events/bus.js';
 import { store } from './store.js';
-import { assertPublicUrl } from './security/outbound.js';
-
-const execFileAsync = promisify(execFile);
 
 const logger = createLogger({ context: { component: 'server:state' } });
 
@@ -219,62 +210,6 @@ export interface AnalysisCache {
 }
 
 // ---------------------------------------------------------------------------
-// WebSocket event emitter type
-// ---------------------------------------------------------------------------
-
-/** WebSocket event types. */
-export type WSEventType =
-  | 'analysis:started'
-  | 'analysis:progress'
-  | 'analysis:finding'
-  | 'analysis:complete'
-  | 'analysis:error'
-  | 'opportunity:updated'
-  | 'opportunity:issue';
-
-/** Shape of a WebSocket event payload. */
-export interface WSEvent {
-  type: WSEventType;
-  timestamp: string;
-  data: Record<string, unknown>;
-  /** The project the event is about (its record id once registered). */
-  project?: { id: string | null; name: string };
-}
-
-/** Callback for broadcasting WebSocket events. */
-export type WSBroadcast = (event: WSEvent) => void;
-
-let wsBroadcast: WSBroadcast | null = null;
-const eventListeners = new Set<(event: WSEvent) => void>();
-
-/** Set the WebSocket broadcast function (one for the whole server). */
-export function setWSBroadcast(broadcast: WSBroadcast | null): void {
-  wsBroadcast = broadcast;
-}
-
-/** Subscribe to every event any project emits (webhooks, notifications). Returns an unsubscribe function. */
-export function onServerEvent(listener: (event: WSEvent) => void): () => void {
-  eventListeners.add(listener);
-  return () => eventListeners.delete(listener);
-}
-
-/** Announce an event about a project that is not an analysis's own (an opportunity's issue changed, connections/issues.ts). */
-export function announce(event: WSEvent): void {
-  emit(event);
-}
-
-function emit(event: WSEvent): void {
-  if (wsBroadcast) wsBroadcast(event);
-  for (const listener of eventListeners) {
-    try {
-      listener(event);
-    } catch (err) {
-      logger.warn(`Event listener failed: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
 // ServerState
 // ---------------------------------------------------------------------------
 
@@ -307,207 +242,8 @@ export function projectFactCachePath(projectPath: string): string | undefined {
   return path.join(path.dirname(path.dirname(graph)), 'facts', `${path.basename(graph, '.db')}.json`);
 }
 
-/** Whether a path exists, without blocking the event loop. */
-async function exists(p: string): Promise<boolean> {
-  try {
-    await access(p);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Statuses that close an opportunity (kept for history, not counted as open). */
-
 /** The health index is the engine's (one formula for every surface). */
 export { scoreFindings, dimensionScore, HEALTH_DIMENSIONS } from '@recurrsive/engine';
-
-// ---------------------------------------------------------------------------
-// Cloning
-// ---------------------------------------------------------------------------
-
-/**
- * Clone a git repository to a temporary directory for analysis.
- *
- * The files of the commit analyzed, and the history the analysis reads
- * (HISTORY_DEFAULTS.maxCommits commits) without the contents of older
- * versions: a blobless clone holds commits and trees, which is what history
- * needs, and fetches no file but the checkout's.
- * Returns the local path where the repo was cloned. A checkout larger than
- * RECURRSIVE_MAX_REPOSITORY_FILES files or RECURRSIVE_MAX_REPOSITORY_MB
- * megabytes (without .git) is removed and refused ({@link RepositoryTooLargeError}).
- */
-/** What makes a git address one the server may reach; throws saying which it is not. The same for a clone and for a question asked of a remote. */
-async function assertReachableGitUrl(gitUrl: string): Promise<void> {
-  // Validate URL to prevent SSRF and injection
-  if (/[\x00-\x1f\x7f]/.test(gitUrl)) {
-    throw new Error('Git URL contains invalid control characters');
-  }
-  // Credentials never travel in the URL (it is logged and stored with the project);
-  // private repositories use a per-host token from Settings → Repository access.
-  if (/^[a-z][a-z0-9+.-]*:\/\/[^/]*@/i.test(gitUrl)) {
-    throw new Error('Remove the credentials from the git URL; an admin can add a read-only token for its host under Settings → Repository access.');
-  }
-  const problem = gitUrlProblem(gitUrl);
-  if (problem) throw new Error(`The git URL ${problem}.`);
-  await assertPublicUrl(gitUrl);
-}
-
-/** How git may reach a remote: https only (http when allowed), never file://, ssh://, ext:: …; no redirects to other hosts. */
-function gitTransport(): string[] {
-  return [
-    '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
-    '-c', `protocol.http.allow=${process.env['NODE_ENV'] !== 'production' || process.env['OUTBOUND_ALLOW_HTTP'] === 'true' ? 'always' : 'never'}`,
-    '-c', 'http.followRedirects=false',
-  ];
-}
-
-/** `<commit>\t<ref>` lines, as `ls-remote` and `for-each-ref` print them, by branch. */
-function headsFrom(lines: string): Map<string, string> {
-  return new Map(lines.split('\n').flatMap((line) => {
-    const [commit, ref] = line.trim().split(/\s+/);
-    return commit && ref ? [[ref, commit] as [string, string]] : [];
-  }));
-}
-
-/**
- * The branches a repository has and the commit each is at: what tells one
- * repository from another, whatever its address. Of a git address, asked of
- * the remote under the protections of a clone; of a directory, read from it.
- */
-export async function repositoryHeads(repository: string): Promise<Map<string, string>> {
-  if (!/^(https?|git):\/\//i.test(repository)) {
-    const { stdout } = await execFileAsync('git', ['-C', repository, 'for-each-ref', '--format=%(objectname)\t%(refname)', 'refs/heads'], { timeout: 30_000, maxBuffer: 10 * 1024 * 1024 });
-    return headsFrom(stdout);
-  }
-  await assertReachableGitUrl(repository);
-  const authEnv = await gitAuthEnv(repository);
-  const { stdout } = await execFileAsync('git', [...gitTransport(), 'ls-remote', '--heads', '--', repository], {
-    timeout: 30_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, ...authEnv },
-  });
-  return headsFrom(stdout);
-}
-
-/**
- * Whether a repository can be fetched as an analysis would fetch it, asked
- * of the remote now: an analysis that waits its turn clones later, and what
- * is wrong with its address is said when it is given.
- * @throws with the reason a clone would give, or that the branch is not there.
- */
-export async function assertFetchable(gitUrl: string, branch: string | null): Promise<void> {
-  let heads: Map<string, string>;
-  try {
-    heads = await repositoryHeads(gitUrl);
-  } catch (err) {
-    throw new Error(explainCloneFailure(gitUrl, err instanceof Error ? err.message : String(err)));
-  }
-  if (branch && !heads.has(`refs/heads/${branch}`)) throw new Error(`The repository has no branch "${branch}".`);
-}
-
-export async function cloneRepository(gitUrl: string, branch: string | null = null): Promise<string> {
-  await assertReachableGitUrl(gitUrl);
-
-  // The directory each project is analyzed in (one per repository and branch); never anything outside the clone root
-  const cloneDir = analysedPathOf(gitUrl, branch);
-  if (!isWithin(cloneRoot(), cloneDir) || cloneDir === cloneRoot()) {
-    throw new Error(`Refusing to clone into ${cloneDir}: it is not inside the clone directory.`);
-  }
-
-  // If directory already exists from a previous clone, remove it
-  if (await exists(cloneDir)) {
-    logger.info(`Removing previous clone at ${cloneDir}`);
-    await rm(cloneDir, { recursive: true, force: true });
-  }
-
-  await mkdir(path.dirname(cloneDir), { recursive: true });
-
-  logger.info(`Cloning ${gitUrl} → ${cloneDir} (the last ${HISTORY_DEFAULTS.maxCommits} commits, without older file contents)`);
-  const startTime = Date.now();
-  const authEnv = await gitAuthEnv(gitUrl); // its own errors are already actionable
-
-  try {
-    await execFileAsync(
-      'git',
-      [
-        ...gitTransport(),
-        // Symbolic links are checked out as plain files holding their target, so nothing in a clone points outside it
-        '-c', 'core.symlinks=false',
-        'clone', '--filter=blob:none', '--depth', String(HISTORY_DEFAULTS.maxCommits), '--single-branch', '--no-tags', ...(branch ? ['--branch', branch] : []), '--', gitUrl, cloneDir,
-      ],
-      { timeout: 120_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, ...authEnv } },
-    );
-    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
-    logger.info(`Clone completed in ${elapsed}s → ${cloneDir}`);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    logger.error(`Git clone failed: ${message}`);
-    await rm(cloneDir, { recursive: true, force: true }).catch(() => undefined); // a timed-out clone leaves a partial checkout
-    throw new Error(explainCloneFailure(gitUrl, message));
-  }
-
-  // A repository larger than the server analyses is removed before anything reads it
-  const maxFiles = limit('maxRepositoryFiles');
-  const maxMb = limit('maxRepositoryMb');
-  const size = await measureCheckout(cloneDir, { files: maxFiles, bytes: maxMb * 1024 * 1024 });
-  if (size.files > maxFiles || size.bytes > maxMb * 1024 * 1024) {
-    await rm(cloneDir, { recursive: true, force: true }).catch(() => undefined);
-    const over = size.files > maxFiles
-      ? `more than ${maxFiles.toLocaleString('en-US')} file${maxFiles === 1 ? '' : 's'} (without .git), the most this server analyses (RECURRSIVE_MAX_REPOSITORY_FILES)`
-      : `more than ${maxMb.toLocaleString('en-US')} MB of files (without .git), the most this server analyses (RECURRSIVE_MAX_REPOSITORY_MB)`;
-    logger.warn(`Clone of ${gitUrl} removed: ${over}`);
-    throw new RepositoryTooLargeError(`The repository has ${over}. Its clone was removed; an operator can raise the limit.`);
-  }
-
-  return cloneDir;
-}
-
-/** A clone larger than the server analyses (RECURRSIVE_MAX_REPOSITORY_FILES, RECURRSIVE_MAX_REPOSITORY_MB). */
-export class RepositoryTooLargeError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'RepositoryTooLargeError';
-  }
-}
-
-/**
- * The files of a checkout and their bytes, without `.git` at its root,
- * never following a symbolic link (a link counts as itself). Counting stops
- * as soon as either total passes `stopAt`: a repository far over the limit
- * is not walked to its end.
- */
-export async function measureCheckout(dir: string, stopAt: { files: number; bytes: number }): Promise<{ files: number; bytes: number }> {
-  let files = 0;
-  let bytes = 0;
-  const pending = [dir];
-  for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
-    for (const entry of await readdir(current, { withFileTypes: true })) {
-      if (current === dir && entry.name === '.git') continue;
-      const full = path.join(current, entry.name);
-      if (entry.isDirectory()) {
-        pending.push(full);
-        continue;
-      }
-      files++;
-      bytes += (await lstat(full)).size;
-      if (files > stopAt.files || bytes > stopAt.bytes) return { files, bytes };
-    }
-  }
-  return { files, bytes };
-}
-
-/**
- * Clean up a previously cloned repository.
- */
-export async function removeClone(cloneDir: string): Promise<void> {
-  if (isWithin(cloneRoot(), cloneDir) && cloneDir !== cloneRoot() && (await exists(cloneDir))) {
-    try {
-      await rm(cloneDir, { recursive: true, force: true });
-      logger.info(`Cleaned up clone at ${cloneDir}`);
-    } catch (err) {
-      logger.warn(`Failed to clean up clone: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }
-}
 
 /**
  * Centralized state container for the Fastify API server.

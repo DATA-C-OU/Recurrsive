@@ -20,7 +20,7 @@
 
 import type { WebSocket } from '@fastify/websocket';
 import { createLogger, nowISO } from '@recurrsive/core';
-import type { WSEvent } from '../state.js';
+import type { WSEvent } from '../events/bus.js';
 import { principalIsCurrent, type SocketPrincipal } from './tickets.js';
 import { limit } from '../config/limits.js';
 

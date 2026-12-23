@@ -17,7 +17,7 @@
 
 import { createLogger } from '@recurrsive/core';
 import type { Opportunity } from '@recurrsive/core';
-import { onServerEvent, type WSEvent } from '../state.js';
+import { onServerEvent, type WSEvent } from './bus.js';
 import { projects } from '../project-states.js';
 import { findProject } from '../project-records.js';
 import { dispatchWebhookEvent, type WebhookEvent } from '../routes/webhooks.js';

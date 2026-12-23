@@ -20,7 +20,7 @@ import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
 import { projects } from '../project-states.js';
 import { flushEventDispatch } from '../events/dispatch.js';
-import { onServerEvent, type WSEvent } from '../state.js';
+import { onServerEvent, type WSEvent } from '../events/bus.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
 import { waitWhile } from './helpers/eventually.js';

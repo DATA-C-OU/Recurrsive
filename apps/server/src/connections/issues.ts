@@ -31,7 +31,7 @@ import { safeFetch } from '../security/outbound.js';
 import { normalizeHost } from '../git-credentials.js';
 import { dashboardBaseUrl } from '../sso/saml.js';
 import type { ProjectRecord } from '../project-records.js';
-import { announce } from '../state.js';
+import { emit } from '../events/bus.js';
 
 const logger = createLogger({ context: { component: 'server:issues' } });
 
@@ -317,7 +317,7 @@ function inTurn<T>(projectId: string, work: () => Promise<T>): Promise<T> {
 /** Keep where an opportunity's issue is and its state, and tell open pages it changed. */
 async function saveLink(project: ProjectRecord, opportunityId: string, link: IssueLink): Promise<void> {
   await store.set<IssueLink>(LINKS, `${project.id}:${opportunityId}`, link);
-  announce({ type: 'opportunity:issue', timestamp: nowISO(), data: { id: opportunityId, issue: issueJson(link) }, project: { id: project.id, name: project.name } });
+  emit({ type: 'opportunity:issue', timestamp: nowISO(), data: { id: opportunityId, issue: issueJson(link) }, project: { id: project.id, name: project.name } });
 }
 
 /** Record a failed call on the project's tracking, so Settings says what went wrong; the work that caused it goes on. */

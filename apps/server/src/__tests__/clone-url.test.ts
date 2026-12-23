@@ -14,7 +14,7 @@ import { join, relative } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
 import { gitUrlProblem, repositoryProblem } from '../project-records.js';
-import { cloneRepository } from '../state.js';
+import { cloneRepository } from '../checkout.js';
 import { signIn } from './helpers/sign-in.js';
 
 const analyst = { authorization: `Bearer ${(await signIn('analyst', 'clone-url-analyst')).token}` };
