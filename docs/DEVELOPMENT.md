@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - Node.js 22.12 or later and pnpm 9 (`corepack enable`)
-- git (the inventory uses `git ls-files`)
+- git 2.31 or later (the inventory uses `git ls-files`; an older one cannot be told to run nothing the repository names)
 - Optional: Docker, to run PostgreSQL for the store's contract tests
 
 ## Commands

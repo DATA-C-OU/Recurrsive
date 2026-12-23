@@ -1330,6 +1330,17 @@ they remain in the git history.
 
 ### Security
 
+- An analysis runs nothing the repository names. Git starts programs a
+  repository's own configuration asks for, and `analyze`, `init` and `change`
+  ask git: on a repository whose `.git/config` came with it (an unpacked
+  archive, a shared directory; a clone does not bring one) all three ran them,
+  `change` also its filters and its checkout hook. Every question to git now
+  goes through one function that answers those settings with nothing to run,
+  and leaves the person's own configuration as it is. It needs git 2.31
+  (March 2021), and says so on an older one.
+- `hono`, installed for the MCP SDK, is raised to 4.13.28 (GHSA-fchq-xxfc-3c5m,
+  low, in an AWS Lambda adapter nothing here uses): Recurrsive's own analysis
+  named it.
 - No known advisory is left in what ships or in the tooling (`pnpm audit`:
   none; it had found 45, two of them in what ships). zod moved to 4 (an
   out-of-memory advisory on oversized constrained collections), the MCP SDK's

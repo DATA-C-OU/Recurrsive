@@ -27,6 +27,11 @@ on the main branch.
 What the code does today:
 
 ### The analysis
+- An analysis reads a repository and runs nothing in it. That includes the
+  programs the repository's own git configuration names (a file-system
+  monitor, filters, hooks, a transport): a clone does not carry that
+  configuration, an unpacked archive or a shared directory does. Your own git
+  configuration, Git LFS included, applies as always.
 - **Credentials are redacted at extraction**: provider-specific credential
   patterns are detected, and their values never leave the extractor in full.
 - **The CLI writes only to `.recurrsive/`** in the repository it analyses

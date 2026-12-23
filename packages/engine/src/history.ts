@@ -21,13 +21,11 @@
  * credentials and e-mail addresses it may hold.
  */
 
-import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { promisify } from 'node:util';
 import { HISTORY_DEFAULTS, redactSecrets, repairsItsFiles, inTextOrder } from '@recurrsive/core';
 import type { ChangeCoupling, CommitFact, FileHistory, HistoryFact } from '@recurrsive/core';
+import { git } from './git.js';
 
-const exec = promisify(execFile);
 
 export interface HistoryOptions {
   /** The window's span before HEAD, in days (HISTORY_DEFAULTS.days). */
@@ -106,9 +104,6 @@ export function isFix(subject: string): boolean {
   const negated = /\b(not|never|no|without)\s+(a\s+|the\s+|any\s+)?(bug\s*)?fix(es)?\b/i.test(subject);
   return !NOT_CORRECTIVE.test(subject) && CORRECTIVE.test(subject) && !negated && !/\btypos?\b/i.test(subject);
 }
-
-const git = async (root: string, args: string[]): Promise<string> =>
-  (await exec('git', ['-C', root, '-c', 'core.quotePath=false', ...args], { maxBuffer: 256 * 1024 * 1024 })).stdout;
 
 /**
  * Parse `git log --format=%x1e%H%x1f%ct%x1f%aE%x1f%s%x1f%aN --name-status`.

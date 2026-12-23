@@ -16,24 +16,19 @@
  * and without the vulnerability lookup, which would send the lockfiles out.
  */
 
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 import { VERSION, appendAll, plural, type Finding, type GateRulesInForce, type Severity, inTextOrder } from '@recurrsive/core';
 import { allRules } from '@recurrsive/analyzers';
 import { describeGateRules, gateLevelOf } from './gate.js';
+import { git } from './git.js';
 import { analyzeProject, type AnalyzeOptions } from './pipeline.js';
 import type { SuppressedLocation } from './suppressions.js';
 
-const exec = promisify(execFile);
-
-async function git(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await exec('git', ['-C', cwd, ...args], { maxBuffer: 64 * 1024 * 1024 });
-  return stdout.trim();
-}
+/** The one line git answers with. */
+const gitLine = async (root: string, args: readonly string[]): Promise<string> => (await git(root, args)).trim();
 
 /** One finding as a change moves it: its occurrences at the base and at the head. */
 export interface FindingChange {
@@ -210,23 +205,23 @@ export interface ChangeOptions {
 
 /** A change is judged against a commit: where there is none, that is said in words, never as git's own error. */
 async function assertHasCommits(root: string): Promise<void> {
-  const inside = await git(root, ['rev-parse', '--is-inside-work-tree']).catch(() => '');
+  const inside = await gitLine(root, ['rev-parse', '--is-inside-work-tree']).catch(() => '');
   if (inside !== 'true') throw new Error(`${root} is not in a git repository. A change is what the working tree does against a commit, and there is none here to compare it with.`);
-  const head = await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']).catch(() => '');
+  const head = await gitLine(root, ['rev-parse', '--verify', '--quiet', 'HEAD']).catch(() => '');
   if (!head) throw new Error('This repository has no commit yet. A change is what the working tree does against a commit: commit once, then ask again.');
 }
 
 /** The base a change is judged against, resolved to a commit. */
 export async function changeBase(root: string, base?: string): Promise<{ ref: string; commit: string }> {
   await assertHasCommits(root);
-  if (base) return { ref: base, commit: await git(root, ['rev-parse', '--verify', '--quiet', `${base}^{commit}`]).catch(() => { throw new Error(`No commit "${base}" in this repository.`); }) };
-  const upstream = await git(root, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']).catch(() => '');
+  if (base) return { ref: base, commit: await gitLine(root, ['rev-parse', '--verify', '--quiet', `${base}^{commit}`]).catch(() => { throw new Error(`No commit "${base}" in this repository.`); }) };
+  const upstream = await gitLine(root, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']).catch(() => '');
   for (const candidate of [upstream, 'origin/main', 'origin/master', 'main', 'master']) {
     if (!candidate) continue;
-    const commit = await git(root, ['merge-base', 'HEAD', candidate]).catch(() => '');
+    const commit = await gitLine(root, ['merge-base', 'HEAD', candidate]).catch(() => '');
     if (commit) return { ref: `where HEAD leaves ${candidate}`, commit };
   }
-  return { ref: 'HEAD', commit: await git(root, ['rev-parse', 'HEAD']) };
+  return { ref: 'HEAD', commit: await gitLine(root, ['rev-parse', 'HEAD']) };
 }
 
 /** The key a base analysis is kept under: the commit, and the rules that analyzed it (another build of the rules analyzes again). */
@@ -244,8 +239,8 @@ async function analyzeSide(dir: string, options: ChangeOptions['analyze']): Prom
 
 /** Analyze a commit of the repository at `root` in a temporary worktree, removed afterwards whatever happens. */
 async function analyzeCommit(root: string, commit: string, options: ChangeOptions['analyze']): Promise<SideAnalysis> {
-  const top = await git(root, ['rev-parse', '--show-toplevel']);
-  const prefix = await git(root, ['rev-parse', '--show-prefix']);
+  const top = await gitLine(root, ['rev-parse', '--show-toplevel']);
+  const prefix = await gitLine(root, ['rev-parse', '--show-prefix']);
   const holder = await mkdtemp(join(tmpdir(), 'recurrsive-base-'));
   const tree = join(holder, 'tree');
   try {
@@ -259,9 +254,12 @@ async function analyzeCommit(root: string, commit: string, options: ChangeOption
   }
 }
 
-/** The files the working tree at `root` changes on top of its commit: edited, added, deleted or new and not ignored. */
+/**
+ * The files the working tree at `root` changes on top of its commit: edited, added, deleted or new and not ignored.
+ * A submodule counts by the commit it is at; what is edited inside is asked of git there, with that repository's settings.
+ */
 async function uncommittedFiles(root: string, headCommit: string | null): Promise<string[]> {
-  const tracked = headCommit ? await git(root, ['diff', '--name-only', '-z', '--relative', 'HEAD', '--', '.']) : await git(root, ['ls-files', '-z', '--cached', '--', '.']);
+  const tracked = headCommit ? await git(root, ['diff', '--name-only', '-z', '--relative', '--ignore-submodules=dirty', 'HEAD', '--', '.']) : await git(root, ['ls-files', '-z', '--cached', '--', '.']);
   const untracked = await git(root, ['ls-files', '-z', '--others', '--exclude-standard', '--', '.']);
   return [...new Set([...tracked.split('\0'), ...untracked.split('\0')].filter(Boolean))].sort();
 }
@@ -279,7 +277,7 @@ export function headDescription(head: ChangeReport['head'], shown = 3): string {
 /** What the working tree at `root` does against its base. */
 export async function analyzeChange(root: string, options: ChangeOptions = {}): Promise<ChangeReport> {
   const base = await changeBase(root, options.base);
-  const headCommit = await git(root, ['rev-parse', 'HEAD']).catch(() => null);
+  const headCommit = await gitLine(root, ['rev-parse', 'HEAD']).catch(() => null);
   const uncommitted = await uncommittedFiles(root, headCommit);
 
   options.onStage?.('head', 'Analyzing the working tree');

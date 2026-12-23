@@ -7,19 +7,17 @@
  * same default exclusions.
  */
 
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstat, open, readdir, readFile } from 'node:fs/promises';
 import { join, posix, relative, sep } from 'node:path';
-import { promisify } from 'node:util';
 import ignore from 'ignore';
 import { parseConfigText } from './extract/ts-parse.js';
 import type { FileFact, FileRole, Language } from '@recurrsive/core';
 import { addUnder, batchProcess, isProgrammingLanguage, PARSED_LANGUAGES, PROGRAMMING_LANGUAGE_BY_EXTENSION, inTextOrder } from '@recurrsive/core';
 import { isMatchable } from './extract/patterns.js';
+import { git } from './git.js';
 import { Reading } from './reading.js';
 
-const exec = promisify(execFile);
 
 /** A text file above this size is inventoried and its content not read, unless it is read as one of the kinds below. */
 export const MAX_PARSE_BYTES = 1_000_000;
@@ -517,10 +515,7 @@ export function roleOf(path: string, language: Language, head = '', layout: Repo
 
 async function gitFiles(root: string): Promise<string[] | null> {
   try {
-    const { stdout } = await exec('git', ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
-      maxBuffer: 256 * 1024 * 1024,
-    });
-    return stdout.split('\0').filter(Boolean);
+    return (await git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard'])).split('\0').filter(Boolean);
   } catch {
     return null;
   }
@@ -554,8 +549,7 @@ async function walk(root: string): Promise<string[]> {
 /** HEAD commit of the work tree, if `root` is inside a git repository. */
 export async function gitHead(root: string): Promise<string | undefined> {
   try {
-    const { stdout } = await exec('git', ['-C', root, 'rev-parse', 'HEAD']);
-    return stdout.trim() || undefined;
+    return (await git(root, ['rev-parse', 'HEAD'])).trim() || undefined;
   } catch {
     return undefined;
   }

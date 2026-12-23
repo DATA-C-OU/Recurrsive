@@ -62,6 +62,17 @@ is `generated`, whatever its name, and so is JavaScript whose lines are longer
 than a person writes (an average over 110 bytes, the measure GitHub's Linguist
 uses for a minified file): a bundle or a library copied in as one file.
 
+Everything asked of git about a repository goes through one function
+(`packages/engine/src/git.ts`), because git runs programs a repository's own
+configuration names: a file-system monitor when files are listed, filters and
+hooks when a commit is checked out for `change`, a transport when a partial
+clone fetches what it lacks. The function lists the settings the repository
+makes (not the person's own), answers each that names a program with git's
+default or with nothing to run, and refuses a git too old to take the
+answers. A test shows each such setting to work under plain git and not under
+this function, and that no other module of the engine, the CLI or MCP starts
+git.
+
 How much of a file is read depends on what it is read as. The project's own
 code in a parsed language is read up to 4 MB, because a module a person wrote
 does pass a megabyte and is the one the rules have most to say about; a
