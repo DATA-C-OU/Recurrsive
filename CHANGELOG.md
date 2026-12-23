@@ -503,6 +503,15 @@ they remain in the git history.
 
 ### Fixed
 
+- What to do about a write without validation is said in the terms of the
+  framework the code is written with. A Django project was told to declare
+  "a request schema on the route (Fastify `schema`, zod/valibot middleware,
+  Nest DTO + ValidationPipe, pydantic model)"; it is now told of a form or a
+  REST framework serializer asked `is_valid()`, an Express project of a
+  schema its handler parses the body with, and so on for each framework the
+  reported handlers use. A route registered for every method is written
+  `/orders (any method)` wherever a route is named, where it read
+  `ALL /orders`.
 - A Python import is joined to the file it loads. Only imports written from
   where the file is (`from . import models`) were; one written from the top
   of the project (`from app.models import Order`), which is how most Python

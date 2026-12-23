@@ -50,6 +50,12 @@ export interface RuleHit {
   /** Structured data shown with the evidence (counts, names, values). */
   data?: Record<string, unknown>;
   /**
+   * What to do about this hit, when it can be said more closely than the
+   * rule's general advice: in the terms of the framework the code is
+   * written with, not of every framework the rule knows.
+   */
+  fix?: string;
+  /**
    * The commits the hit was made from, when it was made from the history
    * (`commitEvidence`): kept on the finding as `historical` evidence, so
    * whoever reads it sees what the rule counted.
@@ -506,7 +512,7 @@ export function hitToFinding(analyzerId: string, rule: Rule, hit: RuleHit, colle
       start_column: l.column,
       ...(l.endLine ? { end_line: l.endLine } : {}),
     })),
-    suggested_fix: rule.fix,
+    suggested_fix: hit.fix ?? rule.fix,
     confidence,
     tags: [rule.id, analyzerId, rule.category],
     metadata: {

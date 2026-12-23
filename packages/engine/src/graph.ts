@@ -7,7 +7,7 @@
  */
 
 import type { Entity, EntityType, ProjectFacts, Relationship, RelationType } from '@recurrsive/core';
-import { stableId } from '@recurrsive/core';
+import { stableId, routeName } from '@recurrsive/core';
 
 export interface GraphData {
   entities: Entity[];
@@ -127,7 +127,7 @@ class GraphBuilder {
 
   private endpoints(): void {
     for (const e of this.facts.endpoints) {
-      const id = this.entity('endpoint', `${e.method} ${e.path} @ ${e.loc.file}:${e.loc.line}`, `${e.method} ${e.path}`, {
+      const id = this.entity('endpoint', `${e.method} ${e.path} @ ${e.loc.file}:${e.loc.line}`, routeName(e), {
         method: e.method, path: e.path, framework: e.framework, has_validation: e.hasValidation, reads_body: e.readsBody,
       }, { source_location: { file: e.loc.file, start_line: e.loc.line } });
       const fileId = this.fileIds.get(e.loc.file);
