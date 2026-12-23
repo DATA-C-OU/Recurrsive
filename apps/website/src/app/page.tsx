@@ -68,7 +68,7 @@ const STEPS = [
 
 const ANALYZERS = [
   { name: 'AI systems', rules: 7, examples: 'model calls without a timeout or output cap, JSON parsed without validation, retired models, no observability' },
-  { name: 'Security', rules: 12, examples: 'request data followed to a URL the server fetches or a query that bypasses access control, committed credentials, SQL, shell or HTML built from request input, eval, TLS verification off, unpinned CI actions' },
+  { name: 'Security', rules: 12, examples: 'request data followed across functions and files (TypeScript and JavaScript) into SQL, a command, evaluated code or an address the server connects to, with the calls it takes; committed credentials, queries that bypass access control, TLS verification off, unpinned CI actions' },
   { name: 'Reliability', rules: 5, examples: 'files that keep needing fixes (from git history), outbound HTTP without a timeout, errors swallowed silently, waits and retries that give up without saying so, pages that call a browser function on the server' },
   { name: 'Performance', rules: 2, examples: 'independent awaits run one by one, blocking work a request reaches through the call graph' },
   { name: 'Architecture', rules: 7, examples: 'hotspots (complex code that changes often, from git history), files that always change together, code only one person changes, import cycles, functions too complex to change safely, oversized modules, exported code nothing uses' },

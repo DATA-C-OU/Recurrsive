@@ -44,6 +44,12 @@ export const FLAG_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
 /** Operators that give one side or the other (`a && b`, `a || b`, `a ?? b`). */
 export const EITHER_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
 
+/** Whether an operator gives what is on its left a value (`=`, `+=`, `??=`…). */
+export const isAssignment = (operator: ts.SyntaxKind): boolean => operator >= ts.SyntaxKind.FirstAssignment && operator <= ts.SyntaxKind.LastAssignment;
+
+/** A function written where it is handed over. */
+export const isCallback = (n: ts.Node | undefined): n is ts.ArrowFunction | ts.FunctionExpression => n !== undefined && (ts.isArrowFunction(n) || ts.isFunctionExpression(n));
+
 /** The parts of a template that write a placeholder's number or name, not a value: `$${params.length + 1}`. */
 export function placeholderSpans(template: ts.TemplateExpression): Set<ts.Expression> {
   const spans = new Set<ts.Expression>();
@@ -130,11 +136,23 @@ function hoistedIn(body: ts.Node): Map<string, Binding> {
   return names;
 }
 
-/** The binding of `text` a variable or parameter declares: the declaration itself, or the element of its destructuring pattern. */
-function bound(owner: ts.VariableDeclaration | ts.ParameterDeclaration, text: string): Binding | undefined {
+/** The binding of `text` a variable declares: the declaration itself, or the element of its destructuring pattern. */
+function bound(owner: ts.VariableDeclaration, text: string): Binding | undefined {
+  if (ts.isIdentifier(owner.name)) return owner.name.text === text ? owner : undefined;
   const names = new Map<string, Binding>();
   keepBound(owner, names);
   return names.get(text);
+}
+
+/** The names a function's parameters bind, read once for each function. */
+const parametersOf = new WeakMap<ts.Node, Map<string, Binding>>();
+function parameterNames(fn: ts.SignatureDeclaration): Map<string, Binding> {
+  let names = parametersOf.get(fn);
+  if (names) return names;
+  names = new Map();
+  for (const p of fn.parameters) keepBound(p, names);
+  parametersOf.set(fn, names);
+  return names;
 }
 
 /**
@@ -151,7 +169,7 @@ export function declarationOf(name: ts.Identifier): Binding | undefined {
   for (let scope: ts.Node | undefined = name.parent; scope; scope = scope.parent) {
     let found: Binding | undefined;
     if (ts.isFunctionLike(scope)) {
-      for (const p of scope.parameters) found ??= bound(p, text);
+      found = parameterNames(scope).get(text);
       if (!found && 'body' in scope && scope.body) found = hoistedIn(scope.body).get(text);
       if (!found && ts.isFunctionExpression(scope) && scope.name?.text === text) found = scope;
     } else if (ts.isSourceFile(scope) || ts.isBlock(scope) || ts.isModuleBlock(scope) || ts.isCaseClause(scope) || ts.isDefaultClause(scope)) {
@@ -225,5 +243,36 @@ export function isWrittenText(e: ts.Expression, depth = 0): boolean {
 export function stringValue(node: ts.Node | undefined): string | undefined {
   if (!node) return undefined;
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
+  return undefined;
+}
+
+/**
+ * Dotted text of a callee (`a.b.c`), or undefined when not a plain chain.
+ * Kept per node: every link of a long chain asks for the text of what is to
+ * its left, and reading that again for each link is the chain's length squared.
+ */
+const chainTexts = new WeakMap<ts.Expression, string | null>();
+export function chainText(expr: ts.Expression): string | undefined {
+  const known = chainTexts.get(expr);
+  if (known !== undefined) return known ?? undefined;
+  const text = readChainText(expr);
+  chainTexts.set(expr, text ?? null);
+  return text;
+}
+
+function readChainText(expr: ts.Expression): string | undefined {
+  if (ts.isIdentifier(expr)) return expr.text;
+  if (expr.kind === ts.SyntaxKind.ThisKeyword) return 'this';
+  if (ts.isPropertyAccessExpression(expr)) {
+    const left = chainText(expr.expression);
+    return left === undefined ? undefined : `${left}.${expr.name.text}`;
+  }
+  if (ts.isCallExpression(expr)) {
+    const left = chainText(expr.expression);
+    return left === undefined ? undefined : `${left}()`;
+  }
+  if (ts.isNonNullExpression(expr) || ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr)) {
+    return chainText(expr.expression);
+  }
   return undefined;
 }

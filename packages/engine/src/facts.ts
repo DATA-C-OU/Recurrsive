@@ -56,7 +56,7 @@ export interface ExtractOptions {
 function emptyFileFacts(): TsFileFacts {
   return {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [], secrets: [],
-    dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
+    dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
   };
 }
 
@@ -298,6 +298,12 @@ function pythonTargets(imp: ImportFact, modules: PythonModules): string[] {
   return [...(itself ? [itself] : []), ...targets].filter((target) => target !== imp.file);
 }
 
+/** A `fetch` a file imports from the project is the project's own function, not the platform's: known once every import is resolved. */
+function markOwnFetch(all: TsFileFacts): void {
+  const own = new Set(all.imports.filter((i) => i.bindings?.['fetch'] !== undefined && (i.resolved !== undefined || i.kind === 'workspace')).map((i) => i.file));
+  for (const o of all.outbound) if (o.api === 'fetch' && own.has(o.loc.file)) o.own = true;
+}
+
 /** An LLM call whose client lives in another file inherits the timeout setting when every client of that provider agrees. */
 function inheritClientTimeouts(all: TsFileFacts): void {
   const clientTimeouts = new Map<LlmProvider, Set<Presence>>();
@@ -417,6 +423,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   const workspaceNames = new Set(packages.filter((p) => p.name && p.ecosystem === 'npm').map((p) => p.name!));
   const names = reading.each(entries, extractPathAliasMappings);
   resolveImports(all.imports, entries, names, workspaceNames);
+  markOwnFetch(all);
   inheritClientTimeouts(all);
   // Django names a route in one module and what answers it in another
   const pythonFiles = codeEntries.filter((e) => e.language === 'python');
@@ -479,6 +486,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     performance: all.performance,
     requestHooks: all.requestHooks,
     calls: all.calls,
+    handedOn: all.handedOn,
     accessibility: all.accessibility,
     objectReconstructions: all.objectReconstructions,
     packages,

@@ -1,0 +1,93 @@
+{
+  "about": "Flaws planted on purpose in public training projects, of the four kinds the rules follow request data to: a query, a command, code that is evaluated, and the address a server connects to. Listed from each project's own documentation and its code, whether or not a rule reports them. `held_out` marks the projects nobody had looked at when the rules last changed: their flaws were listed before the rules were run on them.",
+  "repositories": [
+    {
+      "url": "https://github.com/NeuraLegion/brokencrystals",
+      "commit": "fb70bc57356720c1f475ed14ff1e5d9079cc2bd8",
+      "flaws": [
+        { "expects": "security.sql-built-from-input", "file": "src/products/products.service.ts", "line": 61, "flaw": "GET /api/products/search writes the name it is asked for into a query, in the service" },
+        { "expects": "security.sql-built-from-input", "file": "src/products/products.controller.ts", "line": 169, "flaw": "GET /api/products/views writes a header into a query the service runs as it comes" },
+        { "expects": "security.sql-built-from-input", "file": "src/testimonials/testimonials.service.ts", "line": 61, "flaw": "GET /api/testimonials/count runs the query it is sent" },
+        { "expects": "security.sql-built-from-input", "file": "src/auth/jwt/jwt.token.with.sql.kid.processor.ts", "line": 31, "flaw": "The key id in a token's header is written into the query that fetches the key" },
+        { "expects": "security.shell-command-from-input", "file": "src/app.service.ts", "line": 25, "flaw": "GET /api/spawn runs the command it is sent, in the service" },
+        { "expects": "security.shell-command-from-input", "file": "src/mcp/mcp.tool-executor.service.ts", "line": 272, "flaw": "The MCP tool spawn_process runs the command it is sent, four calls from the route" },
+        { "expects": "security.dynamic-code-evaluation", "file": "src/app.controller.ts", "line": 219, "flaw": "POST /api/process_numbers evaluates the expression it is sent" },
+        { "expects": "security.request-chooses-server-url", "file": "src/file/cloud.providers.metadata.ts", "line": 264, "flaw": "GET /api/file fetches the address it is given, two calls from the route" },
+        { "expects": "security.request-chooses-server-url", "file": "src/safe-files/safe-files.service.ts", "line": 19, "flaw": "POST /api/safe-files fetches the address it is sent" },
+        { "expects": "security.request-chooses-server-url", "file": "src/mcp/mcp.resource-executor.service.ts", "line": 101, "flaw": "An MCP resource is read from the address it is asked by" },
+        { "expects": "security.request-chooses-server-url", "file": "src/httpclient/httpclient.service.ts", "line": 9, "flaw": "The key set is fetched from the address in a token's header (jku)" },
+        { "expects": "security.request-chooses-server-url", "file": "src/httpclient/httpclient.service.ts", "line": 46, "flaw": "The certificate is fetched from the address in a token's header (x5u)" }
+      ],
+      "held_out": false
+    },
+    {
+      "url": "https://github.com/juice-shop/juice-shop",
+      "commit": "2ce4a9b3f6eabb27affe2cdb80cee71958142ac2",
+      "flaws": [
+        { "expects": "security.sql-built-from-input", "file": "routes/login.ts", "line": 34, "flaw": "The login form's address and password are written into a query" },
+        { "expects": "security.sql-built-from-input", "file": "routes/search.ts", "line": 23, "flaw": "The search term is written into a query" },
+        { "expects": "security.dynamic-code-evaluation", "file": "routes/userProfile.ts", "line": 65, "flaw": "A user name is evaluated as code" },
+        { "expects": "security.request-chooses-server-url", "file": "routes/profileImageUrlUpload.ts", "line": 24, "flaw": "The server fetches the picture address it is sent" }
+      ],
+      "held_out": false
+    },
+    {
+      "url": "https://github.com/appsecco/dvna",
+      "commit": "9ba473add536f66ac9007966acb2a775dd31277a",
+      "flaws": [
+        { "expects": "security.sql-built-from-input", "file": "core/appHandler.js", "line": 11, "flaw": "A login name is written into a query kept in a variable" },
+        { "expects": "security.shell-command-from-input", "file": "core/appHandler.js", "line": 39, "flaw": "The address to ping is written into a shell command" },
+        { "expects": "security.dynamic-code-evaluation", "file": "core/appHandler.js", "line": 197, "flaw": "An equation is evaluated by a version of mathjs that runs code" }
+      ],
+      "held_out": false
+    },
+    {
+      "url": "https://github.com/OWASP/NodeGoat",
+      "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8",
+      "flaws": [
+        { "expects": "security.dynamic-code-evaluation", "file": "app/routes/contributions.js", "line": 32, "flaw": "A form's number is read with eval" },
+        { "expects": "security.dynamic-code-evaluation", "file": "app/routes/contributions.js", "line": 33, "flaw": "A form's number is read with eval" },
+        { "expects": "security.dynamic-code-evaluation", "file": "app/routes/contributions.js", "line": 34, "flaw": "A form's number is read with eval" },
+        { "expects": "security.request-chooses-server-url", "file": "app/routes/research.js", "line": 16, "flaw": "The server fetches a stock page at the address it is given" }
+      ],
+      "held_out": false
+    },
+    {
+      "url": "https://github.com/cr0hn/vulnerable-node",
+      "commit": "d68f2a3c9277ece2c2feb9976052033bdecd7fbe",
+      "held_out": true,
+      "flaws": [
+        { "expects": "security.sql-built-from-input", "file": "model/db.js", "line": 14, "flaw": "The login form's name and password are written into a query, in the data layer" },
+        { "expects": "security.sql-built-from-input", "file": "model/db.js", "line": 26, "flaw": "The search term is written into a query, in the data layer" },
+        { "expects": "security.sql-built-from-input", "file": "model/db.js", "line": 101, "flaw": "The column to sort by is written into a query, in the data layer" },
+        { "expects": "security.sql-built-from-input", "file": "model/db.js", "line": 114, "flaw": "The names of a form's fields are written into an update as its columns" },
+        { "expects": "security.shell-command-from-input", "file": "routes/extras.js", "line": 33, "flaw": "The host to ping is written into a shell command" },
+        { "expects": "security.request-chooses-server-url", "file": "routes/tools.js", "line": 21, "flaw": "The server fetches the address it is sent" },
+        { "expects": "security.shell-command-from-input", "file": "sast/seeds/deserialization.js", "line": 21, "flaw": "The host to ping is written into a shell command" },
+        { "expects": "security.request-chooses-server-url", "file": "sast/seeds/ssrf-fetch.js", "line": 7, "flaw": "A function fetches the address the route hands it" },
+        { "expects": "security.dynamic-code-evaluation", "file": "sast/seeds/eval-code.js", "line": 7, "flaw": "A function evaluates the expression the route hands it" },
+        { "expects": "security.dynamic-code-evaluation", "file": "sast/seeds/eval-code.js", "line": 16, "flaw": "A function is made of a route's parameter" }
+      ]
+    },
+    {
+      "url": "https://github.com/payatu/vuln-nodejs-app",
+      "commit": "bc3c90920ba4e1c668d954e5027d9ca814d2d5c6",
+      "held_out": true,
+      "flaws": [
+        { "expects": "security.shell-command-from-input", "file": "controllers/vuln_controller.js", "line": 53, "flaw": "The address to ping is written into a shell command" },
+        { "expects": "security.sql-built-from-input", "file": "controllers/vuln_controller.js", "line": 83, "flaw": "The two stations are written into a query kept in a variable, run in a callback" },
+        { "expects": "security.sql-built-from-input", "file": "controllers/vuln_controller.js", "line": 557, "flaw": "A GraphQL argument is written into a query" },
+        { "expects": "security.sql-built-from-input", "file": "controllers/vuln_controller.js", "line": 571, "flaw": "A GraphQL mutation's arguments are written into an update" },
+        { "expects": "security.sql-built-from-input", "file": "controllers/vuln_controller.js", "line": 580, "flaw": "A GraphQL argument is written into a query" }
+      ]
+    },
+    {
+      "url": "https://github.com/snyk-labs/nodejs-goof",
+      "commit": "add14ba59e98240d9e00a235dd7d42cd61ae9912",
+      "held_out": true,
+      "flaws": [
+        { "expects": "security.shell-command-from-input", "file": "routes/index.js", "line": 174, "flaw": "An address found in the text of an item is written into a shell command" }
+      ]
+    }
+  ]
+}

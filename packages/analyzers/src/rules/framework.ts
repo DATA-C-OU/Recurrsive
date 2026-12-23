@@ -30,6 +30,7 @@ import type {
 import { addUnder, HISTORY_DEFAULTS, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks, inTextOrder } from '@recurrsive/core';
 import type { Judged, RuleFeedback } from '@recurrsive/core';
 import { CallGraph } from './call-graph.js';
+import { RequestData } from './request-data.js';
 import { ExportUse } from './export-use.js';
 
 export interface RuleHit {
@@ -345,9 +346,20 @@ export class FactIndex {
     if (said) return said === 'client';
     if (this.browserOnly().has(at.file)) return true;
     const p = this.packageOf(at.file);
-    if (!p) return /\.(tsx|jsx)$/.test(at.file);
-    const deps = Object.keys({ ...p.dependencies, ...p.devDependencies });
-    return deps.some((d) => UI_FRAMEWORKS.has(d)) && !this.answersRequests(p, deps) && !deps.some((d) => DATABASE_CLIENTS.has(d));
+    return p ? this.isBrowserPackage(p) : /\.(tsx|jsx)$/.test(at.file);
+  }
+
+  private readonly browserPackages = new Map<PackageFact, boolean>();
+
+  /** Whether a package is only a browser's: it depends on a UI framework, answers no requests and holds no database client. Asked once of each package. */
+  private isBrowserPackage(p: PackageFact): boolean {
+    let is = this.browserPackages.get(p);
+    if (is === undefined) {
+      const deps = Object.keys({ ...p.dependencies, ...p.devDependencies });
+      is = deps.some((d) => UI_FRAMEWORKS.has(d)) && !this.answersRequests(p, deps) && !deps.some((d) => DATABASE_CLIENTS.has(d));
+      this.browserPackages.set(p, is);
+    }
+    return is;
   }
 
   /**
@@ -360,6 +372,28 @@ export class FactIndex {
    */
   isBrowserCall(call: Pick<OutboundCallFact, 'api' | 'target' | 'loc'>): boolean {
     return this.isClientCode(call.loc) || (call.api === 'fetch' && call.target !== undefined && /^\/(?!\/)/.test(call.target));
+  }
+
+  /**
+   * Whether a call may wait without end: it sets no timeout, and neither
+   * does the project's own function it goes through, when it goes through
+   * one (`import fetch from './fetch'`).
+   */
+  waitsWithoutEnd(call: OutboundCallFact): boolean {
+    if (call.timeout !== 'absent') return false;
+    if (!call.own) return true;
+    const made = this.callGraph.resolve(call.loc.file, call.runsIn ?? '', 'fetch').flatMap((node) => this.outboundIn.get(node) ?? []);
+    return made.length === 0 || made.some((o) => o.timeout !== 'present');
+  }
+
+  private outbound?: Map<string, OutboundCallFact[]>;
+
+  /** The outbound calls each function makes, by the name the call graph knows it by. */
+  private get outboundIn(): ReadonlyMap<string, OutboundCallFact[]> {
+    if (this.outbound) return this.outbound;
+    const by = this.outbound = new Map<string, OutboundCallFact[]>();
+    for (const o of this.facts.outbound) if (o.runsIn !== undefined && !o.own) addUnder(by, `${o.loc.file}#${o.runsIn}`, o);
+    return by;
   }
 
   /** The side a place says it runs on by itself: its component's layout, its module's directive, its file's name. */
@@ -424,10 +458,19 @@ export class FactIndex {
 
   private endpointDirs?: Set<string>;
 
+  /** The directories of the packages in which a route is read. */
+  private get dirsWithRoutes(): ReadonlySet<string> {
+    return this.endpointDirs ??= new Set(this.facts.endpoints.map((e) => this.files.get(e.loc.file)?.packageDir).filter((d): d is string => d !== undefined));
+  }
+
+  /** Whether a route is read in the file's package. */
+  hasRoutes(file: string): boolean {
+    return this.dirsWithRoutes.has(this.files.get(file)?.packageDir ?? '');
+  }
+
   /** Whether a package answers requests: a route is read in it, or one of the given dependencies is a server framework. */
   private answersRequests(p: PackageFact, deps: readonly string[]): boolean {
-    this.endpointDirs ??= new Set(this.facts.endpoints.map((e) => this.files.get(e.loc.file)?.packageDir).filter((d): d is string => d !== undefined));
-    return this.endpointDirs.has(p.dir) || deps.some((d) => SERVER_FRAMEWORKS.has(d.toLowerCase()) || d.startsWith('@remix-run/'));
+    return this.dirsWithRoutes.has(p.dir) || deps.some((d) => SERVER_FRAMEWORKS.has(d.toLowerCase()) || d.startsWith('@remix-run/'));
   }
 
   private recentFrom?: number;
@@ -514,6 +557,14 @@ export class FactIndex {
   get callGraph(): CallGraph {
     this.graph ??= new CallGraph(this.facts, this.exportUse, (file) => this.isProduct(file));
     return this.graph;
+  }
+
+  private request?: RequestData;
+
+  /** Where request data ends up, followed from the function that reads it through the calls that hand it on. */
+  get requestData(): RequestData {
+    this.request ??= new RequestData(this.facts, this);
+    return this.request;
   }
 
   private symbols?: Map<string, ProjectFacts['symbols'][number]>;

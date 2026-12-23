@@ -122,12 +122,17 @@ without an error).
   time out, LLM clients and calls (model, output cap, timeout, handling, schema
   validation), environment variables, dangerous sinks with taint from request
   input, error handling, performance patterns and JSX accessibility.
-  Taint is followed within a file: from request input (Express/Fastify/Koa/Hono
-  requests, `await request.json()`) through variables, destructuring,
-  assignments, `for…of`, array pushes, iterator callbacks and closures, and
-  stopped by what carries none of the input's text (a number, a flag, a choice
-  among literals). Its sinks: SQL and shell text, HTML, `eval`, the URL of a
-  server-side fetch (and whether the function checks its host), and the
+  What an expression carries is read once (`ts-carried.ts`): request input
+  (Express, Fastify, Koa, Hono, h3, `await request.json()`), and what the
+  function it stands in was handed. A name is what the language binds it to,
+  not how it is spelled, and a value inside an object or a list is at a path
+  of it (`options.url`, `[].name`), so data known to be in one property is
+  not said to be in another. A text carries what is written into it; a
+  number, a flag, a choice among literals, a value escaped for SQL, a
+  look-up by it in a table, or a value found in a list of what is allowed
+  carries nothing. Its sinks (`ts-sinks.ts`, by what a call is bound to):
+  SQL and shell text, a program that is started, HTML, `eval`, the host of a
+  server-side request (and whether the function checks it), and the
   arguments of a query through a client created with a service-role key (and
   whether one comes from the signed-in identity, an auth call's result, or
   the function checks ownership: it compares a value with that identity, or
@@ -304,22 +309,28 @@ without an error).
   unchecked input follows each as the call graph follows any call: when
   the function reached checks what it is handed there, the body is
   checked. One call from the handler, and no further.
-- Whether request input is in a text (TypeScript and JavaScript). A query, a
-  command or a page is built from input when a part of its text is read from
-  the request, directly or through the names of the file; a number, a flag,
-  a placeholder's index and a choice between two texts (`a ? x : y`) carry
-  none of it. Input handed to a function is not thereby in what the function
-  gives back, so a call site says which calls the input came through and
-  what was read of their result (`DangerousCallFact.inputThrough`), and every
-  named function says what it returns that carries nothing it was handed
+- Where request data ends up (TypeScript and JavaScript). A file says what
+  its queries, commands and requests carry (`DangerousCallFact.carries`,
+  `OutboundCallFact.targetCarries`), what its calls hand on
+  (`ProjectFacts.handedOn`: request input, or what the caller was itself
+  handed, by argument and path), and what its functions give back of what
+  they were handed (`SymbolFact.givesBack`) or return that carries none of it
   (`SymbolFact.ownText`, read by `ts-text.ts`: the clause of a helper that
-  writes `state = $1` and keeps the values beside it, a column looked up in
-  the project's own table). The security rules join the two through the call
-  graph, one call deep: the input is out of the text only when every call it
-  came through reaches a function of the project that returns text of its
-  own. The reading leans one way: whatever is not followed (what a library
-  or another function made of the value, an object spread into the result)
-  counts as carrying it, and is reported.
+  writes `state = $1` and keeps the values beside it). `RequestData`
+  (`packages/analyzers/src/rules/request-data.ts`) joins them by the call
+  graph: it starts where a route or a request hook, or code they run, hands
+  request data to a function, goes on breadth first into every parameter the
+  data arrives in, and ends where one is written into a query, a command or
+  the start of an address. The finding shows the route and the calls between.
+  Two readings, leaning opposite ways. Input read in the function itself
+  counts as being in the text unless every function it came through is the
+  project's and returns text of its own: nobody can say what a library did.
+  Data handed on by another function is followed only where each step is
+  seen: a call the graph resolves, a function seen to give the value back.
+  Neither says that something is not reached. Where a query's text is written
+  in one function and run by another, it is reported where it is written.
+  `scripts/planted.mjs` measures it against flaws planted in public training
+  projects (`evaluation/planted/`).
 - What the reading is given. An analysis reads code nobody here wrote, on a
   server other analyses wait behind, so every reader has a bound, and says
   when it reaches one: the file or the URL configuration is named among
