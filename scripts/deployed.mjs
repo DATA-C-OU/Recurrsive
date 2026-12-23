@@ -11,14 +11,15 @@
  * argument, or by a build older than this check) is "not reported".
  *
  * A service is up to date when it runs the commit of the ref, or an earlier
- * one since which nothing it is built from has changed (a merge of documents
- * or of another service's code needs no deploy of this one). Exits 0 when
+ * one since which nothing it is built from has changed (a merge of documents,
+ * of tests or of another service's code needs no deploy of this one). Exits 0 when
  * every service given is up to date, 1 otherwise. With --wait, asks again
  * every ten seconds until they are or the time is up: a process that
  * restarted is not yet the build that was asked for.
  */
 
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -37,6 +38,12 @@ const BUILT_FROM = {
   dashboard: [...SHARED, 'apps/dashboard', 'packages/brand', 'docker/Dockerfile.dashboard'],
   website: [...SHARED, 'apps/website', 'packages/brand', 'docker/Dockerfile.website'],
 };
+/**
+ * What .dockerignore keeps out of every image (tests, documents), as git names paths to leave out. A line that brings
+ * something back (`!`) is not read here: with one, nothing is left out, and a service is said to need a deploy it may not.
+ */
+const ignored = readFileSync(resolve(ROOT, '.dockerignore'), 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+const NOT_BUILT_FROM = ignored.some((l) => l.startsWith('!')) ? [] : ignored.map((l) => l.replace(/\/$/, '')).flatMap((l) => [`:(exclude,glob)${l}`, `:(exclude,glob)${l}/**`]);
 const services = [
   ['server', flag('--server'), async (url) => (await (await fetch(new URL('/health', url), { signal: AbortSignal.timeout(15_000) })).json()).commit ?? null],
   ['dashboard', flag('--dashboard'), async (url) => (await fetch(new URL('/login', url), { redirect: 'manual', signal: AbortSignal.timeout(15_000) })).headers.get('x-recurrsive-commit')],
@@ -57,7 +64,7 @@ const same = (reported) => typeof reported === 'string' && reported.length >= 7 
 function nothingToDeploy(name, commit) {
   try {
     execFileSync('git', ['-C', ROOT, 'merge-base', '--is-ancestor', commit, expected], { stdio: 'ignore' });
-    execFileSync('git', ['-C', ROOT, 'diff', '--quiet', commit, expected, '--', ...BUILT_FROM[name]], { stdio: 'ignore' });
+    execFileSync('git', ['-C', ROOT, 'diff', '--quiet', commit, expected, '--', ...BUILT_FROM[name], ...NOT_BUILT_FROM], { stdio: 'ignore' });
     return true;
   } catch {
     return false;
