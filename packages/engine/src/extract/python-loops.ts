@@ -6,16 +6,7 @@
  */
 
 import { SHARED_CONNECTION } from './ts-loops.js';
-
-/** What of a tree-sitter node these readings use. */
-export interface PyNode {
-  type: string;
-  text: string;
-  startIndex: number;
-  namedChildren: PyNode[];
-  parent: PyNode | null;
-  childForFieldName(name: string): PyNode | null;
-}
+import type { PyNode } from './python-tree.js';
 
 /** Methods that change a collection in place (`append` and `extend` gather results, as `push` does). */
 const MUTATING_METHOD = /^(add|update|remove|discard|clear|pop|popitem|insert|sort|reverse|setdefault)$/;

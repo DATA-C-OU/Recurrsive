@@ -9,27 +9,17 @@ import type { FactLocation, LlmProvider, Presence } from '@recurrsive/core';
 import type { TsFileFacts } from './typescript.js';
 import { assignsSecret, redact } from './secrets.js';
 import { awaitsParallelWork } from './python-loops.js';
+import { plainTree, type PyNode, type TreeCursor } from './python-tree.js';
 import { scanSecrets } from './secrets.js';
 import { bodyUse } from './python-input.js';
 
 const require = createRequire(import.meta.url);
 
-/* Minimal structural types for the tree-sitter node API we use. */
-interface TSNode {
-  type: string;
-  text: string;
-  startPosition: { row: number; column: number };
-  endPosition: { row: number; column: number };
-  startIndex: number;
-  endIndex: number;
-  namedChildren: TSNode[];
-  children: TSNode[];
-  parent: TSNode | null;
-  childForFieldName(name: string): TSNode | null;
-}
+/** A node of the file's tree, as the extractor reads it (./python-tree.ts). */
+type TSNode = PyNode;
 interface TSParser {
   setLanguage(lang: unknown): void;
-  parse(input: string): { rootNode: TSNode };
+  parse(input: string): { walk(): TreeCursor };
 }
 
 let parser: TSParser | undefined;
@@ -586,7 +576,7 @@ function buildsSql(arg: TSNode): boolean {
 }
 
 export function extractPython(path: string, content: string): TsFileFacts {
-  return new PythonFile(path, content).read(getParser().parse(content).rootNode);
+  return new PythonFile(path, content).read(plainTree(getParser().parse(content), content));
 }
 
 const PY_STDLIB = new Set(('abc argparse array ast asyncio base64 binascii bisect builtins bz2 calendar collections concurrent contextlib contextvars copy csv ctypes dataclasses datetime decimal difflib dis email enum errno fnmatch fractions functools gc getpass gettext glob gzip hashlib heapq hmac html http importlib inspect io ipaddress itertools json keyword logging lzma math mimetypes multiprocessing numbers operator os pathlib pickle platform pprint queue random re sched secrets select shlex shutil signal site socket sqlite3 ssl stat statistics string struct subprocess sys tempfile textwrap threading time timeit tkinter token tokenize traceback types typing unicodedata unittest urllib uuid warnings weakref xml zipfile zlib zoneinfo __future__').split(' '));
