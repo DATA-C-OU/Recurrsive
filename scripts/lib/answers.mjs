@@ -111,16 +111,17 @@ export function said(start, project, args) {
 }
 
 /**
- * The report one copy of the CLI keeps for the fixture, where an analysis keeps it when nothing says otherwise,
- * without the moment it was written.
+ * What one copy of the CLI answers about the fixture: the report it keeps where an analysis keeps it when nothing
+ * says otherwise, without the moment it was written, and what it then reads from the graph it stored (SQLite, a
+ * native module: a copy built for another machine would fail here and nowhere earlier).
  */
-export function reportOf(start, work, label) {
+export function analysisOf(start, work, label) {
   const project = join(work, `project-${label}`, 'fixture');
   writeFixture(project);
-  said(start, project, ['analyze', '.', '--format', 'json', '--no-graph']);
+  said(start, project, ['analyze', '.', '--format', 'json']);
   const report = readJson(join(project, '.recurrsive', 'reports', 'analysis-report.json'));
   delete report.analyzed_at;
-  return report;
+  return { report, graph: said(start, project, ['graph']) };
 }
 
 /** The tool names one copy of the MCP server answers with over stdio. */
@@ -160,7 +161,8 @@ export function toolsOf(start, project) {
 
 /**
  * Whether a copy of the two answers as this checkout's builds do: the same
- * version, the same report on the same project, the same tools. `copy` gives
+ * version, the same report and stored graph on the same project, the same
+ * tools. `copy` gives
  * the way to start the copy of a package. The fixture the copy's report was
  * written in is left in `work` (`project-copy/fixture`) for what else a rule
  * asks of it.
@@ -175,8 +177,8 @@ export async function answersAsBuilt(packages, copy, work) {
     if (!existsSync(join(ROOT, pkg.dir, binOf(pkg)))) return { problems: [`${pkg.dir}: not built. Build first: pnpm build`], summary: '' };
   }
 
-  const here = reportOf(built(cli), work, 'built');
-  const there = reportOf(copy(cli), work, 'copy');
+  const { report: here, graph: graphHere } = analysisOf(built(cli), work, 'built');
+  const { report: there, graph: graphThere } = analysisOf(copy(cli), work, 'copy');
   const fixture = join(work, 'project-built', 'fixture');
 
   const answered = said(copy(cli), fixture, ['--version']).trim();
@@ -188,6 +190,8 @@ export async function answersAsBuilt(packages, copy, work) {
     const differing = Object.keys({ ...here, ...there }).filter((key) => JSON.stringify(here[key]) !== JSON.stringify(there[key]));
     problems.push(`${CLI} reports the fixture differently from this checkout's build (${differing.join(', ')})`);
   }
+
+  if (graphHere !== graphThere) problems.push(`${CLI} reads another graph from what it stored than this checkout's build does`);
 
   const [toolsHere, toolsThere] = await Promise.all([toolsOf(built(mcp), fixture), toolsOf(copy(mcp), fixture)]);
   if (toolsHere.length === 0) problems.push(`${MCP} lists no tool`);

@@ -112,7 +112,8 @@ A description is a claim until the review has run it.
   test`, `node apps/cli/dist/bin.js change .` (what the change introduces,
   fixes and suppresses against `main`, judged by the gate: a finding it
   introduces is fixed or explained), `node apps/cli/dist/bin.js analyze .
-  --gate`, `node scripts/packages.mjs check`.
+  --gate`, `node scripts/packages.mjs check`; where Docker runs, `node
+  scripts/images.mjs build` and `check` (CI runs them on two architectures).
 - **Every changed test expectation is a change of behaviour.** An expectation
   that went from "finds these" to "finds nothing" is a rule that stopped
   working, until the commit shows the old behaviour was wrong.

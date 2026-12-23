@@ -24,7 +24,7 @@
  *      is in it; no `workspace:` range is left in it.
  *   5. Installed from the tarballs outside the workspace, with npm, the CLI
  *      and the MCP server answer as this checkout's builds do: the same
- *      version, the same report on the same project, the same tools.
+ *      version, the same report and graph on the same project, the same tools.
  *
  * `publish` skips a version the registry already has, so a run that stopped
  * half way is run again. It signs provenance when the workflow may ask for an

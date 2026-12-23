@@ -180,6 +180,15 @@ RECURRSIVE_LLM_API_KEY=… node apps/cli/dist/bin.js analyze . --explain   # the
 node apps/cli/dist/bin.js analyze . --vulnerabilities      # also ask osv.dev about what the lockfiles install
 ```
 
+With Docker and neither Node nor pnpm, build the CLI as an image from the
+checkout and give it any repository. It runs as you, so what it writes to
+`.recurrsive/` is yours:
+
+```bash
+docker build --file docker/Dockerfile.package --tag recurrsive .
+docker run --rm --user "$(id -u):$(id -g)" --volume "/path/to/repo:/repo" recurrsive analyze
+```
+
 `--vulnerabilities` asks an advisory database ([osv.dev](https://osv.dev))
 which of the package versions your lockfiles install have known
 vulnerabilities, and reports each at the line that sets its version, with how

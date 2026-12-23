@@ -1,9 +1,10 @@
 # Releasing
 
-How a version of Recurrsive reaches npm. **Nothing has been published yet**:
-the mechanism below is built and checked on every pull request; the first
-release waits for the owner's npm organization and token ("Before the first
-release").
+How Recurrsive reaches the people who install it: as npm packages and as
+images. **Nothing has been published yet**: the mechanism below is built and
+checked on every pull request; the first npm release waits for the owner's npm
+organization and token ("Before the first release"), and the images are
+published by the first run of CI on `main` that holds them ("The images").
 
 The three services (server, dashboard, website) are not released this way:
 they are deployed from `main` (docs/DEPLOYMENT.md).
@@ -43,7 +44,53 @@ tests):
    at is in it; no `workspace:` range is left.
 5. Installed with npm from the tarballs, outside the workspace, the CLI and the
    MCP server answer as the checkout's builds do: the same version, the same
-   report on the same project, the same tools.
+   report and graph on the same project, the same tools.
+
+## The images
+
+Each published package with an executable is also an image, named after the
+executable: `recurrsive` (the CLI) and `recurrsive-mcp`. `node scripts/images.mjs
+list` prints them; there is no list beside the manifests here either. They are
+for a person who has Docker and not Node, and for a CI that runs containers.
+
+`node scripts/images.mjs check` holds their rule, on a repository mounted at
+`/repo`:
+
+1. Run as the repository's owner, they answer as the checkout's builds do, by
+   the same comparison as the npm packages (5 above).
+2. What an analysis keeps belongs to that owner.
+3. Run as someone who may not write there, the CLI says so in words with what
+   to do, before it reads anything, and leaves nothing behind.
+4. Git in the image reads a repository another user owns.
+5. An interrupted container stops.
+6. A volume mounted at the image's home keeps what a command wrote outside the
+   repository.
+
+CI builds and checks them on amd64 and arm64 for every pull request, then
+rehearses publishing: the command that publishes, on the images just checked,
+to a registry that lives as long as the job. On `main`, once every other check
+of the commit has passed, it publishes them to GitHub's container registry with
+the repository's own token, under two tags: `latest`, and the commit's hash to
+hold on to one. A GitHub release publishes them under its version as well. A
+tag holds both architectures or is not published, and what the registry serves
+is read back and compared with the images that were checked.
+
+**Who can pull them.** GitHub's documentation says in one place that a package
+a workflow creates takes the repository's visibility, and in another that a
+package never inherits visibility, so `publish` asks the registry without
+signing in and says what it answered. If it says that only a member can pull
+them, an owner of the organization makes each package public once (the
+organization's Packages, the package, Package settings, Change visibility). A
+package made public cannot be made private again.
+
+When anyone can pull them, the documents say so, in the pull request that
+records it in docs/ROADMAP.md; until then the guard in `claims.test.ts` refuses
+it:
+
+- README.md, apps/cli/README.md and the website's install section:
+  ⛔ `docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/repo" ghcr.io/data-c-ou/recurrsive analyze`
+- apps/mcp/README.md:
+  ⛔ `claude mcp add recurrsive -- docker run --rm -i --user "$(id -u):$(id -g)" --volume "$PWD:/repo" ghcr.io/data-c-ou/recurrsive-mcp`
 
 ## Versions
 
@@ -80,8 +127,9 @@ Before 1.0 a minor version may change behavior; the changelog says what.
    what it would publish.
 3. Create a GitHub release on that commit with the tag `v<x.y.z>`. Publishing
    the release starts the workflow: CI's checks again on the tagged commit,
-   then each package the registry does not have yet, dependencies first, with
-   provenance (npm records the commit and workflow that built it).
+   the images under the version, then each package the registry does not have
+   yet, dependencies first, with provenance (npm records the commit and
+   workflow that built it).
 4. Check what people get, in an empty directory, and the package pages on
    npmjs.com:
    ⛔ `npx @recurrsive/cli@<x.y.z> --version` (it answers once the release is published)
@@ -94,9 +142,10 @@ the registry is never replaced; a mistake is fixed by the next version.
 
 What the documents say today is how to run from a checkout, because that is
 what works today; a test refuses any document that tells a reader to install a
-Recurrsive package from a registry (`claims.test.ts` in `@recurrsive/core`).
-The commands marked ⛔ below do not work until the first release. With it,
-in the pull request that records it in docs/ROADMAP.md, that guard goes and:
+Recurrsive package or pull an image from a registry (`claims.test.ts` in
+`@recurrsive/core`). The commands marked ⛔ below do not work until the first
+release. With it, in the pull request that records it in docs/ROADMAP.md, the
+packages' half of that guard goes and:
 
 - README.md, apps/cli/README.md and the website's install section say:
   ⛔ `npx @recurrsive/cli analyze .`

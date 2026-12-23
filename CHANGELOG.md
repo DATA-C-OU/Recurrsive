@@ -515,6 +515,16 @@ they remain in the git history.
   MCP server with the builds the tests ran; `release.yml` publishes a GitHub
   release's packages with provenance. It waits for the owner's npm
   organisation and token.
+- Recurrsive runs from an image, for a person with Docker and neither Node nor
+  pnpm: `docker/Dockerfile.package` builds the CLI or the MCP server, the
+  repository to work on is mounted at `/repo`, and the container runs as
+  whoever owns it, so what it writes is theirs. `scripts/images.mjs check`
+  holds the images to one rule as a person runs them: they answer as the
+  checkout's builds do (the comparison the npm packages keep), a stranger to
+  the repository is refused in words, and an interrupted container stops. CI
+  does it on amd64 and arm64 for every pull request and rehearses publishing
+  to a registry of its own; from `main` it publishes to GitHub's container
+  registry. Nothing is published yet (docs/RELEASING.md).
 - Everything in the repository is and stays Apache-2.0, SAML SSO and the audit
   trail included; no feature is held back for a paid plan (docs/STRATEGY.md).
   The server's `ENABLE_ENTERPRISE` switch, which could turn SSO off as a
@@ -525,6 +535,11 @@ they remain in the git history.
 
 ### Fixed
 
+- `recurrsive analyze` finds out that it may not write where the analysis is
+  kept before it reads the project, not after; and the CLI says what the
+  machine refuses (a directory that may not be written, a full disk) in words,
+  naming the place and what to do. It printed a stack trace, which is kept for
+  a defect of its own.
 - What the history rules report is still going on. "Files that keep needing
   fixes" counted fix commits over the year before the analyzed commit,
   whenever they were made: on Recurrsive's own repository three of the six

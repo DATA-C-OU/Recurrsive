@@ -1,9 +1,9 @@
 /**
  * Claims the repository's documents make, held to what is true.
  *
- * Installing: no package of this workspace is published to a registry
- * (docs/ROADMAP.md, "Installing"), so no document may tell anyone to install
- * one from there.
+ * Installing: no package or image of this workspace is published to a
+ * registry (docs/ROADMAP.md, "Installing"), so no document may tell anyone to
+ * install or pull one from there.
  *
  * Exports: every name a package's README lists as an export is one the
  * package exports, read from its entry point by the TypeScript compiler.
@@ -38,6 +38,9 @@ function documents(dir: string): string[] {
 /** A command that fetches a Recurrsive package from a registry: `pnpm add @recurrsive/core`, `npm i -g recurrsive`, `npx recurrsive`. */
 const REGISTRY_INSTALL = /\b(?:(?:pnpm|yarn|bun)\s+(?:add|dlx)|npm\s+(?:install|i|add|exec)|npx|pnpx|bunx)\s+(?:-\S+\s+)*@?recurrsive\b/;
 
+/** An image of Recurrsive's in the registry CI publishes to, on whichever line of a command it stands: `docker run … ghcr.io/<owner>/recurrsive`. */
+const REGISTRY_IMAGE = /\bghcr\.io\/[\w.-]+\/recurrsive/i;
+
 describe('what the documents say about installing', () => {
   const files = documents(ROOT);
 
@@ -46,15 +49,15 @@ describe('what the documents say about installing', () => {
     expect(files.some((f) => relative(ROOT, f).startsWith(join('apps', 'website', 'src')))).toBe(true);
   });
 
-  it('none tells anyone to install a Recurrsive package from a registry: none is published', () => {
+  it('none tells anyone to install a Recurrsive package or pull an image from a registry: none is published', () => {
     const offending: string[] = [];
     for (const file of files) {
       readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
         // The roadmap names the command as what does not exist yet
-        if (REGISTRY_INSTALL.test(line) && !/⛔/.test(line)) offending.push(`${relative(ROOT, file)}:${i + 1}: ${line.trim().slice(0, 120)}`);
+        if ((REGISTRY_INSTALL.test(line) || REGISTRY_IMAGE.test(line)) && !/⛔/.test(line)) offending.push(`${relative(ROOT, file)}:${i + 1}: ${line.trim().slice(0, 120)}`);
       });
     }
-    expect(offending, 'say how it is used from the repository (README.md, "Use it"), or publish the package first and remove this guard').toEqual([]);
+    expect(offending, 'say how it is used from the repository (README.md, "Use it"), or publish it first, see that anyone can fetch it, and remove its half of this guard').toEqual([]);
   });
 
   it('recognizes the commands it guards against', () => {
@@ -63,6 +66,12 @@ describe('what the documents say about installing', () => {
     }
     for (const line of ['pnpm install && pnpm build', 'node apps/cli/dist/bin.js analyze .', 'recurrsive analyze .', 'pnpm --filter @recurrsive/graph build', 'npx playwright test']) {
       expect(REGISTRY_INSTALL.test(line), line).toBe(false);
+    }
+    for (const line of ['docker pull ghcr.io/data-c-ou/recurrsive', '  ghcr.io/DATA-C-OU/recurrsive-mcp:latest', 'docker run --rm ghcr.io/data-c-ou/recurrsive analyze']) {
+      expect(REGISTRY_IMAGE.test(line), line).toBe(true);
+    }
+    for (const line of ['docker run --rm --volume "$PWD:/repo" recurrsive analyze', 'CI publishes the images to ghcr.io', 'docker pull ghcr.io/astral-sh/uv']) {
+      expect(REGISTRY_IMAGE.test(line), line).toBe(false);
     }
   });
 });

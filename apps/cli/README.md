@@ -3,6 +3,26 @@
 The `recurrsive` executable: analyze a project locally, inspect the results, and
 work with a Recurrsive server.
 
+## As an image
+
+From a checkout, without Node or pnpm. The repository to work on is mounted at
+`/repo`, and the container runs as its owner:
+
+```bash
+docker build --file docker/Dockerfile.package --tag recurrsive .
+docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/repo" recurrsive analyze
+docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/repo" recurrsive gate
+```
+
+Give a command its environment with `--env` (`--env RECURRSIVE_LLM_API_KEY` for
+`--explain`). What a command keeps outside the repository (the facts of files
+that did not change, the session `login` saves) is under `/home/recurrsive` and
+goes with the container; mount a volume there to keep it.
+
+A project without a `package.json` is named after its directory, which in the
+container is `repo`: `config set project.name <name>` gives it its own, kept in
+`.recurrsive/config.json`.
+
 ## Local commands (no server needed)
 
 `recurrsive analyze [path]` runs the deterministic pipeline (`@recurrsive/engine`:

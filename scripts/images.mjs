@@ -18,7 +18,7 @@
  * The rule (`check`, on a repository mounted at /repo):
  *
  *   1. Run as the repository's owner, the CLI and the MCP server answer as
- *      this checkout's builds do: the same version, the same report on the
+ *      this checkout's builds do: the same version, the same report and graph on the
  *      same project, the same tools (scripts/lib/answers.mjs, the comparison
  *      the npm packages keep).
  *   2. What the analysis kept belongs to that owner.
@@ -27,6 +27,8 @@
  *   4. Git in the image reads a repository another user owns: in a container
  *      the owner of a mounted repository is rarely the user inside.
  *   5. Interrupted, a container stops (Ctrl-C at a prompt, `docker stop`).
+ *   6. What a command keeps outside the repository is kept by a volume mounted
+ *      at the home of the image, for the owner it runs as.
  *
  * `publish` sends a tag with every architecture or not at all, then reads it
  * back: the registry must serve, for each architecture, the layers that were
@@ -114,6 +116,20 @@ function gitProblems(cli, stranger, work) {
   return [`git in the image does not read a repository another user owns: ${(result.stderr || result.stdout).trim().split('\n')[0]}`];
 }
 
+/** Rule 6: a volume at the image's home keeps, for the next container, what a command wrote outside the repository. */
+function homeProblems(cli, owner, work) {
+  const project = join(work, 'project-copy', 'fixture');
+  const volume = must('docker', ['volume', 'create']).trim();
+  const inIt = (...after) => must('docker', ['run', '--rm', '--user', owner, '--volume', `${project}:/repo`, '--volume', `${volume}:/home/recurrsive`, ...after]);
+  try {
+    inIt(cli, 'analyze');
+    const kept = inIt('--entrypoint', 'find', cli, '/home/recurrsive', '-type', 'f').trim().split('\n').filter(Boolean);
+    return kept.some((file) => file.includes('/recurrsive/facts/')) ? [] : ['a volume mounted at the home does not keep the facts of an analysis for the next container'];
+  } finally {
+    run('docker', ['volume', 'rm', '--force', volume]);
+  }
+}
+
 const sleep = (ms) => new Promise((resolvePause) => setTimeout(resolvePause, ms));
 
 /** Rule 5: a container waiting at a prompt stops when it is interrupted. */
@@ -160,6 +176,9 @@ async function check() {
 
     report(await interruptProblems(cli));
     console.log('  ✓ interrupted at a prompt, the container stops');
+
+    report(homeProblems(cli, owner, work));
+    console.log('  ✓ a volume mounted at the home keeps the facts of an analysis for the next container');
     console.log(`  ✓ ${all.map((image) => local(image, architecture)).join(' and ')}: ${said(container(cli, owner), work, ['--version']).trim()}, ${architecture}`);
   } finally {
     rmSync(work, { recursive: true, force: true });

@@ -1032,6 +1032,16 @@ running as a non-root user. `docker/docker-compose.yml` runs PostgreSQL for
 server state, plus the server, dashboard and website. `easypanel.json` is the
 EasyPanel template. See [DEPLOYMENT.md](DEPLOYMENT.md).
 
+`docker/Dockerfile.package` builds the two things people install, the CLI and
+the MCP server, for a repository mounted at `/repo`. The container runs as
+whoever owns that repository (`--user`), so its home can be written by any
+user and git is told that a repository another user owns is safe to read:
+the only one there is the one that was mounted. A small init is the first
+process, because a container's first process ignores Ctrl-C unless it handles
+it. `scripts/images.mjs` holds the rule the images keep, and compares them with
+the checkout's builds by the same code as the npm packages
+(`scripts/lib/answers.mjs`). See [RELEASING.md](RELEASING.md).
+
 ## Tests
 
 `pnpm turbo run build typecheck lint test` runs everything; CI runs it with a
