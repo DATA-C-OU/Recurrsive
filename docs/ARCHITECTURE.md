@@ -348,12 +348,14 @@ without an error).
   project's and returns text of its own: nobody can say what a library did.
   Data handed on by another function is followed only where each step is
   seen: a call the graph resolves, a function seen to give the value back.
-  Neither says that something is not reached. A query is reported where its
-  text is written, whether that function runs it or another does: that is
-  where it is fixed. Functions that give one another's results back in
-  circles, or wrap a value round and round, end at a bound (`MOST_GIVEN`,
-  `MOST_ARRIVALS`). Calls are not read in tests, fixtures and examples:
-  nothing follows them from there, and in a large project most are there.
+  Neither says that something is not reached. What a function gives back is
+  asked once for each depth, at most eight functions down, and a parameter is
+  followed into at most 64 places of what it is handed, so functions that
+  call one another in circles cost no more than others. A query is reported
+  where its text is written, whether that function runs it or another does:
+  that is where it is fixed. Calls are not read in tests, fixtures and
+  examples: nothing follows them from there, and in a large project most are
+  there.
   `scripts/planted.mjs` measures it against flaws planted in public training
   projects (`evaluation/planted/`).
 - What the reading is given. An analysis reads code nobody here wrote, on a

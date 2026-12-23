@@ -218,6 +218,7 @@ export class RequestData {
     const queue: Arrived[] = [];
     const arrive = (a: Arrived): void => {
       const there = arrivals.get(place(a.node, a.at)) ?? [];
+      if (there.length >= MOST_ARRIVALS) return;
       // Data known to be anywhere in what is handed there is in each of its properties too
       if (there.length >= MOST_ARRIVALS) return;
       if (there.some((b) => (b.property === undefined || b.property === a.property) && b.built === a.built && (b.plain ?? []).every((p) => a.plain?.includes(p)))) return;
