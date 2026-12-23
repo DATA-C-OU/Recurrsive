@@ -640,6 +640,23 @@ describe('dependency.unused-runtime-dependency', () => {
     const unused = findings.filter((x) => x.metadata?.['rule_id'] === 'dependency.unused-runtime-dependency');
     expect(unused.map((u) => u.metadata?.['data'])).toEqual([{ packages: ['left-pad'] }]);
   });
+
+  it('counts a package named otherwise than by an import as used, in the package that names it', async () => {
+    const manifest = (dir: string) => ({
+      manifest: `${dir}/package.json`, dir, ecosystem: 'npm' as const, private: true, isWorkspaceRoot: false, lockfile: 'package-lock.json',
+      dependencies: { zod: '^4.0.0', 'tailwind-scrollbar': '^4.0.0' }, devDependencies: {}, peerDependencies: {}, scripts: {},
+    });
+    const uses = (path: string) => ({ file: path, specifier: 'zod', kind: 'package' as const, packageName: 'zod', typeOnly: false, dynamic: false, loc: { file: path, line: 1, column: 1 } });
+    const f = facts({
+      files: [{ ...file('web/a.ts'), packageDir: 'web' }, { ...file('web/main.css'), packageDir: 'web' }, { ...file('api/a.ts'), packageDir: 'api' }],
+      packages: [manifest('web'), manifest('api')],
+      imports: [uses('web/a.ts'), uses('api/a.ts')],
+      packagesNamed: [{ file: 'web/main.css', name: 'tailwind-scrollbar' }],
+    });
+    const findings: Finding[] = [];
+    for (const a of createDefaultAnalyzers()) findings.push(...(await a.analyze(ctx(f))));
+    expect(findings.filter((x) => x.metadata?.['rule_id'] === 'dependency.unused-runtime-dependency').map((u) => u.locations[0]?.file)).toEqual(['api/package.json']);
+  });
 });
 
 /**

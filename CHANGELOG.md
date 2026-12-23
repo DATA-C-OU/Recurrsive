@@ -539,6 +539,16 @@ they remain in the git history.
   says what it checked: the API (`coverage.unreadable`), the dashboard, MCP and
   the report. Only the CLI did; the server counted such files and logged how
   many. The first 50 are kept by name with each run, and all are counted.
+- A source file with a NUL among its text is read. Git calls such a file
+  binary, and so did the inventory: two TypeScript files of a real project
+  that write a separator as the character itself were passed over as if they
+  were pictures. A file named as code is code when its bytes are text, and an
+  asset when they are not (a video ends in `.ts` too). Code left unread for
+  its size or its encoding is named with why.
+- A dependency is not called unused when the project names it otherwise than
+  by importing it: in a stylesheet (`@plugin "tailwind-scrollbar"`), in a
+  tool's configuration, by a path into `node_modules`, or by the name a
+  bundler's plugin gives to what it holds (`~icons/lucide/x`).
 - What the CLI prints to a file or a pipe is plain text. It wrote terminal
   color codes wherever it printed unless `NO_COLOR` was set, so a redirected
   `recurrsive gate` was full of them. Color is now for a terminal that shows

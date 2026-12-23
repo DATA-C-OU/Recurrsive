@@ -29,6 +29,7 @@ import { djangoRoutes } from './extract/django.js';
 import { placedRoutes } from './extract/placed-routes.js';
 import { PythonModules } from './extract/python-modules.js';
 import { aliasTarget, namesFor, extractApiSpecs, extractPathAliasMappings, aliasPrefixes, extractCi, extractContainers, extractDocs, extractEnvReferences, extractEnvironmentSetByContainers, extractJsxRuntimes, extractLockedPackages, extractMigrations, extractPackages } from './extract/project.js';
+import { declaredNames, extractPackagesNamed, packagesBehind } from './extract/packages-named.js';
 
 /** Package names that imply an LLM provider when declared as dependencies. */
 const PROVIDER_PACKAGES: Record<string, LlmProvider> = {
@@ -406,6 +407,8 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   const all = await extractCode(codeEntries, options.cache, reading);
   // A file's code was read when its facts were extracted: the project's own, in a parsed language, and read to its end
   const notParsed = new Set(reading.notRead.map((e) => e.file));
+  // Code nothing was read of, for its size or its encoding, is named with the files a reader failed on
+  for (const { path, notRead } of entries) if (notRead) reading.notRead.push({ file: path, error: notRead });
   appendAll(all.imports, (await importsOfTheRest(entries.filter(isBuiltWithNotOwned), options.cache)));
   const { suppressions, invalidSuppressions } = await readSuppressions(entries, reading);
   appendAll(all.secrets, (await secretsOutsideCode(entries, new Set(codeEntries), reading)));
@@ -443,6 +446,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   });
   // What only describes the repository, each read file by file
   const docs = [...reading.each(entries, extractDocs), ...reading.each(entries, (some) => extractEnvReferences(some, new Set(all.envVars.filter((e) => !e.sets).map((e) => e.name))))];
+  const declared = declaredNames(packages);
   const described = {
     docs,
     ci: reading.each(entries, (some) => extractCi(some, rootPkg?.scripts ?? {})),
@@ -450,6 +454,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     migrations: reading.each(entries, extractMigrations),
     apiSpecs: reading.each(entries, extractApiSpecs),
     jsxRuntimes: reading.each(entries, extractJsxRuntimes),
+    packagesNamed: [...reading.each(entries, (some) => extractPackagesNamed(some, declared)), ...packagesBehind(all.imports)],
     setByContainers: reading.each(entries, extractEnvironmentSetByContainers),
   };
   const languages: ProjectFacts['languages'] = {};
@@ -488,6 +493,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     invalidSuppressions,
     pathAliases: aliasPrefixes(names),
     jsxRuntimes: described.jsxRuntimes,
+    packagesNamed: described.packagesNamed,
     languages,
     frameworks: frameworksOf(all, packages),
     aiProviders: aiProvidersOf(all, packages),

@@ -762,6 +762,12 @@ export interface ObjectReconstructionFact {
   loc: FactLocation;
 }
 
+/** A file that names a package without importing it by name. */
+export interface PackageNamedFact {
+  file: string;
+  name: string;
+}
+
 /** All facts extracted from one project snapshot. */
 export interface ProjectFacts {
   root: string;
@@ -808,6 +814,12 @@ export interface ProjectFacts {
    * (`compilerOptions.jsxImportSource`); a file under none of them uses `react`.
    */
   jsxRuntimes?: Array<{ dir: string; source: string }>;
+  /**
+   * Packages the project names otherwise than by importing them by name: in
+   * a stylesheet, a tool's configuration, by a path into `node_modules`, or
+   * by a name a bundler's plugin gives to what a package holds.
+   */
+  packagesNamed?: PackageNamedFact[];
   /** Findings accepted on purpose in the repository (comments and `.recurrsiveignore`). */
   suppressions: SuppressionFact[];
   invalidSuppressions: InvalidSuppressionFact[];

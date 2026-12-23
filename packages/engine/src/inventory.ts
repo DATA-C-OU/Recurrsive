@@ -71,6 +71,8 @@ export interface InventoryEntry extends FileFact {
   absPath: string;
   /** Content for text files within MAX_PARSE_BYTES (a lockfile or an API description within MAX_DATA_BYTES); undefined otherwise. */
   content?: string;
+  /** Why code in a parsed language has no content, as a person reads it: it is the project's, and nothing was read of it. */
+  notRead?: string;
 }
 
 export function languageOf(path: string): Language {
@@ -109,7 +111,8 @@ const GENERATED_PATTERNS = [
 ];
 const VENDORED_PATTERNS = [/(^|\/)(vendor|third_party|third-party|external)\//i];
 const MIGRATION_PATTERNS = [/(^|\/)(migrations?|migrate|db\/migrate|alembic\/versions)\//i];
-const CONFIG_FILE = /(^|\/)(package\.json|tsconfig[^/]*\.json|\.eslintrc[^/]*|eslint\.config\.[cm]?[jt]s|biome\.jsonc?|\.prettierrc[^/]*|[^/]+\.config\.[cm]?[jt]s|pyproject\.toml|setup\.cfg|go\.mod|turbo\.json|pnpm-workspace\.yaml|\.env[^/]*|docker-compose[^/]*\.ya?ml|vercel\.json|netlify\.toml)$/i;
+/** A tool's configuration, or a manifest, by its name. */
+export const CONFIG_FILE = /(^|\/)(package\.json|tsconfig[^/]*\.json|\.eslintrc[^/]*|eslint\.config\.[cm]?[jt]s|biome\.jsonc?|\.prettierrc[^/]*|[^/]+\.config\.[cm]?[jt]s|pyproject\.toml|setup\.cfg|go\.mod|turbo\.json|pnpm-workspace\.yaml|\.env[^/]*|docker-compose[^/]*\.ya?ml|vercel\.json|netlify\.toml)$/i;
 export const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|poetry\.lock|uv\.lock|pdm\.lock|Pipfile\.lock|go\.sum|Cargo\.lock|composer\.lock|Gemfile\.lock)$/;
 /** An OpenAPI or Swagger document, by its name (`openapi.yaml`, `swagger.json`, `immich-openapi-specs.json`). */
 const API_DESCRIPTION = /(^|\/)[^/]*(openapi|swagger)[^/]*\.(json|ya?ml)$/i;
@@ -118,6 +121,31 @@ const API_DESCRIPTION = /(^|\/)[^/]*(openapi|swagger)[^/]*\.(json|ya?ml)$/i;
 function readLimit(path: string, language: Language): number {
   if ([LOCKFILE, API_DESCRIPTION].some((data) => data.test(path))) return MAX_DATA_BYTES;
   return PARSED_LANGUAGES.has(language) ? MAX_CODE_BYTES : MAX_PARSE_BYTES;
+}
+
+/** How much of a file is looked at to tell what it is, as git does. */
+const HEAD_BYTES = 8000;
+
+/**
+ * What a file is, by its first bytes. A NUL in them says a file is not text,
+ * by git's measure, and it is right of an image and wrong of code: a program
+ * may hold one in a string (a separator no name contains, written as it is),
+ * and two source files of the first project met that does were passed over
+ * as if they were pictures. So a file named as code is text when its bytes
+ * are; when they are not, it is something else under a code file's name (a
+ * video ends in `.ts` too), or text in an encoding that is not read.
+ */
+function kindOf(head: Buffer, language: Language): 'text' | 'binary' | 'utf-16' {
+  if (!head.includes(0)) return 'text';
+  if (!isProgrammingLanguage(language)) return 'binary';
+  if ((head[0] === 0xff && head[1] === 0xfe) || (head[0] === 0xfe && head[1] === 0xff)) return 'utf-16';
+  try {
+    // `stream`: the head may end inside a character
+    new TextDecoder('utf-8', { fatal: true }).decode(head, { stream: true });
+    return 'text';
+  } catch {
+    return 'binary';
+  }
 }
 
 /**
@@ -140,8 +168,11 @@ function isMinified(language: Language, shape: FileShape | undefined): boolean {
     && shape.bytes / shape.lines > MINIFIED_LINE_BYTES;
 }
 
+/** Roles of files that are not the project's own code to be read: what is not read of them is not missing. */
+const NOT_THE_PROJECTS: ReadonlySet<FileRole> = new Set<FileRole>(['generated', 'vendored', 'fixture', 'example', 'asset']);
+
 /** Files whose directory is a package root: a manifest makes it one. */
-const MANIFEST = /(^|\/)(package\.json|pyproject\.toml|setup\.py|setup\.cfg|go\.mod|Cargo\.toml|pom\.xml|build\.gradle(\.kts)?)$/;
+export const MANIFEST = /(^|\/)(package\.json|pyproject\.toml|setup\.py|setup\.cfg|go\.mod|Cargo\.toml|pom\.xml|build\.gradle(\.kts)?)$/;
 
 /** The package roots of a repository (the root, and every directory holding a manifest), from its file list. */
 export function packageRootsOf(paths: readonly string[]): Set<string> {
@@ -558,9 +589,9 @@ export async function gitHead(root: string): Promise<string | undefined> {
 /**
  * The hash, the number of lines and the first characters of a file that is
  * not held in memory: read as a stream, so its size costs time and no memory.
- * A binary file (a NUL in its first bytes) has no lines.
+ * A file that is not text has no lines.
  */
-async function measure(absPath: string): Promise<{ hash: string; lines: number; head: string }> {
+async function measure(absPath: string, language: Language): Promise<{ hash: string; lines: number; head: string; kind: ReturnType<typeof kindOf> }> {
   const digest = createHash('sha256');
   const buffer = Buffer.allocUnsafe(256 * 1024);
   let newlines = 0;
@@ -572,7 +603,7 @@ async function measure(absPath: string): Promise<{ hash: string; lines: number; 
       const { bytesRead } = await file.read(buffer, 0, buffer.length);
       if (bytesRead === 0) break;
       const chunk = buffer.subarray(0, bytesRead);
-      first ??= Buffer.from(chunk.subarray(0, 8000));
+      first ??= Buffer.from(chunk.subarray(0, HEAD_BYTES));
       digest.update(chunk);
       bytes += bytesRead;
       for (let at = chunk.indexOf(10); at !== -1; at = chunk.indexOf(10, at + 1)) newlines++;
@@ -580,8 +611,9 @@ async function measure(absPath: string): Promise<{ hash: string; lines: number; 
   } finally {
     await file.close();
   }
-  const binary = first?.includes(0) ?? false;
-  return { hash: digest.digest('hex'), lines: binary || bytes === 0 ? 0 : newlines + 1, head: binary ? '' : (first?.subarray(0, 400).toString('utf8') ?? '') };
+  const kind = first ? kindOf(first, language) : 'text';
+  const text = kind === 'text';
+  return { hash: digest.digest('hex'), lines: !text || bytes === 0 ? 0 : newlines + 1, head: text ? (first?.subarray(0, 400).toString('utf8') ?? '') : '', kind };
 }
 
 /**
@@ -619,22 +651,28 @@ export async function inventory(root: string, reading: Reading = new Reading()):
       let hash = '';
       let lines = 0;
       let head = '';
+      let kind: ReturnType<typeof kindOf> = 'text';
       if (!BINARY_EXT.has(ext) && size <= readLimit(path, language)) {
         const buf = await readFile(absPath);
         hash = createHash('sha256').update(buf).digest('hex');
-        if (!buf.subarray(0, 8000).includes(0)) {
+        kind = kindOf(buf.subarray(0, HEAD_BYTES), language);
+        if (kind === 'text') {
           content = buf.toString('utf8');
           lines = content.length === 0 ? 0 : content.split('\n').length;
           head = content.slice(0, 400);
         }
       } else if (!BINARY_EXT.has(ext) && isProgrammingLanguage(language)) {
         // Code too large to read is still measured: its size in lines and its hash are facts rules and the record of a fix read
-        ({ hash, lines, head } = await measure(absPath));
+        ({ hash, lines, head, kind } = await measure(absPath, language));
       }
-      const role = roleOf(path, language, head, layout, { bytes: size, lines });
+      // Something else under a code file's name is no code of the project's
+      const role = kind === 'binary' && isProgrammingLanguage(language) ? 'asset' : roleOf(path, language, head, layout, { bytes: size, lines });
       // What the project builds with and does not maintain is read for what it imports, within the size of any other text
       if ((role === 'generated' || role === 'vendored') && size > MAX_PARSE_BYTES) content = undefined;
-      entries.push({ path, absPath, language, role, bytes: size, lines, hash, ...(content !== undefined ? { content } : {}) });
+      const notRead = content === undefined && PARSED_LANGUAGES.has(language) && !NOT_THE_PROJECTS.has(role)
+        ? (kind === 'utf-16' ? 'it is written in UTF-16, and only UTF-8 is read' : `it is over the ${MAX_CODE_BYTES / 1_000_000} MB code is read at`)
+        : undefined;
+      entries.push({ path, absPath, language, role, bytes: size, lines, hash, ...(content !== undefined ? { content } : {}), ...(notRead ? { notRead } : {}) });
     },
     { batchSize: 64 },
   );
