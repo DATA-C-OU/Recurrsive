@@ -131,3 +131,29 @@ export function namesOf(target: PyNode | null | undefined): string[] {
   if (target.type === 'identifier') return [target.text];
   return LISTS.has(target.type) || target.type === 'list_splat_pattern' || target.type === 'as_pattern_target' ? target.namedChildren.flatMap(namesOf) : [];
 }
+
+/**
+ * The arm of the nearest `if` or `match` a node is written in, as that statement's
+ * place and the arm's number; undefined for a node in none.
+ */
+export function armOf(n: PyNode): string | undefined {
+  for (let at = n; at.parent; at = at.parent) {
+    const above = at.parent;
+    if (above.type === 'case_clause') return `${above.startIndex}`;
+    if (above.type !== 'if_statement') continue;
+    if (at.type === 'block') return `${above.startIndex}:0`;
+    if (at.type === 'elif_clause' || at.type === 'else_clause') return `${above.startIndex}:${above.namedChildren.filter((c) => c.type === 'elif_clause' || c.type === 'else_clause').indexOf(at) + 1}`;
+    // the condition itself is in no arm
+    return undefined;
+  }
+  return undefined;
+}
+
+/** The names of a function's parameters, in order. */
+export function parameterNames(fn: PyNode): string[] {
+  return (fn.childForFieldName('parameters')?.namedChildren ?? []).flatMap((p) => {
+    if (p.type === 'identifier') return [p.text];
+    const name = p.childForFieldName('name') ?? p.namedChildren.find((c) => c.type === 'identifier');
+    return name && (p.type === 'typed_parameter' || p.type === 'default_parameter' || p.type === 'typed_default_parameter') ? [name.text] : [];
+  });
+}

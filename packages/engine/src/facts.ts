@@ -26,6 +26,7 @@ import type { FactCache } from './fact-cache.js';
 import { extractPython, forgetPythonParse } from './extract/python.js';
 import { MAX_ROUTES, Reading } from './reading.js';
 import { djangoRoutes } from './extract/django.js';
+import { answerByClass } from './extract/class-routes.js';
 import { placeMounted } from './extract/mounted-routes.js';
 import { placedRoutes } from './extract/placed-routes.js';
 import { PythonModules } from './extract/python-modules.js';
@@ -57,7 +58,7 @@ export interface ExtractOptions {
 function emptyFileFacts(): TsFileFacts {
   return {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [], secrets: [],
-    dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], routers: [], mounts: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
+    dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], routers: [], mounts: [], addressTexts: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
   };
 }
 
@@ -469,6 +470,8 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   const pythonFiles = codeEntries.filter((e) => e.language === 'python');
   const django = djangoRoutes(all.urlLists, all.views, new Map(pythonFiles.map((e) => [e.path, e.content!])), new Set(pythonFiles.filter((e) => e.role === 'test').map((e) => e.path)));
   appendAll(all.endpoints, django.endpoints);
+  // A class answers by its methods, wherever it is declared
+  answerByClass(all);
   // A router's routes are registered in one place, and given their address in another
   const inProduct = new Set(entries.filter((e) => e.role === 'source').map((e) => e.path));
   placeMounted(all, (file) => inProduct.has(file));
@@ -534,6 +537,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     objects: all.objects,
     routers: all.routers,
     mounts: all.mounts,
+    addressTexts: all.addressTexts,
     accessibility: all.accessibility,
     objectReconstructions: all.objectReconstructions,
     packages,

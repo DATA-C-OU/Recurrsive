@@ -76,6 +76,8 @@ describe('a Python file made to cost the reader', () => {
   it.each([
     ['a body handed from name to name three thousand times', lines('def view(request):', '    x0 = request.data', ...times(3000, (i) => `    x${i + 1} = x${i}`), '    return x3000')],
     ['a name that starts like a check and goes on for forty kilobytes', lines('def view(request):', '    x = request.data', `    valid${'_a'.repeat(20_000)}`)],
+    ['a name that asks a question over and over for six hundred kilobytes', lines('def view(request):', '    x = request.data', `    ${'is_'.repeat(200_000)}`)],
+    ['a name that says it is a schema over and over for six hundred kilobytes', lines('def view(request):', '    x = request.data', `    ${'schema'.repeat(100_000)}`)],
     ['a parameter, forty kilobytes of spaces, then its type', lines('from fastapi import FastAPI', 'app = FastAPI()', '@app.post("/x")', `def create(a:${' '.repeat(40_000)}${'x'.repeat(40_000)}):`, '    return 1')],
     ['a parameter name of forty kilobytes', lines('from fastapi import FastAPI', 'app = FastAPI()', '@app.post("/x")', `def create(${'a'.repeat(40_000)}):`, '    return 1')],
     ['a list bound to one name three thousand times', lines('from django.urls import path', ...times(3000, () => "urlpatterns = [path('x/', v)]"), 'def v(request): pass')],

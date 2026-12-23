@@ -14,7 +14,7 @@ import { codeText } from './ts-code-text.js';
 import { checksInput, checksWhatItReads, handsBodyTo, takesFromBody } from './ts-input.js';
 import { objectProps } from './ts-options.js';
 import { isHttpClient, registersRoute, routedPath, routerFramework, routerOf } from './ts-routes.js';
-import { rootIdentifier, stringValue, unwrap } from './ts-syntax.js';
+import { armOf, rootIdentifier, stringValue, unwrap } from './ts-syntax.js';
 
 /** A call as its readers see it: the callee, its dotted text (`client.messages.create`) and its last name (`create`). */
 export interface CallSite {
@@ -109,6 +109,12 @@ export function routeRegistrations(file: RouteFile): (site: CallSite) => void {
     || ['preHandler', 'preValidation', 'onRequest'].some((k) => { const hook = r.options.get(k); return hook !== undefined && NAMED_FOR_CHECKING.test(codeText(hook, sf)); })
     || checksInput(r.handler) || checksWhatItReads(r.handler, framework);
 
+  /** What a call registers a route on, and in which arm of a condition. */
+  const registeredOn = (on: ts.Expression, call: ts.CallExpression): Pick<EndpointFact, 'router' | 'arm'> => {
+    const arm = armOf(call);
+    return { ...routerOf(on), ...(arm !== undefined ? { arm } : {}) };
+  };
+
   /** One route a call registers: its method and path, what it is registered on, and what answers it. */
   const add = (call: ts.CallExpression, method: string, route: string, on: ts.Expression, framework: HttpFramework, answer: Answering): void => {
     const endpoint: EndpointFact = {
@@ -116,7 +122,7 @@ export function routeRegistrations(file: RouteFile): (site: CallSite) => void {
       method,
       path: route,
       framework,
-      ...routerOf(on),
+      ...registeredOn(on, call),
       loc: loc(call),
       ...hiddenBy(answer.options.get('schema')),
       hasValidation: validates(answer, framework),
@@ -184,7 +190,7 @@ export function routeRegistrations(file: RouteFile): (site: CallSite) => void {
     for (const method of methods) {
       const endpoint: EndpointFact = {
         id: stableId('endpoint', path, method.toUpperCase(), url, call.getStart(sf)),
-        method: method.toUpperCase(), path: url, framework: file.framework, ...routerOf(callee.expression), loc: loc(call), ...hiddenBy(p.get('schema')), hasValidation: p.has('schema'),
+        method: method.toUpperCase(), path: url, framework: file.framework, ...registeredOn(callee.expression, call), loc: loc(call), ...hiddenBy(p.get('schema')), hasValidation: p.has('schema'),
         readsBody: readsBody(handler, file.framework),
       };
       Object.assign(endpoint, handedBy(handler, file.framework, endpoint));

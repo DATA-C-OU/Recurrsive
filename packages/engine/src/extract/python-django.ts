@@ -15,7 +15,7 @@
 
 import type { FactLocation, Presence } from '@recurrsive/core';
 import { bodyUse } from './python-input.js';
-import { keywordArguments, positional, pythonCodeText, strValue } from './python-syntax.js';
+import { armOf, keywordArguments, parameterNames, positional, pythonCodeText, strValue } from './python-syntax.js';
 import type { PyNode } from './python-tree.js';
 
 /** A name as a file refers to it: the module its first part was imported from, and the names after. */
@@ -209,7 +209,7 @@ const CONSTRUCTS: Readonly<Record<string, (source: string, at: number) => Step>>
 };
 
 /** A regular expression's route as a path: anchors dropped, a group or a class of characters written as a parameter. */
-function regexAsPath(source: string): string {
+export function regexAsPath(source: string): string {
   let out = '';
   for (let at = 0; at < source.length;) {
     const step = (CONSTRUCTS[source[at]!] ?? signAt)(source, at);
@@ -219,37 +219,12 @@ function regexAsPath(source: string): string {
   return out.replace(/(<_>)+/g, '<_>');
 }
 
-/**
- * The arm of the nearest `if` a node is written in, as that statement's
- * place and the arm's number; undefined for a node in none.
- */
-function armOf(n: PyNode): string | undefined {
-  for (let at = n; at.parent; at = at.parent) {
-    const above = at.parent;
-    if (above.type !== 'if_statement') continue;
-    if (at.type === 'block') return `${above.startIndex}:0`;
-    if (at.type === 'elif_clause' || at.type === 'else_clause') return `${above.startIndex}:${above.namedChildren.filter((c) => c.type === 'elif_clause' || c.type === 'else_clause').indexOf(at) + 1}`;
-    // the condition itself is in no arm
-    return undefined;
-  }
-  return undefined;
-}
-
 /** A function or a class with its decorators, when it has any. */
 function definitionOf(n: PyNode): { definition: PyNode; decorators: PyNode[] } | undefined {
   if (n.type === 'function_definition' || n.type === 'class_definition') return { definition: n, decorators: [] };
   if (n.type !== 'decorated_definition') return undefined;
   const definition = n.childForFieldName('definition');
   return definition ? { definition, decorators: n.namedChildren.filter((c) => c.type === 'decorator') } : undefined;
-}
-
-/** The names of a function's parameters, in order. */
-function parameterNames(fn: PyNode): string[] {
-  return (fn.childForFieldName('parameters')?.namedChildren ?? []).flatMap((p) => {
-    if (p.type === 'identifier') return [p.text];
-    const name = p.childForFieldName('name') ?? p.namedChildren.find((c) => c.type === 'identifier');
-    return name && (p.type === 'typed_parameter' || p.type === 'default_parameter' || p.type === 'typed_default_parameter') ? [name.text] : [];
-  });
 }
 
 /** The statements of a module or a block, with those of the conditions and `try` blocks written at the same level. */

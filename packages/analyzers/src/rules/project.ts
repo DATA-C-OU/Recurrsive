@@ -569,7 +569,7 @@ const DESCRIPTION_BUILDERS: Readonly<Partial<Record<EndpointFact['framework'], r
   express: ['tsoa'],
   koa: ['tsoa'],
   django: ['drf-spectacular', 'drf-yasg'],
-  flask: ['flask-smorest', 'apiflask', 'flask-openapi3', 'spectree'],
+  flask: ['flask-smorest', 'apiflask', 'flask-openapi3', 'flask-restx', 'spectree'],
 };
 
 const FRAMEWORK_NAMES: Readonly<Partial<Record<EndpointFact['framework'], string>>> = { fastapi: 'FastAPI' };
@@ -857,8 +857,8 @@ function checkedOneCallOn(e: EndpointFact, ix: FactIndex): boolean {
 /**
  * The handlers that take a write's body without checking it, each once and
  * where it is written: a route registered in one module and answered in
- * another (a Django view) is reported at the view, and a view several routes
- * lead to is one thing to fix.
+ * another (a Django view) is reported at the view, and a handler several
+ * routes lead to is one thing to fix.
  */
 function uncheckedWrites(facts: ProjectFacts, ix: FactIndex): Array<EndpointFact & { alsoAt: number }> {
   const byHandler = new Map<string, EndpointFact & { alsoAt: number }>();
@@ -866,7 +866,8 @@ function uncheckedWrites(facts: ProjectFacts, ix: FactIndex): Array<EndpointFact
     const loc = e.handlerLoc ?? e.loc;
     if (!WRITES.some((method) => answers(e, method)) || e.hasValidation || e.readsBody !== 'present' || !ix.isProduct(loc.file)) continue;
     if (checkedOneCallOn(e, ix)) continue;
-    const key = e.handlerLoc ? `${loc.file}:${loc.line}` : e.id;
+    // By the function that answers, where the code names one; or by where a view of another module is
+    const key = e.handlerLoc ? `${loc.file}:${loc.line}` : e.handler?.startsWith(`${loc.file}#`) ? e.handler : e.id;
     const seen = byHandler.get(key);
     if (seen) seen.alsoAt++;
     else byHandler.set(key, { ...e, loc, alsoAt: 0 });
@@ -890,6 +891,10 @@ const BODY_CHECK: Readonly<Record<EndpointFact['framework'], string>> = {
   flask: 'in Flask, a schema (marshmallow, pydantic) or a form that is validated before its values are used',
   fastapi: 'in FastAPI, a pydantic model as the parameter the body is read into',
   django: 'in Django, a form, or a REST framework serializer, made of the body and asked `is_valid()` before its values are used',
+  starlette: 'in Starlette, a pydantic model the handler makes of the body before it uses it',
+  aiohttp: 'in aiohttp, a pydantic model the handler makes of the body before it uses it',
+  tornado: 'in Tornado, a pydantic model the handler makes of the body before it uses it',
+  falcon: 'in Falcon, a JSON schema on the responder (`jsonschema.validate`) or a pydantic model it makes of the media',
   unknown: 'a schema the handler parses the body with before it uses it',
 };
 
@@ -909,7 +914,7 @@ export const apiRules: Rule[] = [
     category: 'security',
     severity: 'medium',
     precision: 0.55,
-    basis: 'Route that answers POST, PUT or PATCH (registered for one of them, or for every method) whose handler takes something from the request body (asking whether a field is there, or is a value the code names, takes nothing), with no schema option, no validation middleware, and nothing in the handler that says what the body, or what it took from it, may be: a parse/validate call, a function named for checking handed one of them, a test of its kind (typeof, instanceof, Array.isArray, a typed getter); a conversion that refuses nothing (parseInt, String) is not a check. A check in a function of the project the handler hands the body to counts, one call from the handler (TypeScript and JavaScript); further than that, and in a library, validation is not traced. A route named by its file\'s place (Next.js, Nuxt, Astro, Remix, React Router, SvelteKit, SolidStart) is read with the whole of its module, and a handler the module passes on from another where that one writes it. Python: the handler takes values from the body (JSON, a form, uploaded files, or bytes it parses; bytes only passed on or signed are not read) and neither its signature (a model, Form, File or UploadFile parameter) nor its code (a schema\'s validate, a form or a serializer asked whether it is valid, a function named for checking, isinstance or compare_digest, on the body or on what it takes from it) refuses a body that does not fit. Django: a view is read where it is written, whichever module registers its route, and reported once however many routes lead to it; the create and update handlers of the framework\'s own classes check the body against the form or the serializer the class declares',
+    basis: 'Route that answers POST, PUT or PATCH (registered for one of them, or for every method) whose handler takes something from the request body (asking whether a field is there, or is a value the code names, takes nothing), with no schema option, no validation middleware, and nothing in the handler that says what the body, or what it took from it, may be: a parse/validate call, a function named for checking handed one of them, a test of its kind (typeof, instanceof, Array.isArray, a typed getter); a conversion that refuses nothing (parseInt, String) is not a check. A check in a function of the project the handler hands the body to counts, one call from the handler (TypeScript and JavaScript); further than that, and in a library, validation is not traced. A route named by its file\'s place (Next.js, Nuxt, Astro, Remix, React Router, SvelteKit, SolidStart) is read with the whole of its module, and a handler the module passes on from another where that one writes it. Python: the handler takes values from the body (JSON, a form, uploaded files, or bytes it parses; bytes only passed on or signed are not read) and neither its signature (a model, Form, File or UploadFile parameter) nor its code (a schema\'s validate or load, a form or a serializer asked whether it is valid, a function named for checking or for a yes or no (is_zipfile), isinstance or compare_digest, on the body or on what it takes from it) refuses a body that does not fit. A handler several routes lead to is reported once. Django: a view is read where it is written, whichever module registers its route; the create and update handlers of the framework\'s own classes check the body against the form or the serializer the class declares',
     rationale: 'Unvalidated bodies reach business logic and the database with unexpected types and fields (mass assignment, type confusion, crashes).',
     fix: 'Declare a request schema on the route (Fastify `schema`, zod/valibot middleware, Nest DTO + ValidationPipe, pydantic model) and reject unknown fields.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
@@ -931,7 +936,7 @@ export const apiRules: Rule[] = [
     category: 'reliability',
     severity: 'medium',
     precision: 0.9,
-    basis: 'Identical method + path registered more than once on the same application, router, controller or list of URL patterns in a file; where a path is a reading of a regular expression, the same expression too, and where the code gives a route a version, the same version',
+    basis: 'Identical method + path registered more than once on the same application, router, controller or list of URL patterns in a file; where a path is a reading of a regular expression, the same expression too, and where the code gives a route a version, the same version; not one in each arm of a condition, of which one runs',
     rationale: 'Depending on the framework the second registration throws at startup (Fastify) or never runs because the first one answers (Express, Koa, Hono, Django), so one handler is dead code that looks live.',
     fix: 'Remove or merge the duplicate registration.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
@@ -942,8 +947,8 @@ export const apiRules: Rule[] = [
         const k = `${e.loc.file}|${e.method}|${e.path}`;
         const on = seen.get(k) ?? seen.set(k, new Map()).get(k)!;
         // Two regular expressions that read as one path are one route only when they are the same expression
-        // nor are two versions of one path
-        const where = `${e.router ?? ''}|${e.pattern ?? ''}|${e.version ?? ''}`;
+        // nor are two versions of one path, nor what two arms of a condition register: one of them runs
+        const where = `${e.router ?? ''}|${e.arm ?? ''}|${e.pattern ?? ''}|${e.version ?? ''}`;
         addUnder(on, where, e);
       }
       return [...seen].flatMap(([key, on]) => {
@@ -960,7 +965,7 @@ export const apiRules: Rule[] = [
     category: 'documentation',
     severity: 'medium',
     precision: 0.7,
-    basis: 'Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalized, a route at every address its router is mounted at as far as the code says one, prefix differences beyond that tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, are not API operations; a route the code keeps out of the description is not missing from it; a path that is only `/` is a router\'s whose mount path could not be read, and is not compared; a document none of whose operations is a route in code describes another API, or routes the analysis does not read, and is not compared; in a repository of several packages it describes those whose routes answer its operations best, and another service\'s routes are not missing from it). Where the routes\' framework builds the description from them (FastAPI, or @nestjs/swagger, @fastify/swagger, @hono/zod-openapi, hono-openapi, tsoa, drf-spectacular, drf-yasg, flask-smorest, APIFlask, flask-openapi3 or SpecTree as a dependency), a document out of date is one copy to generate again, not a page to write per route',
+    basis: 'Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalized, a route at every address its router is mounted at as far as the code says one, prefix differences beyond that tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, are not API operations; a route the code keeps out of the description is not missing from it; a path that is only `/` is a router\'s whose mount path could not be read, and is not compared; a document none of whose operations is a route in code describes another API, or routes the analysis does not read, and is not compared; in a repository of several packages it describes those whose routes answer its operations best, and another service\'s routes are not missing from it). Where the routes\' framework builds the description from them (FastAPI, or @nestjs/swagger, @fastify/swagger, @hono/zod-openapi, hono-openapi, tsoa, drf-spectacular, drf-yasg, flask-smorest, APIFlask, flask-openapi3, Flask-RESTX or SpecTree as a dependency), a document out of date is one copy to generate again, not a page to write per route',
     rationale: 'Clients, SDK generators and API gateways rely on the description; undocumented routes are unusable or untested by consumers, and documented-but-removed routes break them.',
     fix: 'Generate the OpenAPI document from route schemas (e.g. @fastify/swagger, zod-to-openapi) and check it in CI.',
     effort: { baseHours: 2, perOccurrenceHours: 0.25 },

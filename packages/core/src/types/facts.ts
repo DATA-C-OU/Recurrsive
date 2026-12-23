@@ -300,7 +300,7 @@ export interface ExportFact {
   local?: string;
 }
 
-export type HttpFramework = 'fastify' | 'express' | 'hono' | 'koa' | 'nextjs' | 'nuxt' | 'astro' | 'remix' | 'sveltekit' | 'solid-start' | 'nestjs' | 'flask' | 'fastapi' | 'django' | 'unknown';
+export type HttpFramework = 'fastify' | 'express' | 'hono' | 'koa' | 'nextjs' | 'nuxt' | 'astro' | 'remix' | 'sveltekit' | 'solid-start' | 'nestjs' | 'flask' | 'fastapi' | 'django' | 'starlette' | 'aiohttp' | 'tornado' | 'falcon' | 'unknown';
 
 export interface EndpointFact {
   id: string;
@@ -316,6 +316,8 @@ export interface EndpointFact {
    * resolves like a call. Absent when the route names none.
    */
   handler?: string;
+  /** The class whose methods answer the route, one for each HTTP method, as the file names it (Tornado, Falcon, Flask's `as_view`, aiohttp's views), until its methods are known: another file may declare it. */
+  handlerClass?: string;
   /** The handler's parameters that are request input themselves (`@Body() dto`, `@Query('sort') sort`), by position. */
   inputParameters?: number[];
   /**
@@ -327,9 +329,16 @@ export interface EndpointFact {
   /**
    * What the route is registered on: the application, router or controller as
    * the file names it, with the line that binds the name (`users@3`), so two
-   * routers that each answer `/` are two routes. Absent when it is not a name.
+   * routers that each answer `/` are two routes. A list of routes kept under
+   * no name is told by its line alone (`@12`). Absent when it is neither.
    */
   router?: string;
+  /**
+   * The arm of a condition the route is registered in (`if (debug) { … } else
+   * { … }`), told from every other, when it is in one: of two arms one runs,
+   * so the same route in each is registered once.
+   */
+  arm?: string;
   /** The other addresses it answers at, when its router is mounted at several; `path` is the first. */
   otherAddresses?: string[];
   /**
@@ -632,10 +641,19 @@ export interface RouterMountFact {
   loads?: true;
   /** What it is mounted on, as {@link EndpointFact.router} names it. */
   onto: string;
-  /** What goes before its routes' paths, empty when nothing does; absent when the code makes it, and it cannot be said. */
+  /** What goes before its routes' paths, empty when nothing does; absent when the code makes it. */
   prefix?: string;
+  /** What the code makes the prefix of, where that is texts and names (`f"{settings.API}/users"`): the names are looked up in the project ({@link AddressTextFact}). */
+  prefixParts?: Array<string | { name: string }>;
   /** The prefix takes the place of the router's own (Flask's `register_blueprint(bp, url_prefix=…)`). */
   replaces?: true;
+  loc: FactLocation;
+}
+
+/** A text a module keeps for the addresses of routes under a name of its top level, or of a class of it (`API_V1 = "/api/v1"`, `Settings.API_V1`). */
+export interface AddressTextFact {
+  name: string;
+  text: string;
   loc: FactLocation;
 }
 
@@ -976,6 +994,7 @@ export interface ProjectFacts {
   objects: ModuleObjectFact[];
   routers: RouterFact[];
   mounts: RouterMountFact[];
+  addressTexts: AddressTextFact[];
   accessibility: AccessibilityFact[];
   packages: PackageFact[];
   /** Every package the repository's lockfiles install, at the version each pins (npm, pnpm, yarn; poetry, uv, pdm, pipenv, pinned requirements). */

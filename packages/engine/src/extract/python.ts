@@ -17,13 +17,13 @@ import { blockingCall, keepsResult, runsOnce } from './python-blocking.js';
 import { PUTS_IN } from './python-names.js';
 import { ownTextOf } from './python-own-text.js';
 import { PythonCallRecorder } from './python-calls.js';
+import { PythonRoutes, type ClassAround } from './python-routes.js';
 import { KeptSql, commandRun, evaluates, fullName, queryRun, requestSent, speaksToDatabase } from './python-sinks.js';
 import type { CallReading } from './python-sinks.js';
 import { classIn, declaredTypes, dependencyOf, handedParameters, isPlain } from './python-types.js';
 import type { Declared } from './python-types.js';
 import { scanSecrets } from './secrets.js';
 import { UrlGuards } from './url-guard.js';
-import { bodyUse } from './python-input.js';
 import { readDjango } from './python-django.js';
 import { OutOfTime, stretched } from '../reading.js';
 
@@ -227,7 +227,6 @@ const entered = (at: Pick<Scope, 'name' | 'node' | 'async' | 'sql'>): Scope => (
 /** A call being read: its callee as written, and its arguments. */
 interface CallSite { node: TSNode; text: string; kw: Map<string, TSNode>; args: TSNode[] }
 
-const ROUTE_DECORATOR = /^(\w+)\.(get|post|put|patch|delete|route|api_route)$/;
 /** Decorators that hand a function requests of another kind than a route's: a connection kept open, and what runs around every request or on a failed one. */
 const HOOK_DECORATOR = /^\w+\.(websocket|websocket_route|middleware|exception_handler|errorhandler|app_errorhandler|before_request|before_app_request|after_request|after_app_request|teardown_request)$/;
 /** Whether a method is what an ASGI server runs for each request: `__call__(self, scope, receive, send)`, or `dispatch` of Starlette's `BaseHTTPMiddleware`. */
@@ -236,19 +235,6 @@ function isMiddleware(method: TSNode, cls: TSNode): boolean {
   if (name === 'dispatch') return /\bBaseHTTPMiddleware\b/.test(cls.childForFieldName('superclasses')?.text ?? '');
   return name === '__call__' && handedParameters(method).map((p) => p.name).join() === 'scope,receive,send';
 }
-/** What a router or an application made in another file is called, when its name is all there is to go by. */
-const ROUTER_NAME = /^(app|router|api|bp|blueprint|[a-z_]+_router|[a-z_]+_bp)$/;
-/** How a router is given its address: where the call takes the router and the prefix, and whether the prefix takes the place of the router's own. */
-const MOUNTS: ReadonlyMap<string, { router: number; named: string; at: number; prefix: string; replaces?: true }> = new Map([
-  ['include_router', { router: 0, named: 'router', at: Infinity, prefix: 'prefix' }],
-  ['register_blueprint', { router: 0, named: 'blueprint', at: Infinity, prefix: 'url_prefix', replaces: true }],
-  ['mount', { router: 1, named: 'app', at: 0, prefix: 'path' }],
-]);
-/** What makes one, in FastAPI and Flask. */
-const MAKES_ROUTER = /(^|\.)(FastAPI|APIRouter|Flask|Blueprint)$/;
-/** Whether a route or a router is made with `include_in_schema=False`: FastAPI leaves it out of the description it builds. */
-const saysNotInSchema = (call: TSNode): boolean => keywordArguments(call).get('include_in_schema')?.text === 'False';
-
 /**
  * One Python file read for its facts: the syntax tree walked once, each kind
  * of node read by its own method. Cognitive complexity (Campbell, 2017) is
@@ -257,13 +243,11 @@ const saysNotInSchema = (call: TSNode): boolean => keywordArguments(call).get('i
 class PythonFile {
   readonly out: TsFileFacts = {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
-    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], routers: [], mounts: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
+    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], routers: [], mounts: [], addressTexts: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
   };
   /** A local name → the module it was imported from. */
   private readonly importedFrom = new Map<string, string>();
   private readonly clients = new Map<string, { provider: LlmProvider; timeout: Presence }>();
-  /** The applications and routers the file makes, by name: where each is made, what its routes' paths start with, and whether they are in the API's description. */
-  private readonly routers = new Map<string, { line: number; prefix: string; hidden: boolean }>();
   /** What each name an import gives stands for: `run` of `from subprocess import run` is `subprocess.run`. */
   private readonly origins = new Map<string, string>();
   private readonly carried: PythonCarried;
@@ -271,6 +255,7 @@ class PythonFile {
   private readonly declared: Declared;
   private readonly reading: CallReading;
   private readonly calls: PythonCallRecorder;
+  private readonly routes: PythonRoutes;
   private readonly stack: Scope[];
   private readonly urlGuards: UrlGuards;
 
@@ -278,6 +263,7 @@ class PythonFile {
     this.carried = new PythonCarried(root, this.importedFrom);
     this.declared = (name) => this.carried.scopes.declaredAtTop(name);
     this.calls = new PythonCallRecorder(this.out, (callee) => this.carried.named(callee), (n) => this.loc(n));
+    this.routes = new PythonRoutes({ path, declared: this.declared, importedFrom: this.importedFrom, loc: (n) => this.loc(n), out: this.out });
     const { carried, origins, importedFrom } = this;
     let database: boolean | undefined;
     // Each call is asked its name by every kind of call it may be
@@ -383,9 +369,12 @@ class PythonFile {
       case 'subscript':
         this.subscript(n);
         break;
+      case 'tuple':
+        this.routes.listed(n);
+        break;
       case 'assignment':
         this.assignment(n);
-        this.router(n);
+        this.routes.assigned(n, this.around, this.stack.length === 1);
         break;
       default:
         break;
@@ -477,7 +466,7 @@ class PythonFile {
       ...declaredTypes(n, this.declared),
     });
     const decorated = n.parent?.type === 'decorated_definition' ? n.parent : null;
-    if (isFn && decorated) this.routes(n, decorated, q);
+    if (decorated) this.routes.decorated(n, decorated, q, this.around);
     if (isFn && this.followed) this.hooks(n, decorated, q);
     const around = this.runsIn;
     const scope = entered({ name: q, node: n, async: isAsync, sql: new KeptSql(this.carried) });
@@ -548,73 +537,13 @@ class PythonFile {
     if (inputs.length > 0) this.out.requestHooks.push({ hook: `the GraphQL field ${q.split('.').pop()!.replace(/^resolve_/, '')}`, handler: `${this.path}#${q}`, inputParameters: inputs, loc: this.loc(fn) });
   }
 
-  /** An application or a router the file makes (`users = APIRouter(prefix="/users")`, `bp = Blueprint("x", __name__, url_prefix="/x")`). */
-  private router(n: TSNode): void {
-    const made = n.childForFieldName('right');
-    const name = n.childForFieldName('left')?.text;
-    if (!name || made?.type !== 'call' || !MAKES_ROUTER.test(made.childForFieldName('function')?.text ?? '')) return;
-    const kw = keywordArguments(made);
-    const prefix = strValue(kw.get('prefix') ?? kw.get('url_prefix')) ?? '';
-    const { line } = this.loc(n);
-    this.routers.set(name, { line, prefix, hidden: saysNotInSchema(made) });
-    this.out.routers.push({ router: `${name}@${line}`, known: [name], ...(prefix !== '' ? { prefix } : {}), loc: this.loc(n) });
-  }
-
-  /** `app.include_router(users, prefix="/users")`, `app.register_blueprint(users, url_prefix="/users")`, `app.mount("/users", users)`: a router is given its address. */
-  private mounts(call: TSNode): void {
-    const callee = call.childForFieldName('function')!;
-    const how = callee.type === 'attribute' ? MOUNTS.get(callee.childForFieldName('attribute')?.text ?? '') : undefined;
-    const onto = how && callee.childForFieldName('object');
-    if (!how || !onto) return;
-    const args = positional(call);
-    const kw = keywordArguments(call);
-    const router = args[how.router] ?? kw.get(how.named);
-    const named = router && chainOf(unwrapped(router));
-    if (named === undefined || named.startsWith('.')) return;
-    const given = kw.get(how.prefix) ?? args[how.at];
-    const isGiven = given !== undefined && given.type !== 'none';
-    const prefix = isGiven ? strValue(given) : '';
-    const made = (name: string): string => { const line = this.routers.get(name)?.line; return line === undefined ? name : `${name}@${line}`; };
-    this.out.mounts.push({ router: made(named), onto: made(onto.text), ...(prefix !== undefined ? { prefix } : {}), ...(how.replaces && isGiven ? { replaces: true as const } : {}), loc: this.loc(call) });
-  }
-
-  /** The endpoints a function's decorators declare (`@app.get("/x")`, `@bp.route("/x", methods=[…])`). */
-  private routes(fn: TSNode, decorated: TSNode, q: string): void {
-    for (const d of decorated.namedChildren.filter((c) => c.type === 'decorator')) {
-      const call = d.namedChildren[0];
-      if (call?.type !== 'call') continue;
-      const m = ROUTE_DECORATOR.exec(call.childForFieldName('function')?.text ?? '');
-      const own = strValue(positional(call)[0]);
-      if (!m || own === undefined) continue;
-      // A router the file makes takes any name; one it is given, a name that says it is one
-      const made = this.routers.get(m[1]!);
-      if (!made && !ROUTER_NAME.test(m[1]!)) continue;
-      const route = `${made?.prefix ?? ''}${own}`;
-      const router = `${m[1]}${made ? `@${made.line}` : ''}`;
-      const modules = [...this.importedFrom.values()];
-      const fwk = modules.some((v) => v.startsWith('fastapi')) ? 'fastapi' : modules.some((v) => v.startsWith('flask')) ? 'flask' : 'unknown';
-      const hidden = saysNotInSchema(call) || made?.hidden;
-      const params = fn.childForFieldName('parameters')?.text ?? '';
-      const body = bodyUse(pythonCodeText(fn.childForFieldName('body') ?? fn), fwk === 'fastapi' ? params : '');
-      // FastAPI fills every parameter from the request but those that say otherwise
-      const inputs = fwk === 'fastapi' ? handedParameters(fn).flatMap((p, at) => (isPlain(p, this.declared) ? [] : [at])) : [];
-      for (const method of this.routeMethods(m[2]!, call)) {
-        this.out.endpoints.push({
-          id: stableId('endpoint', this.path, method, route, fn.startIndex), method, path: route, framework: fwk, loc: this.loc(d), handler: `${this.path}#${q}`,
-          router, ...(hidden ? { hidden } : {}), ...(inputs.length > 0 ? { inputParameters: inputs } : {}),
-          readsBody: body.reads ? 'present' : 'absent',
-          hasValidation: body.checks || (fwk !== 'fastapi' && /validate|schema|marshmallow|pydantic/i.test(pythonCodeText(decorated))),
-        });
-      }
-      if (fwk !== 'unknown') this.out.frameworks.add(fwk);
+  /** The class a node stands in, however deep, with its qualified name. */
+  private get around(): ClassAround | undefined {
+    for (let i = this.stack.length - 1; i > 0; i--) {
+      const { node, name } = this.stack[i]!;
+      if (node?.type === 'class_definition') return { node, name };
     }
-  }
-
-  /** The methods a route decorator answers: its own (`@app.post`), or those `methods=` lists (GET when it lists none). */
-  private routeMethods(decorator: string, call: TSNode): string[] {
-    if (decorator !== 'route' && decorator !== 'api_route') return [decorator.toUpperCase()];
-    const methods = kwargs(call).get('methods');
-    return methods ? [...methods.text.matchAll(/["']([A-Za-z]+)["']/g)].map((x) => x[1]!.toUpperCase()) : ['GET'];
+    return undefined;
   }
 
   /** A try: what its body calls is handled; an except that does nothing and says nothing swallows the error. */
@@ -655,7 +584,7 @@ class PythonFile {
     if (this.followed) this.calls.call(n, this.runsIn);
     if (this.followed) this.calls.handsOn(n, this.runsIn, this.carried, { guardsUrl: () => this.guardsUrl(), sqlIn: (e) => { const built = this.top().sql.builtAs(e, e); return built && { text: built.text.slice(0, SNIPPET), loc: this.loc(built) }; } });
     this.blockingWork(n);
-    this.mounts(n);
+    this.routes.call(n, this.around);
   }
 
   /** A call that holds the thread until it is done, in a function: whether anything waits for it is the rule's to ask. */
