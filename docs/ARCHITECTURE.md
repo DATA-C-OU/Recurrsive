@@ -190,6 +190,36 @@ without an error).
   too (`django.ts`, `loads`): a module taken in with `include('app.urls')`,
   and the project's URL configuration for a test that asks its test client
   for a URL.
+- `placed-routes.ts`: the routes a framework names by where their files
+  are. Each TypeScript or JavaScript file gives what it offers one (kept per
+  file): the exports a convention reads (a function named for a method,
+  `loader`, `action`; one passed on from another module, with where from),
+  how its default export is made, and what its code does with a request's
+  body. The join, once all files are read, asks one table of conventions
+  which place is a route's and which export answers which method: Next.js
+  (`app/**` route files without their groups, slots and private folders;
+  `pages/api`), Nuxt's server routes (`server/api`, `server/routes`, the
+  method a file's name ends with, a handler made as h3's are), Astro's
+  endpoints (`src/pages`, a function named for a method), Remix and React
+  Router (`app/routes`, read once for the conventions in use: a `.` or a
+  folder parts the URL, `_name` has no segment, `$name` is a parameter; the
+  loader answers GET and the action whatever else reaches the route). A
+  place is read from the package the file is in. Where React Router's
+  `app/routes.ts` lists the routes (`route`, `index`, `layout`, `prefix`),
+  the list names the URL, and a module it does not list is no route unless
+  the list reads the routes directory (`flatRoutes()`). Another framework
+  that routes by placement is another row.
+- `ts-input.ts`: what TypeScript or JavaScript code does with the request
+  body it reads, the question `python-input.ts` answers for Python. The
+  names the code gives the body and what it takes from it are followed
+  (`const form = await request.formData()`, `const title =
+  form.get('title')`); what a function the body was handed to gives back is
+  not the body. Asking about a value takes nothing (`if (!id)`, `intent ===
+  'delete'`, `typeof title`); handing it on, storing it or answering with it
+  does. A check is one made of the body or of what was taken from it: a
+  function named for checking handed one of them, a test of its kind
+  (`typeof`, `instanceof`, `Array.isArray`, a typed getter). A conversion
+  that refuses nothing (`parseInt`, `String`) is not one.
 - `secrets.ts`: provider-specific credential patterns (no entropy check: a
   random-looking string alone is not reported), and for every language the
   test of whether a literal assigned to a secret-looking name is a real value.
@@ -333,7 +363,7 @@ not called unused. A rule that concludes from the routes a project
 registers needs them read (`code.routes`): one table in the core
 (`frameworks.ts`) says of each web framework whether its routes are read,
 and in a project that answers requests with one whose routes are not
-(Nuxt, Astro, Remix) the rule is reported as not run, or, where
+(SvelteKit, SolidStart, Tornado, Falcon, Pyramid) the rule is reported as not run, or, where
 other routes were read, as having seen part. Coverage carries how much of the source was read (`code`),
 an analysis is complete only when all of it was, the health index divides
 over the lines that were, and the gate cannot pass a project with source of

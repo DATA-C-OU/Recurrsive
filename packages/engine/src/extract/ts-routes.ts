@@ -7,7 +7,7 @@
 import ts from 'typescript';
 import type { HttpFramework } from '@recurrsive/core';
 import { frameworkOfPackage, packageNameOf } from './frameworks.js';
-import { declarationOf, moduleOf, rootIdentifier, unwrap } from './ts-syntax.js';
+import { declarationOf, moduleOf, unwrap } from './ts-syntax.js';
 
 /** The frameworks whose application or router registers a route as `x.get(path, handler)` and runs middleware given to `x.use(…)`. */
 const ROUTING: readonly HttpFramework[] = ['express', 'fastify', 'hono', 'koa'];
@@ -77,14 +77,30 @@ const CONTEXT_BODY_IS_RESPONSE: ReadonlySet<HttpFramework> = new Set(['koa', 'ho
 /** The name a property is read from: `req` in `req.body`, `request` in `ctx.request.body`. */
 const ownerName = (e: ts.Expression): string | undefined => (ts.isIdentifier(e) ? e.text : ts.isPropertyAccessExpression(e) ? e.name.text : undefined);
 
-/** Whether a node reads the request's body: `req.body`, `ctx.request.body`, `request.json()`, `c.req.parseBody()`, `@Body()`. */
-function isBodyRead(n: ts.Node, framework: HttpFramework): boolean {
+/**
+ * Functions that read the body of the request they are handed: h3's, given
+ * the request's event (Nuxt, Nitro), and the readers of an uploaded form
+ * Remix and React Router give the request to.
+ */
+const BODY_READERS = new Set([
+  'readBody', 'readValidatedBody', 'readFormData', 'readMultipartFormData', 'readRawBody',
+  'parseFormData', 'parseMultipartFormData', 'unstable_parseMultipartFormData',
+]);
+/** What reads a request's body when called on the request, however the request is reached (`request`, `context.request`, `c.req`). */
+const REQUEST_READS = ['json', 'formData', 'text'];
+/** What reads it when the request is a context's own `req` (Hono's `c.req.parseBody()`, `c.req.valid('json')`). */
+const CONTEXT_REQUEST_READS = ['parseBody', 'valid'];
+
+/** Whether a node reads the request's body: `req.body`, `ctx.request.body`, `request.json()`, `context.request.formData()`, `c.req.parseBody()`, `readBody(event)`, `@Body()`. */
+export function isBodyRead(n: ts.Node, framework: HttpFramework): boolean {
   if (ts.isDecorator(n)) return ts.isCallExpression(n.expression) && ts.isIdentifier(n.expression.expression) && n.expression.expression.text === 'Body';
+  if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) return BODY_READERS.has(n.expression.text);
   if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)) {
     const method = n.expression.name.text;
     const on = n.expression.expression;
-    if (ts.isPropertyAccessExpression(on) && on.name.text === 'req') return ['json', 'parseBody', 'formData', 'valid'].includes(method);
-    return ts.isIdentifier(on) && REQUEST.has(on.text) && ['json', 'formData', 'text'].includes(method);
+    const owner = ownerName(on);
+    if (owner === undefined || !REQUEST.has(owner)) return false;
+    return REQUEST_READS.includes(method) || (ts.isPropertyAccessExpression(on) && owner === 'req' && CONTEXT_REQUEST_READS.includes(method));
   }
   if (!ts.isPropertyAccessExpression(n) || !['body', 'rawBody'].includes(n.name.text)) return false;
   // What is written or called is not read: `ctx.body = …` answers, `c.body(…)` answers
@@ -113,41 +129,10 @@ export function readsRequestBody(node: ts.Node, framework: HttpFramework): boole
   return found;
 }
 
-/** Reading a format gives a value, not a checked one: `JSON.parse(body)` validates nothing. */
-const FORMAT_READERS = new Set(['JSON', 'qs', 'querystring', 'url', 'URL', 'cookie', 'Buffer', 'Number', 'Date', 'path', 'yaml', 'YAML']);
-/** What a function that checks its input is called, whoever wrote it. */
-const CHECK_NAME = /^(safe)?(parse|validate|assert|check|decode|coerce|ensure|verify|sanitize)(?!Int\b|Float\b)/i;
-
-/** Whether code calls a schema's own check (`schema.parse(x)`, `validateBody(x)`), a format's reader not counting. */
+/** Whether code calls a schema's own check (`schema.parse(x)`, `validateBody(x)`, h3's `readValidatedBody(event, check)`), a format's reader not counting. */
 export function checksInput(code: string): boolean {
   const withoutFormats = code.replace(/\b(JSON|qs|querystring|url|URL|cookie|yaml|YAML)\.parse\s*\(/g, '(');
-  return /\.(safeParse|parse|parseAsync|validate)\s*\(|\bvalidate[A-Z]\w*\s*\(|assert[A-Z]\w*\s*\(/.test(withoutFormats);
-}
-
-/**
- * Whether a handler hands the request's body to something that checks it:
- * `parse(Schema, req.body)`, `validate(req.body, rules)`, `assertShape(req.body)`,
- * a function as much as a method. What says so is the callee's name and that
- * the body is among its arguments; handing the body to anything else
- * (`db.insert(req.body)`) checks nothing.
- */
-export function handsBodyToACheck(handler: ts.Node, framework: HttpFramework): boolean {
-  let found = false;
-  const visit = (n: ts.Node): void => {
-    if (found) return;
-    if (ts.isCallExpression(n)) {
-      const callee = n.expression;
-      const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : undefined;
-      const receiver = ts.isPropertyAccessExpression(callee) ? rootIdentifier(callee) : undefined;
-      if (name && CHECK_NAME.test(name) && !(receiver && FORMAT_READERS.has(receiver)) && n.arguments.some((a) => readsRequestBody(a, framework))) {
-        found = true;
-        return;
-      }
-    }
-    ts.forEachChild(n, visit);
-  };
-  visit(handler);
-  return found;
+  return /\.(safeParse|parse|parseAsync|validate)\s*\(|\bvalidate[A-Z]\w*\s*\(|assert[A-Z]\w*\s*\(|\breadValidatedBody\s*\(/.test(withoutFormats);
 }
 
 /**

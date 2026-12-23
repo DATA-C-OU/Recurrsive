@@ -14,6 +14,13 @@
 import { describe, it, expect } from 'vitest';
 import { extractTypeScript } from '../extract/typescript.js';
 import { extractPython } from '../extract/python.js';
+import { placedRoutes } from '../extract/placed-routes.js';
+
+/** The routes a file's place names: a Next.js route file's are joined from what the file offers. */
+const placed = (file: string, source: string) => {
+  const facts = extractTypeScript(file, source);
+  return placedRoutes(facts.routeModules, facts.routeConfigs, facts.imports, () => undefined);
+};
 
 const lineOf = (source: string, marker: string): number => source.split('\n').findIndex((l) => l.includes(marker)) + 1;
 
@@ -120,8 +127,8 @@ describe('TypeScript: what is said is not what is done', () => {
       '}',
       'declare const schema: { parse(x: unknown): unknown }',
     ].join('\n');
-    expect(extractTypeScript('app/api/items/route.ts', said).endpoints[0]).toMatchObject({ hasValidation: false, readsBody: 'absent' });
-    expect(extractTypeScript('app/api/items/route.ts', done).endpoints[0]).toMatchObject({ hasValidation: true, readsBody: 'present' });
+    expect(placed('app/api/items/route.ts', said)[0]).toMatchObject({ hasValidation: false, readsBody: 'absent' });
+    expect(placed('app/api/items/route.ts', done)[0]).toMatchObject({ hasValidation: true, readsBody: 'present' });
   });
 
   it('a name holds request input when code reads the request, not when a comment or a pattern names it', () => {

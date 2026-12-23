@@ -503,6 +503,32 @@ they remain in the git history.
 
 ### Fixed
 
+- The routes of Nuxt, Astro, Remix and React Router are read. Each names a
+  route by where its file is, as Next.js does, and a project that answered
+  its requests with one of them was told that the rules about routes had
+  not run on it. One table of conventions now says which place is a route's
+  and which export answers which method: Next.js's route handlers and API
+  routes, Nuxt's server routes (`server/api`, `server/routes`, the method a
+  file's name ends with), Astro's endpoints, the loaders and actions of
+  Remix and React Router, and the routes React Router's `app/routes.ts`
+  lists. A place is read from the package its file is in, and a handler a
+  route module passes on from another (`export { action } from
+  './editor.server'`) where that one writes it. Next.js handlers exported by
+  a name (`export const GET = handler`, `export { GET, POST } from …`) were
+  missed and are read. SvelteKit, SolidStart, Tornado, Falcon and Pyramid are
+  recognized, and a project that answers requests with one of them is told
+  its routes were not read.
+- A TypeScript or JavaScript handler that checks what it took from the body
+  is not called unchecked, and one that only asks about the body is not
+  said to read it. A check counted only when it was handed the read of the
+  body itself, so `parseWithZod(formData, …)` after `const formData = await
+  request.formData()`, `typeof title !== 'string'` and a typed getter
+  (`parser.getString('email')`) were not seen: of 69 handlers first reported
+  in ten Nuxt, Astro, Remix and React Router repositories, 42 checked what
+  they took or only asked about it. The names code gives the body, and what it takes from it, are
+  now followed, as they are for Python. A handler that only asks whether a
+  field is there, or is a value the code names, takes nothing from the body.
+  A conversion that refuses nothing (`parseInt`, `String`) is still no check.
 - What to do about a write without validation is said in the terms of the
   framework the code is written with. A Django project was told to declare
   "a request schema on the route (Fastify `schema`, zod/valibot middleware,
