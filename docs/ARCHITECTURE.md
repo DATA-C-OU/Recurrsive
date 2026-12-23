@@ -206,7 +206,12 @@ without an error).
   every language), so what two of them never both register is not twice.
 - `given-names.ts`: what a name a file uses is where another declares it,
   through imports, re-exports, a module kept whole and the object a name
-  holds: asked for routers, address texts and classes alike.
+  holds: asked for routers, address texts, classes and handlers alike.
+- `handlers.ts`: the function that answers each route, wherever it is
+  written, and what it does with the request's body. Each reader says that of
+  every function once (`SymbolFact.takesBody`), by the same reading a handler
+  written in place is given; the join leads the route to the function, names
+  it (`EndpointFact.handler`) and says where it is (`handlerLoc`).
 - `mounted-routes.ts`: where a route answers when its router is given an
   address somewhere else. The readers say what a file registers routes on
   and by which names others reach it (`ProjectFacts.routers`), and what it

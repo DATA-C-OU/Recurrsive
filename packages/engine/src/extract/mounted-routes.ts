@@ -7,19 +7,16 @@
  * joins them, one way for every language.
  */
 
-import type { AddressTextFact, EndpointFact, ExportFact, ImportFact, ModuleObjectFact, RouterFact, RouterMountFact } from '@recurrsive/core';
+import type { AddressTextFact, EndpointFact, RouterFact, RouterMountFact } from '@recurrsive/core';
 import { addUnder } from '@recurrsive/core';
-import { GivenNames, type Declares } from './given-names.js';
+import type { Declares, GivenNames } from './given-names.js';
 
 /** What is joined. */
 export interface Mounted {
   endpoints: EndpointFact[];
   routers: readonly RouterFact[];
   mounts: readonly RouterMountFact[];
-  imports: readonly ImportFact[];
-  exports: readonly ExportFact[];
   addressTexts: readonly AddressTextFact[];
-  objects: readonly ModuleObjectFact[];
 }
 
 /** One router answers under at most this many addresses here: one mounted in more places is a pattern, not a list of routes. */
@@ -30,9 +27,6 @@ const MOST_STEPS = 200;
 /** A router, by its file and how the file's reader names it (`src/users.ts#users@3`). */
 type RouterId = string;
 
-/** What each name of a file's top level is an object of. */
-type Objects = Declares<{ file: string; of: string }>;
-
 class Routers {
   /** The routers of each file, by the names that lead to them. */
   private readonly known = new Map<string, Map<string, RouterId[]>>();
@@ -40,7 +34,7 @@ class Routers {
   readonly own = new Map<RouterId, string>();
   private readonly declares: Declares<RouterId> = (file, name) => this.known.get(file)?.get(name);
 
-  constructor(routers: readonly RouterFact[], private readonly names: GivenNames, private readonly objects: Objects) {
+  constructor(routers: readonly RouterFact[], private readonly names: GivenNames) {
     for (const r of routers) {
       const id = `${r.loc.file}#${r.router}`;
       if (r.prefix !== undefined) this.own.set(id, r.prefix);
@@ -52,7 +46,7 @@ class Routers {
 
   /** The routers a file means by a name (`users@3`, `users`, `routes.users`), or by a module it loads in place (`require('./users')`). */
   meant(file: string, ref: Pick<RouterMountFact, 'router' | 'loads'>): readonly RouterId[] {
-    return ref.loads ? this.names.inModule(file, ref.router, this.declares) : this.names.findMember(file, ref.router, this.declares, this.objects);
+    return ref.loads ? this.names.inModule(file, ref.router, this.declares) : this.names.findMember(file, ref.router, this.declares);
   }
 }
 
@@ -60,13 +54,13 @@ class Routers {
 class AddressTexts {
   private readonly texts = new Map<string, string[]>();
 
-  constructor(texts: readonly AddressTextFact[], private readonly names: GivenNames, private readonly objects: Objects) {
+  constructor(texts: readonly AddressTextFact[], private readonly names: GivenNames) {
     for (const t of texts) addUnder(this.texts, `${t.loc.file}\0${t.name}`, t.text);
   }
 
   /** The one text a name stands for where a file writes it; undefined when none, or several, are kept under it. */
   private textOf(file: string, name: string): string | undefined {
-    const found = new Set(this.names.findMember(file, name, (at, asked) => this.texts.get(`${at}\0${asked}`), this.objects));
+    const found = new Set(this.names.findMember(file, name, (at, asked) => this.texts.get(`${at}\0${asked}`)));
     return found.size === 1 ? [...found][0] : undefined;
   }
 
@@ -100,14 +94,10 @@ const asAddress = (prefix: string): string => {
  *
  * @param isProduct - A test mounts the routers it asks where it likes: its mounts say nothing of the product's.
  */
-export function placeMounted(facts: Mounted, isProduct: (file: string) => boolean): void {
+export function placeMounted(facts: Mounted, names: GivenNames, isProduct: (file: string) => boolean): void {
   if (facts.mounts.length === 0) return;
-  const names = new GivenNames(facts.imports, facts.exports);
-  const kept = new Map<string, Array<{ file: string; of: string }>>();
-  for (const o of facts.objects) addUnder(kept, `${o.loc.file}\0${o.name}`, { file: o.loc.file, of: o.of });
-  const objects: Objects = (file, name) => kept.get(`${file}\0${name}`);
-  const routers = new Routers(facts.routers, names, objects);
-  const texts = new AddressTexts(facts.addressTexts, names, objects);
+  const routers = new Routers(facts.routers, names);
+  const texts = new AddressTexts(facts.addressTexts, names);
   const mountsOf = new Map<RouterId, Array<{ mount: RouterMountFact; prefix: string | undefined; onto: readonly RouterId[] }>>();
   for (const mount of facts.mounts) {
     const { file } = mount.loc;

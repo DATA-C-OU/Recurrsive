@@ -8,7 +8,7 @@
  */
 
 import ts from 'typescript';
-import type { HttpFramework } from '@recurrsive/core';
+import type { HttpFramework, SymbolFact } from '@recurrsive/core';
 import { calleeRef } from './ts-calls.js';
 import { isBodyRead, readsRequestBody } from './ts-routes.js';
 import { isFormatReaderPackage, isRuntimeModule, packageNameOf } from './frameworks.js';
@@ -61,7 +61,9 @@ export function checksInput(code: ts.Node): boolean {
   return found;
 }
 /** What a function that checks its input is called, whoever wrote it. */
-const CHECK_NAME = /^(safe)?(parse|validate|assert|check|decode|coerce|ensure|verify|sanitize)(?!Int\b|Float\b)/i;
+const CHECK_NAME = /^(?:(safe)?(parse|validate|assert|check|decode|coerce|ensure|verify|sanitize)(?!Int\b|Float\b)|reject\w*(?:inject|invalid|unsafe|malform|unknown|escalat|travers|oversiz|disallow))/i;
+/** A function that answers yes or no about a value (`isEmail(x)`, `validator.isUUID(x)`, `Number.isInteger(n)`), but for whether it is there at all, or who asks. */
+const QUESTION = /^is(?!Empty|Nil|Null|Undefined|Defined|Blank|Auth|Admin|Logged|Owner|Staff)[A-Z]/;
 /** Functions that give a value one kind, whatever it was: what they give is still the body, and they refuse nothing, so they check nothing. */
 const KIND_FUNCTIONS = new Set(['Number', 'parseInt', 'parseFloat', 'BigInt', 'String', 'Boolean']);
 /** A getter named for the kind it gives, which refuses another (`parser.getString('email')`). */
@@ -102,6 +104,8 @@ function askedBy(n: ts.Node, p: ts.Node): boolean {
   return ts.isTypeOfExpression(p) || (ts.isBinaryExpression(p) && FLAG_OPERATORS.has(p.operatorToken.kind));
 }
 
+/** A function that gives a text back tidied (`validator.trim(x)`, `normalizeEmail(x)`, `escape(x)`): it refuses nothing, and what it gives is still what was sent. */
+const TIDIES = /^(?:[lr]?trim|(?:un)?escape|normalize\w*|strip\w*|toLowerCase|toUpperCase|toString)$/;
 /** What a call whose result is still what it was handed is made on: a format's reader (`JSON.parse`), `Object.fromEntries`, `Array.from`. */
 const CARRIERS = new Set([...FORMAT_READERS, 'Object', 'Array']);
 
@@ -116,7 +120,7 @@ function passesOn(call: ts.CallExpression | ts.NewExpression): boolean {
   if (ts.isNewExpression(call)) return true;
   const name = calledName(call.expression);
   if (name === undefined) return false;
-  if (CHECK_NAME.test(name)) return true;
+  if (CHECK_NAME.test(name) || TIDIES.test(name)) return true;
   return ts.isIdentifier(call.expression) ? KIND_FUNCTIONS.has(name) || name === 'structuredClone' : CARRIERS.has(rootIdentifier(call.expression) ?? '');
 }
 
@@ -240,9 +244,9 @@ function isCheckOf(call: ts.CallExpression, body: BodyNames): boolean {
   const receiver = ts.isPropertyAccessExpression(call.expression) ? call.expression.expression : undefined;
   // `parse(Schema, req.body)`, `parseWithZod(formData, …)`, `validate({ email, password })`
   if (CHECK_NAME.test(name) && !(receiver && readsAFormat(receiver)) && call.arguments.some((a) => body.mentions(a))) return true;
-  // `Array.isArray(body.items)`
+  // `Array.isArray(body.items)`, `validator.isEmail(email)`
   const first = call.arguments[0];
-  if (first && body.from(first) && name === 'isArray' && receiver !== undefined && rootIdentifier(receiver) === 'Array') return true;
+  if (first && body.from(first) && QUESTION.test(name)) return true;
   // `parser.getString('email')`
   return receiver !== undefined && KIND_GETTER.test(name) && body.from(receiver);
 }
@@ -253,7 +257,7 @@ function isCheckOf(call: ts.CallExpression, body: BodyNames): boolean {
  * (`parse(Schema, req.body)`, `parseWithZod(formData, …)`,
  * `assertShape(body)`), or asks what kind a value is (`typeof title ===
  * 'string'`, `file instanceof File`, `Array.isArray(body.items)`,
- * `parser.getString('email')`). Handing the body to anything else
+ * `validator.isEmail(email)`, `parser.getString('email')`). Handing the body to anything else
  * (`db.insert(req.body)`) checks nothing, nor does a conversion that
  * refuses nothing (`parseInt(body.n, 10)`), and a check in a function the
  * code calls is not followed.
@@ -320,6 +324,14 @@ export function handsBodyTo(code: ts.Node, framework: HttpFramework): HandedTo[]
   };
   visit(code);
   return handed.slice(0, MAX_HANDED);
+}
+
+/** What a function does with the body of a request, when it takes something from one: read for every function, since what answers a route is often written in another file than registers it. */
+export function takesBodyOf(fn: ts.Node, framework: HttpFramework): Pick<SymbolFact, 'takesBody'> {
+  if (!takesFromBody(fn, framework)) return {};
+  const checked = checksInput(fn) || checksWhatItReads(fn, framework);
+  const handedTo = checked ? [] : handsBodyTo(fn, framework);
+  return { takesBody: { checked, ...(handedTo.length > 0 ? { handedTo } : {}) } };
 }
 
 /** A parameter a function checks, and the properties of it the checks are made through when it is an object of several values. */

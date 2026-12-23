@@ -27,6 +27,8 @@ import { extractPython, forgetPythonParse } from './extract/python.js';
 import { MAX_ROUTES, Reading } from './reading.js';
 import { djangoRoutes } from './extract/django.js';
 import { answerByClass } from './extract/class-routes.js';
+import { GivenNames } from './extract/given-names.js';
+import { readHandlers } from './extract/handlers.js';
 import { placeMounted } from './extract/mounted-routes.js';
 import { placedRoutes } from './extract/placed-routes.js';
 import { PythonModules } from './extract/python-modules.js';
@@ -470,11 +472,14 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   const pythonFiles = codeEntries.filter((e) => e.language === 'python');
   const django = djangoRoutes(all.urlLists, all.views, new Map(pythonFiles.map((e) => [e.path, e.content!])), new Set(pythonFiles.filter((e) => e.role === 'test').map((e) => e.path)));
   appendAll(all.endpoints, django.endpoints);
+  const given = new GivenNames(all.imports, all.exports, all.objects);
   // A class answers by its methods, wherever it is declared
-  answerByClass(all);
+  answerByClass(all, given);
+  // What answers a route is read where it is written
+  readHandlers(all, given);
   // A router's routes are registered in one place, and given their address in another
   const inProduct = new Set(entries.filter((e) => e.role === 'source').map((e) => e.path));
-  placeMounted(all, (file) => inProduct.has(file));
+  placeMounted(all, given, (file) => inProduct.has(file));
   handPathParts(all);
   appendAll(all.imports, django.loads);
   // A URL configuration whose routes were not all read is named with the files that were not read, and why

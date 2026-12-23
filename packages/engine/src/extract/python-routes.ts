@@ -7,10 +7,10 @@
  * answer, and ./mounted-routes.ts joins the addresses across files.
  */
 
-import type { AddressTextFact, EndpointFact, FactLocation, HttpFramework, RequestHookFact, RouterFact, RouterMountFact } from '@recurrsive/core';
+import type { AddressTextFact, EndpointFact, FactLocation, HttpFramework, RequestHookFact, RouterFact, RouterMountFact, SymbolFact } from '@recurrsive/core';
 import { stableId } from '@recurrsive/core';
 import { regexAsPath } from './python-django.js';
-import { bodyUse } from './python-input.js';
+import { bodyUse, MENTIONS_REQUEST } from './python-input.js';
 import { armOf, chainOf, functionAround, keywordArguments, lastName, parameterNames, positional, pythonCodeText, strValue, unwrapped } from './python-syntax.js';
 import type { PyNode } from './python-tree.js';
 import { addRouteFor, ADD_ROUTE, AIOHTTP, CLASS_DECORATORS, EXPOSES, FRAMEWORKS, makerNamed, METHOD, MOUNTS, NAMED_FOR_CLASS, ON_APPLICATIONS_ROUTER, ON_CLASS, ON_FUNCTION, ON_ROUTER, ROUTER_NAME, ROUTING, type Makes, type Mounts, type Registers } from './python-route-tables.js';
@@ -38,6 +38,8 @@ const isLeftOut = (route: PyNode): boolean => saysNotInSchema(route) || keywordA
 /** Classes made from one another are followed this many deep for what they keep. */
 const MOST_BASES = 5;
 
+/** A decorator that checks what a function is sent, by what it is called or given. */
+const CHECKS_ABOVE = /valid|schema|marshmallow|pydantic|\buse_(?:kw)?args\b|\barguments\b/i;
 /** A text kept for addresses is no longer than this. */
 const LONGEST_ADDRESS = 100;
 
@@ -125,13 +127,13 @@ export class PythonRoutes {
       if (call?.type !== 'call') continue;
       const paths = positional(call).map(strValue);
       const own = paths.slice(0, paths.includes(undefined) ? paths.indexOf(undefined) : undefined);
-      const by = own.length > 0 ? this.declares(definition, decorated, call, q, around) : undefined;
+      const by = own.length > 0 ? this.declares(definition, call, q, around) : undefined;
       if (by) for (const path of own) this.add({ ...by, call: d, route: `${by.base ?? ''}${path}`, hidden: isLeftOut(call), id: definition });
     }
   }
 
   /** What a decorator that takes a path declares: a class's route, a function's, or a view's of the class around it. */
-  private declares(definition: PyNode, decorated: PyNode, call: PyNode, q: string, around: ClassAround | undefined): Declares | undefined {
+  private declares(definition: PyNode, call: PyNode, q: string, around: ClassAround | undefined): Declares | undefined {
     const callee = call.childForFieldName('function')?.text ?? '';
     if (definition.type === 'class_definition') {
       const [, on, verb] = ON_CLASS.exec(callee) ?? [];
@@ -147,7 +149,7 @@ export class PythonRoutes {
     // A router the file makes takes any name; one it is given, a name that says it is one
     const router = this.nameOf(on, around, definition);
     if (!this.routers.has(router) && !ROUTER_NAME.test(on.replace('self.', ''))) return undefined;
-    return { methods: verb === 'route' || verb === 'api_route' ? methodsListed(call) : [verb!.toUpperCase()], router, handler, checked: decorated };
+    return { methods: verb === 'route' || verb === 'api_route' ? methodsListed(call) : [verb!.toUpperCase()], router, handler };
   }
 
   /** A call: a route it registers, or a router it gives an address. */
@@ -256,7 +258,7 @@ export class PythonRoutes {
     return { handler: name, ...(declared?.type === 'function_definition' ? { fn: declared } : {}) };
   }
 
-  private add({ call, methods, route, router, hidden, pattern, handler, id, checked, of }: Registered): void {
+  private add({ call, methods, route, router, hidden, pattern, handler, id, of }: Registered): void {
     const { path, out, declared } = this.file;
     const made = router === undefined ? undefined : this.routers.get(router);
     const at = `${made?.prefix ?? ''}${route}`;
@@ -264,8 +266,6 @@ export class PythonRoutes {
     const framework = imported === 'unknown' ? of ?? imported : imported;
     const arm = armOf(call);
     const { fn } = handler;
-    const params = fn?.childForFieldName('parameters')?.text ?? '';
-    const body = fn && bodyUse(pythonCodeText(fn.childForFieldName('body') ?? fn), framework === 'fastapi' ? params : '');
     // FastAPI fills every parameter from the request but those that say otherwise
     const inputs = fn && framework === 'fastapi' ? handedParameters(fn).flatMap((p, i) => (isPlain(p, declared) ? [] : [i])) : [];
     for (const method of methods) {
@@ -274,11 +274,24 @@ export class PythonRoutes {
         ...(handler.handler !== undefined ? { handler: handler.handler } : {}), ...(handler.handlerClass !== undefined ? { handlerClass: handler.handlerClass } : {}),
         ...(router !== undefined ? { router: this.routerNamed(router) } : {}), ...(arm !== undefined ? { arm } : {}), ...(pattern !== undefined ? { pattern } : {}),
         ...(hidden || made?.hidden ? { hidden: true } : {}), ...(inputs.length > 0 ? { inputParameters: inputs } : {}),
-        readsBody: body ? (body.reads ? 'present' : 'absent') : 'unknown',
-        hasValidation: body?.checks === true || (framework !== 'fastapi' && checked !== undefined && /validate|schema|marshmallow|pydantic/i.test(pythonCodeText(checked))),
+        // What answers it is read with it once every file is (./handlers.ts)
+        readsBody: 'unknown',
+        hasValidation: false,
       });
     }
     if (framework !== 'unknown') out.frameworks.add(framework);
+  }
+
+  /** What a function does with the body of a request, when it takes something from one. */
+  takesBody(fn: PyNode): Pick<SymbolFact, 'takesBody'> {
+    const isFastApi = this.framework() === 'fastapi';
+    const params = isFastApi ? fn.childForFieldName('parameters')?.text ?? '' : '';
+    if (params === '' && !MENTIONS_REQUEST.test(fn.text)) return {};
+    const { reads, checks } = bodyUse(pythonCodeText(fn.childForFieldName('body') ?? fn), params);
+    if (!reads) return {};
+    // What is written above a function may check what it is sent (`@api.validate(schema)`, `@blp.arguments(PetSchema)`); in FastAPI it says what is answered
+    const above = !isFastApi && fn.parent?.type === 'decorated_definition' ? fn.parent.namedChildren.filter((d) => d.type === 'decorator') : [];
+    return { takesBody: { checked: checks || above.some((d) => CHECKS_ABOVE.test(pythonCodeText(d))) } };
   }
 
   /** The framework a file's routes are registered with, by what it imports. */
@@ -362,13 +375,11 @@ interface Registered {
   handler: Answer;
   /** What tells it from another of the same method and path. */
   id: PyNode;
-  /** What is written around the function, where a decorator may check what it is sent. */
-  checked?: PyNode;
   /** The framework the call is of, where the file's imports name none. */
   of?: HttpFramework | undefined;
 }
 /** What a decorator says of the route it declares, and the address its path is under. */
-type Declares = Pick<Registered, 'methods' | 'router' | 'handler' | 'checked' | 'of'> & { base?: string };
+type Declares = Pick<Registered, 'methods' | 'router' | 'handler' | 'of'> & { base?: string };
 
 /** The methods `methods=` lists, GET when it lists none. */
 function methodsListed(call: PyNode): string[] {

@@ -47,6 +47,22 @@ export const EITHER_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKi
 /** Whether an operator gives what is on its left a value (`=`, `+=`, `??=`…). */
 export const isAssignment = (operator: ts.SyntaxKind): boolean => operator >= ts.SyntaxKind.FirstAssignment && operator <= ts.SyntaxKind.LastAssignment;
 
+/** `module.exports`, given the whole of what the module is. */
+export const isModuleItself = (e: ts.Expression): boolean => ts.isPropertyAccessExpression(e) && e.name.text === 'exports' && ts.isIdentifier(e.expression) && e.expression.text === 'module';
+
+/** What an expression is kept as where it is written: `const routes = …`, `export default …`, `exports.create = …`, `module.exports = …` (`*`, the whole module). */
+export function keptAs(e: ts.Node): string[] {
+  const parent = e.parent as ts.Node | undefined;
+  if (!parent) return [];
+  if (ts.isParenthesizedExpression(parent) || ts.isAsExpression(parent) || ts.isSatisfiesExpression(parent)) return keptAs(parent);
+  if (ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)) return [parent.name.text];
+  if (ts.isExportAssignment(parent)) return ['default'];
+  if (!ts.isBinaryExpression(parent) || parent.operatorToken.kind !== ts.SyntaxKind.EqualsToken || !ts.isPropertyAccessExpression(parent.left)) return [];
+  const { expression: on, name } = parent.left;
+  if (isModuleItself(parent.left)) return ['*'];
+  return isModuleItself(on) || (ts.isIdentifier(on) && on.text === 'exports') ? [name.text] : [];
+}
+
 /**
  * The arm of the nearest `if`, `? :` or `switch` a node is written in, as
  * that statement's place and the arm's number; undefined for a node in none.

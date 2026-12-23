@@ -5,16 +5,14 @@
  * `as_view` and aiohttp's views are registered as classes.
  */
 
-import type { EndpointFact, ExportFact, ImportFact, SymbolFact } from '@recurrsive/core';
+import type { EndpointFact, SymbolFact } from '@recurrsive/core';
 import { addUnder, stableId } from '@recurrsive/core';
-import { GivenNames } from './given-names.js';
+import type { GivenNames } from './given-names.js';
 import { methodAnswered } from './python-route-tables.js';
 
 interface ClassRoutes {
   endpoints: EndpointFact[];
   symbols: readonly SymbolFact[];
-  imports: readonly ImportFact[];
-  exports: readonly ExportFact[];
 }
 
 /** Classes made from one another are followed this many deep for the methods they inherit. */
@@ -26,20 +24,19 @@ const MOST_BASES = 5;
  * whose class nobody here declares stays as it is, answering any, and one
  * whose class has none of those methods is answered by the class.
  */
-export function answerByClass(facts: ClassRoutes): void {
+export function answerByClass(facts: ClassRoutes, names: GivenNames): void {
   if (!facts.endpoints.some((e) => e.handlerClass !== undefined)) return;
-  const names = new GivenNames(facts.imports, facts.exports);
   const classes = new Map<string, SymbolFact>();
-  const methods = new Map<string, string[]>();
+  const methods = new Map<string, SymbolFact[]>();
   for (const s of facts.symbols) {
     if (s.kind === 'class') classes.set(s.qualifiedName, s);
-    else if (s.kind === 'method' && methodAnswered(s.name) !== undefined) addUnder(methods, s.qualifiedName.slice(0, -(s.name.length + 1)), s.name);
+    else if (s.kind === 'method' && methodAnswered(s.name) !== undefined) addUnder(methods, s.qualifiedName.slice(0, -(s.name.length + 1)), s);
   }
   const classNamed = (file: string, name: string): SymbolFact | undefined =>
     names.find(file, name, (at, asked) => { const cls = classes.get(`${at}#${asked}`); return cls && [cls]; })[0];
   /** The HTTP methods a class answers, its own and those it inherits, each with the method that does. */
-  const answersOf = (cls: SymbolFact, deep: number): Map<string, string> => {
-    const answers = new Map((methods.get(cls.qualifiedName) ?? []).map((m) => [methodAnswered(m)!, `${cls.qualifiedName}.${m}`]));
+  const answersOf = (cls: SymbolFact, deep: number): Map<string, SymbolFact> => {
+    const answers = new Map((methods.get(cls.qualifiedName) ?? []).map((m) => [methodAnswered(m.name)!, m]));
     for (const base of deep > 0 ? cls.extends ?? [] : []) {
       const from = classNamed(cls.loc.file, base);
       if (from && from !== cls) for (const [m, handler] of answersOf(from, deep - 1)) if (!answers.has(m)) answers.set(m, handler);
@@ -51,11 +48,11 @@ export function answerByClass(facts: ClassRoutes): void {
     const answers = cls && answersOf(cls, MOST_BASES);
     if (!cls || !answers) return [e];
     // A class that answers some way of its own is what answers, as far as can be said
-    if (answers.size === 0) return [{ ...e, handler: cls.qualifiedName }];
+    if (answers.size === 0) return [{ ...e, handler: cls.qualifiedName, handlerLoc: cls.loc }];
     if (e.method !== 'ALL') {
-      const handler = answers.get(e.method.toLowerCase());
-      return [handler === undefined ? e : { ...e, handler }];
+      const method = answers.get(e.method.toLowerCase());
+      return [method === undefined ? e : { ...e, handler: method.qualifiedName, handlerLoc: method.loc }];
     }
-    return [...answers].map(([m, handler]) => ({ ...e, id: stableId('endpoint', e.id, m), method: m.toUpperCase(), handler }));
+    return [...answers].map(([m, method]) => ({ ...e, id: stableId('endpoint', e.id, m), method: m.toUpperCase(), handler: method.qualifiedName, handlerLoc: method.loc }));
   });
 }

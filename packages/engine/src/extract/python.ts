@@ -463,7 +463,7 @@ class PythonFile {
       async: isAsync,
       lineCount: (l.endLine ?? l.line) - l.line + 1, complexity: isFn ? pythonComplexity(n) : 0,
       parameterCount: isFn ? (n.childForFieldName('parameters')?.namedChildren.filter((p) => p.text !== 'self' && p.text !== 'cls').length ?? 0) : 0,
-      ...declaredTypes(n, this.declared),
+      ...declaredTypes(n, this.declared), ...(isFn ? this.routes.takesBody(n) : {}),
     });
     const decorated = n.parent?.type === 'decorated_definition' ? n.parent : null;
     if (decorated) this.routes.decorated(n, decorated, q, this.around);

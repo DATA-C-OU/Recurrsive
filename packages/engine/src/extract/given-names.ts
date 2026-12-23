@@ -5,19 +5,24 @@
  * routes`). One way for whatever is looked for: a router, a text, a class.
  */
 
-import type { ExportFact, ImportFact } from '@recurrsive/core';
+import type { ExportFact, ImportFact, ModuleObjectFact } from '@recurrsive/core';
 import { addUnder } from '@recurrsive/core';
 
 /** What a file declares itself under a name; undefined when it declares nothing there. `default` and `*` are what a module gives without a name. */
 export type Declares<T> = (file: string, name: string) => readonly T[] | undefined;
+
+/** What a name of a file's top level is an object of: a class, as the file at hand names it. */
+type ObjectOf = { file: string; of: string };
 
 export class GivenNames {
   private readonly bindings = new Map<string, Map<string, { target: string; exported: string }>>();
   private readonly passed = new Map<string, Array<{ as: string; name: string; from: string }>>();
   private readonly exported = new Map<string, Map<string, string>>();
   private readonly loaded = new Map<string, string>();
+  private readonly objects = new Map<string, ObjectOf[]>();
 
-  constructor(imports: readonly ImportFact[], exports: readonly ExportFact[]) {
+  constructor(imports: readonly ImportFact[], exports: readonly ExportFact[], objects: readonly ModuleObjectFact[]) {
+    for (const o of objects) addUnder(this.objects, `${o.loc.file}\0${o.name}`, { file: o.loc.file, of: o.of });
     for (const imp of imports) {
       if (!imp.resolved || imp.typeOnly) continue;
       const target = imp.resolved;
@@ -55,11 +60,11 @@ export class GivenNames {
   }
 
   /** What a name is, or a member of the object it holds: `users.router`, where `users` is a `Users()` some file makes, is `Users.router`. */
-  findMember<T>(file: string, name: string, declares: Declares<T>, objects: Declares<{ file: string; of: string }>): readonly T[] {
+  findMember<T>(file: string, name: string, declares: Declares<T>): readonly T[] {
     const own = this.find(file, name, declares);
     const dot = name.lastIndexOf('.');
     if (own.length > 0 || dot < 0) return own;
-    return this.find(file, name.slice(0, dot), objects).flatMap((o) => this.find(o.file, `${o.of}${name.slice(dot)}`, declares));
+    return this.find(file, name.slice(0, dot), (at, asked) => this.objects.get(`${at}\0${asked}`)).flatMap((o) => this.find(o.file, `${o.of}${name.slice(dot)}`, declares));
   }
 
   /** What the module a file loads in place gives (`require('./users')`). */

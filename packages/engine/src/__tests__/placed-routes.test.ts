@@ -110,7 +110,7 @@ describe("Nuxt's server routes", () => {
       'server/api/orders.post.ts': lines('export default defineEventHandler(async (event) => {', '  const order = await readBody(event);', '  return db.insert(order);', '});', 'declare const db: { insert(x: unknown): unknown };'),
       'server/api/returns.post.ts': lines('export default defineEventHandler(async (event) => {', '  const made = await readValidatedBody(event, Return.parse);', '  return db.insert(made);', '});', 'declare const db: { insert(x: unknown): unknown }, Return: { parse(x: unknown): unknown };'),
     });
-    expect(route(run, 'POST', '/api/orders')).toMatchObject({ readsBody: 'present', hasValidation: false, handler: 'server/api/orders.post.ts#<module>.<anonymous@1>' });
+    expect(route(run, 'POST', '/api/orders')).toMatchObject({ readsBody: 'present', hasValidation: false, handler: 'server/api/orders.post.ts#default' });
     expect(route(run, 'POST', '/api/returns')).toMatchObject({ readsBody: 'present', hasValidation: true });
     expect(unchecked(run)).toEqual(['1 write endpoint in server/api/orders.post.ts has no visible validation: POST /api/orders.']);
     const [finding] = run.findings.filter((f) => f.metadata?.['rule_id'] === 'api.mutating-endpoint-without-validation');

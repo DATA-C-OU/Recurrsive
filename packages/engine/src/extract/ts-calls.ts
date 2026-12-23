@@ -14,6 +14,7 @@
 import ts from 'typescript';
 import { COMMON_METHODS } from '@recurrsive/core';
 import type { CallFact, CarriedValue, FactLocation, HandedOnFact, ImportFact, PerformanceFact, RequestHookFact, SymbolFact } from '@recurrsive/core';
+import { isCallback } from './ts-syntax.js';
 
 /** Fastify's hooks that run on every request (the others run at startup, on close or as routes are added). */
 const PER_REQUEST_HOOKS = new Set(['onRequest', 'preParsing', 'preValidation', 'preHandler', 'preSerialization', 'onSend', 'onResponse', 'onError', 'onTimeout', 'onRequestAbort']);
@@ -59,9 +60,10 @@ export class CallRecorder {
   /** The function that answers a route or a hook: written in place (named when it is entered), or the name the file calls it by. */
   handler(entry: { handler?: string }, handler: ts.Node | undefined): void {
     let h = handler;
-    // A handler wrapped by a helper (`asyncHandler(async (req, res) => …)`) is the function the helper is given
+    // A handler wrapped by a helper (`asyncHandler(async (req, res) => …)`) is the function the helper is given, and one bound to its object (`users.create.bind(users)`) is itself
     while (h && (ts.isParenthesizedExpression(h) || ts.isAsExpression(h) || ts.isCallExpression(h))) {
-      h = ts.isCallExpression(h) ? [...h.arguments].reverse().find((a) => ts.isArrowFunction(a) || ts.isFunctionExpression(a) || ts.isIdentifier(a)) : h.expression;
+      if (ts.isCallExpression(h) && ts.isPropertyAccessExpression(h.expression) && h.expression.name.text === 'bind') h = h.expression.expression;
+      else h = ts.isCallExpression(h) ? [...h.arguments].reverse().find((a) => isCallback(a) || ts.isIdentifier(a) || ts.isPropertyAccessExpression(a)) : h.expression;
     }
     if (!h) return;
     if (ts.isArrowFunction(h) || ts.isFunctionExpression(h)) this.handlers.set(h, entry);

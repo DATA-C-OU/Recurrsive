@@ -81,6 +81,16 @@ they remain in the git history.
   all, are; Pyramid's are what is left. A prefix the project keeps under a
   name, a constant or a setting (`prefix=settings.API_V1`), is looked up
   where it is kept.
+- A route is read with the function that answers it, wherever that is
+  written. Only one written where the route is registered was, so an Express
+  controller in another file, a method of a class, or a handler in the hands
+  of a wrapper (`asyncHandler(…)`) was never asked whether it checks the
+  body, and its route was named with no more than the name the file calls it
+  by. What such a handler leaves unchecked is reported where it is written.
+- More of what checks a body is read as a check: a decorator that names a
+  schema or a validation, a pydantic model made of the body whose refusal is
+  caught, a yes-or-no question (`validator.isEmail`), a form asked through
+  the view that keeps it (`self.form.is_valid()`).
 - A route in each arm of a condition, on what two functions are handed, or
   by two classes is no longer reported as registered twice. A schema's
   `load` (Marshmallow) counts as a check of the body, a value named on the
