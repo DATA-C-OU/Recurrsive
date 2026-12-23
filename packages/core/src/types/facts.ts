@@ -132,9 +132,40 @@ export interface SymbolFact {
    * up in its own table. A query built with what it returns is read with it.
    */
   ownText?: string[];
+  /** What a method returns as its own text (`ownText`) may be what the object it is called on holds (`return self.base`; Python): nothing of its arguments. */
+  readsSelf?: true;
+  /** The function's code shows a check of where an address goes (an allow-list of hosts, a test for private addresses): one that hands it an address has it checked. */
+  guardsUrl?: true;
   /** What a function was handed that is in what it returns: a helper that writes a path after a base gives back both. */
   givesBack?: CarriedValue[];
+  /**
+   * The parameters of a function called with names (Python), in order and
+   * without the object a method is called on, each with the class its
+   * annotation names (`list` when it is handed several); `plain` for one that
+   * is never text someone chose: a number, a flag, what another function
+   * fills, a framework's own object.
+   */
+  parameters?: Array<{ name: string; type?: string; list?: true; plain?: true }>;
+  /**
+   * The fields a class declares with their types (Python): `plain` for one
+   * that is never text someone chose (a number, a flag, a date, one of the
+   * words it lists, a text held to a pattern of plain characters), and the
+   * class of any other that names one, `list` when it holds several. A
+   * framework that makes the class of a request checks them, with the
+   * methods of the class named in `checkedBy` too. A text nothing more is
+   * said of is not listed.
+   */
+  fields?: Array<{ name: string; plain?: true; type?: string; list?: true; checkedBy?: string[] }>;
+  /** The class keeps what it is given under names it does not declare too: going through the names of one gives what someone sent (Python). */
+  takesAnyName?: true;
+  /** The classes a class is made from, by the names its file gives them (Python): it has their fields too. */
+  extends?: string[];
+  /** The class lists every value it can have (an `Enum`). */
+  enumerates?: true;
 }
+
+/** Which argument of a call: its position, its name where it is handed by name (Python's `run(query=q)`), or `self` for what a method is called on. */
+export type ArgumentPlace = number | string;
 
 /**
  * A value found in an expression, by where it comes from: request input, or
@@ -157,12 +188,12 @@ export interface CarriedValue {
    * what it gave back (at the path `gives`, when only that is read) is what
    * is here.
    */
-  through?: Array<{ to: string; at: number; property?: string; gives?: string }>;
+  through?: Array<{ to: string; at: ArgumentPlace; property?: string; gives?: string }>;
   /** The expression is an object or a list, and the value is at this path of it. */
   under?: string;
-  /** The value is an object spread or destructured without these properties. */
+  /** The value is an object without what is at these paths of it: taken out, written over, or found to be one of what is allowed. */
   except?: string[];
-  /** A pattern of plain characters was found to match all of it (`/^[\w-]+$/`): it cannot end the text it is written into. It may still name any host. */
+  /** It was found in a collection the code holds itself, or a pattern of plain characters to match all of it (`/^[\w-]+$/`): it cannot end the text it is written into. One a pattern matched may still name any host (`leads`). */
   shaped?: true;
   /** Nothing is written before it but a scheme: in a URL, it decides the host. */
   leads?: true;
@@ -189,11 +220,10 @@ export interface HandedOnFact {
   from: string;
   to: string;
   kind: 'call' | 'new';
-  /** Which argument. */
-  at: number;
+  at: ArgumentPlace;
   carries: CarriedValue[];
-  /** The argument is SQL with those values written into it: as it is written, shortened. */
-  sql?: string;
+  /** The argument is SQL with those values written into it: as it is written, shortened, and where. */
+  sql?: { text: string; loc: FactLocation };
   /** The calling function checks a URL's host (an allow-list, a public-address guard). */
   guarded?: true;
   loc: FactLocation;
@@ -338,6 +368,10 @@ export interface RequestHookFact {
   hook: string;
   /** The function it runs, as {@link EndpointFact.handler} names one. */
   handler?: string;
+  /** Its parameters that are request input themselves, as {@link EndpointFact.inputParameters}: the arguments of a GraphQL field. */
+  inputParameters?: number[];
+  /** The framework fills its parameters from the request (a FastAPI dependency): each is request input, but for those its declaration says are not ({@link SymbolFact.parameters}). */
+  filled?: true;
   loc: FactLocation;
 }
 
@@ -346,7 +380,7 @@ export type Presence = 'present' | 'absent' | 'unknown';
 
 export interface OutboundCallFact {
   id: string;
-  api: 'fetch' | 'axios' | 'got' | 'ky' | 'needle' | 'superagent' | 'request' | 'undici' | 'ofetch' | 'http' | 'requests' | 'httpx';
+  api: 'fetch' | 'axios' | 'got' | 'ky' | 'needle' | 'superagent' | 'request' | 'undici' | 'ofetch' | 'http' | 'requests' | 'httpx' | 'aiohttp' | 'urllib' | 'urllib3';
   /** The function called is the project's own, under the platform's name (`import fetch from './fetch'`): what it adds is in it. */
   own?: true;
   /** URL or host literal when statically known. */

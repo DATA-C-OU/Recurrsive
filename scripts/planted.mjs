@@ -10,6 +10,8 @@
  * precision.mjs says how right the rules are about what they report; this
  * says how much of what is there they report. The code is planted to be
  * found, so the figure is about these flaws and not a rate for real code.
+ * For each language it also says what was found in the projects nobody had
+ * looked at while its rules were built, when they were first run on them.
  * `--build` measures another checkout of this repository, built, for a
  * comparison. The projects are read and never run. Needs git, the network,
  * and `pnpm --filter @recurrsive/engine... build` first.
@@ -29,14 +31,14 @@ const build = resolve(flag('--build') ?? ROOT);
 const out = flag('--out');
 
 const { analyzeProject } = await import(pathToFileURL(join(build, 'packages/engine/dist/index.js')).href);
-const { repositories } = JSON.parse(readFileSync(join(ROOT, 'evaluation/planted/flaws.json'), 'utf8'));
+const { repositories, held_out_first_run: firstRun } = JSON.parse(readFileSync(join(ROOT, 'evaluation/planted/flaws.json'), 'utf8'));
 
 const results = [];
-for (const { url, commit, held_out, flaws } of repositories) {
+for (const { url, commit, language, held_out, flaws } of repositories) {
   const { findings } = await analyzeProject(checkout(cache, url, commit), { gitHistory: false });
   const reported = findings.flatMap((f) => (f.locations ?? []).map((l) => ({ rule: f.metadata?.rule_id, file: l.file, line: l.start_line, severity: f.severity })));
   results.push({
-    url, commit, held_out,
+    url, commit, language, held_out,
     flaws: flaws.map((flaw) => {
       const hit = reported.find((r) => r.rule === flaw.expects && r.file === flaw.file && Math.abs(r.line - flaw.line) <= 3);
       return { ...flaw, found: hit !== undefined, ...(hit ? { severity: hit.severity } : {}) };
@@ -56,8 +58,14 @@ for (const r of results) {
   for (const f of r.flaws) if (!f.found) console.log(`  missed  ${f.file}:${f.line}  ${f.flaw}`);
 }
 for (const [rule, { found, planted }] of Object.entries(byRule)) console.log(`${rule}: ${found} of ${planted}`);
-const heldOut = results.filter((r) => r.held_out).flatMap((r) => r.flaws);
-console.log(`in the projects held out when the rules last changed: ${heldOut.filter((f) => f.found).length} of ${heldOut.length}`);
-const found = all.filter((f) => f.found).length;
-console.log(`${found} of ${all.length} planted flaws found`);
-if (out) writeFileSync(resolve(out), `${JSON.stringify({ found, planted: all.length, held_out: { found: heldOut.filter((f) => f.found).length, planted: heldOut.length }, by_rule: byRule, repositories: results }, null, 2)}\n`);
+const count = (flaws) => ({ found: flaws.filter((f) => f.found).length, planted: flaws.length });
+const byLanguage = {};
+for (const language of new Set(results.map((r) => r.language))) {
+  const own = results.filter((r) => r.language === language);
+  const heldOut = count(own.filter((r) => r.held_out).flatMap((r) => r.flaws));
+  byLanguage[language] = { ...count(own.flatMap((r) => r.flaws)), held_out: { ...heldOut, found_at_first_run: firstRun[language].found } };
+  console.log(`${language}: ${byLanguage[language].found} of ${byLanguage[language].planted}; in the projects held out while its rules were built ${heldOut.found} of ${heldOut.planted} (${firstRun[language].found} when first run on them)`);
+}
+const total = count(all);
+console.log(`${total.found} of ${total.planted} planted flaws found`);
+if (out) writeFileSync(resolve(out), `${JSON.stringify({ ...total, by_language: byLanguage, by_rule: byRule, repositories: results }, null, 2)}\n`);

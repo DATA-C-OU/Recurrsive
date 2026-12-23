@@ -7,11 +7,14 @@
 /** An item of a list, at no known position. */
 export const ANY_ITEM = '[]';
 
+/** A value an object holds under a name that is not known (`filters[key] = value`): what reading any name of it may give, and going through it as a list does not. */
+export const ANY_NAME = '*';
+
 /** Whether a name of a path is an item of a list. */
 export const isItem = (name: string): boolean => name === ANY_ITEM || /^\d+$/.test(name);
 
-/** Whether reading at one name can give what is at another: the same name, or two items of which one is at no known position. */
-const meets = (a: string, b: string): boolean => a === b || (isItem(a) && isItem(b) && (a === ANY_ITEM || b === ANY_ITEM));
+/** Whether reading at one name can give what is at another: the same name, two items of which one is at no known position, or two names of which one is not known. */
+const meets = (a: string, b: string): boolean => a === b || (isItem(a) === isItem(b) && [ANY_ITEM, ANY_NAME].some((any) => a === any || b === any));
 
 /**
  * What reading an object at `read` gives of a value known to be at `at` in

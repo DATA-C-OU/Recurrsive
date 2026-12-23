@@ -174,7 +174,7 @@ export {
   addUnder,
   appendAll,
   largest,
-  ANY_ITEM,
+  ANY_ITEM, ANY_NAME,
   isItem,
   leftAfterReading,
 } from './utils/index.js';
@@ -198,6 +198,7 @@ export {
   EFFORT_WEIGHTS,
   HISTORY_DEFAULTS,
   COMMON_METHODS,
+  COMMON_METHODS_PYTHON,
 } from './constants/index.js';
 
 // ─── Languages ───────────────────────────────────────────────────────────────

@@ -41,7 +41,10 @@ import { assignsSecret, redact, scanSecrets } from './secrets.js';
 import { awaitsIterationWork, countedBy, endsOnLastTry, iterationsIndependent, saysItRanOut, statementsAfter } from './ts-loops.js';
 import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, reexportedNames, takenFrom } from './ts-module.js';
 import { CallRecorder } from './ts-calls.js';
-import { Carried, HANDS_ITEMS, distinctValues } from './ts-carried.js';
+import { Carried, HANDS_ITEMS } from './ts-carried.js';
+import { UrlGuards } from './url-guard.js';
+import { distinctValues } from './carried-values.js';
+import { holdsSql } from './sql-text.js';
 import { codeText } from './ts-code-text.js';
 import { checkedParameters } from './ts-input.js';
 import { parseSource, scriptKindOf } from './ts-parse.js';
@@ -214,19 +217,6 @@ function templateText(node: ts.Node): string {
   return stringValue(node) ?? '?';
 }
 
-const SQL_STATEMENT = /\b(insert\s+into|update\s+\S+\s+set|delete\s+from|drop\s+table|alter\s+table)\b/i;
-/**
- * Whether a text holds a SQL statement: one of those above, or a `select`
- * with a `from` after it. The first `select` is the one asked: where it has
- * no `from` after it, none that follows has (as one pattern, each `select`
- * of a text read to the text's end for its own).
- */
-function holdsSql(text: string): boolean {
-  if (SQL_STATEMENT.test(text)) return true;
-  const select = /\bselect\s/i.exec(text);
-  return select !== null && /[\s\S]\sfrom\b/i.test(text.slice(select.index + select[0].length));
-}
-
 /**
  * Cognitive complexity (G. Ann Campbell, SonarSource, 2017): how hard a
  * function is to follow, not how many paths it has. Each break in the flow
@@ -361,8 +351,6 @@ const AUTH_CALL = /\b(getUser|getSession|getServerSession|getServerProfile|getSe
 const PRIVILEGED_KEY = /SERVICE_ROLE|SERVICE_KEY|serviceRole/;
 /** Names a privileged client is commonly imported under. */
 const PRIVILEGED_NAME = /^(supabaseAdmin|adminSupabase|supabaseService|serviceSupabase|serviceRoleClient)$/;
-/** A visible check of a URL's host before it is fetched: an allow-list, a public-address guard, a comparison of its host. */
-const URL_GUARD = /(assert|check|ensure|is)(Public|Safe|Allowed|Trusted)(Url|Host|Hostname|Origin|Domain)|allow(ed)?_?(hosts?|origins?|domains?|list)|ssrf\w{0,40}\s{0,4}\(|private_?(ip|addr|net|host)|\.(hostname|host|origin)\s*(===|!==|==|!=)|\.(includes|has)\(\s*[\w.]*\.(hostname|host|origin)\b/i;
 const EQUALITY = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
 
 /** Whether a string is built at run time (a template with parts, or a concatenation) and reads as SQL. */
@@ -443,7 +431,7 @@ function variablesReadIn(e: ts.Node): ts.Identifier[] {
   return out;
 }
 
-export function extractTypeScript(path: string, content: string, kind: ts.ScriptKind = scriptKindOf(path)): TsFileFacts {
+export function extractTypeScript(path: string, content: string, kind: ts.ScriptKind = scriptKindOf(path), followed = true): TsFileFacts {
   const sf = parseSource(path, content, true, kind);
   const erased = erasedImports(sf, path);
   const out: TsFileFacts = {
@@ -508,6 +496,8 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   };
 
   const carried = new Carried(sf);
+  const urlGuards = new UrlGuards(content, () => ({ text: codeText(sf, sf), from: sf.getStart(sf) }));
+  const guards = (fn: ts.Node): boolean => urlGuards.within(fn.getStart(sf), fn.end);
   const scopes: Scope[] = [{ name: '<module>', graphNode: '<module>', tryDepth: 0, loopDepth: 0, async: true, node: undefined, identity: new Map(), answers: new Map(), privileged: [], checksIdentity: false, scopedQuery: false, cleanup: 0 }];
   /** The model calls of this file by id: one learns that its answer is parsed where the parse is found, after the call. */
   const llmCallsById = new Map<string, LlmCallFact>();
@@ -529,12 +519,12 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   };
 
   /** What a named function does with what it is handed: the parameters it checks, and what it returns that carries none of them. */
-  const handedTo = (node: ts.Node, kind: SymbolFact['kind']): Pick<SymbolFact, 'checksHanded' | 'ownText'> => {
+  const handedTo = (node: ts.Node, kind: SymbolFact['kind']): Pick<SymbolFact, 'checksHanded' | 'ownText' | 'guardsUrl'> => {
     if ((kind !== 'function' && kind !== 'method') || !ts.isFunctionLike(node) || ts.isTypeNode(node) || !('body' in node)) return {};
     const fn = node as ts.FunctionLikeDeclaration;
     const checked = checkedParameters(fn);
     const own = ownTextOf(fn, carried.namesHoldingInput(fn));
-    return { ...(checked.length > 0 ? { checksHanded: checked } : {}), ...(own ? { ownText: own } : {}) };
+    return { ...(checked.length > 0 ? { checksHanded: checked } : {}), ...(own ? { ownText: own } : {}), ...(fn.body && guards(fn) ? { guardsUrl: true as const } : {}) };
   };
 
   const pushSymbol = (node: ts.Node, kind: SymbolFact['kind'], name: string, qualified: string, params: number, complexity = kind === 'function' || kind === 'method' ? complexityOf(node) : 0): void => {
@@ -723,8 +713,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     const carries = distinctValues((Array.isArray(a) ? a : [a]).flatMap((part) => carried.freeInText(part)));
     return { inputDerived: carries.some((v) => !v.parameter), ...(carries.length > 0 ? { carries, runsIn: scope().graphNode } : {}) };
   };
-  const mayGuardUrl = URL_GUARD.test(content);
-  const guardsUrl = (): boolean => mayGuardUrl && functionSays('guards the URL', (code) => URL_GUARD.test(code));
+  const guardsUrl = (): boolean => { const fn = scope().node; return fn !== undefined && guards(fn); };
   /** Where the host of an outbound call's URL comes from: the request, or what the function was handed; and whether the function checks it. */
   const targetOrigin = (given: ts.Expression | undefined): Pick<OutboundCallFact, 'targetFromInput' | 'targetGuarded' | 'targetCarries' | 'runsIn'> => {
     const deciding = distinctValues(addressIn(given).flatMap((a) => carried.inText(a)).filter((v) => v.leads));
@@ -983,7 +972,8 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     if (!run) return;
     const values = inputIn(run.text);
     const built = sqlIn(run.text, call) ?? (run.piece && run.database && values.carries ? call : undefined);
-    if (built) out.dangerous.push({ kind: 'sql_interpolation', dynamic: true, ...values, snippet: snippet(built), loc: loc(call) });
+    // Where its text is written is where it is fixed
+    if (built) out.dangerous.push({ kind: 'sql_interpolation', dynamic: true, ...values, snippet: snippet(built), loc: loc(built) });
     else if (run.database && values.carries?.some((v) => v.itself && !v.through)) out.dangerous.push({ kind: 'sql_handed', dynamic: true, ...values, snippet: snippet(call), loc: loc(call) });
   };
 
@@ -1046,8 +1036,10 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     modelCall(site);
     dangerousCall(site);
     requestHook(site);
-    calls.call(node, scope());
-    calls.handsOn(node, scope(), carried, { guardsUrl, sqlIn: (a) => { const built = sqlIn(a); return built && snippet(built); } });
+    if (followed) {
+      calls.call(node, scope());
+      calls.handsOn(node, scope(), carried, { guardsUrl, sqlIn: (a) => { const built = sqlIn(a); return built && { text: snippet(built), loc: loc(built) }; } });
+    }
     emptyCatchHandler(site);
     denoEnvRead(site);
   };
@@ -1265,8 +1257,10 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     if (ts.isCallExpression(node)) call(node);
     if (ts.isNewExpression(node)) {
       construction(node);
-      calls.call(node, scope());
-      calls.handsOn(node, scope(), carried, { guardsUrl, sqlIn: (a) => { const built = sqlIn(a); return built && snippet(built); } });
+      if (followed) {
+        calls.call(node, scope());
+        calls.handsOn(node, scope(), carried, { guardsUrl, sqlIn: (a) => { const built = sqlIn(a); return built && { text: snippet(built), loc: loc(built) }; } });
+      }
     }
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) environmentRead(node);
     unsafeWrite(node);
@@ -1274,7 +1268,6 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     if (ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node) || ts.isParameter(node) || ts.isBinaryExpression(node)) calls.kept(node);
     if (ts.isBinaryExpression(node)) assigned(node);
     if (ts.isForOfStatement(node) || ts.isForInStatement(node)) iterated(node);
-    if (ts.isCallExpression(node) || ts.isBinaryExpression(node)) carried.checked(node);
     if (ts.isReturnStatement(node)) returned(node.expression);
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) methodCall(node, node.expression);
     // row.user_id !== profile.user_id, user.role === 'admin': the function decides by who is signed in
@@ -1301,6 +1294,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   const visit = (node: ts.Node, qualifier: string): void => {
     importStatement(node);
     const { inside, opened } = declares(node, qualifier);
+    carried.enter(node);
     if (ts.isTryStatement(node)) {
       tryStatement(node, inside);
     } else {
@@ -1312,6 +1306,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
       if (ts.isArrowFunction(node) && !ts.isBlock(node.body)) returned(node.body);
       leave();
     }
+    carried.leave(node);
   };
 
   // A default export that answers a route by the file's place is a handler: named as one before the walk enters it

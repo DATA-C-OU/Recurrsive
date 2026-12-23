@@ -129,8 +129,8 @@ without an error).
   of it (`options.url`, `[].name`), so data known to be in one property is
   not said to be in another. A text carries what is written into it; a
   number, a flag, a choice among literals, a value escaped for SQL, a
-  look-up by it in a table, or a value found in a list of what is allowed
-  carries nothing (a check counts where the code makes it hold, `ts-holds.ts`:
+  look-up by it in a table, or a value found in a collection of the code's own
+  carries nothing (a check counts where the code makes it hold, `conditions.ts`:
   in the branch it opens, after one that leaves when it fails). Its sinks (`ts-sinks.ts`, by what a call is bound to):
   SQL and shell text, a program that is started, HTML, `eval`, the host of a
   server-side request (and whether the function checks it), and the
@@ -142,86 +142,39 @@ without an error).
   it, loops and callbacks over it, a stream's chunks added up): the call
   whose answer is parsed is the one that parses model output, not every call
   that shares a function with some `JSON.parse`.
-- `ts-module.ts`: what a module takes and gives. Each import says what it
-  takes from its module (`default`, named imports by the module's own names,
-  `*` for the whole of it), and so does a `require` or a dynamic import where
-  the call says it (`(await import('x')).run`, `const { a } = require('x')`);
-  each `export … from` says what it passes on; each module's own exports are
-  listed with what they are and whether the module itself uses them (about
-  3% of extraction time). The imports a compiler drops (used only as types)
-  are told here too.
-- `ts-calls.ts`: the calls each function writes, as written (`load`,
-  `this.read`, `templates.load`, `.name` when what it is called on is not a
-  chain of names), kept when they could lead into the repository: a name
-  the file declares or imports, `this`, a member of anything but a module of
-  the runtime, a method name that is not one every program calls on its
-  values (`COMMON_METHODS` in core: `push`, `then`, `send`, …). A function
-  written in place counts as part of the one around it, unless it answers a
-  route or a request hook (a not-found or error handler, a per-request
-  hook, middleware), whose qualified name the route then carries. Beside
-  them: the names that hold what an import made or is declared as (`client:
-  Anthropic`, `this.db = createClient()`), and the calls that hold the thread
-  until they are done (a `Sync` API of the runtime or a package; the parse
-  and compile entry points of compilers and parsers), recorded by one
-  `CallRecorder` per file, each with the function
-  it runs in and whether it runs once per process (`if (held) return held`,
-  `x ??= …`, `if (!ready) { …; ready = true }`). The graph itself is built by the rules' index
-  (`analyzers/src/rules/call-graph.ts`): each call resolved to the functions
-  it can reach (a declaration of the file, an import through re-exports and
-  workspace packages, the caller's class, a class whose instance the file
-  holds, else the method's name alone, field-based as in Feldthaus et al.,
-  ICSE 2013, among the caller's package and the workspace packages it
-  depends on, at most three functions under that name; never a member of
-  what a package from outside the repository made), and searched breadth
-  first from every route's handler and request hook. On this repository 66%
-  of the calls kept resolve and the graph takes 45 ms; on Caime (3,436
-  files) 60% and 0.4 s. It says what is reached, never that something is not.
-- `ts-object-reconstruction.ts`: a deliberately narrow, local proof of a typed object literal that copies most of one same-type record's named fields but omits others. It resolves only unambiguous top-level types and same-file source types, and reads each name through the binding it refers to where it is written (`declarationOf`), so a variable of the same spelling in another function neither hides the source nor stands in for it; imported or unknown types, spreads and cross-file inference are left unreported. This evidence feeds `data.object-reconstruction-drops-fields`; no type checker or repository dependencies are needed.
-- `ts-loops.ts`: whether the iterations of a loop that awaits depend on one
-  another, and whether a loop bounded by a count of tries says when it ran
-  out. `ts-syntax.ts`: the few readings of syntax these files share, among them `declarationOf`, the binding a name refers to where it is written, by the language's scopes.
-- `named-paths.ts`: the files something names by their path other than by
-  importing them, which is how a file is run or loaded when no import shows
-  it: a manifest script (`tsx src/seed.ts`, `node dist/server.js` read as
-  its source), a container or CI command, an entry of a tool's
-  configuration (with or without its extension: a function's handler is
-  written `src/handlers/order.create`), a path written in code
-  (`new URL('./worker.ts', import.meta.url)`). A bare file name whose
-  directory is computed (`join(dist, 'reference.js')`) names the one file of
-  the repository called that, when there is exactly one. Tests, documents
-  and data files are not read. Each file so named carries the first file
-  that names it (`FileFact.namedBy`); 28 ms on this repository and on
-  WeRhythm (1.6% and 0.5% of extraction).
-- `python.ts`: tree-sitter for the Python equivalents. The parser's tree is
-  walked once, with its cursor, into plain nodes (`python-tree.ts`), and
-  every pass of the extractor reads those. Asking the parser's own nodes
-  again on each pass was most of the time spent on a Python file, and two of
-  them for one place in a file are not always the same object (its cache of
-  nodes is emptied by the garbage collector), so a comparison of nodes gave
-  different facts on different runs. A plain node is made once.
-- `python-django.ts`, `django.ts`: a Django project's routes. Django names a
-  route in one module and what answers it in another, so one file knows half
-  of a route. `python-django.ts` reads each half as a file writes it: the
-  lists of URL patterns it builds (`urlpatterns`, a list a pattern takes in
-  with `include()`, a REST framework router and what is registered on it,
-  what a function registers on the router it is handed) and the views it
-  defines (a function that takes a request, with the methods a decorator
-  restricts it to; a class, with what it extends and the handlers it
-  defines). These are kept per file like every other fact. `django.ts`
-  joins them once all files are read: lists are followed from each
-  `urlpatterns` nothing takes in, prefix by prefix; a view is found through
-  the module that names it (`python-modules.ts`: `app.urls` is the file
-  whose path ends that way, nearest the one that names it); a class answers
-  what it and its bases define, the classes of Django and the REST
-  framework known by name; a router's viewset gets the routes the router
-  makes of its actions, and a router nested in another
-  (drf-nested-routers) those under its parent's prefix and object. An
-  endpoint is located where its pattern is written and carries where its
-  handler is (`handlerLoc`). A view no decorator restricts answers every
-  method (`ALL`). Two patterns are the same route when they are in the list
-  at the same time and match the same requests: the arms of one `if` are
-  not each other's neighbors, and two regular expressions that read as one
-  path are compared as they are written (`EndpointFact.pattern`).
+  What becomes of a value as code makes something of it (put under a name,
+  read back, written into a text) is the same in every language
+  (`carried-values.ts`), and so is what a name holds as code runs
+  (`held.ts`): a name given a value holds that one and not what it held
+  before; past a branch, a loop, a `try` or a `switch`, what any of the ways
+  there gave it. What a condition says of a value is known the same way
+  (`conditions.ts`): where the condition held, past a branch that leaves or
+  puts an allowed value in place of any other, and for every item of a list
+  when each was asked. How each language writes its statements and its checks
+  is all its own files say (`ts-flow.ts`, `ts-conditions.ts`,
+  `python-flow.ts`, `python-conditions.ts`). Whether code checks where an
+  address goes is one reading too (`url-guard.ts`).
+- `python-carried.ts`, `python-sinks.ts`, `python-calls.ts`: the same reading
+  as TypeScript's of what an expression carries, where it does harm and what
+  a call hands on, for how Python writes them. Request input is what Flask,
+  Django and its REST framework, Starlette, aiohttp, Tornado and others hold
+  on the request; what FastAPI fills a handler's parameters with, and those
+  of the functions it runs first (`Depends`); the parts of a path Flask and
+  Django hand over by name; and a GraphQL field's arguments. What a type
+  says of it is believed where the framework holds the request to it
+  (`python-types.ts`): a number, an `Enum`'s value, a model's field of
+  either, inherited or nested, is never text someone chose, and a parameter
+  whose type names no class of the project may be another function's to
+  fill, so it is not taken for the request's. The class of a value goes with
+  it from one function to the next and is read a name at a time
+  (`class-fields.ts`), with the patterns, the listed words and the methods it
+  checks its fields by. A call is named by the class of what it is called on
+  where the code says which (`python-receivers.ts`): `OrderService.search`
+  for `service.search`. Calls are recorded by the
+  recorder's rules for TypeScript; an argument handed over by name is found
+  by the name of the parameter (`SymbolFact.parameters`), and a function
+  handed to a thread, a queue or a background task is called with the
+  arguments beside it.
 - `python-modules.ts`: which file of the repository a Python module name
   is. Python finds a module from the directories it is started with, which
   a repository does not say, so a name is looked up by its end. An `import`
@@ -310,7 +263,7 @@ without an error).
   unchecked input follows each as the call graph follows any call: when
   the function reached checks what it is handed there, the body is
   checked. One call from the handler, and no further.
-- Where request data ends up (TypeScript and JavaScript). A file says what
+- Where request data ends up. A file says what
   its queries, commands and requests carry (`DangerousCallFact.carries`,
   `OutboundCallFact.targetCarries`), what its calls hand on
   (`ProjectFacts.handedOn`: request input, or what the caller was itself
@@ -324,16 +277,21 @@ without an error).
   data arrives in, and ends where one is written into a query, a command or
   the start of an address. The finding shows the route and the calls between.
   Two readings, leaning opposite ways. Input read in the function itself
-  counts as being in the text unless every function it came through is the
-  project's and returns text of its own: nobody can say what a library did.
+  counts as being in the text a function it was handed to gives, unless that
+  function is the project's and returns text of its own, or only what it
+  found allowed: nobody can say what a library did with a text. It is not in
+  one part of what is given for a key (`url` of the row found by an id), nor
+  in what a method of an object makes, unless that is seen.
   Data handed on by another function is followed only where each step is
   seen: a call the graph resolves, a function seen to give the value back.
   Neither says that something is not reached. What a function gives back is
   asked once for each depth, at most eight functions down, and a parameter is
   followed into at most 64 places of what it is handed, so functions that
-  call one another in circles cost no more than others. Where a query's text
-  is written in one function and run by another, it is reported where it is
-  written.
+  call one another in circles cost no more than others. A query is reported
+  where its text is written, whether that function runs it or another does:
+  that is where it is fixed. Calls are not read in tests, fixtures and
+  examples: nothing follows them from there, and in a large project most are
+  there.
   `scripts/planted.mjs` measures it against flaws planted in public training
   projects (`evaluation/planted/`).
 - What the reading is given. An analysis reads code nobody here wrote, on a

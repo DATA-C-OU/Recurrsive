@@ -6,7 +6,9 @@
  * same facts, so they are kept under a key made of what produced them: the
  * extraction's own code (this package's extractors, the core they use, the
  * parser's version), the file's path and its content. Change any of them and
- * the file is read again: no version to remember to bump.
+ * the file is read again: no version to remember to bump. A file beside the
+ * product (a test) is read without the calls it makes, which nothing
+ * follows: whether they were read is part of the key too.
  *
  * A cache is a file. It holds the facts the last analysis used and nothing
  * else, so a deleted or changed file's facts leave it at the next save.
@@ -30,13 +32,13 @@ interface CacheFile {
 /** Facts of files by their content, from one analysis to the next. */
 export interface FactCache {
   /** The facts of this file as it is now, when they were kept; a fresh copy each time. */
-  get(path: string, content: string): TsFileFacts | undefined;
+  get(path: string, content: string, followed?: boolean): TsFileFacts | undefined;
   /** Keeps the facts of this file as it is now (a copy: what is done to them afterwards does not reach the cache). */
-  set(path: string, content: string, facts: TsFileFacts): void;
+  set(path: string, content: string, facts: TsFileFacts, followed?: boolean): void;
 }
 
-const keyOf = (path: string, content: string): string =>
-  createHash('sha256').update(extractorVersion()).update('\0').update(path).update('\0').update(content).digest('hex');
+const keyOf = (path: string, content: string, followed: boolean): string =>
+  createHash('sha256').update(extractorVersion()).update('\0').update(path).update(followed ? '\0' : '\0\0').update(content).digest('hex');
 
 /** A cache kept in one file. `open` reads it (a missing, unreadable or older one is empty), `save` writes what this analysis used. */
 export class FileFactCache implements FactCache {
@@ -59,8 +61,8 @@ export class FileFactCache implements FactCache {
     return new FileFactCache(file, kept);
   }
 
-  get(path: string, content: string): TsFileFacts | undefined {
-    const key = keyOf(path, content);
+  get(path: string, content: string, followed = true): TsFileFacts | undefined {
+    const key = keyOf(path, content, followed);
     const facts = this.kept.get(key);
     if (!facts) return undefined;
     this.reused++;
@@ -69,9 +71,9 @@ export class FileFactCache implements FactCache {
     return { ...copy, frameworks: new Set(copy.frameworks) };
   }
 
-  set(path: string, content: string, facts: TsFileFacts): void {
+  set(path: string, content: string, facts: TsFileFacts, followed = true): void {
     this.extracted++;
-    this.used.set(keyOf(path, content), structuredClone({ ...facts, frameworks: [...facts.frameworks] }));
+    this.used.set(keyOf(path, content, followed), structuredClone({ ...facts, frameworks: [...facts.frameworks] }));
   }
 
   /** Writes the facts this analysis used, and nothing else, in place of the file (written aside, then moved). */

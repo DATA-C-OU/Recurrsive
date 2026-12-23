@@ -276,3 +276,21 @@ function readChainText(expr: ts.Expression): string | undefined {
   }
   return undefined;
 }
+
+/** A template's text and what is written into it, in order; a placeholder's number (`$${n}`) is text of its own. */
+export function templatePieces(x: ts.TemplateExpression): Array<string | ts.Expression> {
+  const placeholders = placeholderSpans(x);
+  return [x.head.text, ...x.templateSpans.flatMap((s) => [placeholders.has(s.expression) ? '0' : s.expression, s.literal.text])];
+}
+
+/** The operands of `a + b + c`, in order. */
+export function concatenated(x: ts.BinaryExpression): ts.Expression[] {
+  const pieces: ts.Expression[] = [];
+  let at: ts.Expression = x;
+  while (ts.isBinaryExpression(at) && at.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    pieces.push(unwrap(at.right));
+    at = unwrap(at.left);
+  }
+  pieces.push(at);
+  return pieces.reverse();
+}
