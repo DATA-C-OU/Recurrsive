@@ -102,7 +102,7 @@ export function scanSecrets(path: string, content: string): SecretFact[] {
 
 const PLACEHOLDER = /(example|sample|dummy|placeholder|changeme|change-me|your[-_ ]|xxx|\*\*\*|<[^>]+>|\$\{|test|fake|mock|redacted|todo|none|null|undefined|secret|password)/i;
 
-/** Whether a string literal assigned to a secret-looking name reads as a real value: not a placeholder, a name, a URL without credentials or prose. */
+/** Whether a string literal assigned to a secret-looking name reads as a real value: not a placeholder, a name (an identifier, a URN), an address without credentials or prose. */
 export function looksLikeRealSecret(value: string): boolean {
   if (value.length < 8 || value.length > 200) return false;
   // identifiers such as `customer_api_key`, `api-token-name` or a sentinel `__flat_cost__` are names, not values
@@ -114,7 +114,10 @@ export function looksLikeRealSecret(value: string): boolean {
   if (classes < 2) return false;
   if (PLACEHOLDER.test(value)) return false;
   if (/^[A-Z_]+$/.test(value)) return false; // env var name, not a value
-  if (/^https?:\/\//.test(value) && !/:[^/@]+@/.test(value)) return false;
+  // A name in a registered namespace says what kind of thing something is: `urn:ietf:params:oauth:token-type:access_token`
+  if (/^urn:[a-z0-9][a-z0-9-]{0,31}:/i.test(value)) return false;
+  // An address, in any scheme, holds a credential only when one is written in it (`scheme://user:password@host`)
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) && !/:[^/@]+@/.test(value)) return false;
   if (/\s/.test(value)) return false;
   return new Set(value).size >= 6;
 }

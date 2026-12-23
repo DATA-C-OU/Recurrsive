@@ -34,7 +34,7 @@ import type {
   SymbolFact,
 } from '@recurrsive/core';
 import { assignsSecret, redact, scanSecrets } from './secrets.js';
-import { containsAwait, countedBy, endsOnLastTry, iterationsIndependent, saysItRanOut, statementsAfter } from './ts-loops.js';
+import { awaitsIterationWork, countedBy, endsOnLastTry, iterationsIndependent, saysItRanOut, statementsAfter } from './ts-loops.js';
 import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, reexportedNames, takenFrom } from './ts-module.js';
 import { CallRecorder } from './ts-calls.js';
 import { codeText } from './ts-code-text.js';
@@ -921,14 +921,15 @@ export function extractTypeScript(path: string, content: string): TsFileFacts {
    * is intentional sequencing, and while/do loops are usually polling or
    * pagination: only for/for-of/for-in whose iterations are independent are
    * parallelisable, and only over more than a few items (three awaits over a
-   * written-out list gain nothing).
+   * written-out list gain nothing). A loop that only waits between its
+   * iterations (a pause, a turn given to the runtime) awaits no work.
    */
   const awaitInLoop = (node: ts.ForStatement | ts.ForOfStatement | ts.ForInStatement): void => {
     const forAwait = ts.isForOfStatement(node) && !!node.awaitModifier;
     // a list written out in the loop, however it is typed (`[a, b] as const`)
     const listed = ts.isForOfStatement(node) ? unwrap(node.expression) : undefined;
     const fewItems = !!listed && ts.isArrayLiteralExpression(listed) && listed.elements.length <= 3 && !listed.elements.some(ts.isSpreadElement);
-    if (forAwait || fewItems || !containsAwait(node.statement) || !iterationsIndependent(node)) return;
+    if (forAwait || fewItems || !awaitsIterationWork(node) || !iterationsIndependent(node)) return;
     out.performance.push({ kind: 'await_in_loop', detail: snippet(node).slice(0, 80), loc: loc(node), ...enclosing() });
   };
 

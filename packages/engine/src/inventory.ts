@@ -9,7 +9,7 @@
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstat, readdir, readFile } from 'node:fs/promises';
+import { lstat, open, readdir, readFile } from 'node:fs/promises';
 import { join, posix, relative, sep } from 'node:path';
 import { promisify } from 'node:util';
 import ignore from 'ignore';
@@ -19,8 +19,15 @@ import { batchProcess, isProgrammingLanguage, PARSED_LANGUAGES, PROGRAMMING_LANG
 
 const exec = promisify(execFile);
 
-/** Files above this size are inventoried but not parsed. */
+/** A text file above this size is inventoried and its content not read, unless it is read as one of the kinds below. */
 export const MAX_PARSE_BYTES = 1_000_000;
+/**
+ * The project's own code in a language Recurrsive reads is read up to this
+ * size. A file a person wrote does grow past a megabyte (the first one met
+ * was a server's main module of 23,810 lines), and it is the file the rules
+ * have most to say about; what is larger than this is not written by hand.
+ */
+const MAX_CODE_BYTES = 4_000_000;
 /**
  * A document read as data, a lockfile or an API description, is read up to
  * this size: a large project's runs to several megabytes, and a fact read
@@ -105,8 +112,31 @@ export const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-loc
 /** An OpenAPI or Swagger document, by its name (`openapi.yaml`, `swagger.json`, `immich-openapi-specs.json`). */
 const API_DESCRIPTION = /(^|\/)[^/]*(openapi|swagger)[^/]*\.(json|ya?ml)$/i;
 
-/** How much of a file is read, by what it is read as: a document of facts whole, anything else within MAX_PARSE_BYTES. */
-const readLimit = (path: string): number => ([LOCKFILE, API_DESCRIPTION].some((data) => data.test(path)) ? MAX_DATA_BYTES : MAX_PARSE_BYTES);
+/** How much of a file is read, by what it is read as: a document of facts whole, code in a parsed language within MAX_CODE_BYTES, anything else within MAX_PARSE_BYTES. */
+function readLimit(path: string, language: Language): number {
+  if ([LOCKFILE, API_DESCRIPTION].some((data) => data.test(path))) return MAX_DATA_BYTES;
+  return PARSED_LANGUAGES.has(language) ? MAX_CODE_BYTES : MAX_PARSE_BYTES;
+}
+
+/**
+ * JavaScript whose lines are longer than a person writes is a tool's output
+ * (a bundle, a minified library), whatever it is named: the measure GitHub's
+ * Linguist uses, an average line over 110 bytes. A short file is left to its
+ * name: one long line in it is a person's.
+ */
+const MINIFIED_LINE_BYTES = 110;
+const MINIFIED_MIN_BYTES = 4_000;
+
+/** A file's size, in bytes and lines: what says whether a person wrote it. */
+export interface FileShape {
+  bytes: number;
+  lines: number;
+}
+
+function isMinified(language: Language, shape: FileShape | undefined): boolean {
+  return language === 'javascript' && shape !== undefined && shape.bytes >= MINIFIED_MIN_BYTES && shape.lines > 0
+    && shape.bytes / shape.lines > MINIFIED_LINE_BYTES;
+}
 
 /** Files whose directory is a package root: a manifest makes it one. */
 const MANIFEST = /(^|\/)(package\.json|pyproject\.toml|setup\.py|setup\.cfg|go\.mod|Cargo\.toml|pom\.xml|build\.gradle(\.kts)?)$/;
@@ -259,10 +289,11 @@ async function notLintedOf(root: string, paths: readonly string[]): Promise<Set<
 
 const SINGLE_PACKAGE: RepositoryLayout = { packageRoots: new Set(['']), generated: new Set(), notLinted: new Set() };
 
-export function roleOf(path: string, language: Language, head = '', layout: RepositoryLayout = SINGLE_PACKAGE): FileRole {
+export function roleOf(path: string, language: Language, head = '', layout: RepositoryLayout = SINGLE_PACKAGE, shape?: FileShape): FileRole {
   const { packageRoots } = layout;
   if (VENDORED_PATTERNS.some((p) => p.test(path))) return 'vendored';
-  if (layout.generated.has(path) || GENERATED_PATTERNS.some((p) => p.test(path)) || /@generated|DO NOT EDIT|auto-?generated/i.test(head)) {
+  if (layout.generated.has(path) || GENERATED_PATTERNS.some((p) => p.test(path)) || /@generated|DO NOT EDIT|auto-?generated/i.test(head)
+    || isMinified(language, shape)) {
     return 'generated';
   }
   if (FIXTURE_PATTERNS.some((p) => p.test(path))) return 'fixture';
@@ -329,6 +360,35 @@ export async function gitHead(root: string): Promise<string | undefined> {
 }
 
 /**
+ * The hash, the number of lines and the first characters of a file that is
+ * not held in memory: read as a stream, so its size costs time and no memory.
+ * A binary file (a NUL in its first bytes) has no lines.
+ */
+async function measure(absPath: string): Promise<{ hash: string; lines: number; head: string }> {
+  const digest = createHash('sha256');
+  const buffer = Buffer.allocUnsafe(256 * 1024);
+  let newlines = 0;
+  let bytes = 0;
+  let first: Buffer | undefined;
+  const file = await open(absPath, 'r');
+  try {
+    for (;;) {
+      const { bytesRead } = await file.read(buffer, 0, buffer.length);
+      if (bytesRead === 0) break;
+      const chunk = buffer.subarray(0, bytesRead);
+      first ??= Buffer.from(chunk.subarray(0, 8000));
+      digest.update(chunk);
+      bytes += bytesRead;
+      for (let at = chunk.indexOf(10); at !== -1; at = chunk.indexOf(10, at + 1)) newlines++;
+    }
+  } finally {
+    await file.close();
+  }
+  const binary = first?.includes(0) ?? false;
+  return { hash: digest.digest('hex'), lines: binary || bytes === 0 ? 0 : newlines + 1, head: binary ? '' : (first?.subarray(0, 400).toString('utf8') ?? '') };
+}
+
+/**
  * Inventory every tracked or untracked-but-not-ignored file under `root`.
  * Directories that are never source (node_modules, dist, …) are excluded
  * even when not git-ignored.
@@ -362,15 +422,22 @@ export async function inventory(root: string): Promise<InventoryEntry[]> {
       let content: string | undefined;
       let hash = '';
       let lines = 0;
-      if (!BINARY_EXT.has(ext) && size <= readLimit(path)) {
+      let head = '';
+      if (!BINARY_EXT.has(ext) && size <= readLimit(path, language)) {
         const buf = await readFile(absPath);
         hash = createHash('sha256').update(buf).digest('hex');
         if (!buf.subarray(0, 8000).includes(0)) {
           content = buf.toString('utf8');
           lines = content.length === 0 ? 0 : content.split('\n').length;
+          head = content.slice(0, 400);
         }
+      } else if (!BINARY_EXT.has(ext) && isProgrammingLanguage(language)) {
+        // Code too large to read is still measured: its size in lines and its hash are facts rules and the record of a fix read
+        ({ hash, lines, head } = await measure(absPath));
       }
-      const role = roleOf(path, language, content?.slice(0, 400) ?? '', layout);
+      const role = roleOf(path, language, head, layout, { bytes: size, lines });
+      // What the project builds with and does not maintain is read for what it imports, within the size of any other text
+      if ((role === 'generated' || role === 'vendored') && size > MAX_PARSE_BYTES) content = undefined;
       entries.push({ path, absPath, language, role, bytes: size, lines, hash, ...(content !== undefined ? { content } : {}) });
     },
     { batchSize: 64 },

@@ -91,7 +91,12 @@ export function listedCommits(evidence: HistoryEvidence, noun = 'commit'): strin
     : `the ${plural(evidence.total, noun)}`;
 }
 
-export type EvidenceNeedId = 'code' | 'code.importers' | 'git.history' | 'git.history.complete-window' | 'vulnerabilities.lookup';
+/**
+ * What a rule can need. `code.importers.<ecosystem>` is the need of a rule
+ * that says nothing imports or uses something written in that ecosystem's
+ * languages: every file that could import it was read.
+ */
+export type EvidenceNeedId = 'code' | `code.importers.${Ecosystem}` | 'git.history' | 'git.history.complete-window' | 'vulnerabilities.lookup';
 
 /** The facts that come from reading code: functions, calls, imports, routes and what else an extractor finds in a parsed file. */
 type CodeFactKey = 'symbols' | 'imports' | 'exports' | 'endpoints' | 'requestHooks' | 'outbound' | 'llmClients' | 'llmCalls' | 'envVars'
@@ -161,8 +166,12 @@ export const IMPORTING_LANGUAGES: Record<Ecosystem, ReadonlySet<string>> = {
   go: new Set(['go']),
 };
 
-/** The languages that can import what parsed code exports: those of the ecosystems whose code is read. */
-const IMPORTERS_OF_PARSED: ReadonlySet<string> = new Set([...IMPORTING_LANGUAGES.npm, ...IMPORTING_LANGUAGES.pypi]);
+/** The ecosystem whose importers a need names, when it is one of those needs. */
+const IMPORTERS_NEEDED: Partial<Record<EvidenceNeedId, Ecosystem>> = {
+  'code.importers.npm': 'npm',
+  'code.importers.pypi': 'pypi',
+  'code.importers.go': 'go',
+} satisfies Record<`code.importers.${Ecosystem}`, Ecosystem>;
 
 /** The project's own files (not copied in, not written by a tool) in these languages whose code was not read. */
 export function unreadFiles(facts: Pick<ProjectFacts, 'files'>, languages: ReadonlySet<string>, dir?: string): FileFact[] {
@@ -551,12 +560,13 @@ function evidenceFor(need: EvidenceNeedId, facts: ProjectFacts): EvidenceRequire
       ? { id: need, state: 'failed', reason: `the lookup of known vulnerabilities did not complete (${facts.vulnerabilities.failed})` }
       : { id: need, state: 'available' };
   }
-  if (need === 'code.importers') {
-    // A rule that says nothing imports or uses something has read every file that could
-    const unread = unreadFiles(facts, IMPORTERS_OF_PARSED);
+  const importersOf = IMPORTERS_NEEDED[need];
+  if (importersOf !== undefined) {
+    // A rule that says nothing imports or uses something has read every file that could: one in a language that can import it
+    const unread = unreadFiles(facts, IMPORTING_LANGUAGES[importersOf]);
     return unread.length === 0
       ? { id: need, state: 'available' }
-      : { id: need, state: 'unavailable', reason: `${plural(unread.length, 'file')} that can import the project's modules ${unread.length === 1 ? 'was' : 'were'} not read (${byLanguage(unread)})` };
+      : { id: need, state: 'unavailable', reason: `${plural(unread.length, 'file')} that can import what the rule reports ${unread.length === 1 ? 'was' : 'were'} not read (${byLanguage(unread)})` };
   }
   if (!facts.history) return { id: need, state: 'unavailable', reason: NO_HISTORY };
   if (need === 'git.history.complete-window' && facts.history.window.truncated) {

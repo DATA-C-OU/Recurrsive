@@ -158,7 +158,7 @@ describe('a project of which some code is read and some is not', () => {
   it('does not say nothing uses what an unread file may use: an export, a dependency, a described route', () => {
     // the export only the Vue file imports
     expect(ruleOf(run, 'architecture.unused-export')).toEqual([]);
-    expect(forCode(run)).toEqual([{ ruleId: 'architecture.unused-export', needId: 'code.importers', state: 'unavailable', reason: "1 file that can import the project's modules was not read (Vue 1)" }]);
+    expect(forCode(run)).toEqual([{ ruleId: 'architecture.unused-export', needId: 'code.importers.npm', state: 'unavailable', reason: '1 file that can import what the rule reports was not read (Vue 1)' }]);
     // the dependency only the Vue file imports
     expect(ruleOf(run, 'dependency.unused-runtime-dependency')).toEqual([]);
     // the route only the Go service registers
@@ -184,5 +184,53 @@ describe('a rule says what it reads', () => {
     expect(repository.length).toBeGreaterThan(0);
     expect(READS_CODE.size + repository.length).toBe(allRules().length);
     expect(repository.filter((id) => READS_CODE.has(id))).toEqual([]);
+  });
+});
+
+describe('what a rule waits for is the code that could hold what it reports', () => {
+  const PACKAGE = JSON.stringify({ name: 'service', version: '1.0.0', private: true, scripts: { start: 'node src/server.js' } }, null, 2);
+  const SERVER = "import { helper } from './helper';\n\nconsole.log(helper());\n";
+  // `neverUsed` is imported by nothing
+  const HELPER = "export function helper(): string { return 'ok'; }\nexport function neverUsed(): number { return 1; }\n";
+  const unusedExports = (run: AnalysisRun) => ruleOf(run, 'architecture.unused-export').map((f) => f.description);
+
+  it('says a TypeScript export is unused where a Python file was not read: Python does not import it', async () => {
+    const line = 'value = compute(first_argument, second_argument)\n';
+    const run = await analyzeProject(await repository({
+      'package.json': PACKAGE, 'src/server.ts': SERVER, 'src/helper.ts': HELPER,
+      // past the size code is read up to
+      'jobs/table.py': line.repeat(Math.ceil(4_100_000 / line.length)),
+    }));
+    expect(run.coverage.code).toMatchObject({ files: 3, read: 2, unread: { python: 1 } });
+    expect(forCode(run)).toEqual([]);
+    expect(unusedExports(run)).toEqual([expect.stringContaining('`neverUsed`')]);
+  });
+
+  it('does not count a bundle the project serves as source it left unread', async () => {
+    const run = await analyzeProject(await repository({
+      'package.json': PACKAGE, 'src/server.ts': SERVER, 'src/helper.ts': HELPER,
+      // a library copied in as one file: 1.3 MB in two lines, named like any module
+      'src/static/viewer-1.81.0.js': `${'a=b(c,d);'.repeat(150_000)}\n${'e=f(g,h);'.repeat(10)}`,
+    }));
+    expect(run.facts.files.find((f) => f.path === 'src/static/viewer-1.81.0.js')?.role).toBe('generated');
+    expect(run.coverage.code).toEqual({ files: 2, read: 2, unread: {} });
+    expect(forCode(run)).toEqual([]);
+    expect(unusedExports(run)).toEqual([expect.stringContaining('`neverUsed`')]);
+  });
+
+  it('reads a module a person wrote that is larger than a megabyte, and reports what is in it', async () => {
+    // What is under test is the file's size, so its megabyte is in what costs little to read: 500 functions, each
+    // explained at length, and few statements. (Tens of thousands of statements took 2.6 s here and ran past the
+    // tests' 30 s on a loaded CI machine.)
+    const explained = `    \"\"\"${'Explains what the step does, at the length a real module does. '.repeat(40)}\"\"\"`;
+    const filler = Array.from({ length: 500 }, (_, i) => `def step_${i}(value):\n${explained}\n    return value + ${i}\n`).join('\n');
+    const source = `import subprocess\nfrom flask import Flask, request\n\napp = Flask(__name__)\n\n${filler}\n@app.route('/run', methods=['POST'])\ndef run():\n    return subprocess.check_output('ls ' + request.args['dir'], shell=True)\n`;
+    expect(source.length).toBeGreaterThan(1_000_000);
+    const run = await analyzeProject(await repository({ 'requirements.txt': 'flask==3.0.0\n', 'app/server.py': source }));
+    expect(run.coverage.code).toEqual({ files: 1, read: 1, unread: {} });
+    expect(run.coverage.productLines).toBe(source.split('\n').length);
+    expect(ruleOf(run, 'security.shell-command-from-input').flatMap((f) => f.locations.map((l) => l.file))).toEqual(['app/server.py']);
+    // the largest file of all is the one the size rule is for
+    expect(ruleOf(run, 'architecture.oversized-module').flatMap((f) => f.locations.map((l) => l.file))).toEqual(['app/server.py']);
   });
 });

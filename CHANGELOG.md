@@ -503,6 +503,48 @@ they remain in the git history.
 
 ### Fixed
 
+- Analyzing a large Python project no longer needs the memory of every file
+  it parsed. A parser's syntax tree is freed between turns of the event loop,
+  and the code was read in one unbroken loop, so every tree was held until
+  the last file: on a project of 10,494 Python files, reading the code passed
+  8 GB and the command line was stopped by the kernel at 13.9 GB. The loop
+  now gives the runtime a turn every 20 files, and the same project is read
+  in under 2 GB.
+- The largest file is read. A file over 1 MB was listed with no lines and no
+  hash and its code not read, which left out a server's main module of 23,810
+  lines, the file the rules have most to say about, and kept the rule for
+  oversized files from seeing the most oversized. The project's own code in a
+  language Recurrsive reads is now read up to 4 MB, and code larger than that
+  is still measured (its lines, its hash).
+- A bundle is not the project's source. JavaScript whose lines are longer
+  than a person writes (an average over 110 bytes, GitHub Linguist's measure
+  of a minified file) is generated, whatever it is named: a viewer copied in
+  as one 5 MB file was counted as source that was not read, and kept the rule
+  for unused exports from running.
+- "Nothing uses it" waits only for the files that could. The rule for unused
+  exports, which is about TypeScript and JavaScript, was not run when a
+  Python file had not been read; its need is now of the languages that can
+  import what it reports.
+- A name that says what kind of thing something is, is not a credential. A
+  constant named for a token type and holding its registered URN
+  (`urn:ietf:params:oauth:token-type:access_token`) was reported as a
+  committed credential at high severity. A URN is never a secret, and an
+  address is one only when a credential is written in it, in any scheme
+  (`postgresql://user:password@host` is, `redis://host` is not).
+- A loop that only waits between its iterations is not work to run together.
+  "Independent async calls awaited one at a time" reported a loop whose only
+  await is a pause, a turn given to the runtime or a wait for a limiter
+  (found on Recurrsive itself, on the turn above). It now reports a loop that
+  awaits work of its iterations: an await whose value is used, or that is
+  given something the iteration binds. In TypeScript, JavaScript and Python.
+- The same rule reads a Python loop as it reads a TypeScript one. In Python
+  it reported every loop with an await, `while` loops included: one that
+  polls until something is ready, one that pages with a cursor, one that
+  writes on a single connection. It now asks of a Python `for` loop what it
+  asks of a TypeScript one (no `break`, `continue` or `return`, no write to
+  an outer name, no shared connection, no batching already), and in both
+  languages a loop that `yield`s is not reported. On a project of 10,494
+  Python files it reported 875 loops and now reports 261.
 - The local MCP tools compare an analysis with the one before, as the CLI
   does: with the record `recurrsive analyze` keeps in the project's directory
   when there is one, so a rejection made with the CLI is not open again for

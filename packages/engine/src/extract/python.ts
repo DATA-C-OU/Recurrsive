@@ -8,6 +8,7 @@ import { stableId } from '@recurrsive/core';
 import type { FactLocation, LlmProvider, Presence } from '@recurrsive/core';
 import type { TsFileFacts } from './typescript.js';
 import { assignsSecret, redact } from './secrets.js';
+import { awaitsParallelWork } from './python-loops.js';
 import { scanSecrets } from './secrets.js';
 import { bodyUse } from './python-input.js';
 
@@ -300,7 +301,6 @@ class PythonFile {
       case 'try_statement':
         return this.tryStatement(n);
       case 'for_statement':
-      case 'while_statement':
         this.loop(n);
         break;
       case 'call':
@@ -455,10 +455,9 @@ class PythonFile {
     return !commented && (stmts.length === 0 || (stmts.length === 1 && stmts[0]!.type === 'pass_statement'));
   }
 
+  /** A `for` loop whose awaited work could run together (./python-loops.ts). */
   private loop(n: TSNode): void {
-    const body = n.childForFieldName('body');
-    const hasAwait = (x: TSNode): boolean => x.type === 'await' || (x.type !== 'function_definition' && x.type !== 'lambda' && x.namedChildren.some(hasAwait));
-    if (body && hasAwait(body) && !n.text.startsWith('async for')) {
+    if (awaitsParallelWork(n)) {
       this.out.performance.push({ kind: 'await_in_loop', detail: n.text.split('\n')[0]!.slice(0, 80), loc: this.loc(n), ...this.enclosing() });
     }
   }
