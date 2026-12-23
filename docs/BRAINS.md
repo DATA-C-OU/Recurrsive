@@ -358,9 +358,9 @@ Design direction:
 - make accept, reject, correct and forget distinct actions with a preview of what changes;
 - show an incomplete or stale source as a visible limitation, never a decorative warning badge;
 - avoid robot/brain illustrations, glowing-circuit clichés, model-brand personalities and claims of human-like understanding;
-- maintain a product-specific experience under the Recurrsive suite standards; do not copy the Analyzer dashboard's information architecture or imply its functions are Brain features.
+- maintain a product-specific experience under the Neursive suite standards; do not copy the Analyzer dashboard's information architecture or imply its functions are Brain features.
 
-The family name **Recurrsive Brains** is used here as an internal product-family label. Public brand lockups, public product naming and visual assets remain subject to the suite's legal clearance and the complete suite brand-system work. The existing Analyzer brand guide is not automatically the Brains brand guide.
+The family name **Neursive Brains** is used here as an internal product-family label. Public brand lockups, public product naming and visual assets remain subject to the suite's legal clearance and the complete suite brand-system work. The existing Analyzer brand guide is not automatically the Brains brand guide.
 
 The product must be responsive, keyboard-operable and screen-reader understandable. Localization and right-to-left behavior are architecture requirements, but the initial supported interface languages and quality bar must be tested with real readers before a public language-availability claim is made.
 
