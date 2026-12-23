@@ -780,9 +780,7 @@ export class ServerState {
     });
     const { run, graph } = result;
     for (const failure of run.analyzers.failed) logger.warn(`Analyzer ${failure.id} failed: ${failure.error}`);
-    if (run.facts.stats.parseErrors.length > 0) {
-      logger.warn(`${run.facts.stats.parseErrors.length} file(s) could not be parsed`);
-    }
+    for (const { file, reason } of run.coverage.unreadable?.files ?? []) logger.warn(`Not read: ${file}: ${reason}`);
     for (const finding of run.findings) {
       this.broadcast({
         type: 'analysis:finding',

@@ -104,6 +104,14 @@ describe('CoverageNotice', () => {
   });
 });
 
+describe('files that could not be read', () => {
+  it('are named with why when every rule ran and all the source was read (a manifest, a configuration)', () => {
+    const summary = 'All 40 rules ran; 1 file could not be read: package.json (it is not JSON).';
+    render(<CoverageNotice coverage={{ ...base, unreadable: { count: 1, files: [{ file: 'package.json', reason: 'it is not JSON' }] }, summary }} />);
+    expect(screen.getByRole('status')).toHaveTextContent(summary);
+  });
+});
+
 describe('files a rule could not judge', () => {
   it('says which rule, how many files and why, and that what it did not find there was not checked', () => {
     render(<CoverageNotice coverage={{ ...base, not_assessed: [{ rule_id: 'architecture.unused-export', files: ['a.ts', 'b.ts', 'c.ts', 'd.ts'], reason: 'nothing in their package is known to start' }] }} />);

@@ -14,7 +14,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { analyzeProject, extractFacts } from '../index.js';
+import { analyzeProject, describeCoverage, extractFacts } from '../index.js';
 import type { AnalysisRun, FactCache } from '../index.js';
 import { boundaryDirective } from '../facts.js';
 import { MAX_ROUTES, OutOfTime, Reading, stretched, timeFor } from '../reading.js';
@@ -88,6 +88,8 @@ describe('a file the reader cannot read', () => {
     const run = await analyzed({ ...PRODUCT, 'src/a.ts': hostile });
     expect(routes(run)).toEqual(PRODUCT_ROUTES);
     expect(notRead(run)).toEqual([`src/a.ts: ${TOO_DEEP}`]);
+    // Named with why in what every surface says of the analysis
+    expect(describeCoverage(run.coverage)).toContain(`1 file could not be read: src/a.ts (${TOO_DEEP})`);
   });
 
   it('is one the parser does not finish in the time a file of its size is given', async () => {
@@ -95,7 +97,7 @@ describe('a file the reader cannot read', () => {
     const run = await analyzed({ ...PRODUCT, 'src/held.tsx': `const a = ${'<,'.repeat(8000)};\n` });
     expect(routes(run)).toEqual(PRODUCT_ROUTES);
     expect(notRead(run)).toEqual(['src/held.tsx: reading it took longer than the 3 s a file of its size is given']);
-    // on a machine that keeps the reader waiting the file is read once more, with up to eight times the watch
+    // read twice, the second time with eight times the watch
   }, 90_000);
 
   it('keeps nothing of it for the next analysis', async () => {
@@ -335,6 +337,8 @@ describe('a project made to cost what joins its files', () => {
       'openapi.json': JSON.stringify(description),
       'src/routes.ts': lines("import express from 'express';", 'const app = express();', 'function answer(req, res) { res.end(); }', ...times(10_000, (i) => `app.get('/r${i}/:id', answer);`), "app.get('/extra/:id', answer);"),
     });
+    // said first: a file that was not read is why routes are missing, and its reason is what to look into
+    expect(notRead(run)).toEqual([]);
     expect(run.facts.endpoints).toHaveLength(10_001);
     // the one route the description leaves out is the one reported
     const drift = run.findings.filter((f) => f.metadata?.['rule_id'] === 'api.spec-drift');
@@ -414,87 +418,71 @@ describe('a reading', () => {
     expect(restored).toBe(1);
   });
 
-  /** A machine that gives the reader all the time the clock counts: its time ran out, and it had had it. */
-  const unshared = (): number => performance.now();
-  /** Holds the thread for a time without the processor, as a machine busy with other work does to a reader. */
+  /** Holds the thread for a time, as a machine busy with other work does to a reader. */
   const kept = (ms: number): void => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
+  /** Would spin for a minute: nothing in the reader itself gives up. */
+  const spin = (): void => { const started = Date.now(); while (Date.now() - started < 60_000) { /* a pattern that never ends does this */ } };
+  const TOO_LONG = 'reading it took longer than the 3 s a file of its size is given';
 
-  it('names the file that held its reader, and reads those before and after it', () => {
-    const reading = new Reading(undefined, unshared);
-    const started = Date.now();
-    const read = (some: Array<{ path: string }>): string[] => some.map((f) => {
-      // would spin for a minute: nothing in the reader itself gives up
-      if (f.path === 'slow.ts') while (Date.now() - started < 60_000) { /* a pattern that never ends does this */ }
-      return f.path;
-    });
+  it('names the file that held its reader twice, and reads those before and after it', () => {
+    // no patience: the second reading has the time of the first
+    const reading = new Reading(undefined, 0);
     const asked: string[] = [];
-    const counted = (some: Array<{ path: string }>): string[] => { asked.push(...some.map((f) => f.path)); return read(some); };
-    expect(reading.each([file('a.ts'), file('slow.ts', 100), file('b.ts')], counted)).toEqual(['a.ts', 'b.ts']);
-    // held once for the time it is given, not once with the others and once more alone
-    expect(asked).toEqual(['a.ts', 'slow.ts', 'b.ts']);
-    expect(reading.notRead).toEqual([{ file: 'slow.ts', error: 'reading it took longer than the 3 s a file of its size is given' }]);
-  }, 20_000);
+    const read = (some: Array<{ path: string }>): string[] => some.map((f) => { asked.push(f.path); if (f.path === 'slow.ts') spin(); return f.path; });
+    expect(reading.each([file('a.ts'), file('slow.ts', 100), file('b.ts')], read)).toEqual(['a.ts', 'b.ts']);
+    expect(asked).toEqual(['a.ts', 'slow.ts', 'slow.ts', 'b.ts']);
+    expect(reading.notRead).toEqual([{ file: 'slow.ts', error: TOO_LONG }]);
+  }, 40_000);
 
   it('stops a reader that holds a file longer than a file of its size is given', () => {
     expect(timeFor(0)).toBe(3000);
     expect(timeFor(1_000_000)).toBe(13_000);
-    const reading = new Reading(undefined, unshared);
-    const started = Date.now();
+    const reading = new Reading(undefined, 0);
     let asked = 0;
-    // would spin for a minute: nothing in the reader itself gives up
-    const spin = (): number => { asked++; while (Date.now() - started < 60_000) { /* a pattern that never ends does this */ } return 1; };
-    expect(reading.file(file('slow.txt', 100), spin, 0)).toBe(0);
-    // stopped when its time was up, and not given the file again: the time was its own
-    expect(asked).toBe(1);
-    expect(reading.notRead).toEqual([{ file: 'slow.txt', error: 'reading it took longer than the 3 s a file of its size is given' }]);
+    expect(reading.file(file('slow.txt', 100), () => { asked++; spin(); return 1; }, 0)).toBe(0);
+    expect(asked).toBe(2);
+    expect(reading.notRead).toEqual([{ file: 'slow.txt', error: TOO_LONG }]);
     // and reads the next file
     expect(reading.file(file('next.txt'), () => 2, 0)).toBe(2);
-  }, 20_000);
+  }, 40_000);
 
-  it('reads a file once more when the machine kept its reader waiting, the watch stretched by how slow it was', () => {
-    // a loaded machine took six seconds over a file that reads in half of one, and the analysis lost its routes
-    let restored = 0;
-    const reading = new Reading(() => { restored++; });
-    const given: number[] = [];
-    const read = (): string => {
-      given.push(stretched(1000));
-      // the clock runs out while the reader waits its turn: it has had none of its time
-      if (given.length === 1) kept(timeFor(100) + 300);
-      return 'read';
-    };
-    expect(reading.file(file('routes.ts', 100), read, 'not read')).toBe('read');
-    expect(reading.notRead).toEqual([]);
-    // read twice, the readers put back in between, and a reader that keeps a watch of its own told to stretch it the second time
-    expect(given).toEqual([1000, 8000]);
-    expect(restored).toBe(1);
-    expect(stretched(1000)).toBe(1000);
-  }, 30_000);
+  it('reads a file once more, with eight times the time, however the time was lost', () => {
+    // a loaded machine took six seconds over a file that reads in half of one, and the analysis lost its routes. What the
+    // machine measured did not tell it from a file at fault: the processor had been the reader's by its own account
+    for (const lost of [spin, () => kept(timeFor(100) + 300)]) {
+      let restored = 0;
+      const reading = new Reading(() => { restored++; });
+      const given: number[] = [];
+      expect(reading.file(file('routes.ts', 100), () => { given.push(stretched(1000)); if (given.length === 1) lost(); return 'read'; }, 'not read')).toBe('read');
+      expect(reading.notRead).toEqual([]);
+      // the readers put back in between, and a reader that keeps a watch of its own told to stretch it the second time
+      expect(given).toEqual([1000, 8000]);
+      expect(restored).toBe(1);
+      expect(stretched(1000)).toBe(1000);
+    }
+  }, 40_000);
 
-  it('stretches the watch by as much as the machine was slow, whatever the measure comes to', () => {
-    // a machine that gives the reader a third of the time: the watch is stretched three times, by a number that is no whole one
-    const reading = new Reading(undefined, () => performance.now() / 3);
+  it('spends no more on longer readings than an analysis has patience for', () => {
+    // patience for a sixth of a longer reading, by a number that is no whole one: the watch is what is left of it
+    const reading = new Reading(undefined, 4000.5);
     const given: number[] = [];
-    const started = Date.now();
-    const read = (): string => {
-      given.push(stretched(1000));
-      // spins past its watch the first time, and reads the second
-      if (given.length === 1) while (Date.now() - started < 60_000) { /* held by the machine, not by the file */ }
-      return 'read';
-    };
-    expect(reading.file(file('routes.ts', 100), read, 'not read')).toBe('read');
+    const lostOnce = (): string => { given.push(stretched(1000)); if (given.length % 2 === 1) kept(timeFor(0) + 300); else if (given.length === 2) kept(3500); return 'read'; };
+    expect(reading.file(file('first.ts'), lostOnce, 'not read')).toBe('read');
+    expect(given[1]).toBeCloseTo(4000.5 / 3, 1);
+    // what the first took is gone: the next is read once more all the same, with the time of its first reading
+    expect(reading.file(file('second.ts'), lostOnce, 'not read')).toBe('read');
+    expect(given[3]).toBe(1000);
     expect(reading.notRead).toEqual([]);
-    expect(given).toHaveLength(2);
-    expect(given[1]).toBeGreaterThan(2500);
-    expect(given[1]).toBeLessThan(3500);
-  }, 30_000);
+  }, 60_000);
 
   it('reads it once more among the others too, and names it when the second reading fails', () => {
     const reading = new Reading();
     const asked: string[] = [];
     const read = (some: Array<{ path: string }>): string[] => some.map((f) => {
       asked.push(f.path);
-      if (f.path === 'waited.ts' && asked.filter((path) => path === f.path).length === 1) kept(timeFor(3 * 10) + 300);
-      if (f.path === 'broken.ts') { if (asked.filter((path) => path === f.path).length === 1) kept(timeFor(3 * 10) + 300); else throw new Error('it is not code'); }
+      const first = asked.filter((path) => path === f.path).length === 1;
+      if (f.path === 'waited.ts' && first) kept(timeFor(3 * 10) + 300);
+      if (f.path === 'broken.ts') { if (first) kept(timeFor(3 * 10) + 300); else throw new Error('it is not code'); }
       return f.path;
     });
     expect(reading.each([file('a.ts'), file('waited.ts'), file('b.ts')], read)).toEqual(['a.ts', 'waited.ts', 'b.ts']);
@@ -503,19 +491,15 @@ describe('a reading', () => {
     expect(reading.notRead).toEqual([{ file: 'broken.ts', error: 'it is not code' }]);
   }, 30_000);
 
-  it('holds a reader that keeps a watch of its own to the same: its words when it had its time, the file once more when it had not', () => {
-    const ranOut = (): never => { throw new OutOfTime('the parser did not finish it in the 1 s a file of its size is given', 200); };
-    // the parser's watch ran out and the processor had been the reader's: the file is at fault, in the parser's words
-    const held = new Reading(undefined, unshared);
+  it('holds a reader that keeps a watch of its own to the same: the file once more, and its words when that runs out too', () => {
+    const words = 'the parser did not finish it in the 1 s a file of its size is given';
+    const reading = new Reading();
     let asked = 0;
-    expect(held.file(file('held.py'), () => { asked++; kept(250); return ranOut(); }, 'not read')).toBe('not read');
-    expect(asked).toBe(1);
-    expect(held.notRead).toEqual([{ file: 'held.py', error: 'the parser did not finish it in the 1 s a file of its size is given' }]);
-    // it ran out while the reader waited its turn: read once more
-    const waited = new Reading();
-    asked = 0;
-    expect(waited.file(file('waited.py'), () => { asked++; if (asked === 1) { kept(250); return ranOut(); } return 'read'; }, 'not read')).toBe('read');
+    expect(reading.file(file('held.py'), () => { asked++; throw new OutOfTime(words); }, 'not read')).toBe('not read');
     expect(asked).toBe(2);
-    expect(waited.notRead).toEqual([]);
+    expect(reading.notRead).toEqual([{ file: 'held.py', error: words }]);
+    asked = 0;
+    expect(reading.file(file('waited.py'), () => { asked++; if (asked === 1) throw new OutOfTime(words); return 'read'; }, 'not read')).toBe('read');
+    expect(reading.notRead).toHaveLength(1);
   });
 });

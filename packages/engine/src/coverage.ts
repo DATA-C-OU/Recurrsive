@@ -61,6 +61,12 @@ export interface RuleNotAssessed {
   reason: string;
 }
 
+/** A file nothing was read of, and why, as a person reads it. */
+export interface UnreadableFile {
+  file: string;
+  reason: string;
+}
+
 export interface AnalysisCoverage {
   /** Rules that ran, of the rules this analysis had: every rule, less those reading evidence it did not ask for. */
   rules: { run: number; total: number };
@@ -101,6 +107,14 @@ export interface AnalysisCoverage {
    */
   code?: { files: number; read: number; unread: Record<string, number> };
   /**
+   * The files that could not be read though Recurrsive reads their kind (a
+   * parser failed on one, or it held the reader longer than a file is
+   * given), whatever their role: how many, and the first
+   * {@link UNREADABLE_KEPT} of them by name, each with why. Absent when
+   * every file was read, and in coverage recorded before it was.
+   */
+  unreadable?: { count: number; files: UnreadableFile[] };
+  /**
    * Lines of product source code that was read (not tests, fixtures,
    * scripts, generated or vendored files, nor files in a language that is
    * not parsed): the size the health index divides its points over.
@@ -136,6 +150,23 @@ interface RunRecord {
   productLines?: number;
   /** The project's source, by whether the rules that read code read it. */
   code?: CodeRead;
+  /** What a reader gave nothing of, once for each reason. */
+  unreadable?: ReadonlyArray<{ file: string; error: string }>;
+}
+
+/** How many unreadable files are kept by name: a repository can hold thousands, and each run keeps its coverage. */
+export const UNREADABLE_KEPT = 50;
+
+/** The files that could not be read, each once with every reason it was given. */
+function unreadableOf(files: ReadonlyArray<{ file: string; error: string }>): NonNullable<AnalysisCoverage['unreadable']> {
+  const reasons = new Map<string, string[]>();
+  for (const { file, error } of files) {
+    const same = reasons.get(file);
+    if (!same) reasons.set(file, [error]);
+    else if (!same.includes(error)) same.push(error);
+  }
+  const named = [...reasons].map(([file, why]) => ({ file, reason: why.join('; ') })).sort((a, b) => inTextOrder(a.file, b.file));
+  return { count: named.length, files: named.slice(0, UNREADABLE_KEPT) };
 }
 
 type RuleDefinition = (typeof ANALYZER_DEFINITIONS)[number]['rules'][number];
@@ -190,6 +221,7 @@ export function coverageOf(run: RunRecord): AnalysisCoverage {
     dimensions,
     complete: rules.run === rules.total && (run.code === undefined || run.code.read === run.code.files),
     ...(run.code ? { code: { files: run.code.files, read: run.code.read, unread: { ...run.code.unread } } } : {}),
+    ...(run.unreadable && run.unreadable.length > 0 ? { unreadable: unreadableOf(run.unreadable) } : {}),
     ...(run.productLines !== undefined ? { productLines: run.productLines } : {}),
   };
 }
@@ -230,10 +262,21 @@ export function unreadCode(coverage: Pick<AnalysisCoverage, 'code'>): string | u
   return `${unread} of ${plural(code.files, 'source file')} ${unread === 1 ? 'was' : 'were'} not read by the rules that read code (${unreadByLanguage(code.unread)}; Recurrsive reads ${parsedLanguageNames()})`;
 }
 
-/** The rules that lacked evidence, by what was missing: each reason once, with the rules it stopped. */
+/** Unreadable files named in a sentence; the record holds more. */
+const UNREADABLE_NAMED = 3;
+
+/** The files that could not be read, in a sentence: the first of them by name with why, and how many more. Nothing when all were. */
+export function describeUnreadable(coverage: Pick<AnalysisCoverage, 'unreadable'>): string | undefined {
+  const { count = 0, files = [] } = coverage.unreadable ?? {};
+  if (count === 0) return undefined;
+  const named = files.slice(0, UNREADABLE_NAMED).map((f) => `${f.file} (${f.reason})`).join(', ');
+  return `${plural(count, 'file')} could not be read: ${named}${count > UNREADABLE_NAMED ? ` and ${count - UNREADABLE_NAMED} more` : ''}`;
+}
+
 /** The pronoun for a list of rules. */
 export const they = (rules: readonly string[]): string => (rules.length === 1 ? 'it' : 'they');
 
+/** The rules that lacked evidence, by what was missing: each reason once, with the rules it stopped. */
 export function evidenceGaps(coverage: Pick<AnalysisCoverage, 'evidenceSkipped'>): Array<[reason: string, rules: string[]]> {
   return byReason(coverage.evidenceSkipped ?? []);
 }
@@ -279,10 +322,12 @@ export function describeCoverage(coverage: AnalysisCoverage): string {
     else together.set(key, { rules: [n.ruleId], files: n.files.length, reason: n.reason });
   }
   const unjudged = [...together.values()].map((n) => `${list(n.rules)} could not judge ${plural(n.files, 'file')}: ${n.reason}`);
-  if (coverage.complete && partial.length === 0 && unjudged.length === 0) return `All ${coverage.rules.total} rules ran.${asked}`;
+  const unreadable = describeUnreadable(coverage);
+  if (coverage.complete && partial.length === 0 && unjudged.length === 0 && !unreadable) return `All ${coverage.rules.total} rules ran.${asked}`;
   const parts = [coverage.rules.run === coverage.rules.total ? `All ${coverage.rules.total} rules ran` : `${coverage.rules.run} of ${coverage.rules.total} rules ran`];
   const unread = unreadCode(coverage);
   if (unread) parts.push(unread);
+  if (unreadable) parts.push(unreadable);
   if (coverage.failed.length > 0) parts.push(`failed: ${list(coverage.failed.map((f) => f.id))}`);
   if (coverage.notRun.length > 0) parts.push(`left out: ${list(coverage.notRun)}`);
   if (coverage.disabledRules.length > 0) parts.push(`turned off: ${list(coverage.disabledRules)}`);
@@ -339,6 +384,8 @@ export interface CoverageReport {
   not_assessed: Array<{ rule_id: string; files: string[]; reason: string }>;
   /** The project's source files, how many the rules that read code read, and those they did not by language; null when not recorded. */
   code: { files: number; read: number; unread: Record<string, number> } | null;
+  /** The files that could not be read, whatever their role: how many, and the first of them by name with why; null when every file was, or it was not recorded. */
+  unreadable: { count: number; files: UnreadableFile[] } | null;
   /** Lines of product source code the analysis read (what the health index is divided over); null when not recorded. */
   product_lines: number | null;
   /** All of it, in words. */
@@ -351,7 +398,7 @@ export const COVERAGE_NOT_RECORDED = 'What this analysis checked was not recorde
 /** The report of a coverage record; a missing record is said to be missing, never assumed complete. */
 export function coverageReport(coverage: AnalysisCoverage | undefined | null): CoverageReport {
   if (!coverage) {
-    return { recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_asked: [], not_assessed: [], code: null, product_lines: null, summary: COVERAGE_NOT_RECORDED };
+    return { recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_asked: [], not_assessed: [], code: null, unreadable: null, product_lines: null, summary: COVERAGE_NOT_RECORDED };
   }
   return {
     recorded: true,
@@ -367,6 +414,7 @@ export function coverageReport(coverage: AnalysisCoverage | undefined | null): C
     not_asked: (coverage.notAsked ?? []).map((rule) => ({ rule_id: rule.ruleId, need_id: rule.needId, reason: rule.reason })),
     not_assessed: (coverage.notAssessed ?? []).map((n) => ({ rule_id: n.ruleId, files: n.files, reason: n.reason })),
     code: coverage.code ?? null,
+    unreadable: coverage.unreadable ?? null,
     product_lines: coverage.productLines ?? null,
     summary: describeCoverage(coverage),
   };

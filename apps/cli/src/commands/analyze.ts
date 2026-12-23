@@ -34,7 +34,7 @@ import type { Command } from 'commander';
 import type { Finding, ProjectBrief, Severity } from '@recurrsive/core';
 import { formatDuration, SeveritySchema, plural } from '@recurrsive/core';
 import {
-  analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, evaluateGate, healthIndex, healthOfPoints, productionEstimators,
+  analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, describeUnreadable, evaluateGate, healthIndex, healthOfPoints, productionEstimators,
   readProductionMetrics, readStoredAnalysis, reconcileScopeOf, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, userFactCacheFile, withFailOn,
 } from '@recurrsive/engine';
 import { notAskedLines } from '../output/not-asked.js';
@@ -244,11 +244,10 @@ async function readByModel(request: Request, run: Run, ranked: Opportunity[], pr
 
 /** What the analysis could not read or apply, said before its results: files it could not parse, analyzers that failed, suppressions that are wrong or match nothing. */
 function warnOfWhatWasSkipped(run: Run, verbose: boolean): void {
-  const { parseErrors } = run.facts.stats;
-  if (parseErrors.length > 0) {
-    warning(`${plural(parseErrors.length, 'file')} could not be parsed and ${parseErrors.length === 1 ? 'was' : 'were'} skipped.`);
-    if (verbose) for (const p of parseErrors) console.log(dim(`  ${p.file}: ${p.error}`));
-  }
+  const unreadable = describeUnreadable(run.coverage);
+  if (unreadable) warning(`${unreadable}.`);
+  // Every one of them, where the sentence names the first
+  if (verbose) for (const p of run.facts.stats.parseErrors) console.log(dim(`  ${p.file}: ${p.error}`));
   for (const f of run.analyzers.failed) warning(`Analyzer ${f.id} failed: ${f.error}`);
   for (const i of run.suppressions.invalid) warning(`Suppression not applied at ${i.loc.file}:${i.loc.line}: ${i.problem}`);
   const unused = run.suppressions.unused;

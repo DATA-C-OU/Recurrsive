@@ -311,15 +311,15 @@ without an error).
   file is kept, it is named with why, the parsers are put back as they were
   (`forgetParses`: a parser that did not finish keeps what it was doing for
   the next file), and the rest is read. Files are read a few under one
-  watch; the one being read when the watch ends is the one named. The time
-  a file is given is the reader's own: the watch counts the clock, and when
-  it runs out the processor time the reading thread had says who was slow.
-  A reader held by its file takes all it is given; one that had less than
-  half was kept waiting by a busy machine, and reads the file once more,
-  alone, with the watch stretched by how slow the machine was (eight times
-  at most; a parser that keeps a watch of its own stretches it the same).
-  What a repository is read to hold does not depend on what else the
-  machine was doing. Of 10,663
+  watch; the one being read when the watch ends is read once more, alone,
+  with eight times the time, and named when that runs out too: a machine
+  busy with other work, or sharing its processors with other machines, can
+  take ten times as long over a file, and neither the clock nor the
+  processor time a thread was counted says whose fault it was (a parser that
+  keeps a watch of its own stretches it the same). An analysis spends two
+  minutes at most on the longer watch, so a repository made of files that
+  hold a reader does not hold the server. What a repository is read to hold
+  does not depend on what else the machine was doing. Of 10,663
   TypeScript and JavaScript files of 26 real projects, one minified bundle
   of 1.5 MB came to 24% of its time and no other past 2%. A TypeScript or
   JavaScript file nested deeper than 500 levels is refused before anything
@@ -516,7 +516,9 @@ language the project is written in, and is given no fact extracted from code:
 the type of its `check` leaves them out, so the compiler refuses one that
 asks. Every other rule needs code that was read (the evidence need `code`):
 in a project none of whose code is in a parsed language it does not run, and
-coverage says so with the reason. A rule that concludes from absence across
+coverage says so with the reason. Coverage also names each file that could
+not be read, with why (`unreadable`), and every surface says it in the same
+sentence. A rule that concludes from absence across
 files ("nothing imports it") also needs every file that could hold the thing
 to have been read (`code.importers.<ecosystem>`: the files in a language that
 can import what the rule reports, so a Python file that was not read does not

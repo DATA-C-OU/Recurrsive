@@ -307,6 +307,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
       asked: facts.vulnerabilities && !facts.vulnerabilities.failed ? [describeLookup(facts.vulnerabilities)] : [],
       // How much of the project's source the rules that read code read, and its size: what the health index's points are divided over
       code,
+      unreadable: facts.stats.parseErrors,
       productLines: code.lines,
     }),
     gate: options.gate ?? (await gateRulesOf(facts.root)),

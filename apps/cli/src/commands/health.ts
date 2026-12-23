@@ -120,7 +120,7 @@ function printRun({ summary, coverage, index }: HealthView): void {
   console.log(`  ${bold('Project:')}    ${cyan(summary.project)}${summary.commit ? dim(` @ ${summary.commit.slice(0, 10)}`) : ''}`);
   console.log(`  ${bold('Analyzed:')}   ${summary.analyzed_at}`);
   console.log(`  ${bold('Coverage:')}   ${plural(stats.files, 'file')} (${stats.sourceFiles} source, ${stats.testFiles} test)` +
-    (parseErrors ? red(` · ${parseErrors} could not be parsed`) : ''));
+    (parseErrors ? red(` · ${parseErrors} could not be read`) : ''));
   console.log(`  ${bold('Analyzers:')}  ${analyzers.run.length} run` +
     (failed.length ? red(` · ${failed.length} failed (${failed.map((f) => f.id).join(', ')})`) : ''));
   // What the numbers below are of: the rules that ran, and those that were no part of the analysis with how to ask for them

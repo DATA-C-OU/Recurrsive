@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { OpportunityCategorySchema } from '@recurrsive/core';
 import { ANALYZER_DEFINITIONS, isOptIn } from '@recurrsive/analyzers';
 import { CATEGORY_DIMENSION, describeHealthSize, dimensionScore, healthIndex, healthOfPoints, sameHealthScale, scoreFindings, sizeFactor } from '../health.js';
-import { COVERAGE_NOT_RECORDED, coverageOf, coverageReport, describeCoverage, fullCoverage, isConclusive, storedCoverage } from '../coverage.js';
+import { COVERAGE_NOT_RECORDED, coverageOf, coverageReport, describeCoverage, describeUnreadable, fullCoverage, isConclusive, storedCoverage, UNREADABLE_KEPT } from '../coverage.js';
 
 const f = (severity: string, category = 'security') => ({ severity, category }) as never;
 
@@ -112,6 +112,28 @@ describe('analysis coverage', () => {
     for (const [dimension, d] of Object.entries(coverage.dimensions)) expect(d.total, dimension).toBeGreaterThan(0);
   });
 
+  it('names the files that could not be read, each once with why, however many there are', () => {
+    const every = { analyzers: { run: allIds, failed: [] }, rulesRun: allRules };
+    const two = coverageOf({
+      ...every,
+      unreadable: [{ file: 'src/b.ts', error: 'its code is nested more than 500 levels deep' }, { file: 'package.json', error: 'it is not JSON' }, { file: 'src/b.ts', error: 'it is not JSON' }, { file: 'src/b.ts', error: 'it is not JSON' }],
+    });
+    expect(two.unreadable).toEqual({ count: 2, files: [{ file: 'package.json', reason: 'it is not JSON' }, { file: 'src/b.ts', reason: 'its code is nested more than 500 levels deep; it is not JSON' }] });
+    expect(coverageReport(two).unreadable).toEqual(two.unreadable);
+    // Every rule ran, and that is not all there is to say
+    expect(describeCoverage(two)).toBe(`All ${allRules.length} rules ran; 2 files could not be read: package.json (it is not JSON), src/b.ts (its code is nested more than 500 levels deep; it is not JSON).`);
+
+    // A repository can hold thousands: the first are named, all are counted
+    const many = coverageOf({ ...every, unreadable: Array.from({ length: 4000 }, (_, i) => ({ file: `data/${String(i).padStart(4, '0')}.json`, error: 'it is not JSON' })) });
+    expect(many.unreadable?.count).toBe(4000);
+    expect(many.unreadable?.files).toHaveLength(UNREADABLE_KEPT);
+    expect(describeUnreadable(many)).toBe('4000 files could not be read: data/0000.json (it is not JSON), data/0001.json (it is not JSON), data/0002.json (it is not JSON) and 3997 more');
+
+    expect(coverageOf({ ...every, unreadable: [] }).unreadable).toBeUndefined();
+    expect(coverageReport(fullCoverage()).unreadable).toBeNull();
+    expect(describeUnreadable(fullCoverage())).toBeUndefined();
+  });
+
   it('keeps apart an analyzer that failed, one left out and a rule turned off', () => {
     const [failed, leftOut, ...ran] = allIds;
     const ranRules = ANALYZER_DEFINITIONS.filter((a) => ran.includes(a.id)).flatMap((a) => a.rules.filter((r) => !isOptIn(r)).map((r) => r.id));
@@ -196,7 +218,7 @@ describe('analysis coverage', () => {
     expect(storedCoverage(partial)).toBe(partial);
     // Its report claims nothing: not complete, not incomplete
     expect(coverageReport(undefined)).toEqual({
-      recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_asked: [], not_assessed: [], code: null, product_lines: null, summary: COVERAGE_NOT_RECORDED,
+      recorded: false, complete: null, conclusive: null, rules: null, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_asked: [], not_assessed: [], code: null, unreadable: null, product_lines: null, summary: COVERAGE_NOT_RECORDED,
     });
     expect(coverageReport(fullCoverage())).toMatchObject({ recorded: true, complete: true, conclusive: true, summary: `All ${allRules.length} rules ran.` });
     expect(coverageReport(partial)).toMatchObject({ recorded: true, complete: false, conclusive: true, not_run: allIds.filter((id) => id !== 'security') });

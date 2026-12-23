@@ -8,7 +8,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
@@ -50,7 +50,7 @@ async function exportMarkdown(): Promise<string> {
   return report.body;
 }
 
-type Coverage = { recorded: boolean; complete: boolean | null; conclusive: boolean | null; rules: { run: number; total: number } | null; not_run: string[]; product_lines: number | null; summary: string };
+type Coverage = { recorded: boolean; complete: boolean | null; conclusive: boolean | null; rules: { run: number; total: number } | null; not_run: string[]; unreadable: { count: number; files: Array<{ file: string; reason: string }> } | null; product_lines: number | null; summary: string };
 type Health = { overall_health: number; size: number; dimensions: Record<string, number | null>; dimension_details: Array<{ dimension: string; score: number | null; rules: { run: number; total: number }; evidence: string[] }>; coverage: Coverage };
 type Timeline = { snapshots: Array<{ maturity_scores: Array<{ dimension: string; score: number | null }>; coverage: Coverage }>; trends: Array<{ dimension: string; data_points: unknown[] }> };
 
@@ -85,7 +85,7 @@ describe('what an analysis checked', () => {
     const health = await get<Health>('/api/v1/health-score');
     expect(health.coverage).toEqual({
       recorded: true, complete: true, conclusive: true, rules: { run: ALL_RULES, total: ALL_RULES },
-      failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_assessed: [], code: { files: expect.any(Number), read: expect.any(Number), unread: {} }, product_lines: expect.any(Number),
+      failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], evidence_partial: [], asked: [], not_assessed: [], code: { files: expect.any(Number), read: expect.any(Number), unread: {} }, unreadable: null, product_lines: expect.any(Number),
       // the lookup of known vulnerabilities is off unless a workspace or a project turns it on: its rule is named, not passed over
       not_asked: [{ rule_id: 'dependency.known-vulnerability', need_id: 'vulnerabilities.lookup', reason: 'the lookup of known vulnerabilities was not asked for' }],
       summary: `All ${ALL_RULES} rules ran. 1 more rule was no part of this analysis (the lookup of known vulnerabilities was not asked for): dependency.known-vulnerability.`,
@@ -137,5 +137,17 @@ describe('what an analysis checked', () => {
     const markdown = await exportMarkdown();
     expect(markdown).toContain(health.coverage.summary);
     expect(markdown).toContain(`| ${dim} | not measured |`);
+  });
+
+  it('a file that could not be read is named with why, in the health and in the report', async () => {
+    const deep = join(dir, 'src', 'deep.ts');
+    await writeFile(deep, `export const deep = ${'['.repeat(600)}1${']'.repeat(600)};\n`);
+    await analyze({ include_reasoning: false });
+    const { coverage } = await get<Health>('/api/v1/health-score');
+    const reason = 'its code is nested more than 500 levels deep';
+    expect(coverage.unreadable).toEqual({ count: 1, files: [{ file: 'src/deep.ts', reason }] });
+    expect(coverage.summary).toContain(`1 file could not be read: src/deep.ts (${reason})`);
+    expect(await exportMarkdown()).toContain(`src/deep.ts (${reason})`);
+    await rm(deep);
   });
 });
