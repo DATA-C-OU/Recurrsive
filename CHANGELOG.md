@@ -72,6 +72,20 @@ they remain in the git history.
   koa-mount), Hono and Fastify's plugins, FastAPI and Flask. A router
   mounted at several addresses has them all, and one whose prefix the code
   computes keeps what is known.
+- Python's routes are read however a project writes them. Only those a
+  decorator gives a function were: now also those a call registers (Flask's
+  `add_url_rule`, FastAPI's `add_api_route`), those in lists, and those a
+  class answers with its methods (Flask-RESTful, Flask-RESTX, Flask-Smorest
+  and Flask-AppBuilder, Flask's and aiohttp's own views), inherited methods
+  too. Starlette, aiohttp, Tornado and Falcon, whose routes were not read at
+  all, are; Pyramid's are what is left. A prefix the project keeps under a
+  name, a constant or a setting (`prefix=settings.API_V1`), is looked up
+  where it is kept.
+- A route in each arm of a condition, on what two functions are handed, or
+  by two classes is no longer reported as registered twice. A schema's
+  `load` (Marshmallow) counts as a check of the body, a value named on the
+  way (`:=`) is followed, and a handler several routes lead to is one thing
+  to fix, not one for each route.
 - A Python function that a web framework hands its request to, or that asks
   Tornado's handler for it, is known to answer one though no route that was
   read leads there. Such a function was believed only in a package where no

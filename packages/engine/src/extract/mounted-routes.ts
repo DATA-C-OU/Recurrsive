@@ -7,8 +7,9 @@
  * joins them, one way for every language.
  */
 
-import type { EndpointFact, ExportFact, ImportFact, RouterFact, RouterMountFact } from '@recurrsive/core';
+import type { AddressTextFact, EndpointFact, ExportFact, ImportFact, ModuleObjectFact, RouterFact, RouterMountFact } from '@recurrsive/core';
 import { addUnder } from '@recurrsive/core';
+import { GivenNames, type Declares } from './given-names.js';
 
 /** What is joined. */
 export interface Mounted {
@@ -17,6 +18,8 @@ export interface Mounted {
   mounts: readonly RouterMountFact[];
   imports: readonly ImportFact[];
   exports: readonly ExportFact[];
+  addressTexts: readonly AddressTextFact[];
+  objects: readonly ModuleObjectFact[];
 }
 
 /** One router answers under at most this many addresses here: one mounted in more places is a pattern, not a list of routes. */
@@ -27,17 +30,17 @@ const MOST_STEPS = 200;
 /** A router, by its file and how the file's reader names it (`src/users.ts#users@3`). */
 type RouterId = string;
 
+/** What each name of a file's top level is an object of. */
+type Objects = Declares<{ file: string; of: string }>;
+
 class Routers {
   /** The routers of each file, by the names that lead to them. */
   private readonly known = new Map<string, Map<string, RouterId[]>>();
   /** Each router's own prefix, which its routes' paths already start with. */
   readonly own = new Map<RouterId, string>();
-  private readonly bindings = new Map<string, Map<string, { imp: ImportFact; exported: string }>>();
-  private readonly passed = new Map<string, Array<{ as: string; name: string; from: string }>>();
-  private readonly exported = new Map<string, Map<string, string>>();
-  private readonly loaded = new Map<string, string>();
+  private readonly declares: Declares<RouterId> = (file, name) => this.known.get(file)?.get(name);
 
-  constructor({ routers, imports, exports }: Mounted) {
+  constructor(routers: readonly RouterFact[], private readonly names: GivenNames, private readonly objects: Objects) {
     for (const r of routers) {
       const id = `${r.loc.file}#${r.router}`;
       if (r.prefix !== undefined) this.own.set(id, r.prefix);
@@ -45,56 +48,33 @@ class Routers {
       this.known.set(r.loc.file, names);
       for (const name of [r.router, ...r.known]) addUnder(names, name, id);
     }
-    for (const imp of imports) {
-      if (!imp.resolved || imp.typeOnly) continue;
-      this.loaded.set(`${imp.file}\0${imp.specifier}`, imp.resolved);
-      for (const [as, name] of Object.entries(imp.reexport ?? {})) addUnder(this.passed, imp.file, { as, name, from: imp.resolved });
-      if (!imp.bindings) continue;
-      const own = this.bindings.get(imp.file) ?? new Map();
-      this.bindings.set(imp.file, own);
-      for (const [local, exported] of Object.entries(imp.bindings)) own.set(local, { imp, exported });
-    }
-    for (const e of exports) {
-      const names = this.exported.get(e.file) ?? new Map<string, string>();
-      this.exported.set(e.file, names);
-      names.set(e.name, e.local ?? e.name);
-    }
   }
 
   /** The routers a file means by a name (`users@3`, `users`, `routes.users`), or by a module it loads in place (`require('./users')`). */
-  meant(file: string, ref: Pick<RouterMountFact, 'router' | 'loads'>, seen = new Set<string>()): RouterId[] {
-    if (ref.loads) {
-      const target = this.loaded.get(`${file}\0${ref.router}`);
-      return target === undefined ? [] : this.given(target, '*', seen);
-    }
-    const key = `${file}\0${ref.router}`;
-    if (seen.has(key)) return [];
-    seen.add(key);
-    const own = this.known.get(file)?.get(ref.router);
-    if (own) return own;
-    const [root = '', ...rest] = ref.router.split('.');
-    const binding = this.bindings.get(file)?.get(root);
-    if (!binding) return [];
-    const target = binding.imp.resolved!;
-    if (binding.exported !== '*') return rest.length === 0 ? this.given(target, binding.exported, seen) : [];
-    // A module kept whole: one name of it, or what it is itself (`const users = require('./users')`)
-    return rest.length === 0 ? this.given(target, '*', seen) : this.given(target, rest.join('.'), seen);
+  meant(file: string, ref: Pick<RouterMountFact, 'router' | 'loads'>): readonly RouterId[] {
+    return ref.loads ? this.names.inModule(file, ref.router, this.declares) : this.names.findMember(file, ref.router, this.declares, this.objects);
+  }
+}
+
+/** The texts a project keeps for its addresses, wherever they are asked for: a constant, or a setting (`settings.API_V1`, a field of the class `settings` is an object of). */
+class AddressTexts {
+  private readonly texts = new Map<string, string[]>();
+
+  constructor(texts: readonly AddressTextFact[], private readonly names: GivenNames, private readonly objects: Objects) {
+    for (const t of texts) addUnder(this.texts, `${t.loc.file}\0${t.name}`, t.text);
   }
 
-  /** The routers a module gives under a name, through what it passes on from others. */
-  private given(file: string, name: string, seen: Set<string>): RouterId[] {
-    // Two modules may pass each other on
-    const asked = `${file}\0${name}\0given`;
-    if (seen.has(asked)) return [];
-    seen.add(asked);
-    const whole = name === '*' || name === 'default';
-    const own = this.known.get(file)?.get(name) ?? (whole ? this.known.get(file)?.get(name === '*' ? 'default' : '*') : undefined);
-    if (own) return own;
-    const local = this.exported.get(file)?.get(name === '*' ? 'default' : name);
-    if (local !== undefined && local !== name) return this.meant(file, { router: local }, seen);
-    const through = (this.passed.get(file) ?? []).flatMap((p) => (p.as === name ? this.given(p.from, p.name, seen) : p.as === '*' && !whole ? this.given(p.from, name, seen) : []));
-    // Python gives whatever a module imports, too
-    return through.length > 0 || whole ? through : this.meant(file, { router: name }, seen);
+  /** The one text a name stands for where a file writes it; undefined when none, or several, are kept under it. */
+  private textOf(file: string, name: string): string | undefined {
+    const found = new Set(this.names.findMember(file, name, (at, asked) => this.texts.get(`${at}\0${asked}`), this.objects));
+    return found.size === 1 ? [...found][0] : undefined;
+  }
+
+  /** A mount's prefix: as it is written, or made of texts and names whose texts are kept somewhere. */
+  prefixOf(mount: RouterMountFact): string | undefined {
+    if (mount.prefix !== undefined || !mount.prefixParts) return mount.prefix;
+    const parts = mount.prefixParts.map((part) => (typeof part === 'string' ? part : this.textOf(mount.loc.file, part.name)));
+    return parts.every((part) => part !== undefined) ? parts.join('') : undefined;
   }
 }
 
@@ -122,13 +102,19 @@ const asAddress = (prefix: string): string => {
  */
 export function placeMounted(facts: Mounted, isProduct: (file: string) => boolean): void {
   if (facts.mounts.length === 0) return;
-  const routers = new Routers(facts);
-  const mountsOf = new Map<RouterId, Array<{ mount: RouterMountFact; onto: RouterId[] }>>();
+  const names = new GivenNames(facts.imports, facts.exports);
+  const kept = new Map<string, Array<{ file: string; of: string }>>();
+  for (const o of facts.objects) addUnder(kept, `${o.loc.file}\0${o.name}`, { file: o.loc.file, of: o.of });
+  const objects: Objects = (file, name) => kept.get(`${file}\0${name}`);
+  const routers = new Routers(facts.routers, names, objects);
+  const texts = new AddressTexts(facts.addressTexts, names, objects);
+  const mountsOf = new Map<RouterId, Array<{ mount: RouterMountFact; prefix: string | undefined; onto: readonly RouterId[] }>>();
   for (const mount of facts.mounts) {
     const { file } = mount.loc;
     const onto = routers.meant(file, { router: mount.onto });
+    const prefix = texts.prefixOf(mount);
     for (const id of routers.meant(file, mount)) {
-      if (isProduct(file) || !isProduct(id.slice(0, id.indexOf('#')))) addUnder(mountsOf, id, { mount, onto });
+      if (isProduct(file) || !isProduct(id.slice(0, id.indexOf('#')))) addUnder(mountsOf, id, { mount, prefix, onto });
     }
   }
   const found = new Map<RouterId, string[]>();
@@ -144,10 +130,10 @@ export function placeMounted(facts: Mounted, isProduct: (file: string) => boolea
       const mounts = mountsOf.get(at);
       // Nothing mounts it: what it is made with is where it starts
       if (!mounts) all.add(`${ownOf(at)}${under}`);
-      for (const { mount, onto } of mounts ?? []) {
-        const from = `${asAddress(mount.prefix ?? '')}${mount.replaces ? '' : ownOf(at)}${under}`;
+      for (const { mount, prefix, onto } of mounts ?? []) {
+        const from = `${asAddress(prefix ?? '')}${mount.replaces ? '' : ownOf(at)}${under}`;
         // On what nobody can say, or under a prefix the code makes, the address is known from here on
-        if (mount.prefix === undefined || onto.length === 0) all.add(from);
+        if (prefix === undefined || onto.length === 0) all.add(from);
         else for (const next of onto) if (steps.length < MOST_STEPS) steps.push({ at: next, under: from });
       }
     }

@@ -149,7 +149,11 @@ language is read everywhere: credentials written in a file, manifests and
 lockfiles, CI, containers, migrations, documents and the git history.
 
 **Routes:** read where they are registered with Express, Fastify, Hono, Koa,
-Next.js, NestJS, Flask, FastAPI, Django, Nuxt, Astro, Remix, React Router, SvelteKit and SolidStart.
+Next.js, NestJS, Flask, FastAPI, Django, Nuxt, Astro, Remix, React Router, SvelteKit,
+SolidStart, Starlette, aiohttp, Tornado and Falcon.
+In Python they are read however a project writes them: by a decorator, by a
+call, in a list, or as the methods of a class (Flask-RESTful, Flask-RESTX,
+Flask-Smorest and Flask-AppBuilder among them).
 Django's are followed from the URL configuration through every `include()`
 to the view another module defines, with the routes the REST framework's
 routers make of a viewset; a list of patterns a function builds when it is
@@ -161,9 +165,9 @@ SvelteKit's endpoints, page loads and form actions, and SolidStart's API
 routes.
 What a page does with a form it posts to itself is not read (an Astro
 page's script, a Next.js server action). A project
-that answers requests with Tornado, Falcon or Pyramid is told that the rules about
+that answers requests with Pyramid is told that the rules about
 routes did not run on it; where some routes were read and others are
-registered with one of those, what the rules found is said to be part.
+registered with it, what the rules found is said to be part.
 
 ## Use it
 

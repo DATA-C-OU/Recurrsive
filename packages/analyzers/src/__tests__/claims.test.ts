@@ -66,7 +66,7 @@ describe('how many rules the product says it has', () => {
   it('the README and the website name the frameworks whose routes are read, and those whose are not, as the table has them', () => {
     const read = frameworksWithRoutesRead();
     const notRead = WEB_FRAMEWORKS.filter((f) => f.routes === 'not_read').map((f) => f.name);
-    const unread = `${notRead.slice(0, -1).join(', ')} or ${notRead.at(-1)}`;
+    const unread = notRead.length > 1 ? `${notRead.slice(0, -1).join(', ')} or ${notRead.at(-1)}` : notRead[0]!;
     for (const doc of ['README.md', join('apps', 'website', 'src', 'app', 'page.tsx')]) {
       const text = readFileSync(join(ROOT, doc), 'utf8').replace(/\s+/g, ' ');
       expect(text, doc).toContain(`registered with ${read}.`);

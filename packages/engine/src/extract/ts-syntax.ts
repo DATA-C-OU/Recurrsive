@@ -47,6 +47,21 @@ export const EITHER_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKi
 /** Whether an operator gives what is on its left a value (`=`, `+=`, `??=`…). */
 export const isAssignment = (operator: ts.SyntaxKind): boolean => operator >= ts.SyntaxKind.FirstAssignment && operator <= ts.SyntaxKind.LastAssignment;
 
+/**
+ * The arm of the nearest `if`, `? :` or `switch` a node is written in, as
+ * that statement's place and the arm's number; undefined for a node in none.
+ */
+export function armOf(n: ts.Node): string | undefined {
+  for (let at = n; at.parent && !ts.isSourceFile(at.parent); at = at.parent) {
+    const above = at.parent;
+    if (ts.isCaseOrDefaultClause(above)) return `${above.pos}`;
+    const arms: Array<ts.Node | undefined> = ts.isIfStatement(above) ? [above.thenStatement, above.elseStatement] : ts.isConditionalExpression(above) ? [above.whenTrue, above.whenFalse] : [];
+    const arm = arms.indexOf(at);
+    if (arm >= 0) return `${above.pos}:${arm}`;
+  }
+  return undefined;
+}
+
 /** A function written where it is handed over. */
 export const isCallback = (n: ts.Node | undefined): n is ts.ArrowFunction | ts.FunctionExpression => n !== undefined && (ts.isArrowFunction(n) || ts.isFunctionExpression(n));
 

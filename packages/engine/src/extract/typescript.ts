@@ -21,6 +21,7 @@ import type {
   ExportFact,
   FactLocation,
   HandedOnFact,
+  AddressTextFact,
   ModuleObjectFact,
   RouterFact,
   RouterMountFact,
@@ -83,6 +84,7 @@ export interface TsFileFacts {
   objects: ModuleObjectFact[];
   routers: RouterFact[];
   mounts: RouterMountFact[];
+  addressTexts: AddressTextFact[];
   accessibility: AccessibilityFact[];
   objectReconstructions: ObjectReconstructionFact[];
   /** Python: the lists of URL patterns the file builds and the views it defines, joined across files into Django's endpoints (./django.ts). */
@@ -443,7 +445,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   const erased = erasedImports(sf, path);
   const out: TsFileFacts = {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
-    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], routers: [], mounts: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
+    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], routers: [], mounts: [], addressTexts: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
   };
 
   const loc = (node: ts.Node): FactLocation => {

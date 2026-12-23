@@ -352,8 +352,8 @@ class DjangoProject {
     const id = stableId('endpoint', entry.loc.file, method, path, `${entry.loc.line}:${entry.loc.column}`);
     if (this.out.has(id)) return;
     // The same pattern written again in a list for the same view gives the route another name (`name=`): it is one route
-    const router = `${list.name}${entry.variant ? `#${entry.variant}` : ''}${entry.arm ? `?${entry.arm}` : ''}`;
-    const same = `${list.file}|${router}|${method}|${path}|${answer?.handler ?? ''}`;
+    const router = `${list.name}${entry.variant ? `#${entry.variant}` : ''}`;
+    const same = `${list.file}|${router}|${entry.arm ?? ''}|${method}|${path}|${answer?.handler ?? ''}`;
     if (answer?.handler && this.named.has(same)) return;
     this.named.add(same);
     // Where the handler is written, when it is not the line that registers the route
@@ -361,8 +361,9 @@ class DjangoProject {
     this.out.set(id, {
       id, method, path, framework: 'django', loc: entry.loc,
       ...(answer?.handler ? { handler: answer.handler } : {}),
-      // The list the pattern is in; one of several a module binds to the name, or an arm of a condition, is its own
+      // The list the pattern is in; one of several a module binds to the name is its own
       router,
+      ...(entry.arm !== undefined ? { arm: entry.arm } : {}),
       ...(entry.pattern !== undefined ? { pattern: entry.pattern } : {}),
       ...elsewhere,
       hasValidation: answer?.hasValidation ?? false,

@@ -192,11 +192,28 @@ without an error).
   too (`django.ts`, `loads`): a module taken in with `include('app.urls')`,
   and the project's URL configuration for a test that asks its test client
   for a URL.
+- `python-routes.ts`: the routes a Python file registers, by the rows of
+  `python-route-tables.ts`: what makes a router and where its paths start,
+  what puts one router on another, and what registers a route: a decorator on
+  a function, a class or a view's method, a call that takes the path and what
+  answers it (Flask's `add_url_rule`, Flask-RESTful's `add_resource`,
+  FastAPI's `add_api_route`, Starlette's `Route`, aiohttp's `add_get`,
+  Falcon's `add_route`), or Tornado's list of patterns. A framework that
+  writes them another way is a row there. What answers is a function, a
+  method of the object's own, or a class, whose methods are its routes'
+  wherever it is declared (`class-routes.ts`). A route says what it is
+  registered on, and in which arm of a condition (`EndpointFact.arm`, in
+  every language), so what two of them never both register is not twice.
+- `given-names.ts`: what a name a file uses is where another declares it,
+  through imports, re-exports, a module kept whole and the object a name
+  holds: asked for routers, address texts and classes alike.
 - `mounted-routes.ts`: where a route answers when its router is given an
   address somewhere else. The readers say what a file registers routes on
   and by which names others reach it (`ProjectFacts.routers`), and what it
-  mounts where (`mounts`; `ts-mounts.ts`, and `python.ts` for FastAPI's
-  `include_router`, Flask's `register_blueprint` and Starlette's `mount`);
+  mounts where (`mounts`; `ts-mounts.ts`, and `python-routes.ts` for
+  FastAPI's `include_router`, Flask's `register_blueprint`, Flask-RESTX's
+  namespaces and Starlette's `mount`); a prefix kept under a name (`settings.API_V1`) is looked up
+  among the texts the project keeps for addresses (`addressTexts`);
   this joins them through imports, re-exports, `require` and a Fastify
   plugin's parameter, outward from each router, in at most 200 steps, and
   puts the address before the route's own path. The product's routers are
@@ -544,7 +561,7 @@ not read: the rule names those files as not judged. A rule that concludes from t
 registers needs them read (`code.routes`): one table in the core
 (`frameworks.ts`) says of each web framework whether its routes are read,
 and in a project that answers requests with one whose routes are not
-(Tornado, Falcon, Pyramid) the rule is reported as not run, or, where
+(Pyramid) the rule is reported as not run, or, where
 other routes were read, as having seen part. Coverage carries how much of the source was read (`code`),
 an analysis is complete only when all of it was, the health index divides
 over the lines that were, and the gate cannot pass a project with source of

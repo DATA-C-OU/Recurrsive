@@ -227,6 +227,19 @@ describe('a NestJS controller', () => {
   });
 });
 
+describe('the same route in two arms of a condition', () => {
+  const twice = async (...app: string[]): Promise<string[]> => {
+    const run = await analyzed({ 'package.json': pkg({ express: '^4.19.0' }), 'src/app.ts': lines("import express from 'express';", 'const app = express();', ...app) });
+    return run.findings.filter((f) => f.metadata?.['rule_id'] === 'api.duplicate-route').map((f) => f.description.split('\n')[0]!);
+  };
+
+  it('is registered once, since one of them runs; twice in one arm is twice', async () => {
+    expect(await twice("if (bundled) { app.get('/', (req, res) => res.send(page)); } else { app.get('/', (req, res) => res.redirect(dev)); }")).toEqual([]);
+    expect(await twice("switch (mode) { case 'a': app.get('/', one); break; default: app.get('/', two); }")).toEqual([]);
+    expect(await twice("if (bundled) { app.get('/', (req, res) => res.send(page)); app.get('/', (req, res) => res.redirect(dev)); }")).toEqual(['GET / is registered 2 times in src/app.ts.']);
+  });
+});
+
 describe('a word is not a check', () => {
   const handler = async (line: string): Promise<string[]> => routes(await analyzed({ 'package.json': pkg({ express: '^4.19.0', marked: '^14.0.0', zod: '^3.23.0' }), 'src/app.ts': lines(
     "import express from 'express';",
