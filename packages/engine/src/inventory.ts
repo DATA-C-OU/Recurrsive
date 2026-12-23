@@ -207,6 +207,8 @@ export interface RepositoryLayout {
    * generator installed, a generated client). Not the project's code to maintain, whatever its path.
    */
   notLinted: ReadonlySet<string>;
+  /** Files a package's own script runs to build, check or release it (`"release": "node server/scripts/release.js"`): a developer's, wherever they are. */
+  runByHand: ReadonlySet<string>;
   /** Python packages called `test` or `tests` that are the product's and hold none: their name does not make their files tests. */
   productPackages: ReadonlySet<string>;
 }
@@ -248,6 +250,39 @@ export function scriptOutputs(scripts: Readonly<Record<string, string>>, dir: st
     }
   }
   return outputs;
+}
+
+/** What runs a file it is given: `node build.js`, `tsx watch scripts/dev.ts`, `bun run x.ts`. */
+const RUNS_FILE = /^(node|tsx|ts-node|ts-node-esm|bun|deno|babel-node|jiti|vite-node|zx)$/;
+/** A script's name that says it makes or ships the package, or runs around its installing and packing (npm's own names). */
+const NAMED_FOR_BUILDING = /^(pre|post)?(build|compile|bundle|release|publish|package|pack|version|install|prepare|dist)([:\-_.]|$)|^prepublishOnly$/i;
+/** A script's name that says it runs the package as it is used. */
+const NAMED_FOR_RUNNING = /^(pre|post)?(start|serve|preview|prod)([:\-_.]|$)/i;
+
+/**
+ * The files a package's scripts run that are a developer's, relative to the
+ * repository: one in a `scripts/` directory at any depth that a script runs,
+ * and one that a script named for building or releasing runs
+ * (`"build:server": "node ./build.js"`). A file a `start` or `serve` script
+ * runs is the product, whatever else runs it; one that another script runs
+ * (`"jobs": "tsx src/jobs-cli.ts"`) says nothing of its place.
+ */
+export function filesRunByHand(scripts: Readonly<Record<string, string>>, dir: string): string[] {
+  const byHand = new Set<string>();
+  const product = new Set<string>();
+  for (const [name, command] of Object.entries(scripts)) {
+    for (const step of command.split(/&&|\|\||[;|&]/)) {
+      const [tool, ...given] = (step.match(/"[^"]*"|'[^']*'|[^\s]+/g) ?? []).map((token) => token.replace(/^["']|["']$/g, '')).filter((token) => !/^(cross-env|dotenv|npx|pnpm|exec|--)$|^\w+=/.test(token));
+      if (!tool || !RUNS_FILE.test(tool)) continue;
+      const file = given.find((token) => /\.[cm]?[jt]sx?$/.test(token) && !token.startsWith('-'));
+      if (!file || file.startsWith('/')) continue;
+      const path = posix.normalize(posix.join(dir, file));
+      if (path.startsWith('../')) continue;
+      if (NAMED_FOR_RUNNING.test(name)) product.add(path);
+      else if (NAMED_FOR_BUILDING.test(name) || /(^|\/)scripts?\//.test(path)) byHand.add(path);
+    }
+  }
+  return [...byHand].filter((path) => !product.has(path));
 }
 
 /** A file a Python test runner collects by its name: pytest's `test_*.py` and `*_test.py` (and the plural, `*_tests.py`), unittest's `test*.py`, and what configures them. */
@@ -350,6 +385,7 @@ export async function layoutOf(root: string, paths: readonly string[], reading: 
   const packageRoots = packageRootsOf(paths);
   const listed = new Set(paths);
   const generated = new Set<string>();
+  const runByHand = new Set<string>();
   for (const manifest of paths.filter((p) => /(^|\/)package\.json$/.test(p))) {
     let parsed: unknown;
     let bytes = 0;
@@ -364,6 +400,7 @@ export async function layoutOf(root: string, paths: readonly string[], reading: 
     if (!scripts || typeof scripts !== 'object') continue;
     const commands = Object.fromEntries(Object.entries(scripts).filter((e): e is [string, string] => typeof e[1] === 'string'));
     const dir = posix.dirname(manifest) === '.' ? '' : posix.dirname(manifest);
+    for (const file of reading.file({ path: manifest, bytes }, () => filesRunByHand(commands, dir), [])) runByHand.add(file);
     for (const out of reading.file({ path: manifest, bytes }, () => scriptOutputs(commands, dir), [])) {
       if (listed.has(out.path)) generated.add(out.path);
       else if (out.directory) for (const p of paths) if (p.startsWith(`${out.path}/`)) generated.add(p);
@@ -371,7 +408,7 @@ export async function layoutOf(root: string, paths: readonly string[], reading: 
   }
   const productPackages = productPackagesNamedForTests(paths, await collectedBy(root, paths, reading));
   for (const dir of await specificationsOfTheProduct(root, paths, reading)) productPackages.add(dir);
-  return { packageRoots, generated, notLinted: await notLintedOf(root, paths, reading), productPackages };
+  return { packageRoots, generated, notLinted: await notLintedOf(root, paths, reading), runByHand, productPackages };
 }
 
 /** A file a test runner collects by its name, in any language: `x.spec.ts`, `x.test.js`, Jasmine's `xSpec.js`, RSpec's `x_spec.rb`. */
@@ -471,7 +508,7 @@ async function notLintedOf(root: string, paths: readonly string[], reading: Read
   return skipped;
 }
 
-const SINGLE_PACKAGE: RepositoryLayout = { packageRoots: new Set(['']), generated: new Set(), notLinted: new Set(), productPackages: new Set() };
+const SINGLE_PACKAGE: RepositoryLayout = { packageRoots: new Set(['']), generated: new Set(), notLinted: new Set(), runByHand: new Set(), productPackages: new Set() };
 
 /** A path with the name of a product package called for tests left out of it, so that the name does not say what its files are. */
 function withoutProductPackageName(path: string, productPackages: ReadonlySet<string>): string {
@@ -536,7 +573,7 @@ export function roleOf(path: string, language: Language, head = '', layout: Repo
   // Code in a directory whose name starts with a dot is a tool's (.storybook/main.ts, .vitepress/config.ts): the tool loads it by its place
   if (isProgrammingLanguage(language) && /(^|\/)\.[^/]+\//.test(path)) return 'config';
   if (language === 'markdown' || /(^|\/)docs?\//i.test(path) && !isProgrammingLanguage(language)) return 'docs';
-  if (isProgrammingLanguage(language) && isScriptPath(path, packageRoots)) return 'script';
+  if (isProgrammingLanguage(language) && (isScriptPath(path, packageRoots) || layout.runByHand.has(path))) return 'script';
   if (language === 'shell') return 'script';
   // What would be the project's source, and its own linter is told to skip, is not its code to maintain
   if (isProgrammingLanguage(language) || language === 'sql') return layout.notLinted.has(path) ? 'vendored' : 'source';

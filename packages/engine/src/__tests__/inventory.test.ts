@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { collectedNames, fitsPattern, inventory, linterExclusions, packageRootsOf, roleOf, scriptOutputs } from '../inventory.js';
+import { collectedNames, filesRunByHand, fitsPattern, inventory, linterExclusions, packageRootsOf, roleOf, scriptOutputs } from '../inventory.js';
 
 describe('file roles', () => {
   it.each([
@@ -73,16 +73,49 @@ describe('scripts are scripts only at the root of the repository or of a package
   const roots = packageRootsOf(['package.json', 'apps/mcp/package.json', 'packages/core/package.json', 'app/api/chat/tools/route.ts']);
 
   it('a scripts/, tools/, bin/ or hack/ folder at a root holds scripts', () => {
-    expect(roleOf('scripts/release.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), productPackages: new Set() })).toBe('script');
-    expect(roleOf('tools/gen.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), productPackages: new Set() })).toBe('script');
-    expect(roleOf('packages/core/scripts/build.mjs', 'javascript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), productPackages: new Set() })).toBe('script');
-    expect(roleOf('apps/mcp/bin/run.js', 'javascript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), productPackages: new Set() })).toBe('script');
+    expect(roleOf('scripts/release.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), runByHand: new Set(), productPackages: new Set() })).toBe('script');
+    expect(roleOf('tools/gen.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), runByHand: new Set(), productPackages: new Set() })).toBe('script');
+    expect(roleOf('packages/core/scripts/build.mjs', 'javascript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), runByHand: new Set(), productPackages: new Set() })).toBe('script');
+    expect(roleOf('apps/mcp/bin/run.js', 'javascript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), runByHand: new Set(), productPackages: new Set() })).toBe('script');
+  });
+
+  it('one deeper is a script when a script of its package runs it, and so is what builds or releases the package, wherever it is', () => {
+    expect(filesRunByHand({
+      release: 'node --no-warnings ./server/scripts/release.js',
+      'check:keys': 'yarn build && tsx lib/scripts/keys.ts --strict',
+      'build:server': 'NODE_ENV=production cross-env X=1 node ./build.js',
+      postinstall: "node 'tools/patch.mjs' || true",
+    }, 'apps/api')).toEqual(['apps/api/server/scripts/release.js', 'apps/api/lib/scripts/keys.ts', 'apps/api/build.js', 'apps/api/tools/patch.mjs']);
+  });
+
+  it('what a package starts, serves, or runs under a name of its own is the product', () => {
+    expect(filesRunByHand({
+      start: 'node server.js',
+      build: 'tsc && node server.js --warm',
+      jobs: 'tsx src/jobs-cli.ts',
+      dev: 'tsx watch src/index.ts',
+      test: 'vitest run src/a.test.ts',
+      outside: 'node ../../../elsewhere/scripts/shared.js',
+    }, 'apps/api')).toEqual([]);
+  });
+
+  it('gives those files of a repository the role of scripts', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'recurrsive-by-hand-'));
+    try {
+      await mkdir(join(base, 'server/scripts'), { recursive: true });
+      await writeFile(join(base, 'package.json'), JSON.stringify({ scripts: { start: 'node server/index.js', release: 'node server/scripts/release.js', build: 'node build.js' } }));
+      for (const file of ['server/index.js', 'server/scripts/release.js', 'server/scripts/report.js', 'build.js']) await writeFile(join(base, file), 'export const x = 1;\n');
+      const roles = Object.fromEntries((await inventory(base)).map((e) => [e.path, e.role]));
+      expect(roles).toMatchObject({ 'server/index.js': 'source', 'server/scripts/release.js': 'script', 'server/scripts/report.js': 'source', 'build.js': 'script' });
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
   });
 
   it('the same names deeper in a tree are product code: a Next.js route, an MCP server\'s tools', () => {
-    expect(roleOf('app/api/chat/tools/route.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), productPackages: new Set() })).toBe('source');
-    expect(roleOf('apps/mcp/src/tools/analyze.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), productPackages: new Set() })).toBe('source');
-    expect(roleOf('src/bin/main.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), productPackages: new Set() })).toBe('source');
+    expect(roleOf('app/api/chat/tools/route.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), runByHand: new Set(), productPackages: new Set() })).toBe('source');
+    expect(roleOf('apps/mcp/src/tools/analyze.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), runByHand: new Set(), productPackages: new Set() })).toBe('source');
+    expect(roleOf('src/bin/main.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), runByHand: new Set(), productPackages: new Set() })).toBe('source');
   });
 });
 
