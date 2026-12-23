@@ -8,8 +8,9 @@
  * is said whenever it asked. It distinguishes analyzer
  * failures, missing rule evidence (source in a language that is not read
  * among it), rules that ran on part of their evidence (a git history shorter
- * than its window), source files the rules that read code did not read, and
- * analyzers or rules left out on purpose.
+ * than its window), source files the rules that read code did not read,
+ * files that could not be read (named, with why), and analyzers or rules
+ * left out on purpose.
  */
 
 import Link from 'next/link';
@@ -86,7 +87,6 @@ function SkippedNotice({ coverage }: { coverage: Coverage }) {
   );
 }
 
-/** What an analysis checked, said in the one notice that fits it (the gravest first). */
 /** Files a rule ran over and could not judge: what it did not find there was not checked. */
 function NotAssessedNotice({ unjudged }: { unjudged: NonNullable<Coverage['not_assessed']> }) {
   return (
@@ -120,11 +120,14 @@ export function EngineChangedNotice() {
   );
 }
 
+/** What an analysis checked, said in the one notice that fits it (the gravest first). */
 export function CoverageNotice({ coverage }: { coverage: Coverage | undefined }) {
   if (!coverage) return null;
   const partial = coverage.evidence_partial ?? [];
   const unjudged = coverage.not_assessed ?? [];
   if (coverage.complete !== false) {
+    // every rule ran and all the source was read, but not every file (a manifest, a configuration): named, with why
+    if (coverage.unreadable) return <p role="status" className={AMBER}>{coverage.summary}</p>;
     if (partial.length > 0) return <PartialNotice coverage={coverage} partial={partial} />;
     if (unjudged.length > 0) return <NotAssessedNotice unjudged={unjudged} />;
     // every rule ran, or what ran was not recorded: nothing to add, except what the analysis asked outside the repository

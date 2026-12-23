@@ -639,7 +639,7 @@ export interface ProjectStats {
   sourceFiles: number;
   testFiles: number;
   sourceLines: number;
-  /** Files that could not be parsed, with the reason. Never silently dropped. */
+  /** Files that could not be read, with the reason. Never silently dropped: an analysis's coverage names them. */
   parseErrors: Array<{ file: string; error: string }>;
   durationMs: number;
 }

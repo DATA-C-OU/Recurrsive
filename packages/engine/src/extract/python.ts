@@ -43,13 +43,13 @@ const PARSE_MICROS_PER_CHARACTER = 8;
 function parsed(content: string): { walk(): TreeCursor } {
   const parser = getParser();
   const own = PARSE_MICROS + content.length * PARSE_MICROS_PER_CHARACTER;
-  // On a machine that kept the reading waiting the file is read once more, and the parser's watch is stretched as the reading's is
+  // A file the time ran out on is read once more with a longer watch, and the parser's is stretched as the reading's is
   const budget = stretched(own);
   parser.setTimeoutMicros(budget);
   const tree = parser.parse(content);
   if (tree) return tree;
   parser.reset();
-  throw new OutOfTime(`the parser did not finish it in the ${Math.round(own / 1_000_000)} s a file of its size is given`, budget / 1000);
+  throw new OutOfTime(`the parser did not finish it in the ${Math.round(own / 1_000_000)} s a file of its size is given`);
 }
 
 let parser: TSParser | undefined;
