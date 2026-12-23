@@ -125,6 +125,12 @@ export interface SymbolFact {
    */
   checksHanded?: Array<{ parameter: number; properties?: string[] }>;
   /**
+   * The function takes something from the body of a request: whether its
+   * code says what the body may be, and what it hands it to where it does
+   * not. A route it answers is read with it, wherever each is written.
+   */
+  takesBody?: { checked: boolean; handedTo?: EndpointFact['bodyHandedTo'] };
+  /**
    * What a function returns that carries nothing it was handed: the names
    * of the properties when it returns an object (the positions, a list), or
    * an empty name for the value itself. A helper that turns a filter into
@@ -134,7 +140,7 @@ export interface SymbolFact {
   ownText?: string[];
   /** What a method returns as its own text (`ownText`) may be what the object it is called on holds (`return self.base`; Python): nothing of its arguments. */
   readsSelf?: true;
-  /** What the function gives is kept for whoever calls it next (`@lru_cache`; Python): what it does is done once, not for each call. */
+  /** What the function gives is kept for whoever calls it next (`@lru_cache`, `once(() => …)`): what it does is done once, not for each call. */
   keepsResult?: true;
   /** The class a function gives an object of, as its file names it: by its annotation, or by what it returns (Python). A method called on what it gives is that class's. */
   returns?: string;
@@ -322,8 +328,9 @@ export interface EndpointFact {
   inputParameters?: number[];
   /**
    * Where the handler is written, when it is not where the route is
-   * registered: a Django view, which a URL configuration in another module
-   * names. What a rule says of the handler's code it says there.
+   * registered: a function the registration names, in this file or another,
+   * a class's method, a Django view. What a rule says of the handler's code
+   * it says there.
    */
   handlerLoc?: FactLocation;
   /**

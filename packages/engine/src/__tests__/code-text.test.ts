@@ -177,7 +177,7 @@ describe('TypeScript: what is said is not what is done', () => {
 });
 
 describe('Python: what is said is not what is done', () => {
-  it('a route reads its body where its code does, not where a docstring or a comment says so', () => {
+  it('a function reads a body where its code does, not where a docstring or a comment says so', () => {
     const source = [
       'from flask import Flask, request',
       'app = Flask(__name__)',
@@ -190,9 +190,8 @@ describe('Python: what is said is not what is done', () => {
       'def done():',
       '    return validate(request.get_json())',
     ].join('\n');
-    const endpoints = extractPython('app/main.py', source).endpoints;
-    expect(endpoints.find((e) => e.path === '/said')).toMatchObject({ readsBody: 'absent', hasValidation: false });
-    expect(endpoints.find((e) => e.path === '/done')).toMatchObject({ readsBody: 'present', hasValidation: true });
+    const { symbols } = extractPython('app/main.py', source);
+    expect(symbols.map((s) => [s.name, s.takesBody])).toEqual([['said', undefined], ['done', { checked: true }]]);
   });
 
   it("a model's answer is validated by code and by the values it is written with, never by a comment", () => {
@@ -224,6 +223,6 @@ describe('Python: what is said is not what is done', () => {
       '    """Café ☕ — résumé."""',
       '    return request.get_json()  # naïve',
     ].join('\n');
-    expect(extractPython('app/main.py', source).endpoints[0]).toMatchObject({ readsBody: 'present' });
+    expect(extractPython('app/main.py', source).symbols[0]!.takesBody).toEqual({ checked: false });
   });
 });

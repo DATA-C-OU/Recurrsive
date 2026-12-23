@@ -8,7 +8,7 @@
 import ts from 'typescript';
 import type { FactLocation, HttpFramework, RouterFact, RouterMountFact } from '@recurrsive/core';
 import { routerFramework, routerOf } from './ts-routes.js';
-import { constantOf, declarationOf, moduleOf, stringValue, unwrap } from './ts-syntax.js';
+import { constantOf, declarationOf, isModuleItself, keptAs, moduleOf, stringValue, unwrap } from './ts-syntax.js';
 
 interface MountFacts {
   routers: RouterFact[];
@@ -40,26 +40,12 @@ function loadedInPlace(e: ts.Expression): string | undefined {
 
 /** The names a function is reached by: its own, the variable's that keeps it, or those of the module that gives it. */
 function namesOfFunction(fn: ts.Node): string[] {
-  if ((ts.isFunctionDeclaration(fn) || ts.isFunctionExpression(fn)) && fn.name) return isDefault(fn) ? [fn.name.text, 'default'] : [fn.name.text, ...(ts.isFunctionExpression(fn) ? givenBy(fn) : [])];
+  if ((ts.isFunctionDeclaration(fn) || ts.isFunctionExpression(fn)) && fn.name) return isDefault(fn) ? [fn.name.text, 'default'] : [fn.name.text, ...(ts.isFunctionExpression(fn) ? keptAs(fn) : [])];
   if (ts.isFunctionDeclaration(fn)) return isDefault(fn) ? ['default'] : [];
-  return givenBy(fn);
+  return keptAs(fn);
 }
 
 const isDefault = (fn: ts.FunctionDeclaration | ts.FunctionExpression): boolean => ts.isFunctionDeclaration(fn) && fn.modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword) === true;
-
-/** What an expression is kept as where it is written: `const routes = …`, `export default …`, `module.exports = …`. */
-function givenBy(e: ts.Node): string[] {
-  const parent = e.parent as ts.Node | undefined;
-  if (!parent) return [];
-  if (ts.isParenthesizedExpression(parent) || ts.isAsExpression(parent) || ts.isSatisfiesExpression(parent)) return givenBy(parent);
-  if (ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)) return [parent.name.text];
-  if (ts.isExportAssignment(parent)) return ['default'];
-  if (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken && isModuleItself(parent.left)) return ['*'];
-  return [];
-}
-
-/** `module.exports`, given the whole of what the module is. */
-const isModuleItself = (e: ts.Expression): boolean => ts.isPropertyAccessExpression(e) && e.name.text === 'exports' && ts.isIdentifier(e.expression) && e.expression.text === 'module';
 
 /** The name `module.exports` is given in a file, when it is given one. */
 function moduleIs(sf: ts.SourceFile): string | undefined {

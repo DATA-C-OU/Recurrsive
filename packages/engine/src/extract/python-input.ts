@@ -5,8 +5,10 @@
  * it gives the body and what it takes from it.
  */
 
-/** The body as a value: FastAPI's, Flask's and Django's ways to read it as JSON, a form or uploaded files. */
-const VALUE = String.raw`request\.(?:json|form|files|values|get_json|data|POST|FILES)\b`;
+/** The body as a value: FastAPI's, Flask's, Django's and aiohttp's ways to read it as JSON, a form or uploaded files, Tornado's, Falcon's and Flask-RESTX's. */
+const VALUE = String.raw`(?:request\.(?:json|form|files|values|get_json|data|POST|FILES)\b|request\.post\(\)|self\.(?:get_body_arguments?|get_json_body)\(|\breq\.(?:media\b|get_media\()|\bapi\.payload\b)`;
+/** A function that mentions none of these reads no body: what is asked first, before its code is read. */
+export const MENTIONS_REQUEST = /\brequest\b|\breq\.|\bself\.get_(?:body|json)|\bapi\.payload\b/;
 /** The body as bytes: read this way it is only carried until something parses it (Starlette and Flask are asked for it, Django holds it). */
 const BYTES = String.raw`request\.(?:body\b\(?|get_data\(|read\()`;
 /** The body's fields by name: the mappings a test may be made on without taking a value. */
@@ -80,22 +82,24 @@ function parametersOf(params: string): string[] {
   return out.map((parameter) => parameter.trim()).filter((parameter) => parameter !== '');
 }
 
-/** What checks a value it is given: a schema's own methods, and a function named for it (`validate_team`, `_parse_update`), or for the question it answers (`url_is_local`, `is_zipfile`). */
+/** What a function named for refusing something names: a fault (`reject_option_injection`), not what someone rejects (`reject_message`). */
+const REFUSES = String.raw`\b(?=\w*?(?<![^\W_])reject_)(?=\w*(?:inject|invalid|unsafe|malform|unknown|escalat|travers|oversiz|disallow))\w+`;
+/** What checks a value it is given: a schema's own methods, and a function named for it (`validate_team`, `_parse_update`), or for the question it answers about a value (`url_is_local`, `is_zipfile`), but not whether there is one (`is_empty`) or who asks (`is_authorized`). */
 const SCHEMA_CHECK = String.raw`\.(?:model_validate(?:_json|_strings)?|validate(?:_python|_json|_strings)?|parse_obj|parse_raw)`;
-const NAMED_CHECK = String.raw`(?:\b_*(?:(?:is_)?valid\w*|(?:parse|check|assert|verify|sanitize|ensure|coerce)(?:_\w+)?)|\b(?=\w*?(?<![^\W_])is_)\w+)`;
+const NAMED_CHECK = String.raw`(?:\b_*(?:(?:is_)?valid\w*|(?:parse|check|assert|verify|sanitize|ensure|coerce)(?:_\w+)?)|\b(?=\w*?(?<![^\W_])(?:is_(?!empty|none|null|blank|auth|admin|logged|owner|staff)|validate_))\w+|${REFUSES})`;
 /** What refuses text that is not of a kind: a conversion to a number or an identifier, a pattern it has to match. */
 const KIND_CHECK = String.raw`\b(?:int|float|Decimal|UUID|fullmatch|match)`;
 /** What a form or a serializer made of the body is asked, to know whether the body fits (Django, the REST framework, WTForms). */
 const OBJECT_CHECK = String.raw`\.(?:is_valid|full_clean|validate|validate_on_submit)\(`;
-/** A form that reads the request by itself (Flask-WTF), asked whether it is valid. */
-const FORM_CHECK = String.raw`\bvalidate_(?:on_submit|form)\(`;
+/** What reads the request by itself and says whether it is valid, whatever it is given: a form (Flask-WTF, WTForms), a function named for it (`validate_request_body(request)`, `_is_request_valid()`). */
+const REQUEST_CHECK = String.raw`\bvalidate_on_submit\(|\b(?=\w*form)\w+\.(?:validate|is_valid)\(|\b_*validate_(?=\w*(?:request|body|payload|input|json|form))\w+\(|\b_*is_(?:request|body|payload|input|form)_valid\(`;
 /** A check is also a type test (`isinstance`) or a comparison with the secret that is expected (`compare_digest`). */
-/** Marshmallow's schemas check what they load: one named for what it is, or any, in code that catches the refusal. */
+/** Marshmallow's schemas check what they load: one named for what it is, or any, or a model made of it (`Order(**data)`; pydantic), in code that catches the refusal. */
 const SCHEMA_LOAD = String.raw`\b(?=\w*?[Ss]chema)\w+(?:\([^()]*\))?\.loads?`;
 const ANY_LOAD = String.raw`(?<!\b(?:json|simplejson|ujson|orjson|yaml|toml|tomllib|pickle|marshal|msgpack))\.loads?`;
 const CATCHES_REFUSAL = /\bexcept\b[^\n:]*\bValidationError\b/;
 /** Parsing a format gives a value, not a checked one. */
-const FORMAT = String.raw`(?!_*parse_(?:qsl?|json|url|date|args)\b)`;
+const FORMAT = String.raw`\b(?!_*parse_(?:qsl?|json|url|date|args)\b)`;
 
 /** How much of a value is read past the line it starts on, when it opens brackets it closes further down. */
 const MAX_VALUE_LENGTH = 4000;
@@ -122,10 +126,12 @@ function assignments(code: string): Array<{ name: string; from: string }> {
     found.push({ name: m[1]!, from: code.slice(start, end) });
     pastLast = end;
   }
+  // What an object or a list is filled with (`data.update(request.get_json())`, `fields["name"] = body["name"]`)
+  for (const m of code.matchAll(/^[ \t]*(\w+)(?:\.(?:update|append|extend|add)\(|\[[^\]\n]*\][ \t]*=(?!=))([^\n]*)/gm)) found.push({ name: m[1]!, from: m[2]! });
   // What an expression names on the way (`if not (email := data.get("email")):`)
   for (const m of code.matchAll(/\b(\w+)[ \t]*:=[ \t]*([^\n]*)/g)) found.push({ name: m[1]!, from: m[2]! });
   // What a loop takes one by one from a value is given the value's name too
-  for (const m of code.matchAll(/^[ \t]*(?:async[ \t]+)?for[ \t]+(\w+)[ \t]+in[ \t]+([^\n:]+):/gm)) found.push({ name: m[1]!, from: m[2]! });
+  for (const m of code.matchAll(/^[ \t]*(?:async[ \t]+)?for[ \t]+(\w+(?:,[ \t]*\w+)*)[ \t]+in[ \t]+([^\n:]+):/gm)) for (const name of m[1]!.split(/,[ \t]*/)) found.push({ name, from: m[2]! });
   return found;
 }
 
@@ -180,7 +186,7 @@ export function bodyUse(written: string, params: string): { reads: boolean; chec
   const names = namesOf(code, `${VALUE}|${BYTES}`, loose);
   const values = given(names, VALUE, BYTES);
   const checks = [
-    `${SCHEMA_CHECK}${values}`, `${CATCHES_REFUSAL.test(code) ? ANY_LOAD : SCHEMA_LOAD}${values}`, `${FORMAT}${NAMED_CHECK}${values}`, String.raw`\bisinstance${values}`, String.raw`\bcompare_digest${values}`, `${KIND_CHECK}${values}`, FORM_CHECK,
+    `${SCHEMA_CHECK}${values}`, ...(CATCHES_REFUSAL.test(code) ? [`${ANY_LOAD}${values}`, String.raw`\b[A-Z]\w*\(\s*\*\*(?:${[VALUE, ...names.map((n) => String.raw`${n}\b`)].join('|')})`] : [`${SCHEMA_LOAD}${values}`]), `${FORMAT}${NAMED_CHECK}${values}`, String.raw`\bisinstance${values}`, String.raw`\bcompare_digest${values}`, `${KIND_CHECK}${values}`, REQUEST_CHECK,
     // A form or a serializer given the body, then asked whether it is valid: in one expression, or by the name it was given
     String.raw`${values}[^()]*\)${OBJECT_CHECK}`,
     ...(names.length > 0 ? [String.raw`\b(?:${names.join('|')})${OBJECT_CHECK}`] : []),

@@ -39,6 +39,21 @@ async function blockingWork(files: Record<string, string>): Promise<string[]> {
 }
 
 describe('the call graph follows calls across a project', () => {
+  it('stops at a function whose result is kept: by the wrapper\'s own code, or by a library\'s name for one', async () => {
+    const serving = (version: string, ...more: string[]): Record<string, string> => ({
+      'src/server.ts': ["import Fastify from 'fastify'", "import { version } from './version.js'", 'const app = Fastify()', "app.get('/version', async () => version())"].join('\n'),
+      'src/version.ts': ["import { readFileSync } from 'node:fs'", "import { memoize } from 'lodash-es'", ...more, `export const version = ${version}`].join('\n'),
+    });
+    const read = "() => String(readFileSync('version'))";
+    const once = 'const once = (make: () => string) => { let value: string | undefined; return () => (value ??= make()) }';
+    const reached = ["1 call in src/version.ts holds the server's thread until done (readFileSync). GET /version reaches it: GET /version → version → readFileSync."];
+    expect(await blockingWork(serving(`once(${read})`, once))).toEqual([]);
+    expect(await blockingWork(serving(`memoize(${read})`))).toEqual([]);
+    // one that says it by name and calls it every time, and one that only times it, keep nothing
+    expect(await blockingWork(serving(`once(${read})`, 'function once(make: () => string) { return () => make() }'))).toEqual(reached);
+    expect(await blockingWork(serving(`timed(${read})`, 'function timed(make: () => string) { return () => { const at = Date.now(); const made = make(); log(Date.now() - at); return made } }'))).toEqual(reached);
+  });
+
   it('from a route through a local function, an import, a barrel and a method, to a blocking call', async () => {
     const said = await blockingWork({
       'src/server.ts': [

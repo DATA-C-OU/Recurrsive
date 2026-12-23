@@ -44,13 +44,13 @@ import type { RouteConfigFact, RouteModuleFact } from './placed-routes.js';
 import { assignsSecret, redact, scanSecrets } from './secrets.js';
 import { awaitsIterationWork, countedBy, endsOnLastTry, iterationsIndependent, saysItRanOut, statementsAfter } from './ts-loops.js';
 import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, reexportedNames, takenFrom } from './ts-module.js';
-import { CallRecorder } from './ts-calls.js';
+import { CallRecorder, calleeRef, resultIsKept } from './ts-calls.js';
 import { Carried, HANDS_ITEMS } from './ts-carried.js';
 import { UrlGuards } from './url-guard.js';
 import { distinctValues } from './carried-values.js';
 import { holdsSql } from './sql-text.js';
 import { codeText } from './ts-code-text.js';
-import { checkedParameters } from './ts-input.js';
+import { checkedParameters, takesBodyOf } from './ts-input.js';
 import { parseSource, scriptKindOf } from './ts-parse.js';
 import { routerFramework } from './ts-routes.js';
 import { MountRecorder } from './ts-mounts.js';
@@ -59,7 +59,7 @@ import { addressIn, commandRun, httpClientOf, isOwnText, queryRun } from './ts-s
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
 import { environmentDefinitions } from './ts-env.js';
 import { extractObjectReconstructions } from './ts-object-reconstruction.js';
-import { EITHER_OPERATORS, bindingNames, chainText, declarationOf, isAssignment, isCallback, isWrittenText, rootIdentifier, stringValue, unwrap } from './ts-syntax.js';
+import { EITHER_OPERATORS, bindingNames, chainText, declarationOf, isAssignment, isCallback, isWrittenText, keptAs, rootIdentifier, stringValue, unwrap } from './ts-syntax.js';
 import type { Binding } from './ts-syntax.js';
 import { ownTextOf } from './ts-text.js';
 import { extractNest } from './ts-nest.js';
@@ -528,12 +528,12 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   };
 
   /** What a named function does with what it is handed: the parameters it checks, and what it returns that carries none of them. */
-  const handedTo = (node: ts.Node, kind: SymbolFact['kind']): Pick<SymbolFact, 'checksHanded' | 'ownText' | 'guardsUrl'> => {
+  const handedTo = (node: ts.Node, kind: SymbolFact['kind']): Pick<SymbolFact, 'checksHanded' | 'takesBody' | 'ownText' | 'guardsUrl' | 'keepsResult'> => {
     if ((kind !== 'function' && kind !== 'method') || !ts.isFunctionLike(node) || ts.isTypeNode(node) || !('body' in node)) return {};
     const fn = node as ts.FunctionLikeDeclaration;
     const checked = checkedParameters(fn);
     const own = ownTextOf(fn, carried.namesHoldingInput(fn));
-    return { ...(checked.length > 0 ? { checksHanded: checked } : {}), ...(own ? { ownText: own } : {}), ...(fn.body && guards(fn) ? { guardsUrl: true as const } : {}) };
+    return { ...(checked.length > 0 ? { checksHanded: checked } : {}), ...takesBodyOf(fn, fw), ...(own ? { ownText: own } : {}), ...(fn.body && guards(fn) ? { guardsUrl: true as const } : {}), ...(isCallback(fn) && resultIsKept(fn) ? { keepsResult: true as const } : {}) };
   };
 
   const pushSymbol = (node: ts.Node, kind: SymbolFact['kind'], name: string, qualified: string, params: number, complexity = kind === 'function' || kind === 'method' ? complexityOf(node) : 0): void => {
@@ -788,7 +788,26 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     if (ts.isPropertyDeclaration(p)) return { name: propName(p.name), kind: 'method' };
     // handed to a call under its own name: `memo(function Row() { … })`
     if (ts.isFunctionExpression(node) && node.name) return { name: node.name.text, kind: 'function' };
-    return { name: undefined, kind: 'function' };
+    return { name: scope().node ? undefined : nameInModule(node), kind: 'function' };
+  };
+
+  /**
+   * The name a module's top level knows a function by that has none of its
+   * own: what it is given to other files as (`exports.create = …`, `export
+   * default …`), itself or in the hands of the one call that wraps it
+   * (`export const create = asyncHandler(async (req, res) => …)`).
+   */
+  const nameInModule = (node: ts.ArrowFunction | ts.FunctionExpression): string | undefined => {
+    const p = node.parent;
+    const wraps = ts.isCallExpression(p) && ts.isIdentifier(p.expression) && p.arguments.filter(isCallback).length === 1;
+    const [name] = keptAs(wraps ? p : node);
+    return name === '*' ? 'default' : name;
+  };
+
+  /** An object a module keeps under a name, or gives to whoever loads it: a method called on it is its class's. */
+  const keepsObject = (node: ts.NewExpression): void => {
+    const of = scope().node ? undefined : calleeRef(node.expression);
+    if (of !== undefined) for (const name of keptAs(node)) out.objects.push({ name, of, loc: loc(node) });
   };
 
   /**
@@ -1270,6 +1289,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     if (ts.isCallExpression(node)) call(node);
     if (ts.isNewExpression(node)) {
       construction(node);
+      keepsObject(node);
       if (followed) {
         calls.call(node, scope());
         calls.handsOn(node, scope(), carried, { guardsUrl, sqlIn: (a) => { const built = sqlIn(a); return built && { text: snippet(built), loc: loc(built) }; } });
