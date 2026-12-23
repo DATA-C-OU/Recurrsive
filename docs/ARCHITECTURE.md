@@ -383,7 +383,15 @@ without an error).
   Gall et al. 1998, Zimmermann et al. 2005, with code-maat's documented
   thresholds in `HISTORY_DEFAULTS`; mass edits of more than 30 files left out).
   When the clone ends inside the window, the history says so and every rule
-  that reads it says how far back it reaches. It also says which commits
+  that reads it says how far back it reaches. A rule that says of the
+  history that something keeps happening says it where it happened recently
+  too (`HISTORY_DEFAULTS.recentDays`, the last 90 days before HEAD; one
+  definition, `FactIndex.recent`): a file that keeps needing fixes was fixed
+  in them, a hotspot changed in them, two files that change together did so
+  in them, and an author who is still there committed in them. What the
+  window holds from months ago and nothing since is what was: on five
+  histories, 19 of 50 files reported as needing fixes had not been fixed in
+  the last 90 days, two of them for ten months. It also says which commits
   repaired something, from their subjects (the keyword classification of
   Mockus and Votta, 2000: a `fix:` type or the words of a repair, never a
   commit whose Conventional Commits type says it is something else, such as

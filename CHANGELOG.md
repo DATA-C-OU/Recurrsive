@@ -525,6 +525,22 @@ they remain in the git history.
 
 ### Fixed
 
+- What the history rules report is still going on. "Files that keep needing
+  fixes" counted fix commits over the year before the analyzed commit,
+  whenever they were made: on Recurrsive's own repository three of the six
+  files it named had not been fixed for more than five months, and on five
+  repositories with history 19 of the 50 files it reported had no fix in
+  the last 90 days (two of them none for ten months). A file is now
+  reported when it was fixed that often and at least once in the last 90
+  days before the analyzed commit, and the finding says how many of its
+  fixes are that recent ("11 fix commits among its 79 commits in the year
+  before the analyzed commit, 3 of them in the last 90 days"). The same
+  holds for the two other rules that say something keeps happening: a
+  hotspot changed in the last 90 days, and two files that change together
+  did so in them (on the same histories, 28 of 57 pairs had not). One
+  definition of recent, which the rule about code only one person changes
+  already used for an author who has moved on. Each finding's plan says
+  when it stops being reported: once 90 days pass without a new one.
 - The script of Vue, Svelte and Astro components is read, and every rule
   knows where code runs. A component's code (a Vue or Svelte component's
   script elements, an Astro component's frontmatter and script elements) is

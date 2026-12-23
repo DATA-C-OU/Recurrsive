@@ -647,7 +647,7 @@ describe('dependency.unused-runtime-dependency', () => {
  * reads it: every file gets commits of its own, its first `fixes` of them
  * read as fixes.
  */
-type Counts = Omit<NonNullable<ProjectFacts['history']>['files'][string], 'changes'>;
+type Counts = Omit<NonNullable<ProjectFacts['history']>['files'][string], 'changes'> & { /** When its commits were made: a month before the windows these tests end, unless said. */ at?: string };
 function historyWith(
   window: NonNullable<ProjectFacts['history']>['window'],
   files: Record<string, Counts>,
@@ -655,16 +655,19 @@ function historyWith(
 ): NonNullable<ProjectFacts['history']> {
   const commits: NonNullable<ProjectFacts['history']>['commits'] = [];
   const out: NonNullable<ProjectFacts['history']>['files'] = {};
-  for (const [path, counts] of Object.entries(files)) {
+  for (const [path, { at = '2025-12-01T00:00:00.000Z', ...counts }] of Object.entries(files)) {
     const changes = Array.from({ length: counts.commits }, (_, i) => {
       const fix = i < counts.fixes;
-      commits.push({ id: String(commits.length).padStart(10, '0'), at: '2025-12-01T00:00:00.000Z', subject: fix ? `fix: ${path} breaks (${i + 1})` : `change ${path} (${i + 1})`, fix, files: 1 });
+      commits.push({ id: String(commits.length).padStart(10, '0'), at, subject: fix ? `fix: ${path} breaks (${i + 1})` : `change ${path} (${i + 1})`, fix, files: 1 });
       return commits.length - 1;
     });
     out[path] = { ...counts, changes };
   }
   return { window, authors: 3, regularAuthors: 3, fixes: 0, uncommitted: [], coupling: [], ...more, commits, files: out };
 }
+
+/** Half a year before the windows these tests end: nothing recent. */
+const LONG_AGO = '2025-07-01T00:00:00.000Z';
 
 const historical = (f: Finding) => f.evidence.filter((e) => e.type === 'historical').map((e) => ({ description: e.description, ...(e.data as { file: string; commits: Array<{ id: string; subject: string; fix: boolean }>; total: number }) }));
 
@@ -674,7 +677,7 @@ describe('rules that read git history', () => {
     id: `${path}#${name}`, kind: 'function' as const, name, qualifiedName: `${path}#${name}`, loc: { file: path, line, column: 1 },
     exported: true, async: false, lineCount, complexity, parameterCount: 1,
   });
-  const changed = (commits: number, added?: string, more: { fixes?: number; mainAuthorShare?: number; mainAuthorLastActive?: string } = {}) =>
+  const changed = (commits: number, added?: string, more: { fixes?: number; mainAuthorShare?: number; mainAuthorLastActive?: string; at?: string } = {}) =>
     ({ commits, authors: 2, automatedCommits: 0, mainAuthorShare: 0.6, mainAuthorLastActive: window.until, fixes: 0, lastChanged: window.until, ...(added ? { added } : {}), ...more });
   const run = async (f: ProjectFacts) => {
     const out: Finding[] = [];
@@ -683,16 +686,17 @@ describe('rules that read git history', () => {
   };
 
   it('finds hotspots: complex functions in the files that change most, not complex code nobody touches', async () => {
-    const paths = ['src/chat.ts', 'src/quiet.ts', 'src/busy.ts', ...Array.from({ length: 20 }, (_, i) => `src/f${i}.ts`)]; // most files change rarely
+    const paths = ['src/chat.ts', 'src/quiet.ts', 'src/busy.ts', 'src/settled.ts', ...Array.from({ length: 30 }, (_, i) => `src/f${i}.ts`)]; // most files change rarely
     const of = await run(facts({
       files: paths.map((p) => file(p)),
-      symbols: [fn('src/chat.ts', 'handleSend', 32, 200), fn('src/chat.ts', 'render', 28, 60, 300), fn('src/quiet.ts', 'legacy', 60, 400), fn('src/busy.ts', 'small', 3, 10)],
-      history: historyWith(window, { 'src/chat.ts': changed(21), 'src/quiet.ts': changed(1), 'src/busy.ts': changed(30), ...Object.fromEntries(paths.slice(3).map((p) => [p, changed(2)])) }, { authors: 6, regularAuthors: 4 }),
+      symbols: [fn('src/chat.ts', 'handleSend', 32, 200), fn('src/chat.ts', 'render', 28, 60, 300), fn('src/quiet.ts', 'legacy', 60, 400), fn('src/busy.ts', 'small', 3, 10), fn('src/settled.ts', 'once', 45, 150)],
+      // settled.ts is complex and changed more than any, half a year ago and not since: it changed often, it does not
+      history: historyWith(window, { 'src/chat.ts': changed(21), 'src/quiet.ts': changed(1), 'src/busy.ts': changed(30), 'src/settled.ts': changed(40, undefined, { at: LONG_AGO }), ...Object.fromEntries(paths.slice(4).map((p) => [p, changed(2)])) }, { authors: 6, regularAuthors: 4 }),
     }));
     const hotspots = of('architecture.hotspot');
     expect(hotspots.map((h) => h.locations[0]?.file)).toEqual(['src/chat.ts']); // quiet.ts is complex but unchanged, busy.ts changes but is simple
     expect(hotspots[0]!.severity).toBe('high');
-    expect(hotspots[0]!.description).toContain('src/chat.ts changed in 21 commits in the year before the analyzed commit, by 2 authors; handleSend has cognitive complexity 32 over 200 lines, and 1 other function in it is complex too.');
+    expect(hotspots[0]!.description).toContain('src/chat.ts changed in 21 commits in the year before the analyzed commit, 21 of them in the last 90 days, by 2 authors; handleSend has cognitive complexity 32 over 200 lines, and 1 other function in it is complex too.');
     // The commits it counted are its evidence: the newest listed, with how many there were
     const [history] = historical(hotspots[0]!);
     expect(history).toMatchObject({ file: 'src/chat.ts', total: 21, description: 'src/chat.ts: the latest 12 of the 21 commits that changed it in the year before the analyzed commit' });
@@ -739,11 +743,12 @@ describe('rules that read git history', () => {
 
   it('finds files in different directories that change together, not neighbours, tests or weak pairs', async () => {
     const of = await run(facts({
-      files: [file('lib/limits.ts'), file('types/models.ts'), file('src/a.ts'), file('src/b.ts'), file('test/a.test.ts', 'test'), file('lib/x.ts'), file('types/y.ts')],
+      files: [file('lib/limits.ts'), file('types/models.ts'), file('src/a.ts'), file('src/b.ts'), file('test/a.test.ts', 'test'), file('lib/x.ts'), file('types/y.ts'), file('lib/was.ts'), file('types/were.ts')],
       history: {
-        ...historyWith(window, { 'lib/limits.ts': changed(20), 'types/models.ts': changed(20) }),
+        ...historyWith(window, { 'lib/limits.ts': changed(20), 'types/models.ts': changed(20), 'lib/was.ts': changed(10, undefined, { at: LONG_AGO }) }),
         coupling: [
           { a: 'lib/limits.ts', b: 'types/models.ts', together: 17, degree: 0.85, shared: Array.from({ length: 17 }, (_, i) => i) },
+          { a: 'lib/was.ts', b: 'types/were.ts', together: 10, degree: 0.9, shared: Array.from({ length: 10 }, (_, i) => 40 + i) }, // changed together half a year ago, and not since
           { a: 'src/a.ts', b: 'src/b.ts', together: 9, degree: 0.9, shared: [] }, // same directory: cohesion, not hidden coupling
           { a: 'src/a.ts', b: 'test/a.test.ts', together: 9, degree: 0.9, shared: [] }, // a test changes with its code
           { a: 'lib/x.ts', b: 'types/y.ts', together: 5, degree: 0.35, shared: [] }, // weak
@@ -754,9 +759,9 @@ describe('rules that read git history', () => {
     }));
     const coupled = of('architecture.change-coupling');
     expect(coupled).toHaveLength(1);
-    expect(coupled[0]!.description).toContain('lib/limits.ts and types/models.ts changed together in 17 commits in the year before the analyzed commit, 85% of their changes, and neither imports the other directly.');
+    expect(coupled[0]!.description).toContain('lib/limits.ts and types/models.ts changed together in 17 commits in the year before the analyzed commit, 17 of them in the last 90 days, 85% of their changes, and neither imports the other directly.');
     expect(coupled[0]!.metadata?.['problems']).toBe(1);
-    expect(coupled[0]!.metadata?.['verification']).toBe('lib/limits.ts and types/models.ts: the rule reads the commits of the 365 days before each analysis, so a fix shows in the commits that follow it: it stops reporting the pair once fewer than 50% of their changes in that window change both (85% now), or one imports the other.');
+    expect(coupled[0]!.metadata?.['verification']).toBe('lib/limits.ts and types/models.ts: the rule reads the commits of the 365 days before each analysis, so a fix shows in the commits that follow it: it stops reporting the pair once fewer than 50% of their changes in that window change both (85% now), once 90 days have passed without a commit that changes both, or one imports the other.');
     expect(historical(coupled[0]!)).toMatchObject([{ file: 'lib/limits.ts', total: 17, description: 'lib/limits.ts and types/models.ts: the latest 12 of the 17 commits that changed both in the year before the analyzed commit' }]);
   });
 
@@ -821,7 +826,7 @@ describe('what history says about defects, tests and people', () => {
     id: `${path}#${name}`, kind: 'function' as const, name, qualifiedName: `${path}#${name}`, loc: { file: path, line: 10, column: 1 },
     exported: true, async: false, lineCount, complexity, parameterCount: 1,
   });
-  const changed = (commits: number, more: { fixes?: number; authors?: number; automatedCommits?: number; mainAuthorShare?: number; mainAuthorLastActive?: string } = {}) =>
+  const changed = (commits: number, more: { fixes?: number; authors?: number; automatedCommits?: number; mainAuthorShare?: number; mainAuthorLastActive?: string; at?: string } = {}) =>
     ({ commits, authors: 3, automatedCommits: 0, mainAuthorShare: 0.5, mainAuthorLastActive: window.until, fixes: 0, lastChanged: window.until, ...more });
   const quiet = Array.from({ length: 20 }, (_, i) => `src/q${i}.ts`);
   const imp = (from: string, to: string) => ({ file: from, specifier: `./${to}`, kind: 'relative' as const, resolved: to, typeOnly: false, dynamic: false, loc: { file: from, line: 1, column: 1 } });
@@ -840,13 +845,15 @@ describe('what history says about defects, tests and people', () => {
         'src/reply.ts': changed(24, { fixes: 15 }),
         'src/router.ts': changed(30, { fixes: 9 }),
         'src/util.ts': changed(12, { fixes: 2 }),
+        // fixed more than any, half a year ago and not since: it needed fixes, it does not keep needing them
+        'src/settled.ts': changed(22, { fixes: 20, at: LONG_AGO }),
         ...Object.fromEntries(quiet.map((p) => [p, changed(3, { fixes: 1 })])),
       }, { authors: 9, regularAuthors: 5, fixes: 80 }),
     }));
     const prone = of('reliability.defect-prone-file');
     expect(prone.map((f) => f.locations[0]?.file).sort()).toEqual(['src/reply.ts', 'src/router.ts']); // util's 2 fixes are ordinary
-    expect(prone.find((f) => f.locations[0]?.file === 'src/reply.ts')!.description).toContain('src/reply.ts was changed by 15 fix commits among its 24 commits in the year before the analyzed commit; no test reaches it through imports.');
-    expect(prone.find((f) => f.locations[0]?.file === 'src/router.ts')!.description).toContain('src/router.ts was changed by 9 fix commits among its 30 commits in the year before the analyzed commit.');
+    expect(prone.find((f) => f.locations[0]?.file === 'src/reply.ts')!.description).toContain('src/reply.ts was changed by 15 fix commits among its 24 commits in the year before the analyzed commit, 15 of them in the last 90 days; no test reaches it through imports.');
+    expect(prone.find((f) => f.locations[0]?.file === 'src/router.ts')!.description).toContain('src/router.ts was changed by 9 fix commits among its 30 commits in the year before the analyzed commit, 9 of them in the last 90 days.');
     expect(prone[0]!.metadata?.['data']).toMatchObject({ reached_by_tests: expect.any(Boolean) });
     // Its evidence is the commits the rule read as fixes, and only those: what a reader checks the finding against
     const [fixes] = historical(prone.find((f) => f.locations[0]?.file === 'src/router.ts')!);
@@ -854,9 +861,9 @@ describe('what history says about defects, tests and people', () => {
     expect(fixes!.commits).toHaveLength(9);
     expect(fixes!.commits.every((c) => c.fix && c.subject.startsWith('fix: src/router.ts'))).toBe(true);
     // Fix commits leave only with time: the plan says when, not "re-run the analysis"
-    const leaves = new Date(Date.parse(fixes!.commits[0]!.at) + 365 * 86_400_000).toISOString().slice(0, 10);
+    const leaves = new Date(Date.parse(fixes!.commits[0]!.at) + 90 * 86_400_000).toISOString().slice(0, 10);
     expect(prone.find((f) => f.locations[0]?.file === 'src/router.ts')!.metadata?.['verification']).toBe(
-      `src/router.ts: the rule counts the fix commits of the 365 days before each analysis, so a guard on their cause shows as no new fix commits, not at the next analysis: it stops reporting the file once enough of the 9 fix commits counted now have left that window without new ones taking their place, and every one of them has by ${leaves}.`,
+      `src/router.ts: the rule reads the fix commits of the 365 days before each analysis, so a guard on their cause shows as no new fix commits, not at the next analysis: it stops reporting the file once 90 days have passed without a new one (${leaves} at the earliest).`,
     );
     expect(historical(prone.find((f) => f.locations[0]?.file === 'src/reply.ts')!)[0]).toMatchObject({ total: 15, description: 'src/reply.ts: the latest 12 of the 15 commits the rule read as fixes in the year before the analyzed commit' });
   });
@@ -884,8 +891,8 @@ describe('what history says about defects, tests and people', () => {
       history: historyWith(window, { 'src/chat.ts': changed(21, { fixes: 5, authors: 5 }), 'src/api.ts': changed(18, { fixes: 1, authors: 2 }), ...Object.fromEntries(quiet.map((p) => [p, changed(2)])) }, { authors: 6, regularAuthors: 4, fixes: 30 }),
     }));
     const text = (path: string) => of('architecture.hotspot').find((f) => f.locations[0]?.file === path)!.description;
-    expect(text('src/chat.ts')).toContain('src/chat.ts changed in 21 commits in the year before the analyzed commit, 5 of them fixes, by 5 authors; handleSend has cognitive complexity 32 over 200 lines; no test reaches it through imports.');
-    expect(text('src/api.ts')).toContain('src/api.ts changed in 18 commits in the year before the analyzed commit, 1 of them a fix, by 2 authors; route has cognitive complexity 40 over 120 lines.');
+    expect(text('src/chat.ts')).toContain('src/chat.ts changed in 21 commits in the year before the analyzed commit, 21 of them in the last 90 days and 5 of them fixes, by 5 authors; handleSend has cognitive complexity 32 over 200 lines; no test reaches it through imports.');
+    expect(text('src/api.ts')).toContain('src/api.ts changed in 18 commits in the year before the analyzed commit, 18 of them in the last 90 days and 1 of them a fix, by 2 authors; route has cognitive complexity 40 over 120 lines.');
   });
 
   it('says who made a hotspot\'s changes: people, automated accounts, or both', async () => {
@@ -900,8 +907,8 @@ describe('what history says about defects, tests and people', () => {
       }, { authors: 1, regularAuthors: 0, fixes: 0 }),
     }));
     const text = (path: string) => of('architecture.hotspot').find((f) => f.locations[0]?.file === path)!.description;
-    expect(text('src/chat.ts')).toContain('src/chat.ts changed in 21 commits in the year before the analyzed commit, all made by automated accounts; handleSend');
-    expect(text('src/api.ts')).toContain('src/api.ts changed in 18 commits in the year before the analyzed commit, by 1 author and, for 15 of them, automated accounts; route');
+    expect(text('src/chat.ts')).toContain('src/chat.ts changed in 21 commits in the year before the analyzed commit, 21 of them in the last 90 days, all made by automated accounts; handleSend');
+    expect(text('src/api.ts')).toContain('src/api.ts changed in 18 commits in the year before the analyzed commit, 18 of them in the last 90 days, by 1 author and, for 15 of them, automated accounts; route');
     // and where only an agent works, nothing is "code only one person changes"
     expect(of('architecture.knowledge-concentration')).toEqual([]);
   });
