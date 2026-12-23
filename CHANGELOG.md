@@ -503,6 +503,22 @@ they remain in the git history.
 
 ### Fixed
 
+- A Python import is joined to the file it loads. Only imports written from
+  where the file is (`from . import models`) were; one written from the top
+  of the project (`from app.models import Order`), which is how most Python
+  is written, was kept as an import of a package called `app`. A Python
+  project's import graph was therefore nearly empty: no cycle could be
+  found in it, a test was not seen to reach the code it imports, and two
+  files that import each other counted as depending on each other in no
+  visible way. On three projects read whole, the imports joined to a file
+  go from 1 to 819, from 189 to 5,690 and from 2,099 to 72,634.
+  `from pkg import a, b` loads the modules `pkg.a` and `pkg.b` where they
+  are modules. An import for the type checker alone (`if TYPE_CHECKING:`)
+  and one written inside a function are said to be so, and make no cycle.
+  What Django loads by a name counts as loaded: a module a URL
+  configuration includes, and the URL configuration for a test that asks
+  its client for a URL, so a view tested through requests is not said to be
+  reached by no test.
 - A package of the product called `test` is the product's. A directory
   named `test` or `tests` was a directory of tests whatever it held, so an
   application whose subject is testing (a "Test" object, with its models,

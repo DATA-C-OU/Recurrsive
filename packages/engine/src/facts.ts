@@ -22,7 +22,8 @@ import { extractTypeScript } from './extract/typescript.js';
 import type { TsFileFacts } from './extract/typescript.js';
 import type { FactCache } from './fact-cache.js';
 import { extractPython } from './extract/python.js';
-import { djangoEndpoints } from './extract/django.js';
+import { djangoRoutes } from './extract/django.js';
+import { PythonModules } from './extract/python-modules.js';
 import { aliasTarget, extractApiSpecs, extractPathAliasMappings, extractPathAliases, extractCi, extractContainers, extractDocs, extractEnvReferences, extractEnvironmentSetByContainers, extractJsxRuntimes, extractLockedPackages, extractMigrations, extractPackages } from './extract/project.js';
 
 /** Package names that imply an LLM provider when declared as dependencies. */
@@ -177,8 +178,23 @@ function resolveImports(
   const filePaths = new Set(entries.map((e) => e.path));
   const fileLanguage = new Map(entries.map((e) => [e.path, e.language]));
   const languageOf = (file: string): Language => fileLanguage.get(file) ?? 'typescript';
+  const python = new PythonModules(filePaths);
+  // One Python import can load several files (`from app import views, models`): each is an import of its own
+  const more: ImportFact[] = [];
   for (const imp of imports) {
-    if (imp.kind === 'relative') {
+    if (languageOf(imp.file) === 'python') {
+      if (imp.kind === 'builtin') continue;
+      const [first, ...rest] = pythonTargets(imp, python);
+      if (first === undefined) {
+        delete imp.resolved;
+        continue;
+      }
+      // A module of this repository, however the import names it: from the top of the project or from where the file is
+      imp.kind = 'relative';
+      imp.resolved = first;
+      delete imp.packageName;
+      for (const target of rest) more.push({ ...imp, resolved: target });
+    } else if (imp.kind === 'relative') {
       const r = resolveRelative(imp, filePaths, languageOf(imp.file));
       if (r) imp.resolved = r;
       else delete imp.resolved;
@@ -196,6 +212,25 @@ function resolveImports(
       }
     }
   }
+  imports.push(...more);
+}
+
+/**
+ * The files of the repository a Python import loads. `from pkg import a, b`
+ * loads the modules `pkg.a` and `pkg.b` where they are modules; a name that
+ * is not one is taken from the package itself, which is then what is loaded.
+ */
+function pythonTargets(imp: ImportFact, modules: PythonModules): string[] {
+  const module = imp.specifier;
+  const targets = new Set<string>();
+  let fromThePackage = imp.names === undefined || imp.names.length === 0;
+  for (const name of imp.names ?? []) {
+    const submodule = name === '*' ? undefined : modules.imported(`${module}${module.endsWith('.') ? '' : '.'}${name}`, imp.file);
+    if (submodule) targets.add(submodule);
+    else fromThePackage = true;
+  }
+  const itself = fromThePackage ? modules.imported(module, imp.file) : undefined;
+  return [...(itself ? [itself] : []), ...targets].filter((target) => target !== imp.file);
 }
 
 /** An LLM call whose client lives in another file inherits the timeout setting when every client of that provider agrees. */
@@ -270,7 +305,10 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   resolveImports(all.imports, entries, extractPathAliasMappings(entries), workspaceNames);
   inheritClientTimeouts(all);
   // Django names a route in one module and what answers it in another
-  all.endpoints.push(...djangoEndpoints(all.urlLists, all.views, new Map(codeEntries.filter((e) => e.language === 'python').map((e) => [e.path, e.content!]))));
+  const pythonFiles = codeEntries.filter((e) => e.language === 'python');
+  const django = djangoRoutes(all.urlLists, all.views, new Map(pythonFiles.map((e) => [e.path, e.content!])), new Set(pythonFiles.filter((e) => e.role === 'test').map((e) => e.path)));
+  all.endpoints.push(...django.endpoints);
+  all.imports.push(...django.loads);
 
   const named = namedByPath(entries, all.imports, manifestDirs);
   // A file's code was read when its facts were extracted: the project's own, in a parsed language, and parsed without an error
