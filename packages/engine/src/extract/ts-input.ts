@@ -12,7 +12,7 @@ import type { HttpFramework } from '@recurrsive/core';
 import { calleeRef } from './ts-calls.js';
 import { isBodyRead, readsRequestBody } from './ts-routes.js';
 import { isFormatReaderPackage, isRuntimeModule, packageNameOf } from './frameworks.js';
-import { bindingNames, declarationOf, moduleOf, rootIdentifier, unwrap } from './ts-syntax.js';
+import { EITHER_OPERATORS, FLAG_OPERATORS, bindingNames, declarationOf, moduleOf, rootIdentifier, unwrap } from './ts-syntax.js';
 
 /** Reading a format gives a value, not a checked one: `JSON.parse(body)` validates nothing. */
 const FORMAT_READERS = new Set(['JSON', 'qs', 'querystring', 'url', 'URL', 'cookie', 'Buffer', 'Number', 'Date', 'Intl', 'Math', 'path', 'yaml', 'YAML']);
@@ -86,19 +86,12 @@ function isValueUse(id: ts.Identifier): boolean {
 /** What a use of a value comes to: it is taken for something, only asked about, or given a name (whose own uses say). */
 type Use = 'taken' | 'asked' | 'named';
 
-const ASKS = new Set([
-  ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken,
-  ts.SyntaxKind.LessThanToken, ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.LessThanEqualsToken, ts.SyntaxKind.GreaterThanEqualsToken,
-  ts.SyntaxKind.InstanceOfKeyword, ts.SyntaxKind.InKeyword,
-]);
-const EITHER = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
-
 /** What carries a value on unchanged, or to what is read from it or called on it: `(x)`, `await x`, `x.email`, `x.get('a')`. */
 function carriedBy(n: ts.Node, p: ts.Node): boolean {
   if (ts.isParenthesizedExpression(p) || ts.isAsExpression(p) || ts.isNonNullExpression(p) || ts.isAwaitExpression(p) || ts.isSatisfiesExpression(p)) return true;
   if (ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) return p.expression === n;
   if (ts.isConditionalExpression(p)) return p.condition !== n;
-  return ts.isBinaryExpression(p) && EITHER.has(p.operatorToken.kind);
+  return ts.isBinaryExpression(p) && EITHER_OPERATORS.has(p.operatorToken.kind);
 }
 
 /** Where a condition is asked: `if (x)`, `while (x)`, `x ? a : b`, `switch (x)`, `!x`, `typeof x`. */
@@ -106,7 +99,7 @@ function askedBy(n: ts.Node, p: ts.Node): boolean {
   if (ts.isIfStatement(p) || ts.isWhileStatement(p) || ts.isDoStatement(p) || ts.isSwitchStatement(p)) return p.expression === n;
   if (ts.isConditionalExpression(p)) return p.condition === n;
   if (ts.isPrefixUnaryExpression(p)) return p.operator === ts.SyntaxKind.ExclamationToken;
-  return ts.isTypeOfExpression(p) || (ts.isBinaryExpression(p) && ASKS.has(p.operatorToken.kind));
+  return ts.isTypeOfExpression(p) || (ts.isBinaryExpression(p) && FLAG_OPERATORS.has(p.operatorToken.kind));
 }
 
 /** What a call whose result is still what it was handed is made on: a format's reader (`JSON.parse`), `Object.fromEntries`, `Array.from`. */

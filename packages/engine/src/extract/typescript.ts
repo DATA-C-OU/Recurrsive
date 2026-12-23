@@ -38,7 +38,7 @@ import type { RouteConfigFact, RouteModuleFact } from './placed-routes.js';
 import { assignsSecret, redact, scanSecrets } from './secrets.js';
 import { awaitsIterationWork, countedBy, endsOnLastTry, iterationsIndependent, saysItRanOut, statementsAfter } from './ts-loops.js';
 import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, reexportedNames, takenFrom } from './ts-module.js';
-import { CallRecorder } from './ts-calls.js';
+import { CallRecorder, calleeRef } from './ts-calls.js';
 import { codeText } from './ts-code-text.js';
 import { checkedParameters } from './ts-input.js';
 import { parseSource, scriptKindOf } from './ts-parse.js';
@@ -47,7 +47,8 @@ import { ROUTER_RECEIVER, routeRegistrations, type CallSite } from './ts-route-c
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
 import { environmentDefinitions } from './ts-env.js';
 import { extractObjectReconstructions } from './ts-object-reconstruction.js';
-import { bindingNames, isWrittenText, rootIdentifier, stringValue, unwrap } from './ts-syntax.js';
+import { EITHER_OPERATORS, bindingNames, isWrittenText, placeholderSpans, rootIdentifier, stringValue, unwrap } from './ts-syntax.js';
+import { ownTextOf } from './ts-text.js';
 import { extractNest } from './ts-nest.js';
 import { frameworkOfPackage, isPackageName, isRuntimeModule, packageNameOf } from './frameworks.js';
 
@@ -137,6 +138,9 @@ const VERCEL_AI_FUNCS = new Set(['generateText', 'streamText', 'generateObject',
 const TOKENISH_NAME = /(token|secret|password|passwd|passphrase|nonce|salt|otp|apikey|api_key|sessionid|session_id)$/i;
 const NON_INTERACTIVE = new Set(['div', 'span', 'li', 'p', 'td', 'tr', 'section', 'article', 'img', 'label', 'ul', 'h1', 'h2', 'h3', 'h4']);
 
+/** A call that gave a text when handed request input, and what was read of its result. */
+type TextFrom = NonNullable<DangerousCallFact['inputThrough']>['calls'][number];
+
 interface Scope {
   name: string;
   /**
@@ -154,6 +158,8 @@ interface Scope {
   node: ts.Node | undefined;
   /** Names assigned from request input, with where each starts to hold it (its declaration's end). Inherited by closures. */
   tainted: Map<string, number>;
+  /** Of those, the names that hold only what calls gave back when handed input, and which calls. Inherited by closures. */
+  through: Map<string, TextFrom[]>;
   /** Names holding the signed-in identity (from an auth call), with where each starts to hold it. Inherited by closures. */
   identity: Map<string, number>;
   /** Names holding a model's answer or what was read from it: which calls answered, and where each name starts to hold it. Inherited by closures. */
@@ -255,6 +261,26 @@ function interpolations(node: ts.Node): ts.Expression[] {
   return [node as ts.Expression];
 }
 
+/** The values an expression is made of or chooses from: a template's parts, both sides of a `+`, a `??` or a choice; none for anything else. */
+function partsOfText(x: ts.Node): ts.Expression[] {
+  if (ts.isConditionalExpression(x)) return [x.whenTrue, x.whenFalse];
+  if (ts.isBinaryExpression(x)) return x.operatorToken.kind === ts.SyntaxKind.PlusToken || EITHER_OPERATORS.has(x.operatorToken.kind) ? [x.left, x.right] : [];
+  if (!ts.isTemplateExpression(x)) return [];
+  const placeholders = placeholderSpans(x);
+  return x.templateSpans.map((s) => s.expression).filter((e) => !placeholders.has(e));
+}
+
+/** Each name a binding introduces, with the property (or position) it is given; undefined for the whole value, false for what is further inside or the rest. */
+function namesGiven(name: ts.BindingName): Array<[name: string, property: string | undefined | false]> {
+  if (ts.isIdentifier(name)) return [[name.text, undefined]];
+  return name.elements.flatMap((e, i) => {
+    if (ts.isOmittedExpression(e)) return [];
+    if (!ts.isIdentifier(e.name) || e.dotDotDotToken) return bindingNames(e.name).map((n): [string, false] => [n, false]);
+    const property = ts.isArrayBindingPattern(name) ? String(i) : e.propertyName ? propName(e.propertyName) ?? false : e.name.text;
+    return [[e.name.text, property]];
+  });
+}
+
 /** The variables an expression reads: identifiers in the syntax tree, not property names (`x.req`) or string contents. */
 function variablesRead(e: ts.Expression): ts.Identifier[] {
   const out: ts.Identifier[] = [];
@@ -272,17 +298,12 @@ function variablesRead(e: ts.Expression): ts.Identifier[] {
 }
 
 function isInputDerived(node: ts.Node, sf: ts.SourceFile, tainted: ReadonlyMap<string, number> = new Map()): boolean {
-  // `$${params.length + 1}` builds a placeholder index, not a value.
-  const placeholderSpans = new Set<ts.Expression>();
-  if (ts.isTemplateExpression(node)) {
-    let prev = node.head.text;
-    for (const span of node.templateSpans) {
-      if (/[$?:@]$/.test(prev)) placeholderSpans.add(span.expression);
-      prev = span.literal.text;
-    }
-  }
+  const placeholders = ts.isTemplateExpression(node) ? placeholderSpans(node) : undefined;
   return interpolations(node).some((e) => {
-    if (placeholderSpans.has(e) || sanitizes(e)) return false; // a number, a flag or a literal carries none of the input
+    if (placeholders?.has(e) || sanitizes(e)) return false; // a number, a flag or a literal carries none of the input
+    // `name ? clause : other`: the input chose between two texts, and is in neither
+    const either = unwrap(e);
+    if (ts.isConditionalExpression(either)) return isInputDerived(either.whenTrue, sf, tainted) || isInputDerived(either.whenFalse, sf, tainted);
     const text = e.getText(sf);
     if (/^[\w.]+\.length(\s*[-+]\s*\d+)?$/.test(text)) return false;
     if (INPUT_NAME.test(codeText(e, sf))) return true;
@@ -307,8 +328,6 @@ function holdsSql(text: string): boolean {
   const select = /\bselect\s/i.exec(text);
   return select !== null && /[\s\S]\sfrom\b/i.test(text.slice(select.index + select[0].length));
 }
-
-const LOGICAL = new Set([ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken]);
 
 /**
  * Cognitive complexity (G. Ann Campbell, SonarSource, 2017): how hard a
@@ -358,7 +377,7 @@ function complexityOf(fn: ts.Node): number {
       nested(node.block, nesting + 1);
       return;
     }
-    if (ts.isBinaryExpression(node) && LOGICAL.has(node.operatorToken.kind)) {
+    if (ts.isBinaryExpression(node) && EITHER_OPERATORS.has(node.operatorToken.kind)) {
       // One for each run of the same operator: `a && b && c` is one, `a && b || c` two
       const parent = node.parent;
       if (!(ts.isBinaryExpression(parent) && parent.operatorToken.kind === node.operatorToken.kind)) total += 1;
@@ -618,7 +637,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     });
   };
 
-  const scopes: Scope[] = [{ name: '<module>', graphNode: '<module>', tryDepth: 0, loopDepth: 0, async: true, node: undefined, tainted: new Map(), identity: new Map(), answers: new Map(), privileged: [], checksIdentity: false, scopedQuery: false, cleanup: 0 }];
+  const scopes: Scope[] = [{ name: '<module>', graphNode: '<module>', tryDepth: 0, loopDepth: 0, async: true, node: undefined, tainted: new Map(), through: new Map(), identity: new Map(), answers: new Map(), privileged: [], checksIdentity: false, scopedQuery: false, cleanup: 0 }];
   /** The model calls of this file by id: one learns that its answer is parsed where the parse is found, after the call. */
   const llmCallsById = new Map<string, LlmCallFact>();
   const scope = (): Scope => scopes[scopes.length - 1]!;
@@ -638,11 +657,13 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     return yes;
   };
 
-  /** The parameters a named function checks, when it checks any. */
-  const checksOf = (node: ts.Node, kind: SymbolFact['kind']): Pick<SymbolFact, 'checksHanded'> => {
+  /** What a named function does with what it is handed: the parameters it checks, and what it returns that carries none of them. */
+  const handedTo = (node: ts.Node, kind: SymbolFact['kind']): Pick<SymbolFact, 'checksHanded' | 'ownText'> => {
     if ((kind !== 'function' && kind !== 'method') || !ts.isFunctionLike(node) || ts.isTypeNode(node) || !('body' in node)) return {};
-    const checked = checkedParameters(node as ts.FunctionLikeDeclaration);
-    return checked.length > 0 ? { checksHanded: checked } : {};
+    const fn = node as ts.FunctionLikeDeclaration;
+    const checked = checkedParameters(fn);
+    const own = ownTextOf(fn, scope().tainted.keys());
+    return { ...(checked.length > 0 ? { checksHanded: checked } : {}), ...(own ? { ownText: own } : {}) };
   };
 
   const pushSymbol = (node: ts.Node, kind: SymbolFact['kind'], name: string, qualified: string, params: number, complexity = kind === 'function' || kind === 'method' ? complexityOf(node) : 0): void => {
@@ -658,7 +679,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
       lineCount: (l.endLine ?? l.line) - l.line + 1,
       complexity,
       parameterCount: params,
-      ...checksOf(node, kind),
+      ...handedTo(node, kind),
     });
   };
 
@@ -828,6 +849,40 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   };
   /** Whether an expression reads request input, directly or through a name that holds it. */
   const readsInput = (e: ts.Node): boolean => isInputDerived(e, sf, scope().tainted);
+  /** A name holds request input from here on: read from the request, or only what the calls that were handed it gave back. */
+  const holdsInput = (name: string, from: number, came?: TextFrom[]): void => {
+    const { tainted, through } = scope();
+    const before = tainted.has(name) ? through.get(name) : [];
+    tainted.set(name, from);
+    if (came && before) through.set(name, [...before, ...came]);
+    else through.delete(name);
+  };
+  /** The calls all of the request input in an expression came through; undefined when any of it is read straight from the request. */
+  const inputThrough = (e: ts.Node): TextFrom[] | undefined => {
+    const x = ts.isExpression(e) ? unwrap(e) : e;
+    if (ts.isIdentifier(x)) return scope().through.get(x.text);
+    if (ts.isPropertyAccessExpression(x) || ts.isElementAccessExpression(x)) {
+      const property = ts.isPropertyAccessExpression(x) ? x.name.text : stringValue(x.argumentExpression) ?? (ts.isNumericLiteral(x.argumentExpression) ? x.argumentExpression.text : undefined);
+      return givenBy(inputThrough(x.expression), property ?? false);
+    }
+    if (ts.isCallExpression(x)) {
+      const to = calleeRef(x.expression);
+      return to === undefined || readsInput(x.expression) ? undefined : [{ to }];
+    }
+    const parts = partsOfText(x).filter((p) => readsInput(p)).map((p) => inputThrough(p));
+    return parts.length > 0 && parts.every((p) => p !== undefined) ? parts.flat() : undefined;
+  };
+  /** The same calls, for a name given one property of what they gave back. */
+  const givenBy = (came: TextFrom[] | undefined, property: string | undefined | false): TextFrom[] | undefined => {
+    if (property === undefined) return came;
+    return property !== false && came?.every((t) => t.property === undefined) ? came.map(({ to }) => ({ to, property })) : undefined;
+  };
+  /** Whether a call's argument is built from request input, and the calls it came through when all of it did. */
+  const inputIn = (a: ts.Node | undefined): Pick<DangerousCallFact, 'inputDerived' | 'inputThrough'> => {
+    if (!a || !readsInput(a)) return { inputDerived: false };
+    const calls = inputThrough(a);
+    return { inputDerived: true, ...(calls ? { inputThrough: { from: scope().graphNode, calls } } : {}) };
+  };
   /** Where an outbound call's URL comes from: the request, and whether the function checks its host. */
   const targetOrigin = (url: ts.Node | undefined): { targetFromInput?: boolean; targetGuarded?: boolean } => {
     if (!url || !readsInput(url) || fixedHost(url)) return {};
@@ -915,7 +970,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     // The call graph counts a function written in place as part of what encloses it, unless it answers a route
     const graphNode = calls.entered(node, q, Boolean(name), scope().graphNode);
     // A closure reads what its enclosing function holds: request input and the signed-in identity carry in
-    scopes.push({ name: q, graphNode, tryDepth: 0, loopDepth: 0, async: isAsyncFn(node), node, tainted: new Map(scope().tainted), identity: new Map(scope().identity), answers: new Map(scope().answers), privileged: [], checksIdentity: false, scopedQuery: scope().scopedQuery, cleanup: 0 });
+    scopes.push({ name: q, graphNode, tryDepth: 0, loopDepth: 0, async: isAsyncFn(node), node, tainted: new Map(scope().tainted), through: new Map(scope().through), identity: new Map(scope().identity), answers: new Map(scope().answers), privileged: [], checksIdentity: false, scopedQuery: scope().scopedQuery, cleanup: 0 });
   };
 
   // ── Control flow ────────────────────────────────────────────────────────
@@ -1058,13 +1113,13 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   const dangerousCall = ({ call, callee, last }: CallSite): void => {
     const a0 = call.arguments[0];
     if (ts.isIdentifier(callee) && callee.text === 'eval') {
-      out.dangerous.push({ kind: 'eval', dynamic: isDynamicString(a0), inputDerived: !!a0 && isInputDerived(a0, sf, scope().tainted), snippet: snippet(call), loc: loc(call) });
+      out.dangerous.push({ kind: 'eval', dynamic: isDynamicString(a0), ...inputIn(a0), snippet: snippet(call), loc: loc(call) });
     }
     if (last && /^(exec|execSync)$/.test(last) && fromChildProcess(callee) && a0) {
-      out.dangerous.push({ kind: 'child_process_exec', dynamic: isDynamicString(a0), inputDerived: isInputDerived(a0, sf, scope().tainted), snippet: snippet(call), loc: loc(call) });
+      out.dangerous.push({ kind: 'child_process_exec', dynamic: isDynamicString(a0), ...inputIn(a0), snippet: snippet(call), loc: loc(call) });
     }
     if (last && /^(query|execute|raw|\$queryRawUnsafe|\$executeRawUnsafe|unsafe|exec)$/.test(last) && a0 && interpolatesSql(a0)) {
-      out.dangerous.push({ kind: 'sql_interpolation', dynamic: true, inputDerived: isInputDerived(a0, sf, scope().tainted), snippet: snippet(call), loc: loc(call) });
+      out.dangerous.push({ kind: 'sql_interpolation', dynamic: true, ...inputIn(a0), snippet: snippet(call), loc: loc(call) });
     }
   };
 
@@ -1148,7 +1203,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
       : ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : undefined;
     if (cls === 'Function') {
       const lastArg = node.arguments?.[node.arguments.length - 1];
-      out.dangerous.push({ kind: 'new_function', dynamic: isDynamicString(lastArg), inputDerived: !!lastArg && isInputDerived(lastArg, sf, scope().tainted), snippet: snippet(node), loc: loc(node) });
+      out.dangerous.push({ kind: 'new_function', dynamic: isDynamicString(lastArg), ...inputIn(lastArg), snippet: snippet(node), loc: loc(node) });
     }
     // A known client class imported from a known SDK module.
     const fromModule = cls ? providerForIdentifier(cls, importedFrom) : undefined;
@@ -1177,7 +1232,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
       && ts.isPropertyAccessExpression(node.left) && (node.left.name.text === 'innerHTML' || node.left.name.text === 'outerHTML')
       && !isWrittenText(node.right)) {
-      out.dangerous.push({ kind: 'inner_html', dynamic: true, inputDerived: isInputDerived(node.right, sf, scope().tainted), snippet: snippet(node), loc: loc(node) });
+      out.dangerous.push({ kind: 'inner_html', dynamic: true, ...inputIn(node.right), snippet: snippet(node), loc: loc(node) });
     }
     // rejectUnauthorized: false
     if (ts.isPropertyAssignment(node) && propName(node.name) === 'rejectUnauthorized' && node.initializer.kind === ts.SyntaxKind.FalseKeyword) {
@@ -1190,8 +1245,9 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   // from them (const url = schema.url + path), unless it is reduced to a number or a flag
   const declared = (node: ts.VariableDeclaration, init: ts.Expression): void => {
     const names = bindingNames(node.name);
-    if (!sanitizes(init) && (INPUT_NAME.test(codeText(init, sf)) || readsInput(init))) {
-      for (const n of names) scope().tainted.set(n, node.end);
+    if (!sanitizes(init) && readsInput(init)) {
+      const came = inputThrough(init);
+      for (const [n, property] of namesGiven(node.name)) holdsInput(n, node.end, givenBy(came, property));
     }
     // const message = res.choices[0].message: what is read from a model's answer is still its answer
     const answered = answersReadIn(init);
@@ -1212,7 +1268,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     const operator = node.operatorToken.kind;
     // x = <request input> taints x from here on
     if (operator === ts.SyntaxKind.EqualsToken && !sanitizes(node.right) && readsInput(node.right)) {
-      scope().tainted.set(node.left.text, node.end);
+      holdsInput(node.left.text, node.end, inputThrough(node.right));
     }
     // text = res.content, text += chunk.delta: the name holds the answer from here on
     if (operator === ts.SyntaxKind.EqualsToken || operator === ts.SyntaxKind.PlusEqualsToken) {
@@ -1224,7 +1280,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     if (!ts.isVariableDeclarationList(node.initializer)) return;
     // for (const tool of tools): each item of request input is request input
     if (readsInput(node.expression)) {
-      for (const d of node.initializer.declarations) for (const n of bindingNames(d.name)) scope().tainted.set(n, d.getStart(sf));
+      for (const d of node.initializer.declarations) for (const n of bindingNames(d.name)) holdsInput(n, d.getStart(sf));
     }
     // for await (const chunk of stream): each piece of an answer is the answer
     if (ts.isForOfStatement(node)) {
@@ -1235,7 +1291,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
 
   /** list.push(x): the list holds what x holds, request input or a model's answer. */
   const appended = (node: ts.CallExpression, list: ts.Identifier): void => {
-    if (node.arguments.some((a) => readsInput(a))) scope().tainted.set(list.text, node.end);
+    if (node.arguments.some((a) => readsInput(a))) holdsInput(list.text, node.end);
     for (const a of node.arguments) holdsAnswer(list.text, node.end, answersReadIn(a));
   };
 
@@ -1246,7 +1302,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     const item = callback.parameters[method === 'reduce' ? 1 : 0];
     if (!item) return;
     const names = bindingNames(item.name);
-    if (iterates && readsInput(receiver)) for (const n of names) scope().tainted.set(n, item.getStart(sf));
+    if (iterates && readsInput(receiver)) for (const n of names) holdsInput(n, item.getStart(sf));
     for (const n of names) holdsAnswer(n, item.getStart(sf), answersReadIn(receiver));
   };
 
@@ -1307,7 +1363,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
       // `{{ __html: … }}`: text written in the file (a constant script, a literal) carries no data into the page
       const markup = html && ts.isJsxExpression(html) && html.expression ? objectProps(html.expression).get('__html') : undefined;
       const dynamic = !markup || !isWrittenText(markup);
-      out.dangerous.push({ kind: 'dangerously_set_inner_html', dynamic, inputDerived: dynamic && !!html && INPUT_NAME.test(codeText(html, sf)), snippet: snippet(node), loc: loc(node) });
+      out.dangerous.push({ kind: 'dangerously_set_inner_html', dynamic, ...inputIn(dynamic ? html : undefined), snippet: snippet(node), loc: loc(node) });
     }
     // Attributes spread in may carry what is looked for: nothing is said about the element
     if (spread) return;
