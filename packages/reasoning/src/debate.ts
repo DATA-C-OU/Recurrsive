@@ -30,7 +30,8 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Citation, DebateOutcome, DebateRound, FindingDebate, FindingReading, FindingVerdict, Lookup, Opportunity } from '@recurrsive/core';
 import { FindingVerdictSchema, appendAll, nowISO } from '@recurrsive/core';
-import type { LLMAdapter, LLMMessage } from './llm/adapter.js';
+import type { LLMAdapter } from './llm/adapter.js';
+import { ask, readAnswer, RejectedAnswer, upTo } from './ask.js';
 import { excerptsOf, explanationInputHash, inputWithExcerpts, ungroundedFigures, VERDICT_MEANINGS, type ShownCode } from './explain.js';
 import { MAX_LOOKUP_CHARS, MIN_LOOKUP_CHARS, renderEvidence, ShownLines, type CodeContext, type Evidence, type LookupOrigin } from './context.js';
 import { renderExcerpt } from './excerpt.js';
@@ -48,7 +49,6 @@ export const DEFAULT_MAX_DEBATED = 24;
 const MAX_LOOKUPS = 3;
 
 const CONCURRENCY = 4;
-const DEFAULT_MAX_TOKENS = 16_000;
 
 const CHALLENGE_SYSTEM = [
   'You check readings of findings from a static analysis of a software project against more of its code than the first reader saw.',
@@ -88,13 +88,14 @@ const LOOK_JSON = {
     term: { type: 'string', description: 'A name, or a short text (under 120 characters)' },
   },
 };
-const CHALLENGE_JSON = {
+export const CHALLENGE_JSON = {
   type: 'object',
   additionalProperties: false,
   required: ['readings'],
   properties: {
     readings: {
       type: 'array',
+      description: 'One entry for each location under review, and no other',
       items: {
         type: 'object',
         additionalProperties: false,
@@ -104,20 +105,21 @@ const CHALLENGE_JSON = {
           stands: { type: 'boolean', description: 'true when the current verdict stands against the evidence' },
           verdict: { type: 'string', enum: FindingVerdictSchema.options, description: 'The current verdict when it stands, else the one the evidence shows' },
           reason: { type: 'string', description: 'One or two sentences (under 500 characters): what in the lines shown makes it so' },
-          cites: { type: 'array', items: CITE_JSON, description: 'The lines relied on; at least one when proposing another verdict' },
+          cites: { type: 'array', items: CITE_JSON, description: 'The lines relied on (at most 8); at least one when proposing another verdict' },
           look_for: { type: 'array', items: LOOK_JSON, description: 'Up to 3 lookups that would settle what the lines shown cannot' },
         },
       },
     },
   },
 };
-const DEFENCE_JSON = {
+export const DEFENCE_JSON = {
   type: 'object',
   additionalProperties: false,
   required: ['answers'],
   properties: {
     answers: {
       type: 'array',
+      description: 'One entry for each disputed location, and no other',
       items: {
         type: 'object',
         additionalProperties: false,
@@ -126,7 +128,7 @@ const DEFENCE_JSON = {
           location: { type: 'string', description: 'The location exactly as written after "Location"' },
           concedes: { type: 'boolean', description: 'true when the cited lines show your verdict is wrong' },
           reason: { type: 'string', description: 'One or two sentences (under 500 characters)' },
-          cites: { type: 'array', items: CITE_JSON, description: 'The lines that answer the objection; at least one when holding' },
+          cites: { type: 'array', items: CITE_JSON, description: 'The lines that answer the objection (at most 8); at least one when holding' },
           look_for: { type: 'array', items: LOOK_JSON, description: 'Up to 3 lookups that would settle what the lines shown cannot' },
         },
       },
@@ -142,8 +144,8 @@ const ChallengeAnswerSchema = z.object({
     stands: z.boolean(),
     verdict: FindingVerdictSchema,
     reason: z.string().min(3).max(800),
-    cites: z.array(CiteSchema).max(8),
-    look_for: z.array(LookSchema).max(8),
+    cites: upTo(z.array(CiteSchema), 8),
+    look_for: upTo(z.array(LookSchema), 8),
   })),
 });
 const DefenceAnswerSchema = z.object({
@@ -151,8 +153,8 @@ const DefenceAnswerSchema = z.object({
     location: z.string(),
     concedes: z.boolean(),
     reason: z.string().min(3).max(800),
-    cites: z.array(CiteSchema).max(8),
-    look_for: z.array(LookSchema).max(8),
+    cites: upTo(z.array(CiteSchema), 8),
+    look_for: upTo(z.array(LookSchema), 8),
   })),
 });
 
@@ -359,23 +361,6 @@ interface Live {
 type Challenge = z.infer<typeof ChallengeAnswerSchema>['readings'][number] & { ungrounded?: boolean };
 type Defense = z.infer<typeof DefenceAnswerSchema>['answers'][number] & { ungrounded?: boolean };
 
-class RejectedAnswer extends Error {}
-
-/** An answer read against its schema; anything else is rejected, with why. */
-function parsed<S extends z.ZodType>(content: string, schema: S): z.infer<S> {
-  const json = /\{[\s\S]*\}/.exec(content)?.[0];
-  if (!json) throw new RejectedAnswer('it contained no JSON object');
-  let value: unknown;
-  try {
-    value = JSON.parse(json);
-  } catch {
-    throw new RejectedAnswer('its JSON could not be read');
-  }
-  const result = schema.safeParse(value);
-  if (!result.success) throw new RejectedAnswer(result.error.issues.map((x: z.ZodIssue) => `${x.path.join('.')}: ${x.message}`).join('; '));
-  return result.data;
-}
-
 /** One entry for each location under review, and no other. */
 function eachOnce<T extends { location: string }>(entries: readonly T[], expected: readonly string[]): Map<string, T> {
   const named = entries.map((e) => e.location);
@@ -407,7 +392,7 @@ function checkFigures(reasons: readonly string[], input: string, final: boolean,
  * stands as the verdict it tried to change (ungrounded).
  */
 function judgeChallenges(content: string, lives: readonly Live[], seen: ShownLines, input: string, final: boolean): Map<string, Challenge> {
-  const answer = eachOnce(parsed(content, ChallengeAnswerSchema).readings, lives.map((l) => l.at.at));
+  const answer = eachOnce(readAnswer(content, ChallengeAnswerSchema).readings, lives.map((l) => l.at.at));
   const problems: string[] = [];
   const settled = new Map<string, Challenge>();
   for (const l of lives) {
@@ -431,7 +416,7 @@ function judgeChallenges(content: string, lives: readonly Live[], seen: ShownLin
  * line shown; on the final answer, holding without one is conceding.
  */
 function judgeDefences(content: string, lives: readonly Live[], seen: ShownLines, input: string, final: boolean): Map<string, Defense> {
-  const answer = eachOnce(parsed(content, DefenceAnswerSchema).answers, lives.map((l) => l.at.at));
+  const answer = eachOnce(readAnswer(content, DefenceAnswerSchema).answers, lives.map((l) => l.at.at));
   const problems: string[] = [];
   const settled = new Map<string, Defense>();
   for (const l of lives) {
@@ -622,24 +607,18 @@ export async function debateVerdicts(opportunities: Opportunity[], adapter: LLMA
 
   /** One exchange: the answer judged by `judge`; rejected once, it is asked again, told why, and the second is final. */
   const exchange = async <T>(system: string, user: string, schema: Record<string, unknown>, judge: (content: string, final: boolean) => T): Promise<T> => {
-    const messages: LLMMessage[] = [{ role: 'system', content: system }, { role: 'user', content: user }];
-    const call = async () => {
-      const res = await adapter.chat(messages, {
-        max_tokens: options.maxTokens ?? DEFAULT_MAX_TOKENS, response_format: 'json', json_schema: schema, effort: 'medium', timeout_ms: options.timeoutMs ?? 180_000,
-      });
-      usage.prompt_tokens += res.usage.prompt_tokens;
-      usage.completion_tokens += res.usage.completion_tokens;
-      answeredBy = res.model || options.model || answeredBy;
-      return res;
-    };
-    const first = await call();
-    try {
-      return judge(first.content, false);
-    } catch (err) {
-      if (!(err instanceof RejectedAnswer)) throw err;
-      messages.push({ role: 'assistant', content: first.content }, { role: 'user', content: `That answer was rejected: ${err.message}. Answer again: one entry for each location, citing only lines shown (path:line as numbered, words copied exactly from that line).` });
-      return judge((await call()).content, true);
-    }
+    const { answer } = await ask(adapter, {
+      system, user, schema, judge, timeoutMs: options.timeoutMs ?? 180_000,
+      again: 'one entry for each location, citing only lines shown (path:line as numbered, words copied exactly from that line).',
+    }, {
+      maxTokens: options.maxTokens,
+      onAnswer: (res) => {
+        usage.prompt_tokens += res.usage.prompt_tokens;
+        usage.completion_tokens += res.usage.completion_tokens;
+        answeredBy = res.model || options.model || answeredBy;
+      },
+    });
+    return answer;
   };
 
   /** Mark verdicts whose exchange failed: they end unresolved, with the first reading. */

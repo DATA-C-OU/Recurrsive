@@ -16,7 +16,8 @@ import { z } from 'zod';
 import type { Opportunity, OpportunityExplanation } from '@recurrsive/core';
 import { commitLine, FindingVerdictSchema, historyEvidenceOf, nowISO, plural } from '@recurrsive/core';
 import { priorityBreakdown, priorityFormula, SEVERITY_WEIGHTS_TEXT } from '@recurrsive/opportunities';
-import type { LLMAdapter, LLMMessage } from './llm/adapter.js';
+import type { LLMAdapter } from './llm/adapter.js';
+import { ask, readAnswer, RejectedAnswer, upTo } from './ask.js';
 
 /** Code excerpts sent per opportunity, at most: the locations whose findings the model checks. */
 const MAX_EXCERPTS = 6;
@@ -27,11 +28,11 @@ export const ExplanationSchema = z.object({
   priority: z.string().min(20).max(1200),
   effort: z.string().min(20).max(1200),
   steps: z.array(z.string().min(3).max(800)).min(1).max(8),
-  caveats: z.array(z.string().max(500)).max(5).default([]),
+  caveats: upTo(z.array(z.string().max(500)), 5).default([]),
 });
 
 /** What the model must return (structured outputs); lengths are checked by the zod schema after. */
-const EXPLANATION_JSON_SCHEMA = {
+export const EXPLANATION_JSON_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['summary', 'findings', 'priority', 'effort', 'steps', 'caveats'],
@@ -54,7 +55,7 @@ const EXPLANATION_JSON_SCHEMA = {
     priority: { type: 'string', description: '1-3 sentences (under 900 characters): what its priority is made of and whether this project makes it more or less urgent than its rank suggests, and why; no new number or rank' },
     effort: { type: 'string', description: '1-3 sentences (under 900 characters): what the work consists of here and whether the estimate looks low or high for this code, and why; no new number of hours' },
     steps: { type: 'array', items: { type: 'string' }, description: 'An ordered fix plan referring to the given locations: 1-8 steps, each under 400 characters' },
-    caveats: { type: 'array', items: { type: 'string' }, description: 'What is uncertain (at most 5)' },
+    caveats: { type: 'array', items: { type: 'string' }, description: 'What is uncertain (at most 5, the most important first), each under 300 characters' },
   },
 };
 
@@ -75,9 +76,6 @@ export const VERDICT_MEANINGS = [
 
 /** Explanations run a few at a time: faster than one by one, gentle on rate limits. */
 const CONCURRENCY = 4;
-
-/** Thinking counts toward the cap, so it leaves room for it; the answer itself is short. */
-const DEFAULT_MAX_TOKENS = 16_000;
 
 const SYSTEM_PROMPT = [
   'You explain findings from a static and runtime analysis of a software project to its engineering team.',
@@ -293,47 +291,32 @@ export async function explainOpportunities(
    * in the input.
    */
   const check = (content: string, input: string, shown: readonly string[]): z.infer<typeof ExplanationSchema> => {
-    const json = /\{[\s\S]*\}/.exec(content)?.[0];
-    if (!json) throw new Error('response contained no JSON object');
-    const parsed = ExplanationSchema.safeParse(JSON.parse(json));
-    if (!parsed.success) throw new Error(`response failed validation: ${parsed.error.issues.map((x: z.ZodIssue) => `${x.path.join('.')}: ${x.message}`).join('; ')}`);
-    const named = parsed.data.findings.map((f) => f.location);
+    const d = readAnswer(content, ExplanationSchema);
+    const named = d.findings.map((f) => f.location);
     const unknown = named.filter((l) => !shown.includes(l));
     const missing = shown.filter((l) => !named.includes(l));
     if (unknown.length > 0 || missing.length > 0 || new Set(named).size !== named.length) {
-      throw new Error(`"findings" must read each location whose code is shown exactly once (${shown.join(', ') || 'none'})${unknown.length > 0 ? `; not shown: ${unknown.join(', ')}` : ''}${missing.length > 0 ? `; missing: ${missing.join(', ')}` : ''}`);
+      throw new RejectedAnswer(`"findings" must read each location whose code is shown exactly once (${shown.join(', ') || 'none'})${unknown.length > 0 ? `; not shown: ${unknown.join(', ')}` : ''}${missing.length > 0 ? `; missing: ${missing.join(', ')}` : ''}`);
     }
-    const d = parsed.data;
     const invented = ungroundedFigures([d.summary, d.priority, d.effort, ...d.findings.map((f) => f.reason), ...d.steps, ...d.caveats].join('\n'), input);
-    if (invented.length > 0) throw new Error(`response introduced figures not present in the evidence: ${invented.join(', ')}`);
-    return parsed.data;
+    if (invented.length > 0) throw new RejectedAnswer(`it introduced figures not present in the evidence: ${invented.join(', ')}`);
+    return d;
   };
 
   const explainOne = async (input: string, shown: readonly string[]): Promise<OpportunityExplanation> => {
-    const messages: LLMMessage[] = [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: input }];
-    const ask = async () => {
-      const res = await adapter.chat(messages, {
-        max_tokens: options.maxTokens ?? DEFAULT_MAX_TOKENS, response_format: 'json', json_schema: EXPLANATION_JSON_SCHEMA, effort: 'medium', timeout_ms: options.timeoutMs ?? 120_000,
-      });
-      usage.prompt_tokens += res.usage.prompt_tokens;
-      usage.completion_tokens += res.usage.completion_tokens;
-      return res;
-    };
-    const first = await ask();
-    let data: z.infer<typeof ExplanationSchema>;
-    let model = first.model;
-    try {
-      data = check(first.content, input, shown);
-    } catch (err) {
-      // One more try, told exactly why the first answer was rejected; a second rejection is final
-      const reason = err instanceof Error ? err.message : String(err);
-      messages.push({ role: 'assistant', content: first.content }, { role: 'user', content: `That answer was rejected: ${reason}. Answer again, keeping to the limits, reading each location whose code is shown exactly once, and using only figures that appear in the evidence or the code above.` });
-      const second = await ask();
-      data = check(second.content, input, shown);
-      model = second.model;
-    }
+    const { answer, model } = await ask(adapter, {
+      system: SYSTEM_PROMPT, user: input, schema: EXPLANATION_JSON_SCHEMA, timeoutMs: options.timeoutMs ?? 120_000,
+      judge: (content) => check(content, input, shown),
+      again: 'keeping to the limits, reading each location whose code is shown exactly once, and using only figures that appear in the evidence or the code above.',
+    }, {
+      maxTokens: options.maxTokens,
+      onAnswer: (res) => {
+        usage.prompt_tokens += res.usage.prompt_tokens;
+        usage.completion_tokens += res.usage.completion_tokens;
+      },
+    });
     answeredBy = model || options.model;
-    return { ...data, model: model || options.model || 'unknown', generated_at: nowISO(), input_hash: explanationInputHash(input) };
+    return { ...answer, model: model || options.model || 'unknown', generated_at: nowISO(), input_hash: explanationInputHash(input) };
   };
 
   const worker = async (): Promise<void> => {
@@ -363,19 +346,19 @@ export async function explainOpportunities(
 
 export const EntityExplanationSchema = z.object({
   summary: z.string().min(20).max(1500),
-  responsibilities: z.array(z.string().max(300)).max(8).default([]),
-  risks: z.array(z.string().max(300)).max(5).default([]),
+  responsibilities: upTo(z.array(z.string().max(500)), 8).default([]),
+  risks: upTo(z.array(z.string().max(500)), 5).default([]),
 });
 export type EntityExplanation = z.infer<typeof EntityExplanationSchema> & { model: string };
 
-const ENTITY_JSON_SCHEMA = {
+export const ENTITY_JSON_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['summary', 'responsibilities', 'risks'],
   properties: {
-    summary: { type: 'string' },
-    responsibilities: { type: 'array', items: { type: 'string' } },
-    risks: { type: 'array', items: { type: 'string' } },
+    summary: { type: 'string', description: '2-4 sentences (under 1200 characters): what it is and what it is for in this system, as far as the context shows' },
+    responsibilities: { type: 'array', items: { type: 'string' }, description: 'What it does (at most 8, the most important first), each under 300 characters' },
+    risks: { type: 'array', items: { type: 'string' }, description: 'What a change to it should mind, from the context alone (at most 5, the most important first), each under 300 characters; none when the context shows none' },
   },
 };
 
@@ -386,15 +369,15 @@ const ENTITY_PROMPT = [
 
 /** Explain a knowledge-graph entity from its context; validated and grounded like opportunity explanations. */
 export async function explainEntity(context: string, adapter: LLMAdapter, options: ExplainOptions = {}): Promise<EntityExplanation> {
-  const res = await adapter.chat(
-    [{ role: 'system', content: ENTITY_PROMPT }, { role: 'user', content: context }],
-    { max_tokens: options.maxTokens ?? DEFAULT_MAX_TOKENS, response_format: 'json', json_schema: ENTITY_JSON_SCHEMA, effort: 'medium', timeout_ms: options.timeoutMs ?? 120_000 },
-  );
-  const json = /\{[\s\S]*\}/.exec(res.content)?.[0];
-  if (!json) throw new Error('response contained no JSON object');
-  const parsed = EntityExplanationSchema.safeParse(JSON.parse(json));
-  if (!parsed.success) throw new Error(`response failed validation: ${parsed.error.issues.map((x: z.ZodIssue) => `${x.path.join('.')}: ${x.message}`).join('; ')}`);
-  const invented = ungroundedFigures([parsed.data.summary, ...parsed.data.responsibilities, ...parsed.data.risks].join('\n'), context);
-  if (invented.length > 0) throw new Error(`response introduced figures not present in the context: ${invented.join(', ')}`);
-  return { ...parsed.data, model: res.model || options.model || 'unknown' };
+  const { answer, model } = await ask(adapter, {
+    system: ENTITY_PROMPT, user: context, schema: ENTITY_JSON_SCHEMA, timeoutMs: options.timeoutMs ?? 120_000,
+    judge: (content) => {
+      const read = readAnswer(content, EntityExplanationSchema);
+      const invented = ungroundedFigures([read.summary, ...read.responsibilities, ...read.risks].join('\n'), context);
+      if (invented.length > 0) throw new RejectedAnswer(`it introduced figures not present in the context: ${invented.join(', ')}`);
+      return read;
+    },
+    again: 'keeping to the limits, and using only figures that appear in the context.',
+  }, { maxTokens: options.maxTokens });
+  return { ...answer, model: model || options.model || 'unknown' };
 }

@@ -47,6 +47,12 @@ they remain in the git history.
   by what it is called: its path (`src/auth.ts`), its qualified name, its name
   when only one has it, or its id. They took an id alone, which had to be
   searched for first. A name several entities have is answered with those.
+- `explain_entity` gives an answer for a much-used file: the model was never
+  told how many responsibilities and risks are kept, and one more than that
+  threw its whole answer away. Every limit an answer is held to is told to
+  the model now, a list one item too long is cut, an answer that does not hold
+  is asked for once more, and with none that holds the tool says what the
+  graph knows.
 - Searching for a file by its path finds that file first, before what is
   inside it.
 - A number given to a CLI option (`--limit`, `--depth`, `--top`, `--timeout`,

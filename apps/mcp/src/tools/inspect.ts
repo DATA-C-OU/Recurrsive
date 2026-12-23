@@ -282,7 +282,10 @@ export function registerInspectTools(server: McpServer): void {
 
         const connections = await graph.connections(entity.id, { limit: EXPLAINED_CONNECTIONS });
         const apiKey = process.env['RECURRSIVE_LLM_API_KEY'];
-        const text = apiKey ? await modelExplanation(entity, connections, apiKey) : structuredExplanation(entity, connections);
+        const text = apiKey
+          ? await modelExplanation(entity, connections, apiKey).catch((err: unknown) =>
+              structuredExplanation(entity, connections, `the model gave none that holds (${err instanceof Error ? err.message : String(err)})`))
+          : structuredExplanation(entity, connections);
         return { content: [{ type: 'text' as const, text }] };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
