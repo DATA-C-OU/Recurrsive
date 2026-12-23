@@ -355,6 +355,19 @@ describe('request data handed from one function to another', () => {
     expect(await analyzed({ 'src/app.ts': app, 'src/circle.ts': deeper })).toHaveLength(1);
   });
 
+  it('costs no more where many functions call one another in circles', async () => {
+    const app = lines("import express from 'express';", "import { orders } from './circles.js';", 'const app = express();', "app.get('/orders', async (req, res) => { res.json(await orders({ k0: req.query.by })); });", 'export default app;');
+    const reported = (...circles: string[]) => analyzed({ 'src/app.ts': app, 'src/circles.ts': lines("import { Pool } from 'pg';", 'const pool = new Pool();', ...circles) });
+    // Sixty, each giving back what three others give: followed one by one, the ways through them are past counting
+    const ring = ['export const orders = (o: { k0: string }) => pool.query(`select * from orders order by ${f0(o.k0)}`);', ...Array.from({ length: 60 }, (_, i) => `function f${i}(x: string): string { return f${(i + 1) % 60}(x) + f${(i + 7) % 60}(x) + f${(3 * i + 1) % 60}(x); }`)];
+    expect(await reported(...ring)).toHaveLength(0);
+    // and the same with one of them giving back what it is handed
+    expect(await reported(...ring.map((f) => (f.startsWith('function f7(') ? 'function f7(x: string): string { return x; }' : f)))).toHaveLength(1);
+    // Forty places where one puts what it is handed under another name and hands it to itself
+    const wraps = Array.from({ length: 40 }, (_, i) => `  if (n === ${i}) return orders({ k${i}: o }, n - 1);`);
+    expect(await reported('export function orders(o: any, n = 40): unknown {', ...wraps, '  return pool.query(`select * from orders order by ${o.k0}`);', '}')).toHaveLength(1);
+  }, 20_000);
+
   it('is followed into a fetch of the project\'s own, whose calls wait without end unless it sets a time', async () => {
     const user = lines("import fetch from './fetch.js';", 'export const preview = (link: string) => fetch(link);', 'export const avatar = preview;', 'export const page = preview;');
     const own = (body: string): string => lines(`export default async function fetch(url: string, init?: RequestInit) { ${body} }`);
