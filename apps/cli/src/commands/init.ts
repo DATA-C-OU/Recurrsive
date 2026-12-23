@@ -15,7 +15,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
-import { isProgrammingLanguage, languageName, parsedLanguageNames, plural, RecurrsiveConfigSchema, type Language, type RecurrsiveConfig } from '@recurrsive/core';
+import { isProgrammingLanguage, languageName, parsedLanguageNames, plural, RecurrsiveConfigSchema, type Language, type RecurrsiveConfig, inTextOrder } from '@recurrsive/core';
 import { unreadByLanguage } from '@recurrsive/analyzers';
 import { inventory, isCheckedCode } from '@recurrsive/engine';
 import { projectNameAt } from '../config/loader.js';
@@ -64,7 +64,7 @@ export async function surveyProject(dir: string): Promise<ProjectSurvey> {
   return {
     name: projectNameAt(dir),
     files: entries.length,
-    checked: [...checked.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
+    checked: [...checked.entries()].sort((a, b) => b[1] - a[1] || inTextOrder(a[0], b[0])),
     unread: unread(entries),
   };
 }

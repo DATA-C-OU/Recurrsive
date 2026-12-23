@@ -8,7 +8,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { VERSION } from '@recurrsive/core';
+import { VERSION, inTextOrder } from '@recurrsive/core';
 import { createHash } from 'node:crypto';
 import { routeCatalog } from '../middleware/access.js';
 
@@ -22,7 +22,7 @@ function buildSpec(): Record<string, unknown> {
   const routes = [...routeCatalog]
     .filter((r) => r.url.startsWith('/api/') || r.url === '/health')
     .filter((r) => r.url !== '/api/docs')
-    .sort((x, y) => x.url.localeCompare(y.url) || x.method.localeCompare(y.method));
+    .sort((x, y) => inTextOrder(x.url, y.url) || inTextOrder(x.method, y.method));
   for (const r of routes) {
     const path = r.url.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
     const params = [...r.url.matchAll(/:([A-Za-z0-9_]+)/g)].map((m) => ({ name: m[1], in: 'path', required: true, schema: { type: 'string' } }));

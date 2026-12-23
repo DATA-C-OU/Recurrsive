@@ -15,7 +15,7 @@ import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Entity, EntityType, Relationship } from '@recurrsive/core';
-import { GraphError, plural } from '@recurrsive/core';
+import { GraphError, plural, inTextOrder } from '@recurrsive/core';
 // GraphClient interface is implemented via ExtendedGraphClient
 import type { ExtendedGraphClient, GraphStats, Neighborhood, NeighborOptions, GraphListOptions } from './types.js';
 import { migrate } from '../migrations/index.js';
@@ -387,7 +387,7 @@ export class SqliteGraphClient implements ExtendedGraphClient {
       })();
 
       const truncatedRelationships = maxRelationships >= 0 && found.relRows.length > maxRelationships;
-      const entities = found.entityRows.map(rowToEntity).sort((a, b) => (hops[a.id]! - hops[b.id]!) || a.id.localeCompare(b.id));
+      const entities = found.entityRows.map(rowToEntity).sort((a, b) => (hops[a.id]! - hops[b.id]!) || inTextOrder(a.id, b.id));
       const relationships = (truncatedRelationships ? found.relRows.slice(0, maxRelationships) : found.relRows).map(rowToRelationship);
       // Distances of the entities that exist (a starting id that names none has none)
       const known: Record<string, number> = {};

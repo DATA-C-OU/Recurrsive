@@ -167,6 +167,9 @@ export {
   batchProcess,
   turn,
   inListingOrder,
+  inTextOrder,
+  appendAll,
+  largest,
 } from './utils/index.js';
 
 // ─── Constants ───────────────────────────────────────────────────────────────

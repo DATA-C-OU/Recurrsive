@@ -25,7 +25,7 @@
 import { access, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { createLogger } from '@recurrsive/core';
+import { createLogger, inTextOrder } from '@recurrsive/core';
 import { store } from './store.js';
 
 const logger = createLogger({ context: { component: 'server:backup' } });
@@ -127,7 +127,7 @@ async function exists(p: string): Promise<boolean> {
 
 /** Every file under a directory with its size, in name order. */
 async function filesOf(directory: string, relative = ''): Promise<BackupFile[]> {
-  const entries = (await readdir(path.join(directory, relative), { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
+  const entries = (await readdir(path.join(directory, relative), { withFileTypes: true })).sort((a, b) => inTextOrder(a.name, b.name));
   const each = await Promise.all(entries.map(async (entry): Promise<BackupFile[]> => {
     const rel = path.posix.join(relative, entry.name);
     return entry.isDirectory() ? filesOf(directory, rel) : [{ file: rel, bytes: (await stat(path.join(directory, rel))).size }];

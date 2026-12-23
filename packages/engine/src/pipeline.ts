@@ -22,7 +22,7 @@ import type {
   RuleFeedback,
   RuleExecutionResult,
 } from '@recurrsive/core';
-import { nowISO, plural, type GateRulesInForce } from '@recurrsive/core';
+import { nowISO, plural, type GateRulesInForce, appendAll } from '@recurrsive/core';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { allRules, ANALYZER_DEFINITIONS, codeRead, createDefaultAnalyzers, FactIndex, isAskedFor, partialEvidence } from '@recurrsive/analyzers';
@@ -241,7 +241,8 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     stage('analyze', a.name);
     try {
       await a.initialize(ctx);
-      findings.push(...(await a.analyze(ctx)), ...(await a.finalize(ctx)));
+      appendAll(findings, await a.analyze(ctx));
+      appendAll(findings, await a.finalize(ctx));
       run.push(a.id);
     } catch (err) {
       failed.push({ id: a.id, error: err instanceof Error ? err.message : String(err) });
@@ -250,7 +251,8 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
 
   // Locations the team accepted on purpose (recurrsive-ignore comments, .recurrsiveignore)
   const suppressed = applySuppressions(findings, facts.suppressions, facts.invalidSuppressions, new Set(allRules().map((r) => r.id)));
-  findings.splice(0, findings.length, ...suppressed.findings);
+  findings.length = 0;
+  appendAll(findings, suppressed.findings);
 
   stage('opportunities', plural(findings.length, 'finding'));
   // Each opportunity keeps what the files it was found in held: the next analysis tells from it whether the code there changed

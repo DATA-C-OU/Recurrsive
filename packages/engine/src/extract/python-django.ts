@@ -60,6 +60,14 @@ export interface UrlEntry {
    * each other's neighbors.
    */
   variant?: number;
+  /**
+   * The arm of the `if` the entry is written in, when it is in one (`if
+   * DEBUG: urlpatterns += […] else: urlpatterns += […]`): the entries of
+   * another arm are not in the list when these are.
+   */
+  arm?: string;
+  /** A regular expression's route as it is written, which `route` is a reading of. */
+  pattern?: string;
 }
 
 /** A list of URL patterns a file builds, under the name it binds it to. */
@@ -67,8 +75,15 @@ export interface UrlListFact {
   file: string;
   /** `urlpatterns`, `router`; `@412` for a list written in place; `add_urls(0)` for what a function registers on its first parameter. */
   name: string;
-  /** The list is a REST framework router; whether its routes end with a slash. */
-  router?: { trailingSlash: boolean };
+  /**
+   * The list is a REST framework router; whether its routes end with a
+   * slash, and for a router nested in another (drf-nested-routers:
+   * `NestedSimpleRouter(router, 'domains', lookup='domain')`) the router it
+   * is under, the prefix it hangs from, what the parent's object is called
+   * in its routes, and whether it says itself how its routes end (it ends
+   * them as its parent does otherwise).
+   */
+  router?: { trailingSlash: boolean; under?: { parent: string; prefix: string; lookup?: string; saysSlash: boolean } };
   entries: UrlEntry[];
 }
 
@@ -204,6 +219,22 @@ function regexAsPath(source: string): string {
   return out.replace(/(<_>)+/g, '<_>');
 }
 
+/**
+ * The arm of the nearest `if` a node is written in, as that statement's
+ * place and the arm's number; undefined for a node in none.
+ */
+function armOf(n: PyNode): string | undefined {
+  for (let at = n; at.parent; at = at.parent) {
+    const above = at.parent;
+    if (above.type !== 'if_statement') continue;
+    if (at.type === 'block') return `${above.startIndex}:0`;
+    if (at.type === 'elif_clause' || at.type === 'else_clause') return `${above.startIndex}:${above.namedChildren.filter((c) => c.type === 'elif_clause' || c.type === 'else_clause').indexOf(at) + 1}`;
+    // the condition itself is in no arm
+    return undefined;
+  }
+  return undefined;
+}
+
 /** A function or a class with its decorators, when it has any. */
 function definitionOf(n: PyNode): { definition: PyNode; decorators: PyNode[] } | undefined {
   if (n.type === 'function_definition' || n.type === 'class_definition') return { definition: n, decorators: [] };
@@ -283,8 +314,10 @@ class DjangoFile {
 
   /** An entry takes its place in a list. */
   private enter(list: string, entry: UrlEntry, written: PyNode): void {
-    this.list(list).entries.push(entry);
-    this.writtenAt.set(entry, written.startIndex);
+    const arm = armOf(written);
+    const placed = arm === undefined ? entry : { ...entry, arm };
+    this.list(list).entries.push(placed);
+    this.writtenAt.set(placed, written.startIndex);
   }
 
   /**
@@ -297,12 +330,18 @@ class DjangoFile {
     for (const statement of statements) {
       const assignment = statement.type === 'expression_statement' ? statement.namedChildren[0] : undefined;
       const name = assignment?.type === 'assignment' ? assignment.childForFieldName('left') : undefined;
-      if (name?.type === 'identifier' && this.lists.has(name.text)) boundAt.set(name.text, [...(boundAt.get(name.text) ?? []), assignment!.startIndex]);
+      if (name?.type !== 'identifier' || !this.lists.has(name.text)) continue;
+      const starts = boundAt.get(name.text) ?? [];
+      if (starts.length === 0) boundAt.set(name.text, starts);
+      starts.push(assignment!.startIndex);
     }
     for (const [name, starts] of boundAt) {
       if (starts.length < 2) continue;
-      for (const entry of this.lists.get(name)!.entries) {
-        const variant = starts.filter((start) => start <= (this.writtenAt.get(entry) ?? 0)).length;
+      // Both in the order of the file: each entry's binding is the last one before it
+      const entries = [...this.lists.get(name)!.entries].sort((a, b) => (this.writtenAt.get(a) ?? 0) - (this.writtenAt.get(b) ?? 0));
+      let variant = 0;
+      for (const entry of entries) {
+        while (variant < starts.length && starts[variant]! <= (this.writtenAt.get(entry) ?? 0)) variant++;
         if (variant > 0) entry.variant = variant;
       }
     }
@@ -311,7 +350,16 @@ class DjangoFile {
   // ── Names ──────────────────────────────────────────────────────────────
 
   /** Every import of the file, wherever it is written: the local name and what it stands for. */
-  private readImports(n: PyNode): void {
+  private readImports(root: PyNode): void {
+    const open: PyNode[] = [root];
+    for (let n = open.pop(); n; n = open.pop()) {
+      if (n.type === 'import_statement' || n.type === 'import_from_statement') this.readImport(n);
+      // In the order they are written: a later import of a name is the one the name holds
+      else for (let i = n.namedChildren.length - 1; i >= 0; i--) open.push(n.namedChildren[i]!);
+    }
+  }
+
+  private readImport(n: PyNode): void {
     if (n.type === 'import_statement') {
       for (const c of n.namedChildren) {
         const aliased = c.type === 'aliased_import';
@@ -333,9 +381,7 @@ class DjangoFile {
         const local = c.type === 'aliased_import' ? c.childForFieldName('alias')?.text : c.text;
         if (name && local) this.imports.set(local, { from: module, path: [name] });
       }
-      return;
     }
-    for (const c of n.namedChildren) this.readImports(c);
   }
 
   /** What a module-level statement binds: a string, an expression, a definition. */
@@ -378,7 +424,7 @@ class DjangoFile {
    * the start, where it is a prefix a deployment sets, and written as a
    * parameter elsewhere.
    */
-  private route(n: PyNode | undefined, regex: boolean): { route: string; routeRef?: PyRef } {
+  private route(n: PyNode | undefined, regex: boolean): { route: string; routeRef?: PyRef; pattern?: string } {
     if (!n) return { route: '' };
     type Part = { text: string } | { unknown: string };
     const parts = (node: PyNode): Part[] => {
@@ -428,11 +474,19 @@ class DjangoFile {
       if ('text' in part) route += regex ? regexAsPath(part.text) : part.text;
       else if (route !== '') route += `<${part.unknown}>`;
     }
-    return { route };
+    return regex ? { route, pattern: read.map((part) => ('text' in part ? part.text : `<${part.unknown}>`)).join('') } : { route };
   }
 
+  /**
+   * What each module-level name leads to, found once. A name bound to what
+   * wraps other names is followed as often as there are names: followed
+   * afresh from each place it is written, twenty names that each wrap the
+   * next one twice took half a minute, and forty would not have ended.
+   */
+  private readonly leadsTo = new Map<string, UrlTarget | undefined>();
+
   /** What a pattern's second argument leads to. */
-  private target(n: PyNode | undefined, seen: ReadonlySet<string> = new Set()): UrlTarget | undefined {
+  private target(n: PyNode | undefined): UrlTarget | undefined {
     if (!n) return undefined;
     if (n.type === 'string') {
       // A view named by a string, as old projects wrote them: `'app.views.index'`
@@ -440,21 +494,26 @@ class DjangoFile {
       return name.length >= 2 && name.every((part) => /^\w+$/.test(part)) ? { kind: 'view', ref: { from: name.slice(0, -1).join('.'), path: [name.at(-1)!] } } : undefined;
     }
     if (n.type === 'lambda') return { kind: 'opaque' };
-    if (n.type === 'parenthesized_expression' && n.namedChildren.length === 1) return this.target(n.namedChildren[0], seen);
-    if (n.type === 'call') return this.targetOfCall(n, seen);
+    if (n.type === 'parenthesized_expression' && n.namedChildren.length === 1) return this.target(n.namedChildren[0]);
+    if (n.type === 'call') return this.targetOfCall(n);
     const names = dotted(n);
     if (!names) return undefined;
     // `router.urls`, `admin.site.urls`: the routes of what the name before it is
     if (names.length > 1 && names.at(-1) === 'urls') return this.listNamed(n.childForFieldName('object')!);
     if (names.length === 1 && !this.imports.has(names[0]!) && !this.defined.has(names[0]!)) {
       // A name the module binds to a view it wraps (`token_view = ratelimit(…)(TokenView.as_view())`)
-      const value = this.bound.get(names[0]!);
-      return value && !seen.has(names[0]!) ? this.target(value, new Set([...seen, names[0]!])) : undefined;
+      const name = names[0]!;
+      if (this.leadsTo.has(name)) return this.leadsTo.get(name);
+      // Nothing, while it is being followed: a name that leads back to itself leads nowhere
+      this.leadsTo.set(name, undefined);
+      const found = this.target(this.bound.get(name));
+      this.leadsTo.set(name, found);
+      return found;
     }
     return { kind: 'view', ref: this.ref(n)! };
   }
 
-  private targetOfCall(call: PyNode, seen: ReadonlySet<string>): UrlTarget | undefined {
+  private targetOfCall(call: PyNode): UrlTarget | undefined {
     const callee = call.childForFieldName('function');
     if (callee?.type === 'identifier' && callee.text === 'include' && (this.fromDjango('include') || !this.imports.has('include'))) return this.included(call);
     if (callee?.type === 'attribute' && callee.childForFieldName('attribute')?.text === 'as_view') {
@@ -474,7 +533,7 @@ class DjangoFile {
     }
     // A view given to what wraps it: `login_required(views.index)`, `cache_page(60)(views.index)`
     for (const argument of positional(call)) {
-      const inner = this.target(argument, seen);
+      const inner = this.target(argument);
       if (inner && inner.kind !== 'opaque') return inner;
     }
     return { kind: 'opaque' };
@@ -538,9 +597,21 @@ class DjangoFile {
     while (fn && fn.type !== 'function_definition' && fn.type !== 'class_definition') fn = fn.parent;
     if (!fn) return name;
     if (fn.type !== 'function_definition' || fn.parent?.type === 'block') return undefined;
-    const index = parameterNames(fn).indexOf(name);
+    const index = this.parameterIndex(fn).get(name);
     const fnName = fn.childForFieldName('name')?.text;
-    return index >= 0 && fnName ? `${fnName}(${index})` : undefined;
+    return index !== undefined && fnName ? `${fnName}(${index})` : undefined;
+  }
+
+  /** Where each parameter of a function stands, listed once for the function. */
+  private readonly parametersOf = new Map<PyNode, Map<string, number>>();
+  private parameterIndex(fn: PyNode): Map<string, number> {
+    let index = this.parametersOf.get(fn);
+    if (!index) {
+      index = new Map();
+      for (const [at, name] of parameterNames(fn).entries()) if (!index.has(name)) index.set(name, at);
+      this.parametersOf.set(fn, index);
+    }
+    return index;
   }
 
   /** Every `path()`, `re_path()` and `url()` of the file, each in the list it is written in. */
@@ -565,8 +636,16 @@ class DjangoFile {
       const name = assignment?.type === 'assignment' ? assignment.childForFieldName('left') : undefined;
       const made = assignment?.childForFieldName('right');
       if (name?.type !== 'identifier' || made?.type !== 'call' || this.lists.get(name.text)?.router) continue;
-      if (!/Router$/.test(dotted(made.childForFieldName('function'))?.at(-1) ?? '')) continue;
-      this.list(name.text).router = { trailingSlash: keywordArguments(made).get('trailing_slash')?.text !== 'False' };
+      const kind = dotted(made.childForFieldName('function'))?.at(-1) ?? '';
+      if (!/Router$/.test(kind)) continue;
+      const kw = keywordArguments(made);
+      const [parent, prefix] = positional(made);
+      const hangsFrom = /^Nested/.test(kind) && parent?.type === 'identifier' ? strValue(prefix ?? kw.get('parent_prefix')) : undefined;
+      const lookup = strValue(kw.get('lookup'));
+      this.list(name.text).router = {
+        trailingSlash: kw.get('trailing_slash')?.text !== 'False',
+        ...(hangsFrom !== undefined ? { under: { parent: parent!.text, prefix: hangsFrom, ...(lookup !== undefined ? { lookup } : {}), saysSlash: kw.has('trailing_slash') } } : {}),
+      };
     }
   }
 
@@ -582,7 +661,9 @@ class DjangoFile {
       // On a router this module makes, or a class registered on a parameter: `admin.site.register(Model)` and the like are neither
       const isRouter = list !== undefined && (list.endsWith(')') ? /^[A-Z]/.test(viewset?.path.at(-1) ?? '') : this.lists.get(list)?.router !== undefined);
       if (isRouter && viewset && args.length >= 2) {
-        this.enter(list, { ...this.route(args[0], true), target: { kind: 'viewset', ref: viewset }, loc: this.loc(n) }, n);
+        // A router's prefix is written into its routes: it is no pattern of its own
+        const { pattern: _prefix, ...route } = this.route(args[0], true);
+        this.enter(list, { ...route, target: { kind: 'viewset', ref: viewset }, loc: this.loc(n) }, n);
       }
     }
     for (const c of n.namedChildren) this.registrations(c);
@@ -638,6 +719,8 @@ class DjangoFile {
   private joined(list: string, value: PyNode): UrlTarget | undefined {
     if (value.type === 'call') {
       const callee = value.childForFieldName('function');
+      // A router made from another (one nested in it) is a list of its own: it does not take the other's routes in
+      if (/Router$/.test(dotted(callee)?.at(-1) ?? '')) return undefined;
       // A function given the router as an argument registers on it
       const index = positional(value).findIndex((argument) => argument.type === 'identifier' && argument.text === list);
       const fn = this.ref(callee);
@@ -663,7 +746,11 @@ class DjangoFile {
 
   // ── Views ──────────────────────────────────────────────────────────────
 
-  /** A module-level function that takes a request, or a class that extends something or has extra actions. */
+  /**
+   * A module-level function that takes a request, or a class that extends
+   * something or defines a handler. A class that extends nothing and answers
+   * a method is a mixin: the view that lists it first answers with it.
+   */
   private view(statement: PyNode): void {
     const found = definitionOf(statement);
     const name = found?.definition.childForFieldName('name')?.text;
@@ -681,7 +768,7 @@ class DjangoFile {
     });
     const view: ViewFact = { name, kind: 'class', loc: this.loc(definition), bases, handlers: [] };
     for (const member of definition.childForFieldName('body')?.namedChildren ?? []) this.member(member, view);
-    if (bases.length > 0 || view.handlers!.some((h) => h.action)) this.views.push(view);
+    if (bases.length > 0 || view.handlers!.length > 0) this.views.push(view);
   }
 
   /** The methods a function's decorators restrict it to. */
@@ -692,8 +779,9 @@ class DjangoFile {
       if (name && RESTRICTS.has(name)) return RESTRICTS.get(name);
       if (written?.type !== 'call') continue;
       // `@api_view()` answers GET alone; any decorator given only method names restricts to them
-      if (name === 'api_view' && positional(written).length === 0) return ['GET'];
-      const listed = methodsListed(positional(written));
+      const byName = name === 'api_view' ? keywordArguments(written).get('http_method_names') : undefined;
+      if (name === 'api_view' && positional(written).length === 0 && !byName) return ['GET'];
+      const listed = methodsListed(byName ? [byName] : positional(written));
       if (listed) return [...new Set(listed)];
     }
     return undefined;

@@ -6,11 +6,11 @@
  */
 
 /** The body as a value: FastAPI's, Flask's and Django's ways to read it as JSON, a form or uploaded files. */
-const VALUE = String.raw`request\.(?:json|form|get_json|data|POST|FILES)\b`;
+const VALUE = String.raw`request\.(?:json|form|files|values|get_json|data|POST|FILES)\b`;
 /** The body as bytes: read this way it is only carried until something parses it (Starlette and Flask are asked for it, Django holds it). */
 const BYTES = String.raw`request\.(?:body\b\(?|get_data\(|read\()`;
 /** The body's fields by name: the mappings a test may be made on without taking a value. */
-const FIELDS = String.raw`request\.(?:POST|FILES|data|form|json)\b`;
+const FIELDS = String.raw`request\.(?:POST|FILES|data|form|files|values|json)\b`;
 const FIELD = String.raw`${FIELDS}(?:\.get\([^()]*\)|\[[^\]]*\])`;
 /**
  * What only asks about the body and takes nothing from it: whether a field
@@ -29,14 +29,60 @@ const PARSES = String.raw`(?:loads|parse_qsl?|safe_load|model_validate_json|vali
 /** A parameter typed with a request model (FastAPI validates what it declares). */
 const TYPED_BODY = /:\s*[A-Z][A-Za-z0-9_]*(Model|Request|Body|Schema|In|Create|Update)\b/;
 /** A parameter FastAPI fills from the body by its declaration, and refuses the request when it does not fit. */
-const DECLARED = /\b(?:Form|File|Body)\(|:\s*(?:[\w[\]., ]*\b)?UploadFile\b/;
+const DECLARED = /\b(?:Form|File|Body)\(|:\s*(?:[\w[\].,][\w[\]., ]*\b)?UploadFile\b/;
 
+/**
+ * An object or a list whose type says nothing of what it holds (`dict`,
+ * `Dict[str, Any]`, `list[dict]`, `Mapping[str, object]`). One that says
+ * what its values are (`dict[str, float]`, `list[ItemIn]`) is checked by
+ * FastAPI value by value, as a model is.
+ */
+const HOLDS_ANYTHING = String.raw`(?:dict|Dict|list|List|Mapping)\b(?:\[\s*(?:\w+\s*,\s*)?(?:Any|object|(?:dict|Dict|list|List)(?:\[\s*(?:\w+\s*,\s*)?(?:Any|object)\s*\])?)\s*\])?(?!\s*\[)`;
 /** A body declared as any object or list at all (`data: dict = Body(...)`): FastAPI hands it over as it came. */
-const DECLARED_LOOSE = /(\w+)\s*:\s*(?:Annotated\[\s*)?(?:dict|Dict|Any|list|List|object|Mapping)\b(?:\[[^\]]*\])?(?:\s*\|\s*None)?\s*[,=]\s*(?:\w+\.)?Body\(/g;
+const DECLARED_LOOSE = new RegExp(String.raw`\b(\w+)\s*:\s*(?:Annotated\[\s*)?(?:${HOLDS_ANYTHING}|(?:Any|object)\b)(?:\s*\|\s*None)?\s*[,=]\s*(?:\w+\.)?Body\(`, 'g');
+/**
+ * A parameter that is any object or list at all, with nothing that says
+ * where it is from (`payload: dict`, `items: List[Any] = None`): FastAPI
+ * takes it from the body, as it came.
+ */
+const BARE_LOOSE = new RegExp(String.raw`\b(\w+)\s*:\s*${HOLDS_ANYTHING}(?:\s*\|\s*None)?\s*(?:=\s*(?:None|\{\}|\[\]))?(?=\s*(?:,|\)|$))`, 'g');
+/** A parameter that is an object or a list of values of a type (`discounts: dict[str, float]`, `ids: list[int]`): FastAPI takes it from the body and refuses values of another type. */
+const TYPED_VALUES = /:\s*(?:Optional\[\s*)?(?:dict|Dict|list|List|Mapping)\[/;
+/** A parameter another function fills (`user: UserModel = Depends(current_user)`), or the query, the path, a header or a cookie does: its type says nothing of the body. */
+const FILLED_ELSEWHERE = /\b(?:Depends|Security|Query|Path|Header|Cookie)\(/;
+
+/**
+ * The parameters of a signature, one by one: its text between the
+ * parentheses, cut at the commas that are in no bracket and no string (a
+ * default may be a call whose own arguments hold both).
+ */
+function parametersOf(params: string): string[] {
+  const text = params.trim();
+  const inner = text.startsWith('(') && text.endsWith(')') ? text.slice(1, -1) : text;
+  const out: string[] = [];
+  let depth = 0;
+  let quote = '';
+  let start = 0;
+  for (let at = 0; at < inner.length; at++) {
+    const c = inner[at]!;
+    if (quote !== '') {
+      if (c === '\\') at++;
+      else if (c === quote) quote = '';
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '(' || c === '[' || c === '{') depth++;
+    else if (c === ')' || c === ']' || c === '}') depth--;
+    else if (c === ',' && depth === 0) {
+      out.push(inner.slice(start, at));
+      start = at + 1;
+    }
+  }
+  out.push(inner.slice(start));
+  return out.map((parameter) => parameter.trim()).filter((parameter) => parameter !== '');
+}
 
 /** What checks a value it is given: a schema's own methods, and a function named for it (`validate_team`, `_parse_update`). */
 const SCHEMA_CHECK = String.raw`\.(?:model_validate(?:_json|_strings)?|validate(?:_python|_json|_strings)?|parse_obj|parse_raw)`;
-const NAMED_CHECK = String.raw`\b_*(?:(?:is_)?valid\w*|parse|check|assert|verify|sanitize|ensure|coerce)(?:_\w+)?`;
+const NAMED_CHECK = String.raw`\b_*(?:(?:is_)?valid\w*|(?:parse|check|assert|verify|sanitize|ensure|coerce)(?:_\w+)?)`;
 /** What refuses text that is not of a kind: a conversion to a number or an identifier, a pattern it has to match. */
 const KIND_CHECK = String.raw`\b(?:int|float|Decimal|UUID|fullmatch|match)`;
 /** What a form or a serializer made of the body is asked, to know whether the body fits (Django, the REST framework, WTForms). */
@@ -75,16 +121,34 @@ function assignments(code: string): Array<{ name: string; from: string }> {
   return found;
 }
 
-/** The names a function gives the body and what it takes from it, in as many steps as it does. */
+/** How many names a handler's body is followed under: code gives it a few, and each is an alternative of the patterns that look for a check. */
+const MAX_NAMES = 200;
+
+/**
+ * The names a function gives the body and what it takes from it, in as many
+ * steps as it does: each assignment is read once for the names it mentions,
+ * and a name learned leads to the assignments that mention it.
+ */
 function namesOf(code: string, read: string, from: readonly string[] = []): string[] {
   const assigned = assignments(code);
+  const reads = new RegExp(read);
+  const mentioning = new Map<string, string[]>();
   const names = new Set<string>(from);
-  for (let before = -1; before !== names.size;) {
-    before = names.size;
-    const known = new RegExp([read, ...[...names].map((n) => String.raw`\b${n}\b`)].join('|'));
-    for (const a of assigned) if (known.test(a.from)) names.add(a.name);
+  const learned: string[] = [...from];
+  for (const a of assigned) {
+    if (reads.test(a.from) && !names.has(a.name)) { names.add(a.name); learned.push(a.name); }
+    for (const mentioned of new Set(a.from.match(/\b[A-Za-z_]\w*\b/g) ?? [])) {
+      const by = mentioning.get(mentioned);
+      if (by) by.push(a.name);
+      else mentioning.set(mentioned, [a.name]);
+    }
   }
-  return [...names];
+  for (let next = learned.pop(); next !== undefined && names.size < MAX_NAMES; next = learned.pop()) {
+    for (const name of mentioning.get(next) ?? []) {
+      if (!names.has(name)) { names.add(name); learned.push(name); }
+    }
+  }
+  return [...names].slice(0, MAX_NAMES);
 }
 
 /**
@@ -96,8 +160,10 @@ function namesOf(code: string, read: string, from: readonly string[] = []): stri
  */
 export function bodyUse(written: string, params: string): { reads: boolean; checks: boolean } {
   const code = written.replace(TESTS, ' ');
-  const loose = [...params.matchAll(DECLARED_LOOSE)].map((m) => m[1]!);
-  const declared = TYPED_BODY.test(params) || DECLARED.test(params.replace(DECLARED_LOOSE, ''));
+  const own = parametersOf(params).filter((parameter) => !FILLED_ELSEWHERE.test(parameter)).join(', ');
+  const loose = [...own.matchAll(DECLARED_LOOSE), ...own.matchAll(BARE_LOOSE)].map((m) => m[1]!);
+  const typed = own.replace(DECLARED_LOOSE, '').replace(BARE_LOOSE, '');
+  const declared = TYPED_BODY.test(own) || DECLARED.test(own.replace(DECLARED_LOOSE, '')) || TYPED_VALUES.test(typed);
   const bytes = namesOf(code, BYTES);
   const given = (names: readonly string[], ...reads: string[]): string => String.raw`\([^()]*?(?:${[...reads, ...names.map((n) => String.raw`\b${n}\b`)].join('|')})`;
   const parsed = new RegExp(String.raw`\b${PARSES}${given(bytes, String.raw`\(?(?:await\s+)?${BYTES}`)}`).test(code);

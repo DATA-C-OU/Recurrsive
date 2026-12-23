@@ -2,7 +2,7 @@
  * AI-system rules: how the code calls language models.
  */
 
-import { plural } from '@recurrsive/core';
+import { appendAll, plural } from '@recurrsive/core';
 import type { LlmCallFact } from '@recurrsive/core';
 import type { Rule, RuleHit } from './framework.js';
 import { perFile } from './framework.js';
@@ -58,7 +58,7 @@ export const aiRules: Rule[] = [
       const hits = perFile(calls, (file, l) => `${plural(l.length, `${l[0]!.provider} call`)} in ${file} ${l.length === 1 ? 'runs' : 'run'} without a timeout.`);
       for (const h of perFile(clients, (file, l) => `${plural(l.length, `${l[0]!.provider} client`)} constructed in ${file} without a timeout; every call through ${l.length === 1 ? 'it' : 'them'} inherits the SDK default.`)) {
         const existing = hits.find((x) => x.key === h.key);
-        if (existing) existing.locations.push(...h.locations);
+        if (existing) appendAll(existing.locations, h.locations);
         else hits.push(h);
       }
       return hits;

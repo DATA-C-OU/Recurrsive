@@ -26,7 +26,7 @@ import type {
   ProjectFacts,
   Severity,
 } from '@recurrsive/core';
-import { HISTORY_DEFAULTS, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks } from '@recurrsive/core';
+import { HISTORY_DEFAULTS, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks, inTextOrder } from '@recurrsive/core';
 import type { Judged, RuleFeedback } from '@recurrsive/core';
 import { CallGraph } from './call-graph.js';
 import { ExportUse } from './export-use.js';
@@ -198,7 +198,7 @@ export function byLanguage(files: readonly FileFact[]): string {
 
 /** "Go 37, Java 1": the files that were not read, by language, most first. */
 export function unreadByLanguage(unread: Readonly<Record<string, number>>): string {
-  return Object.entries(unread).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([language, n]) => `${languageName(language)} ${n}`).join(', ');
+  return Object.entries(unread).sort((a, b) => b[1] - a[1] || inTextOrder(a[0], b[0])).map(([language, n]) => `${languageName(language)} ${n}`).join(', ');
 }
 
 /** Evidence gathered only when an analysis asks for it (it leaves the machine, or costs). A rule that needs it is no part of an analysis that did not ask. */

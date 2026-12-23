@@ -13,7 +13,7 @@
  * a source is anything that answers `lookup`, which is what tests replace.
  */
 
-import { firstVersionOutside, inVersionRanges, plural } from '@recurrsive/core';
+import { appendAll, firstVersionOutside, inVersionRanges, plural, inTextOrder } from '@recurrsive/core';
 import type { AdvisoryFact, LockedPackageFact, VersionRange, VulnerabilityLookup } from '@recurrsive/core';
 
 /** Something that knows which installed package versions have known vulnerabilities. */
@@ -172,7 +172,7 @@ export function osvSource(request: typeof fetch = fetch): AdvisorySource {
           if (results.length !== part.length) throw new Error('osv.dev answered for fewer packages than it was asked about');
           results.forEach((result, at) => {
             if (!isObject(result)) return;
-            named[part[at]!.i]!.push(...list(result['vulns']).flatMap((v) => (isObject(v) && typeof v['id'] === 'string' ? [v['id']] : [])));
+            appendAll(named[part[at]!.i]!, list(result['vulns']).flatMap((v) => (isObject(v) && typeof v['id'] === 'string' ? [v['id']] : [])));
             const next = text(result['next_page_token']);
             if (next) more.push({ i: part[at]!.i, token: next });
           });
@@ -269,8 +269,8 @@ export async function lookupVulnerabilities(locked: readonly LockedPackageFact[]
     const remedies = await remediesOf(advisories, source);
     return {
       ...base,
-      advisories: [...advisories].sort((a, b) => a.package.localeCompare(b.package) || a.version.localeCompare(b.version) || a.id.localeCompare(b.id)),
-      ...(Object.keys(remedies).length > 0 ? { remedies: Object.fromEntries(Object.entries(remedies).sort(([a], [b]) => a.localeCompare(b))) } : {}),
+      advisories: [...advisories].sort((a, b) => inTextOrder(a.package, b.package) || inTextOrder(a.version, b.version) || inTextOrder(a.id, b.id)),
+      ...(Object.keys(remedies).length > 0 ? { remedies: Object.fromEntries(Object.entries(remedies).sort(([a], [b]) => inTextOrder(a, b))) } : {}),
     };
   } catch (err) {
     return { ...base, failed: err instanceof Error ? err.message : String(err), advisories: [] };

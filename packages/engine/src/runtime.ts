@@ -12,7 +12,7 @@
  * through plain `fetch`. Same text in, same signals and estimates out.
  */
 
-import { plural } from '@recurrsive/core';
+import { plural, inTextOrder } from '@recurrsive/core';
 import type { Finding, ImpactQuantification } from '@recurrsive/core';
 import type { ImpactEstimator } from '@recurrsive/opportunities';
 
@@ -192,7 +192,7 @@ function alertsOf(series: MetricSeries[]): ProductionAlert[] {
     // The same alert in several series (e.g. pending and firing): firing wins
     if (!previous || (firing && !previous.firing)) out.set(name, { name, firing, series: seriesKey(s) });
   }
-  return [...out.values()].sort((a, b) => Number(b.firing) - Number(a.firing) || a.name.localeCompare(b.name));
+  return [...out.values()].sort((a, b) => Number(b.firing) - Number(a.firing) || inTextOrder(a.name, b.name));
 }
 
 /**
@@ -228,7 +228,7 @@ export function describeSource(url: string): string {
 
 /** Signals from a successful read. */
 export function summarizeMetrics(parsed: ParsedMetrics, read: { url: string; readAt: string; durationMs: number; httpStatus: number }): ProductionSignals {
-  const keyed = parsed.series.map((s) => ({ key: seriesKey(s), value: s.value })).sort((a, b) => a.key.localeCompare(b.key));
+  const keyed = parsed.series.map((s) => ({ key: seriesKey(s), value: s.value })).sort((a, b) => inTextOrder(a.key, b.key));
   const aiSpend = aiSpendOf(parsed.series);
   return {
     source: describeSource(read.url),

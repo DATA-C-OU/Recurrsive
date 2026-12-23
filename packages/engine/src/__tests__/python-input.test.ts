@@ -20,6 +20,14 @@ describe('a body read and not checked', () => {
     ['declared as any object', 'await db.insert(data)', '(data: dict = Body(...))'],
     ['annotated as any object', 'await db.insert(data)', '(data: Annotated[dict[str, Any], Body()])'],
     ['something else is checked', 'data = await request.json()\nif not isinstance(limit, int):\n    raise E()\nvalidate_token(token)\nawait db.insert(data)', REQUEST],
+    ['declared as any object, with nothing more said', 'await db.insert(payload)', '(payload: dict)'],
+    ['declared as any object by its typing name', 'await db.insert(payload)', '(payload: Dict[str, Any])'],
+    ['declared as any object or none', 'await db.insert(payload)', '(payload: dict | None = None)'],
+    ['an object of anything, by another name for it', 'calls.append(body)', '(body: dict[str, object])'],
+    ['a list of any objects', 'await db.insert_many(rows)', '(rows: List[Dict[str, Any]])'],
+    ['a model that another parameter is filled with is not the body\'s', 'data = await request.json()\nawait db.insert(data)', '(request: Request, user: UserModel = Depends(current_user))'],
+    ['an uploaded file kept under the name it came with', 'f = request.files[""]\nf.save(folder + f.filename)', ''],
+    ['every value of a form or a query string, as they came', 'db.insert(request.values.to_dict())', ''],
   ])('%s', (_what, code, params) => {
     expect(bodyUse(code, params)).toEqual({ reads: true, checks: false });
   });
@@ -36,6 +44,10 @@ describe('a body that is checked', () => {
     ['a code compared with the one that is expected', 'fields = parse_qs((await request.body()).decode())\ncode = (fields.get("") or [""])[0]\ndigest = _hash(code)\nif not secrets.compare_digest(\n    digest, expected\n):\n    raise E()', REQUEST],
     ['a body declared as any object, then by a schema', 'team = Team.model_validate(data)', '(data: dict = Body(...))'],
     ['a list with a type of its own', 'await add(ids)', '(ids: Ids = Body(...))'],
+    ['by a model in the signature, beside a parameter filled elsewhere', 'await db.insert(item)', '(item: ItemIn, user: UserModel = Depends(current_user))'],
+    ['by the type of an object\'s values', 'await save(discounts)', '(discounts: dict[str, float], user: UserAPIKeyAuth = Depends(user_api_key_auth))'],
+    ['by the type of a list\'s items', 'await remove(ids)', '(ids: list[int])'],
+    ['by the model a list is made of', 'await add(items)', '(items: List[ItemIn] = Body(...))'],
   ])('%s', (_what, code, params) => {
     expect(bodyUse(code, params)).toEqual({ reads: true, checks: true });
   });
@@ -47,6 +59,10 @@ describe('a body that is not read', () => {
     ['a signature is made of the bytes', 'raw = await request.body()\nif not hmac.compare_digest(sign(raw), given):\n    raise E()', REQUEST],
     ['another document is parsed', 'raw = await request.body()\nsettings = json.loads(path.read_text())\nreturn await forward(raw)', REQUEST],
     ['nothing of the request is used', 'return await run()', REQUEST],
+    ['only values of the address are declared', 'await db.insert(q)', '(q: str = Query(None), limit: int = 10)'],
+    ['a list the address is asked for', 'await find(tags)', '(tags: list[str] = Query(default=[]))'],
+    ['a list the address is asked for, described in words that hold brackets and commas', 'await find(tags)', '(\n    tag: str | None = Query(default=None, description="One tag (optional)"),\n    tags: list[str] | None = Query(\n        default=None,\n        description="Several (optional, takes precedence over tag)",\n    ),\n    user: UserAPIKeyAuth = Depends(user_api_key_auth),\n)'],
+    ['a list declared with where it is from', 'await find(tags)', '(tags: Annotated[list[str], Query()] = None)'],
   ])('%s', (_what, code, params) => {
     expect(bodyUse(code, params)).toEqual({ reads: false, checks: false });
   });

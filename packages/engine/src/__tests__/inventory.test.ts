@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { inventory, linterExclusions, packageRootsOf, roleOf, scriptOutputs } from '../inventory.js';
+import { collectedNames, fitsPattern, inventory, linterExclusions, packageRootsOf, roleOf, scriptOutputs } from '../inventory.js';
 
 describe('file roles', () => {
   it.each([
@@ -280,3 +280,51 @@ describe('a Python package of the product called test', () => {
   });
 });
 
+describe('the Python files a test runner collects', () => {
+  it('are those the project tells its runner to collect, beside the names every runner knows', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'recurrsive-collected-'));
+    const files: Record<string, string> = {
+      // pytest is told which files are tests: none of these is named `test_*.py`
+      'pyproject.toml': '[tool.pytest.ini_options]\npython_files = ["*_tests.py", "check_*.py"]\n',
+      'shop/__init__.py': '', 'shop/cart.py': 'def total(): return 1\n',
+      'tests/__init__.py': '', 'tests/cart_tests.py': 'def test_total():\n    assert True\n', 'tests/check_prices.py': 'def test_prices():\n    assert True\n',
+      // another project of the repository says it in its own file, for its own directory
+      'billing/pytest.ini': '[pytest]\npython_files = spec_*.py\n',
+      'billing/__init__.py': '', 'billing/invoices.py': 'X = 1\n',
+      'billing/test/__init__.py': '', 'billing/test/spec_invoices.py': 'def test_it():\n    assert True\n',
+      // a product package called test, with nothing any runner here is told to collect
+      'lab/__init__.py': '', 'lab/test/__init__.py': '', 'lab/test/models.py': 'X = 1\n', 'lab/test/spec_sheet.py': 'X = 1\n',
+    };
+    try {
+      for (const [file, content] of Object.entries(files)) {
+        await mkdir(join(root, file, '..'), { recursive: true });
+        await writeFile(join(root, file), content);
+      }
+      const roles = Object.fromEntries((await inventory(root)).map((e) => [e.path, e.role]));
+      expect(roles).toMatchObject({
+        'shop/cart.py': 'source',
+        'tests/__init__.py': 'test', 'tests/cart_tests.py': 'test', 'tests/check_prices.py': 'test',
+        'billing/invoices.py': 'source', 'billing/test/__init__.py': 'test', 'billing/test/spec_invoices.py': 'test',
+        // `spec_*.py` is what the runner of `billing` collects, not this one's
+        'lab/test/models.py': 'source', 'lab/test/spec_sheet.py': 'source',
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('reads the names as each kind of file writes them, and fits a file to one however many stars it holds', () => {
+    expect(collectedNames('[tool.pytest.ini_options]\npython_files = ["*_tests.py", "check_*.py"]\n')).toEqual(['*_tests.py', 'check_*.py']);
+    expect(collectedNames('[pytest]\npython_files = test_*.py *_spec.py\naddopts = -q\n')).toEqual(['test_*.py', '*_spec.py']);
+    expect(collectedNames('[tool:pytest]\npython_files =\n    checks_*.py\n    *_it.py\ntestpaths = tests\n')).toEqual(['checks_*.py', '*_it.py']);
+    expect(collectedNames('[tool.black]\nline-length = 100\n')).toEqual([]);
+    expect(fitsPattern('cart_tests.py', '*_tests.py')).toBe(true);
+    expect(fitsPattern('cart_test.py', '*_tests.py')).toBe(false);
+    expect(fitsPattern('check_a.py', 'check_?.py')).toBe(true);
+    expect(fitsPattern('check_ab.py', 'check_?.py')).toBe(false);
+    expect(fitsPattern('spec.py', '*')).toBe(true);
+    expect(fitsPattern('', '*')).toBe(true);
+    // fifty stars against a name that almost fits: made into a regular expression, this pattern does not end
+    expect(fitsPattern(`${'a'.repeat(250)}.py`, `${'*a'.repeat(49)}*b`)).toBe(false);
+  });
+});

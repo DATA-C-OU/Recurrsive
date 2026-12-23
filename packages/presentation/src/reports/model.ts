@@ -16,7 +16,7 @@
  * @packageDocumentation
  */
 
-import { evidenceLines, SeveritySchema, type Finding, type GateRulesInForce, type GateVerdict, type MaturityDimension, type Opportunity, type OpportunityExplanation, type ProjectBrief, type Severity } from '@recurrsive/core';
+import { evidenceLines, SeveritySchema, type Finding, type GateRulesInForce, type GateVerdict, type MaturityDimension, type Opportunity, type OpportunityExplanation, type ProjectBrief, type Severity, inTextOrder } from '@recurrsive/core';
 import { coverageReport, describeHealthSize, evaluateGate, healthIndex, HEALTH_INDEX_EXPLANATION, sizeFactor, storedCoverage, type AnalysisCoverage, type CoverageReport } from '@recurrsive/engine';
 import { CLOSED_STATUSES, rankingOf, rankOpportunities, type Ranking } from '@recurrsive/opportunities';
 
@@ -167,7 +167,7 @@ export function buildReport(input: ReportInput): AnalysisReport {
     findings: {
       total: input.findings.length,
       by_severity: bySeverity,
-      by_category: Object.fromEntries(Object.entries(byCategory).sort(([a], [b]) => a.localeCompare(b))),
+      by_category: Object.fromEntries(Object.entries(byCategory).sort(([a], [b]) => inTextOrder(a, b))),
     },
     opportunities: {
       open: open.map((o) => reportOpportunity(o, rankings.get(o.id)!)),

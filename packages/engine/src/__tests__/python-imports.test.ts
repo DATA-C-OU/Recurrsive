@@ -133,6 +133,61 @@ describe('what the import graph of a Python project says', () => {
     const run = await analyzed(PROJECT);
     expect(edges(run)).toContain('tests/test_orders.py > shop/orders.py');
   });
+
+  it('reads the condition for the type checker written with its negation first', async () => {
+    const run = await analyzed({
+      'shop/__init__.py': '',
+      // the import is in the arm the type checker reads: nothing loads it when the code runs
+      'shop/customers.py': lines(
+        'from typing import TYPE_CHECKING',
+        '',
+        'if not TYPE_CHECKING:',
+        '    Invoice = object',
+        'else:',
+        '    from shop.invoices import Invoice',
+        '',
+        '',
+        'class Customer:',
+        '    invoices: "list[Invoice]"',
+      ),
+      'shop/invoices.py': lines('from shop.customers import Customer', '', '', 'class Invoice:', '    customer: Customer'),
+      // and here it is in the arm that runs: these two do load each other
+      'shop/orders.py': lines('from typing import TYPE_CHECKING', '', 'if not TYPE_CHECKING:', '    from shop import stock', '', '', 'def place(item):', '    return stock.take(item)'),
+      'shop/stock.py': lines('from shop.orders import place', '', '', 'def take(item):', '    return item'),
+    });
+    const how = (file: string, target: string) => run.facts.imports.find((i) => i.file === file && i.resolved === target);
+    expect(how('shop/customers.py', 'shop/invoices.py')).toMatchObject({ typeOnly: true });
+    expect(how('shop/orders.py', 'shop/stock.py')).toMatchObject({ typeOnly: false });
+    expect(cycles(run)).toEqual(['2 modules import each other in a cycle: shop/orders.py → shop/stock.py → shop/orders.py.']);
+  });
+
+  it('finds a package kept in a sources directory from the files outside it that import it', async () => {
+    // tests, scripts and docs are not under `src`, and name the package as it is installed
+    const run = await analyzed({
+      'pyproject.toml': lines('[project]', 'name = "shop"', 'version = "1.0.0"', '', '[tool.setuptools.packages.find]', 'where = ["src"]'),
+      'src/shop/__init__.py': '',
+      'src/shop/cart.py': lines('from shop.prices import of', '', '', 'def total(items):', '    return sum(of(i) for i in items)'),
+      'src/shop/prices.py': lines('def of(item):', '    return 1'),
+      'tests/test_cart.py': lines('from shop.cart import total', '', '', 'def test_total():', '    assert total([1]) == 1'),
+      'scripts/report.py': lines('from shop.cart import total', '', 'print(total([]))'),
+    });
+    expect(edges(run)).toEqual([
+      'scripts/report.py > src/shop/cart.py',
+      'src/shop/cart.py > src/shop/prices.py',
+      'tests/test_cart.py > src/shop/cart.py',
+    ]);
+  });
+
+  it('does not guess between two packages of one name kept in two sources directories', async () => {
+    const run = await analyzed({
+      'api/src/shop/__init__.py': '',
+      'api/src/shop/cart.py': lines('def total(items):', '    return 0'),
+      'worker/src/shop/__init__.py': '',
+      'worker/src/shop/cart.py': lines('def total(items):', '    return 1'),
+      'tests/test_cart.py': lines('from shop.cart import total', '', '', 'def test_total():', '    assert total([]) == 0'),
+    });
+    expect(edges(run)).toEqual([]);
+  });
 });
 
 describe('what Django loads by a name the code writes', () => {

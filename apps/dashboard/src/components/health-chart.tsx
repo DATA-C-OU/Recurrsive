@@ -14,10 +14,16 @@ import { formatDate, formatDateTime, plural } from "@/lib/format";
 
 const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
 
+/** The earliest and the latest of the times, however many there are. */
+function span(times: readonly number[]): { min: number; max: number } {
+  return times.reduce((s, t) => ({ min: Math.min(s.min, t), max: Math.max(s.max, t) }), { min: Infinity, max: -Infinity });
+}
+
 /** Axis label: the date, or the time of day when every point falls within two days. */
 function tickFormatter(data: HealthPoint[]): (value: string) => string {
   const times = data.map((p) => new Date(p.timestamp).getTime()).filter((t) => !Number.isNaN(t));
-  const short = times.length > 0 && Math.max(...times) - Math.min(...times) < TWO_DAYS_MS;
+  const { min, max } = span(times);
+  const short = times.length > 0 && max - min < TWO_DAYS_MS;
   return short
     ? (v) => new Date(v).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
     : (v) => formatDate(v);
@@ -32,8 +38,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export function dayTicks(times: readonly number[], most = 6): number[] | undefined {
   if (times.length === 0) return undefined;
-  const min = Math.min(...times);
-  const max = Math.max(...times);
+  const { min, max } = span(times);
   if (max - min < TWO_DAYS_MS) return undefined;
   const first = new Date(min);
   first.setHours(24, 0, 0, 0); // the first midnight after the first analysis

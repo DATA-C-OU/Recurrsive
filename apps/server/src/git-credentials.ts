@@ -10,6 +10,7 @@
 
 import { store } from './store.js';
 import { decryptSecret, encryptSecret } from './secret-box.js';
+import { inTextOrder } from '@recurrsive/core';
 
 const TABLE = 'git_credentials';
 
@@ -43,7 +44,7 @@ function info(c: StoredCredential): GitCredentialInfo {
 }
 
 export async function listGitCredentials(): Promise<GitCredentialInfo[]> {
-  return (await store.all<StoredCredential>(TABLE)).map(info).sort((a, b) => a.host.localeCompare(b.host));
+  return (await store.all<StoredCredential>(TABLE)).map(info).sort((a, b) => inTextOrder(a.host, b.host));
 }
 
 export async function setGitCredential(host: string, username: string, token: string, by: string): Promise<GitCredentialInfo> {

@@ -4,7 +4,7 @@
 
 import { createRequire } from 'node:module';
 import { posix } from 'node:path';
-import { stableId } from '@recurrsive/core';
+import { stableId, appendAll } from '@recurrsive/core';
 import type { FactLocation, LlmProvider, Presence } from '@recurrsive/core';
 import type { TsFileFacts } from './typescript.js';
 import { assignsSecret, redact } from './secrets.js';
@@ -21,7 +21,32 @@ const require = createRequire(import.meta.url);
 type TSNode = PyNode;
 interface TSParser {
   setLanguage(lang: unknown): void;
-  parse(input: string): { walk(): TreeCursor };
+  /** Nothing when the parser ran out of the time it was given. */
+  parse(input: string): { walk(): TreeCursor } | null;
+  setTimeoutMicros(micros: number): void;
+  /** Forgets a parse that was cut short: without it the next one resumes where that one stopped. */
+  reset(): void;
+}
+
+/**
+ * How long the parser may take on one file: two seconds, and eight more for
+ * each megabyte. Code parses at more than a megabyte a second; text made to
+ * cost the parser does not (a file of nothing but line continuations takes
+ * it 15 s at 80 KB and four minutes at 300 KB). A file that runs out is not
+ * read, and is named with why.
+ */
+const PARSE_MICROS = 2_000_000;
+const PARSE_MICROS_PER_CHARACTER = 8;
+
+/** The parser's tree of a file, or an error that says the parser ran out of time. */
+function parsed(content: string): { walk(): TreeCursor } {
+  const parser = getParser();
+  const budget = PARSE_MICROS + content.length * PARSE_MICROS_PER_CHARACTER;
+  parser.setTimeoutMicros(budget);
+  const tree = parser.parse(content);
+  if (tree) return tree;
+  parser.reset();
+  throw new Error(`the parser did not finish it in the ${Math.round(budget / 1_000_000)} s a file of its size is given`);
 }
 
 let parser: TSParser | undefined;
@@ -170,12 +195,25 @@ function pythonComplexity(fn: TSNode): number {
   return total;
 }
 
-/** Whether a statement stands under `if TYPE_CHECKING:` (or `typing.TYPE_CHECKING`), and not in its `else`. */
+/** A test of `TYPE_CHECKING` is short: a longer condition is not read for one. */
+const TYPE_CHECK_LENGTH = 200;
+const NOT_TYPE_CHECKING = /^\(*\s*not\s+\(*\s*(?:\w+\.)*TYPE_CHECKING\s*\)*\s*\)*$/;
+
+/**
+ * Whether a statement stands where only the type checker goes: under `if
+ * TYPE_CHECKING:` (or `typing.TYPE_CHECKING`) and not in its `else`, or in
+ * the `else` of `if not TYPE_CHECKING:` and not under it.
+ */
 function forTheTypeChecker(n: TSNode): boolean {
   for (let at = n.parent, below: TSNode = n; at; below = at, at = at.parent) {
-    if (at.type === 'if_statement' && below.type === 'block' && at.childForFieldName('consequence') === below
-      && /\bTYPE_CHECKING\b/.test(at.childForFieldName('condition')?.text ?? '')) return true;
     if (at.type === 'function_definition' || at.type === 'class_definition') return false;
+    if (at.type !== 'if_statement') continue;
+    const condition = at.childForFieldName('condition');
+    if (!condition || condition.endIndex - condition.startIndex > TYPE_CHECK_LENGTH || !/\bTYPE_CHECKING\b/.test(condition.text)) continue;
+    const negated = NOT_TYPE_CHECKING.test(condition.text);
+    if (at.childForFieldName('consequence') === below) return !negated;
+    // The `else` of a test that has no `elif`: what runs when the test fails
+    if (below.type === 'else_clause' && !at.namedChildren.some((c) => c.type === 'elif_clause')) return negated;
   }
   return false;
 }
@@ -226,7 +264,7 @@ class PythonFile {
       if (/^rest_framework(\.|$)/.test(mod)) this.out.frameworks.add('django');
     }
     Object.assign(this.out, readDjango(this.path, root));
-    this.out.secrets.push(...scanSecrets(this.path, this.content));
+    appendAll(this.out.secrets, scanSecrets(this.path, this.content));
     return this.out;
   }
 
@@ -553,7 +591,7 @@ function buildsSql(arg: TSNode): boolean {
 }
 
 export function extractPython(path: string, content: string): TsFileFacts {
-  return new PythonFile(path, content).read(plainTree(getParser().parse(content), content));
+  return new PythonFile(path, content).read(plainTree(parsed(content), content));
 }
 
 const PY_STDLIB = new Set(('abc argparse array ast asyncio base64 binascii bisect builtins bz2 calendar collections concurrent contextlib contextvars copy csv ctypes dataclasses datetime decimal difflib dis email enum errno fnmatch fractions functools gc getpass gettext glob gzip hashlib heapq hmac html http importlib inspect io ipaddress itertools json keyword logging lzma math mimetypes multiprocessing numbers operator os pathlib pickle platform pprint queue random re sched secrets select shlex shutil signal site socket sqlite3 ssl stat statistics string struct subprocess sys tempfile textwrap threading time timeit tkinter token tokenize traceback types typing unicodedata unittest urllib uuid warnings weakref xml zipfile zlib zoneinfo __future__').split(' '));

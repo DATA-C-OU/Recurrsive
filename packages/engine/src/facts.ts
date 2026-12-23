@@ -12,7 +12,7 @@ import type {
   Presence,
   ProjectFacts,
 } from '@recurrsive/core';
-import { turn } from '@recurrsive/core';
+import { turn, appendAll } from '@recurrsive/core';
 import { readHistory, type HistoryOptions } from './history.js';
 import { gitHead, inventory, LOCKFILE, PARSED_LANGUAGES } from './inventory.js';
 import { frameworkOfPackage } from './extract/frameworks.js';
@@ -107,7 +107,7 @@ async function importsOfTheRest(entries: readonly InventoryEntry[], cache: FactC
   for (const [at, e] of entries.entries()) {
     if (at % FILES_PER_TURN === FILES_PER_TURN - 1) await turn();
     try {
-      imports.push(...factsOfFile(e, cache).imports);
+      appendAll(imports, factsOfFile(e, cache).imports);
     } catch {
       // not the project's code: its uses stay unknown, which no rule reports
     }
@@ -137,7 +137,7 @@ async function extractCode(codeEntries: readonly InventoryEntry[], cache: FactCa
       const facts = factsOfFile(e, cache);
       for (const key of Object.keys(all) as Array<keyof TsFileFacts>) {
         // What a project is built on is what its own code uses: a test's or a fixture's framework is not the project's
-        if (key === 'frameworks') { if (!BESIDE_THE_PRODUCT.has(e.role)) facts.frameworks.forEach((f) => all.frameworks.add(f)); } else (all[key] as unknown[]).push(...(facts[key] as unknown[]));
+        if (key === 'frameworks') { if (!BESIDE_THE_PRODUCT.has(e.role)) facts.frameworks.forEach((f) => all.frameworks.add(f)); } else appendAll(all[key] as unknown[], facts[key] as unknown[]);
       }
     } catch (err) {
       parseErrors.push({ file: e.path, error: err instanceof Error ? err.message : String(err) });
@@ -154,8 +154,8 @@ async function readSuppressions(entries: readonly InventoryEntry[]): Promise<Pic
   for (const e of entries) {
     if (e.content === undefined || e.role === 'vendored' || e.role === 'generated' || e.role === 'docs' || LOCKFILE.test(e.path)) continue;
     const found = e.path === IGNORE_FILE ? parseIgnoreFile(e.content) : extractInlineSuppressions(e.path, e.content);
-    suppressions.push(...found.suppressions);
-    invalidSuppressions.push(...found.invalid);
+    appendAll(suppressions, found.suppressions);
+    appendAll(invalidSuppressions, found.invalid);
   }
   return { suppressions, invalidSuppressions };
 }
@@ -167,7 +167,7 @@ async function secretsOutsideCode(entries: readonly InventoryEntry[], code: Read
   for (const e of entries) {
     if (e.content === undefined || code.has(e) || e.role === 'vendored' || e.role === 'generated') continue;
     if (/\.(lock|sum)$|lock\.(json|yaml)$/.test(e.path)) continue;
-    secrets.push(...scanSecrets(e.path, e.content));
+    appendAll(secrets, scanSecrets(e.path, e.content));
   }
   return secrets;
 }
@@ -213,7 +213,7 @@ function resolveImports(
       }
     }
   }
-  imports.push(...more);
+  appendAll(imports, more);
 }
 
 /**
@@ -297,9 +297,9 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
 
   const codeEntries = entries.filter(isCode);
   const { all, parseErrors } = await extractCode(codeEntries, options.cache);
-  all.imports.push(...(await importsOfTheRest(entries.filter(isBuiltWithNotOwned), options.cache)));
+  appendAll(all.imports, (await importsOfTheRest(entries.filter(isBuiltWithNotOwned), options.cache)));
   const { suppressions, invalidSuppressions } = await readSuppressions(entries);
-  all.secrets.push(...(await secretsOutsideCode(entries, new Set(codeEntries))));
+  appendAll(all.secrets, (await secretsOutsideCode(entries, new Set(codeEntries))));
 
   // ── Cross-file resolution ───────────────────────────────────────────────
   const workspaceNames = new Set(packages.filter((p) => p.name && p.ecosystem === 'npm').map((p) => p.name!));
@@ -308,10 +308,12 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   // Django names a route in one module and what answers it in another
   const pythonFiles = codeEntries.filter((e) => e.language === 'python');
   const django = djangoRoutes(all.urlLists, all.views, new Map(pythonFiles.map((e) => [e.path, e.content!])), new Set(pythonFiles.filter((e) => e.role === 'test').map((e) => e.path)));
-  all.endpoints.push(...django.endpoints);
-  all.imports.push(...django.loads);
+  appendAll(all.endpoints, django.endpoints);
+  appendAll(all.imports, django.loads);
+  // A URL configuration whose routes were not all read is named with the files that were not read, and why
+  appendAll(parseErrors, django.unread);
   // Next.js, Nuxt, Astro and Remix name a route by its file's place, read from the package the file is in
-  all.endpoints.push(...placedRoutes(all.routeModules, all.routeConfigs, all.imports, { files: entries.map((e) => e.path), packageDirOf }));
+  appendAll(all.endpoints, placedRoutes(all.routeModules, all.routeConfigs, all.imports, { files: entries.map((e) => e.path), packageDirOf }));
 
   const named = namedByPath(entries, all.imports, manifestDirs);
   // A file's code was read when its facts were extracted: the project's own, in a parsed language, and parsed without an error

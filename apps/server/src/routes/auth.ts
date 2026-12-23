@@ -12,7 +12,7 @@
 
 import { createHmac, randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import { createLogger } from '@recurrsive/core';
+import { createLogger, inTextOrder } from '@recurrsive/core';
 import { createToken, issueSessionToken, authMiddleware } from '../middleware/auth.js';
 import type { AuthUser } from '../middleware/auth.js';
 import { findApiKey, generateApiKey, listApiKeys, MAX_API_KEYS_PER_USER, revokeApiKey } from '../middleware/api-keys.js';
@@ -275,7 +275,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     }
     const data = keys
       .map((k) => ({ ...k, owner: owners.get(k.userId) ?? null }))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      .sort((a, b) => inTextOrder(b.createdAt, a.createdAt));
     return reply.status(200).send({ data, total: data.length });
   });
 

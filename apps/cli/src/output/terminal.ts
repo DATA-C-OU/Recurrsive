@@ -9,6 +9,7 @@
  */
 
 import type { Severity } from '@recurrsive/core';
+import { largest } from '@recurrsive/core';
 
 // ---------------------------------------------------------------------------
 // ANSI Escape Helpers
@@ -299,7 +300,7 @@ export function table(headers: string[], rows: string[][]): string {
   // Calculate column widths
   const widths = headers.map((h, i) => {
     const cellWidths = rows.map((r) => visibleLength(r[i] ?? ''));
-    return Math.max(visibleLength(h), ...cellWidths);
+    return largest(cellWidths, visibleLength(h));
   });
 
   const pad = (s: string, width: number): string => {
@@ -348,7 +349,7 @@ export function progressBar(value: number, max: number, width = 30): string {
 export function banner(): void {
   // The box is measured from what it holds, so its right edge lines up whatever the words
   const lines = [`${magenta('◈')}  ${bold('RECURRSIVE')}`, dim('What to fix first, with the evidence,'), dim('and a check that the fix landed.')];
-  const width = Math.max(...lines.map((l) => visibleLength(l))) + 4;
+  const width = largest(lines.map((l) => visibleLength(l))) + 4;
   const row = (content = ''): string => cyan('  │') + '  ' + content + ' '.repeat(width - 2 - visibleLength(content)) + cyan('│');
   console.log('');
   console.log(cyan(`  ╭${'─'.repeat(width)}╮`));

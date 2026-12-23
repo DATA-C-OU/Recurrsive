@@ -2,13 +2,16 @@
  * Work that would hold the server's thread, run on a worker thread of its
  * own: one job per worker, given its data when it starts and ending with one
  * message, its result or why it failed (or stopped by {@link stopJobs} when
- * the server closes). A server answers every request on one thread; CPU work
+ * the server closes, or when it has run as long as a job may). A server
+ * answers every request on one thread; CPU work
  * (an analysis) and a synchronous driver's batch of writes (a knowledge
  * graph's, through better-sqlite3) belong here, so the server keeps
  * answering while they run.
  */
 
 import { Worker } from 'node:worker_threads';
+import { plural } from '@recurrsive/core';
+import { LIMITS, limit } from './config/limits.js';
 
 /** How a job's worker ends: with its result, or with why it failed. */
 export type JobEnd<Result> = { type: 'done'; result: Result } | { type: 'failed'; message: string };
@@ -43,17 +46,27 @@ export function allowJobs(): void {
   refusing = undefined;
 }
 
+/** How long a job ran, as a person says it. */
+const spoken = (ms: number): string => (ms >= 60_000 ? plural(Math.round(ms / 60_000), 'minute') : `${Math.round(ms / 1000)} s`);
+
 /**
  * Run the worker at `entry` with `data` and resolve with its result. A
  * message other than its end is handed to `onMessage` with the worker (to
  * answer what the job asks of this thread); an error, or the thread ending
  * without a result, rejects, saying `what` stopped.
+ *
+ * A job has as long as the server gives one (RECURRSIVE_MAX_JOB_MINUTES,
+ * default 30; `budgetMs` for a caller that knows better): past it the
+ * worker is terminated and the job rejects, saying so. Analyses run one
+ * after another, so a job that never ended (a repository made to cost the
+ * reader, or a fault of the reader's) held every analysis behind it.
  */
 export function runOnWorker<Result, Message extends { type: string } = never>(
   entry: URL,
   data: unknown,
   what: string,
   onMessage?: (message: Message, worker: Worker) => void,
+  budgetMs: number = limit('maxJobMinutes') * 60_000,
 ): Promise<Result> {
   if (refusing !== undefined) return Promise.reject(new Error(refusing));
   return new Promise<Result>((resolve, reject) => {
@@ -63,9 +76,13 @@ export function runOnWorker<Result, Message extends { type: string } = never>(
       settle(() => reject(new Error(reason)));
       await worker.terminate();
     };
+    const outOfTime = setTimeout(() => {
+      void stop(`${what} was stopped after ${spoken(budgetMs)}: longer than a job may run on this server (${LIMITS.maxJobMinutes.env}).`);
+    }, budgetMs);
     const settle = (finish: () => void): void => {
       if (settled) return;
       settled = true;
+      clearTimeout(outOfTime);
       running.delete(stop);
       finish();
     };

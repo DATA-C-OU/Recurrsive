@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import type { Finding } from '../../types/findings.js';
-import { inListingOrder } from '../../utils/order.js';
+import { inListingOrder, inTextOrder } from '../../utils/order.js';
 
 const finding = (id: string, severity: Finding['severity'], rule: string, file: string): Finding => ({
   id, analyzer_id: rule.split('.')[0]!, title: rule, description: '', severity, category: 'security', evidence: [],
@@ -29,5 +29,14 @@ describe('the order findings are listed in', () => {
     const given = [finding('a', 'low', 'x.y', 'a.ts'), finding('b', 'critical', 'x.y', 'a.ts')];
     inListingOrder(given);
     expect(given.map((f) => f.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('the order text is listed in', () => {
+  // A string's own localeCompare, given no language, asks the process for one: a Czech one puts "ch" after "h"
+  it('is one order on every machine: English\'s, with "ch" before "d" and a capital beside its small letter', () => {
+    const listed = ['h/urls.py', 'ch/urls.py', 'i/urls.py', 'd/urls.py', 'Ch/urls.py', 'c/urls.py'];
+    expect([...listed].sort(inTextOrder)).toEqual(['c/urls.py', 'ch/urls.py', 'Ch/urls.py', 'd/urls.py', 'h/urls.py', 'i/urls.py']);
+    expect(inTextOrder('a', 'a')).toBe(0);
   });
 });

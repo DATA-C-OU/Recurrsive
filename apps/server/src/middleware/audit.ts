@@ -12,7 +12,7 @@
  */
 
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { createLogger, nowISO, generateId } from '@recurrsive/core';
+import { createLogger, nowISO, generateId, inTextOrder } from '@recurrsive/core';
 import type { AuthUser } from './auth.js';
 import { routeAccess, type Access } from './access.js';
 import { store } from '../store.js';
@@ -351,7 +351,7 @@ async function loadEvents(action?: AuditAction, kind?: AuditEventFilter['kind'])
   const reads = action === 'write' || action === 'delete' || kind === 'changes' ? [] : await store.recent<AuditEvent>(READS_TABLE, MAX_READS);
   if (reads.length === 0) return changes;
   if (changes.length === 0) return reads;
-  return [...changes, ...reads].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  return [...changes, ...reads].sort((a, b) => inTextOrder(b.timestamp, a.timestamp));
 }
 
 /**

@@ -169,10 +169,12 @@ CDN to connect to the origin over HTTPS and to verify its certificate
 
 In every environment the server refuses to start when one of its limits
 (`RECURRSIVE_LLM_DAILY_TOKENS`, `RECURRSIVE_MAX_QUEUED_ANALYSES`,
+`RECURRSIVE_MAX_JOB_MINUTES`,
 `RECURRSIVE_MAX_REPOSITORY_MB`, `RECURRSIVE_MAX_REPOSITORY_FILES`,
 `RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT`, `RECURRSIVE_MAX_SOCKETS`) is set to
 something other than a whole number
-at or above its minimum, naming it: a limit nobody chose never applies
+at or above its minimum (`RECURRSIVE_MAX_JOB_MINUTES`: at most 35000, about
+as long as a timer holds), naming it: a limit nobody chose never applies
 silently. Unset, each has its default (`.env.example`).
 
 ## Accounts and sign-in
@@ -368,7 +370,9 @@ What holds state, and what a restore needs:
   over `RECURRSIVE_MAX_REPOSITORY_FILES` (default 200,000) or
   `RECURRSIVE_MAX_REPOSITORY_MB` (default 2,048) is removed at once and
   refused. At most `RECURRSIVE_MAX_QUEUED_ANALYSES` analyses (default 20) wait
-  behind the running one.
+  behind the running one. An analysis that runs longer than
+  `RECURRSIVE_MAX_JOB_MINUTES` (default 30) is stopped and recorded as
+  failed, with that reason, so that the ones waiting have their turn.
 - Private repositories by URL: an admin stores a read-only token per git host
   (`PUT /api/v1/git-credentials/:host`, or Settings → Repository access). It is
   encrypted with `SECRETS_ENCRYPTION_KEY`, passed to git through environment
