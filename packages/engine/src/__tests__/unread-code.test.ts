@@ -108,6 +108,31 @@ describe('a repository with no code at all', () => {
   });
 });
 
+describe('a file named as code', () => {
+  it('is read when its bytes are text, a NUL among them, and is what its bytes are when they are not', async () => {
+    const root = await repository({
+      'package.json': JSON.stringify({ name: 'bytes', version: '1.0.0', private: true }),
+      // a separator no name contains, written as it is and not as an escape: two files of a real project hold one
+      'src/key.ts': `export function key(a: string, b: string): string {\n  return \`\${a}\0\${b}\`;\n}\nexport function run(input: string): unknown {\n  return eval(input);\n}\n`,
+      'src/tool.py': `SEP = "\0"\n\ndef run(text):\n    return eval(text)\n`,
+      // the cut at 8,000 bytes falls inside a character
+      'src/long.ts': `export const a = "\0${'é'.repeat(5000)}";\n`,
+    });
+    // a video ends in .ts too, and a file written by another tool can be in another encoding
+    await writeFile(join(root, 'src/clip.ts'), Buffer.concat([Buffer.from([0x47, 0x40, 0x00, 0x10, 0x00, 0xff, 0xc1, 0x00]), Buffer.alloc(9000, 0xfe)]));
+    await writeFile(join(root, 'src/wide.ts'), Buffer.from('\ufeffexport const wide = 1;\n', 'utf16le'));
+    const run = await analyzeProject(root);
+
+    const role = (path: string): string | undefined => run.facts.files.find((f) => f.path === path)?.role;
+    expect(run.facts.files.filter((f) => f.parsed).map((f) => f.path).sort()).toEqual(['src/key.ts', 'src/long.ts', 'src/tool.py']);
+    expect(ruleOf(run, 'security.dynamic-code-evaluation').flatMap((f) => f.locations.map((l) => `${l.file}:${l.start_line}`)).sort()).toEqual(['src/key.ts:5', 'src/tool.py:4']);
+    expect(role('src/clip.ts')).toBe('asset');
+    expect(role('src/wide.ts')).toBe('source');
+    expect(run.coverage.code).toEqual({ files: 4, read: 3, unread: { typescript: 1 } });
+    expect(run.coverage.unreadable).toEqual({ count: 1, files: [{ file: 'src/wide.ts', reason: 'it is written in UTF-16, and only UTF-8 is read' }] });
+  });
+});
+
 describe('a project of which some code is read and some is not', () => {
   let run: AnalysisRun;
   const advisories: AdvisoryFact[] = [
@@ -137,6 +162,8 @@ describe('a project of which some code is read and some is not', () => {
     const said = '3 of 5 source files were not read by the rules that read code (Go 1, Java 1, Vue 1; Recurrsive reads TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components)';
     expect(unreadCode(run.coverage)).toBe(said);
     expect(describeCoverage(run.coverage)).toContain(said);
+    // the one in a language that is read is named, with why it was not
+    expect(run.coverage.unreadable).toEqual({ count: 1, files: [{ file: 'web/App.vue', reason: 'it is over the 4 MB code is read at' }] });
     expect(evaluateGate({ opportunities: [], coverage: run.coverage })).toMatchObject({ verdict: 'pass', notes: expect.arrayContaining([`${said}: the gate says nothing about them.`]) });
   });
 

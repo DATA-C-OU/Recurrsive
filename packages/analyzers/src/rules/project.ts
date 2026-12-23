@@ -293,7 +293,7 @@ export const dependencyRules: Rule[] = [
     category: 'developer_experience',
     severity: 'low',
     precision: 0.6,
-    basis: 'Declared in `dependencies` but never imported by any file of the package (an import of a subpath such as `pkg/sub` counts as an import of `pkg`), not referenced by its scripts, and not a peer dependency (per the lockfile) of a package it imports; packages loaded implicitly by frameworks/drivers are excluded',
+    basis: 'Declared in `dependencies` but never imported by any file of the package (an import of a subpath such as `pkg/sub` counts as an import of `pkg`), not named by its scripts, a stylesheet, a tool\'s configuration, a path into node_modules or a bundler\'s name for what it holds (`~icons/lucide/x`), and not a peer dependency (per the lockfile) of a package it imports; packages loaded implicitly by frameworks/drivers are excluded',
     rationale: 'Unused dependencies add install time, image size and supply-chain exposure (every package can run install scripts) for no benefit.',
     fix: 'Remove them (confirm with a clean install and test run), or move build-only tools to devDependencies.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
@@ -306,10 +306,16 @@ export const dependencyRules: Rule[] = [
     },
     check: (facts, ix) => {
       const used = new Map<string, Set<string>>();
+      const named = new Map<string, Set<string>>();
       for (const imp of facts.imports) {
         if (!imp.packageName) continue;
         const dir = ix.files.get(imp.file)?.packageDir ?? '';
         used.set(dir, (used.get(dir) ?? new Set()).add(imp.packageName));
+      }
+      for (const { file, name } of facts.packagesNamed ?? []) {
+        const dir = ix.files.get(file)?.packageDir ?? '';
+        // Named, not imported: it is used, and is no sign that this package's imports were read
+        named.set(dir, (named.get(dir) ?? new Set()).add(name));
       }
       // JSX compiles to calls into its runtime, which no file imports by name: the package the nearest tsconfig or jsconfig
       // names (jsxImportSource), react when none does. A package with JSX files uses that one.
@@ -327,7 +333,7 @@ export const dependencyRules: Rule[] = [
         const scripts = Object.values(p.scripts).join(' ');
         // A dependency an imported package needs as a peer (langchain's CSV loader loads d3-dsv) is used through it
         const neededByImported = (d: string): boolean => (p.requiredAsPeerBy?.[d] ?? []).some((dependent) => u.has(dependent));
-        const unused = Object.keys(p.dependencies).filter((d) => !u.has(d) && !d.startsWith('@types/') && !IMPLICIT_RUNTIME_DEPS.has(d)
+        const unused = Object.keys(p.dependencies).filter((d) => !u.has(d) && !named.get(p.dir)?.has(d) && !d.startsWith('@types/') && !IMPLICIT_RUNTIME_DEPS.has(d)
           && !scripts.includes(d) && !p.dependencies[d]!.startsWith('workspace:') && !neededByImported(d) && !jsxUses.get(p.dir)?.has(d));
         if (unused.length && u.size > 0) {
           // One location per dependency, on the line that declares it

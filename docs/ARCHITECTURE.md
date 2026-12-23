@@ -73,6 +73,11 @@ answers. A test shows each such setting to work under plain git and not under
 this function, and that no other module of the engine, the CLI or MCP starts
 git.
 
+Whether a file is text is told by its first 8,000 bytes: a NUL among them
+makes it binary, as git has it, unless it is named as code and its bytes are
+valid UTF-8 (a program may hold one in a string). Code that is not read, for
+its size or its encoding, is named with why in the analysis's coverage.
+
 How much of a file is read depends on what it is read as. The project's own
 code in a parsed language is read up to 4 MB, because a module a person wrote
 does pass a megabyte and is the one the rules have most to say about; a
