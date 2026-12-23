@@ -31,6 +31,7 @@ import type {
   LlmClientFact,
   LlmProvider,
   ObjectReconstructionFact,
+  SavedOverFact,
   OutboundCallFact,
   PerformanceFact,
   Presence,
@@ -59,6 +60,7 @@ import { addressIn, commandRun, httpClientOf, isOwnText, queryRun } from './ts-s
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
 import { environmentDefinitions } from './ts-env.js';
 import { extractObjectReconstructions } from './ts-object-reconstruction.js';
+import { typescriptSavedOver } from './ts-saved-over.js';
 import { EITHER_OPERATORS, bindingNames, chainText, declarationOf, isAssignment, isCallback, isWrittenText, keptAs, rootIdentifier, stringValue, unwrap } from './ts-syntax.js';
 import type { Binding } from './ts-syntax.js';
 import { ownTextOf } from './ts-text.js';
@@ -87,6 +89,7 @@ export interface TsFileFacts {
   addressTexts: AddressTextFact[];
   accessibility: AccessibilityFact[];
   objectReconstructions: ObjectReconstructionFact[];
+  savedOver: SavedOverFact[];
   /** Python: the lists of URL patterns the file builds and the views it defines, joined across files into Django's endpoints (./django.ts). */
   urlLists: UrlListFact[];
   views: ViewFact[];
@@ -445,7 +448,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   const erased = erasedImports(sf, path);
   const out: TsFileFacts = {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
-    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], routers: [], mounts: [], addressTexts: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
+    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], routers: [], mounts: [], addressTexts: [], accessibility: [], objectReconstructions: [], savedOver: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
   };
 
   const loc = (node: ts.Node): FactLocation => {
@@ -1347,6 +1350,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   calls.handler(answersByPlace, defaultHandlerOf(sf, path));
   visit(sf, '');
   appendAll(out.objectReconstructions, extractObjectReconstructions(sf, loc));
+  appendAll(out.savedOver, typescriptSavedOver(sf, content, loc));
   if (scopes[0]?.checksIdentity) for (const q of scopes[0].privileged) q.ownershipChecked = true;
 
   for (const symbol of out.symbols) {

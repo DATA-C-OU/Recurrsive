@@ -16,13 +16,23 @@ they remain in the git history.
   TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used
   by the CLI, the server and MCP: the same code gives the same IDs, ranking
   and output.
-- 52 rules in 11 analyzers, each stating its detection precision and basis;
+- 53 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
 - `data.object-reconstruction-drops-fields`: a typed object copy that enumerates fields from a same-type source but silently omits others; deliberately limited to local, statically provable type/source evidence.
 - A rule for waits and retries that give up without saying so
   (`reliability.silent-wait`): a loop bounded by a count of tries that
   sleeps and can stop early, after which nothing says it ran out, in product
   code and in tests. It is what Recurrsive missed in its own tests.
+- A rule for data that a failed read would erase
+  (`data.failed-read-saved-over`), in TypeScript, JavaScript and Python: a
+  file or a store read under a handler that answers any failure with an empty
+  value, and what was made of the answer written back over it. It is followed
+  inside a function, through the functions that load and save, and through
+  what an object keeps. Recurrsive had it in its own server, where a moment
+  without the database could have cost a project its history (fixed since);
+  the rule finds it there.
+- A Python file that does not parse loses only what is broken: an `except`
+  without its `try` ended the reading of the whole file.
 - A call graph of each project's TypeScript, JavaScript and Python: the calls
   each function writes, resolved through imports, re-exports, workspace
   packages, classes and what a file holds, and searched from every route and

@@ -576,6 +576,23 @@ export interface ErrorHandlingFact {
   enclosingSymbol?: string;
 }
 
+/**
+ * A read of a file or a store whose failure gives an empty value, and the
+ * write that puts what was made of it back in the same place: whatever was
+ * there is lost when the read fails and the write does not.
+ */
+export interface SavedOverFact {
+  kind: 'file' | 'store';
+  /** What is read and written, as the code names it: a path, or a store and its key. */
+  place: string;
+  /** The read, and the function it is in. */
+  read: FactLocation;
+  readIn?: string;
+  /** The write that saves over it, and the function it is in. */
+  write: FactLocation;
+  writeIn?: string;
+}
+
 export interface PerformanceFact {
   /**
    * `await_in_loop`: an await inside a loop. `blocking_call`: a call that
@@ -994,6 +1011,8 @@ export interface ProjectFacts {
   performance: PerformanceFact[];
   /** Local same-type object reconstructions that omit fields from their source value. */
   objectReconstructions?: ObjectReconstructionFact[];
+  /** Reads whose failure is taken for nothing there, and saved over. */
+  savedOver?: SavedOverFact[];
   /** Calls between functions as each file writes them (TypeScript and JavaScript); resolved into a graph by the rules' index. */
   calls: CallFact[];
   /** What those calls hand on of request input and of what their callers were handed (TypeScript and JavaScript). */

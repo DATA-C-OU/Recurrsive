@@ -25,6 +25,7 @@ import type { Declared } from './python-types.js';
 import { scanSecrets } from './secrets.js';
 import { UrlGuards } from './url-guard.js';
 import { readDjango } from './python-django.js';
+import { pythonSavedOver } from './python-saved-over.js';
 import { OutOfTime, stretched } from '../reading.js';
 
 const require = createRequire(import.meta.url);
@@ -243,7 +244,7 @@ function isMiddleware(method: TSNode, cls: TSNode): boolean {
 class PythonFile {
   readonly out: TsFileFacts = {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
-    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], routers: [], mounts: [], addressTexts: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
+    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], routers: [], mounts: [], addressTexts: [], accessibility: [], objectReconstructions: [], savedOver: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
   };
   /** A local name → the module it was imported from. */
   private readonly importedFrom = new Map<string, string>();
@@ -291,6 +292,7 @@ class PythonFile {
       if (/^rest_framework(\.|$)/.test(mod)) this.out.frameworks.add('django');
     }
     Object.assign(this.out, readDjango(this.path, root));
+    appendAll(this.out.savedOver, pythonSavedOver(root, this.content, (n) => this.loc(n)));
     appendAll(this.out.secrets, scanSecrets(this.path, this.content));
     return this.out;
   }

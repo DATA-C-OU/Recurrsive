@@ -60,7 +60,7 @@ export interface ExtractOptions {
 function emptyFileFacts(): TsFileFacts {
   return {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [], secrets: [],
-    dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], routers: [], mounts: [], addressTexts: [], accessibility: [], objectReconstructions: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
+    dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], routers: [], mounts: [], addressTexts: [], accessibility: [], objectReconstructions: [], savedOver: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
   };
 }
 
@@ -545,6 +545,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     addressTexts: all.addressTexts,
     accessibility: all.accessibility,
     objectReconstructions: all.objectReconstructions,
+    savedOver: all.savedOver,
     packages,
     lockedPackages,
     docs: described.docs,

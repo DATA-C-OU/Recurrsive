@@ -51,6 +51,14 @@ describe('a Python file made to cost the reader', () => {
     expect(facts.urlLists.flatMap((list) => list.entries)).toHaveLength(1);
   });
 
+  it('reads what it can of a file that does not parse: a clause without its statement is a part of nothing', () => {
+    // an `except` the parser found no `try` for closed a statement that was never opened, and the whole file was lost
+    for (const broken of ['try:\n :\n  )\n except:\n', 'x = (\nfinally:\n    pass\n', 'case 1:\n    pass\n)']) {
+      const facts = extractPython('app/a.py', lines('def kept(a):', '    return a', '', broken));
+      expect(facts.symbols.map((s) => s.name), broken).toContain('kept');
+    }
+  });
+
   it('refuses code nested deeper than any code is, the same way every time', () => {
     const nested = (depth: number): string => `x = ${'('.repeat(depth)}1${')'.repeat(depth)}\n`;
     // the deepest of 13,902 files of three real projects is 123 levels
@@ -84,6 +92,9 @@ describe('a Python file made to cost the reader', () => {
     ['a parameter name of forty kilobytes', lines('from fastapi import FastAPI', 'app = FastAPI()', '@app.post("/x")', `def create(${'a'.repeat(40_000)}):`, '    return 1')],
     ['a list bound to one name three thousand times', lines('from django.urls import path', ...times(3000, () => "urlpatterns = [path('x/', v)]"), 'def v(request): pass')],
     ['a function of three thousand parameters that registers on one of them three thousand times', lines('from rest_framework import routers', `def add(${times(3000, (i) => `p${i}`).join(', ')}):`, ...times(3000, () => "    p0.register('x', V)"))],
+    ['five thousand reads of one file, each written back', lines('def f(p):', '    d = {}', ...times(5000, () => '    try:\n        d = json.load(open(p))\n    except Exception:\n        d = {}\n    json.dump(d, open(p, "w"))'))],
+    ['two files put in each other\'s place three thousand times', lines('def f(a, b):', '    d = {}', '    try:\n        d = json.loads(a.read_text())\n    except Exception:\n        pass', '    a.write_text(json.dumps(d))', ...times(3000, (i) => (i % 2 ? '    os.replace(a, b)' : '    os.replace(b, a)')))],
+    ['a class of three thousand methods that each read, change and save what it keeps', lines('class A:', '    def __init__(self):\n        self.d = {}', ...times(3000, (i) => `    def m${i}(self):\n        try:\n            self.d = json.loads(self.p.read_text())\n        except Exception:\n            self.d = {}\n        self.d[${i}] = 1\n        self.p.write_text(json.dumps(self.d))`))],
   ])('reads %s in the time its size takes', (_what, source) => {
     expect(() => extractPython('app/views.py', source)).not.toThrow();
   });
