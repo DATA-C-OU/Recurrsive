@@ -23,6 +23,13 @@ export function formatDate(value: string | null | undefined): string {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** `2026-11` as `November 2026`, whatever the reader's time zone, or —. */
+export function formatMonth(month: string): string {
+  const d = new Date(`${month}-01T00:00:00.000Z`);
+  if (Number.isNaN(d.getTime())) return DASH;
+  return d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
 /** `3m ago` style relative time, or —. */
 export function timeAgo(value: string | null | undefined, now = Date.now()): string {
   if (!value) return DASH;

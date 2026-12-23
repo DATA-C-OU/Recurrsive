@@ -2,6 +2,7 @@
 
 import { Page } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
+import { Paged } from "@/components/pager";
 import { useLiveApi } from "@/hooks/useApi";
 import { getTimelineSnapshots } from "@/lib/api";
 import { formatDateTime, humanize } from "@/lib/format";
@@ -12,7 +13,7 @@ export default function SnapshotsPage() {
   return (
     <Page
       title="Snapshots"
-      subtitle="What each completed analysis recorded, newest first"
+      subtitle="What each completed analysis recorded, newest first. Recent ones are all kept; of older ones, the last of each week"
     >
       <DataView
         state={snapshots}
@@ -21,61 +22,65 @@ export default function SnapshotsPage() {
         empty={<EmptyState title="No snapshots yet" description="A snapshot is recorded each time an analysis completes." />}
       >
         {(list) => (
-          <div className="glass-card overflow-x-auto p-0" tabIndex={0} role="region" aria-label="Snapshots table (scrolls sideways on small screens)">
-            <table className="w-full text-left text-sm">
-              <caption className="sr-only">One row per completed analysis, newest first</caption>
-              <thead className="border-b border-white/10 text-xs text-text-secondary">
-                <tr>
-                  <th scope="col" className="px-4 py-3 font-medium">Analyzed</th>
-                  <th scope="col" className="px-4 py-3 font-medium">Health</th>
-                  <th scope="col" className="px-4 py-3 font-medium">Findings</th>
-                  <th scope="col" className="px-4 py-3 font-medium">Open opportunities</th>
-                  <th scope="col" className="px-4 py-3 font-medium">Outcomes observed</th>
-                  <th scope="col" className="px-4 py-3 font-medium">Findings by dimension</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {list.map((s) => {
-                  const c = s.changes;
-                  const outcomes = [
-                    c.validated > 0 && `${c.validated} fix${c.validated === 1 ? "" : "es"} verified`,
-                    c.progress > 0 && `${c.progress} in progress`,
-                    c.regressed > 0 && `${c.regressed} regressed`,
-                    c.no_longer_detected > 0 && `${c.no_longer_detected} no longer detected`,
-                  ].filter(Boolean);
-                  const dims = s.maturity_scores.filter((m) => m.findings > 0);
-                  return (
-                    <tr key={s.id}>
-                      <td className="whitespace-nowrap px-4 py-3 text-text-primary">
-                        {formatDateTime(s.timestamp)}
-                        {/* A run that did not check everything says so: its numbers are from the rules that ran */}
-                        {s.coverage?.complete === false && s.coverage.rules && (
-                          <span className={`block text-xs ${s.coverage.failed.length > 0 ? "text-red-200" : "text-text-secondary"}`} title={s.coverage.summary}>
-                            {s.coverage.failed.length > 0
-                              ? "incomplete: an analyzer failed"
-                              : s.coverage.evidence_skipped.length > 0
-                                ? "incomplete: required evidence unavailable"
-                                : `${s.coverage.rules.run} of ${s.coverage.rules.total} rules`}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 tabular-nums text-text-primary">
-                        {s.overall_health}
-                        {/* Not comparable with the latest: scored before the size of the code was counted */}
-                        {s.same_scale === false && <span className="block text-xs text-text-secondary">earlier scale, before the code&apos;s size was counted</span>}
-                      </td>
-                      <td className="px-4 py-3 tabular-nums text-text-primary">{s.finding_count}</td>
-                      <td className="px-4 py-3 tabular-nums text-text-primary">{s.opportunity_count}</td>
-                      <td className="px-4 py-3 text-text-secondary">{outcomes.length > 0 ? outcomes.join(", ") : "None"}</td>
-                      <td className="px-4 py-3 text-text-secondary">
-                        {dims.length === 0 ? "None" : dims.map((m) => `${humanize(m.dimension)} ${m.findings}`).join(", ")}
-                      </td>
+          <Paged items={list} size={50} label="Snapshots" back="Newer" on="Older" className="mt-3">
+            {(page) => (
+              <div className="glass-card overflow-x-auto p-0" tabIndex={0} role="region" aria-label="Snapshots table (scrolls sideways on small screens)">
+                <table className="w-full text-left text-sm">
+                  <caption className="sr-only">One row per completed analysis, newest first</caption>
+                  <thead className="border-b border-white/10 text-xs text-text-secondary">
+                    <tr>
+                      <th scope="col" className="px-4 py-3 font-medium">Analyzed</th>
+                      <th scope="col" className="px-4 py-3 font-medium">Health</th>
+                      <th scope="col" className="px-4 py-3 font-medium">Findings</th>
+                      <th scope="col" className="px-4 py-3 font-medium">Open opportunities</th>
+                      <th scope="col" className="px-4 py-3 font-medium">Outcomes observed</th>
+                      <th scope="col" className="px-4 py-3 font-medium">Findings by dimension</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {page.map((s) => {
+                      const c = s.changes;
+                      const outcomes = [
+                        c.validated > 0 && `${c.validated} fix${c.validated === 1 ? "" : "es"} verified`,
+                        c.progress > 0 && `${c.progress} in progress`,
+                        c.regressed > 0 && `${c.regressed} regressed`,
+                        c.no_longer_detected > 0 && `${c.no_longer_detected} no longer detected`,
+                      ].filter(Boolean);
+                      const dims = s.maturity_scores.filter((m) => m.findings > 0);
+                      return (
+                        <tr key={s.id}>
+                          <td className="whitespace-nowrap px-4 py-3 text-text-primary">
+                            {formatDateTime(s.timestamp)}
+                            {/* A run that did not check everything says so: its numbers are from the rules that ran */}
+                            {s.coverage?.complete === false && s.coverage.rules && (
+                              <span className={`block text-xs ${s.coverage.failed.length > 0 ? "text-red-200" : "text-text-secondary"}`} title={s.coverage.summary}>
+                                {s.coverage.failed.length > 0
+                                  ? "incomplete: an analyzer failed"
+                                  : s.coverage.evidence_skipped.length > 0
+                                    ? "incomplete: required evidence unavailable"
+                                    : `${s.coverage.rules.run} of ${s.coverage.rules.total} rules`}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 tabular-nums text-text-primary">
+                            {s.overall_health}
+                            {/* Not comparable with the latest: scored before the size of the code was counted */}
+                            {s.same_scale === false && <span className="block text-xs text-text-secondary">earlier scale, before the code&apos;s size was counted</span>}
+                          </td>
+                          <td className="px-4 py-3 tabular-nums text-text-primary">{s.finding_count}</td>
+                          <td className="px-4 py-3 tabular-nums text-text-primary">{s.opportunity_count}</td>
+                          <td className="px-4 py-3 text-text-secondary">{outcomes.length > 0 ? outcomes.join(", ") : "None"}</td>
+                          <td className="px-4 py-3 text-text-secondary">
+                            {dims.length === 0 ? "None" : dims.map((m) => `${humanize(m.dimension)} ${m.findings}`).join(", ")}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Paged>
         )}
       </DataView>
     </Page>

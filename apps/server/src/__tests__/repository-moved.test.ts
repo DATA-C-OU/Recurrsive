@@ -15,6 +15,7 @@ import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 
 import { createServer } from '../index.js';
+import { addToLedger } from '../run-history.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually } from './helpers/eventually.js';
 
@@ -47,7 +48,7 @@ async function read<T>(url: string): Promise<T> {
 }
 
 /** What is recorded about a project, as its pages read it. */
-async function recorded(slug: string): Promise<{ findings: number; open: number; decided: string[]; analyses: number }> {
+async function recorded(slug: string): Promise<{ findings: number; open: number; decided: string[]; analyses: number; verified: number }> {
   const findings = await read<{ data: { total: number } }>(`/api/v1/findings/summary?project=${slug}`);
   const all = await read<{ data: Array<{ id: string; status: string }> }>(`/api/v1/opportunities?project=${slug}&limit=200`);
   const timeline = await read<{ data: { snapshots: unknown[] } }>(`/api/v1/timeline?project=${slug}`);
@@ -56,6 +57,7 @@ async function recorded(slug: string): Promise<{ findings: number; open: number;
     open: all.data.filter((o) => o.status === 'proposed' || o.status === 'accepted' || o.status === 'in_progress').length,
     decided: all.data.filter((o) => o.status === 'rejected').map((o) => o.id),
     analyses: timeline.data.snapshots.length,
+    verified: (await read<{ total: number }>(`/api/v1/outcomes?project=${slug}`)).total,
   };
 }
 
@@ -80,14 +82,15 @@ describe('a project whose repository moved', () => {
   it('follows it to the new address with everything recorded about it', async () => {
     const first = join(root, 'first');
     const project = await analyze(first);
-    // a decision, so that there is more to carry than results
+    // a decision and a verified fix, so that there is more to carry than results
+    await addToLedger(first, [{ opportunityId: 'gone', ruleId: 'security.x', kind: 'validated', before: 1, after: 0, at: '2026-12-01T00:00:00.000Z' }]);
     const before = await recorded(project.slug);
     const one = (await read<{ data: Array<{ id: string }> }>(`/api/v1/opportunities?project=${project.slug}&status=open&limit=1`)).data[0]!;
     const decided = await app.inject({ method: 'PATCH', url: `/api/v1/opportunities/${one.id}?project=${project.slug}`, headers: admin, payload: { status: 'rejected', reason: 'accepted as it is' } });
     expect(decided.statusCode, decided.body).toBe(200);
     const kept = await recorded(project.slug);
     expect(kept.findings).toBeGreaterThan(0);
-    expect(kept).toMatchObject({ findings: before.findings, open: before.open - 1, decided: [one.id], analyses: 1 });
+    expect(kept).toMatchObject({ findings: before.findings, open: before.open - 1, decided: [one.id], analyses: 1, verified: 1 });
 
     // the same repository at a second address: a clone holds the same branches at the same commits
     const second = join(root, 'second');
@@ -102,7 +105,7 @@ describe('a project whose repository moved', () => {
     // analyzed again at its new address: the same project, with its history and its decision
     expect((await analyze(second)).id).toBe(project.id);
     const after = await recorded(project.slug);
-    expect(after).toMatchObject({ findings: kept.findings, decided: [one.id], analyses: 2 });
+    expect(after).toMatchObject({ findings: kept.findings, decided: [one.id], analyses: 2, verified: 1 });
     expect((await read<{ data: unknown[] }>('/api/v1/projects')).data).toHaveLength(1);
   }, 120_000);
 

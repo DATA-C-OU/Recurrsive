@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { fullCoverage } from '@recurrsive/engine';
-import { buildTimeline, type StoredOutcome } from '../timeline.js';
+import type { Outcome } from '@recurrsive/opportunities';
+import { buildTimeline } from '../timeline.js';
 import type { FailedRun, SuccessfulRun } from '../state.js';
 
 const EXPLANATIONS = { requested: false, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0 };
@@ -41,11 +42,11 @@ describe('buildTimeline', () => {
   });
 
   it('attributes each outcome to the run that observed it and lists events newest first', () => {
-    const outcomes: StoredOutcome[] = [
+    const outcomes: Outcome[] = [
       { opportunityId: 'o1', ruleId: 'security.x', kind: 'validated', before: 2, after: 0, at: '2026-11-02T10:00:03.000Z' },
       { opportunityId: 'o2', ruleId: 'ai.y', kind: 'resolved_untracked', before: 1, after: 0, at: '2026-11-02T10:00:03.000Z' },
       { opportunityId: 'o3', ruleId: 'ai.z', kind: 'new', before: 0, after: 1, at: '2026-11-02T10:00:03.000Z' },
-      { opportunityId: 'o4', ruleId: 'ai.w', kind: 'regressed', before: 0, after: 1, at: '2026-11-03T00:00:00.000Z' }, // outside every run
+      { opportunityId: 'o4', ruleId: 'ai.w', kind: 'regressed', before: 0, after: 1, at: '2026-11-03T00:00:00.000Z' }, // by a run that is no longer kept
     ];
     const t = buildTimeline([
       run('b', '2026-11-02T10:00:00.000Z', '2026-11-02T10:00:05.000Z', { healthScore: 90 }),
@@ -54,7 +55,7 @@ describe('buildTimeline', () => {
     ], outcomes, (id) => (id === 'o1' ? 'Insecure tokens' : undefined));
     expect(t.snapshots.map((s) => s.id)).toEqual(['a', 'b']);
     expect(t.snapshots[1]!.changes).toEqual({ validated: 1, progress: 0, regressed: 0, no_longer_detected: 1 });
-    expect(t.events.map((e) => e.type)).toEqual(['analysis_failed', 'analysis', 'fix_verified', 'no_longer_detected', 'analysis']);
+    expect(t.events.map((e) => e.type)).toEqual(['analysis_failed', 'regression', 'analysis', 'fix_verified', 'no_longer_detected', 'analysis']);
     expect(t.events.find((e) => e.type === 'fix_verified')!.title).toBe('Fix verified: Insecure tokens');
     expect(t.events.find((e) => e.type === 'no_longer_detected')!.title).toBe('No longer detected: ai.y');
     expect(t.events[0]!.description).toBe('Could not clone');
@@ -79,6 +80,38 @@ describe('buildTimeline', () => {
     for (const series of t.trends) {
       expect(series.data_points.map((p) => p.same_scale)).toEqual([false, true]);
     }
+  });
+
+  it('gives each month: where its last analysis left the project, and what was verified in it by any analysis, kept or not', () => {
+    const verified = (at: string, since: string | undefined, id: string): Outcome => ({ opportunityId: id, ruleId: 'security.x', kind: 'validated', before: 1, after: 0, at, ...(since ? { since } : {}) });
+    const t = buildTimeline([
+      run('sep', '2026-09-10T10:00:00.000Z', '2026-09-10T10:00:05.000Z', { healthScore: 60, opportunityCount: 9, engineVersion: '1.0.0' }),
+      run('nov-1', '2026-11-01T10:00:00.000Z', '2026-11-01T10:00:05.000Z', { healthScore: 70, opportunityCount: 6, engineVersion: '1.0.0' }),
+      run('nov-2', '2026-11-30T23:59:50.000Z', '2026-11-30T23:59:55.000Z', { healthScore: 75, opportunityCount: 5, engineVersion: '1.1.0' }),
+      failed('dec', '2026-12-02T10:00:00.000Z', '2026-12-02T10:00:01.000Z', 'Could not clone'),
+    ], [
+      verified('2026-08-20T00:00:00.000Z', undefined, 'before-any-kept-run'),
+      verified('2026-11-05T00:00:00.000Z', '2026-11-04T00:00:00.000Z', 'quick'),
+      verified('2026-11-06T00:00:00.000Z', '2026-11-01T12:00:00.000Z', 'slower'),
+      { opportunityId: 'back', ruleId: 'ai.w', kind: 'regressed', before: 0, after: 1, at: '2026-12-01T00:00:00.000Z' },
+      { opportunityId: 'n', ruleId: 'ai.w', kind: 'new', before: 0, after: 1, at: '2027-01-01T00:00:00.000Z' }, // no verification
+    ], () => undefined);
+    const none = { validated: 0, progress: 0, regressed: 0, no_longer_detected: 0 };
+    const quiet = { overall_health: null, opportunity_count: null, complete: null, same_scale: true, days_to_fix: null, engine_changed: false };
+    expect(t.months).toEqual([
+      { ...quiet, month: '2026-12', changes: { ...none, regressed: 1 } },
+      { ...quiet, month: '2026-11', overall_health: 75, opportunity_count: 5, changes: { ...none, validated: 2 }, days_to_fix: 2.8, engine_changed: true },
+      { ...quiet, month: '2026-10', changes: none },
+      { ...quiet, month: '2026-09', overall_health: 60, opportunity_count: 9, changes: none },
+      { ...quiet, month: '2026-08', changes: { ...none, validated: 1 } },
+    ]);
+    // A month in which another version of the engine took over from the month before
+    const next = buildTimeline([
+      run('a', '2026-12-10T10:00:00.000Z', '2026-12-10T10:00:05.000Z', { engineVersion: '1.0.0' }),
+      run('b', '2027-01-10T10:00:00.000Z', '2027-01-10T10:00:05.000Z', { engineVersion: '1.1.0' }),
+    ], [], () => undefined);
+    expect(next.months.map((m) => [m.month, m.engine_changed])).toEqual([['2027-01', true], ['2026-12', false]]);
+    expect(buildTimeline([], [], () => undefined).months).toEqual([]);
   });
 
   it('is deterministic for the same input', () => {

@@ -375,7 +375,10 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
 
   it('get_timeline returns both recorded runs and the verified fix', async () => {
     const result = await toolJson('get_timeline');
-    expect(result.completed_analyses).toBe(2);
+    expect(result.runs_on_record).toBe(2);
+    // Both runs are of this month, or the first is of the one before when the test crosses midnight
+    expect(result.months[0]).toMatchObject({ overall_health: health.overall, engine_changed: false });
+    expect(result.months.reduce((n: number, m: { changes: { validated: number } }) => n + m.changes.validated, 0)).toBe(1);
     const [first, second] = result.snapshots;
     expect(first.run).toBe(1);
     expect(second.run).toBe(2);
@@ -386,9 +389,10 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(result.events.some((e: { type: string }) => e.type === 'fix_verified')).toBe(true);
     expect(result.total_events).toBeGreaterThanOrEqual(3);
 
-    const limited = await toolJson('get_timeline', { last_runs: 1, events: 1 });
+    const limited = await toolJson('get_timeline', { last_runs: 1, events: 1, months: 0 });
     expect(limited.snapshots.map((s: { run: number }) => s.run)).toEqual([2]);
     expect(limited.events).toHaveLength(1);
+    expect(limited.months).toEqual([]);
   });
 
   it('compare_analysis_runs compares the latest run with the one before', async () => {
@@ -462,7 +466,7 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     const gained = health.overall - health.previous_score!;
     expect(analytics).toContain(`**Health score:** ${health.overall}/100 (${gained === 0 ? 'unchanged' : `+${gained}`} since the previous run)`);
     expect(analytics).toContain('**Fixes verified by re-analysis:** 1');
-    expect(analytics).toContain('**Analysis runs:** 2 (2 completed)');
+    expect(analytics).toContain('**Analysis runs on record:** 2 (2 completed)');
 
     const status = await readResource('recurrsive://platform/status');
     expect(status).toContain(`**Health score:** ${health.overall}/100`);

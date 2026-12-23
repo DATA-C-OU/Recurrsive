@@ -11,6 +11,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
@@ -239,6 +240,26 @@ describe('several projects on one server', () => {
     expect(await opportunityIds(B.id)).toEqual(b);
   });
 
+  it('a history the store cannot read fails the request, and is never taken for an empty one and saved over', async () => {
+    const { store } = await import('../store.js');
+    const runs = async () => (await get(`/api/v1/analysis/history?project=${A.id}`)).json().data as Array<{ id: string }>;
+    const before = await runs();
+    expect(before.length).toBeGreaterThan(0);
+    await projects.closeAll();
+    const read = store.get.bind(store);
+    // Only the store's own answer is replaced: what a database that is away for a moment does
+    store.get = async <T>(table: string, id: string): Promise<T | null> => {
+      if (table === 'analysis_history') throw new Error('connection reset');
+      return read<T>(table, id);
+    };
+    try {
+      expect((await get(`/api/v1/analysis/history?project=${A.id}`)).statusCode).toBe(500);
+    } finally {
+      store.get = read;
+    }
+    expect(await runs()).toEqual(before);
+  });
+
   it('refuses duplicate repositories, taken slugs and credentials in URLs', async () => {
     const dup = await app.inject({ method: 'POST', url: '/api/v1/projects', headers: auth, payload: { name: 'again', repository: dirA } });
     expect(dup.statusCode).toBe(409);
@@ -265,8 +286,17 @@ describe('several projects on one server', () => {
     const others = ((await get('/api/v1/projects')).json().data as Project[]).filter((p) => p.id !== B.id);
     for (const p of others) expect((await app.inject({ method: 'DELETE', url: `/api/v1/projects/${p.id}`, headers: auth })).statusCode).toBe(204);
     expect(await opportunityIds()).toEqual(await opportunityIds(B.id)); // the only project
+    // Every row of the store read, whatever its table: a new table that keeps something of a project is held to it too.
+    // The logs are the exception the privacy page names: newer entries replace theirs
     const { store } = await import('../store.js');
-    expect(await store.has('analysis_cache', dirA)).toBe(false);
-    expect((await store.all<{ project?: string }>('outcomes')).some((o) => o.project === dirA)).toBe(false);
+    const copy = join(dirB, 'store-copy.db');
+    expect(await store.backupTo(copy)).toBe(true);
+    const db = new Database(copy, { readonly: true });
+    const rows = db.prepare('SELECT * FROM kv_store').all().map((row) => Object.values(row as Record<string, unknown>).map(String));
+    db.close();
+    const LOGS = ['audit_events', 'audit_reads', 'batches', 'webhook_deliveries', 'push_deliveries', 'notifications'];
+    const naming = (project: Project, where: string) => [...new Set(rows.filter((row) => !LOGS.some((log) => row.includes(log)) && row.some((value) => value.includes(project.id) || value.includes(where))).map((row) => row[0]))].sort();
+    expect(naming(B, dirB)).toEqual(expect.arrayContaining(['analysis_cache', 'analysis_history', 'projects'])); // it would be seen
+    expect(naming(A, dirA)).toEqual([]);
   });
 });

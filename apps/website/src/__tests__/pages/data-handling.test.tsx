@@ -94,7 +94,8 @@ describe('what the server keeps', () => {
     const until = KEPT.map((k) => `${k.holds} ${k.until}`).join(' ');
     const limit = (file: string, pattern: RegExp): string => Number(pattern.exec(read(`apps/server/src/${file}`))![1]!.replace(/_/g, '')).toLocaleString('en-US');
     expect(until).toContain(`last ${limit('middleware/audit.ts', /'AUDIT_MAX_EVENTS'\] \?\? ([\d_]+)/)} changes and ${limit('middleware/audit.ts', /'AUDIT_MAX_READS'\] \?\? ([\d_]+)/)} reads`);
-    expect(until).toContain(`the last ${limit('state.ts', /MAX_HISTORY_ENTRIES = ([\d_]+)/)} runs`);
+    expect(until).toContain(`the last ${limit('run-history.ts', /RECENT_RUNS = ([\d_]+)/)} runs and before them one a week for ${Number(limit('run-history.ts', /WEEKS_KEPT = ([\d_]+)/)) / 52} years`);
+    expect(until).toContain(`the last ${limit('run-history.ts', /MAX_OUTCOMES = ([\d_]+)/)} verified outcomes`);
     expect(until).toContain(`last ${limit('routes/scheduling.ts', /MAX_RUNS = ([\d_]+)/)} runs, and the ${limit('routes/scheduling.ts', /MAX_STORED_FILES = ([\d_]+)/)} newest files`);
     expect(until).toContain(`last ${limit('routes/webhooks.ts', /'webhook_deliveries', ([\d_]+)/)} webhook deliveries, ${limit('push-hook.ts', /MAX_DELIVERIES = ([\d_]+)/)} pushes received and ${limit('routes/notifications.ts', /MAX_HISTORY = ([\d_]+)/)} Slack messages`);
     expect(until).toContain(`last ${limit('routes/batch.ts', /MAX_HISTORY = ([\d_]+)/)} batches`);

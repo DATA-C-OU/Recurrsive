@@ -104,6 +104,8 @@ export interface Outcome {
   after: number;
   /** Of the locations that left the count, how many left by a suppression written in the repository, not by a fix. Absent when none did. */
   suppressed?: number;
+  /** Of a verified fix: when the opportunity was first reported. */
+  since?: string;
   at: string;
 }
 
@@ -206,7 +208,7 @@ class Reconciliation {
   }
 
   private outcome(o: Opportunity, kind: OutcomeKind, before: number, after: number, hidden = 0): Outcome {
-    return { opportunityId: o.id, ruleId: ruleOf(o), kind, before, after, ...(hidden > 0 ? { suppressed: hidden } : {}), at: this.now };
+    return { opportunityId: o.id, ruleId: ruleOf(o), kind, before, after, ...(hidden > 0 ? { suppressed: hidden } : {}), ...(kind === 'validated' ? { since: o.created_at } : {}), at: this.now };
   }
 
   /** An opportunity the previous run did not have. */

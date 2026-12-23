@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { Pager } from '@/components/pager';
+import { Paged, Pager } from '@/components/pager';
 
 const button = (name: string) => screen.queryByRole('button', { name });
 
@@ -35,5 +35,30 @@ describe('Pager', () => {
     render(<Pager offset={0} total={12} size={50} onChange={() => undefined} />);
     expect(screen.getByRole('status')).toHaveTextContent('1–12 of 12');
     expect(button('Next')).toBeNull();
+  });
+});
+
+describe('Paged', () => {
+  const list = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+  const paged = (items: number[]) => <Paged items={items} size={3} label="Numbers" back="Newer" on="Older">{(page) => <p data-testid="page">{page.join(' ')}</p>}</Paged>;
+  const shown = () => screen.getByTestId('page').textContent;
+
+  it('cuts a list the screen has in full into pages, and stays on its last page when it gets shorter', () => {
+    const { rerender } = render(paged(list(8)));
+    expect(shown()).toBe('1 2 3');
+    fireEvent.click(button('Older')!);
+    fireEvent.click(button('Older')!);
+    expect(shown()).toBe('7 8');
+    expect(screen.getByRole('status')).toHaveTextContent('7–8 of 8');
+    rerender(paged(list(5)));
+    expect(shown()).toBe('4 5');
+    fireEvent.click(button('Newer')!);
+    expect(shown()).toBe('1 2 3');
+  });
+
+  it('shows a list that fits a page as it is', () => {
+    render(paged(list(3)));
+    expect(shown()).toBe('1 2 3');
+    expect(screen.queryByRole('navigation')).toBeNull();
   });
 });

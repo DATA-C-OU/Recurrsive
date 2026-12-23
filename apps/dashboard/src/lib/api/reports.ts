@@ -47,6 +47,30 @@ export interface TimelineEvent {
   metadata?: Record<string, unknown>;
 }
 
+/** One month (UTC) of the project: where its last analysis left it, and what was verified in it. */
+export interface TimelineMonth {
+  /** `2026-12`. */
+  month: string;
+  /** At the month's last completed analysis; null in a month without one. */
+  overall_health: number | null;
+  opportunity_count: number | null;
+  /** Of that analysis: every rule ran; null when not recorded, or when there was none. */
+  complete: boolean | null;
+  /** Its health is on the latest analysis's scale. */
+  same_scale: boolean;
+  /** What the month's analyses verified, whether or not each of them is still kept. */
+  changes: EvolutionSnapshot['changes'];
+  /** The median number of days from an opportunity's first report to its verified fix, of those verified in the month; null when none says. */
+  days_to_fix: number | null;
+  /** Another version of the engine analyzed the project than before. */
+  engine_changed: boolean;
+}
+
+/** `GET /api/v1/timeline/months`: newest first. */
+export async function getTimelineMonths(): Promise<TimelineMonth[]> {
+  return (await apiFetchPage<TimelineMonth>('/api/v1/timeline/months')).data;
+}
+
 /** `GET /api/v1/timeline/snapshots` */
 export async function getTimelineSnapshots(): Promise<EvolutionSnapshot[]> {
   return (await apiFetchPage<EvolutionSnapshot>('/api/v1/timeline/snapshots')).data;
@@ -57,9 +81,9 @@ export async function getTimelineTrends(): Promise<TrendSeries[]> {
   return (await apiFetchPage<TrendSeries>('/api/v1/timeline/trends')).data;
 }
 
-/** `GET /api/v1/timeline/events` */
-export async function getTimelineEvents(limit = 50): Promise<TimelineEvent[]> {
-  return (await apiFetchPage<TimelineEvent>(`/api/v1/timeline/events${query({ limit })}`)).data;
+/** `GET /api/v1/timeline/events`: newest first, a page of them. */
+export async function getTimelineEvents(limit = 50, offset = 0): Promise<Page<TimelineEvent>> {
+  return apiFetchPage<TimelineEvent>(`/api/v1/timeline/events${query({ limit, offset })}`);
 }
 
 // ─── Search ──────────────────────────────────────────────────────────────────

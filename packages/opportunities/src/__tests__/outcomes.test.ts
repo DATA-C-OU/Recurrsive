@@ -28,7 +28,7 @@ describe('reconcileOpportunities', () => {
     const r = reconcileOpportunities([opp('a', 4, 'implemented')], [], T1);
     expect(r.opportunities[0]).toMatchObject({ status: 'validated', validated_at: T1, resolution: 'verified' });
     expect(r.opportunities[0]!.actual_impact?.summary).toContain('4 → 0');
-    expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'validated', before: 4, after: 0, at: T1 }]);
+    expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'validated', before: 4, after: 0, since: T0, at: T1 }]);
   });
 
   it('records partial progress and keeps the status', () => {
@@ -136,7 +136,7 @@ describe('a fix made before anyone accepted the opportunity', () => {
     expect(r.opportunities[0]).toMatchObject({ status: 'validated', resolution: 'verified', validated_at: T1 });
     expect(r.opportunities[0]!.decision_reason).toBe('Fixed on 2026-11-27 (2 → 0 occurrences) before it was accepted: the rule no longer reports it, and src/0.ts, src/1.ts changed since it did.');
     expect(r.opportunities[0]!.actual_impact?.summary).toBe('Verified by re-analysis: 2 → 0 occurrences.');
-    expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'validated', before: 2, after: 0, at: T1 }]);
+    expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'validated', before: 2, after: 0, since: T0, at: T1 }]);
   });
 
   it('is a fix when the file it was found in is gone', () => {
@@ -258,7 +258,7 @@ describe('reconcileOpportunities: what the analysis did not check', () => {
     // a: one of its files could not be judged, so its absence is not a fix
     expect(r.opportunities.find((o) => o.id === 'a')).toMatchObject({ status: 'implemented' });
     // b: none of its files is among those, so its absence is verified
-    expect(r.outcomes).toEqual([{ opportunityId: 'b', ruleId: 'b', kind: 'validated', before: 2, after: 0, at: T1 }]);
+    expect(r.outcomes).toEqual([{ opportunityId: 'b', ruleId: 'b', kind: 'validated', before: 2, after: 0, since: T0, at: T1 }]);
     // fewer, with a location in a file that could not be judged: no progress is claimed
     expect(reconcileOpportunities([opp('a', 4, 'in_progress')], [opp('a', 1)], T1, { notAssessed }).outcomes).toEqual([]);
   });
@@ -290,12 +290,12 @@ describe('fixes next to a suppression', () => {
     const r = reconcileOpportunities([opp('a', 11, 'accepted')], [], T1, { suppressed: { before: {}, after: { a: 1 } } });
     expect(r.opportunities[0]).toMatchObject({ status: 'validated', resolution: 'verified', validated_at: T1 });
     expect(r.opportunities[0]!.actual_impact?.summary).toBe('Verified by re-analysis: 11 → 0 occurrences (10 fixed, 1 suppressed in the repository).');
-    expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'validated', before: 11, after: 0, suppressed: 1, at: T1 }]);
+    expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'validated', before: 11, after: 0, suppressed: 1, since: T0, at: T1 }]);
   });
 
   it('a suppression that was already there takes nothing from a fix', () => {
     const r = reconcileOpportunities([opp('a', 2, 'accepted')], [], T1, { suppressed: { before: { a: 1 }, after: { a: 1 } } });
-    expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'validated', before: 2, after: 0, at: T1 }]);
+    expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'validated', before: 2, after: 0, since: T0, at: T1 }]);
     expect(r.opportunities[0]!.actual_impact?.summary).toBe('Verified by re-analysis: 2 → 0 occurrences.');
   });
 

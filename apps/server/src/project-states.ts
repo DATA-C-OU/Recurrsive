@@ -429,9 +429,7 @@ export class ProjectStates {
     }
     await store.delete('analysis_cache', analysedPath);
     await store.delete('analysis_history', analysedPath);
-    for (const [id, outcome] of await store.entries<{ project?: string }>('outcomes')) {
-      if (outcome.project === analysedPath) await store.delete('outcomes', id);
-    }
+    await store.delete('outcomes', analysedPath);
     const graph = projectGraphPath(analysedPath);
     if (graph !== ':memory:') for (const suffix of ['', '-wal', '-shm']) await rm(graph + suffix, { force: true });
     // The facts its files gave go with it
@@ -491,12 +489,9 @@ export class ProjectStates {
       await open.dispose();
     }
     // Copies first, the record next, the old entries last: stopped anywhere, the project still reads whole
-    for (const table of ['analysis_cache', 'analysis_history']) {
+    for (const table of ['analysis_cache', 'analysis_history', 'outcomes']) {
       const kept = await store.get<unknown>(table, from);
       if (kept !== null) await store.set(table, to, kept);
-    }
-    for (const [id, outcome] of await store.entries<{ project?: string }>('outcomes')) {
-      if (outcome.project === from) await store.set('outcomes', id, { ...outcome, project: to });
     }
     const [graphFrom, graphTo] = [projectGraphPath(from), projectGraphPath(to)];
     if (graphFrom !== ':memory:') {
@@ -508,6 +503,7 @@ export class ProjectStates {
     await store.set('projects', moved.id, moved);
     await store.delete('analysis_cache', from);
     await store.delete('analysis_history', from);
+    await store.delete('outcomes', from);
     logger.info(`Project ${record.name} follows its repository to ${repository}`);
     return moved;
   }
@@ -532,7 +528,12 @@ export class ProjectStates {
 
   private async openState(analysedPath: string, name: string, repository: string): Promise<ServerState> {
     const state = new ServerState();
-    await state.initialize(analysedPath, name || path.basename(analysedPath), repository);
+    try {
+      await state.initialize(analysedPath, name || path.basename(analysedPath), repository);
+    } catch (err) {
+      await state.dispose(); // the graph it opened is closed: whoever asks next opens the project again
+      throw err;
+    }
     this.open.set(analysedPath, state);
     for (const [key, candidate] of this.open) {
       if (this.open.size <= MAX_OPEN) break;

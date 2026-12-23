@@ -508,6 +508,24 @@ they remain in the git history.
 
 ### Server and dashboard
 
+- A project's history reaches back years. Of its runs the newest 100 are kept
+  as they are and, of those before, the last completed one of each week, for
+  ten years; before, the 101st run was gone, which in a project analyzed on
+  every push is a matter of days. What was verified is kept for each project
+  on its own (5,000 outcomes); before, all projects shared one list of 10,000,
+  so a busy one could push out another's. The timeline shows the project month
+  by month: its health and open opportunities at the end of each, the fixes
+  verified in it, what came back, and the median time from an opportunity's
+  first report to its verified fix (`GET /api/v1/timeline/months`, and
+  `months` in MCP's `get_timeline`). A month in which Recurrsive itself
+  changed says so. Long lists of runs and events are shown a page at a time.
+- Deleting a project deletes its run history. A second copy of it was kept
+  under the project's ID, which nothing read and a deletion left behind; it is
+  no longer written, and copies already there are removed when the server
+  starts. A history the store cannot read at that moment fails the request;
+  before, it was taken for an empty one, and the next analysis would have been
+  saved over it. MCP's `compare_analysis_runs` counts what was verified between two
+  runs whether or not the runs in between are still kept.
 - The knowledge graph as one file, from the system map. The dashboard's
   system map offers the whole graph of the selected project in two formats:
   JSON (every entity and relationship as the graph holds them) and GraphML,

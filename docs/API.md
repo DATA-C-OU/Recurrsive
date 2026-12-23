@@ -201,6 +201,21 @@ scored as it was then. Each point of `/api/v1/health-score/history` and of the
 timeline's trends carries `complete` and `same_scale`; each timeline snapshot its `coverage` and `same_scale`,
 and a dimension's trend has no point for a run that did not measure it.
 
+What is kept of a project's past: its newest 100 runs as they are, and of those
+before them the last completed run of each week, for ten years
+(`/api/v1/analysis/history`, `/api/v1/timeline/snapshots` and the trends list
+exactly these). What was verified is a ledger of its own (`/api/v1/outcomes`,
+the newest 5,000 of each project), so a run that is no longer kept takes none
+of it along: the timeline's events come from the ledger. `GET
+/api/v1/timeline/months` gives the project month by month (UTC), newest first
+and with none left out: `overall_health` and `opportunity_count` at the month's
+last completed analysis (null in a month without one), with its `complete` and
+`same_scale`; `changes`, what was verified in the month; `days_to_fix`, the
+median number of days from an opportunity's first report to its verified fix;
+and `engine_changed`, true when another version of the engine analyzed the
+project than before, since part of a difference may then be the rules' and not
+the code's.
+
 Reports: `GET /api/v1/reports/:format` (`markdown`, `html`, `json` or `sarif`) is the report of the
 project's latest analysis, the one report every surface renders (the CLI's `analyze` and `report`, MCP,
 schedules): the project, its commit and when it was analyzed; the health index (a number, with

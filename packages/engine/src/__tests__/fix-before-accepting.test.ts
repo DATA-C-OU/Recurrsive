@@ -52,7 +52,7 @@ describe('fixing what an analysis showed, and analyzing again', () => {
     const shell = opportunities.find((o) => ruleOf(o) === RULE)!;
     expect(shell).toMatchObject({ status: 'validated', resolution: 'verified' });
     expect(shell.decision_reason).toBe('Fixed on 2026-12-22 (1 → 0 occurrences) before it was accepted: the rule no longer reports it, and src/server.ts changed since it did.');
-    expect(outcomes.filter((o) => o.ruleId === RULE)).toEqual([{ opportunityId: shell.id, ruleId: RULE, kind: 'validated', before: 1, after: 0, at: '2026-12-22T00:00:00.000Z' }]);
+    expect(outcomes.filter((o) => o.ruleId === RULE)).toEqual([{ opportunityId: shell.id, ruleId: RULE, kind: 'validated', before: 1, after: 0, since: shell.created_at, at: '2026-12-22T00:00:00.000Z' }]);
     // Another version of the engine made the analysis before, or which one did was not recorded: what it no longer reports shows no fix
     for (const madeBefore of ['an-earlier-engine', null]) {
       const other = reconcileOpportunities(first.opportunities, second.opportunities, '2026-12-22T00:00:00.000Z', reconcileScopeOf(second, undefined, madeBefore).scope).opportunities.find((o) => ruleOf(o) === RULE)!;

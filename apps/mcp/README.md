@@ -121,7 +121,7 @@ Server-backed (role needed on the server):
 | `get_server_opportunity` | One of them with its evidence, rank and priority, the decision recorded and its reason, and the issue it is tracked in | viewer |
 | `decide_opportunity` | Record a decision as the key's owner (kept in the audit trail): `accepted` takes it on (the next analysis verifies the fix; a tracked project opens its issue), `in_progress`, `implemented`, `rejected` (saying whether the finding is wrong here), `archived`, `proposed`. Never `validated`: an analysis sets it | analyst |
 | `get_gate` | Whether the project passes its gate as it stands, with the decisions recorded on the server: the verdict, what fails it and what warns, and the rules in force at its latest analysis | viewer |
-| `get_timeline` | One snapshot per completed analysis (health, findings, open opportunities, dimension scores, outcomes) and the newest events | viewer |
+| `get_timeline` | One snapshot per completed analysis on record (health, findings, open opportunities, dimension scores, outcomes), the months one by one (where each ended, what was verified, how long fixes took) and the newest events | viewer |
 | `compare_analysis_runs` | Net change between two recorded runs and the outcomes recorded in between | viewer |
 | `search_codebase` | Keyword search over the latest analysis's findings, opportunities and graph entities | viewer |
 | `export_report` | The server's report as Markdown, JSON or SARIF 2.1.0 | viewer |
