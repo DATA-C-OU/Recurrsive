@@ -328,8 +328,12 @@ without an error).
   project's and returns text of its own: nobody can say what a library did.
   Data handed on by another function is followed only where each step is
   seen: a call the graph resolves, a function seen to give the value back.
-  Neither says that something is not reached. Where a query's text is written
-  in one function and run by another, it is reported where it is written.
+  Neither says that something is not reached. What a function gives back is
+  asked once for each depth, at most eight functions down, and a parameter is
+  followed into at most 64 places of what it is handed, so functions that
+  call one another in circles cost no more than others. Where a query's text
+  is written in one function and run by another, it is reported where it is
+  written.
   `scripts/planted.mjs` measures it against flaws planted in public training
   projects (`evaluation/planted/`).
 - What the reading is given. An analysis reads code nobody here wrote, on a

@@ -44,6 +44,12 @@ type Says = 'keeps' | 'gives' | 'unknown';
 /** A path deeper than this is not followed: a function that puts what it is handed into an object, and hands it to itself, would lengthen it forever. */
 const MOST_NAMES = 4;
 
+/** Request data is followed into this many different places of what one parameter is handed: past them, functions that wrap a value in one object after another in circles would find a new place each time round. */
+const MOST_ARRIVALS = 64;
+
+/** A function that gives back what another gives is followed this many functions down. */
+const MOST_GIVEN = 8;
+
 /** The first name of a path. */
 const first = (path: string): string => path.split('.', 1)[0]!;
 
@@ -192,6 +198,7 @@ export class RequestData {
     const queue: Arrived[] = [];
     const arrive = (a: Arrived): void => {
       const there = arrivals.get(place(a.node, a.at)) ?? [];
+      if (there.length >= MOST_ARRIVALS) return;
       // Data known to be anywhere in what is handed there is in each of its properties too
       if (there.some((b) => (b.property === undefined || b.property === a.property) && b.built === a.built)) return;
       addUnder(arrivals, place(a.node, a.at), a);
@@ -280,26 +287,36 @@ export class RequestData {
   // ── Through what a call gives back ───────────────────────────────────────
 
   /** Whether a value is still there after every call it came through, as each function reached is seen to give it back. */
-  private givenBack(v: CarriedValue, file: string, from: string, question: Question): boolean {
-    return (question === 'text' ? !v.shaped : v.leads === true) && (v.through ?? []).every((c) => this.says(c, file, from, question) === 'gives');
+  private givenBack(v: CarriedValue, file: string, from: string, question: Question, deep = MOST_GIVEN): boolean {
+    return (question === 'text' ? !v.shaped : v.leads === true) && (v.through ?? []).every((c) => this.says(c, file, from, question, deep) === 'gives');
   }
 
-  private readonly asking = new Set<string>();
+  private readonly said = new Map<string, Says>();
 
-  /** What the functions a call reaches do with what it hands them: all keep it out of what they give back, one is seen to give it back, or nobody can say. */
-  private says(c: CallThrough, file: string, from: string, question: Question): Says {
+  /**
+   * What the functions a call reaches do with what it hands them: all keep
+   * it out of what they give back, one is seen to give it back, or nobody
+   * can say. A function that gives back what the next one gives is followed
+   * `deep` functions down. Each question is answered once for each depth, so
+   * functions that call one another in circles cost no more than others, and
+   * the answer does not depend on which was asked first.
+   */
+  private says(c: CallThrough, file: string, from: string, question: Question, deep = MOST_GIVEN): Says {
     const reached = this.ix.callGraph.resolve(file, from, c.to);
     if (reached.length === 0) return 'unknown';
-    const each = reached.map((node) => this.functionSays(node, c, question));
+    const each = reached.map((node): Says => {
+      const key = `${node}\0${c.at}\0${c.property ?? ''}\0${c.gives ?? ''}\0${question}\0${deep}`;
+      let said = this.said.get(key);
+      if (said === undefined) this.said.set(key, said = this.functionSays(node, c, question, deep));
+      return said;
+    });
     return each.includes('gives') ? 'gives' : each.every((s) => s === 'keeps') ? 'keeps' : 'unknown';
   }
 
-  private functionSays(node: GraphNode, c: CallThrough, question: Question): Says {
+  private functionSays(node: GraphNode, c: CallThrough, question: Question, deep: number): Says {
     const fn = this.ix.symbol(node);
     if (fn?.ownText?.includes('') || (c.gives !== undefined && fn?.ownText?.includes(first(c.gives)))) return 'keeps';
-    const key = `${node}\0${c.at}\0${c.property ?? ''}\0${c.gives ?? ''}\0${question}`;
-    // One that gives back what it gives itself says nothing more
-    if (!fn?.givesBack || this.asking.has(key)) return 'unknown';
+    if (!fn?.givesBack || deep === 0) return 'unknown';
     const own = node.slice(node.indexOf('#') + 1);
     const back = fn.givesBack.filter((v) => {
       if (v.parameter?.at !== c.at) return false;
@@ -308,11 +325,9 @@ export class RequestData {
       return leftAfterReading([v.under, left].filter(Boolean).join('.') || undefined, c.gives) === '';
     });
     if (back.length === 0) return 'unknown';
-    this.asking.add(key);
-    const gives = back.some((v) => this.givenBack(v, fn.loc.file, own, question));
-    this.asking.delete(key);
+    if (back.some((v) => this.givenBack(v, fn.loc.file, own, question, deep - 1))) return 'gives';
     // Seen in what it returns, and never where a URL's host is decided: a path after the project's own address
-    return gives ? 'gives' : question === 'host' && back.every((v) => !v.leads) ? 'keeps' : 'unknown';
+    return question === 'host' && back.every((v) => !v.leads) ? 'keeps' : 'unknown';
   }
 }
 
