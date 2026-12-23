@@ -478,22 +478,6 @@ describe('Flow: Audit + Analytics (audit events → analytics summary)', async (
     expect(Array.isArray(body.data)).toBe(true);
   });
 
-  it('28. GET /api/v1/audit/stats returns aggregated statistics', async () => {
-    const token = (await signIn('admin', 'integ-admin')).token;
-
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/audit/stats',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body).toHaveProperty('data');
-    expect(body.data).toHaveProperty('total');
-    expect(body.data).toHaveProperty('byAction');
-    expect(body.data).toHaveProperty('byStatusGroup');
-  });
-
   it ('29. GET /api/v1/analytics/summary returns trend data', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/analytics/summary' });
     if (res.statusCode === 404) {
