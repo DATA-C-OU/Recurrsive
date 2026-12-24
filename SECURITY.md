@@ -40,7 +40,7 @@ What the code does today:
 - **What leaves the machine**: only what somebody turns on. Explanations send
   opportunity evidence and short code excerpts to the language model you
   configure, with every credential the secret patterns recognize redacted to
-  its first four characters and its length; for a finding made from the git
+  its length and its first characters, four at most; for a finding made from the git
   history, so do the day, id and subject of the commits it counted, never
   their authors, with e-mail addresses in a subject removed. The lookup of
   known vulnerabilities sends the names and versions of installed packages to
@@ -52,6 +52,16 @@ What the code does today:
   Each is listed with what is in it, beside everything the server stores and
   for how long, on the website's page [Your data](https://recurrsive.com/docs/your-data);
   a test holds that page to the code.
+
+- **What stays of the code**: a few lines around each place a result points
+  at, kept with the analysis so that whoever reads the result sees the code:
+  in `.recurrsive/code.json` for the CLI, with the project's latest analysis
+  on a server, for whoever may read its findings. The same patterns redact
+  the credentials in them, wherever else in the file one stands. What the
+  patterns do not recognize is shown as it is written, as it is in the
+  repository. `output.code: false` in a repository's configuration keeps
+  none of its lines; an admin turns it off for a whole server, which deletes
+  those kept until then.
 
 ### The server
 - **Deny by default**: every API route declares the role it needs (viewer,

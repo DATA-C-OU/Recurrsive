@@ -224,7 +224,7 @@ describe('commands on real analyze output', () => {
     expect(output).toMatch(/Effort = .*rule estimate, not measured/);
   });
 
-  it('opportunity detail shows the problem as its statements, each on a line of its own', async () => {
+  it('opportunity detail shows what is wrong case by case, with the code of each place and the lines it points at marked', async () => {
     // The whole sample app (this file's own copy has lost app.py): rules that find something in two files say a statement for each
     const whole = join(root, 'whole');
     await cp(FIXTURE, whole, { recursive: true });
@@ -234,8 +234,20 @@ describe('commands on real analyze output', () => {
     const statements = several.problem.split('\n');
     expect(statements.length).toBeGreaterThan(1);
     const { output } = await run(whole, 'opportunities', '--detail', several.id.slice(0, 8));
-    for (const statement of statements) expect(output).toContain(`\n  ${statement}\n`);
-  }, 60_000);
+    statements.forEach((statement, i) => expect(output).toContain(`  ${i + 1}. ${statement}\n`));
+    const { file, start_line: line } = several.locations[0]!;
+    const written = (await readFile(join(whole, file), 'utf-8')).split('\n')[line! - 1]!;
+    expect(output).toContain(`     ${file}:${line}`);
+    expect(output).toContain(`     ▌ ${String(line).padStart(4)}  ${written}\n`);
+
+    // A project that keeps no code says so, and its places are still named
+    await writeFile(join(whole, '.recurrsive', 'config.json'), JSON.stringify({ output: { code: false } }));
+    expect((await run(whole, 'analyze', whole)).exitCode).toBe(0);
+    const without = (await run(whole, 'opportunities', '--detail', several.id.slice(0, 8))).output;
+    expect(without).toContain('No code is kept: the repository’s configuration says so');
+    expect(without).toContain(`     ${file}:${line}`);
+    expect(without).not.toContain('▌');
+  }, 90_000);
 
   it('accepts an opportunity by the 8-character ID shown in the list', async () => {
     const opps = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));

@@ -292,8 +292,24 @@ and the inputs of the one ranking formula, the severity weights of its
 problems summed (`severity_total`) × confidence ÷ max(1, effort hours), with
 score = 1 − e^(−priority/10). `formula` is that priority in one sentence with
 its own numbers ("severity 42 (14 locations) × confidence 85% ÷ 3.8 hours of
-effort = 9.39"): what the dashboard, the CLI, the reports and MCP all show. Each location in `locations` carries its own finding's
-`severity`.
+effort = 9.39"): what the dashboard, the CLI, the reports and MCP all show.
+`GET /api/v1/opportunities/:id`, and a decision's answer, add what is wrong
+case by case: `cases`, each finding of its rule in the latest analysis, the most
+severe first (100 at most, `case_count` says how many there are), with its
+`finding_id`, its `statement`, its `severity`, its `locations` and the
+`evidence` it rests on besides them (the commits a rule counted). A location
+there has its `code` when it was kept (`lines`, each `{ n, text }`, and `gap`
+for the lines of a long construct left out), `url`, its address in the
+analyzed commit on the repository's host when that is a GitHub, GitLab,
+Bitbucket or Codeberg one, and `about` when it is not lines of a file: the whole
+of one (`{ kind: "file", lines }`), one the project does not have (`"missing"`)
+or the project itself (`"project"`). `code_note` says why some have no code
+(`null` when each has). `GET /api/v1/findings/:id` gives a finding's
+`locations` and `code_note` the same way; lists carry no code. The lines are
+those the analyzed commit had, credentials redacted, kept unless the analysis
+setting `keep_code` is off (`PATCH /api/v1/config`, admin; off deletes what was
+kept, and `GET /api/v1/config` shows it as `code: { kept }`) or the
+repository's configuration says `"output": { "code": false }`.
 `PATCH /api/v1/opportunities/:id` with `{ status, reason?, false_positive? }`
 moves one through its lifecycle (a move that is not allowed answers `409` with
 the `allowed` ones). `validated` is never set by hand (`400`): the next

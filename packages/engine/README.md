@@ -34,6 +34,9 @@ What every surface must say the same way about an analysis:
   its open opportunities and its rules.
 - **Suppressions** (`applySuppressions`): the ignore file and inline comments,
   each with its reason.
+- **The code results point at** (`AnalysisRun.code`): a few lines around each
+  place, credentials redacted, kept with the analysis unless the project says
+  `output.code: false`; `Checkout` is the one reader of a checkout's lines.
 - **Project configuration** (`readProjectConfigData`, `configProblems`).
 - **Production metrics** (`readProductionMetrics`): a deployment's Prometheus text, read
   once, as evidence for the rules.

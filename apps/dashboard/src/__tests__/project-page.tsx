@@ -19,6 +19,7 @@ export const PROJECT: Project = {
   description: '',
   repository: 'https://github.com/org/werhythm',
   branch: 'production',
+  commitsUrl: 'https://github.com/org/werhythm/commit/',
   language: 'typescript',
   frameworks: ['fastify'],
   healthScore: 80,

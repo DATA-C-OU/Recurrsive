@@ -2,7 +2,7 @@
  * Security rules over code, configuration, CI and container facts.
  */
 
-import { plural } from '@recurrsive/core';
+import { inCode, plural } from '@recurrsive/core';
 import type { DangerousCallFact, SecretKind } from '@recurrsive/core';
 import type { Rule, RuleHit } from './framework.js';
 import { perFile } from './framework.js';
@@ -43,7 +43,7 @@ export const securityRules: Rule[] = [
       const strong = relevant.filter((s) => STRONG_SECRET.has(s.kind));
       const weak = relevant.filter((s) => !STRONG_SECRET.has(s.kind) && ix.isProduct(s.loc.file));
       return [
-        ...perFile(strong, (file, l) => `${file} contains ${l.map((s) => `${s.kind.replace(/_/g, ' ')} ${s.preview}`).join(', ')}.`),
+        ...perFile(strong, (file, l) => `${file} contains ${l.map((s) => (s.kind === 'private_key' ? 'a private key' : `${s.kind.replace(/_/g, ' ')} ${s.preview}`)).join(', ')}.`),
         ...perFile(weak, (file, l) => `${file} assigns ${plural(l.length, 'literal value')} to password/secret-named variables (${l.map((s) => s.preview).join(', ')}).`,
           () => ({ severity: 'high', confidence: 0.6 })),
       ].map((h) => ({ ...h, key: `${h.key}:${h.severity ?? 'critical'}` }));
@@ -62,7 +62,7 @@ export const securityRules: Rule[] = [
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
     check: (_facts, ix) => perFile(
       ix.requestData.queries((f) => ix.isProduct(f)),
-      (file, l) => `${plural(l.length, 'query', 'queries')} in ${file} ${l.length === 1 ? 'is' : 'are'} written with request data: ${l.map((d) => `\`${d.snippet.slice(0, 80)}\``).join('; ')}.${saysHow(l)}`,
+      (file, l) => `${plural(l.length, 'query', 'queries')} in ${file} ${l.length === 1 ? 'is' : 'are'} written with request data: ${l.map((d) => inCode(d.snippet)).join('; ')}.${saysHow(l)}`,
     ),
   },
   {
@@ -94,7 +94,7 @@ export const securityRules: Rule[] = [
     effort: { baseHours: 1, perOccurrenceHours: 1 },
     check: (facts, ix) => perFile(
       dangerous(['privileged_query'], (d) => d.inputDerived && !d.scopedToUser && !d.ownershipChecked && !ix.isClientCode(d.loc))(facts, (f) => ix.isProduct(f)),
-      (file, l) => `${plural(l.length, 'query', 'queries')} in ${file} ${l.length === 1 ? 'takes' : 'take'} request data through a client that bypasses row-level security${l.some((d) => !d.signedIn) ? ', in code that checks no sign-in' : ', and nothing ties the rows to the signed-in user'}: ${l.map((d) => `\`${d.snippet.slice(0, 70)}\``).join('; ')}.`,
+      (file, l) => `${plural(l.length, 'query', 'queries')} in ${file} ${l.length === 1 ? 'takes' : 'take'} request data through a client that bypasses row-level security${l.some((d) => !d.signedIn) ? ', in code that checks no sign-in' : ', and nothing ties the rows to the signed-in user'}: ${l.map((d) => inCode(d.snippet)).join('; ')}.`,
       (_f, l) => (l.some((d) => !d.signedIn) ? { severity: 'critical' } : {}),
     ),
   },
@@ -117,7 +117,7 @@ export const securityRules: Rule[] = [
         const programs = l.filter((d) => d.kind === 'child_process_spawn');
         const says = [
           ...(shell.length > 0 ? [`${plural(shell.length, 'shell command')} in ${file} ${shell.length === 1 ? 'is' : 'are'} built dynamically.`] : []),
-          ...(programs.length > 0 ? [`${plural(programs.length, 'process', 'processes')} in ${file} ${programs.length === 1 ? 'is' : 'are'} started with request data: ${programs.map((d) => `\`${d.snippet.slice(0, 80)}\``).join('; ')}.`] : []),
+          ...(programs.length > 0 ? [`${plural(programs.length, 'process', 'processes')} in ${file} ${programs.length === 1 ? 'is' : 'are'} started with request data: ${programs.map((d) => inCode(d.snippet)).join('; ')}.`] : []),
         ];
         const reached = ix.requestData.reachesText(l);
         return `${says.join(' ')}${programs.length > 0 ? saysHow(reached) : saysWhich(reached, l.length)}`;

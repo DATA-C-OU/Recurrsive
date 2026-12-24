@@ -14,6 +14,8 @@ export interface AnalysisRequest {
   ruleFeedback: Record<string, RuleFeedback>;
   /** The lookup of known vulnerabilities: the project's choice, and the workspace's default. */
   lookup: { chosen: boolean | undefined; byDefault: boolean };
+  /** Whether this server keeps the code results point at (the workspace's setting). */
+  keepCode: boolean;
   /** The project's production metrics, when it has a source: the worker builds its impact estimators from them. */
   signals: ProductionSignals | null;
   /** Where the project's files' facts are kept between analyses (beside its knowledge graph); none when the graph is in memory. */

@@ -13,12 +13,13 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Command } from 'commander';
-import type { OpportunityCategory, OpportunityStatus, Opportunity } from '@recurrsive/core';
-import { evidenceLines, OPPORTUNITY_KINDS, plural } from '@recurrsive/core';
+import type { OpportunityCategory, OpportunityStatus, Opportunity, PlaceWithCode } from '@recurrsive/core';
+import { evidenceLines, OPPORTUNITY_KINDS, placeName, placeShown, plural } from '@recurrsive/core';
+import { readStoredCode } from '@recurrsive/engine';
 import { debateLine, debateRoundLines, EXPLANATION_ATTRIBUTION, problemStatements, readingLine } from '@recurrsive/presentation';
-import { OpportunityManager, priorityFormula, rankingOf, type Ranking } from '@recurrsive/opportunities';
+import { casesOf, OpportunityManager, priorityFormula, rankingOf, type OpportunityCases, type Ranking } from '@recurrsive/opportunities';
 import { loadConfig } from '../config/loader.js';
-import { OTHER_ENGINE_NOTE, madeByAnotherEngine, readAnalysisSummary } from '../local/analysis-output.js';
+import { OTHER_ENGINE_NOTE, madeByAnotherEngine, readAnalysisSummary, readFindings } from '../local/analysis-output.js';
 import {
   header,
   success,
@@ -29,6 +30,7 @@ import {
   cyan,
   dim,
   green,
+  withCode,
   yellow,
   red,
   magenta,
@@ -147,7 +149,42 @@ function printImpact(impact: Opportunity['expected_impact']): void {
   }
 }
 
-/** What it was found on: the first evidence items with their source, and the first locations. */
+/** Cases written with their code in a terminal, at most: the places of the others follow. */
+const CASES_SHOWN = 5;
+
+/** A place's code: its numbered lines, those the finding points at marked at their side. */
+function printCode(place: PlaceWithCode): void {
+  if (!place.code) return;
+  const { lines, gap } = place.code;
+  const [from, to] = [place.start_line ?? 0, Math.max(place.start_line ?? 0, place.end_line ?? 0)];
+  for (const l of lines) {
+    if (gap && l.n === gap.to + 1) console.log(dim(`            … lines ${gap.from}–${gap.to} not shown …`));
+    console.log(`     ${l.n >= from && l.n <= to ? yellow('▌') : ' '} ${dim(String(l.n).padStart(4))}  ${l.text}`);
+  }
+}
+
+/** What is wrong, case by case: the statement, the place and its code, and the commits it counted when it was made from the history. */
+function printCases({ cases, case_count: count, code_note: note }: OpportunityCases): void {
+  header(count > 1 ? `What Is Wrong, and Where (${count})` : 'What Is Wrong, and Where');
+  if (note) console.log(dim(`  ${note}`));
+  for (const [i, c] of cases.slice(0, CASES_SHOWN).entries()) {
+    console.log(`${i > 0 ? '\n' : ''}  ${bold(`${i + 1}.`)} ${withCode(c.statement)}`);
+    for (const place of c.locations.slice(0, 3)) {
+      const { name, note } = placeShown(place);
+      console.log(`     ${cyan(name)}${note ? dim(` (${note})`) : ''}`);
+      printCode(place);
+    }
+    if (c.locations.length > 3) console.log(dim(`     and ${plural(c.locations.length - 3, 'more place')}`));
+    for (const e of c.evidence) for (const [n, line] of evidenceLines(e).entries()) console.log(`     ${n > 0 ? '  ' : ''}${line}`);
+  }
+  const others = cases.slice(CASES_SHOWN).flatMap((c) => c.locations);
+  if (count <= CASES_SHOWN) return;
+  console.log(`\n  ${bold(`${count - Math.min(CASES_SHOWN, cases.length)} more:`)}`);
+  for (const place of others.slice(0, 20)) console.log(`  ${dim('→')} ${placeShown(place).name}`);
+  if (others.length > 20) console.log(dim(`  and ${plural(others.length - 20, 'more place')}; \`recurrsive opportunities --json\` lists them all`));
+}
+
+/** What it was found on, for an opportunity the latest analysis found nothing of: the first evidence items with their source, and the first locations. */
 function printEvidence(opp: Opportunity): void {
   if (opp.evidence.length > 0) {
     header('Evidence');
@@ -160,9 +197,7 @@ function printEvidence(opp: Opportunity): void {
   }
   if (opp.locations.length > 0) {
     header('Locations');
-    for (const loc of opp.locations.slice(0, 10)) {
-      console.log(`  ${dim('→')} ${loc.file}${loc.start_line ? `:${loc.start_line}` : ''}`);
-    }
+    for (const loc of opp.locations.slice(0, 10)) console.log(`  ${dim('→')} ${placeName(loc)}`);
   }
 }
 
@@ -190,17 +225,21 @@ function printRiskAndValidation(opp: Opportunity): void {
  * recommendation, the expected impact, the evidence, the risk and how the fix
  * is checked, the decision recorded on it and the model's reading when there is one.
  */
-function printDetail(opp: Opportunity, ranking?: Ranking): void {
+function printDetail(opp: Opportunity, cases: OpportunityCases, ranking?: Ranking): void {
   printSummary(opp, ranking);
 
-  header('Problem');
-  for (const statement of problemStatements(opp.problem)) console.log(`  ${statement}`);
+  if (cases.cases.length > 0) {
+    printCases(cases);
+  } else {
+    header('Problem');
+    for (const statement of problemStatements(opp.problem)) console.log(`  ${withCode(statement)}`);
+  }
 
   header('Recommendation');
-  console.log(`  ${opp.recommendation}`);
+  console.log(`  ${withCode(opp.recommendation)}`);
 
   printImpact(opp.expected_impact);
-  printEvidence(opp);
+  if (cases.cases.length === 0) printEvidence(opp);
   printRiskAndValidation(opp);
 
   if (opp.decision_reason) {
@@ -315,7 +354,7 @@ async function decide(manager: OpportunityManager, opts: OpportunitiesOptions, p
 }
 
 /** --detail: one opportunity, by id, id prefix or a word of its title. */
-function showDetail(manager: OpportunityManager, ref: string): void {
+async function showDetail(manager: OpportunityManager, ref: string, outputDir: string): Promise<void> {
   const all = manager.list();
   const opp = manager.get(ref) ?? all.find((o) => o.id.startsWith(ref) || o.title.toLowerCase().includes(ref.toLowerCase()));
   if (!opp) {
@@ -323,7 +362,8 @@ function showDetail(manager: OpportunityManager, ref: string): void {
     process.exitCode = 1;
     return;
   }
-  printDetail(opp, rankingOf(all).get(opp.id));
+  const cases = casesOf(opp, (await readFindings(outputDir)) ?? [], { kept: await readStoredCode(outputDir) });
+  printDetail(opp, cases, rankingOf(all).get(opp.id));
 }
 
 /** The list, filtered, as a table or (--json) as stored with where each ranks among the open ones. */
@@ -412,7 +452,7 @@ export function registerOpportunitiesCommand(program: Command): void {
       const summary = await readAnalysisSummary(join(projectRoot, config.output.directory));
       if (!opts.json && summary && madeByAnotherEngine(summary)) warning(OTHER_ENGINE_NOTE);
       if (opts.accept || opts.reject || opts.reopen) await decide(manager, opts, projectRoot, config.output.directory);
-      else if (opts.detail) showDetail(manager, opts.detail);
+      else if (opts.detail) await showDetail(manager, opts.detail, join(projectRoot, config.output.directory));
       else listOpportunities(manager, opts);
     });
 }

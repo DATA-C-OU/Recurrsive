@@ -36,9 +36,10 @@ import type {
   ProjectFacts,
   OpportunityStatus,
 } from '@recurrsive/core';
-import { createLogger, generateId, nowISO, plural } from '@recurrsive/core';
+import { createLogger, generateId, nowISO, plural, type CodeSource } from '@recurrsive/core';
 import { emit, type WSEvent } from './events/bus.js';
 import { store } from './store.js';
+import { keptCodeOf, saveKeptCode } from './kept-code.js';
 
 const logger = createLogger({ context: { component: 'server:state' } });
 
@@ -166,6 +167,8 @@ export type AnalysisHistoryEntry = SuccessfulRun | FailedRun;
 
 /** Cached results from the most recent analysis run. */
 export interface AnalysisCache {
+  /** The run that made it, by which the code kept with it is known as its own; absent on one stored before it was kept. */
+  runId?: string;
   /** The engine that made this analysis (its `engineVersion`); absent on one cached before it was kept. */
   engineVersion?: string;
   /** Raw findings from analyzers. */
@@ -176,9 +179,9 @@ export interface AnalysisCache {
   explanations?: ExplanationOutcome;
   /** The model's brief of this analysis, while it still describes it (see `briefProject`). */
   brief?: ProjectBrief;
-  /** ISO-8601 timestamp of when this cache was populated. */
   /** The commit analyzed, when the repository is a git work tree. */
   commit?: string;
+  /** ISO-8601 timestamp of when this cache was populated. */
   analyzedAt: string;
   /** Duration of the analysis in milliseconds. */
   durationMs: number;
@@ -449,11 +452,11 @@ export class ServerState {
         const production = await this.productionEvidence();
         const record = this.projectId ? await store.get<ProjectRecord>('projects', this.projectId) : null;
         const lookup = { chosen: record?.lookupVulnerabilities ?? undefined, byDefault: defaults.lookup_vulnerabilities === true };
-        const { run, graph } = await this.runPipeline(analyzers, previousCache?.opportunities ?? [], production.signals, lookup);
+        const { run, graph } = await this.runPipeline(analyzers, previousCache?.opportunities ?? [], production.signals, lookup, defaults.keep_code !== false);
         await this.storeGraph(run, graph);
         const outcomes = await this.recordOutcomes(run, previousCache);
         const read = await this.readOpportunities(run, outcomes.opportunities, previousCache, reasoning);
-        const cache = this.cacheOf(run, read, outcomes.suppressedByRule, production.summary, started.start);
+        const cache = this.cacheOf(run, read, outcomes.suppressedByRule, production.summary, started);
         await this.storeRun(cache, run, started, reasoning, production.summary);
         this.announceComplete(cache, started.runId);
         return cache;
@@ -491,7 +494,7 @@ export class ServerState {
   }
 
   /** The shared pipeline (facts → graph → analyzers → opportunities), its progress and its findings said as they come. */
-  private async runPipeline(analyzerIds: string[] | undefined, previous: readonly Opportunity[], signals: ProductionSignals | null, lookup: { chosen: boolean | undefined; byDefault: boolean }): Promise<AnalysisResult> {
+  private async runPipeline(analyzerIds: string[] | undefined, previous: readonly Opportunity[], signals: ProductionSignals | null, lookup: { chosen: boolean | undefined; byDefault: boolean }, keepCode: boolean): Promise<AnalysisResult> {
     const progressOf: Record<PipelineStage, number> = { extract: 10, graph: 35, analyze: 50, opportunities: 70 };
     const ruleConfig = await getRuleConfig();
     // On its own thread: the server keeps answering (its health check too) while a large repository is analyzed
@@ -502,6 +505,7 @@ export class ServerState {
       disabledRules: ruleConfig.disabled,
       ruleFeedback: ruleFeedback(previous),
       lookup,
+      keepCode,
       signals,
       ...(projectFactCachePath(this.projectPath!) ? { factCacheFile: projectFactCachePath(this.projectPath!)! } : {}),
       // A graph in a file is written by the worker; one in memory lives on this thread and is written here
@@ -594,15 +598,16 @@ export class ServerState {
     read: { opportunities: Opportunity[]; brief?: ProjectBrief },
     suppressedByRule: Record<string, number>,
     production: ProductionRunSummary | undefined,
-    start: number,
+    started: RunStart,
   ): AnalysisCache {
     return {
+      runId: started.runId,
       findings: run.findings,
       opportunities: read.opportunities,
       explanations: this.lastExplanation,
       ...(read.brief ? { brief: read.brief } : {}),
       analyzedAt: nowISO(),
-      durationMs: Date.now() - start,
+      durationMs: Date.now() - started.start,
       engineVersion: run.engineVersion,
       ...(run.facts.commit ? { commit: run.facts.commit } : {}),
       stats: run.facts.stats,
@@ -636,6 +641,7 @@ export class ServerState {
       facts: run.facts,
     });
     this.projectId = project.id;
+    await saveKeptCode(this.projectPath!, started.runId, run.code);
     await store.set('analysis_cache', this.projectPath!, cache);
 
     const completedAt = nowISO();
@@ -825,6 +831,15 @@ export class ServerState {
 
   getAnalysisCache(): AnalysisCache | null {
     return this.analysisCache;
+  }
+
+  /** Where the code of the latest analysis' results is: the lines kept with it, and the repository and commit they were read from. */
+  async codeSource(): Promise<CodeSource> {
+    return {
+      kept: this.projectPath ? await keptCodeOf(this.projectPath, this.analysisCache?.runId) : null,
+      repository: this.repositoryRef,
+      commit: this.analysisCache?.commit,
+    };
   }
 
   /**

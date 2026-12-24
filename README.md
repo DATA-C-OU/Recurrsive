@@ -235,7 +235,13 @@ a debate on those verdicts, and a brief of the analysis. It is kept in
 show it) and asked again only for what changed; an analysis without the flag
 asks no model, and drops what was written about code that has changed since.
 
-Outputs are `findings.json`, `opportunities.json`, `analysis.json`, `graph.db` and
+`recurrsive opportunities --detail <id>` shows what is wrong case by case, with
+the code of each place and the lines it points at marked. An analysis keeps a
+few lines around each place for that, credentials redacted, in
+`.recurrsive/code.json`; `"output": { "code": false }` in
+`.recurrsive/config.json` keeps none.
+
+Outputs are `findings.json`, `opportunities.json`, `code.json`, `analysis.json`, `graph.db` and
 the report of the analysis in Markdown, HTML, JSON or SARIF 2.1.0 (validated against the OASIS
 schema). `recurrsive report --format html > report.html` prints it again in any format: the same report
 the server and MCP give, with the health index, what the analysis checked and every open opportunity

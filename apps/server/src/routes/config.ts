@@ -10,7 +10,9 @@
  *     `enabled_analyzers` (analyzers run when a request names none) and
  *     `enable_reasoning`  (LLM explanations when a request does not say) and
  *     `lookup_vulnerabilities` (ask osv.dev about what every project's
- *     lockfiles install).
+ *     lockfiles install) and
+ *     `keep_code` (keep the lines of code results point at; off deletes
+ *     those kept).
  *
  * Rule-level enable/disable lives at `PUT /api/v1/rules/:id`; deployment
  * settings (session lifetime, rate limit, LLM provider) are environment
@@ -25,6 +27,7 @@ import { sessionMaxAgeMs } from '../middleware/sessions.js';
 import { effectiveRateLimit } from '../middleware/rate-limit.js';
 import { getRuleConfig } from './rules.js';
 import { setupTokenRequired } from './setup.js';
+import { forgetKeptCode } from '../kept-code.js';
 import { getAnalysisSettings, saveAnalysisSettings, type AnalysisSettings } from '../analysis-settings.js';
 
 const ANALYZER_IDS = ANALYZER_DEFINITIONS.map((a) => a.id);
@@ -59,6 +62,10 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
           source: 'osv.dev',
           lookup_by_default: settings.lookup_vulnerabilities ?? false,
         },
+        code: {
+          // whether an analysis keeps the lines its results point at (a repository's own configuration can say no for itself)
+          kept: settings.keep_code !== false,
+        },
         security: {
           session_max_age_minutes: Math.round(sessionMaxAgeMs() / 60_000),
           rate_limit: rate ? { max: rate.max, account_max: rate.userMax, window_seconds: Math.round(rate.windowMs / 1000) } : null,
@@ -70,7 +77,7 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
     });
   });
 
-  app.patch<{ Body: { enabled_analyzers?: string[]; enable_reasoning?: boolean; lookup_vulnerabilities?: boolean } }>('/api/v1/config', {
+  app.patch<{ Body: { enabled_analyzers?: string[]; enable_reasoning?: boolean; lookup_vulnerabilities?: boolean; keep_code?: boolean } }>('/api/v1/config', {
     schema: {
       body: {
         type: 'object',
@@ -80,6 +87,7 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
           enabled_analyzers: { type: 'array', items: { type: 'string', enum: ANALYZER_IDS }, uniqueItems: true },
           enable_reasoning: { type: 'boolean' },
           lookup_vulnerabilities: { type: 'boolean' },
+          keep_code: { type: 'boolean' },
         },
       },
     },
@@ -94,7 +102,10 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
     }
     if (request.body.enable_reasoning !== undefined) next.enable_reasoning = request.body.enable_reasoning;
     if (request.body.lookup_vulnerabilities !== undefined) next.lookup_vulnerabilities = request.body.lookup_vulnerabilities;
+    if (request.body.keep_code !== undefined) next.keep_code = request.body.keep_code;
     await saveAnalysisSettings(next);
+    // Off deletes what was kept too
+    if (request.body.keep_code === false) await forgetKeptCode();
     return reply.send({ data: next });
   });
 }

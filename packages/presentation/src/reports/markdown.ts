@@ -8,11 +8,12 @@
  * @packageDocumentation
  */
 
-import { appendAll, OPPORTUNITY_KINDS, plural } from '@recurrsive/core';
+import { appendAll, OPPORTUNITY_KINDS, placeName, plural } from '@recurrsive/core';
 import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
+import { caseLines } from '../cases.js';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
-  BRIEF_ATTRIBUTION, closedLine, debateLine, detailedLine, effortLine, EXPLANATION_ATTRIBUTION, gateThresholdText, healthLine, impactLines, locationText,
+  BRIEF_ATTRIBUTION, closedLine, debateLine, detailedLine, effortLine, EXPLANATION_ATTRIBUTION, gateThresholdText, healthLine, impactLines,
   labelledStatements, LOCATIONS_SHOWN, priorityLine, projectLine, readingLine,
 } from './wording.js';
 import type { ReportSection } from './sections.js';
@@ -85,7 +86,7 @@ function block(heading: string, items: readonly string[]): string[] {
 function whereLines(o: ReportOpportunity): string[] {
   const more = o.locations.length - LOCATIONS_SHOWN;
   return block(`**Where** (${plural(o.locations.length, 'location')}):`, [
-    ...o.locations.slice(0, LOCATIONS_SHOWN).map((l) => `- \`${locationText(l)}\``),
+    ...o.locations.slice(0, LOCATIONS_SHOWN).map((l) => `- \`${placeName(l)}\``),
     ...(more > 0 ? [`- and ${more} more`] : []),
   ]);
 }
@@ -118,14 +119,14 @@ function opportunity(o: ReportOpportunity): string[] {
     '',
     `**Priority:** ${priorityLine(o)}`,
     '',
-    ...labelledStatements('Problem', o.problem),
-    '',
+    // With its cases, what is wrong is said beside the code; without them (nothing found now), as it was stated
+    ...(o.cases.length > 0 ? [`**What is wrong**${o.case_count > o.cases.length ? ` (${o.cases.length} of ${o.case_count})` : ''}`, '', ...caseLines(o)] : [...labelledStatements('Problem', o.problem), '']),
     `**Recommendation:** ${o.recommendation}`,
     '',
-    ...whereLines(o),
+    ...(o.locations.length > o.cases.reduce((n, c) => n + c.locations.length, 0) ? whereLines(o) : []),
     `**Impact:** ${summary}`, ...detail, '',
     `**Effort:** ${effortLine(o)}`, '',
-    ...block('**Evidence:**', o.evidence.flatMap((e) => [`- _${e.type}_: ${e.description}`, ...(e.commits ?? []).map((c) => `  - \`${c}\``)])),
+    ...block('**Evidence:**', o.cases.length > 0 ? [] : o.evidence.flatMap((e) => [`- _${e.type}_: ${e.description}`, ...(e.commits ?? []).map((c) => `  - \`${c}\``)])),
     ...block('**Done when:**', o.validation.map((c) => `- [ ] ${c}`)),
     ...explanationLines(o),
   ];

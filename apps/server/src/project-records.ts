@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import type { ProjectFacts } from '@recurrsive/core';
-import { generateId, nowISO } from '@recurrsive/core';
+import { commitUrl, generateId, hostedRepository, nowISO } from '@recurrsive/core';
 import { engineVersion } from '@recurrsive/engine';
 import { store } from './store.js';
 import { cloneRoot } from './security/paths.js';
@@ -44,14 +44,17 @@ export interface ProjectRecord {
 }
 
 /**
- * A project as the API gives it: its record, and whether its latest analysis
- * was made by another version of the engine than the one running. When it
- * was, what the project shows is what that version found, and only a new
+ * A project as the API gives it: its record, where its commits are on its
+ * repository's host (`commitsUrl`: a commit's id follows it; null for a
+ * directory and a host whose addresses are not known), and whether its
+ * latest analysis was made by another version of the engine than the one
+ * running. When it was, what the project shows is what that version found, and only a new
  * analysis says what this one finds. A project analyzed before runs recorded
  * their engine was made by another one.
  */
-export function shown<P extends ProjectRecord>(project: P): P & { engineChanged: boolean } {
-  return { ...project, engineChanged: project.lastAnalysis !== null && project.engineVersion !== engineVersion() };
+export function shown<P extends ProjectRecord>(project: P): P & { commitsUrl: string | null; engineChanged: boolean } {
+  const host = hostedRepository(project.repository);
+  return { ...project, commitsUrl: host ? commitUrl(host, '') : null, engineChanged: project.lastAnalysis !== null && project.engineVersion !== engineVersion() };
 }
 
 export function slugify(name: string): string {

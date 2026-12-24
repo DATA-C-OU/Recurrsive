@@ -7,6 +7,16 @@
 
 import type { Evidence } from '@/lib/api';
 import { evidenceCommits } from '@/lib/api';
+import { useCommitHref } from '@/lib/projects-context';
+
+/** A commit's id, and the way to it on the repository's host when that is known. */
+export function CommitLink({ id }: { id: string }) {
+  const href = useCommitHref()(id);
+  const short = id.slice(0, 10);
+  return href
+    ? <a href={href} target="_blank" rel="noopener noreferrer" className="font-mono text-link">{short}</a>
+    : <code>{short}</code>;
+}
 
 export function EvidenceCommits({ evidence }: { evidence: Pick<Evidence, 'type' | 'data'> }) {
   const history = evidenceCommits(evidence);
@@ -16,7 +26,7 @@ export function EvidenceCommits({ evidence }: { evidence: Pick<Evidence, 'type' 
       {history.commits.map((c) => (
         <li key={c.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-text-secondary">
           <time dateTime={c.at} className="tabular-nums">{c.at.slice(0, 10)}</time>
-          <code className="text-text-secondary">{c.id}</code>
+          <CommitLink id={c.id} />
           {c.fix && <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 text-amber-100">fix</span>}
           <span className="min-w-0 break-words text-text-primary">{c.subject}</span>
         </li>

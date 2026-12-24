@@ -7,8 +7,9 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { InvalidTransitionError, OpportunityNotFoundError, rankingOf } from '@recurrsive/opportunities';
-import type { OpportunityManager, Ranking } from '@recurrsive/opportunities';
+import { casesOf, InvalidTransitionError, OpportunityNotFoundError, rankingOf } from '@recurrsive/opportunities';
+import type { OpportunityCases, OpportunityManager, Ranking } from '@recurrsive/opportunities';
+import type { ServerState } from '../state.js';
 import type { Opportunity } from '@recurrsive/core';
 import type { OpportunityCategory, OpportunityStatus, Severity } from '@recurrsive/core';
 import { projectState } from '../project-states.js';
@@ -27,6 +28,14 @@ import { issueJson, linkOf } from '../connections/issues.js';
 function withRanking(manager: OpportunityManager, opportunities: Opportunity[]): Array<Opportunity & { ranking: Ranking }> {
   const ranking = rankingOf(manager.list());
   return opportunities.map((o) => ({ ...o, ranking: ranking.get(o.id)! }));
+}
+
+/** One opportunity as its page reads it: its rank, its cases in the latest analysis with their code, and the issue it is tracked in (null when it is not). */
+async function inFull(state: ServerState, opportunity: Opportunity): Promise<Opportunity & OpportunityCases & { ranking: Ranking; issue: ReturnType<typeof issueJson> | null }> {
+  const projectId = state.getProjectId();
+  const link = projectId ? await linkOf(projectId, opportunity.id) : null;
+  const cases = casesOf(opportunity, state.getAnalysisCache()?.findings ?? [], await state.codeSource());
+  return { ...withRanking(state.getOpportunities(), [opportunity])[0]!, ...cases, issue: link ? issueJson(link) : null };
 }
 
 // ---------------------------------------------------------------------------
@@ -105,7 +114,8 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
   /**
    * GET /api/v1/opportunities/:id
    *
-   * Retrieve a single opportunity by its UUID.
+   * Retrieve a single opportunity by its UUID, with its cases in the latest
+   * analysis: what is wrong, where, and the code there.
    */
   app.get<{ Params: OpportunityParams }>(
     '/api/v1/opportunities/:id',
@@ -123,10 +133,7 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
         });
       }
 
-      // The issue it is tracked in, when its project is tracked in the repository's issue tracker
-      const projectId = state.getProjectId();
-      const link = projectId ? await linkOf(projectId, id) : null;
-      return reply.status(200).send({ data: { ...withRanking(manager, [opportunity])[0], issue: link ? issueJson(link) : null } });
+      return reply.status(200).send({ data: await inFull(state, opportunity) });
     },
   );
 
@@ -172,7 +179,7 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
 
       try {
         const updated = await state.updateOpportunityStatus(id, status, reason, falsePositive);
-        return reply.status(200).send({ data: withRanking(state.getOpportunities(), [updated])[0] });
+        return reply.status(200).send({ data: await inFull(state, updated) });
       } catch (err) {
         if (err instanceof InvalidTransitionError) {
           return reply.status(409).send({ error: 'Conflict', message: err.message, allowed: err.allowed });

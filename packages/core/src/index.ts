@@ -128,6 +128,29 @@ export {
 export type * from './types/facts.js';
 export type { Judged, RuleFeedback } from './utils/calibration.js';
 
+// ─── The code a result points at ─────────────────────────────────────────────
+
+export {
+  placeName,
+  placeShown,
+  inCode,
+  inlinePieces,
+  excerptOf,
+  numberedLine,
+  renderExcerpt,
+  MAX_EXCERPT_LINES,
+  CodeExcerptSchema,
+  keepCode,
+  codeAt,
+  placesWithCode,
+  whyNoCode,
+  KeptCodeSchema,
+  hostedRepository,
+  sourceUrl,
+  commitUrl,
+} from './code.js';
+export type { CodeExcerpt, CodePlace, CodeSource, ExcerptSize, HostedRepository, KeptCode, PlaceAbout, PlaceWithCode } from './code.js';
+
 // ─── Utilities ───────────────────────────────────────────────────────────────
 
 export {

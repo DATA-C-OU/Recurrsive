@@ -9,7 +9,7 @@
  */
 
 import type { Severity } from '@recurrsive/core';
-import { largest } from '@recurrsive/core';
+import { inlinePieces, largest } from '@recurrsive/core';
 
 // ---------------------------------------------------------------------------
 // ANSI Escape Helpers
@@ -119,6 +119,11 @@ export function cyan(text: string): string {
 }
 
 // ─── Severity Colors ────────────────────────────────────────────────────────
+
+/** A sentence as the engine writes it, what it quotes as code colored; between backticks where there is no color. */
+export function withCode(text: string): string {
+  return inlinePieces(text).map((piece) => (piece.code ? (colored ? cyan(piece.text) : `\`${piece.text}\``) : piece.text)).join('');
+}
 
 /**
  * Map a {@link Severity} value to a colored string.

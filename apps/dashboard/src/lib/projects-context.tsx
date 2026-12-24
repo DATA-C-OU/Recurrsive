@@ -86,6 +86,12 @@ export function useCurrentProject(): Project {
   return current;
 }
 
+/** The address of a commit of the current project on its repository's host; undefined when that is not known, and off a project's pages. */
+export function useCommitHref(): (id: string) => string | undefined {
+  const base = useContext(ProjectsContext)?.current?.commitsUrl;
+  return useCallback((id) => (base ? `${base}${encodeURIComponent(id)}` : undefined), [base]);
+}
+
 /** Addresses of the current project's pages: `href('/findings')`. */
 export function useProjectHref(): (sub?: string) => string {
   const value = useContext(ProjectsContext);

@@ -8,7 +8,8 @@
  */
 
 import { useState, type FormEvent } from 'react';
-import { Copy, KeyRound, Plus, Trash2 } from 'lucide-react';
+import { KeyRound, Plus, Trash2 } from 'lucide-react';
+import { CopyButton } from '@/components/copy-button';
 import { buttonClass } from '@/components/button-class';
 import { Section, inputClass } from '@/components/page';
 import { DataView, isEmptyList } from '@/components/data-state';
@@ -139,14 +140,7 @@ export function YourApiKeys() {
           <p className="font-medium">Key “{created.name}” created. Copy it now: it will not be shown again.</p>
           <div className="mt-2 flex items-center gap-2">
             <code className="wrap-anywhere text-text-primary">{created.key}</code>
-            <button
-              type="button"
-              onClick={() => void navigator.clipboard?.writeText(created.key)}
-              className={buttonClass('secondary', 'sm')}
-              aria-label="Copy API key"
-            >
-              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+            <CopyButton text={created.key} name="API key" />
           </div>
         </div>
       )}

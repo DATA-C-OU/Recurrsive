@@ -40,11 +40,11 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
     "@recurrsive/core": "workspace:*",
+    "@recurrsive/engine": "workspace:*",
     "@recurrsive/opportunities": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@recurrsive/engine": "workspace:*",
     "@types/node": "^22.20.7",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"

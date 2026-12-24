@@ -97,7 +97,7 @@ Local (run `analyze_project` first):
 | --- | --- |
 | `analyze_project` | Analyze a directory of this machine; optionally add LLM explanations to every open opportunity and a brief of the analysis (where to start, likely noise, what drives the health index) |
 | `get_opportunities` | Ranked opportunities, filtered by category, severity or status |
-| `get_opportunity_detail` | One opportunity with evidence, impact, effort, risk, validation and rollback plan |
+| `get_opportunity_detail` | One opportunity: what is wrong case by case with the code at each place, impact, effort, risk, validation and rollback plan |
 | `list_findings` | Findings, filtered by severity, category or health dimension |
 | `query_graph` | Knowledge-graph entities by type or name, each with how many connections of each kind it has |
 | `search_graph` | Entities whose name, qualified name or description contains a term of the query, the closest first (a file's own path finds that file first) |
@@ -118,7 +118,7 @@ Server-backed (role needed on the server):
 | `compare_project_health` | Projects ranked by latest health score, with the average of the analyzed ones | viewer |
 | `get_analysis_brief` | The brief of the project's latest analysis: where to start, likely noise, what drives the health index (null when it has none) | viewer |
 | `list_server_opportunities` | The project's opportunities on the server in rank order, with their decisions, filtered by status, category or severity | viewer |
-| `get_server_opportunity` | One of them with its evidence, rank and priority, the decision recorded and its reason, and the issue it is tracked in | viewer |
+| `get_server_opportunity` | One of them: what is wrong case by case with the code at each place, rank and priority, the decision recorded and its reason, and the issue it is tracked in | viewer |
 | `decide_opportunity` | Record a decision as the key's owner (kept in the audit trail): `accepted` takes it on (the next analysis verifies the fix; a tracked project opens its issue), `in_progress`, `implemented`, `rejected` (saying whether the finding is wrong here), `archived`, `proposed`. Never `validated`: an analysis sets it | analyst |
 | `get_gate` | Whether the project passes its gate as it stands, with the decisions recorded on the server: the verdict, what fails it and what warns, and the rules in force at its latest analysis | viewer |
 | `get_timeline` | One snapshot per completed analysis on record (health, findings, open opportunities, dimension scores, outcomes), the months one by one (where each ended, what was verified, how long fixes took) and the newest events | viewer |

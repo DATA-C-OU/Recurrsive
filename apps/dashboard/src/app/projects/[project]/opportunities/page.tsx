@@ -13,7 +13,7 @@ import { DataView, EmptyState } from "@/components/data-state";
 import OpportunityDetail, { impactLabel } from "@/components/opportunity-detail";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import { useLiveApi } from "@/hooks/useApi";
-import { CLOSED_STATUSES, getOpportunities, type Opportunity } from "@/lib/api";
+import { CLOSED_STATUSES, getOpportunities, getOpportunity, type Opportunity, type OpportunityWithCases } from "@/lib/api";
 import { formatHours, formatPercent, humanize } from "@/lib/format";
 
 const PAGE_SIZE = 200;
@@ -151,7 +151,7 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
                 Now {humanize(selected.status).toLowerCase()}: no longer in this list. Choose another status above to find it again.
               </p>
             )}
-            <OpportunityDetail
+            <OpenOpportunity
               key={selected.id}
               opportunity={selected}
               onChanged={(updated) => {
@@ -167,6 +167,13 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
       </div>
     </div>
   );
+}
+
+/** The opportunity picked in the list, with its cases once they are read: the list gives none. */
+function OpenOpportunity({ opportunity, onChanged }: { opportunity: Opportunity; onChanged: (o: OpportunityWithCases) => void }) {
+  const read = useLiveApi(() => getOpportunity(opportunity.id), [opportunity.id]);
+  // The list may hold a decision made here since the cases were read: what is decided is the list's, what was found is the reading's
+  return <OpportunityDetail opportunity={read.data ? { ...read.data, ...opportunity, issue: read.data.issue } : opportunity} onChanged={onChanged} />;
 }
 
 function matchesStatus(o: Opportunity, status: string): boolean {

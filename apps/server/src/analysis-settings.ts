@@ -18,6 +18,13 @@ export interface AnalysisSettings {
    * (`vulnerabilities.lookup`) gets it either way.
    */
   lookup_vulnerabilities?: boolean;
+  /**
+   * Keep the lines of code each analysis' results point at, credentials
+   * redacted, so that whoever reads a result sees the code. On unless an
+   * admin turns it off, which also deletes what was kept; a repository can
+   * say no for itself (`output.code`).
+   */
+  keep_code?: boolean;
   updated_at?: string;
 }
 

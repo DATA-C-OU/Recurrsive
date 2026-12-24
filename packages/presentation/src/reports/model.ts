@@ -16,16 +16,18 @@
  * @packageDocumentation
  */
 
-import { evidenceLines, SeveritySchema, type Finding, type GateRulesInForce, type GateVerdict, type MaturityDimension, type Opportunity, type OpportunityExplanation, type ProjectBrief, type Severity, inTextOrder } from '@recurrsive/core';
+import { evidenceLines, SeveritySchema, type CodeSource, type Finding, type GateRulesInForce, type GateVerdict, type KeptCode, type MaturityDimension, type Opportunity, type OpportunityExplanation, type ProjectBrief, type Severity, inTextOrder } from '@recurrsive/core';
 import { coverageReport, describeHealthSize, evaluateGate, healthIndex, HEALTH_INDEX_EXPLANATION, sizeFactor, storedCoverage, type AnalysisCoverage, type CoverageReport } from '@recurrsive/engine';
-import { CLOSED_STATUSES, rankingOf, rankOpportunities, type Ranking } from '@recurrsive/opportunities';
+import { casesOf, CLOSED_STATUSES, rankingOf, rankOpportunities, type CasesSize, type OpportunityCases, type Ranking } from '@recurrsive/opportunities';
 
 /** What a surface knows about an analysis, from which the report is built. */
 export interface ReportInput {
   project: { name: string; repository?: string | null; branch?: string | null; commit?: string | null };
   /** When the analysis ran. */
   analyzedAt: string;
-  findings: readonly Pick<Finding, 'severity' | 'category'>[];
+  findings: readonly Finding[];
+  /** The code kept with the analysis; none when it keeps none. */
+  code?: KeptCode | null;
   /** Every opportunity of the analysis, open and closed. */
   opportunities: readonly Opportunity[];
   /** What the analysis checked; null or absent for one stored before that was recorded. */
@@ -39,7 +41,7 @@ export interface ReportInput {
 }
 
 /** An open opportunity as a report shows it. */
-export interface ReportOpportunity {
+export interface ReportOpportunity extends OpportunityCases {
   id: string;
   title: string;
   type: Opportunity['type'];
@@ -108,8 +110,12 @@ export interface ReportBrief {
 
 const SEVERITIES: readonly Severity[] = SeveritySchema.options;
 
-function reportOpportunity(o: Opportunity, ranking: Ranking): ReportOpportunity {
+/** Cases of each opportunity a report shows with their code: enough to see what is meant; the rest are listed by place. */
+const CASES_SHOWN: CasesSize = { cases: 3, withCode: 6 };
+
+function reportOpportunity(o: Opportunity, ranking: Ranking, cases: OpportunityCases): ReportOpportunity {
   return {
+    ...cases,
     id: o.id,
     title: o.title,
     type: o.type,
@@ -132,12 +138,19 @@ function reportOpportunity(o: Opportunity, ranking: Ranking): ReportOpportunity 
   };
 }
 
+/** Where the code of a report's results is. */
+export function codeSourceOf({ code, project }: Pick<ReportInput, 'code' | 'project'>): CodeSource {
+  return { kept: code, repository: project.repository, commit: project.commit };
+}
+
 /** The report of an analysis. Deterministic: the same input gives the same report. */
 export function buildReport(input: ReportInput): AnalysisReport {
   const index = healthIndex(input.findings, storedCoverage(input.coverage));
   const rankings = rankingOf(input.opportunities);
   const open = rankOpportunities(input.opportunities.filter((o) => !CLOSED_STATUSES.has(o.status)));
   const closedCount = (status: 'validated' | 'rejected' | 'archived') => input.opportunities.filter((o) => o.status === status).length;
+
+  const source = codeSourceOf(input);
 
   const bySeverity = Object.fromEntries(SEVERITIES.map((s) => [s, input.findings.filter((f) => f.severity === s).length])) as Record<Severity, number>;
   const byCategory: Record<string, number> = {};
@@ -170,7 +183,7 @@ export function buildReport(input: ReportInput): AnalysisReport {
       by_category: Object.fromEntries(Object.entries(byCategory).sort(([a], [b]) => inTextOrder(a, b))),
     },
     opportunities: {
-      open: open.map((o) => reportOpportunity(o, rankings.get(o.id)!)),
+      open: open.map((o) => reportOpportunity(o, rankings.get(o.id)!, casesOf(o, input.findings, source, CASES_SHOWN))),
       closed: { validated: closedCount('validated'), rejected: closedCount('rejected'), archived: closedCount('archived') },
     },
     brief: input.brief ? reportBrief(input.brief, input.opportunities) : null,

@@ -19,11 +19,12 @@ export { buildOpportunities, tShirt } from './builder.js';
 export type { BuildOptions, ImpactEstimator } from './builder.js';
 export type { PriorityBreakdown, Ranking } from './ranking.js';
 
+// What an opportunity is made of, case by case, with the code of each
+export { casesOf } from './cases.js';
+export type { CasesSize, OpportunityCase, OpportunityCases } from './cases.js';
+
 // SARIF export
 export { exportToSarif } from './sarif.js';
-
-// Markdown export
-
 
 // Outcome verification and calibration feedback
 export { describeOutcomes, outcomeCounts, reconcileOpportunities, ruleFeedback, ruleOf } from './outcomes.js';

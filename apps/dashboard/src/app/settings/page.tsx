@@ -8,12 +8,13 @@
  * change is saved to the server or reported as failed with its message.
  */
 
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Copy, DatabaseBackup, KeyRound, Plus, Trash2 } from 'lucide-react';
+import { DatabaseBackup, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 import { OnThisPage, Page, Section, Stat, inputClass } from '@/components/page';
 import { ConfirmButton } from '@/components/confirm-button';
+import { CopyButton } from '@/components/copy-button';
 import { WorkspaceApiKeys } from '@/components/api-keys';
 import { DataView, isEmptyList } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
@@ -30,6 +31,7 @@ import {
   setGitCredential,
   takeBackup,
   updateConfig,
+  type ConfigChanges,
   type EffectiveConfig,
 } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
@@ -189,9 +191,7 @@ function PushHookPanel() {
                 <p className="font-medium">Secret generated. Copy it into GitHub now: it will not be shown again, and the previous one no longer works.</p>
                 <div className="mt-2 flex items-center gap-2">
                   <code className="wrap-anywhere text-text-primary">{secret}</code>
-                  <button type="button" onClick={() => void navigator.clipboard?.writeText(secret)} className={buttonClass('secondary', 'sm')} aria-label="Copy the secret">
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
+                  <CopyButton text={secret} name="the secret" />
                 </div>
               </div>
             )}
@@ -248,25 +248,45 @@ function PushHookPanel() {
 
 // ─── Deployment configuration ────────────────────────────────────────────────
 
+/** What an admin chooses for every analysis on this server, as `PATCH /api/v1/config` takes it. */
+const choicesOf = (c: EffectiveConfig) => ({
+  enable_reasoning: c.reasoning.enabled_by_default,
+  lookup_vulnerabilities: c.vulnerabilities.lookup_by_default,
+  keep_code: c.code.kept,
+});
+
+/** One of those choices: a box, what it does, and what it means for the project's data. */
+function Choice({ title, does, checked, onChange, disabled, children }: { title: string; does: string; checked: boolean; onChange: (checked: boolean) => void; disabled: boolean; children: ReactNode }) {
+  return (
+    <fieldset>
+      <legend className="mb-2 text-sm font-medium text-text-primary">{title}</legend>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" disabled={disabled} checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <span className="text-text-primary">
+          {does}
+          <span className="block text-xs text-text-secondary">{children}</span>
+        </span>
+      </label>
+    </fieldset>
+  );
+}
+
 function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfig; canEdit: boolean; onSaved: () => void }) {
-  const [reasoning, setReasoning] = useState(config.reasoning.enabled_by_default);
-  const [lookup, setLookup] = useState(config.vulnerabilities.lookup_by_default);
+  const saved = choicesOf(config);
+  const [chosen, setChosen] = useState(saved);
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
-
-  const reasoningChanged = reasoning !== config.reasoning.enabled_by_default;
-  const lookupChanged = lookup !== config.vulnerabilities.lookup_by_default;
+  const changes: ConfigChanges = Object.fromEntries(Object.entries(chosen).filter(([key, value]) => value !== saved[key as keyof typeof saved]));
+  const changed = Object.keys(changes).length > 0;
+  const choose = (choice: Partial<typeof chosen>) => setChosen((before) => ({ ...before, ...choice }));
 
   async function save(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
     setResult(null);
     try {
-      await updateConfig({
-        ...(reasoningChanged ? { enable_reasoning: reasoning } : {}),
-        ...(lookupChanged ? { lookup_vulnerabilities: lookup } : {}),
-      });
-      setResult({ ok: true, message: 'Saved. The next analysis uses these settings.' });
+      await updateConfig(changes);
+      setResult({ ok: true, message: changes.keep_code === false ? 'Saved, and the code kept until now is deleted.' : 'Saved. The next analysis uses these settings.' });
       onSaved();
     } catch (err) {
       setResult({ ok: false, message: errorMessage(err) });
@@ -290,55 +310,49 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
       }
     >
       <form onSubmit={save} className="space-y-4">
-        <fieldset>
-          <legend className="mb-2 text-sm font-medium text-text-primary">Language-model explanations</legend>
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="mt-1"
-              disabled={!canEdit}
-              checked={reasoning}
-              onChange={(e) => setReasoning(e.target.checked)}
-            />
-            <span className="text-text-primary">
-              After each analysis, ask the model to explain every open opportunity, debate the verdicts worth more evidence, and write a brief of the analysis
-              <span className="block text-xs text-text-secondary">
-                {config.reasoning.configured
-                  ? `Provider ${config.reasoning.provider} is configured on the server.`
-                  : 'No model is configured on the server (RECURRSIVE_LLM_API_KEY is not set), so no explanations are written even when this is on.'}{' '}
-                Each opportunity&apos;s evidence and the code at its first locations are sent to the provider, and for a debated
-                verdict the lines its lookups find in the repository; what was written for code that has not changed is reused without
-                asking again. The model never changes scores, impact or effort.
-              </span>
-            </span>
-          </label>
-        </fieldset>
+        <Choice
+          title="Code in results"
+          does="Keep the lines of code each result points at, so that whoever reads it sees the code"
+          checked={chosen.keep_code}
+          onChange={(keep_code) => choose({ keep_code })}
+          disabled={!canEdit}
+        >
+          A few lines around each place, as they were in the analyzed commit, with credentials in recognized forms redacted. They are kept on this
+          server with the project&apos;s latest analysis and seen by whoever may read its findings. Turning this off deletes those kept until now. A
+          repository can say no for itself with <code>output.code: false</code> in its configuration: either no is enough.
+        </Choice>
 
-        <fieldset>
-          <legend className="mb-2 text-sm font-medium text-text-primary">Known vulnerabilities</legend>
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="mt-1"
-              disabled={!canEdit}
-              checked={lookup}
-              onChange={(e) => setLookup(e.target.checked)}
-            />
-            <span className="text-text-primary">
-              In each analysis, ask {config.vulnerabilities.source} which package versions the project installs have known vulnerabilities
-              <span className="block text-xs text-text-secondary">
-                The names and versions in each project&apos;s lockfiles are sent to {config.vulnerabilities.source}, and nothing else: no code, no
-                paths, no project name. Names under a scope a project&apos;s <code>.npmrc</code> keeps on a registry of its own are never sent. This is the
-                workspace&apos;s default: a repository&apos;s own <code>vulnerabilities.lookup</code> (true or false) wins over it, and a project&apos;s
-                choice under its settings wins over both. A lookup that does not complete is said in the analysis, and its gate does not pass.
-              </span>
-            </span>
-          </label>
-        </fieldset>
+        <Choice
+          title="Language-model explanations"
+          does="After each analysis, ask the model to explain every open opportunity, debate the verdicts worth more evidence, and write a brief of the analysis"
+          checked={chosen.enable_reasoning}
+          onChange={(enable_reasoning) => choose({ enable_reasoning })}
+          disabled={!canEdit}
+        >
+          {config.reasoning.configured
+            ? `Provider ${config.reasoning.provider} is configured on the server.`
+            : 'No model is configured on the server (RECURRSIVE_LLM_API_KEY is not set), so no explanations are written even when this is on.'}{' '}
+          Each opportunity&apos;s evidence and the code at its first locations are sent to the provider, and for a debated
+          verdict the lines its lookups find in the repository; what was written for code that has not changed is reused without
+          asking again. The model never changes scores, impact or effort.
+        </Choice>
+
+        <Choice
+          title="Known vulnerabilities"
+          does={`In each analysis, ask ${config.vulnerabilities.source} which package versions the project installs have known vulnerabilities`}
+          checked={chosen.lookup_vulnerabilities}
+          onChange={(lookup_vulnerabilities) => choose({ lookup_vulnerabilities })}
+          disabled={!canEdit}
+        >
+          The names and versions in each project&apos;s lockfiles are sent to {config.vulnerabilities.source}, and nothing else: no code, no
+          paths, no project name. Names under a scope a project&apos;s <code>.npmrc</code> keeps on a registry of its own are never sent. This is the
+          workspace&apos;s default: a repository&apos;s own <code>vulnerabilities.lookup</code> (true or false) wins over it, and a project&apos;s
+          choice under its settings wins over both. A lookup that does not complete is said in the analysis, and its gate does not pass.
+        </Choice>
 
         {canEdit ? (
           <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" disabled={saving || (!reasoningChanged && !lookupChanged)} className={buttonClass('primary')}>
+            <button type="submit" disabled={saving || !changed} className={buttonClass('primary')}>
               {saving ? 'Saving…' : 'Save analysis settings'}
             </button>
             <Feedback result={result} />

@@ -11,7 +11,7 @@
  */
 
 import { exportToSarif } from '@recurrsive/opportunities';
-import { buildReport, type AnalysisReport, type ReportInput } from './model.js';
+import { buildReport, codeSourceOf, type AnalysisReport, type ReportInput } from './model.js';
 import { renderMarkdown } from './markdown.js';
 import { renderHtml } from './html.js';
 import type { ReportSection } from './sections.js';
@@ -53,7 +53,7 @@ export function generateReport(input: ReportInput, format: ReportFormat, options
     // The one SARIF implementation: open opportunities, in rank order
     const report = buildReport(input);
     const byId = new Map(input.opportunities.map((o) => [o.id, o]));
-    return exportToSarif(report.opportunities.open.map((o) => byId.get(o.id)!));
+    return exportToSarif(report.opportunities.open.map((o) => byId.get(o.id)!), { ...codeSourceOf(input), branch: input.project.branch });
   }
   const report = buildReport(input);
   switch (format) {

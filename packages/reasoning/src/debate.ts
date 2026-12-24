@@ -29,12 +29,11 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Citation, DebateOutcome, DebateRound, FindingDebate, FindingReading, FindingVerdict, Lookup, Opportunity } from '@recurrsive/core';
-import { FindingVerdictSchema, appendAll, nowISO } from '@recurrsive/core';
+import { FindingVerdictSchema, appendAll, nowISO, renderExcerpt } from '@recurrsive/core';
 import type { LLMAdapter } from './llm/adapter.js';
 import { ask, readAnswer, RejectedAnswer, upTo } from './ask.js';
 import { excerptsOf, explanationInputHash, inputWithExcerpts, ungroundedFigures, VERDICT_MEANINGS, type ShownCode } from './explain.js';
 import { MAX_LOOKUP_CHARS, MIN_LOOKUP_CHARS, renderEvidence, ShownLines, type CodeContext, type Evidence, type LookupOrigin } from './context.js';
-import { renderExcerpt } from './excerpt.js';
 
 /** Changes when the prompts or the rules change, so debates held under the old ones are held again. */
 const PROMPT_VERSION = 'debate-2';

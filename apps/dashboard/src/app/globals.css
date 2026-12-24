@@ -65,6 +65,14 @@
   --color-severity-low: var(--rc-severity-low);
   --color-severity-info: var(--rc-severity-info);
 
+  --color-code: var(--rc-code-bg);
+  --color-code-mark: var(--rc-code-mark);
+  --color-code-keyword: var(--rc-code-keyword);
+  --color-code-string: var(--rc-code-string);
+  --color-code-number: var(--rc-code-number);
+  --color-code-comment: var(--rc-code-comment);
+  --color-code-name: var(--rc-code-name);
+
   /* Compatibility aliases for existing utility classes. New UI code must use state-* and severity-* tokens. */
   --color-blue-100: var(--rc-info);
   --color-blue-200: var(--rc-info);

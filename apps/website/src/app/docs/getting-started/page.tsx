@@ -56,7 +56,7 @@ alias recurrsive="node $PWD/apps/cli/dist/bin.js"`}</Code>
         <p>
           It parses TypeScript, JavaScript, Python and Go (and the script of Vue, Svelte and Astro components), builds the knowledge graph and prints the ranked opportunities. Results are
           written to <code>.recurrsive/</code> in the repository: <code>opportunities.json</code>, <code>findings.json</code>,{' '}
-          <code>analysis.json</code>, <code>graph.db</code> and a report. The first analysis also writes{' '}
+          <code>code.json</code> (the lines they point at), <code>analysis.json</code>, <code>graph.db</code> and a report. The first analysis also writes{' '}
           <code>.recurrsive/.gitignore</code>, which keeps those results out of git and leaves the project&apos;s configuration
           (<code>.recurrsive/config.json</code>, below) to be committed. <code>recurrsive init</code> writes that configuration and says
           what an analysis will read here.
@@ -65,7 +65,7 @@ alias recurrsive="node $PWD/apps/cli/dist/bin.js"`}</Code>
 
       <Section title="3. Read and decide">
         <Code label="Review">{`recurrsive opportunities                       # ranked list
-recurrsive opportunities --detail <id>          # evidence, confidence, effort, validation plan
+recurrsive opportunities --detail <id>          # the code of each case, confidence, effort, validation plan
 recurrsive opportunities --accept <id> --reason "this sprint"
 recurrsive opportunities --reject <id> --false-positive --reason "generated code"
 recurrsive report --format html > report.html   # the report of the latest analysis, to share`}</Code>
