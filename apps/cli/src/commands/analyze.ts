@@ -41,7 +41,7 @@ import {
 import { notAskedLines } from '../output/not-asked.js';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { PipelineStage, ProductionSignals } from '@recurrsive/engine';
-import { CLOSED_STATUSES, OpportunityManager, computeScore, describeOutcomes, rankOpportunities, reconcileOpportunities, ruleFeedback } from '@recurrsive/opportunities';
+import { CLOSED_STATUSES, OpportunityManager, describeOutcomes, priority, rankOpportunities, reconcileOpportunities, ruleFeedback } from '@recurrsive/opportunities';
 import type { Opportunity } from '@recurrsive/core';
 import { BRIEF_ATTRIBUTION, generateReport, reasoningLines, REPORT_FILE_TYPES, REPORT_FORMATS } from '@recurrsive/presentation';
 import { gateOf, loadConfig } from '../config/loader.js';
@@ -422,9 +422,10 @@ function printReading({ reasoned }: Result, explained: boolean): void {
 /** One open opportunity in two lines: what it is, and its priority, confidence, effort and impact. */
 function printOpportunity(o: Opportunity): void {
   const q = o.expected_impact.quantification;
-  const impact = q?.status === 'quantified' ? `${q.metric}: ${q.low}–${q.high} ${q.unit}${q.period ? ` per ${q.period}` : ''}` : 'impact not quantified';
+  // Said when it is known; that it is not, and what would tell, is in the opportunity's detail
+  const impact = q?.status === 'quantified' ? `${q.metric}: ${q.low}–${q.high} ${q.unit}${q.period ? ` per ${q.period}` : ''}` : null;
   console.log(`  ${severityBadge(o.severity)} ${bold(o.title)}`);
-  console.log(dim(`     priority ${computeScore(o).toFixed(2)} · ${Math.round(o.confidence * 100)}% confidence · ~${o.effort.estimated_hours}h (${o.effort.t_shirt}) · ${impact}`));
+  console.log(dim(`     priority ${priority(o).toFixed(2)} · ${Math.round(o.confidence * 100)}% confidence · ~${o.effort.estimated_hours}h (${o.effort.t_shirt})${impact ? ` · ${impact}` : ''}`));
 }
 
 /** The findings by severity and the open opportunities in rank order, or why there are none. */
@@ -443,7 +444,8 @@ function printOpportunities({ run, open, reasoned }: Result, outputDir: string, 
   header('Top Opportunities');
   for (const o of open.slice(0, verbose ? open.length : 10)) printOpportunity(o);
   console.log('');
-  info(`Details: ${dim(join(outputDir, 'opportunities.json'))}  ·  ${cyan('recurrsive opportunities')}`);
+  info(`What to do now, with the code: ${cyan('recurrsive next')}  ·  every one of them: ${cyan('recurrsive opportunities')}`);
+  info(`Details: ${dim(join(outputDir, 'opportunities.json'))}`);
   const explained = open.filter((o) => o.explanation).length;
   if (explained > 0) info(`${explained} of ${open.length} open ${open.length === 1 ? 'opportunity has' : 'opportunities have'} the model's reading: ${cyan('recurrsive opportunities --detail <id>')}`);
 }

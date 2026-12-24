@@ -32,6 +32,8 @@ export type { AnalysisCoverage, CoverageReport, EvidenceCoverageSkip } from './c
 export { describeLookup, lookupVulnerabilities, osvSource, privateScopes, withoutDuplicates } from './vulnerabilities.js';
 export type { AdvisorySource } from './vulnerabilities.js';
 export { DEFAULT_GATE, describeGateRules, describeGateVerdict, evaluateGate, withFailOn } from './gate.js';
+export { projectInbox } from './inbox.js';
+export type { ProjectInbox } from './inbox.js';
 export { analyzeChange, changeLine, changeMarkdown, headDescription } from './change.js';
 export type { ChangeOptions, ChangeReport, FindingChange, SideAnalysis } from './change.js';
 export type { GateInput } from './gate.js';

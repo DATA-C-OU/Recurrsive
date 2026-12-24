@@ -1,0 +1,54 @@
+"use client";
+
+/**
+ * @module Opens
+ *
+ * What most people do not need at once, said by its name and opened by
+ * whoever does: a row of its own (`Opens`), or a line under what it is a
+ * detail of (`More`).
+ */
+
+import { useEffect, useRef, type ReactNode } from 'react';
+import { ChevronRight } from 'lucide-react';
+import clsx from 'clsx';
+
+/** What says that a row opens, and that it is open. */
+function Turn({ className }: { className?: string }) {
+  return <ChevronRight className={clsx('shrink-0 transition-transform group-open:rotate-90', className)} aria-hidden="true" />;
+}
+
+/** One row that opens. A link to its `id` opens it. */
+export function Opens({ id, summary, className, children, ...rest }: { id?: string; summary: ReactNode; className?: string; children: ReactNode; 'data-testid'?: string }) {
+  const row = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!id) return;
+    const openIfAsked = () => {
+      if (window.location.hash === `#${id}` && row.current) row.current.open = true;
+    };
+    openIfAsked();
+    window.addEventListener('hashchange', openIfAsked);
+    return () => window.removeEventListener('hashchange', openIfAsked);
+  }, [id]);
+  return (
+    <details ref={row} id={id} className={clsx('group scroll-mt-20 rounded-lg border border-edge bg-surface', className)} {...rest}>
+      <summary className="flex cursor-pointer list-none items-start gap-2 rounded-lg px-3 py-2 text-sm text-ink hover:bg-raised [&::-webkit-details-marker]:hidden">
+        <Turn className="mt-0.5 h-4 w-4 text-muted" />
+        <span className="min-w-0 flex-1 break-words">{summary}</span>
+      </summary>
+      <div className="space-y-3 border-t border-edge p-3">{children}</div>
+    </details>
+  );
+}
+
+/** A line that opens, in the size of the text around it. */
+export function More({ summary, className, children }: { summary: ReactNode; className?: string; children: ReactNode }) {
+  return (
+    <details className={clsx('group', className)}>
+      <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+        <Turn className="h-3.5 w-3.5" />
+        {summary}
+      </summary>
+      <div className="mt-1 space-y-1">{children}</div>
+    </details>
+  );
+}

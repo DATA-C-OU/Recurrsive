@@ -17,13 +17,14 @@ function withRun(explanations: Record<string, unknown> | undefined, brief: unkno
     const u = String(url);
     const listed = answerProjects(u);
     if (listed) return Promise.resolve(listed);
+    // What to do now is its own read, and these tests are about another part of the page
+    if (u.startsWith('/api/v1/inbox')) return Promise.resolve(jsonResponse({ data: { sections: [], next: null, open: 0, gate: { verdict: 'pass', summary: 'The gate passes.', not_judged: [] }, analyzed_at: '2026-12-01T07:00:30.000Z' } }));
     // The gate is its own read: these tests are about another part of the page, and their server has no verdict to give
     if (u.startsWith('/api/v1/gate')) return Promise.resolve(jsonResponse({ error: 'Not Found', code: 'NO_ANALYSIS', message: 'No analysis yet.' }, 404));
     if (u.startsWith('/api/v1/analysis/brief')) return Promise.resolve(jsonResponse({ data: brief }));
     if (u.startsWith('/api/v1/analysis/history')) {
       return Promise.resolve(jsonResponse({ data: [{ id: 'r1', startedAt: '2026-11-28T07:00:00.000Z', completedAt: '2026-11-28T07:00:30.000Z', durationMs: 30000, findingCount: 20, opportunityCount: 12, includeReasoning: true, status: 'success', error: null, ...(explanations ? { explanations } : {}) }], total: 1 }));
     }
-    if (u.startsWith('/api/v1/findings/summary')) return Promise.resolve(jsonResponse({ data: { total: 20, by_severity: { critical: 0, high: 4, medium: 10, low: 6 }, by_category: {}, by_analyzer: {} } }));
     if (u.startsWith('/api/v1/analysis/status')) return Promise.resolve(jsonResponse({ data: { phase: 'complete', progress: 100, message: '', startedAt: null, completedAt: null, error: null, project_id: 'p1', running: null, queued: 0 } }));
     return Promise.resolve(jsonResponse({ data: [], total: 0 }));
   });
@@ -55,15 +56,6 @@ describe('Overview: the explanation step of the latest analysis', () => {
     withRun({ requested: false, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0 });
     renderProjectPage(<OverviewPage />);
     expect(await screen.findByText(/^Took/)).toHaveTextContent(/^Took 30\.0 s\.$/);
-  });
-
-  it('each count of findings leads to them, filtered; a count of none leads nowhere', async () => {
-    withRun({ requested: false, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0 });
-    renderProjectPage(<OverviewPage />);
-    const medium = await screen.findByRole('link', { name: /^Medium\s*10$/ });
-    expect(medium).toHaveAttribute('href', '/projects/werhythm-production/findings?severity=medium');
-    expect(screen.getByRole('link', { name: /^Findings\s*20$/ })).toHaveAttribute('href', '/projects/werhythm-production/findings');
-    expect(screen.queryByRole('link', { name: /^Critical/ })).not.toBeInTheDocument();
   });
 
   it('an unchanged analysis still says how its debated verdicts stand', async () => {

@@ -189,6 +189,7 @@ describe('the dashboard\'s API client against the real server', () => {
     await call('getOpportunity', target.id);
     await call('getOpportunity', opportunities.data[0]!.id);
     await call('getGate');
+    await call('getInbox');
     await call('getHealthScore');
     await call('getHealthScoreHistory');
     await call('getPerformanceMetrics');

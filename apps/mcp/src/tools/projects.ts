@@ -8,6 +8,7 @@
  * - `get_project` — one project by ID or slug
  * - `compare_project_health` — projects ranked by their latest health score
  * - `get_analysis_brief` — the model's brief of the selected project's latest analysis
+ * - `get_inbox` — what to do now in the selected project, and why
  * - `get_gate` — whether the selected project passes its gate as it stands
  *
  * @packageDocumentation
@@ -16,7 +17,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { apiGet, apiGetList, apiGetEnvelope, apiErrorResult } from '../api.js';
-import type { ProjectRecord, ProjectHealthRow, ServerBrief, ServerGate } from '../server-types.js';
+import type { ProjectRecord, ProjectHealthRow, ServerBrief, ServerGate, ServerInbox } from '../server-types.js';
 import { jsonResult } from './result.js';
 import { defineTool } from './define.js';
 
@@ -100,6 +101,23 @@ export function registerProjectTools(server: McpServer): void {
         return jsonResult({ brief });
       } catch (error) {
         return apiErrorResult(error, 'get the analysis brief');
+      }
+    },
+  );
+
+  defineTool(
+    server,
+    'get_inbox',
+    'Read from the Recurrsive server: what to do now in the project RECURRSIVE_PROJECT names (or the server\'s only project), and why. ' +
+    '`next` is the one thing to do next; `sections` holds every opportunity that asks something, each once, in the first section it fits ' +
+    '(came back, fails the gate, needs a decision, accepted, waiting for an analysis), with the decisions recorded on the server applied, ' +
+    'then what is for information and what the latest analysis found fixed or gone. What the project\'s Overview shows.',
+    {},
+    async () => {
+      try {
+        return jsonResult(await apiGet<ServerInbox>('/api/v1/inbox'));
+      } catch (error) {
+        return apiErrorResult(error, 'get what to do next');
       }
     },
   );

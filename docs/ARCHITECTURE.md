@@ -788,7 +788,7 @@ the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).
   impacts stay `not_quantified`, because aggregate metrics cannot be attributed
   to the code locations a finding names.
 - `ranking.ts`: priority = `Σ weight(severity) × problems of each finding × confidence ÷ max(1, effort hours)`, where a finding is one problem per location unless it says otherwise (an import cycle or a coupled pair is one), with weights critical 40, high 10, medium
-  3, low 1 and info 0.3: the risk a fix removes per hour of work, Weighted
+  3, low 1 and info 0 (nothing to do yet): the risk a fix removes per hour of work, Weighted
   Shortest Job First (Reinertsen, *The Principles of Product Development
   Flow*), with severity as the cost of delay and the effort estimate as the
   job's size. Each location counts with its own finding's severity, and since
@@ -914,9 +914,32 @@ One primitive answers "may this project be said to pass?" on every surface:
 - Where it is asked: `analyze --gate` and `recurrsive gate` (exit code 2),
   `GET /api/v1/gate` (the stored rules over the opportunities as they are
   now, so a decision changes the answer at once), MCP's `check_gate` and
-  `get_gate`, the project's Overview, and the "Gate" part of the one report.
+  `get_gate`, the project's Overview (what fails it is the inbox's first section), and the "Gate" part of the one report.
   Each says the verdict and the rules in the same two sentences
   (`describeGateVerdict`, `describeGateRules`).
+
+### The inbox
+
+"What do I do now?" has one answer, `inboxOf` (`opportunities/src/inbox.ts`),
+a pure function of the opportunities, the gate's failing hits, when the latest
+analysis started and the code kept with it. `projectInbox`
+(`engine/src/inbox.ts`) asks the gate and adds its verdict, and the project's
+Overview (`GET /api/v1/inbox`), `recurrsive next` and MCP (`what_next`,
+`get_inbox`) print what it returns.
+
+- The sections are a list in the order they are worth a person's time
+  (`INBOX_SECTIONS`), and an opportunity is in the first that fits it, so it is
+  never counted twice. Within a section the ranking orders; nothing here
+  changes a rank.
+- `came_back_at` is on the opportunity itself: set when the analysis finds
+  again what it had verified as fixed, carried while nobody has decided, and
+  dropped by a decision. The words of a reason are never read for it.
+- Severity `info` means there is nothing to do yet (a version that cannot be
+  aligned until a package releases): such an opportunity is listed for
+  information and is never the next thing to do. Accepted, it is work like any
+  other; a project whose gate fails on it sees it there.
+- What closed is news once: `verified` and `gone` hold what was closed since
+  the latest analysis started, and the next analysis starts them again.
 
 ### Reasoning (`packages/reasoning`)
 

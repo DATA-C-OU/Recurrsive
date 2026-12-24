@@ -10,6 +10,7 @@ import type { HTMLAttributes, ReactNode } from 'react';
 import { CheckCircle2, Info, OctagonAlert, TriangleAlert, type LucideIcon } from 'lucide-react';
 import clsx from 'clsx';
 import { CopyButton } from '@/components/copy-button';
+import { More } from '@/components/opens';
 
 export type Tone = 'info' | 'success' | 'warning' | 'danger';
 
@@ -20,7 +21,7 @@ const LOOK: Record<Tone, { icon: LucideIcon; box: string; mark: string }> = {
   danger: { icon: OctagonAlert, box: 'border-danger/30 bg-danger/6', mark: 'text-danger' },
 };
 
-export function Callout({ tone, title, icon, spin = false, action, className, children, ...rest }: Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
+export function Callout({ tone, title, icon, spin = false, action, detail, className, children, ...rest }: Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   tone: Tone;
   /** What it says, in one sentence; what follows explains it. */
   title?: ReactNode;
@@ -29,6 +30,8 @@ export function Callout({ tone, title, icon, spin = false, action, className, ch
   spin?: boolean;
   /** What to press about it, at its end. */
   action?: ReactNode;
+  /** What stands behind it, for whoever asks: closed until opened. */
+  detail?: { summary: string; body: ReactNode };
 }) {
   const look = LOOK[tone];
   const Icon = icon ?? look.icon;
@@ -38,6 +41,7 @@ export function Callout({ tone, title, icon, spin = false, action, className, ch
       <div className="min-w-0 flex-1 break-words">
         {title && <p className="font-medium">{title}</p>}
         {children}
+        {detail && <More summary={detail.summary} className="mt-0.5">{detail.body}</More>}
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>

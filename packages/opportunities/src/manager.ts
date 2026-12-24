@@ -18,7 +18,7 @@ import type {
   Impact,
 } from '@recurrsive/core';
 import { OpportunitySchema } from '@recurrsive/core';
-import { computeScore, rankOpportunities } from './ranking.js';
+import { rankOpportunities } from './ranking.js';
 import { CLOSED_STATUSES } from './status.js';
 
 // ---------------------------------------------------------------------------
@@ -148,7 +148,7 @@ export class OpportunityManager {
     // decision it leaves does not follow it; other moves keep the last reason unless given a new one.
     const given = reason?.trim() ? reason : undefined;
     const decisionReason = given ?? (status === 'proposed' ? undefined : opp.decision_reason);
-    const { false_positive: _previous, decision_reason: _reason, ...rest } = opp;
+    const { false_positive: _previous, decision_reason: _reason, came_back_at: _decidedOn, ...rest } = opp;
     const updated: Opportunity = {
       ...rest,
       status,
@@ -306,16 +306,5 @@ export class OpportunityManager {
    */
   get count(): number {
     return this.store.size;
-  }
-
-  /**
-   * Get the composite score for a specific opportunity.
-   *
-   * @param id - Opportunity UUID
-   * @returns The composite score, or undefined if not found
-   */
-  getScore(id: string): number | undefined {
-    const opp = this.store.get(id);
-    return opp ? computeScore(opp) : undefined;
   }
 }

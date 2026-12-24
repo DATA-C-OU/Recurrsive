@@ -33,7 +33,7 @@ describe('CoverageNotice', () => {
     const summary = '12 of 40 rules ran; left out: ai, docs.';
     render(<CoverageNotice coverage={{ ...base, complete: false, rules: { run: 12, total: 40 }, not_run: ['ai', 'docs'], summary }} />);
     const note = screen.getByRole('status');
-    expect(note).toHaveTextContent('The numbers here are from the rules that ran.');
+    expect(note).toHaveTextContent('Not every rule ran: the numbers here are from those that did.');
     expect(note).toHaveTextContent(summary);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
@@ -78,7 +78,7 @@ describe('CoverageNotice', () => {
   it('says the numbers are of the source that was read when every rule ran over part of it', () => {
     const summary = 'All 51 rules ran; 3 of 5 source files were not read by the rules that read code (Java 1, Rust 1, Vue 1; Recurrsive reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components).';
     render(<CoverageNotice coverage={{ ...base, complete: false, rules: { run: 51, total: 51 }, code: { files: 5, read: 2, unread: { go: 1, java: 1, vue: 1 } }, summary }} />);
-    expect(screen.getByRole('status')).toHaveTextContent(`The numbers here are from the source files that were read. ${summary}`);
+    expect(screen.getByRole('status')).toHaveTextContent(`3 of 5 source files were not read: the numbers here are of the others.What this leaves out${summary}`);
   });
 
   it('says which rules ran on part of what they read, and that their silence was not a check', () => {

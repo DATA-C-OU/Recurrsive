@@ -459,26 +459,4 @@ describe('OpportunityManager', () => {
       expect(result.errors).toHaveLength(1);
     });
   });
-
-  // -----------------------------------------------------------------------
-  // getScore
-  // -----------------------------------------------------------------------
-
-  describe('getScore', () => {
-    it('returns a score for a known opportunity', () => {
-      const opp = makeOpp();
-      const mgr = new OpportunityManager([opp]);
-      const score = mgr.getScore(opp.id);
-
-      expect(score).toBeDefined();
-      expect(typeof score).toBe('number');
-      expect(score!).toBeGreaterThanOrEqual(0);
-      expect(score!).toBeLessThanOrEqual(1);
-    });
-
-    it('returns undefined for unknown id', () => {
-      const mgr = new OpportunityManager();
-      expect(mgr.getScore('nonexistent')).toBeUndefined();
-    });
-  });
 });

@@ -22,12 +22,12 @@ import { createServer } from '../server.js';
 const LOCAL_TOOLS = [
   'analyze_project', 'get_opportunities', 'get_opportunity_detail', 'query_graph', 'get_health_score',
   'list_findings', 'get_entity', 'trace_dependency', 'explain_entity', 'analyze_impact', 'search_graph',
-  'check_gate', 'check_change',
+  'what_next', 'check_gate', 'check_change',
 ];
 
 /** Tools that call the Recurrsive server's API (exercised in server-backed.test.ts). */
 const SERVER_TOOLS = [
-  'list_projects', 'get_project', 'compare_project_health', 'get_analysis_brief', 'get_gate',
+  'list_projects', 'get_project', 'compare_project_health', 'get_analysis_brief', 'get_inbox', 'get_gate',
   'list_server_opportunities', 'get_server_opportunity', 'decide_opportunity',
   'get_timeline', 'compare_analysis_runs',
   'search_codebase', 'get_audit_events',

@@ -235,6 +235,11 @@ a debate on those verdicts, and a brief of the analysis. It is kept in
 show it) and asked again only for what changed; an analysis without the flag
 asks no model, and drops what was written about code that has changed since.
 
+`recurrsive next` says what to do now and why: the one thing to do next with
+its code and the commands that decide it, then everything else that asks for a
+decision, a fix or an analysis, each once, and what the latest analysis found
+fixed. A project's Overview and MCP's `what_next` give the same answer.
+
 `recurrsive opportunities --detail <id>` shows what is wrong case by case, with
 the code of each place and the lines it points at marked. An analysis keeps a
 few lines around each place for that, credentials redacted, in

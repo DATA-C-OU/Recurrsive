@@ -35,6 +35,7 @@ These commands read those files:
 
 | Command | What it shows |
 |---------|---------------|
+| `next` | What to do now, and why: the one thing to do next with its code and the commands that decide it, then every opportunity that asks for a decision, a fix or an analysis, each in one section, and what the latest analysis found fixed; `--all`, `--json` |
 | `health` | Latest run: findings by severity and category, coverage, top open items, and the health index (0–100) with its formula stated |
 | `opportunities` | List, `--detail <id>` (what is wrong case by case with the code of each place, impact quantified or not + missing data, effort and its assumption, confidence and its basis), `--accept/--reject/--reopen <id>` (recorded in this checkout), `--json` |
 | `timeline` | Finding counts per run from `history.jsonl`; `--compare 1,3` shows per-rule changes |

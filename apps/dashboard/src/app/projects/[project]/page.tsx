@@ -1,48 +1,41 @@
 'use client';
 
 /**
- * A project's Overview: its latest successful analysis at a glance, a newer
- * failed run and why, whether it passes its gate, and Analyze. Every number comes
- * from the API; a project never analyzed says how to start.
+ * A project's Overview: what to do now, and why. The one thing to do next
+ * with its code, everything that asks for a decision, a fix or an analysis,
+ * and what the latest analysis found fixed; above it, which code this speaks
+ * for and whether the project passes its gate. The numbers are a page away,
+ * under Health and Findings. A project never analyzed says how to start.
  */
 
 import Link from 'next/link';
-import { Bot, ChevronRight, Rocket } from 'lucide-react';
-import { Page, Section, Stat } from '@/components/page';
+import { Rocket } from 'lucide-react';
+import { Page, Stat } from '@/components/page';
 import { Inline } from '@/components/inline';
+import { InboxView } from '@/components/inbox';
+import { Opens } from '@/components/opens';
 import { AnalysisStatusBar, AnalyzeButton, useAnalysisStatus } from '@/components/analysis-control';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { CommitLink } from '@/components/evidence-commits';
 import { useCurrentProject, useProjectHref, useProjects } from '@/lib/projects-context';
-import { DataView, EmptyState, ErrorState } from '@/components/data-state';
-import ScoreGauge from '@/components/score-gauge';
-import { Tag } from '@/components/callout';
-import { CoverageNotice, DimensionScore } from '@/components/coverage-notice';
-import HealthChart from '@/components/health-chart';
-import OpportunitiesList from '@/components/opportunities-list';
-import { SeverityBadge } from '@/components/category-badge';
+import { DataView, EmptyState } from '@/components/data-state';
+import { Callout, Tag } from '@/components/callout';
+import { CoverageNotice } from '@/components/coverage-notice';
 import { FailedRunBanner, latestRuns } from '@/components/failed-run';
 import { useLiveApi } from '@/hooks/useApi';
 import {
   getAnalysisBrief,
   getAnalysisHistory,
-  getFindingsSummary,
-  getHealthScore,
-  getHealthScoreHistory,
-  getOpportunities,
   getGate,
-  getOutcomes,
+  getHealthScore,
+  getInbox,
   getPerformanceMetrics,
   type BriefItem,
   type ExplanationOutcome,
-  type Gate,
-  type GateHit,
-  type OutcomeKind,
+  type Inbox,
 } from '@/lib/api';
 import { formatDateTime, formatDuration, humanize, plural } from '@/lib/format';
-
-const SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
 
 /** What the explanation step of the latest run did, in one line; a failure says why and where to look. */
 function ExplanationsLine({ outcome }: { outcome: ExplanationOutcome | undefined }) {
@@ -125,13 +118,8 @@ function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) 
     </>
   );
   return (
-    <details className="card group p-5">
-      <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-ink">
-        <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" aria-hidden="true" />
-        <Bot className="h-4 w-4" aria-hidden="true" />
-        The model&apos;s reading of this analysis
-      </summary>
-      <p className="mt-2 text-xs text-muted" data-testid="brief-label">
+    <Opens summary="The model's reading of this analysis">
+      <p className="text-xs text-muted" data-testid="brief-label">
         Written by a language model ({b.model}) on {formatDateTime(b.generated_at)} from this analysis: the rule engine&apos;s numbers and the
         explanations read together. It changes no number or rank; where its order differs from the ranking, it says why.
       </p>
@@ -154,247 +142,107 @@ function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) 
       )}
       <h3 className="mt-4 text-sm font-semibold text-ink">Health score</h3>
       <p className="mt-1 text-sm text-ink"><Inline text={b.health} /></p>
-    </details>
-  );
-}
-
-/** What each outcome of a re-analysis means, as a person says it; worst news first. */
-const OUTCOME_SAID: Array<{ kind: OutcomeKind; label: string; tone: string }> = [
-  { kind: 'regressed', label: 'Came back after a verified fix', tone: 'text-danger' },
-  { kind: 'validated', label: 'Fix verified', tone: 'text-success' },
-  { kind: 'progress', label: 'Fewer places, not fixed yet', tone: 'text-info' },
-  { kind: 'resolved_untracked', label: 'Gone with no change to its code and no decision recorded: not counted as a fix', tone: 'text-muted' },
-  { kind: 'suppressed', label: 'Suppressed in the repository: not counted as a fix', tone: 'text-muted' },
-];
-
-/**
- * Did what was done since the analysis before work: each opportunity the
- * latest analysis verified as fixed, found back, found fewer of, or found gone
- * without anyone having decided to fix it, linked to where it is decided.
- */
-function SinceLastAnalysis({ lastRun, first }: { lastRun: Run; first: boolean }) {
-  const href = useProjectHref();
-  const outcomes = useLiveApi(() => getOutcomes(100), [lastRun.startedAt]);
-  const opportunities = useLiveApi(() => getOpportunities({ limit: 200 }), [lastRun.startedAt]);
-  const titles = new Map((opportunities.data?.data ?? []).map((o) => [o.id, o.title]));
-  const since = (outcomes.data ?? []).filter((o) => o.at >= lastRun.startedAt && o.kind !== 'new');
-  const untracked = since.some((o) => o.kind === 'resolved_untracked');
-  return (
-    <Section title="Since the analysis before" description="Whether what was done in between worked, as this analysis measured it.">
-      {first ? (
-        <p className="text-sm text-muted">This is the project&apos;s first analysis: the next one says which fixes it verifies.</p>
-      ) : outcomes.error ? (
-        <ErrorState error={outcomes.error} onRetry={outcomes.reload} title="Could not load what changed" />
-      ) : outcomes.data === undefined ? (
-        <p className="text-sm text-muted">Loading…</p>
-      ) : since.length === 0 ? (
-        <p className="text-sm text-muted">Nothing that was open changed: no fix verified, none came back.</p>
-      ) : (
-        <ul className="space-y-2" aria-label="What changed since the analysis before">
-          {OUTCOME_SAID.flatMap(({ kind, label, tone }) =>
-            since.filter((o) => o.kind === kind).map((o, i) => (
-              <li key={`${o.opportunityId}-${kind}-${i}`} className="text-sm">
-                <span className={`font-medium ${tone}`}>{label}</span>
-                <span className="text-muted"> · </span>
-                <Link href={href(`/opportunities/${encodeURIComponent(o.opportunityId)}`)} className="text-link">
-                  {titles.get(o.opportunityId) ?? o.ruleId}
-                </Link>
-                <span className="block text-xs text-muted">{o.counts}</span>
-              </li>
-            )),
-          )}
-        </ul>
-      )}
-      {untracked && (
-        <p className="mt-3 text-xs text-muted">
-          Fixed on purpose? Accept an opportunity before fixing it, and the next analysis records the fix as verified.
-        </p>
-      )}
-    </Section>
+    </Opens>
   );
 }
 
 type Run = { startedAt: string; durationMs: number; findingCount: number; opportunityCount: number; commit?: string; explanations?: ExplanationOutcome };
 
-function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) {
-  const health = useLiveApi(() => getHealthScore(), []);
-  const summary = useLiveApi(() => getFindingsSummary(), []);
-  const opportunities = useLiveApi(() => getOpportunities({ status: 'open', limit: 5 }), []);
-  const history = useLiveApi(() => getHealthScoreHistory(), []);
-  const metrics = useLiveApi(() => getPerformanceMetrics(), []);
+/** Which code this speaks for, whether the project passes, and the way to its numbers, in one line. */
+function AnalysisStrip({ lastRun, inbox }: { lastRun: Run; inbox: Inbox | undefined }) {
   const href = useProjectHref();
-  const gate = useLiveApi(() => getGate(), []);
-  const g = gate.data;
-  const blocking = new Set((g?.failing ?? []).map((h) => h.id));
-
+  const health = useLiveApi(() => getHealthScore(), []);
   return (
     <>
-      {/* Which code this speaks for, what it found, and whether the project passes: before anything else */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted" data-testid="analysis-strip">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted" data-testid="analysis-strip">
+        {inbox && (
+          <span role="status" data-testid="gate-verdict">
+            <a href="#gate" title={inbox.gate.summary}>
+              <Tag tone={inbox.gate.verdict === 'pass' ? 'success' : 'danger'}>{inbox.gate.verdict === 'pass' ? 'Gate passes' : 'Gate fails'}</Tag>
+            </a>
+          </span>
+        )}
         <span>
           Analyzed {formatDateTime(lastRun.startedAt)}
-          {lastRun.commit && (
-            <>
-              {' '}at <CommitLink id={lastRun.commit} />
-            </>
-          )}
+          {lastRun.commit && <> at <CommitLink id={lastRun.commit} /></>}
         </span>
-        <span>· {plural(lastRun.findingCount, 'finding')} · {plural(lastRun.opportunityCount, 'open opportunity', 'open opportunities')}</span>
-        {g && (
-          <a href="#gate" className="rounded-full hover:underline">
-            <Tag tone={g.verdict === 'pass' ? 'success' : 'danger'}>
-              {g.verdict === 'pass' ? 'Gate passes' : `Gate fails on ${plural(g.failing.length, 'opportunity', 'opportunities')}`}
-            </Tag>
-          </a>
-        )}
+        <Link href={href('/findings')} className="text-link">{plural(lastRun.findingCount, 'finding')}</Link>
+        {health.data && <Link href={href('/health')} className="text-link">Health {health.data.overall_health}</Link>}
       </div>
+      {inbox && inbox.gate.not_judged.length > 0 && (
+        <Callout tone="danger" role="alert" title="The gate fails whatever is decided below.">
+          {inbox.gate.not_judged.map((reason) => <p key={reason}>{reason}</p>)}
+        </Callout>
+      )}
       <CoverageNotice coverage={health.data?.coverage} />
-
-      <div className="grid gap-6 xl:grid-cols-5">
-        <div className="xl:col-span-3">
-          <DataView state={opportunities} loadingLabel="Loading opportunities…">
-            {(page) => <OpportunitiesList opportunities={page.data} title="Do next" blocking={blocking} />}
-          </DataView>
-        </div>
-        <div className="xl:col-span-2">
-          <SinceLastAnalysis lastRun={lastRun} first={first} />
-        </div>
-      </div>
-
-      {g && <GateSection g={g} />}
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <DataView state={health} loadingLabel="Loading health score…">
-          {(h) => (
-            <Section title="Health score" description="From the latest analysis, 0–100">
-              <div className="flex items-center gap-6">
-                <ScoreGauge value={h.overall_health} size={110} label="Health" />
-                <dl className="flex-1 space-y-1.5 text-sm">
-                  {Object.entries(h.dimensions).map(([dim, score]) => (
-                    <div key={dim} className="flex justify-between gap-2">
-                      <dt className="text-muted">{humanize(dim)}</dt>
-                      <dd><DimensionScore dimension={dim} score={score} /></dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
-            </Section>
-          )}
-        </DataView>
-        <div className="space-y-4 lg:col-span-2">
-          <DataView state={summary} loadingLabel="Loading findings…">
-            {(s) => (
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
-                <Stat label="Findings" value={s.total} href={s.total > 0 ? href("/findings") : undefined} />
-                {SEVERITIES.map((sev) => (
-                  <Stat
-                    key={sev}
-                    label={humanize(sev)}
-                    value={s.by_severity[sev] ?? 0}
-                    href={(s.by_severity[sev] ?? 0) > 0 ? href(`/findings?severity=${sev}`) : undefined}
-                  />
-                ))}
-              </div>
-            )}
-          </DataView>
-          <DataView state={history} loadingLabel="Loading history…">
-            {(points) => <HealthChart data={points} />}
-          </DataView>
-        </div>
-      </div>
-
-      <BriefSection outcome={lastRun.explanations} />
-
-      {/* How the analysis itself went: for whoever looks after it, not for deciding what to do */}
-      <details className="card group p-5">
-        <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-ink">
-          <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" aria-hidden="true" />
-          About this analysis
-        </summary>
-        <div className="mt-3 space-y-3">
-          <p className="text-sm text-muted">
-            Took {formatDuration(lastRun.durationMs)}
-            {lastRun.explanations?.duration_ms !== undefined ? `, ${formatDuration(lastRun.explanations.duration_ms)} of it for the model's explanations` : ''}.
-          </p>
-          <ExplanationsLine outcome={lastRun.explanations} />
-          <DataView state={metrics} loadingLabel="Loading analysis metrics…">
-            {(list) =>
-              list.length === 0 ? null : (
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                  {list.map((m) => (
-                    <Stat key={m.label} label={m.label} value={`${m.value} ${m.unit}`} />
-                  ))}
-                </div>
-              )
-            }
-          </DataView>
-        </div>
-      </details>
     </>
   );
 }
 
-/** How many of the gate's warnings the Overview lists before it counts the rest. */
-const WARNINGS_SHOWN = 5;
-
-/** One opportunity the gate fails on or warns about, linked to where it is decided. */
-function GateHitItem({ hit, href }: { hit: GateHit; href: (path: string) => string }) {
+function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) {
+  const inbox = useLiveApi(() => getInbox(), [lastRun.startedAt]);
+  const closed = inbox.data?.sections.some((s) => s.key === 'verified' || s.key === 'gone' || s.key === 'came_back');
   return (
-    <li className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
-      <SeverityBadge severity={hit.severity} />
-      <Link href={href(`/opportunities/${encodeURIComponent(hit.id)}`)} className="font-medium text-link">
-        {hit.title}
-      </Link>
-      {hit.stated_by !== 'project' && (
-        <span className="text-xs text-muted">
-          judged at &quot;{hit.threshold}&quot;, the threshold of {hit.stated_by === 'rule' ? hit.rule ?? 'its rule' : humanize(hit.category).toLowerCase()}
-        </span>
+    <>
+      <AnalysisStrip lastRun={lastRun} inbox={inbox.data} />
+      <DataView state={inbox} loadingLabel="Loading what to do next…">{(data) => <InboxView inbox={data} />}</DataView>
+      {inbox.data && !closed && (
+        <p className="text-sm text-muted" data-testid="since-before">
+          {first
+            ? 'This is the project\'s first analysis: the one after a fix says whether it worked.'
+            : 'Since the analysis before: no fix verified, and none came back.'}
+        </p>
       )}
-    </li>
+      <BriefSection outcome={lastRun.explanations} />
+      <GateRules />
+      <AboutAnalysis lastRun={lastRun} />
+    </>
   );
 }
 
-/**
- * Whether the project passes its gate as it stands: the same answer the CLI
- * exits with and the API and MCP give. It reads the open opportunities, so a
- * decision recorded here changes it at once.
- */
-function GateSection({ g }: { g: Gate }) {
-  const href = useProjectHref();
-  const passes = g.verdict === 'pass';
+/** By which rules the project is judged, what they say of what was not read, and where they come from. */
+function GateRules() {
+  const gate = useLiveApi(() => getGate(), []);
+  const g = gate.data;
+  if (!g) return null;
   return (
-    <Section id="gate" title="Gate" description={g.rules_summary}>
-      <p className="flex flex-wrap items-center gap-2 text-sm text-ink" role="status" data-testid="gate-verdict">
-        <Tag tone={passes ? 'success' : 'danger'}>{passes ? 'Passes' : 'Fails'}</Tag>
-        {g.summary}
-      </p>
-      {g.failing.length > 0 && (
-        <ul className="mt-3 space-y-2" aria-label="Opportunities that fail the gate">
-          {g.failing.map((hit) => <GateHitItem key={hit.id} hit={hit} href={href} />)}
-        </ul>
-      )}
+    <Opens id="gate" summary="How the gate judges this project" data-testid="gate-rules">
+      <p className="text-sm text-ink">{g.summary} {g.rules_summary}</p>
       {g.warnings.length > 0 && (
-        <details className="mt-3">
-          <summary className="cursor-pointer text-sm text-muted">{plural(g.warnings.length, 'more opportunity', 'more opportunities')} warn without failing the gate</summary>
-          <ul className="mt-2 space-y-2" aria-label="Opportunities the gate warns about">
-            {g.warnings.slice(0, WARNINGS_SHOWN).map((hit) => <GateHitItem key={hit.id} hit={hit} href={href} />)}
-          </ul>
-          {g.warnings.length > WARNINGS_SHOWN && (
-            <p className="mt-2 text-xs text-muted">
-              and {g.warnings.length - WARNINGS_SHOWN} more, among the <Link href={href('/opportunities')} className="text-link">open opportunities</Link>.
-            </p>
-          )}
-        </details>
+        <p className="text-sm text-muted">{plural(g.warnings.length, 'opportunity warns', 'opportunities warn')} without failing it.</p>
       )}
-      {g.notes.map((note) => <p key={note} className="mt-3 text-sm text-warning">{note}</p>)}
-      <p className="mt-3 text-xs text-muted">
+      {g.notes.map((note) => <p key={note} className="text-sm text-muted">{note}</p>)}
+      <p className="text-sm text-muted">
         {g.failing.length > 0 ? 'A verified fix or a recorded decision clears it. ' : ''}
         {g.in_force.source === 'repository'
           ? <>The rules are the project&apos;s own, read from <code>{g.in_force.file}</code> at its latest analysis.</>
           : <>These are the default rules: the project states its own under <code>gate</code> in <code>.recurrsive/config.json</code>, in its repository.</>}
         {' '}<code>recurrsive analyze --gate</code> exits with the same verdict.
       </p>
-    </Section>
+    </Opens>
+  );
+}
+
+/** How the analysis itself went: for whoever looks after it, not for deciding what to do. */
+function AboutAnalysis({ lastRun }: { lastRun: Run }) {
+  const metrics = useLiveApi(() => getPerformanceMetrics(), []);
+  return (
+    <Opens summary="About this analysis">
+      <p className="text-sm text-muted">
+        Took {formatDuration(lastRun.durationMs)}
+        {lastRun.explanations?.duration_ms !== undefined ? `, ${formatDuration(lastRun.explanations.duration_ms)} of it for the model's explanations` : ''}.
+      </p>
+      <ExplanationsLine outcome={lastRun.explanations} />
+      <DataView state={metrics} loadingLabel="Loading analysis metrics…">
+        {(list) =>
+          list.length === 0 ? null : (
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              {list.map((m) => <Stat key={m.label} label={m.label} value={`${m.value} ${m.unit}`} />)}
+            </div>
+          )
+        }
+      </DataView>
+    </Opens>
   );
 }
 
@@ -450,9 +298,7 @@ export default function OverviewPage() {
             <>
               {failedSince[0] && <FailedRunBanner failed={failedSince[0]} lastSuccess={lastSuccess} />}
               {lastSuccess ? (
-                <>
-                  <AnalysisOverview lastRun={lastSuccess} first={r.filter((x) => x.status === 'success').length < 2} />
-                </>
+                <AnalysisOverview lastRun={lastSuccess} first={r.filter((x) => x.status === 'success').length < 2} />
               ) : (
                 <EmptyState title="No successful analysis yet" description="Fix what the error above names, then analyze again." />
               )}

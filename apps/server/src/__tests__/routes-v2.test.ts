@@ -82,7 +82,6 @@ vi.mock('@recurrsive/opportunities', () => ({
     getTopN: vi.fn().mockReturnValue([]),
     getById: vi.fn().mockReturnValue(undefined),
     get: vi.fn().mockReturnValue(undefined),
-    getScore: vi.fn().mockReturnValue(null),
     updateStatus: vi.fn().mockReturnValue(true),
     add: vi.fn(),
     export: vi.fn().mockReturnValue('{}'),

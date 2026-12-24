@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import type { Opportunity } from '@recurrsive/core';
-import { computeScore, rankOpportunities, priority, priorityBreakdown, priorityFormula, rankingOf, severityTotal } from '../ranking.js';
+import { rankOpportunities, priority, priorityBreakdown, priorityFormula, rankingOf, severityTotal } from '../ranking.js';
 
 // ---------------------------------------------------------------------------
 // Factory
@@ -100,31 +100,31 @@ function makeOpp(overrides: Partial<{
 }
 
 // ---------------------------------------------------------------------------
-// computeScore tests
+// priority tests
 // ---------------------------------------------------------------------------
 
-describe('computeScore', () => {
+describe('priority', () => {
   it('matches the documented formula', () => {
-    // medium (3) × 0.8 ÷ 8 hours = 0.3; score = 1 − e^(−0.3/10)
+    // medium (3) × 0.8 ÷ 8 hours
     const opp = makeOpp({ severity: 'medium', confidence: 0.8, estimated_hours: 8, occurrences: 1 });
-    expect(computeScore(opp)).toBeCloseTo(1 - Math.exp(-(3 * 0.8) / 8 / 10), 3);
+    expect(priority(opp)).toBeCloseTo(0.3, 10);
   });
 
   it('ranks higher severity above lower, all else equal', () => {
-    const a = computeScore(makeOpp({ severity: 'critical', estimated_hours: 4 }));
-    const b = computeScore(makeOpp({ severity: 'high', estimated_hours: 4 }));
-    const c = computeScore(makeOpp({ severity: 'low', estimated_hours: 4 }));
+    const a = priority(makeOpp({ severity: 'critical', estimated_hours: 4 }));
+    const b = priority(makeOpp({ severity: 'high', estimated_hours: 4 }));
+    const c = priority(makeOpp({ severity: 'low', estimated_hours: 4 }));
     expect(a).toBeGreaterThan(b);
     expect(b).toBeGreaterThan(c);
   });
 
-  it('lower effort produces a higher score, all else equal', () => {
-    expect(computeScore(makeOpp({ estimated_hours: 1 }))).toBeGreaterThan(computeScore(makeOpp({ estimated_hours: 16 })));
+  it('lower effort ranks higher, all else equal', () => {
+    expect(priority(makeOpp({ estimated_hours: 1 }))).toBeGreaterThan(priority(makeOpp({ estimated_hours: 16 })));
   });
 
   it('counts the risk of every location: more locations for the same work rank higher', () => {
-    const one = computeScore(makeOpp({ occurrences: 1, estimated_hours: 4 }));
-    const eight = computeScore(makeOpp({ occurrences: 8, estimated_hours: 4 }));
+    const one = priority(makeOpp({ occurrences: 1, estimated_hours: 4 }));
+    const eight = priority(makeOpp({ occurrences: 8, estimated_hours: 4 }));
     expect(eight).toBeGreaterThan(one);
   });
 
@@ -143,32 +143,25 @@ describe('computeScore', () => {
     expect(priority(mixed)).toBeLessThan(priority(worst));
   });
 
-  it('confidence scales the score', () => {
-    expect(computeScore(makeOpp({ confidence: 0.9 }))).toBeGreaterThan(computeScore(makeOpp({ confidence: 0.3 })));
+  it('confidence scales it', () => {
+    expect(priority(makeOpp({ confidence: 0.9 }))).toBeGreaterThan(priority(makeOpp({ confidence: 0.3 })));
   });
 
-  it('closed opportunities (validated, rejected, archived) score 0: they need no more work', () => {
-    expect(computeScore(makeOpp({ status: 'rejected' }))).toBe(0);
-    expect(computeScore(makeOpp({ status: 'archived' }))).toBe(0);
-    expect(computeScore(makeOpp({ status: 'validated' }))).toBe(0);
+  it('closed opportunities (validated, rejected, archived) have priority 0: they need no more work', () => {
+    expect(priority(makeOpp({ status: 'rejected' }))).toBe(0);
+    expect(priority(makeOpp({ status: 'archived' }))).toBe(0);
+    expect(priority(makeOpp({ status: 'validated' }))).toBe(0);
   });
 
   describe('edge cases', () => {
-    it('stays within [0, 1) for extreme inputs', () => {
-      const s = computeScore(makeOpp({ severity: 'critical', confidence: 1, estimated_hours: 0, occurrences: 10_000 }));
-      expect(s).toBeGreaterThan(0.99);
-      expect(s).toBeLessThanOrEqual(1);
-      expect(computeScore(makeOpp({ severity: 'info', confidence: 0 }))).toBe(0);
-    });
-
     it('falls back to estimated_days when hours are missing', () => {
-      expect(computeScore(makeOpp({ estimated_hours: undefined }))).toBeGreaterThan(0);
+      expect(priority(makeOpp({ estimated_hours: undefined }))).toBeGreaterThan(0);
     });
   });
 });
 
 describe('rankOpportunities', () => {
-  it('returns a new array sorted by composite score descending', () => {
+  it('returns a new array in descending priority', () => {
     const low = makeOpp({ id: '00000000-0000-0000-0000-000000000001', severity: 'low', confidence: 0.3 });
     const high = makeOpp({ id: '00000000-0000-0000-0000-000000000002', severity: 'critical', confidence: 0.9 });
     const mid = makeOpp({ id: '00000000-0000-0000-0000-000000000003', severity: 'medium', confidence: 0.6 });
@@ -177,6 +170,13 @@ describe('rankOpportunities', () => {
 
     expect(ranked[0]!.id).toBe(high.id);
     expect(ranked[ranked.length - 1]!.id).toBe(low.id);
+  });
+
+  it('puts what nothing can be done about yet after everything that can be, however cheap it is', () => {
+    const waits = makeOpp({ id: '00000000-0000-0000-0000-000000000001', severity: 'info', confidence: 1, effort: { t_shirt: 'xs', estimated_hours: 0.1, skills_required: [], dependencies: [] } });
+    const large = makeOpp({ id: '00000000-0000-0000-0000-000000000002', severity: 'low', confidence: 0.3, effort: { t_shirt: 'xl', estimated_hours: 200, skills_required: [], dependencies: [] } });
+    expect(rankOpportunities([waits, large]).map((o) => o.id)).toEqual([large.id, waits.id]);
+    expect(rankingOf([waits, large]).get(waits.id)).toMatchObject({ rank: 2, of: 2, priority: 0 });
   });
 
   it('does not mutate the original array', () => {
@@ -208,7 +208,7 @@ describe('priorityBreakdown and rankingOf', () => {
   it('states the inputs priority used and its result', () => {
     const o = makeOpp({ severity: 'high', confidence: 0.9, occurrences: 4, estimated_hours: 16 });
     // 4 high locations (40) × 0.9 ÷ 16 hours = 2.25
-    expect(priorityBreakdown(o)).toEqual({ severity_total: 40, confidence: 0.9, occurrences: 4, effort_hours: 16, priority: 2.25, score: computeScore(o) });
+    expect(priorityBreakdown(o)).toEqual({ severity_total: 40, confidence: 0.9, occurrences: 4, effort_hours: 16, priority: 2.25 });
     expect(priorityFormula(priorityBreakdown(o))).toBe('severity 40 (4 locations) × confidence 90% ÷ 16 hours of effort = 2.25');
   });
 

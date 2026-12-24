@@ -1,0 +1,43 @@
+/**
+ * What is wrong and where, with the code, as a terminal shows it: the same
+ * for one opportunity in full and for the one to do next.
+ */
+
+import { evidenceLines, placeShown, plural, type PlaceWithCode } from '@recurrsive/core';
+import type { OpportunityCases } from '@recurrsive/opportunities';
+import { bold, cyan, dim, header, withCode, yellow } from './terminal.js';
+
+/** Cases written with their code in a terminal, at most: the places of the others follow. */
+const CASES_SHOWN = 5;
+
+/** A place's code: its numbered lines, those the finding points at marked at their side. */
+export function printCode(place: PlaceWithCode): void {
+  if (!place.code) return;
+  const { lines, gap } = place.code;
+  const [from, to] = [place.start_line ?? 0, Math.max(place.start_line ?? 0, place.end_line ?? 0)];
+  for (const l of lines) {
+    if (gap && l.n === gap.to + 1) console.log(dim(`            … lines ${gap.from}–${gap.to} not shown …`));
+    console.log(`     ${l.n >= from && l.n <= to ? yellow('▌') : ' '} ${dim(String(l.n).padStart(4))}  ${l.text}`);
+  }
+}
+
+/** What is wrong, case by case: the statement, the place and its code, and the commits it counted when it was made from the history. */
+export function printCases({ cases, case_count: count, code_note: note }: OpportunityCases): void {
+  header(count > 1 ? `What Is Wrong, and Where (${count})` : 'What Is Wrong, and Where');
+  if (note) console.log(dim(`  ${note}`));
+  for (const [i, c] of cases.slice(0, CASES_SHOWN).entries()) {
+    console.log(`${i > 0 ? '\n' : ''}  ${bold(`${i + 1}.`)} ${withCode(c.statement)}`);
+    for (const place of c.locations.slice(0, 3)) {
+      const { name, note } = placeShown(place);
+      console.log(`     ${cyan(name)}${note ? dim(` (${note})`) : ''}`);
+      printCode(place);
+    }
+    if (c.locations.length > 3) console.log(dim(`     and ${plural(c.locations.length - 3, 'more place')}`));
+    for (const e of c.evidence) for (const [n, line] of evidenceLines(e).entries()) console.log(`     ${n > 0 ? '  ' : ''}${line}`);
+  }
+  const others = cases.slice(CASES_SHOWN).flatMap((c) => c.locations);
+  if (count <= CASES_SHOWN) return;
+  console.log(`\n  ${bold(`${count - Math.min(CASES_SHOWN, cases.length)} more:`)}`);
+  for (const place of others.slice(0, 20)) console.log(`  ${dim('→')} ${placeShown(place).name}`);
+  if (others.length > 20) console.log(dim(`  and ${plural(others.length - 20, 'more place')}; \`recurrsive opportunities --json\` lists them all`));
+}

@@ -122,6 +122,24 @@ the project last analyzed. Anything else is 409 `REPOSITORY_ANALYSED`:
 another repository is a new project. Until the address is changed, pushes to
 the new address match no project and are recorded as ignored.
 
+What to do now: `GET /api/v1/inbox` answers `{ sections, next, open, gate,
+analyzed_at }`. Every opportunity that asks something is in `sections` once,
+in the first that fits it, in this order: `came_back` (verified as fixed, and
+found again), `fails_gate`, `to_decide`, `to_fix` (accepted), `to_verify`
+(marked fixed). After them stand what asks for nothing: `to_know` (of severity
+`info`), and what the latest analysis closed, `verified` as a fix or `gone`
+without anything showing one. Only sections that hold something are given,
+each `{ key, title, says, items }` in rank order. An item says `why` it stands
+there, its `action` (`decide`, `fix`, `analyze`, or null) and that in words
+(`next`), its `ranking`, how many `places` it was found in and the first of
+them by name. `next`, beside the sections, is the one thing to do next, null
+when nothing asks for anything; `open` is how many do. `gate` is the verdict
+in a sentence, with `not_judged`: why it fails beyond the opportunities (an
+analyzer that failed, source nothing could read, rules that could not be
+read), which no decision clears. A decision moves an opportunity at once. The
+project's Overview, `recurrsive next` and MCP (`get_inbox`; `what_next` for a
+local analysis) give the same answer.
+
 The gate: `GET /api/v1/gate` answers whether the project passes its gate as it
 stands: `{ verdict: 'pass' | 'fail', failing, warnings, reasons, notes, open,
 in_force, summary, rules_summary, analyzed_at }`. Its open opportunities, with
@@ -287,10 +305,10 @@ Decisions: `GET /api/v1/opportunities?status=open` (or `closed`, or one status)
 lists opportunities; closed ones (validated, rejected, archived) rank last.
 Every opportunity the API returns (list, detail, a decision's answer) carries
 `ranking`: `{ rank, of, severity_total, confidence, occurrences, effort_hours,
-priority, score, formula }`, its rank among the open ones (`null` when closed)
+priority, formula }`, its rank among the open ones (`null` when closed)
 and the inputs of the one ranking formula, the severity weights of its
-problems summed (`severity_total`) × confidence ÷ max(1, effort hours), with
-score = 1 − e^(−priority/10). `formula` is that priority in one sentence with
+problems summed (`severity_total`) × confidence ÷ max(1, effort hours).
+`formula` is that priority in one sentence with
 its own numbers ("severity 42 (14 locations) × confidence 85% ÷ 3.8 hours of
 effort = 9.39"): what the dashboard, the CLI, the reports and MCP all show.
 `GET /api/v1/opportunities/:id`, and a decision's answer, add what is wrong

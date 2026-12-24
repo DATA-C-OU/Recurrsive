@@ -10,7 +10,7 @@
  */
 
 import type { GateVerdict, Opportunity } from '@recurrsive/core';
-import type { CoverageReport } from '@recurrsive/engine';
+import type { CoverageReport, ProjectInbox } from '@recurrsive/engine';
 import type { OpportunityCases } from '@recurrsive/opportunities';
 
 /** GET /api/v1/projects, /projects/:id (apps/server/src/project-records.ts). */
@@ -164,6 +164,9 @@ export interface ServerBrief {
   model: string;
   generated_at: string;
 }
+
+/** GET /api/v1/inbox (apps/server/src/routes/inbox.ts): what to do now, as every surface says it. */
+export type ServerInbox = ProjectInbox & { analyzed_at: string };
 
 /** GET /api/v1/gate (apps/server/src/routes/gate.ts): the engine's verdict, in the sentences every surface says. */
 export type ServerGate = GateVerdict & { summary: string; rules_summary: string; analyzed_at: string };

@@ -140,7 +140,7 @@ function priority(opp: Opportunity, all: readonly Opportunity[]): string[] {
     '## Priority',
     '',
     r.rank !== null
-      ? `Rank ${r.rank} of ${r.of} open, score ${r.score.toFixed(2)}: ${priorityFormula(r)}.`
+      ? `Rank ${r.rank} of ${r.of} open: ${priorityFormula(r)}.`
       : 'Not ranked: decided opportunities need no more work, so they rank below every open one.',
     '',
   ];

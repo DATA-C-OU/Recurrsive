@@ -132,6 +132,7 @@ export type { Judged, RuleFeedback } from './utils/calibration.js';
 
 export {
   placeName,
+  placeLine,
   placeShown,
   inCode,
   inlinePieces,

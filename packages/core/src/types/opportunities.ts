@@ -551,6 +551,8 @@ export const OpportunitySchema = z.object({
    * closed it.
    */
   resolution: z.enum(['verified', 'no_longer_detected', 'suppressed']).optional(),
+  /** When an analysis found it again after it had been verified as fixed; kept until somebody decides on it. */
+  came_back_at: z.iso.datetime().optional(),
 });
 
 /** Inferred TypeScript type for {@link OpportunitySchema}. */

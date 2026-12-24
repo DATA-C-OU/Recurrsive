@@ -15,7 +15,7 @@ import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { GateVerdict } from '@recurrsive/core';
-import { analyzeProject, evaluateGate } from '@recurrsive/engine';
+import { analyzeProject, evaluateGate, type ProjectInbox } from '@recurrsive/engine';
 import { OpportunityManager, ruleOf } from '@recurrsive/opportunities';
 import { createServer } from '../server.js';
 import { state } from '../state.js';
@@ -70,6 +70,9 @@ describe('with no record in the directory', () => {
     const fixed = state.getAnalysisCache()!.opportunities.find((o) => ruleOf(o) === RULE)!;
     expect(fixed).toMatchObject({ status: 'validated', resolution: 'verified' });
     expect(fixed.decision_reason).toContain('before it was accepted: the rule no longer reports it, and src/server.ts changed since it did.');
+    // What the agent is told to do now has it as the news of this analysis
+    const inbox = JSON.parse(await callTool('what_next')) as ProjectInbox;
+    expect(inbox.sections.find((s) => s.key === 'verified')!.items.map((i) => i.id)).toEqual([fixed.id]);
   });
 
   it('does not compare one project with another analyzed earlier in the session', async () => {

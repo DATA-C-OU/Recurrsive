@@ -2,13 +2,13 @@
  * @module @recurrsive/cli/commands
  *
  * Barrel export for all CLI command registration functions.
- * Exports 28 command registration functions for the full CLI suite.
  *
  * @packageDocumentation
  */
 
 export { registerInitCommand } from './init.js';
 export { registerAnalyzeCommand } from './analyze.js';
+export { registerNextCommand } from './next.js';
 export { registerOpportunitiesCommand } from './opportunities.js';
 export { registerGraphCommand } from './graph.js';
 export { registerTimelineCommand } from './timeline.js';
