@@ -39,7 +39,8 @@ describe('recurrsive change', () => {
     expect(text.output).toContain('security.shell-command-from-input');
     expect(text.output).toMatch(/This change introduces no finding and fixes \d+ findings\. It passes\./);
     // The base was analyzed once and kept by commit and rules
-    expect(await readdir(join(dir, '.recurrsive', 'commits'))).toHaveLength(1);
+    // Kept for the next time, and out of git's sight: it is no part of what the change does
+    expect((await readdir(join(dir, '.recurrsive', 'commits'))).sort()).toEqual(['.gitignore', expect.stringMatching(/^[0-9a-f]{32}\.json$/)]);
 
     const json = await run(dir, 'change', dir, '--base', 'HEAD', '--json');
     expect(JSON.parse(json.output)).toMatchObject({ verdict: 'pass', introduced: [], base: { ref: 'HEAD' } });

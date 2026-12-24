@@ -28,12 +28,11 @@ function placeLine(place: PlaceWithCode): string {
 /** Places of one case written out, at most; the others are counted. */
 const PLACES_SHOWN = 5;
 
-function oneCase(c: OpportunityCase, n: number): string[] {
+/** What stands under a case's statement: its places with their code, and what else it rests on. */
+export function caseBody(c: OpportunityCase): string[] {
   const places = c.locations.slice(0, PLACES_SHOWN);
   const more = placeCount(c.locations.slice(PLACES_SHOWN));
   return [
-    `${n}. ${c.statement}`,
-    '',
     ...places.flatMap((place) => [placeLine(place), ...(place.code ? ['', ...fenced(renderExcerpt(place.code))] : []), '']),
     ...(more > 0 ? [`and ${plural(more, 'more place')}`, ''] : []),
     // What it rests on besides the code: the commits a rule counted
@@ -49,7 +48,7 @@ export function caseLines({ cases, case_count: count, code_note: note }: Opportu
   const more = count - cases.length;
   return [
     ...(note ? [`_${note}_`, ''] : []),
-    ...cases.flatMap((c, i) => oneCase(c, i + 1)),
+    ...cases.flatMap((c, i) => [`${i + 1}. ${c.statement}`, '', ...caseBody(c)]),
     ...(more > 0 ? [`and ${more} more`, ''] : []),
   ];
 }

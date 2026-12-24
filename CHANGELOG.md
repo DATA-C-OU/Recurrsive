@@ -23,6 +23,13 @@ they remain in the git history.
   website and by the server itself at `/api/docs` (a page that loads nothing,
   in place of Swagger UI from a CDN); the MCP server's tools, resources and
   prompts at `/docs/mcp`; the commands and the rules as before.
+- What a change introduces is said where it is read: `recurrsive change`, the
+  summary of the GitHub Action's job and MCP's `check_change` show what is
+  wrong, the code on the lines the change wrote (each with the way to it on
+  the repository's host, when the commit is there), its known names and how to
+  fix it. A finding that grew shows the places the change added, not the ones
+  that were there. The base analysis the command keeps is no longer counted
+  among the change's uncommitted files.
 - Every rule says what the rest of the world calls what it finds: `SSRF`,
   `XSS`, `bus factor`, and the entry of a public catalog where there is one
   (`CWE-89`, `WCAG 1.1.1`), with its address. The names stand with an

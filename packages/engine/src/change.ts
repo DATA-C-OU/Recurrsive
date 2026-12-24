@@ -20,8 +20,10 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { VERSION, appendAll, placeNames, plural, type Finding, type GateRulesInForce, type Severity, inTextOrder } from '@recurrsive/core';
+import { VERSION, inTextOrder, keepCode, knownName, placeNames, plural, whyNoCode, type CodePlace, type Finding, type GateRulesInForce, type KeptCode, type KnownName, type Severity } from '@recurrsive/core';
 import { allRules } from '@recurrsive/analyzers';
+import { caseOf, type OpportunityCase } from '@recurrsive/opportunities';
+import { readCheckoutLines } from './checkout.js';
 import { describeGateRules, gateLevelOf } from './gate.js';
 import { git } from './git.js';
 import { analyzeProject, type AnalyzeOptions } from './pipeline.js';
@@ -44,6 +46,18 @@ export interface FindingChange {
   locations: Array<{ file: string; line?: number }>;
   /** For an introduced finding: whether the gate's rules fail or warn on it. */
   gate?: 'fail' | 'warn';
+  /** For an introduced finding, what a person needs to act on it where they read it. The most severe have it; the rest are a line each. */
+  detail?: IntroducedDetail;
+}
+
+/** An introduced finding in full: what is wrong, the code there, and how to fix it. */
+export interface IntroducedDetail extends OpportunityCase {
+  /** The places are those on lines the change wrote; false when none is, and they are all of the finding's. */
+  on_written_lines: boolean;
+  fix: string | null;
+  known_as: KnownName[];
+  /** Why some places have no code, when some have none. */
+  code_note: string | null;
 }
 
 /** What an analysis of one side needs to keep, for the comparison and for a later run (a base is analyzed once). */
@@ -237,10 +251,10 @@ function cacheKey(commit: string, options: ChangeOptions['analyze']): string {
   return createHash('sha256').update(JSON.stringify({ commit, version: VERSION, rules, selection })).digest('hex').slice(0, 32);
 }
 
-async function analyzeSide(dir: string, options: ChangeOptions['analyze']): Promise<SideAnalysis & { gate: GateRulesInForce }> {
+async function analyzeSide(dir: string, options: ChangeOptions['analyze']): Promise<SideAnalysis & { gate: GateRulesInForce; codeOff: KeptCode['off'] }> {
   const run = await analyzeProject(dir, { ...options, gitHistory: false, vulnerabilities: false });
   const notAssessed = Object.fromEntries((run.coverage.notAssessed ?? []).map((n) => [n.ruleId, n.files]));
-  return { findings: run.findings, suppressions: run.suppressions.applied, notAssessed, failed: run.analyzers.failed.map((f) => f.id), gate: run.gate };
+  return { findings: run.findings, suppressions: run.suppressions.applied, notAssessed, failed: run.analyzers.failed.map((f) => f.id), gate: run.gate, codeOff: run.code.off };
 }
 
 /** Analyze a commit of the repository at `root` in a temporary worktree, removed afterwards whatever happens. */
@@ -280,6 +294,65 @@ export function headDescription(head: ChangeReport['head'], shown = 3): string {
   return `${head.commit.slice(0, 10)} with ${plural(files.length, 'uncommitted file')} (${named}${more > 0 ? ` and ${more} more` : ''})`;
 }
 
+/** Introduced findings said in full, at most: more than a person reads of one change; the others are a line each. */
+const MOST_IN_FULL = 20;
+/** Places of one introduced finding shown with their code, at most. */
+const MOST_PLACES = 10;
+
+type Stretch = { from: number; to: number };
+
+/** The lines of each file the working tree wrote since the base: what `git diff` adds, and every line of a file git does not track yet. */
+async function linesWritten(root: string, base: string, uncommitted: readonly string[]): Promise<(place: CodePlace) => boolean> {
+  // Told to run neither an external diff nor a text conversion, which a repository's configuration can name
+  const patch = await git(root, ['diff', '--unified=0', '--relative', '--no-color', '--no-ext-diff', '--no-textconv', '--no-prefix', '--ignore-submodules', base, '--', '.']);
+  const written = new Map<string, Stretch[]>();
+  let file: string | undefined;
+  for (const line of patch.split('\n')) {
+    const named = /^\+\+\+ (.*?)\t?$/.exec(line)?.[1];
+    if (named !== undefined) written.set(file = named, []);
+    const added = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (added && file !== undefined && added[2] !== '0') written.get(file)?.push({ from: Number(added[1]), to: Number(added[1]) + Number(added[2] ?? 1) - 1 });
+  }
+  const untracked = new Set(uncommitted.filter((f) => !written.has(f)));
+  return ({ file: at, start_line: from, end_line: to }) => untracked.has(at) || (from != null && (written.get(at) ?? []).some((s) => from <= s.to && (to ?? from) >= s.from));
+}
+
+/** Where the head is on its host, when it is there: a commit no remote has would lead nowhere. */
+async function publishedHead(root: string, commit: string | null): Promise<{ repository: string; commit: string } | undefined> {
+  if (!commit) return undefined;
+  const onRemote = await gitLine(root, ['for-each-ref', '--count=1', '--contains', commit, 'refs/remotes']).catch(() => '');
+  const repository = onRemote ? await gitLine(root, ['config', '--get', 'remote.origin.url']).catch(() => '') : '';
+  return repository ? { repository, commit } : undefined;
+}
+
+/** Gives the introduced findings that are said in full what is wrong, the code of their places (those the change wrote, when it wrote some) and the fix. */
+async function addDetail(root: string, base: string, at: ChangeReport['head'], introduced: FindingChange[], head: SideAnalysis & { codeOff: KeptCode['off'] }): Promise<void> {
+  const shown = introduced.slice(0, MOST_IN_FULL);
+  if (shown.length === 0) return;
+  const isWritten = await linesWritten(root, base, at.uncommitted);
+  const published = await publishedHead(root, at.commit);
+  const uncommitted = new Set(at.uncommitted);
+  const byId = new Map(head.findings.map((f) => [f.id, f]));
+  const parts = shown.flatMap((change) => {
+    const finding = byId.get(change.id);
+    if (!finding) return [];
+    const written = finding.locations.filter(isWritten);
+    return [{ change, finding: written.length > 0 ? { ...finding, locations: written } : finding, onWrittenLines: written.length > 0 }];
+  });
+  const places = parts.flatMap(({ finding }) => finding.locations.slice(0, MOST_PLACES));
+  const kept: KeptCode = head.codeOff ? { files: {}, off: head.codeOff } : await keepCode(places, (file) => readCheckoutLines(root, file));
+  const rules = new Map(allRules().map((r) => [r.id, r]));
+  for (const { change, finding, onWrittenLines } of parts) {
+    const said = caseOf(finding, { kept, ...published }, MOST_PLACES);
+    // The lines of a file the working tree changed are not the commit's
+    for (const place of said.locations) if (uncommitted.has(place.file)) delete place.url;
+    change.detail = {
+      ...said, on_written_lines: onWrittenLines, fix: finding.suggested_fix ?? null, known_as: (rules.get(change.rule)?.knownAs ?? []).map(knownName),
+      code_note: whyNoCode(said.locations, kept, MOST_PLACES),
+    };
+  }
+}
+
 /** What the working tree at `root` does against its base. */
 export async function analyzeChange(root: string, options: ChangeOptions = {}): Promise<ChangeReport> {
   const base = await changeBase(root, options.base);
@@ -303,6 +376,7 @@ export async function analyzeChange(root: string, options: ChangeOptions = {}): 
     }
   }
   const compared = compareChange(baseSide, head, options.analyze?.gate ?? head.gate);
+  await addDetail(root, base.commit, { commit: headCommit, uncommitted }, compared.introduced, head);
   return { base, head: { commit: headCommit, uncommitted }, ...compared, summary: describeChange(compared) };
 }
 
@@ -316,31 +390,4 @@ function placesText(c: FindingChange, shown = 3): string {
 export function changeLine(c: FindingChange): string {
   const counts = c.before === 0 || c.after === 0 ? '' : ` (${c.before} → ${c.after})`;
   return `${c.severity} · ${c.title}${counts} · \`${c.rule}\` · ${placesText(c)}`;
-}
-
-/** What a change does, in Markdown: for a pull request, a job summary or an agent, the same on every surface. */
-export function changeMarkdown(report: ChangeReport): string {
-  const head = headDescription(report.head);
-  const lines = [
-    '## What this change does',
-    '',
-    `${report.verdict === 'pass' ? '✅' : '❌'} ${report.summary}`,
-    '',
-    `Judged against ${report.base.ref} (${report.base.commit.slice(0, 10)}), at ${head}. ${report.rules}`,
-  ];
-  const section = (title: string, list: readonly FindingChange[], line: (c: FindingChange) => string): void => {
-    if (list.length === 0) return;
-    lines.push('', `### ${title} (${list.length})`, '');
-    appendAll(lines, list.map((c) => `- ${line(c)}`));
-  };
-  const gateMark = (c: FindingChange): string => (c.gate === 'fail' ? '**fails the gate** · ' : c.gate === 'warn' ? 'warns · ' : '');
-  section('Introduced', report.introduced, (c) => `${gateMark(c)}${changeLine(c)}`);
-  section('Fixed', report.fixed, changeLine);
-  section('Suppressed in the code (a decision, not a fix)', report.suppressed, changeLine);
-  section('No longer judged (the rule cannot see them at the head; not counted as fixed)', report.noLongerAssessed, changeLine);
-  section('Judged now (the rule could not see them at the base; not counted as introduced)', report.newlyAssessed, changeLine);
-  if (report.notJudged.rules.length > 0) {
-    lines.push('', notJudgedLine(report));
-  }
-  return `${lines.join('\n')}\n`;
 }
