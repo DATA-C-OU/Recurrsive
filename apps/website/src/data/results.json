@@ -1,0 +1,1857 @@
+{
+ "made": {
+  "on": "2026-12-24",
+  "by": "559ece2fad",
+  "cores": 4
+ },
+ "example": {
+  "project": {
+   "name": "OWASP NodeGoat",
+   "what": "a web application made to teach security",
+   "language": "JavaScript",
+   "repository": "https://github.com/OWASP/NodeGoat",
+   "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8"
+  },
+  "analyzed_at": "2026-12-24T10:12:41.682Z",
+  "findings": 8,
+  "rules": 52,
+  "gate": {
+   "verdict": "fail",
+   "says": "3 open opportunities fail the gate (at or above \"high\")."
+  },
+  "next": "── Do This Next ──────────────────────────────────────\n\n  ⬤ Dynamic code evaluation (3)  ffc71c2a\n\n  3 dynamic evaluations in app/routes/contributions.js. Request data is in all of them.\n     app/routes/contributions.js:32–34\n         29  \n         30          /*jslint evil: true */\n         31          // Insecure use of eval() to parse inputs\n     ▌   32          const preTax = eval(req.body.preTax);\n     ▌   33          const afterTax = eval(req.body.afterTax);\n     ▌   34          const roth = eval(req.body.roth);\n         35  \n         36          /*\n         37          //Fix for A1 -1 SSJS Injection attacks - uses alternate method to eval\n\n  Why first: The gate fails at \"high\" or above. Rank 1 of 5: severity 120 (3 locations) × confidence 90% ÷ 7 hours of effort = 15.43.\n  What to do: Decide: accept it, or reject it with the reason.\n     recurrsive opportunities --accept ffc71c2a\n     recurrsive opportunities --reject ffc71c2a --reason \"<why>\"",
+  "opportunities": [
+   {
+    "id": "ffc71c2a-30bc-5538-aaeb-001970f639fb",
+    "title": "Dynamic code evaluation (3)",
+    "rule": "security.dynamic-code-evaluation",
+    "severity": "critical",
+    "category": "security",
+    "confidence": 0.9,
+    "rank": 1,
+    "formula": "severity 120 (3 locations) × confidence 90% ÷ 7 hours of effort = 15.43",
+    "hours": 7,
+    "why": "Evaluating strings as code turns any influence over that string into remote code execution, and defeats CSP and static analysis.",
+    "fix": "Replace with explicit parsing (JSON.parse, a lookup table, or a sandboxed expression evaluator with a fixed grammar).",
+    "found": 1,
+    "cases": [
+     {
+      "statement": "3 dynamic evaluations in app/routes/contributions.js. Request data is in all of them.",
+      "places": [
+       {
+        "file": "app/routes/contributions.js",
+        "name": "app/routes/contributions.js:32–34",
+        "marks": [
+         {
+          "from": 32,
+          "to": 34
+         }
+        ],
+        "url": "https://github.com/OWASP/NodeGoat/blob/c5cb68a7084e4ae7dcc60e6a98768720a81841e8/app/routes/contributions.js#L32-L34",
+        "lines": [
+         {
+          "n": 29,
+          "pieces": []
+         },
+         {
+          "n": 30,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "/*jslint evil: true */",
+            "kind": "comment"
+           }
+          ]
+         },
+         {
+          "n": 31,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "// Insecure use of eval() to parse inputs",
+            "kind": "comment"
+           }
+          ]
+         },
+         {
+          "n": 32,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "const",
+            "kind": "keyword"
+           },
+           {
+            "text": " preTax = "
+           },
+           {
+            "text": "eval",
+            "kind": "keyword"
+           },
+           {
+            "text": "(req."
+           },
+           {
+            "text": "body"
+           },
+           {
+            "text": "."
+           },
+           {
+            "text": "preTax"
+           },
+           {
+            "text": ");"
+           }
+          ]
+         },
+         {
+          "n": 33,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "const",
+            "kind": "keyword"
+           },
+           {
+            "text": " afterTax = "
+           },
+           {
+            "text": "eval",
+            "kind": "keyword"
+           },
+           {
+            "text": "(req."
+           },
+           {
+            "text": "body"
+           },
+           {
+            "text": "."
+           },
+           {
+            "text": "afterTax"
+           },
+           {
+            "text": ");"
+           }
+          ]
+         },
+         {
+          "n": 34,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "const",
+            "kind": "keyword"
+           },
+           {
+            "text": " roth = "
+           },
+           {
+            "text": "eval",
+            "kind": "keyword"
+           },
+           {
+            "text": "(req."
+           },
+           {
+            "text": "body"
+           },
+           {
+            "text": "."
+           },
+           {
+            "text": "roth"
+           },
+           {
+            "text": ");"
+           }
+          ]
+         },
+         {
+          "n": 35,
+          "pieces": []
+         },
+         {
+          "n": 36,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "/*",
+            "kind": "comment"
+           }
+          ]
+         },
+         {
+          "n": 37,
+          "pieces": [
+           {
+            "text": "        //Fix for A1 -1 SSJS Injection attacks - uses alternate method to eval",
+            "kind": "comment"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "338fe904-28b5-587e-907d-86d04f2c6e10",
+    "title": "Credentials committed to the repository (6 in 4 files)",
+    "rule": "security.hardcoded-credential",
+    "severity": "critical",
+    "category": "security",
+    "confidence": 0.65,
+    "rank": 2,
+    "formula": "severity 90 (6 locations) × confidence 65% ÷ 7 hours of effort = 8.36",
+    "hours": 7,
+    "why": "Anyone with read access to the repository or its history can use these credentials. Removing the line does not help: the secret stays in git history until it is rotated.",
+    "fix": "Rotate the credential now, then load it from a secret store or environment variable and add a secret scanner (e.g. gitleaks) to CI.",
+    "found": 4,
+    "cases": [
+     {
+      "statement": "artifacts/cert/server.key contains a private key.",
+      "places": [
+       {
+        "file": "artifacts/cert/server.key",
+        "name": "artifacts/cert/server.key:1",
+        "marks": [
+         {
+          "from": 1,
+          "to": 1
+         }
+        ],
+        "url": "https://github.com/OWASP/NodeGoat/blob/c5cb68a7084e4ae7dcc60e6a98768720a81841e8/artifacts/cert/server.key#L1",
+        "lines": [
+         {
+          "n": 1,
+          "pieces": [
+           {
+            "text": "-----BEGIN RSA PRIVATE KEY-----"
+           }
+          ]
+         },
+         {
+          "n": 2,
+          "pieces": [
+           {
+            "text": "[private key material redacted]"
+           }
+          ]
+         },
+         {
+          "n": 3,
+          "pieces": [
+           {
+            "text": "[private key material redacted]"
+           }
+          ]
+         },
+         {
+          "n": 4,
+          "pieces": [
+           {
+            "text": "[private key material redacted]"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "statement": "artifacts/db-reset.js assigns 3 literal values to password/secret-named variables (Admi… (9 chars), User… (9 chars), User… (9 chars)).",
+      "places": [
+       {
+        "file": "artifacts/db-reset.js",
+        "name": "artifacts/db-reset.js:18",
+        "marks": [
+         {
+          "from": 18,
+          "to": 18
+         }
+        ],
+        "url": "https://github.com/OWASP/NodeGoat/blob/c5cb68a7084e4ae7dcc60e6a98768720a81841e8/artifacts/db-reset.js#L18",
+        "lines": [
+         {
+          "n": 15,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "\"userName\"",
+            "kind": "string"
+           },
+           {
+            "text": ": "
+           },
+           {
+            "text": "\"admin\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 16,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "\"firstName\"",
+            "kind": "string"
+           },
+           {
+            "text": ": "
+           },
+           {
+            "text": "\"Node Goat\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 17,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "\"lastName\"",
+            "kind": "string"
+           },
+           {
+            "text": ": "
+           },
+           {
+            "text": "\"Admin\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 18,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "\"password\"",
+            "kind": "string"
+           },
+           {
+            "text": ": "
+           },
+           {
+            "text": "\"Ad… (9 chars)\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 19,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "//\"password\" : \"$2a$… (60 chars)\", // Ad… (9 chars)",
+            "kind": "comment"
+           }
+          ]
+         },
+         {
+          "n": 20,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "\"isAdmin\"",
+            "kind": "string"
+           },
+           {
+            "text": ": "
+           },
+           {
+            "text": "true",
+            "kind": "keyword"
+           }
+          ]
+         },
+         {
+          "n": 21,
+          "pieces": [
+           {
+            "text": "    }, {"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "file": "artifacts/db-reset.js",
+        "name": "artifacts/db-reset.js:27",
+        "marks": [
+         {
+          "from": 27,
+          "to": 27
+         }
+        ],
+        "url": "https://github.com/OWASP/NodeGoat/blob/c5cb68a7084e4ae7dcc60e6a98768720a81841e8/artifacts/db-reset.js#L27",
+        "lines": [
+         {
+          "n": 24,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "\"firstName\"",
+            "kind": "string"
+           },
+           {
+            "text": ": "
+           },
+           {
+            "text": "\"John\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 25,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "\"lastName\"",
+            "kind": "string"
+           },
+           {
+            "text": ": "
+           },
+           {
+            "text": "\"Doe\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 26,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "\"benefitStartDate\"",
+            "kind": "string"
+           },
+           {
+            "text": ": "
+           },
+           {
+            "text": "\"2030-01-10\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 27,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "\"password\"",
+            "kind": "string"
+           },
+           {
+            "text": ": "
+           },
+           {
+            "text": "\"Us… (9 chars)\"",
+            "kind": "string"
+           }
+          ]
+         },
+         {
+          "n": 28,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "// \"password\" : \"$2a$… (60 chars)\",// Us… (9 chars)",
+            "kind": "comment"
+           }
+          ]
+         },
+         {
+          "n": 29,
+          "pieces": [
+           {
+            "text": "    }, {"
+           }
+          ]
+         },
+         {
+          "n": 30,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "\"_id\"",
+            "kind": "string"
+           },
+           {
+            "text": ": "
+           },
+           {
+            "text": "3",
+            "kind": "number"
+           },
+           {
+            "text": ","
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "file": "artifacts/db-reset.js",
+        "name": "artifacts/db-reset.js:35",
+        "marks": [
+         {
+          "from": 35,
+          "to": 35
+         }
+        ],
+        "url": "https://github.com/OWASP/NodeGoat/blob/c5cb68a7084e4ae7dcc60e6a98768720a81841e8/artifacts/db-reset.js#L35",
+        "lines": [
+         {
+          "n": 32,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "\"firstName\"",
+            "kind": "string"
+           },
+           {
+            "text": ": "
+           },
+           {
+            "text": "\"Will\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 33,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "\"lastName\"",
+            "kind": "string"
+           },
+           {
+            "text": ": "
+           },
+           {
+            "text": "\"Smith\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 34,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "\"benefitStartDate\"",
+            "kind": "string"
+           },
+           {
+            "text": ": "
+           },
+           {
+            "text": "\"2025-11-30\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 35,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "\"password\"",
+            "kind": "string"
+           },
+           {
+            "text": ": "
+           },
+           {
+            "text": "\"Us… (9 chars)\"",
+            "kind": "string"
+           }
+          ]
+         },
+         {
+          "n": 36,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "//\"password\" : \"$2a$… (60 chars)\", // Us… (9 chars)",
+            "kind": "comment"
+           }
+          ]
+         },
+         {
+          "n": 37,
+          "pieces": [
+           {
+            "text": "    }];"
+           }
+          ]
+         },
+         {
+          "n": 38,
+          "pieces": []
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "statement": "config/env/development.js assigns 1 literal value to password/secret-named variables (v9dn… (26 chars)).",
+      "places": [
+       {
+        "file": "config/env/development.js",
+        "name": "config/env/development.js:6",
+        "marks": [
+         {
+          "from": 6,
+          "to": 6
+         }
+        ],
+        "url": "https://github.com/OWASP/NodeGoat/blob/c5cb68a7084e4ae7dcc60e6a98768720a81841e8/config/env/development.js#L6",
+        "lines": [
+         {
+          "n": 3,
+          "pieces": [
+           {
+            "text": "   "
+           },
+           {
+            "text": "zapHostName",
+            "kind": "name"
+           },
+           {
+            "text": ": "
+           },
+           {
+            "text": "\"192.168.56.20\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 4,
+          "pieces": [
+           {
+            "text": "   "
+           },
+           {
+            "text": "zapPort",
+            "kind": "name"
+           },
+           {
+            "text": ": "
+           },
+           {
+            "text": "\"8080\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 5,
+          "pieces": [
+           {
+            "text": "   "
+           },
+           {
+            "text": "// Required from Zap 2.4.1. This key is set in Zap Options -> API _Api Key.",
+            "kind": "comment"
+           }
+          ]
+         },
+         {
+          "n": 6,
+          "pieces": [
+           {
+            "text": "   "
+           },
+           {
+            "text": "zapApiKey",
+            "kind": "name"
+           },
+           {
+            "text": ": "
+           },
+           {
+            "text": "\"v9dn… (26 chars)\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 7,
+          "pieces": [
+           {
+            "text": "   "
+           },
+           {
+            "text": "// Required if debugging security regression tests.",
+            "kind": "comment"
+           }
+          ]
+         },
+         {
+          "n": 8,
+          "pieces": [
+           {
+            "text": "   "
+           },
+           {
+            "text": "zapApiFeedbackSpeed",
+            "kind": "name"
+           },
+           {
+            "text": ": "
+           },
+           {
+            "text": "5000",
+            "kind": "number"
+           },
+           {
+            "text": ", "
+           },
+           {
+            "text": "// Milliseconds.",
+            "kind": "comment"
+           }
+          ]
+         },
+         {
+          "n": 9,
+          "pieces": [
+           {
+            "text": "   "
+           },
+           {
+            "text": "environmentalScripts",
+            "kind": "name"
+           },
+           {
+            "text": ": ["
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "e92bbd9a-d9db-507b-ae29-edb3eab57036",
+    "title": "Server requests to a URL the request chose",
+    "rule": "security.request-chooses-server-url",
+    "severity": "high",
+    "category": "security",
+    "confidence": 0.75,
+    "rank": 3,
+    "formula": "severity 10 (1 location) × confidence 75% ÷ 1.5 hours of effort = 5.00",
+    "hours": 1.5,
+    "why": "Server-side request forgery: whoever sends the request picks where the server connects, from inside its network: cloud metadata endpoints (credentials), internal services and admin ports, with the server's own headers and credentials attached.",
+    "fix": "Resolve the host and refuse private, loopback and link-local addresses at connect time (not only by name), or allow only a configured list of hosts; never forward headers the request chose.",
+    "found": 1,
+    "cases": [
+     {
+      "statement": "1 server-side request in app/routes/research.js goes to a URL built from the request, with no check of its host.",
+      "places": [
+       {
+        "file": "app/routes/research.js",
+        "name": "app/routes/research.js:16–28",
+        "marks": [
+         {
+          "from": 16,
+          "to": 28
+         }
+        ],
+        "url": "https://github.com/OWASP/NodeGoat/blob/c5cb68a7084e4ae7dcc60e6a98768720a81841e8/app/routes/research.js#L16-L28",
+        "lines": [
+         {
+          "n": 13,
+          "pieces": []
+         },
+         {
+          "n": 14,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "if",
+            "kind": "keyword"
+           },
+           {
+            "text": " (req."
+           },
+           {
+            "text": "query"
+           },
+           {
+            "text": "."
+           },
+           {
+            "text": "symbol"
+           },
+           {
+            "text": ") {"
+           }
+          ]
+         },
+         {
+          "n": 15,
+          "pieces": [
+           {
+            "text": "            "
+           },
+           {
+            "text": "const",
+            "kind": "keyword"
+           },
+           {
+            "text": " url = req."
+           },
+           {
+            "text": "query"
+           },
+           {
+            "text": "."
+           },
+           {
+            "text": "url"
+           },
+           {
+            "text": " + req."
+           },
+           {
+            "text": "query"
+           },
+           {
+            "text": "."
+           },
+           {
+            "text": "symbol"
+           },
+           {
+            "text": ";"
+           }
+          ]
+         },
+         {
+          "n": 16,
+          "pieces": [
+           {
+            "text": "            "
+           },
+           {
+            "text": "return",
+            "kind": "keyword"
+           },
+           {
+            "text": " needle."
+           },
+           {
+            "text": "get",
+            "kind": "name"
+           },
+           {
+            "text": "(url, "
+           },
+           {
+            "text": "("
+           },
+           {
+            "text": "error, newResponse, body"
+           },
+           {
+            "text": ") =>"
+           },
+           {
+            "text": " {"
+           }
+          ]
+         },
+         {
+          "n": 17,
+          "pieces": [
+           {
+            "text": "                "
+           },
+           {
+            "text": "if",
+            "kind": "keyword"
+           },
+           {
+            "text": " (!error && newResponse."
+           },
+           {
+            "text": "statusCode"
+           },
+           {
+            "text": " === "
+           },
+           {
+            "text": "200",
+            "kind": "number"
+           },
+           {
+            "text": ") {"
+           }
+          ]
+         },
+         {
+          "n": 18,
+          "pieces": [
+           {
+            "text": "                    res."
+           },
+           {
+            "text": "writeHead",
+            "kind": "name"
+           },
+           {
+            "text": "("
+           },
+           {
+            "text": "200",
+            "kind": "number"
+           },
+           {
+            "text": ", {"
+           }
+          ]
+         },
+         {
+          "n": 19,
+          "pieces": [
+           {
+            "text": "                        "
+           },
+           {
+            "text": "\"Content-Type\"",
+            "kind": "string"
+           },
+           {
+            "text": ": "
+           },
+           {
+            "text": "\"text/html\"",
+            "kind": "string"
+           }
+          ]
+         },
+         {
+          "n": 20,
+          "pieces": [
+           {
+            "text": "                    });"
+           }
+          ]
+         },
+         {
+          "n": 21,
+          "pieces": [
+           {
+            "text": "                }"
+           }
+          ]
+         },
+         {
+          "n": 22,
+          "pieces": [
+           {
+            "text": "                res."
+           },
+           {
+            "text": "write",
+            "kind": "name"
+           },
+           {
+            "text": "("
+           },
+           {
+            "text": "\"<h1>The following is the stock information you requested.</h1>\\n\\n\"",
+            "kind": "string"
+           },
+           {
+            "text": ");"
+           }
+          ]
+         },
+         {
+          "n": 23,
+          "pieces": [
+           {
+            "text": "                res."
+           },
+           {
+            "text": "write",
+            "kind": "name"
+           },
+           {
+            "text": "("
+           },
+           {
+            "text": "\"\\n\\n\"",
+            "kind": "string"
+           },
+           {
+            "text": ");"
+           }
+          ]
+         },
+         {
+          "n": 24,
+          "pieces": [
+           {
+            "text": "                "
+           },
+           {
+            "text": "if",
+            "kind": "keyword"
+           },
+           {
+            "text": " (body) {"
+           }
+          ]
+         },
+         {
+          "n": 25,
+          "pieces": [
+           {
+            "text": "                    res."
+           },
+           {
+            "text": "write",
+            "kind": "name"
+           },
+           {
+            "text": "(body);"
+           }
+          ]
+         },
+         {
+          "n": 26,
+          "pieces": [
+           {
+            "text": "                }"
+           }
+          ]
+         },
+         {
+          "n": 27,
+          "pieces": [
+           {
+            "text": "                "
+           },
+           {
+            "text": "return",
+            "kind": "keyword"
+           },
+           {
+            "text": " res."
+           },
+           {
+            "text": "end",
+            "kind": "name"
+           },
+           {
+            "text": "();"
+           }
+          ]
+         },
+         {
+          "n": 28,
+          "pieces": [
+           {
+            "text": "            });"
+           }
+          ]
+         },
+         {
+          "n": 29,
+          "pieces": [
+           {
+            "text": "        }"
+           }
+          ]
+         },
+         {
+          "n": 30,
+          "pieces": []
+         },
+         {
+          "n": 31,
+          "pieces": [
+           {
+            "text": "        "
+           },
+           {
+            "text": "return",
+            "kind": "keyword"
+           },
+           {
+            "text": " res."
+           },
+           {
+            "text": "render",
+            "kind": "name"
+           },
+           {
+            "text": "("
+           },
+           {
+            "text": "\"research\"",
+            "kind": "string"
+           },
+           {
+            "text": ", {"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "4524ed05-0a18-52fb-adca-304301ad8b4c",
+    "title": "Runtime dependencies that nothing imports (4)",
+    "rule": "dependency.unused-runtime-dependency",
+    "severity": "low",
+    "category": "developer_experience",
+    "confidence": 0.79,
+    "rank": 4,
+    "formula": "severity 4 (4 locations) × confidence 79% ÷ 1 hour of effort = 3.16",
+    "hours": 0.7,
+    "why": "Unused dependencies add install time, image size and supply-chain exposure (every package can run install scripts) for no benefit.",
+    "fix": "Remove them (confirm with a clean install and test run), or move build-only tools to devDependencies.",
+    "found": 1,
+    "cases": [
+     {
+      "statement": "package.json declares `csurf`, `dont-sniff-mimetype`, `forever`, `helmet` but no file in the package imports them.",
+      "places": [
+       {
+        "file": "package.json",
+        "name": "package.json:11–12, 15–16",
+        "marks": [
+         {
+          "from": 11,
+          "to": 12
+         },
+         {
+          "from": 15,
+          "to": 16
+         }
+        ],
+        "url": "https://github.com/OWASP/NodeGoat/blob/c5cb68a7084e4ae7dcc60e6a98768720a81841e8/package.json#L11-L16",
+        "lines": [
+         {
+          "n": 8,
+          "pieces": [
+           {
+            "text": "    "
+           },
+           {
+            "text": "\"bcrypt-nodejs\"",
+            "kind": "name"
+           },
+           {
+            "text": ":"
+           },
+           {
+            "text": " "
+           },
+           {
+            "text": "\"0.0.3\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 9,
+          "pieces": [
+           {
+            "text": "    "
+           },
+           {
+            "text": "\"body-parser\"",
+            "kind": "name"
+           },
+           {
+            "text": ":"
+           },
+           {
+            "text": " "
+           },
+           {
+            "text": "\"^1.15.1\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 10,
+          "pieces": [
+           {
+            "text": "    "
+           },
+           {
+            "text": "\"consolidate\"",
+            "kind": "name"
+           },
+           {
+            "text": ":"
+           },
+           {
+            "text": " "
+           },
+           {
+            "text": "\"^0.14.1\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 11,
+          "pieces": [
+           {
+            "text": "    "
+           },
+           {
+            "text": "\"csurf\"",
+            "kind": "name"
+           },
+           {
+            "text": ":"
+           },
+           {
+            "text": " "
+           },
+           {
+            "text": "\"^1.8.3\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 12,
+          "pieces": [
+           {
+            "text": "    "
+           },
+           {
+            "text": "\"dont-sniff-mimetype\"",
+            "kind": "name"
+           },
+           {
+            "text": ":"
+           },
+           {
+            "text": " "
+           },
+           {
+            "text": "\"^1.0.0\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 13,
+          "pieces": [
+           {
+            "text": "    "
+           },
+           {
+            "text": "\"express\"",
+            "kind": "name"
+           },
+           {
+            "text": ":"
+           },
+           {
+            "text": " "
+           },
+           {
+            "text": "\"^4.13.4\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 14,
+          "pieces": [
+           {
+            "text": "    "
+           },
+           {
+            "text": "\"express-session\"",
+            "kind": "name"
+           },
+           {
+            "text": ":"
+           },
+           {
+            "text": " "
+           },
+           {
+            "text": "\"^1.13.0\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 15,
+          "pieces": [
+           {
+            "text": "    "
+           },
+           {
+            "text": "\"forever\"",
+            "kind": "name"
+           },
+           {
+            "text": ":"
+           },
+           {
+            "text": " "
+           },
+           {
+            "text": "\"^2.0.0\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 16,
+          "pieces": [
+           {
+            "text": "    "
+           },
+           {
+            "text": "\"helmet\"",
+            "kind": "name"
+           },
+           {
+            "text": ":"
+           },
+           {
+            "text": " "
+           },
+           {
+            "text": "\"^2.0.0\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 17,
+          "pieces": [
+           {
+            "text": "    "
+           },
+           {
+            "text": "\"marked\"",
+            "kind": "name"
+           },
+           {
+            "text": ":"
+           },
+           {
+            "text": " "
+           },
+           {
+            "text": "\"0.3.5\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 18,
+          "pieces": [
+           {
+            "text": "    "
+           },
+           {
+            "text": "\"mongodb\"",
+            "kind": "name"
+           },
+           {
+            "text": ":"
+           },
+           {
+            "text": " "
+           },
+           {
+            "text": "\"^2.1.18\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         },
+         {
+          "n": 19,
+          "pieces": [
+           {
+            "text": "    "
+           },
+           {
+            "text": "\"needle\"",
+            "kind": "name"
+           },
+           {
+            "text": ":"
+           },
+           {
+            "text": " "
+           },
+           {
+            "text": "\"2.2.4\"",
+            "kind": "string"
+           },
+           {
+            "text": ","
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "c011d413-3c5c-5e92-8c59-7d4b3dfd5e5f",
+    "title": "No security policy",
+    "rule": "docs.missing-security-policy",
+    "severity": "low",
+    "category": "documentation",
+    "confidence": 0.93,
+    "rank": 5,
+    "formula": "severity 1 (1 location) × confidence 93% ÷ 1 hour of effort = 0.93",
+    "hours": 1,
+    "why": "Researchers who find a vulnerability have no private channel to report it, so reports arrive as public issues or not at all.",
+    "fix": "Add SECURITY.md with how to report privately (e.g. GitHub private vulnerability reporting), supported versions and response times.",
+    "found": 1,
+    "cases": [
+     {
+      "statement": "No SECURITY.md found.",
+      "places": [
+       {
+        "file": "SECURITY.md",
+        "name": "SECURITY.md",
+        "about": {
+         "kind": "missing"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "fixed": {
+   "file": "app/routes/contributions.js",
+   "diff": [
+    {
+     "n": 32,
+     "kind": "before",
+     "pieces": [
+      {
+       "text": "        "
+      },
+      {
+       "text": "const",
+       "kind": "keyword"
+      },
+      {
+       "text": " preTax = "
+      },
+      {
+       "text": "eval",
+       "kind": "keyword"
+      },
+      {
+       "text": "(req."
+      },
+      {
+       "text": "body"
+      },
+      {
+       "text": "."
+      },
+      {
+       "text": "preTax"
+      },
+      {
+       "text": ");"
+      }
+     ]
+    },
+    {
+     "n": 33,
+     "kind": "before",
+     "pieces": [
+      {
+       "text": "        "
+      },
+      {
+       "text": "const",
+       "kind": "keyword"
+      },
+      {
+       "text": " afterTax = "
+      },
+      {
+       "text": "eval",
+       "kind": "keyword"
+      },
+      {
+       "text": "(req."
+      },
+      {
+       "text": "body"
+      },
+      {
+       "text": "."
+      },
+      {
+       "text": "afterTax"
+      },
+      {
+       "text": ");"
+      }
+     ]
+    },
+    {
+     "n": 34,
+     "kind": "before",
+     "pieces": [
+      {
+       "text": "        "
+      },
+      {
+       "text": "const",
+       "kind": "keyword"
+      },
+      {
+       "text": " roth = "
+      },
+      {
+       "text": "eval",
+       "kind": "keyword"
+      },
+      {
+       "text": "(req."
+      },
+      {
+       "text": "body"
+      },
+      {
+       "text": "."
+      },
+      {
+       "text": "roth"
+      },
+      {
+       "text": ");"
+      }
+     ]
+    },
+    {
+     "n": 32,
+     "kind": "after",
+     "pieces": [
+      {
+       "text": "        "
+      },
+      {
+       "text": "const",
+       "kind": "keyword"
+      },
+      {
+       "text": " preTax = "
+      },
+      {
+       "text": "Number",
+       "kind": "name"
+      },
+      {
+       "text": "(req."
+      },
+      {
+       "text": "body"
+      },
+      {
+       "text": "."
+      },
+      {
+       "text": "preTax"
+      },
+      {
+       "text": ");"
+      }
+     ]
+    },
+    {
+     "n": 33,
+     "kind": "after",
+     "pieces": [
+      {
+       "text": "        "
+      },
+      {
+       "text": "const",
+       "kind": "keyword"
+      },
+      {
+       "text": " afterTax = "
+      },
+      {
+       "text": "Number",
+       "kind": "name"
+      },
+      {
+       "text": "(req."
+      },
+      {
+       "text": "body"
+      },
+      {
+       "text": "."
+      },
+      {
+       "text": "afterTax"
+      },
+      {
+       "text": ");"
+      }
+     ]
+    },
+    {
+     "n": 34,
+     "kind": "after",
+     "pieces": [
+      {
+       "text": "        "
+      },
+      {
+       "text": "const",
+       "kind": "keyword"
+      },
+      {
+       "text": " roth = "
+      },
+      {
+       "text": "Number",
+       "kind": "name"
+      },
+      {
+       "text": "(req."
+      },
+      {
+       "text": "body"
+      },
+      {
+       "text": "."
+      },
+      {
+       "text": "roth"
+      },
+      {
+       "text": ");"
+      }
+     ]
+    }
+   ],
+   "says": "── Fixed (1) ─────────────────────────────────────────\n\n  critical · Dynamic code evaluation · `security.dynamic-code-evaluation` · app/routes/contributions.js:32–34\n\nℹ Not judged on a change: architecture.change-coupling, architecture.hotspot, architecture.knowledge-concentration, reliability.defect-prone-file, because they read the git history, which judges the branch, not the code the change wrote.\n\n  This change introduces no finding and fixes 1 finding. It passes."
+  }
+ },
+ "projects": [
+  {
+   "name": "OWASP NodeGoat",
+   "what": "a web application made to teach security",
+   "language": "JavaScript",
+   "repository": "https://github.com/OWASP/NodeGoat",
+   "commit": "c5cb68a708",
+   "files": 111,
+   "lines": 1837,
+   "seconds": 2.1,
+   "findings": 8,
+   "opportunities": 5
+  },
+  {
+   "name": "Go Test Bench",
+   "what": "planted flaws in five Go web frameworks",
+   "language": "Go",
+   "repository": "https://github.com/Contrast-Security-OSS/go-test-bench",
+   "commit": "9244570082",
+   "files": 162,
+   "lines": 3064,
+   "seconds": 1.6,
+   "findings": 8,
+   "opportunities": 7
+  },
+  {
+   "name": "PyGoat",
+   "what": "the same for Django",
+   "language": "Python",
+   "repository": "https://github.com/adeyosemanputra/pygoat",
+   "commit": "ade9cd1f91",
+   "files": 536,
+   "lines": 7653,
+   "seconds": 2,
+   "findings": 82,
+   "opportunities": 16
+  },
+  {
+   "name": "OWASP Juice Shop",
+   "what": "the largest of these training projects",
+   "language": "TypeScript",
+   "repository": "https://github.com/juice-shop/juice-shop",
+   "commit": "2ce4a9b3f6",
+   "files": 1500,
+   "lines": 71304,
+   "seconds": 7.9,
+   "findings": 107,
+   "opportunities": 27
+  },
+  {
+   "name": "Recurrsive",
+   "what": "this product, by itself",
+   "language": "TypeScript",
+   "repository": "https://github.com/DATA-C-OU/Recurrsive",
+   "commit": "559ece2fad",
+   "files": 1004,
+   "lines": 88531,
+   "seconds": 14.5,
+   "findings": 9,
+   "opportunities": 3
+  }
+ ]
+}
