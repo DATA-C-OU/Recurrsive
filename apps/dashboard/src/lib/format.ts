@@ -15,6 +15,14 @@ export function formatDateTime(value: string | null | undefined): string {
   return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
+/** `20:25` (local time), the time of day as `formatDateTime` writes it, or —. */
+export function formatTime(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === '') return DASH;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return DASH;
+  return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+}
+
 /** `27 Nov 2026`, or —. */
 export function formatDate(value: string | null | undefined): string {
   if (!value) return DASH;

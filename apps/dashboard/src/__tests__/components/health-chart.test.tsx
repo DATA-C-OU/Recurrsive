@@ -7,7 +7,8 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import HealthChart, { dayTicks, type HealthPoint } from '../../components/health-chart';
+import HealthChart, { dayTicks, timeTicks, type HealthPoint } from '../../components/health-chart';
+import { formatTime } from '@/lib/format';
 
 const WIDTH = 600;
 const HEIGHT = 240;
@@ -76,6 +77,21 @@ describe('HealthChart', () => {
     expect(screen.getByText(/Not every rule ran in these analyses\./)).toBeInTheDocument();
   });
 
+  it('side by side with others it is lower and says where it began and where it is, in place of the sentence the page says once', () => {
+    const { container } = render(<HealthChart compact title="Security" data={POINTS} />);
+    expect(container.querySelector('.recharts-surface')).not.toBeNull();
+    const caption = container.querySelector('figcaption')!;
+    // Read aloud as a sentence, shown as the two numbers the line joins
+    expect(caption.textContent).toBe('Securityfrom 85 to 85 → 92');
+    expect(caption.querySelector('.sr-only')!.textContent).toBe('from 85 to ');
+    expect(caption.querySelector('[aria-hidden="true"]')!.textContent).toBe('85 → ');
+    expect(screen.queryByText(/3 analyses from/)).toBeNull();
+    // The same scale as every chart beside it: 0 to 100, with three lines to read it by
+    const written = [...container.querySelectorAll('text')].map((t) => t.textContent);
+    expect(written).toEqual(expect.arrayContaining(['0', '50', '100']));
+    expect(written).not.toContain('25');
+  });
+
   it('does not draw a trend from a single analysis', () => {
     const { container } = render(<HealthChart data={POINTS.slice(0, 1)} />);
     expect(container.querySelector('.recharts-surface')).toBeNull();
@@ -106,7 +122,30 @@ describe('the time axis', () => {
     expect(days).toEqual(['Wed Dec 09 2026', 'Thu Dec 10 2026', 'Fri Dec 11 2026', 'Sat Dec 12 2026']);
     // a long range is thinned to at most six
     expect(dayTicks([at('2026-01-01T00:00:00'), at('2026-12-01T00:00:00')])!.length).toBeLessThanOrEqual(6);
-    // under two days, the chart's own ticks (by the hour)
+    // under two days the ticks are times of day
     expect(dayTicks([at('2026-12-12T01:00:00'), at('2026-12-12T09:00:00')])).toBeUndefined();
+  });
+
+  it('under two days it ticks at the analyses, never writing a time twice', () => {
+    const at = (s: string) => new Date(s).getTime();
+    // three analyses in one minute are one time on the axis
+    expect(timeTicks([at('2026-12-24T20:02:05'), at('2026-12-24T20:02:31'), at('2026-12-24T20:02:58')])).toEqual([at('2026-12-24T20:02:05')]);
+    // each time written once, at its first analysis, in order
+    const day = timeTicks([at('2026-12-24T14:30:00'), at('2026-12-24T09:15:00'), at('2026-12-24T09:15:40'), at('2026-12-24T20:02:00')])!;
+    expect(day.map((t) => formatTime(t))).toEqual(['09:15', '14:30', '20:02']);
+    // many analyses in a day are thinned to six, the first and the last among them
+    const many = Array.from({ length: 40 }, (_, i) => at('2026-12-24T00:00:00') + i * 30 * 60 * 1000);
+    const thinned = timeTicks(many)!;
+    expect(thinned).toHaveLength(6);
+    expect([thinned[0], thinned.at(-1)]).toEqual([many[0], many.at(-1)]);
+    expect(new Set(thinned.map((t) => formatTime(t))).size).toBe(6);
+    // over two days the days are the ticks, and with no analysis there are none
+    expect(timeTicks([at('2026-12-08T10:00:00'), at('2026-12-12T05:29:00')])).toBeUndefined();
+    expect(timeTicks([])).toBeUndefined();
+  });
+
+  it('says one day once, not as a range from itself to itself', () => {
+    render(<HealthChart data={[{ timestamp: '2026-12-24T09:00:00', score: 66 }, { timestamp: '2026-12-24T20:02:00', score: 62 }]} />);
+    expect(screen.getByText(/^2 analyses on 24 Dec 2026; latest score 62\.$/)).toBeInTheDocument();
   });
 });
