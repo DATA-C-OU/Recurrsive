@@ -148,7 +148,7 @@ export class OpportunityManager {
     // decision it leaves does not follow it; other moves keep the last reason unless given a new one.
     const given = reason?.trim() ? reason : undefined;
     const decisionReason = given ?? (status === 'proposed' ? undefined : opp.decision_reason);
-    const { false_positive: _previous, decision_reason: _reason, ...rest } = opp;
+    const { false_positive: _previous, decision_reason: _reason, came_back_at: _decidedOn, ...rest } = opp;
     const updated: Opportunity = {
       ...rest,
       status,

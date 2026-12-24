@@ -23,6 +23,8 @@ function serve(history: unknown[], status: Record<string, unknown> = {}) {
     const u = String(url);
     const listed = answerProjects(u);
     if (listed) return Promise.resolve(listed);
+    // What to do now is its own read, and these tests are about another part of the page
+    if (u.startsWith('/api/v1/inbox')) return Promise.resolve(jsonResponse({ data: { sections: [], next: null, open: 0, gate: { verdict: 'pass', summary: 'The gate passes.', not_judged: [] }, analyzed_at: '2026-12-01T07:00:30.000Z' } }));
     // The gate is its own read: these tests are about another part of the page, and their server has no verdict to give
     if (u.startsWith('/api/v1/gate')) return Promise.resolve(jsonResponse({ error: 'Not Found', code: 'NO_ANALYSIS', message: 'No analysis yet.' }, 404));
     if (u.startsWith('/api/v1/analysis/history')) return Promise.resolve(jsonResponse({ data: history, total: history.length }));
@@ -43,7 +45,7 @@ describe('a failed latest analysis', () => {
     const banner = await screen.findByTestId('failed-run');
     expect(banner).toHaveTextContent('Cloning the repository failed: authentication required');
     expect(banner).toHaveTextContent(/Showing the last successful analysis/);
-    expect(screen.getByText(/20 findings · 12 open opportunities/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '20 findings' })).toBeInTheDocument();
   });
 
   it('Overview with no successful run says so instead of zeros', async () => {

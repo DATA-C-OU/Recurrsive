@@ -8,12 +8,12 @@
  * The first are open; each of the others opens where it is.
  */
 
-import { ChevronRight } from 'lucide-react';
 import { CodeBlock, placeName } from '@/components/code-block';
 import { DebateNote } from '@/components/debate-note';
 import { Tag } from '@/components/callout';
 import { EvidenceCommits } from '@/components/evidence-commits';
 import { Inline } from '@/components/inline';
+import { Opens } from '@/components/opens';
 import { VERDICT } from '@/components/verdict';
 import type { FindingReading, OpportunityCase, PlaceWithCode } from '@/lib/api';
 import { plural } from '@/lib/format';
@@ -23,19 +23,6 @@ const OPEN_AT_FIRST = 3;
 
 /** Places of one case, or of one finding, on a page, at most: as many as the server gives with their code. */
 const MOST_PLACES = 100;
-
-/** One row that opens: its name when closed, what it holds when open. */
-export function Opens({ summary, children }: { summary: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <details className="group rounded-lg border border-edge">
-      <summary className="flex cursor-pointer list-none items-start gap-2 rounded-lg px-3 py-2 text-sm text-ink hover:bg-raised [&::-webkit-details-marker]:hidden">
-        <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90" aria-hidden="true" />
-        <span className="min-w-0 flex-1 break-words">{summary}</span>
-      </summary>
-      <div className="space-y-3 border-t border-edge p-3">{children}</div>
-    </details>
-  );
-}
 
 /** What the model said of a place it read. */
 export function Reading({ reading }: { reading: FindingReading }) {

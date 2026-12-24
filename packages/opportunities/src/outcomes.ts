@@ -226,6 +226,7 @@ class Reconciliation {
       ...(old.status === 'rejected' && old.false_positive !== undefined ? { false_positive: old.false_positive } : {}),
       ...(old.implemented_at ? { implemented_at: old.implemented_at } : {}),
       ...(old.explanation && !cur.explanation ? { explanation: old.explanation } : {}),
+      ...(old.came_back_at && old.status === 'proposed' ? { came_back_at: old.came_back_at } : {}),
     };
     if (closedByAnalysis(old)) return this.detectedAgain(carried);
     // A person's decision stands while the rule still fires
@@ -260,6 +261,7 @@ class Reconciliation {
       opportunity: {
         ...carried,
         status: 'proposed',
+        came_back_at: this.now,
         decision_reason: `Regressed on ${this.day}: ${plural(after, 'occurrence')} after being validated.`,
         actual_impact: impact(`Regressed: rule fires again (${after}).`, 0, after),
       },

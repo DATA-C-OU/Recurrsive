@@ -331,6 +331,15 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(gate.failing.length).toBeGreaterThan(0);
   });
 
+  it('get_inbox gives what to do now in the project, as the server says it', async () => {
+    const inbox = await toolJson('get_inbox');
+    const direct = await (await fetch(`${apiUrl}/api/v1/inbox`, { headers: adminAuth })).json() as { data: unknown };
+    expect(inbox).toEqual(direct.data);
+    expect(inbox.next).toEqual(inbox.sections[0].items[0]);
+    // The fix the second analysis verified is the news of the latest one
+    expect(inbox.sections.find((s: { key: string }) => s.key === 'verified').items.map((i: { id: string }) => i.id)).toContain(fixedId);
+  });
+
   it('the server\'s opportunities: listed in rank order, read with their decision and issue, and decided as the key\'s owner', async () => {
     const listed = await toolJson('list_server_opportunities', { status: 'open', limit: 5 });
     const direct = await (await fetch(`${apiUrl}/api/v1/opportunities?status=open`, { headers: adminAuth })).json() as { data: Array<{ id: string }>; total: number };

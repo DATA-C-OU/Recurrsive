@@ -122,6 +122,24 @@ the project last analyzed. Anything else is 409 `REPOSITORY_ANALYSED`:
 another repository is a new project. Until the address is changed, pushes to
 the new address match no project and are recorded as ignored.
 
+What to do now: `GET /api/v1/inbox` answers `{ sections, next, open, gate,
+analyzed_at }`. Every opportunity that asks something is in `sections` once,
+in the first that fits it, in this order: `came_back` (verified as fixed, and
+found again), `fails_gate`, `to_decide`, `to_fix` (accepted), `to_verify`
+(marked fixed). After them stand what asks for nothing: `to_know` (of severity
+`info`), and what the latest analysis closed, `verified` as a fix or `gone`
+without anything showing one. Only sections that hold something are given,
+each `{ key, title, says, items }` in rank order. An item says `why` it stands
+there, its `action` (`decide`, `fix`, `analyze`, or null) and that in words
+(`next`), its `ranking`, how many `places` it was found in and the first of
+them by name. `next`, beside the sections, is the one thing to do next, null
+when nothing asks for anything; `open` is how many do. `gate` is the verdict
+in a sentence, with `not_judged`: why it fails beyond the opportunities (an
+analyzer that failed, source nothing could read, rules that could not be
+read), which no decision clears. A decision moves an opportunity at once. The
+project's Overview, `recurrsive next` and MCP (`get_inbox`; `what_next` for a
+local analysis) give the same answer.
+
 The gate: `GET /api/v1/gate` answers whether the project passes its gate as it
 stands: `{ verdict: 'pass' | 'fail', failing, warnings, reasons, notes, open,
 in_force, summary, rules_summary, analyzed_at }`. Its open opportunities, with

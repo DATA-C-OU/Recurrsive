@@ -319,6 +319,13 @@ function aboutOf(place: CodePlace, kept: KeptCode | null | undefined): PlaceAbou
   return file && place.start_line != null && isWholeFile(file.lines, place.start_line, place.end_line, KEPT_SIZE) ? { kind: 'file', lines: file.lines } : undefined;
 }
 
+/** A place in one line of text, with what is to be said of it: `src/a.ts:12`, `src/a.ts (812 lines)`, `SECURITY.md (missing)`. */
+export function placeLine(place: CodePlace, kept: KeptCode | null | undefined): string {
+  const about = aboutOf(place, kept);
+  const { name, note } = placeShown({ ...place, ...(about ? { about } : {}) });
+  return note ? `${name} (${note})` : name;
+}
+
 /** Why some of the places shown with their code have none, in one sentence for a person; null when each that names a line has it. */
 export function whyNoCode(places: readonly PlaceWithCode[], kept: KeptCode | null | undefined, most = MOST_WITH_CODE): string | null {
   const named = places.slice(0, most).filter((p) => p.start_line != null && p.about === undefined);

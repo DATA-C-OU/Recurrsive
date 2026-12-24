@@ -23,6 +23,10 @@ export type { PriorityBreakdown, Ranking } from './ranking.js';
 export { casesOf } from './cases.js';
 export type { CasesSize, OpportunityCase, OpportunityCases } from './cases.js';
 
+// What to do now
+export { INBOX_SECTIONS, inboxOf } from './inbox.js';
+export type { Inbox, InboxAction, InboxInput, InboxItem, InboxSection, InboxSectionKey } from './inbox.js';
+
 // SARIF export
 export { exportToSarif } from './sarif.js';
 

@@ -11,6 +11,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AlertTriangle, BellRing, CheckCircle2, RefreshCw, Trash2 } from "lucide-react";
+import { More } from "@/components/opens";
 import { buttonClass } from "@/components/button-class";
 import { Page, Section, Stat, inputClass } from "@/components/page";
 import { ConfirmButton } from "@/components/confirm-button";
@@ -196,10 +197,9 @@ function LatestRead({ signals }: { signals: ProductionSignals }) {
               </ul>
             )}
             {quiet.length > 0 && (
-              <details className="mt-3 text-sm text-muted">
-                <summary className="cursor-pointer text-ink">{plural(quiet.length, "alert")} not firing</summary>
-                <p className="mt-1 break-words">{quiet.map((a) => a.name).join(", ")}</p>
-              </details>
+              <More summary={`${plural(quiet.length, "alert")} not firing`} className="mt-3 text-sm text-muted">
+                <p className="break-words">{quiet.map((a) => a.name).join(", ")}</p>
+              </More>
             )}
           </>
         )}

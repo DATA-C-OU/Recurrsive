@@ -36,6 +36,7 @@ import { VERSION } from '@recurrsive/core';
 import {
   registerInitCommand,
   registerAnalyzeCommand,
+  registerNextCommand,
   registerOpportunitiesCommand,
   registerGraphCommand,
   registerTimelineCommand,
@@ -84,7 +85,7 @@ export function createProgram(): Command {
 
   // Each command says where it works: on what `analyze` wrote here, or against a server
   registerAs('local', program, [
-    registerInitCommand, registerAnalyzeCommand, registerOpportunitiesCommand, registerGraphCommand, registerTimelineCommand,
+    registerInitCommand, registerAnalyzeCommand, registerNextCommand, registerOpportunitiesCommand, registerGraphCommand, registerTimelineCommand,
     registerHealthCommand, registerReportCommand, registerConfigCommand, registerSearchCommand, registerGateCommand, registerChangeCommand,
   ]);
   registerAs('server', program, [

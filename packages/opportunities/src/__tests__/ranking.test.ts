@@ -179,6 +179,13 @@ describe('rankOpportunities', () => {
     expect(ranked[ranked.length - 1]!.id).toBe(low.id);
   });
 
+  it('puts what nothing can be done about yet after everything that can be, however cheap it is', () => {
+    const waits = makeOpp({ id: '00000000-0000-0000-0000-000000000001', severity: 'info', confidence: 1, effort: { t_shirt: 'xs', estimated_hours: 0.1, skills_required: [], dependencies: [] } });
+    const large = makeOpp({ id: '00000000-0000-0000-0000-000000000002', severity: 'low', confidence: 0.3, effort: { t_shirt: 'xl', estimated_hours: 200, skills_required: [], dependencies: [] } });
+    expect(rankOpportunities([waits, large]).map((o) => o.id)).toEqual([large.id, waits.id]);
+    expect(rankingOf([waits, large]).get(waits.id)).toMatchObject({ rank: 2, of: 2, priority: 0 });
+  });
+
   it('does not mutate the original array', () => {
     const opps = [
       makeOpp({ id: '00000000-0000-0000-0000-000000000001', severity: 'low' }),

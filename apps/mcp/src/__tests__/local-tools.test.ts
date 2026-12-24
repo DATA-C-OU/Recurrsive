@@ -15,7 +15,7 @@ import type { AddressInfo } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { plural, VERSION, type GateVerdict } from '@recurrsive/core';
-import { analyzeProject, describeGateRules, describeGateVerdict, evaluateGate, scoreFindings } from '@recurrsive/engine';
+import { analyzeProject, describeGateRules, describeGateVerdict, evaluateGate, projectInbox, scoreFindings, type ProjectInbox } from '@recurrsive/engine';
 import { generateReport } from '@recurrsive/presentation';
 import { createServer } from '../server.js';
 import { state } from '../state.js';
@@ -148,6 +148,16 @@ describe('local tools on a real analysis', () => {
     expect(gate.rules_summary).toBe('Fails on an open opportunity at "high" or above, warns at "medium" or above (the default rules).');
     expect(gate.failing.length).toBeGreaterThan(0);
     expect(gate.warnings.length).toBeGreaterThan(0);
+  });
+
+  it('what_next names the first thing to do, and puts every open opportunity in one section', async () => {
+    const cache = state.getAnalysisCache()!;
+    const inbox = JSON.parse((await callTool('what_next')).text) as ProjectInbox;
+    expect(inbox).toEqual(projectInbox({ opportunities: cache.opportunities, coverage: cache.coverage, inForce: cache.gate, since: cache.startedAt, kept: cache.code }));
+    expect(inbox.sections[0]!.key).toBe('fails_gate');
+    expect(inbox.next).toEqual(inbox.sections[0]!.items[0]);
+    expect(inbox.next).toMatchObject({ action: 'decide', ranking: { rank: 1 } });
+    expect(inbox.sections.flatMap((s) => s.items)).toHaveLength(cache.opportunities.length);
   });
 
   it('check_gate reads the project\'s own rules from its configuration', async () => {

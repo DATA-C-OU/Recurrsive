@@ -77,21 +77,14 @@ export interface GateInput {
   inForce?: GateRulesInForce;
 }
 
-/** The gate's answer for a project as it stands. */
-export function evaluateGate(input: GateInput): GateVerdict {
+/**
+ * Why a project cannot be said to pass, whatever its opportunities are: what
+ * the analysis could not finish or read, and rules that could not be read.
+ * No decision and no fix of an opportunity clears one of these.
+ */
+export function notJudged(input: GateInput): string[] {
   const inForce = input.inForce ?? DEFAULT_GATE;
-  const open = input.opportunities.filter((o) => !isClosed(o));
-  const failing: GateHit[] = [];
-  const warnings: GateHit[] = [];
-  for (const opportunity of open) {
-    const judged = gateLevelOf(inForce.rules, { rule: ruleOf(opportunity), category: opportunity.category, severity: opportunity.severity });
-    if (judged) (judged.level === 'fail' ? failing : warnings).push(hit(opportunity, judged.threshold, judged.stated_by));
-  }
-
   const reasons: string[] = [];
-  if (failing.length > 0) {
-    reasons.push(`${plural(failing.length, 'open opportunity fails', 'open opportunities fail')} the gate${sharedThreshold(failing)}.`);
-  }
   // Evidence that was never there (a shallow checkout has no full git history) is said in
   // coverage and leaves the rules that read it unrun, without failing the gate. What the
   // analysis set out to do and could not finish is different: an analyzer that failed, or
@@ -117,6 +110,24 @@ export function evaluateGate(input: GateInput): GateVerdict {
   if (inForce.problem) {
     reasons.push(`The project's gate rules could not be read (${inForce.problem}), so it cannot be said to pass.`);
   }
+  return reasons;
+}
+
+/** The gate's answer for a project as it stands. */
+export function evaluateGate(input: GateInput): GateVerdict {
+  const inForce = input.inForce ?? DEFAULT_GATE;
+  const open = input.opportunities.filter((o) => !isClosed(o));
+  const failing: GateHit[] = [];
+  const warnings: GateHit[] = [];
+  for (const opportunity of open) {
+    const judged = gateLevelOf(inForce.rules, { rule: ruleOf(opportunity), category: opportunity.category, severity: opportunity.severity });
+    if (judged) (judged.level === 'fail' ? failing : warnings).push(hit(opportunity, judged.threshold, judged.stated_by));
+  }
+
+  const reasons = [
+    ...(failing.length > 0 ? [`${plural(failing.length, 'open opportunity fails', 'open opportunities fail')} the gate${sharedThreshold(failing)}.`] : []),
+    ...notJudged(input),
+  ];
 
   // A rule the project names and the analysis does not have (misspelled, or removed since) gates nothing: said, so it is not relied on
   const known = new Set(allRules().map((r) => r.id));
@@ -124,7 +135,7 @@ export function evaluateGate(input: GateInput): GateVerdict {
   const notes = unknown.length > 0
     ? [`The gate's rules name ${unknownRules(unknown, '"')}, which ${unknown.length === 1 ? 'is no rule' : 'are no rules'} of this analysis: ${unknown.length === 1 ? 'it gates' : 'they gate'} nothing.`]
     : [];
-  const unavailable = [...new Set(evidenceSkipped.filter((skip) => skip.state !== 'failed').map((skip) => skip.ruleId))];
+  const unavailable = [...new Set((input.coverage.evidenceSkipped ?? []).filter((skip) => skip.state !== 'failed').map((skip) => skip.ruleId))];
   if (unavailable.length > 0) {
     notes.push(`The gate did not assess ${namedRules(unavailable)} because required evidence was unavailable; see analysis coverage.`);
   }

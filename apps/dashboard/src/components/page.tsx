@@ -49,7 +49,7 @@ export function Page({
     return (
       <div className="flex min-h-screen flex-col">
         <Header title={title} subtitle={subtitle} />
-        <div className="flex-1 p-6">
+        <div className="flex-1 p-6 max-sm:p-4">
           <div className="card mx-auto max-w-lg p-8 text-center">
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-line bg-fill text-muted">
               <Lock className="h-6 w-6" aria-hidden="true" />
@@ -77,9 +77,11 @@ export function Page({
   return (
     <div className="flex min-h-screen flex-col">
       <Header title={title} subtitle={subtitle} actions={actions} />
-      <div className={clsx('mx-auto w-full max-w-[var(--rc-content-max)] flex-1 space-y-6 p-6', className)}>
-        <EngineChangedNotice />
-        {children}
+      <div className="flex-1 p-6 max-sm:p-4">
+        <div className={clsx('mx-auto w-full max-w-[var(--rc-content-max)] space-y-6', className)}>
+          <EngineChangedNotice />
+          {children}
+        </div>
       </div>
     </div>
   );

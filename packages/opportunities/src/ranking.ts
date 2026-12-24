@@ -10,13 +10,17 @@ import type { Opportunity, Severity } from '@recurrsive/core';
 import { isClosed } from './status.js';
 import { inTextOrder } from '@recurrsive/core';
 
-/** Relative weight of a severity level (a critical issue ≈ 10 low ones). */
+/**
+ * Relative weight of a severity level: 3 to 10 times the one below. `info`
+ * weighs nothing, as in the health index: it says there is nothing to do yet,
+ * so it never ranks above something there is.
+ */
 export const SEVERITY_WEIGHT: Record<Severity, number> = {
   critical: 40,
   high: 10,
   medium: 3,
   low: 1,
-  info: 0.3,
+  info: 0,
 };
 
 /** Effort in hours as the ranking uses it: the estimate, floored at one hour so a trivial fix cannot dominate. */

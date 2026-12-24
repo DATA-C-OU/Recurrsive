@@ -4,6 +4,7 @@
  * How a verdict of the model was checked against more of the repository.
  */
 
+import { More } from '@/components/opens';
 import { Inline } from '@/components/inline';
 import { VERDICT } from '@/components/verdict';
 import type { Citation, FindingDebate } from '@/lib/api';
@@ -41,9 +42,8 @@ export function DebateNote({ debate: d }: { debate: FindingDebate }) {
     <div className="mt-1 text-xs text-muted" data-testid="debate">
       <p className={d.outcome === 'changed' || d.outcome === 'disputed' ? 'text-warning' : undefined}>{ending}</p>
       {d.outcome !== 'upheld' ? <p>First reading ({VERDICT[d.first.verdict].label.toLowerCase()}): <Inline text={d.first.reason} /></p> : null}
-      <details className="mt-1">
-        <summary className="cursor-pointer text-ink">How it was debated</summary>
-        <ol className="mt-1 list-decimal space-y-2 pl-5">
+      <More summary="How it was debated" className="mt-1">
+        <ol className="list-decimal space-y-2 pl-5">
           {d.rounds.map((r, i) => (
             <li key={`round-${i + 1}`}>
               <p>
@@ -81,7 +81,7 @@ export function DebateNote({ debate: d }: { debate: FindingDebate }) {
             </li>
           ))}
         </ol>
-      </details>
+      </More>
     </div>
   );
 }

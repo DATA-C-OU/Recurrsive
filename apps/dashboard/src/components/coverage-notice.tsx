@@ -19,6 +19,9 @@ import type { Coverage } from '@/lib/api';
 import { humanize, plural } from '@/lib/format';
 import { useProjectHref, useProjects } from '@/lib/projects-context';
 
+/** What a notice opens on: one name, wherever something was not checked. */
+const LEFT_OUT = 'What this leaves out';
+
 /** Whether a count is of one thing (its words are singular). */
 const one = (n: number) => n === 1;
 
@@ -26,12 +29,15 @@ const one = (n: number) => n === 1;
 function PartialNotice({ coverage, partial }: { coverage: Coverage; partial: NonNullable<Coverage['evidence_partial']> }) {
   const single = one(partial.length);
   return (
-    <Callout tone="warning" role="status" title={<>{single ? 'A rule' : plural(partial.length, 'rule')} ran on part of what {single ? 'it reads' : 'they read'}: {partial[0]!.reason}.</>}>
-      <p className="mt-1">
-        What {single ? 'it' : 'they'} found is there; what {single ? 'it' : 'they'} did not find was not checked, so {single ? 'its' : 'their'}{' '}
-        opportunities stay as they were: <code>{partial.map((p) => p.rule_id).join(', ')}</code>. {coverage.asked.join(' ')}
-      </p>
-    </Callout>
+    <Callout tone="warning" role="status" title={<>{single ? 'A rule' : plural(partial.length, 'rule')} ran on part of what {single ? 'it reads' : 'they read'}: {partial[0]!.reason}.</>} detail={{
+      summary: LEFT_OUT,
+      body: (
+        <p>
+          What {single ? 'it' : 'they'} found is there; what {single ? 'it' : 'they'} did not find was not checked, so {single ? 'its' : 'their'}{' '}
+          opportunities stay as they were: <code>{partial.map((p) => p.rule_id).join(', ')}</code>. {coverage.asked.join(' ')}
+        </p>
+      ),
+    }} />
   );
 }
 
@@ -66,17 +72,22 @@ function SkippedNotice({ coverage }: { coverage: Coverage }) {
     else byReason.set(skip.reason, [skip.rule_id]);
   }
   return (
-    <Callout tone="warning" role="status" title="Some rules could not run because required evidence was unavailable.">
-      <ul className="mt-1 list-disc pl-5">
-        {[...byReason].map(([reason, rules]) => (
-          <li key={reason}>
-            <code>{(rules.length > RULES_NAMED + 1 ? rules.slice(0, RULES_NAMED) : rules).join(', ')}</code>
-            {rules.length > RULES_NAMED + 1 ? ` and ${rules.length - RULES_NAMED} more` : ''}: {reason}
-          </li>
-        ))}
-      </ul>
-      <p className="mt-1">The absence of findings from these rules does not show that their issues were fixed. {coverage.summary}</p>
-    </Callout>
+    <Callout tone="warning" role="status" title="Some rules could not run because required evidence was unavailable." detail={{
+      summary: LEFT_OUT,
+      body: (
+        <>
+          <ul className="list-disc pl-5">
+            {[...byReason].map(([reason, rules]) => (
+              <li key={reason}>
+                <code>{(rules.length > RULES_NAMED + 1 ? rules.slice(0, RULES_NAMED) : rules).join(', ')}</code>
+                {rules.length > RULES_NAMED + 1 ? ` and ${rules.length - RULES_NAMED} more` : ''}: {reason}
+              </li>
+            ))}
+          </ul>
+          <p>The absence of findings from these rules does not show that their issues were fixed. {coverage.summary}</p>
+        </>
+      ),
+    }} />
   );
 }
 
@@ -131,9 +142,14 @@ export function CoverageNotice({ coverage }: { coverage: Coverage | undefined })
   // every rule ran, over part of the project's source: the numbers are of the part that was read
   const unread = coverage.code ? coverage.code.files - coverage.code.read : 0;
   return (
-    <Callout tone="warning" role="status">
-      The numbers here are from {unread > 0 && coverage.rules?.run === coverage.rules?.total ? 'the source files that were read' : 'the rules that ran'}. {coverage.summary}
-    </Callout>
+    <Callout
+      tone="warning"
+      role="status"
+      title={unread > 0 && coverage.rules?.run === coverage.rules?.total
+        ? `${unread.toLocaleString('en')} of ${plural(coverage.code!.files, 'source file')} ${one(unread) ? 'was' : 'were'} not read: the numbers here are of the others.`
+        : 'Not every rule ran: the numbers here are from those that did.'}
+      detail={{ summary: LEFT_OUT, body: <p>{coverage.summary}</p> }}
+    />
   );
 }
 

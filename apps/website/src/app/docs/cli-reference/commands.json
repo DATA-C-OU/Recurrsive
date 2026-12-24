@@ -69,6 +69,23 @@
    "subcommands": []
   },
   {
+   "name": "next",
+   "usage": "next [options]",
+   "scope": "local",
+   "description": "What to do now, and why: the one thing to do next with its code, then everything that asks for a decision, a fix or an analysis",
+   "options": [
+    [
+     "--all",
+     "List every opportunity of each section"
+    ],
+    [
+     "--json",
+     "Output it as JSON"
+    ]
+   ],
+   "subcommands": []
+  },
+  {
    "name": "opportunities|opps",
    "usage": "opportunities [options]",
    "scope": "local",

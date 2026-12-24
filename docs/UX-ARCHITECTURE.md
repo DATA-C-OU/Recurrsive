@@ -83,20 +83,18 @@ The project list and project creation flow must not require an admin-only action
 
 #### 1. Overview — `/projects/[project]`
 
-**Job:** answer “What is the current state of this repository, what deserves attention, and what changed since the previous analysis?”
+**Job:** answer “What do I do now, and why that?” The state of the repository is one line above the answer, not the answer.
 
-The page should follow this order:
+The page is one column, in this order:
 
-1. **Project identity:** repository, branch, analyzed commit and analysis time. Make stale data visible.
-2. **Current analysis status:** complete, partial, failed, interrupted, queued or running, using server-returned state only.
-3. **Health index:** value, formula/meaning, comparable-history state and coverage caveat. A partial score must not look equivalent to a complete one.
-4. **Gate:** pass/fail and exact rule hits. Never imply the gate means overall quality or security is guaranteed.
-5. **Highest-ranked opportunities:** show a useful preview, not every finding. Each row separates severity, count, rank and decision status.
-6. **Coverage and external lookups:** disclose skipped/partial analyzers and external data transfers where applicable.
-7. **Model explanation:** when requested and available, clearly attributed to the model, identify its source analysis and state that it cannot change engine numbers/ranks.
-8. **Since the previous analysis:** verified, regressed, progress, untracked disappearance and suppressed outcomes remain distinct.
+1. **Project identity and analysis status:** repository, and a run that failed, waits or is under way, using server-returned state only.
+2. **One line of state:** whether the gate passes (opens the rules it is judged by), when and at which commit it was analyzed, how many findings, the health index; each leads to its own page. What was not read or could not run is one sentence under it that opens on the details; a gate that fails whatever is decided says so above everything.
+3. **The inbox:** every opportunity that asks something, once, in the first section it fits: came back, fails the gate, needs a decision, accepted, waiting for an analysis; then what is for information, what was verified as fixed and what is gone without a fix being shown. The one thing to do next is open where it stands, with its statement, the code of its first place, why it comes first and the page's one primary button. Every other is one line: severity, title, first place, effort.
+4. **What few people need at once, closed until opened:** the gate's rules and their source; the model's reading, attributed, changing no number or rank; how the analysis itself went.
 
-**Primary action:** Analyze when the role and server state permit it; otherwise open the highest-value opportunity or resolve the failed/partial state.
+Numbers over time, the dimensions of the health index and the findings by severity are on Health, History and Findings, not repeated here.
+
+**Primary action:** the button of the next thing to do (decide, fix, or open what waits). Analyze stands in the page's header when the role and server state permit it.
 
 **Empty state:** explain that the repository has not been analyzed and show the real first-analysis action. Do not show zero as a score or imply no issues.
 

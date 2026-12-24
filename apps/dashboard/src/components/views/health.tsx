@@ -1,6 +1,7 @@
 "use client";
 
 import { plural } from '@/lib/format';
+import { More } from "@/components/opens";
 import { Page, Section } from "@/components/page";
 import { DataView } from "@/components/data-state";
 import ScoreGauge from "@/components/score-gauge";
@@ -28,11 +29,10 @@ export default function HealthPage() {
                   {plural(h.finding_count, 'finding')} · {plural(h.opportunity_count, 'open opportunity', 'open opportunities')}
                 </p>
                 {h.formula && (
-                  <details className="w-full text-xs text-muted">
-                    <summary className="cursor-pointer text-ink">How is this computed?</summary>
-                    <p className="mt-1">{h.formula} Each dimension: 100 × e^(−findings / (10 × size)).</p>
-                    <p className="mt-1">{sizeSentence(h.coverage.product_lines, h.size)}</p>
-                  </details>
+                  <More summary="How is this computed?" className="w-full text-xs text-muted">
+                    <p>{h.formula} Each dimension: 100 × e^(−findings / (10 × size)).</p>
+                    <p>{sizeSentence(h.coverage.product_lines, h.size)}</p>
+                  </More>
                 )}
               </div>
             </Section>

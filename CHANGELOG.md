@@ -32,6 +32,20 @@ they remain in the git history.
   dark or the same as the device by choice (the account menu, the website's
   footer), kept in the browser. Text is computed to meet WCAG AA on every surface
   in both, and the browser check draws every page in both.
+- What to do now. A project's Overview is an inbox: every opportunity that
+  asks something, once, in the first section it fits (came back after a
+  verified fix, fails the gate, needs a decision, accepted, waiting for an
+  analysis), the one to do next open with its code and why it comes first,
+  then what is for information, what the latest analysis verified as fixed and
+  what is gone. The same answer from `recurrsive next`, `GET /api/v1/inbox`
+  and MCP's `what_next` and `get_inbox`. The numbers over time are on Health,
+  History and Findings.
+- An opportunity of severity `info` (nothing can be done about it yet, such as
+  a version that waits for another package's release) counts for nothing in
+  the ranking, as it already did in the health index: it ranks last, is listed
+  for information and is never the next thing to do. It ranked above real work
+  before, by being cheap. The model is told the weights, so its readings are
+  written again at the next analysis that asks for them.
 - Quieter pages. One button in the brand's color on a page, for the one thing
   to do next; a notice is an icon and readable text instead of a paragraph in
   the color of a warning; a category is a word, a severity a dot and a word;
@@ -69,12 +83,13 @@ they remain in the git history.
   functions and their complexity, calls followed through packages, types and
   interfaces, imports led to the files that declare what is used, the
   environment, HTTP requests, dropped errors, and the routes of net/http, Gin,
-  Echo, chi, Fiber, gorilla/mux and HttpRouter at their whole address. 10 of
-  the 38 rules that read code check it: requests that may wait without end,
-  dropped errors, certificates that are not checked, complex functions,
-  hotspots, files that change together, code only one person changes,
-  undocumented variables, duplicate routes and drift from an OpenAPI
-  description. The rest (request data, model calls and others) do not read Go
+  Echo, chi, Fiber, gorilla/mux and HttpRouter at their whole address. 13 of
+  the 38 rules that read code check it: request data that reaches a query, a
+  command or a host (below), requests that may wait without end, dropped
+  errors, certificates that are not checked, complex functions, hotspots,
+  files that change together, code only one person changes, undocumented
+  variables, duplicate routes and drift from an OpenAPI description. The rest
+  (model calls and others) do not read Go
   yet, and an analysis of a Go project names them as no part of it. On
   sixteen public Go projects of 21 to 1,578 files it reads 1,009 routes and
   leads 966 to the function that answers; a plain search of the code found

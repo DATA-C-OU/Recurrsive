@@ -1,7 +1,7 @@
 # Recurrsive MCP Server
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server, over stdio, that gives an AI assistant
-(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 31 tools, 11 resources and 12 prompts.
+(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 33 tools, 11 resources and 12 prompts.
 
 It works in two ways, and each tool says which one it uses:
 
@@ -106,6 +106,7 @@ Local (run `analyze_project` first):
 | `analyze_impact` | Dependents of an entity (what a change could affect) |
 | `explain_entity` | LLM explanation grounded in the entity's graph context |
 | `get_health_score` | Health score and per-dimension maturity of the local run |
+| `what_next` | What to do now, and why: the one thing to do next, then every opportunity that asks for a decision, a fix or an analysis, each once, and what the latest analysis found fixed |
 | `check_gate` | Whether the project passes its gate as it stands: the verdict `recurrsive analyze --gate` exits with, what fails it and what warns, and the rules in force (the project's own, `gate` in its `.recurrsive/config.json`, or the defaults) |
 | `check_change` | What the working tree's change does against its base, before it lands: the findings it introduces (each judged by the gate), fixes and suppresses, with a pass or fail verdict, as `recurrsive change` says it. For an agent between two edits; the base's analysis is kept for the session |
 
@@ -120,6 +121,7 @@ Server-backed (role needed on the server):
 | `list_server_opportunities` | The project's opportunities on the server in rank order, with their decisions, filtered by status, category or severity | viewer |
 | `get_server_opportunity` | One of them: what is wrong case by case with the code at each place, rank and priority, the decision recorded and its reason, and the issue it is tracked in | viewer |
 | `decide_opportunity` | Record a decision as the key's owner (kept in the audit trail): `accepted` takes it on (the next analysis verifies the fix; a tracked project opens its issue), `in_progress`, `implemented`, `rejected` (saying whether the finding is wrong here), `archived`, `proposed`. Never `validated`: an analysis sets it | analyst |
+| `get_inbox` | What to do now in the project, and why, with the decisions recorded on the server: what its Overview shows | viewer |
 | `get_gate` | Whether the project passes its gate as it stands, with the decisions recorded on the server: the verdict, what fails it and what warns, and the rules in force at its latest analysis | viewer |
 | `get_timeline` | One snapshot per completed analysis on record (health, findings, open opportunities, dimension scores, outcomes), the months one by one (where each ended, what was verified, how long fixes took) and the newest events | viewer |
 | `compare_analysis_runs` | Net change between two recorded runs and the outcomes recorded in between | viewer |

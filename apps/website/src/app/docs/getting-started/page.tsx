@@ -64,7 +64,8 @@ alias recurrsive="node $PWD/apps/cli/dist/bin.js"`}</Code>
       </Section>
 
       <Section title="3. Read and decide">
-        <Code label="Review">{`recurrsive opportunities                       # ranked list
+        <Code label="Review">{`recurrsive next                                # what to do now, why, and its code
+recurrsive opportunities                       # ranked list
 recurrsive opportunities --detail <id>          # the code of each case, confidence, effort, validation plan
 recurrsive opportunities --accept <id> --reason "this sprint"
 recurrsive opportunities --reject <id> --false-positive --reason "generated code"
