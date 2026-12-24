@@ -240,6 +240,11 @@ its code and the commands that decide it, then everything else that asks for a
 decision, a fix or an analysis, each once, and what the latest analysis found
 fixed. A project's Overview and MCP's `what_next` give the same answer.
 
+`recurrsive opportunities --prompt <id>` prints the prompt that hands one to a
+coding agent: the places, how to fix them and how to check the fix. An
+opportunity's page opens Claude Code or Cursor with it, or copies it for any
+other; nothing is sent until you send it there.
+
 `recurrsive opportunities --detail <id>` shows what is wrong case by case, with
 the code of each place and the lines it points at marked. An analysis keeps a
 few lines around each place for that, credentials redacted, in

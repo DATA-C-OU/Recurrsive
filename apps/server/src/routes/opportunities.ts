@@ -10,7 +10,8 @@ import type { FastifyInstance } from 'fastify';
 import { casesOf, InvalidTransitionError, OpportunityNotFoundError, rankingOf } from '@recurrsive/opportunities';
 import type { OpportunityCases, OpportunityManager, Ranking } from '@recurrsive/opportunities';
 import type { ServerState } from '../state.js';
-import type { Opportunity } from '@recurrsive/core';
+import { gitHubSlug, type Opportunity } from '@recurrsive/core';
+import { fixPrompt } from '@recurrsive/presentation';
 import type { OpportunityCategory, OpportunityStatus, Severity } from '@recurrsive/core';
 import { projectState } from '../project-states.js';
 import { sendNoAnalysis } from './errors.js';
@@ -30,12 +31,17 @@ function withRanking(manager: OpportunityManager, opportunities: Opportunity[]):
   return opportunities.map((o) => ({ ...o, ranking: ranking.get(o.id)! }));
 }
 
-/** One opportunity as its page reads it: its rank, its cases in the latest analysis with their code, and the issue it is tracked in (null when it is not). */
-async function inFull(state: ServerState, opportunity: Opportunity): Promise<Opportunity & OpportunityCases & { ranking: Ranking; issue: ReturnType<typeof issueJson> | null }> {
+/** What hands an opportunity to a coding agent: the prompt, and the repository on GitHub it is of, when it is there. */
+type Fix = { prompt: string; github: string | null };
+
+/** One opportunity as its page reads it: its rank, its cases in the latest analysis with their code, what hands it to a coding agent (null when it is closed), and the issue it is tracked in (null when it is not). */
+async function inFull(state: ServerState, opportunity: Opportunity): Promise<Opportunity & OpportunityCases & { ranking: Ranking; fix: Fix | null; issue: ReturnType<typeof issueJson> | null }> {
   const projectId = state.getProjectId();
   const link = projectId ? await linkOf(projectId, opportunity.id) : null;
-  const cases = casesOf(opportunity, state.getAnalysisCache()?.findings ?? [], await state.codeSource());
-  return { ...withRanking(state.getOpportunities(), [opportunity])[0]!, ...cases, issue: link ? issueJson(link) : null };
+  const source = await state.codeSource();
+  const cases = casesOf(opportunity, state.getAnalysisCache()?.findings ?? [], source);
+  const prompt = fixPrompt(opportunity, cases, source.commit);
+  return { ...withRanking(state.getOpportunities(), [opportunity])[0]!, ...cases, fix: prompt === null ? null : { prompt, github: source.repository ? gitHubSlug(source.repository) : null }, issue: link ? issueJson(link) : null };
 }
 
 // ---------------------------------------------------------------------------

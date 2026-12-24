@@ -108,6 +108,10 @@
      "Show full detail for an opportunity"
     ],
     [
+     "--prompt <id>",
+     "Print the prompt that hands an opportunity to a coding agent, and nothing else"
+    ],
+    [
      "--accept <id>",
      "Accept an opportunity"
     ],

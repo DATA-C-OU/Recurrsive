@@ -230,6 +230,25 @@ describe('commands on real analyze output', () => {
     expect(at).toEqual([...at].sort((a, b) => a - b));
   });
 
+  it('--prompt prints what hands an opportunity to a coding agent and nothing else, and refuses for a closed one', async () => {
+    const opps = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
+    const opp = opps.find((o) => o.locations.length > 1)!;
+    const { output, exitCode } = await run(dir, 'opportunities', '--prompt', opp.id.slice(0, 8));
+    expect(exitCode).toBe(0);
+    expect(output).toMatch(/^Fix this in the repository you are in, and check the fix before you stop\.\n/);
+    expect(output).toContain(`# ${opp.title}\n`);
+    expect(output).toContain(opp.recommendation);
+    expect(output).toContain(`- ${opp.locations[0]!.file}`);
+    expect(output.trimEnd()).toMatch(/The next analysis verifies the fix\.$/);
+
+    const other = opps.find((o) => o.id !== opp.id)!.id.slice(0, 8);
+    await run(dir, 'opportunities', '--reject', other, '--reason', 'here for the test');
+    const closed = await run(dir, 'opportunities', '--prompt', other);
+    expect(closed.exitCode).toBe(1);
+    expect(closed.output).toContain(`It is rejected: there is nothing to fix. Reopen it first: recurrsive opportunities --reopen ${other}`);
+    await run(dir, 'opportunities', '--reopen', other);
+  });
+
   it('opportunity detail shows what is wrong case by case, with the code of each place and the lines it points at marked', async () => {
     // The whole sample app (this file's own copy has lost app.py): rules that find something in two files say a statement for each
     const whole = join(root, 'whole');

@@ -16,7 +16,7 @@ import type { Command } from 'commander';
 import type { OpportunityCategory, OpportunityStatus, Opportunity } from '@recurrsive/core';
 import { evidenceLines, OPPORTUNITY_KINDS, placeName, plural } from '@recurrsive/core';
 import { readStoredCode } from '@recurrsive/engine';
-import { debateLine, debateRoundLines, EXPLANATION_ATTRIBUTION, problemStatements, readingLine } from '@recurrsive/presentation';
+import { debateLine, debateRoundLines, EXPLANATION_ATTRIBUTION, fixPrompt, problemStatements, readingLine } from '@recurrsive/presentation';
 import { casesOf, OpportunityManager, priorityFormula, rankingOf, type OpportunityCases, type Ranking } from '@recurrsive/opportunities';
 import { loadConfig } from '../config/loader.js';
 import { OTHER_ENGINE_NOTE, madeByAnotherEngine, readAnalysisSummary, readFindings } from '../local/analysis-output.js';
@@ -252,6 +252,7 @@ interface OpportunitiesOptions {
   status?: string;
   top?: number;
   detail?: string;
+  prompt?: string;
   accept?: string;
   reject?: string;
   reopen?: string;
@@ -288,17 +289,34 @@ async function decide(manager: OpportunityManager, opts: OpportunitiesOptions, p
   }
 }
 
-/** --detail: one opportunity, by id, id prefix or a word of its title. */
-async function showDetail(manager: OpportunityManager, ref: string, outputDir: string): Promise<void> {
-  const all = manager.list();
-  const opp = manager.get(ref) ?? all.find((o) => o.id.startsWith(ref) || o.title.toLowerCase().includes(ref.toLowerCase()));
-  if (!opp) {
-    error(`Opportunity not found: ${ref}`);
+/** The opportunity `ref` names, by id, id prefix or a word of its title; said when there is none. */
+function named(manager: OpportunityManager, ref: string): Opportunity | undefined {
+  const opp = manager.get(ref) ?? manager.list().find((o) => o.id.startsWith(ref) || o.title.toLowerCase().includes(ref.toLowerCase()));
+  if (opp) return opp;
+  error(`Opportunity not found: ${ref}`);
+  process.exitCode = 1;
+  return undefined;
+}
+
+/** --prompt: what hands an opportunity to a coding agent, alone on the output so that it can be given to one. */
+async function showPrompt(manager: OpportunityManager, ref: string, outputDir: string, commit: string | null | undefined): Promise<void> {
+  const opp = named(manager, ref);
+  if (!opp) return;
+  const prompt = fixPrompt(opp, casesOf(opp, (await readFindings(outputDir)) ?? [], { kept: await readStoredCode(outputDir) }), commit);
+  if (prompt === null) {
+    error(`It is ${opp.status}: there is nothing to fix. Reopen it first: recurrsive opportunities --reopen ${opp.id.slice(0, 8)}`);
     process.exitCode = 1;
     return;
   }
+  console.log(prompt);
+}
+
+/** --detail: one opportunity in full. */
+async function showDetail(manager: OpportunityManager, ref: string, outputDir: string): Promise<void> {
+  const opp = named(manager, ref);
+  if (!opp) return;
   const cases = casesOf(opp, (await readFindings(outputDir)) ?? [], { kept: await readStoredCode(outputDir) });
-  printDetail(opp, cases, rankingOf(all).get(opp.id));
+  printDetail(opp, cases, rankingOf(manager.list()).get(opp.id));
 }
 
 /** The list, filtered, as a table or (--json) as stored with where each ranks among the open ones. */
@@ -359,6 +377,7 @@ export function registerOpportunitiesCommand(program: Command): void {
     .option('--status <status>', 'Filter by status')
     .option('--top <n>', 'Show top N opportunities', wholeNumber())
     .option('--detail <id>', 'Show full detail for an opportunity')
+    .option('--prompt <id>', 'Print the prompt that hands an opportunity to a coding agent, and nothing else')
     .option('--accept <id>', 'Accept an opportunity')
     .option('--reject <id>', 'Reject an opportunity')
     .option('--reopen <id>', 'Reopen an opportunity that was rejected or archived: it is open again, and judged by the gate')
@@ -385,8 +404,9 @@ export function registerOpportunitiesCommand(program: Command): void {
         return;
       }
       const summary = await readAnalysisSummary(join(projectRoot, config.output.directory));
-      if (!opts.json && summary && madeByAnotherEngine(summary)) warning(OTHER_ENGINE_NOTE);
+      if (!opts.json && !opts.prompt && summary && madeByAnotherEngine(summary)) warning(OTHER_ENGINE_NOTE);
       if (opts.accept || opts.reject || opts.reopen) await decide(manager, opts, projectRoot, config.output.directory);
+      else if (opts.prompt) await showPrompt(manager, opts.prompt, join(projectRoot, config.output.directory), summary?.commit);
       else if (opts.detail) await showDetail(manager, opts.detail, join(projectRoot, config.output.directory));
       else listOpportunities(manager, opts);
     });

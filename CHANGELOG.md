@@ -46,6 +46,12 @@ they remain in the git history.
   for information and is never the next thing to do. It ranked above real work
   before, by being cheap. The model is told the weights, so its readings are
   written again at the next analysis that asks for them.
+- An opportunity is handed to your own coding agent. Its page opens Claude Code
+  or Cursor with the prompt filled in (nothing is sent until you send it
+  there), or copies it for any other agent, and shows what is handed over:
+  each place, what is wrong there, how to fix it, how to work and how to check
+  the fix with `check_change` or `recurrsive change`. The same text from
+  `recurrsive opportunities --prompt <id>` and the API's `fix`.
 - An opportunity reads top to bottom: why it matters, the code of each place,
   how to fix it, the decision, then what it all rests on, one line each that
   opens. Of many places the first is open and each other is a line with the

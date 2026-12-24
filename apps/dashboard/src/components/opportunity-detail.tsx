@@ -17,6 +17,7 @@ import { Bot } from 'lucide-react';
 import { Cases, Reading, someClosed } from '@/components/cases';
 import { placeName } from '@/components/code-block';
 import { EvidenceCommits } from '@/components/evidence-commits';
+import { FixWith } from '@/components/fix-with';
 import { Opens, Rows, RowSummary } from '@/components/opens';
 import {
   CLOSED_STATUSES,
@@ -362,16 +363,16 @@ function Outcome({ opportunity: o }: { opportunity: Opportunity }) {
 /** Who wrote what a model wrote, and what that changes: nothing. */
 function WrittenByModel({ explanation: e }: { explanation: OpportunityExplanation }) {
   return (
-    <p className="flex flex-wrap items-center gap-2 text-xs text-muted" data-testid="explanation-label">
-      <Bot className="h-4 w-4" aria-hidden="true" />
+    <p className="text-xs text-muted" data-testid="explanation-label">
+      <Bot className="mr-1.5 inline h-4 w-4 align-text-bottom" aria-hidden="true" />
       Written by a language model ({e.model}) on {formatDateTime(e.generated_at)}. It reads the rule&apos;s findings and numbers in
       this project&apos;s context and changes none of them.
     </p>
   );
 }
 
-/** How to fix it: what the rule recommends, and the model's plan for this project when it wrote one. */
-function HowToFix({ opportunity: o }: { opportunity: Opportunity }) {
+/** How to fix it: what the rule recommends, the model's plan for this project when it wrote one, and the way to hand it to a coding agent. */
+function HowToFix({ opportunity: o }: { opportunity: Opportunity & Partial<OpportunityWithCases> }) {
   const plan = o.explanation?.steps ?? [];
   return (
     <>
@@ -384,6 +385,7 @@ function HowToFix({ opportunity: o }: { opportunity: Opportunity }) {
           </ol>
         </div>
       )}
+      {o.fix && <FixWith {...o.fix} />}
     </>
   );
 }
@@ -396,8 +398,8 @@ function ExplanationRow({ explanation: e, locations, apart }: { explanation: Opp
       <p className="text-sm text-ink"><Inline text={e.summary} /></p>
       {e.findings.length > 0 && (
         <div>
-          <p className="text-sm font-medium text-ink">
-            {apart.length === e.findings.length ? 'Findings checked' : 'Findings checked beside their code'} ({e.findings.length} of {plural(locations, 'location')}, those whose code the model read)
+          <p className="text-sm text-muted">
+            It checked {e.findings.length} of {plural(locations, 'location')}, those whose code it read{apart.length === 0 ? ': what it says of each stands beside its code, above.' : apart.length < e.findings.length ? '. What it says of the others stands beside their code, above:' : ':'}
           </p>
           {apart.length > 0 && (
             <ul className="mt-1 space-y-1.5" data-testid="explanation-findings">

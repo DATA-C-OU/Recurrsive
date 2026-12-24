@@ -196,7 +196,10 @@ export interface OpportunityCases {
   code_note: string | null;
 }
 
-export interface OpportunityWithCases extends Opportunity, OpportunityCases {}
+export interface OpportunityWithCases extends Opportunity, OpportunityCases {
+  /** What hands it to a coding agent: the prompt, and `owner/name` of its repository when it is on GitHub. Null when it is closed. */
+  fix: { prompt: string; github: string | null } | null;
+}
 
 export interface Opportunity {
   id: string;

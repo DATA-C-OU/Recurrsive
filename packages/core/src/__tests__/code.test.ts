@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  codeAt, commitUrl, excerptOf, hostedRepository, inCode, inlinePieces, keepCode, KeptCodeSchema, placeName, placeShown, placesWithCode, sourceUrl, whyNoCode, type CodePlace,
+  codeAt, commitUrl, excerptOf, gitHubSlug, hostedRepository, inCode, inlinePieces, keepCode, KeptCodeSchema, placeName, placeShown, placesWithCode, sourceUrl, whyNoCode, type CodePlace,
 } from '../index.js';
 
 /** A file of `n` lines, each saying its number. */
@@ -141,6 +141,11 @@ describe('where a place is on its host', () => {
     const repository = hostedRepository('https://github.com/o/r')!;
     expect(sourceUrl(repository, 'c0', { file: 'a.ts', start_line: 3 })).toBe('https://github.com/o/r/blob/c0/a.ts#L3');
     expect(sourceUrl(repository, 'c0', { file: 'a.ts' })).toBe('https://github.com/o/r/blob/c0/a.ts');
+  });
+
+  it('is `owner/name` to GitHub\'s own tools, for a repository on github.com alone', () => {
+    for (const address of ['https://github.com/o/r.git', 'git@github.com:o/r.git', 'https://github.com/o/r/']) expect(gitHubSlug(address)).toBe('o/r');
+    for (const address of ['https://github.example.com/o/r', 'https://gitlab.com/o/r', '/srv/app']) expect(gitHubSlug(address)).toBeNull();
   });
 
   it.each([

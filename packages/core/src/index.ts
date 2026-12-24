@@ -146,6 +146,7 @@ export {
   placesWithCode,
   whyNoCode,
   KeptCodeSchema,
+  gitHubSlug,
   hostedRepository,
   sourceUrl,
   commitUrl,

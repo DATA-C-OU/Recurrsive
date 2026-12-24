@@ -50,6 +50,8 @@ const releases = [
       'MCP: server-backed tools authenticate with an API key, read the server’s real projects, timeline, reports and webhooks, and say what to do when the server is unreachable, refuses the key or has nothing analyzed yet',
       'What a change does, before it lands: recurrsive change, MCP check_change and the Action\'s base input say what a change introduces, fixes and suppresses against its base, judged by the gate; a file a rule could not judge is never counted as fixed',
       'Opportunities worked in the repository\'s own GitHub issues: accepted opens the issue, a verified fix closes it with the evidence, a regression reopens it, a rejection closes it as not planned; a security or privacy finding is never opened on a public repository',
+      'What to do now, on every surface: each opportunity once, in the first section it fits (came back, fails the gate, needs a decision, accepted, waiting for an analysis), the one to do next with its code and why it comes first; the Overview, recurrsive next, the API and MCP give the same answer',
+      'The code is on the page: an opportunity shows the lines of each place it points at, how to fix it, the decision, then what it rests on, and hands itself to your coding agent with a prompt you can read first',
       'MCP prompt fix_opportunity: the loop an agent works an opportunity in, edit by edit, until the change passes',
       'Removed: simulations, forecasting, multi-agent debate, marketplace, plugins, multi-tenancy, data masking, GraphQL and the Apache AGE backend, which returned invented data or did nothing',
     ],
