@@ -9,7 +9,7 @@ import { parseConfigText } from './ts-parse.js';
 import type { ApiSpecFact, CiFact, ContainerFact, DocFact, EnvVarFact, LockedPackageFact, MigrationFact, PackageFact } from '@recurrsive/core';
 import type { InventoryEntry } from '../inventory.js';
 import { lockedPackages, lockfileEcosystem, record, type LockedPackage } from './lockfiles.js';
-import { addUnder, inTextOrder, appendAll } from '@recurrsive/core';
+import { addUnder, inTextOrder, appendAll, isProgrammingLanguage } from '@recurrsive/core';
 import { Reading } from '../reading.js';
 
 const LOCKFILES: Record<string, PackageFact['ecosystem']> = {
@@ -69,11 +69,16 @@ export function packageJsonDependencyLines(text: string): Record<string, number>
 const EXAMPLE_WORD = /^(example|sample|template|tmpl|dist|defaults?)$/i;
 const ENDS_OTHERWISE = /\.(?:[cm]?[jt]sx?|py|go|rb|md|mdx|json|ya?ml|toml|html?|png|svg|sh|sql|css)$/i;
 
+/** Whether a file's name says it is an example, of whatever it is: `config.example.toml`, `settings.ini.sample`. */
+const isNamedExample = (base: string): boolean => base.split(/[._-]/).some((part) => EXAMPLE_WORD.test(part));
+
 /** Whether a file is the example of an environment, by its name, whatever stands before or between: `.env.example`, `server.env.example`, `.env.local.sample`, `example.env`. */
 export function isEnvExample(base: string): boolean {
-  const parts = base.split(/[._-]/);
-  return parts.some((part) => /^env$/i.test(part)) && parts.some((part) => EXAMPLE_WORD.test(part)) && !ENDS_OTHERWISE.test(base);
+  return isNamedExample(base) && base.split(/[._-]/).some((part) => /^env$/i.test(part)) && !ENDS_OTHERWISE.test(base);
 }
+
+/** Roles whose files say nothing to who configures the project: another project's, a tool's output, a test's data. */
+const NOT_THE_PROJECTS_WORD: ReadonlySet<InventoryEntry['role']> = new Set(['fixture', 'vendored', 'generated', 'test']);
 
 /** What a line of a Python manifest or go.mod declares: the name at its start, when what follows is what a declaration puts after one. */
 const DECLARED_NAME = /^\s*(?:require\s+)?["']?([^\s"'[\]:=<>!~^,]+)["']?(?:\[[^\]]*\])?\s*(?:[:=<>!~^,"']|v\d|$)/;
@@ -414,26 +419,50 @@ export function pointsToSecurityPolicy(readme: string): boolean {
   return false;
 }
 
-/** A file people read to configure the project: a document, or a deployment's configuration (not a CI workflow, which configures CI). */
+/**
+ * A file people read to configure the project: a document, the example of a
+ * configuration whatever it is written in (`server.env.example`,
+ * `config.sample.ini`: what its comments say is read too), or a deployment's
+ * configuration (not a CI workflow, which configures CI).
+ */
 function saysHowToConfigure(f: InventoryEntry): boolean {
-  if (f.content === undefined) return false;
-  if (f.role === 'docs') return true;
+  if (f.content === undefined || NOT_THE_PROJECTS_WORD.has(f.role)) return false;
+  if (f.role === 'docs' || (isNamedExample(posix.basename(f.path)) && !isProgrammingLanguage(f.language))) return true;
   return f.role === 'config' && (f.language === 'yaml' || f.language === 'toml' || f.language === 'json') && !f.path.startsWith('.github/');
 }
 
+/** Any name a text holds. */
+const ANY_NAME = /[A-Za-z_][A-Za-z0-9_]{2,}/g;
 /**
- * Where the environment variables the code reads are written down outside an
- * env example: each document or deployment configuration that names one,
- * with the names it holds. A variable named in the project's documents is
- * not one that nobody was told about. Only names the code reads are kept.
+ * What a comment of an environment's example is about: a variable written as
+ * one (`$NAME`, `${NAME}`, or in backticks) or the name the comment begins
+ * with. The file is the list of the variables: one it mentions in passing
+ * while it explains another ("paths are served under BASE_PATH") is not on it.
+ */
+const EXPLAINED_IN_A_COMMENT = /(?:^|[^\w$])#+[ \t]*([A-Z][A-Z0-9_]{2,})\b|\$\{?([A-Za-z_][A-Za-z0-9_]{2,})|`([A-Za-z_][A-Za-z0-9_]{2,})`/g;
+
+/** The names a file writes down: of an environment's example, those its comments explain (its settings are its own fact); of any other file, every one. */
+function namesWrittenIn(f: InventoryEntry): string[] {
+  if (!isEnvExample(posix.basename(f.path))) return f.content!.match(ANY_NAME) ?? [];
+  return f.content!.split('\n').flatMap((line) => {
+    const comment = line.indexOf('#');
+    return comment < 0 ? [] : [...line.slice(comment).matchAll(EXPLAINED_IN_A_COMMENT)].map((m) => (m[1] ?? m[2] ?? m[3])!);
+  });
+}
+
+/**
+ * Where the environment variables the code reads are written down besides
+ * the settings of an env example: each document or configuration that names
+ * one, and each example whose comments explain one, with the names it holds.
+ * A variable the project's documents name is not one that nobody was told
+ * about. Only names the code reads are kept.
  */
 export function extractEnvReferences(files: readonly InventoryEntry[], read: ReadonlySet<string>): DocFact[] {
   if (read.size === 0) return [];
   const out: DocFact[] = [];
   for (const f of files) {
     if (!saysHowToConfigure(f)) continue;
-    const named = new Set<string>();
-    for (const word of f.content!.matchAll(/[A-Za-z_][A-Za-z0-9_]{2,}/g)) if (read.has(word[0])) named.add(word[0]);
+    const named = new Set(namesWrittenIn(f).filter((name) => read.has(name)));
     if (named.size > 0) out.push({ kind: 'env_reference', path: f.path, keys: [...named].sort() });
   }
   return out;

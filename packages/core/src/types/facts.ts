@@ -39,9 +39,9 @@ export type FileRole =
   | 'asset';
 
 /**
- * What a file is written in: a programming language (those Recurrsive reads
- * and those it only recognizes, `PROGRAMMING_LANGUAGES`), or another kind of
- * text.
+ * What a file is written in: a programming language Recurrsive has an id for,
+ * or another kind of text. Code in any other language is told by that
+ * language's name (`OCaml`), or by the extension several share (`.m`).
  */
 export type Language =
   | ProgrammingLanguageId
@@ -52,7 +52,8 @@ export type Language =
   | 'toml'
   | 'dockerfile'
   | 'shell'
-  | 'other';
+  | 'other'
+  | (string & {});
 
 export interface FileFact {
   path: string;
@@ -850,9 +851,10 @@ export interface DocFact {
   kind: DocKind;
   path: string;
   /**
-   * For `env_example`: the variable names it documents. For `env_reference`
-   * (a document, or a deployment's configuration, that names environment
-   * variables the code reads): those names.
+   * For `env_example`: the variables it gives. For `env_reference` (a
+   * document, the example of a configuration or a deployment's own, that
+   * names environment variables the code reads): those names. An environment's
+   * example is both: what its comments explain is written down there.
    */
   keys?: string[];
 }
@@ -1089,7 +1091,7 @@ export interface ProjectFacts {
   /** Findings accepted on purpose in the repository (comments and `.recurrsiveignore`). */
   suppressions: SuppressionFact[];
   invalidSuppressions: InvalidSuppressionFact[];
-  languages: Partial<Record<Language, number>>;
+  languages: Record<string, number>;
   frameworks: string[];
   aiProviders: LlmProvider[];
   stats: ProjectStats;

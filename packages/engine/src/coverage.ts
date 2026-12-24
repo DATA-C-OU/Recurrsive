@@ -103,9 +103,11 @@ export interface AnalysisCoverage {
   /**
    * The project's source files (product code in a programming language), how
    * many of them the rules that read code read, and those they did not by
-   * language. Absent in coverage recorded before it was.
+   * language; where there is no code Recurrsive knows, the files of kinds
+   * nobody lists (`unknown`, by extension). Absent in coverage recorded
+   * before it was.
    */
-  code?: { files: number; read: number; unread: Record<string, number> };
+  code?: { files: number; read: number; unread: Record<string, number>; unknown?: Record<string, number> };
   /**
    * The files that could not be read though Recurrsive reads their kind (a
    * parser failed on one, or it held the reader longer than a file is
@@ -220,7 +222,7 @@ export function coverageOf(run: RunRecord): AnalysisCoverage {
     ...(notAssessed.length > 0 ? { notAssessed } : {}),
     dimensions,
     complete: rules.run === rules.total && (run.code === undefined || run.code.read === run.code.files),
-    ...(run.code ? { code: { files: run.code.files, read: run.code.read, unread: { ...run.code.unread } } } : {}),
+    ...(run.code ? { code: { files: run.code.files, read: run.code.read, unread: { ...run.code.unread }, ...(run.code.unknown ? { unknown: { ...run.code.unknown } } : {}) } } : {}),
     ...(run.unreadable && run.unreadable.length > 0 ? { unreadable: unreadableOf(run.unreadable) } : {}),
     ...(run.productLines !== undefined ? { productLines: run.productLines } : {}),
   };
@@ -383,7 +385,7 @@ export interface CoverageReport {
   /** Files a rule ran over but could not judge, and why: what it did not find there was not checked. */
   not_assessed: Array<{ rule_id: string; files: string[]; reason: string }>;
   /** The project's source files, how many the rules that read code read, and those they did not by language; null when not recorded. */
-  code: { files: number; read: number; unread: Record<string, number> } | null;
+  code: { files: number; read: number; unread: Record<string, number>; unknown?: Record<string, number> } | null;
   /** The files that could not be read, whatever their role: how many, and the first of them by name with why; null when every file was, or it was not recorded. */
   unreadable: { count: number; files: UnreadableFile[] } | null;
   /** Lines of product source code the analysis read (what the health index is divided over); null when not recorded. */

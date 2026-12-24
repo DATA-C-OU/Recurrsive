@@ -1,6 +1,7 @@
 /**
- * Four rules every source of the product keeps, read from the syntax tree
- * of each file, so that the next list, sort or pattern keeps them too.
+ * Rules every source of the product keeps, and one its tests do, read from
+ * the syntax tree of each file, so that the next list, sort or pattern keeps
+ * them too.
  *
  * No list is spread into a call. `into.push(...items)` and
  * `Math.max(...numbers)` hand each item over as an argument, and a call
@@ -25,6 +26,12 @@
  * with no language asks the process for one, and a Czech one sorts "ch"
  * after "h": the same analysis listed its files, routes and findings in
  * another order there. What an analysis lists is ordered with `inTextOrder`.
+ *
+ * No test hands a bare pattern to `toMatchObject`. The matcher compares it as
+ * an object with no properties of its own, which every value has:
+ * `toMatchObject({ error: /refused/ })` passes whatever the error says. Text
+ * is matched with `expect.stringMatching(/refused/)`. (Learned from a
+ * product of the same house, where such a test had passed for weeks.)
  */
 
 import { describe, expect, it } from 'vitest';
@@ -34,26 +41,29 @@ import ts from 'typescript';
 
 const ROOT = resolve(import.meta.dirname, '../../../..');
 
-function sources(dir: string): string[] {
+type Kind = 'sources' | 'tests';
+
+function filesUnder(dir: string, kind: Kind, inTests = false): string[] {
   return readdirSync(dir).flatMap((name) => {
-    if (['node_modules', 'dist', '.next', '__tests__'].includes(name)) return [];
+    if (['node_modules', 'dist', '.next', 'fixtures'].includes(name)) return [];
     const path = join(dir, name);
-    if (statSync(path).isDirectory()) return sources(path);
-    return /\.(ts|tsx)$/.test(name) && !/\.(test|spec|d)\.tsx?$/.test(name) ? [path] : [];
+    if (statSync(path).isDirectory()) return filesUnder(path, kind, inTests || name === '__tests__');
+    const isTest = inTests || /\.(test|spec)\.tsx?$/.test(name);
+    return /\.(ts|tsx)$/.test(name) && !/\.d\.ts$/.test(name) && isTest === (kind === 'tests') ? [path] : [];
   });
 }
 
-/** Every source file of every app and package, parsed. */
-function everySource(): ts.SourceFile[] {
+/** Every source file, or every test, of every app and package, parsed. */
+function everyFile(kind: Kind): ts.SourceFile[] {
   const roots = ['apps', 'packages'].flatMap((top) =>
     readdirSync(join(ROOT, top)).map((name) => join(ROOT, top, name, 'src')).filter((path) => { try { return statSync(path).isDirectory(); } catch { return false; } }));
-  return roots.flatMap(sources).map((file) => ts.createSourceFile(relative(ROOT, file), readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS));
+  return roots.flatMap((root) => filesUnder(root, kind)).map((file) => ts.createSourceFile(relative(ROOT, file), readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS));
 }
 
 /** The places of a kind in every source, as `file: the code`, with the code on one line. */
-function places(found: (node: ts.Node) => ts.Node | undefined): string[] {
+function places(found: (node: ts.Node) => ts.Node | undefined, kind: Kind = 'sources'): string[] {
   const out: string[] = [];
-  for (const sf of everySource()) {
+  for (const sf of everyFile(kind)) {
     const visit = (node: ts.Node): void => {
       const hit = found(node);
       if (hit) out.push(`${sf.fileName}: ${hit.getText(sf).replace(/\s+/g, ' ')}`);
@@ -186,6 +196,35 @@ describe('a pattern that reads line by line', () => {
     // one line at a time, or a line's own spaces
     expect(found(String.raw`const key = /^\s*([A-Z_]+)\s*=/.exec(line);`)).toBe(false);
     expect(found(String.raw`const keys = text.matchAll(/^[ \t]*([A-Z_]+)[ \t]*=/gm);`)).toBe(false);
+  });
+});
+
+/** A pattern written as a value of what `toMatchObject` is handed, at any depth, and not inside a call that matches text with it. */
+function matchesAnything(node: ts.Node): boolean {
+  if (!ts.isRegularExpressionLiteral(node)) return false;
+  let at: ts.Node = node.parent;
+  while (ts.isPropertyAssignment(at) || ts.isObjectLiteralExpression(at) || ts.isArrayLiteralExpression(at) || ts.isParenthesizedExpression(at) || ts.isAsExpression(at)) at = at.parent;
+  return ts.isCallExpression(at) && ts.isPropertyAccessExpression(at.expression) && at.expression.name.text === 'toMatchObject';
+}
+
+describe('a pattern in what a test expects an object to hold', () => {
+  it('is matched against text, never handed over bare', () => {
+    expect(places((node) => (matchesAnything(node) ? node : undefined), 'tests'), 'write expect.stringMatching(/…/)').toEqual([]);
+  });
+
+  it('would match anything: that is why', () => {
+    expect({ error: 'something else' }).toMatchObject({ error: new RegExp('refused') });
+    const found = (code: string): boolean => {
+      const sf = ts.createSourceFile('a.test.ts', code, ts.ScriptTarget.Latest, true);
+      let hit = false;
+      const visit = (node: ts.Node): void => { hit ||= matchesAnything(node); ts.forEachChild(node, visit); };
+      visit(sf);
+      return hit;
+    };
+    expect(found('expect(a).toMatchObject({ error: /refused/ });')).toBe(true);
+    expect(found('expect(a).toMatchObject({ list: [{ error: /refused/i }] });')).toBe(true);
+    expect(found('expect(a).toMatchObject({ error: expect.stringMatching(/refused/) });')).toBe(false);
+    expect(found('expect(a.error).toMatch(/refused/);')).toBe(false);
   });
 });
 

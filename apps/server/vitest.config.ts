@@ -8,6 +8,8 @@ export default defineConfig({
     globals: true,
     environment: "node",
     include: ["src/**/__tests__/**/*.test.ts"],
+    // No suite asks the real DNS: a name means the same with a network and without one
+    setupFiles: ["src/__tests__/helpers/no-outside-names.ts"],
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],

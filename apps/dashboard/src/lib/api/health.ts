@@ -37,7 +37,7 @@ export interface Coverage {
    * those they did not by language; null when not recorded (absent from a
    * server before it was reported).
    */
-  code?: { files: number; read: number; unread: Record<string, number> } | null;
+  code?: { files: number; read: number; unread: Record<string, number>; unknown?: Record<string, number> } | null;
   /** The files that could not be read, whatever their role: how many, and the first of them by name with why, said in `summary`; null when every file was (absent from a server before it was reported). */
   unreadable?: { count: number; files: Array<{ file: string; reason: string }> } | null;
   /** Lines of product source code the analysis read; null when not recorded (absent from a server before it was reported). */
