@@ -107,7 +107,7 @@ describe('Opportunities page', () => {
       renderProjectPage(<OpportunitiesPage />, '/opportunities');
       const list = await screen.findByRole('list', { name: 'Opportunities' });
       expect(within(list).getByText('First one').closest('a')!.getAttribute('href')).toBe(`/projects/werhythm-production/opportunities/${a.id}`);
-      expect(screen.getByRole('article', { name: 'First one' }).closest('.glass-card')).toHaveClass('hidden');
+      expect(screen.getByRole('article', { name: 'First one' }).closest('.card')).toHaveClass('hidden');
     } finally {
       window.matchMedia = wide;
     }

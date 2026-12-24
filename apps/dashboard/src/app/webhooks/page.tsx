@@ -45,20 +45,20 @@ function NewWebhookForm({ events, onDone }: { events: WebhookEventType[]; onDone
     <Section title="New webhook">
       <form onSubmit={submit} className="space-y-3">
         <div className="grid gap-3 md:grid-cols-2">
-          <label className="text-xs text-text-secondary">
+          <label className="text-xs text-muted">
             <span className="mb-1 block">Endpoint URL</span>
             <input required type="url" value={url} onChange={(e) => setUrl(e.target.value)} className={inputClass} />
           </label>
-          <label className="text-xs text-text-secondary">
+          <label className="text-xs text-muted">
             <span className="mb-1 block">Signing secret (optional)</span>
             <input type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} className={inputClass} />
           </label>
         </div>
         <fieldset>
-          <legend className="mb-2 text-xs text-text-secondary">Events</legend>
+          <legend className="mb-2 text-xs text-muted">Events</legend>
           <div className="grid gap-2 md:grid-cols-2">
             {events.map((ev) => (
-              <label key={ev.event} className="flex items-start gap-2 text-sm text-text-primary">
+              <label key={ev.event} className="flex items-start gap-2 text-sm text-ink">
                 <input
                   type="checkbox"
                   checked={selected.includes(ev.event)}
@@ -69,14 +69,14 @@ function NewWebhookForm({ events, onDone }: { events: WebhookEventType[]; onDone
                 />
                 <span className="font-mono">
                   {ev.event}
-                  <span className="block font-sans text-xs text-text-secondary">{ev.description}</span>
+                  <span className="block font-sans text-xs text-muted">{ev.description}</span>
                 </span>
               </label>
             ))}
           </div>
         </fieldset>
         {error && (
-          <p role="alert" className="text-sm text-red-200">
+          <p role="alert" className="text-sm text-danger">
             {error}
           </p>
         )}
@@ -129,11 +129,11 @@ function WebhookRow({ webhook: w, onChanged }: { webhook: Webhook; onChanged: ()
   }
 
   return (
-    <li className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+    <li className="rounded-lg border border-line p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="wrap-anywhere text-sm font-semibold text-text-primary">{w.url}</p>
-          <p className="text-xs text-text-secondary">
+          <p className="wrap-anywhere text-sm font-semibold text-ink">{w.url}</p>
+          <p className="text-xs text-muted">
             {w.active ? "active" : "inactive"} · {w.signed ? "signed" : "unsigned"} · {w.events.join(", ")} · {w.delivery_count} deliveries, {w.failure_count} failed · created{" "}
             {formatDateTime(w.created_at)}
           </p>
@@ -159,23 +159,23 @@ function WebhookRow({ webhook: w, onChanged }: { webhook: Webhook; onChanged: ()
         </div>
       </div>
       {message && (
-        <p role={message.ok ? "status" : "alert"} className={`mt-2 text-sm ${message.ok ? "text-green-200" : "text-red-200"}`}>
+        <p role={message.ok ? "status" : "alert"} className={`mt-2 text-sm ${message.ok ? "text-success" : "text-danger"}`}>
           {message.text}
         </p>
       )}
       {showDeliveries && (
         <div className="mt-3">
-          <DataView state={deliveries} loadingLabel="Loading deliveries…" isEmpty={isEmptyList} empty={<p className="text-sm text-text-secondary">No deliveries yet.</p>}>
+          <DataView state={deliveries} loadingLabel="Loading deliveries…" isEmpty={isEmptyList} empty={<p className="text-sm text-muted">No deliveries yet.</p>}>
             {(list) => (
-              <ul className="divide-y divide-white/5 text-sm">
+              <ul className="divide-y divide-line text-sm">
                 {list.map((d, i) => (
                   <li key={`${d.timestamp}-${i}`} className="flex flex-wrap justify-between gap-2 py-2">
-                    <span className={d.status === "success" ? "text-green-200" : "text-red-200"}>
+                    <span className={d.status === "success" ? "text-success" : "text-danger"}>
                       {d.event} · {d.status}
                       {d.response_code ? ` (HTTP ${d.response_code})` : ""}
                       {d.error ? ` · ${d.error}` : ""}
                     </span>
-                    <span className="text-xs text-text-secondary">
+                    <span className="text-xs text-muted">
                       {formatDateTime(d.timestamp)}
                       {d.duration_ms !== undefined ? ` · ${d.duration_ms} ms` : ""}
                     </span>

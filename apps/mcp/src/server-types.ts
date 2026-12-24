@@ -99,7 +99,7 @@ export interface AnalyticsSummary {
 export interface HealthScore {
   overall: number;
   dimensions: Record<string, number | null>;
-  dimension_details: Array<{ dimension: string; level: string | null; score: number | null; rules: { run: number; total: number }; trend: string; evidence: string[] }>;
+  dimension_details: Array<{ dimension: string; score: number | null; rules: { run: number; total: number }; trend: string; evidence: string[] }>;
   /** What the analysis checked. */
   coverage: CoverageReport;
   previous_score: number | null;

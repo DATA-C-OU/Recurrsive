@@ -435,7 +435,7 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
   it('export_report returns the server\'s report in each format', async () => {
     const markdown = await callTool('export_report', { format: 'markdown' });
     expect(markdown.isError).toBe(false);
-    // The one report every surface renders: titled for the project, the health index with its level and coverage
+    // The one report every surface renders: titled for the project, the health index with its coverage
     expect(markdown.text).toMatch(/^# Recurrsive report: /);
     expect(markdown.text).toMatch(/\*\*Health index \d+\/100\.\*\* All \d+ rules ran\./);
     const sarif = JSON.parse((await callTool('export_report', { format: 'sarif' })).text);
@@ -474,6 +474,9 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(analytics).toContain(`**Health score:** ${health.overall}/100 (${gained === 0 ? 'unchanged' : `+${gained}`} since the previous run)`);
     expect(analytics).toContain('**Fixes verified by re-analysis:** 1');
     expect(analytics).toContain('**Analysis runs on record:** 2 (2 completed)');
+    // every cell of a table is something the server sent
+    expect(analytics).toMatch(/\| Dimension \| Score \| Trend \| Basis \|/);
+    expect(analytics).not.toMatch(/undefined|null|NaN/);
 
     const status = await readResource('recurrsive://platform/status');
     expect(status).toContain(`**Health score:** ${health.overall}/100`);

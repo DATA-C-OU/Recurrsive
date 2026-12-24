@@ -51,8 +51,8 @@ export default function FindingsPage() {
         )}
       </DataView>
 
-      <div className="glass-card flex flex-wrap items-end gap-3 p-4">
-        <label className="text-xs text-text-secondary">
+      <div className="card flex flex-wrap items-end gap-3 p-4">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">Severity</span>
           <select
             value={severity}
@@ -60,7 +60,7 @@ export default function FindingsPage() {
               setSeverity(e.target.value);
               setOffset(0);
             }}
-            className="rounded-lg border border-white/10 bg-base px-2 py-1.5 text-sm text-text-primary"
+            className="rounded-lg border border-line bg-canvas px-2 py-1.5 text-sm text-ink"
           >
             <option value="">All</option>
             {SEVERITIES.map((s) => (
@@ -70,7 +70,7 @@ export default function FindingsPage() {
             ))}
           </select>
         </label>
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">Category</span>
           <select
             value={category}
@@ -78,7 +78,7 @@ export default function FindingsPage() {
               setCategory(e.target.value);
               setOffset(0);
             }}
-            className="rounded-lg border border-white/10 bg-base px-2 py-1.5 text-sm text-text-primary"
+            className="rounded-lg border border-line bg-canvas px-2 py-1.5 text-sm text-ink"
           >
             <option value="">All</option>
             {categories.map((c) => (
@@ -89,9 +89,9 @@ export default function FindingsPage() {
           </select>
         </label>
         {dimension && (
-          <p className="flex items-center gap-2 text-sm text-text-secondary">
+          <p className="flex items-center gap-2 text-sm text-muted">
             <span>
-              Scored in the <span className="font-medium text-text-primary">{humanize(dimension)}</span> health dimension
+              Scored in the <span className="font-medium text-ink">{humanize(dimension)}</span> health dimension
             </span>
             <button
               type="button"
@@ -105,7 +105,7 @@ export default function FindingsPage() {
             </button>
           </p>
         )}
-        {findings.loading && findings.data && <span className="text-xs text-text-secondary">Updating…</span>}
+        {findings.loading && findings.data && <span className="text-xs text-muted">Updating…</span>}
       </div>
 
       <DataView
@@ -123,21 +123,21 @@ export default function FindingsPage() {
                 return (
                   <li
                     key={f.id}
-                    className="group relative flex items-center gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 hover:bg-white/[0.06]"
+                    className="group relative flex items-center gap-4 rounded-xl border border-line bg-fill p-4 hover:bg-fill"
                   >
                     <div className="min-w-0 flex-1">
                       <Link
                         href={href(`/findings/${encodeURIComponent(f.id)}`)}
-                        className="block truncate text-sm font-medium text-text-primary after:absolute after:inset-0 after:rounded-xl group-hover:underline"
+                        className="block truncate text-sm font-medium text-ink after:absolute after:inset-0 after:rounded-xl group-hover:underline"
                       >
                         {f.title}
                       </Link>
                       {where && (
-                        <p className="mt-1 truncate font-mono text-xs text-text-secondary" title={where.full}>
+                        <p className="mt-1 truncate font-mono text-xs text-muted" title={where.full}>
                           {where.label}
                         </p>
                       )}
-                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-text-secondary">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted">
                         <SeverityBadge severity={f.severity} />
                         <CategoryBadge category={f.category} />
                         {f.metadata?.rule_id && <code>{f.metadata.rule_id}</code>}
@@ -153,7 +153,7 @@ export default function FindingsPage() {
                         )}
                       </div>
                     </div>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
                   </li>
                 );
               })}
@@ -186,14 +186,14 @@ function SuppressedSection() {
   const s = state.data;
   if (!s || (s.applied.length === 0 && s.unused.length === 0 && s.invalid.length === 0)) return null;
   return (
-    <section aria-labelledby="suppressed-title" className="glass-card mt-6 p-5">
-      <h2 id="suppressed-title" className="text-sm font-semibold text-text-primary">Suppressed in the repository</h2>
-      <p className="mt-1 text-xs text-text-secondary">
+    <section aria-labelledby="suppressed-title" className="card mt-6 p-5">
+      <h2 id="suppressed-title" className="text-sm font-semibold text-ink">Suppressed in the repository</h2>
+      <p className="mt-1 text-xs text-muted">
         Locations the team accepted on purpose with a <code>recurrsive-ignore &lt;rule-id&gt; -- &lt;reason&gt;</code> comment or a line of{" "}
         <code>.recurrsiveignore</code>. They are not counted, and never as fixes.
       </p>
       {s.invalid.length > 0 && (
-        <ul className="mt-3 space-y-1 text-sm text-amber-200" aria-label="Suppressions not applied">
+        <ul className="mt-3 space-y-1 text-sm text-warning" aria-label="Suppressions not applied">
           {s.invalid.map((i) => (
             <li key={`${i.at}-${i.problem}`}>
               Not applied at <code className="wrap-anywhere">{i.at}</code>: {i.problem}
@@ -202,18 +202,18 @@ function SuppressedSection() {
         </ul>
       )}
       {s.applied.length > 0 && (
-        <ul className="mt-3 divide-y divide-white/5 text-sm">
+        <ul className="mt-3 divide-y divide-line text-sm">
           {s.applied.map((a) => (
             <li key={`${a.rule_id}-${a.file}-${a.line ?? ""}`} className="py-2">
-              <span className="font-mono text-xs text-text-primary wrap-anywhere">{a.file}{a.line ? `:${a.line}` : ""}</span>{" "}
-              <span className="text-xs text-text-secondary">· {a.rule_id} · by <code className="wrap-anywhere">{a.by}</code></span>
-              <span className="block text-text-secondary">{a.reason}</span>
+              <span className="font-mono text-xs text-ink wrap-anywhere">{a.file}{a.line ? `:${a.line}` : ""}</span>{" "}
+              <span className="text-xs text-muted">· {a.rule_id} · by <code className="wrap-anywhere">{a.by}</code></span>
+              <span className="block text-muted">{a.reason}</span>
             </li>
           ))}
         </ul>
       )}
       {s.unused.length > 0 && (
-        <p className="mt-3 text-xs text-text-secondary">
+        <p className="mt-3 text-xs text-muted">
           {s.unused.length === 1 ? "One suppression matches" : `${s.unused.length} suppressions match`} nothing any more and can be removed:{" "}
           {s.unused.map((u) => u.at).join(", ")}.
         </p>

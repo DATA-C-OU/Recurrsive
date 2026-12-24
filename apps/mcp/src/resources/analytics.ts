@@ -65,13 +65,13 @@ export function registerAnalyticsResources(server: McpServer): void {
         '',
         // Said whenever not every rule ran: the scores are from the rules that did
         ...(health.coverage.complete ? [] : [health.coverage.summary, '']),
-        '| Dimension | Score | Level | Trend | Basis |',
-        '| --- | --- | --- | --- | --- |',
+        '| Dimension | Score | Trend | Basis |',
+        '| --- | --- | --- | --- |',
       ];
       for (const d of health.dimension_details) {
-        lines.push(d.score === null || d.level === null
-          ? `| ${cell(d.dimension)} | not measured | — | — | ${cell(d.evidence.join('; '))} |`
-          : `| ${cell(d.dimension)} | ${d.score}/100 | ${cell(d.level)} | ${cell(d.trend)} | ${cell(d.evidence.join('; '))} |`);
+        lines.push(d.score === null
+          ? `| ${cell(d.dimension)} | not measured | — | ${cell(d.evidence.join('; '))} |`
+          : `| ${cell(d.dimension)} | ${d.score}/100 | ${cell(d.trend)} | ${cell(d.evidence.join('; '))} |`);
       }
       if (summary.trends.length > 0) {
         lines.push(

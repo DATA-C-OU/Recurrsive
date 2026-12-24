@@ -17,6 +17,7 @@ import { CommitLink } from '@/components/evidence-commits';
 import { useCurrentProject, useProjectHref, useProjects } from '@/lib/projects-context';
 import { DataView, EmptyState, ErrorState } from '@/components/data-state';
 import ScoreGauge from '@/components/score-gauge';
+import { Tag } from '@/components/callout';
 import { CoverageNotice, DimensionScore } from '@/components/coverage-notice';
 import HealthChart from '@/components/health-chart';
 import OpportunitiesList from '@/components/opportunities-list';
@@ -55,7 +56,7 @@ function ExplanationsLine({ outcome }: { outcome: ExplanationOutcome | undefined
   ].filter(Boolean);
   const failing = outcome.failed > 0 || notRun;
   return (
-    <p className={`text-sm ${failing ? 'text-state-warning' : 'text-text-secondary'}`} role={failing ? 'status' : undefined}>
+    <p className={`text-sm ${failing ? 'text-warning' : 'text-muted'}`} role={failing ? 'status' : undefined}>
       {notRun ? (
         <>Explanations were not written: {outcome.error}.</>
       ) : (
@@ -109,7 +110,7 @@ function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) 
   const b = brief.data;
   if (!b) {
     return outcome?.brief?.status === 'failed' ? (
-      <p className="text-sm text-state-warning" role="status">The brief of this analysis was not written: {outcome.brief.error}.</p>
+      <p className="text-sm text-warning" role="status">The brief of this analysis was not written: {outcome.brief.error}.</p>
     ) : null;
   }
   const item = (i: BriefItem) => (
@@ -117,25 +118,25 @@ function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) 
       <Link href={href(`/opportunities/${encodeURIComponent(i.opportunity_id)}`)} className="font-medium text-link">
         {i.title}
       </Link>
-      <span className="ml-2 text-xs text-text-secondary">
+      <span className="ml-2 text-xs text-muted">
         {i.rank !== null ? `#${i.rank} in the ranking` : `decided since: ${humanize(i.status)}`}
       </span>
-      <span className="block text-text-secondary"><Inline text={i.why} /></span>
+      <span className="block text-muted"><Inline text={i.why} /></span>
     </>
   );
   return (
-    <details className="glass-card group border border-accent-purple/30 bg-accent-purple/10 p-5">
-      <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-text-primary">
+    <details className="card group p-5">
+      <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-ink">
         <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" aria-hidden="true" />
         <Bot className="h-4 w-4" aria-hidden="true" />
         The model&apos;s reading of this analysis
       </summary>
-      <p className="mt-2 text-xs text-text-secondary" data-testid="brief-label">
+      <p className="mt-2 text-xs text-muted" data-testid="brief-label">
         Written by a language model ({b.model}) on {formatDateTime(b.generated_at)} from this analysis: the rule engine&apos;s numbers and the
         explanations read together. It changes no number or rank; where its order differs from the ranking, it says why.
       </p>
-      <p className="mt-3 text-sm text-text-primary"><Inline text={b.summary} /></p>
-      <h3 className="mt-4 text-sm font-semibold text-text-primary">Where it would start</h3>
+      <p className="mt-3 text-sm text-ink"><Inline text={b.summary} /></p>
+      <h3 className="mt-4 text-sm font-semibold text-ink">Where it would start</h3>
       <ol className="mt-1 list-decimal space-y-2 pl-5 text-sm" data-testid="brief-start">
         {b.start_with.map((i) => (
           <li key={i.opportunity_id}>{item(i)}</li>
@@ -143,7 +144,7 @@ function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) 
       </ol>
       {b.likely_noise.length > 0 && (
         <>
-          <h3 className="mt-4 text-sm font-semibold text-text-primary">Probably noise here</h3>
+          <h3 className="mt-4 text-sm font-semibold text-ink">Probably noise here</h3>
           <ul className="mt-1 list-disc space-y-2 pl-5 text-sm" data-testid="brief-noise">
             {b.likely_noise.map((i) => (
               <li key={i.opportunity_id}>{item(i)}</li>
@@ -151,19 +152,19 @@ function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) 
           </ul>
         </>
       )}
-      <h3 className="mt-4 text-sm font-semibold text-text-primary">Health score</h3>
-      <p className="mt-1 text-sm text-text-primary"><Inline text={b.health} /></p>
+      <h3 className="mt-4 text-sm font-semibold text-ink">Health score</h3>
+      <p className="mt-1 text-sm text-ink"><Inline text={b.health} /></p>
     </details>
   );
 }
 
 /** What each outcome of a re-analysis means, as a person says it; worst news first. */
 const OUTCOME_SAID: Array<{ kind: OutcomeKind; label: string; tone: string }> = [
-  { kind: 'regressed', label: 'Came back after a verified fix', tone: 'text-state-danger' },
-  { kind: 'validated', label: 'Fix verified', tone: 'text-state-success' },
-  { kind: 'progress', label: 'Fewer places, not fixed yet', tone: 'text-state-info' },
-  { kind: 'resolved_untracked', label: 'Gone with no change to its code and no decision recorded: not counted as a fix', tone: 'text-text-secondary' },
-  { kind: 'suppressed', label: 'Suppressed in the repository: not counted as a fix', tone: 'text-text-secondary' },
+  { kind: 'regressed', label: 'Came back after a verified fix', tone: 'text-danger' },
+  { kind: 'validated', label: 'Fix verified', tone: 'text-success' },
+  { kind: 'progress', label: 'Fewer places, not fixed yet', tone: 'text-info' },
+  { kind: 'resolved_untracked', label: 'Gone with no change to its code and no decision recorded: not counted as a fix', tone: 'text-muted' },
+  { kind: 'suppressed', label: 'Suppressed in the repository: not counted as a fix', tone: 'text-muted' },
 ];
 
 /**
@@ -181,31 +182,31 @@ function SinceLastAnalysis({ lastRun, first }: { lastRun: Run; first: boolean })
   return (
     <Section title="Since the analysis before" description="Whether what was done in between worked, as this analysis measured it.">
       {first ? (
-        <p className="text-sm text-text-secondary">This is the project&apos;s first analysis: the next one says which fixes it verifies.</p>
+        <p className="text-sm text-muted">This is the project&apos;s first analysis: the next one says which fixes it verifies.</p>
       ) : outcomes.error ? (
         <ErrorState error={outcomes.error} onRetry={outcomes.reload} title="Could not load what changed" />
       ) : outcomes.data === undefined ? (
-        <p className="text-sm text-text-secondary">Loading…</p>
+        <p className="text-sm text-muted">Loading…</p>
       ) : since.length === 0 ? (
-        <p className="text-sm text-text-secondary">Nothing that was open changed: no fix verified, none came back.</p>
+        <p className="text-sm text-muted">Nothing that was open changed: no fix verified, none came back.</p>
       ) : (
         <ul className="space-y-2" aria-label="What changed since the analysis before">
           {OUTCOME_SAID.flatMap(({ kind, label, tone }) =>
             since.filter((o) => o.kind === kind).map((o, i) => (
               <li key={`${o.opportunityId}-${kind}-${i}`} className="text-sm">
                 <span className={`font-medium ${tone}`}>{label}</span>
-                <span className="text-text-secondary"> · </span>
+                <span className="text-muted"> · </span>
                 <Link href={href(`/opportunities/${encodeURIComponent(o.opportunityId)}`)} className="text-link">
                   {titles.get(o.opportunityId) ?? o.ruleId}
                 </Link>
-                <span className="block text-xs text-text-secondary">{o.counts}</span>
+                <span className="block text-xs text-muted">{o.counts}</span>
               </li>
             )),
           )}
         </ul>
       )}
       {untracked && (
-        <p className="mt-3 text-xs text-text-secondary">
+        <p className="mt-3 text-xs text-muted">
           Fixed on purpose? Accept an opportunity before fixing it, and the next analysis records the fix as verified.
         </p>
       )}
@@ -229,7 +230,7 @@ function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) 
   return (
     <>
       {/* Which code this speaks for, what it found, and whether the project passes: before anything else */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-text-secondary" data-testid="analysis-strip">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted" data-testid="analysis-strip">
         <span>
           Analyzed {formatDateTime(lastRun.startedAt)}
           {lastRun.commit && (
@@ -240,11 +241,10 @@ function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) 
         </span>
         <span>· {plural(lastRun.findingCount, 'finding')} · {plural(lastRun.opportunityCount, 'open opportunity', 'open opportunities')}</span>
         {g && (
-          <a
-            href="#gate"
-            className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${g.verdict === 'pass' ? 'border-emerald-400/40 bg-emerald-500/10 text-state-success' : 'border-red-400/40 bg-red-500/10 text-state-danger'}`}
-          >
-            {g.verdict === 'pass' ? 'Gate passes' : `Gate fails on ${plural(g.failing.length, 'opportunity', 'opportunities')}`}
+          <a href="#gate" className="rounded-full hover:underline">
+            <Tag tone={g.verdict === 'pass' ? 'success' : 'danger'}>
+              {g.verdict === 'pass' ? 'Gate passes' : `Gate fails on ${plural(g.failing.length, 'opportunity', 'opportunities')}`}
+            </Tag>
           </a>
         )}
       </div>
@@ -272,7 +272,7 @@ function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) 
                 <dl className="flex-1 space-y-1.5 text-sm">
                   {Object.entries(h.dimensions).map(([dim, score]) => (
                     <div key={dim} className="flex justify-between gap-2">
-                      <dt className="text-text-secondary">{humanize(dim)}</dt>
+                      <dt className="text-muted">{humanize(dim)}</dt>
                       <dd><DimensionScore dimension={dim} score={score} /></dd>
                     </div>
                   ))}
@@ -306,13 +306,13 @@ function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) 
       <BriefSection outcome={lastRun.explanations} />
 
       {/* How the analysis itself went: for whoever looks after it, not for deciding what to do */}
-      <details className="glass-card group p-5">
-        <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-text-primary">
+      <details className="card group p-5">
+        <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-ink">
           <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" aria-hidden="true" />
           About this analysis
         </summary>
         <div className="mt-3 space-y-3">
-          <p className="text-sm text-text-secondary">
+          <p className="text-sm text-muted">
             Took {formatDuration(lastRun.durationMs)}
             {lastRun.explanations?.duration_ms !== undefined ? `, ${formatDuration(lastRun.explanations.duration_ms)} of it for the model's explanations` : ''}.
           </p>
@@ -346,7 +346,7 @@ function GateHitItem({ hit, href }: { hit: GateHit; href: (path: string) => stri
         {hit.title}
       </Link>
       {hit.stated_by !== 'project' && (
-        <span className="text-xs text-text-secondary">
+        <span className="text-xs text-muted">
           judged at &quot;{hit.threshold}&quot;, the threshold of {hit.stated_by === 'rule' ? hit.rule ?? 'its rule' : humanize(hit.category).toLowerCase()}
         </span>
       )}
@@ -364,10 +364,8 @@ function GateSection({ g }: { g: Gate }) {
   const passes = g.verdict === 'pass';
   return (
     <Section id="gate" title="Gate" description={g.rules_summary}>
-      <p className="flex flex-wrap items-center gap-2 text-sm text-text-primary" role="status" data-testid="gate-verdict">
-        <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${passes ? 'border-emerald-400/40 bg-emerald-500/10 text-state-success' : 'border-red-400/40 bg-red-500/10 text-state-danger'}`}>
-          {passes ? 'Passes' : 'Fails'}
-        </span>
+      <p className="flex flex-wrap items-center gap-2 text-sm text-ink" role="status" data-testid="gate-verdict">
+        <Tag tone={passes ? 'success' : 'danger'}>{passes ? 'Passes' : 'Fails'}</Tag>
         {g.summary}
       </p>
       {g.failing.length > 0 && (
@@ -377,19 +375,19 @@ function GateSection({ g }: { g: Gate }) {
       )}
       {g.warnings.length > 0 && (
         <details className="mt-3">
-          <summary className="cursor-pointer text-sm text-text-secondary">{plural(g.warnings.length, 'more opportunity', 'more opportunities')} warn without failing the gate</summary>
+          <summary className="cursor-pointer text-sm text-muted">{plural(g.warnings.length, 'more opportunity', 'more opportunities')} warn without failing the gate</summary>
           <ul className="mt-2 space-y-2" aria-label="Opportunities the gate warns about">
             {g.warnings.slice(0, WARNINGS_SHOWN).map((hit) => <GateHitItem key={hit.id} hit={hit} href={href} />)}
           </ul>
           {g.warnings.length > WARNINGS_SHOWN && (
-            <p className="mt-2 text-xs text-text-secondary">
+            <p className="mt-2 text-xs text-muted">
               and {g.warnings.length - WARNINGS_SHOWN} more, among the <Link href={href('/opportunities')} className="text-link">open opportunities</Link>.
             </p>
           )}
         </details>
       )}
-      {g.notes.map((note) => <p key={note} className="mt-3 text-sm text-state-warning">{note}</p>)}
-      <p className="mt-3 text-xs text-text-secondary">
+      {g.notes.map((note) => <p key={note} className="mt-3 text-sm text-warning">{note}</p>)}
+      <p className="mt-3 text-xs text-muted">
         {g.failing.length > 0 ? 'A verified fix or a recorded decision clears it. ' : ''}
         {g.in_force.source === 'repository'
           ? <>The rules are the project&apos;s own, read from <code>{g.in_force.file}</code> at its latest analysis.</>
@@ -423,6 +421,7 @@ export default function OverviewPage() {
               status.reload();
               reloadProjects();
             }}
+            variant={project.lastAnalysis ? 'secondary' : 'primary'}
             size="sm"
           />
         ) : undefined

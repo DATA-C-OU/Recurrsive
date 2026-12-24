@@ -218,7 +218,8 @@ describe('commands on real analyze output', () => {
     const opp = opps.find((o) => o.expected_impact.quantification?.status === 'not_quantified')!;
     const { output } = await run(dir, 'opportunities', '--detail', opp.id.slice(0, 8));
     expect(output).toContain('Quantified: no');
-    expect(output).toContain('Missing data:');
+    // what would quantify it, or that nothing would
+    expect(output).toMatch(/Missing data:|no runtime data measures this effect/);
     expect(output).toContain(`basis: ${opp.reasoning.reasoning_trace}`);
     expect(output).toContain(`~${opp.effort.estimated_hours}h`);
     expect(output).toMatch(/Effort = .*rule estimate, not measured/);

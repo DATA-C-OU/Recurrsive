@@ -204,7 +204,7 @@ describe('a person\'s request while another analysis runs', () => {
     const history = await historyOf(queued.json().project.id);
     expect(history).toHaveLength(1);
     expect(history[0]).toMatchObject({ status: 'error', findingCount: 0 });
-    expect(history[0]!.error).toContain('more than 2 files (without .git), the most this server analyses');
+    expect(history[0]!.error).toContain('more than 2 files (without .git), the most this server analyzes');
     expect(await statusOf(queued.json().project.id)).toMatchObject({ phase: 'error', waiting: null });
     expect(await exists(analysedPathOf(git.url))).toBe(false);
   }, 90_000);
@@ -216,7 +216,7 @@ describe('the size of a cloned repository', () => {
     const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url } });
     expect(res.statusCode).toBe(422);
     expect(res.json()).toMatchObject({ code: 'REPOSITORY_TOO_LARGE' });
-    expect(res.json().message).toBe('The repository has more than 2 files (without .git), the most this server analyses (RECURRSIVE_MAX_REPOSITORY_FILES). Its clone was removed; an operator can raise the limit.');
+    expect(res.json().message).toBe('The repository has more than 2 files (without .git), the most this server analyzes (RECURRSIVE_MAX_REPOSITORY_FILES). Its clone was removed; an operator can raise the limit.');
     expect(await exists(analysedPathOf(git.url))).toBe(false);
   });
 
@@ -225,7 +225,7 @@ describe('the size of a cloned repository', () => {
     process.env['RECURRSIVE_MAX_REPOSITORY_MB'] = '1';
     const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url } });
     expect(res.statusCode).toBe(422);
-    expect(res.json().message).toContain('more than 1 MB of files (without .git), the most this server analyses (RECURRSIVE_MAX_REPOSITORY_MB)');
+    expect(res.json().message).toContain('more than 1 MB of files (without .git), the most this server analyzes (RECURRSIVE_MAX_REPOSITORY_MB)');
     expect(await exists(analysedPathOf(git.url))).toBe(false);
 
     process.env['RECURRSIVE_MAX_REPOSITORY_MB'] = '2';

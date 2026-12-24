@@ -93,7 +93,8 @@ export async function registerOpenAPIRoutes(app: FastifyInstance): Promise<void>
 // ── Swagger UI page with a hash-based CSP ─────────────────────────────────────
 const SWAGGER_UI = 'https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14';
 const DOCS_STYLE = `
-    body { margin: 0; background: #0a0a0f; }
+    :root { color-scheme: light; }
+    body { margin: 0; background: #f9fafb; }
     .swagger-ui .topbar { display: none; }
     .swagger-ui { max-width: 1200px; margin: 0 auto; padding: 20px; }
   `;

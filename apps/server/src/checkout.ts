@@ -148,15 +148,15 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
     throw new Error(explainCloneFailure(gitUrl, message));
   }
 
-  // A repository larger than the server analyses is removed before anything reads it
+  // A repository larger than the server analyzes is removed before anything reads it
   const maxFiles = limit('maxRepositoryFiles');
   const maxMb = limit('maxRepositoryMb');
   const size = await measureCheckout(cloneDir, { files: maxFiles, bytes: maxMb * 1024 * 1024 });
   if (size.files > maxFiles || size.bytes > maxMb * 1024 * 1024) {
     await rm(cloneDir, { recursive: true, force: true }).catch(() => undefined);
     const over = size.files > maxFiles
-      ? `more than ${maxFiles.toLocaleString('en-US')} file${maxFiles === 1 ? '' : 's'} (without .git), the most this server analyses (RECURRSIVE_MAX_REPOSITORY_FILES)`
-      : `more than ${maxMb.toLocaleString('en-US')} MB of files (without .git), the most this server analyses (RECURRSIVE_MAX_REPOSITORY_MB)`;
+      ? `more than ${maxFiles.toLocaleString('en-US')} file${maxFiles === 1 ? '' : 's'} (without .git), the most this server analyzes (RECURRSIVE_MAX_REPOSITORY_FILES)`
+      : `more than ${maxMb.toLocaleString('en-US')} MB of files (without .git), the most this server analyzes (RECURRSIVE_MAX_REPOSITORY_MB)`;
     logger.warn(`Clone of ${gitUrl} removed: ${over}`);
     throw new RepositoryTooLargeError(`The repository has ${over}. Its clone was removed; an operator can raise the limit.`);
   }
@@ -164,7 +164,7 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
   return cloneDir;
 }
 
-/** A clone larger than the server analyses (RECURRSIVE_MAX_REPOSITORY_FILES, RECURRSIVE_MAX_REPOSITORY_MB). */
+/** A clone larger than the server analyzes (RECURRSIVE_MAX_REPOSITORY_FILES, RECURRSIVE_MAX_REPOSITORY_MB). */
 export class RepositoryTooLargeError extends Error {
   constructor(message: string) {
     super(message);

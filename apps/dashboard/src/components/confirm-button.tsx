@@ -62,7 +62,7 @@ export function ConfirmButton({
 
   return (
     <span role="group" aria-label={label ?? confirm} className="flex flex-wrap items-center justify-end gap-2">
-      {consequence && <span className="text-xs text-text-secondary">{consequence}</span>}
+      {consequence && <span className="text-xs text-muted">{consequence}</span>}
       <button
         type="button"
         disabled={busy || disabled}

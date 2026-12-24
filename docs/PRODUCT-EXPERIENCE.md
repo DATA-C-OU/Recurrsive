@@ -51,13 +51,13 @@ Keep the name **Recurrsive** and the existing violet/cyan identity. Refine its a
 
 - **Primary brand accent:** violet. Use it for primary actions, active navigation and focus.
 - **Supporting accent:** cyan. Use sparingly for relationships, graph links and secondary highlights.
-- **Neutral foundation:** graphite canvas, distinct sidebar and surface layers, readable text and quiet borders.
+- **Neutral foundation:** light by default and dark by choice, each complete: distinct canvas, sidebar and surface layers, readable text and quiet borders.
 - **Semantic states:** success, warning, danger and information each have a distinct token. State is always conveyed with words or icons as well as color.
 - **Severity:** critical, high, medium, low and informational levels have their own semantic mapping. Do not conflate severity with confidence, priority, health or outcome.
 - **Typography:** Inter for interface and prose; a legible system monospace (JetBrains Mono where self-hosted) for code, IDs, commits and machine-readable values.
 - **Geometry:** compact controls, modest radii and consistent spacing. Use elevation to express hierarchy, not as a hover effect on every object.
 
-The shared tokens file at packages/brand/tokens.css is the single source for shared visual values. App styles may expose framework aliases, but they must reference the shared tokens rather than redefining brand values. Any future theme must be complete across all surfaces and respect contrast; no setting should appear until the product reads and applies it.
+The shared tokens file at packages/brand/tokens.css is the single source for shared visual values. App styles may expose framework aliases, but they must reference the shared tokens rather than redefining brand values. A theme is complete across all surfaces and meets the contrast docs/BRAND.md states, or it is not offered.
 
 ### Logo and mark
 

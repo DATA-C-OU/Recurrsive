@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Workspace settings: how this workspace analyses, reaches repositories and
+ * Workspace settings: how this workspace analyzes, reaches repositories and
  * is deployed, and (admins) every API key in it. Your own password, sessions
  * and keys are under Your account. Deployment values are shown read-only;
  * the reasoning default and the vulnerability lookup are editable (admin; which analyzers and rules run is on Rules), and every
@@ -14,7 +14,6 @@ import { DatabaseBackup, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 import { OnThisPage, Page, Section, Stat, inputClass } from '@/components/page';
 import { ConfirmButton } from '@/components/confirm-button';
-import { CopyButton } from '@/components/copy-button';
 import { WorkspaceApiKeys } from '@/components/api-keys';
 import { DataView, isEmptyList } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
@@ -37,12 +36,13 @@ import {
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
+import { ShownOnce } from '@/components/callout';
 import { DASH, formatBytes, formatDateTime, formatMinutes, formatUptime, plural, humanize } from '@/lib/format';
 
 function Feedback({ result }: { result: { ok: boolean; message: string } | null }) {
   if (!result) return null;
   return (
-    <p role={result.ok ? 'status' : 'alert'} className={`text-sm ${result.ok ? 'text-green-200' : 'text-red-200'}`}>
+    <p role={result.ok ? 'status' : 'alert'} className={`text-sm ${result.ok ? 'text-success' : 'text-danger'}`}>
       {result.message}
     </p>
   );
@@ -87,15 +87,15 @@ function RepositoryAccessPanel() {
       description="Read-only tokens for cloning private repositories by URL, one per git host. Use a token limited to reading the repositories you analyze (for GitHub: a fine-grained token with Contents: read)."
     >
       <form onSubmit={save} className="mb-4 grid gap-2 md:grid-cols-4 md:items-end" aria-label="Add a repository token">
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">Host</span>
           <input required value={host} onChange={(e) => setHost(e.target.value)} className={inputClass} placeholder="github.com" />
         </label>
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">User name (optional)</span>
           <input value={username} onChange={(e) => setUsername(e.target.value)} className={inputClass} placeholder="x-access-token" autoComplete="off" />
         </label>
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">Token</span>
           <input required type="password" value={token} onChange={(e) => setToken(e.target.value)} className={inputClass} autoComplete="new-password" minLength={8} />
         </label>
@@ -105,15 +105,15 @@ function RepositoryAccessPanel() {
         </button>
       </form>
       <Feedback result={result} />
-      <DataView state={creds} loadingLabel="Loading repository tokens…" isEmpty={isEmptyList} empty={<p className="text-sm text-text-secondary">No tokens: only public repositories can be analyzed by URL.</p>}>
+      <DataView state={creds} loadingLabel="Loading repository tokens…" isEmpty={isEmptyList} empty={<p className="text-sm text-muted">No tokens: only public repositories can be analyzed by URL.</p>}>
         {(list) => (
-          <ul className="divide-y divide-white/5">
+          <ul className="divide-y divide-line">
             {list.map((c) => (
               <li key={c.host} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
-                <span className="text-text-primary">
-                  <KeyRound className="mr-2 inline h-4 w-4 text-text-secondary" aria-hidden="true" />
+                <span className="text-ink">
+                  <KeyRound className="mr-2 inline h-4 w-4 text-muted" aria-hidden="true" />
                   {c.host}{' '}
-                  <span className="text-xs text-text-secondary">
+                  <span className="text-xs text-muted">
                     as {c.username} · saved {formatDateTime(c.updatedAt)} by {c.createdBy} · last used {c.lastUsedAt ? formatDateTime(c.lastUsedAt) : 'never'}
                   </span>
                 </span>
@@ -168,32 +168,26 @@ function PushHookPanel() {
   return (
     <Section
       title="Re-analyze on push"
-      description="GitHub tells the server about pushes; a push to the default branch of a repository that is a project here re-analyses it, so fixes are verified as soon as they land."
+      description="GitHub tells the server about pushes; a push to the default branch of a repository that is a project here re-analyzes it, so fixes are verified as soon as they land."
     >
       <DataView state={hook} loadingLabel="Loading…">
         {(info) => (
           <div className="space-y-3 text-sm">
-            <p className="text-text-secondary">
+            <p className="text-muted">
               {info.configured
                 ? `On since ${formatDateTime(info.createdAt)} (secret generated by ${info.createdBy}).`
                 : 'Off. Generate a secret to turn it on.'}
             </p>
-            <ol className="list-decimal space-y-1 pl-5 text-text-secondary">
+            <ol className="list-decimal space-y-1 pl-5 text-muted">
               <li>
                 In the repository on GitHub: Settings → Webhooks → Add webhook. Payload URL{' '}
-                {info.url ? <code className="wrap-anywhere text-text-primary">{info.url}</code> : <>this server&apos;s public address followed by <code className="text-text-primary">{info.path}</code> (set PUBLIC_URL on the server to show it here)</>}
-                , content type <code className="text-text-primary">application/json</code>, the secret below, events: just the push event.
+                {info.url ? <code className="wrap-anywhere text-ink">{info.url}</code> : <>this server&apos;s public address followed by <code className="text-ink">{info.path}</code> (set PUBLIC_URL on the server to show it here)</>}
+                , content type <code className="text-ink">application/json</code>, the secret below, events: just the push event.
               </li>
               <li>The repository must be a project here (Projects), with the same URL.</li>
             </ol>
             {secret && (
-              <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-amber-100">
-                <p className="font-medium">Secret generated. Copy it into GitHub now: it will not be shown again, and the previous one no longer works.</p>
-                <div className="mt-2 flex items-center gap-2">
-                  <code className="wrap-anywhere text-text-primary">{secret}</code>
-                  <CopyButton text={secret} name="the secret" />
-                </div>
-              </div>
+              <ShownOnce title="Secret generated. Copy it into GitHub now: it will not be shown again, and the previous one no longer works." text={secret} name="the secret" />
             )}
             <div className="flex flex-wrap gap-2">
               {info.configured ? (
@@ -229,14 +223,14 @@ function PushHookPanel() {
           </div>
         )}
       </DataView>
-      <h3 className="mt-5 text-xs font-semibold uppercase tracking-widest text-text-secondary">Recent deliveries</h3>
-      <DataView state={deliveries} loadingLabel="Loading deliveries…" isEmpty={isEmptyList} empty={<p className="mt-2 text-sm text-text-secondary">None yet. GitHub sends a ping when the webhook is added.</p>}>
+      <h3 className="mt-5 text-xs font-semibold uppercase tracking-widest text-muted">Recent deliveries</h3>
+      <DataView state={deliveries} loadingLabel="Loading deliveries…" isEmpty={isEmptyList} empty={<p className="mt-2 text-sm text-muted">None yet. GitHub sends a ping when the webhook is added.</p>}>
         {(list) => (
-          <ul className="mt-2 divide-y divide-white/5">
+          <ul className="mt-2 divide-y divide-line">
             {list.slice(0, 20).map((d) => (
               <li key={d.id} className="py-2 text-sm">
-                <span className="text-text-primary">{d.repository ?? d.event}</span>
-                <span className="text-text-secondary"> · {humanize(d.result)} · {d.message} · {formatDateTime(d.at)}</span>
+                <span className="text-ink">{d.repository ?? d.event}</span>
+                <span className="text-muted"> · {humanize(d.result)} · {d.message} · {formatDateTime(d.at)}</span>
               </li>
             ))}
           </ul>
@@ -259,12 +253,12 @@ const choicesOf = (c: EffectiveConfig) => ({
 function Choice({ title, does, checked, onChange, disabled, children }: { title: string; does: string; checked: boolean; onChange: (checked: boolean) => void; disabled: boolean; children: ReactNode }) {
   return (
     <fieldset>
-      <legend className="mb-2 text-sm font-medium text-text-primary">{title}</legend>
+      <legend className="mb-2 text-sm font-medium text-ink">{title}</legend>
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" disabled={disabled} checked={checked} onChange={(e) => onChange(e.target.checked)} />
-        <span className="text-text-primary">
+        <span className="text-ink">
           {does}
-          <span className="block text-xs text-text-secondary">{children}</span>
+          <span className="block text-xs text-muted">{children}</span>
         </span>
       </label>
     </fieldset>
@@ -358,7 +352,7 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
             <Feedback result={result} />
           </div>
         ) : (
-          <p className="text-xs text-text-secondary">Only an admin can change these settings.</p>
+          <p className="text-xs text-muted">Only an admin can change these settings.</p>
         )}
       </form>
     </Section>
@@ -381,9 +375,9 @@ function DeploymentValues({ config: c }: { config: EffectiveConfig }) {
     <Section title="Deployment" description="Set through the server's environment; read-only here.">
       <dl className="grid gap-x-8 gap-y-2 text-sm md:grid-cols-2">
         {rows.map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-4 border-b border-white/5 py-1.5">
-            <dt className="text-text-secondary">{k}</dt>
-            <dd className="wrap-anywhere text-right text-text-primary">{v}</dd>
+          <div key={k} className="flex justify-between gap-4 border-b border-line py-1.5">
+            <dt className="text-muted">{k}</dt>
+            <dd className="wrap-anywhere text-right text-ink">{v}</dd>
           </div>
         ))}
       </dl>
@@ -424,16 +418,16 @@ function BackupsPanel() {
       <DataView state={backups} loadingLabel="Loading the backups…">
         {(b) => (
           <div className="space-y-3 text-sm">
-            <p className="text-text-secondary" data-testid="backup-settings">
+            <p className="text-muted" data-testid="backup-settings">
               {b.every_hours > 0 ? `The server takes one every ${plural(b.every_hours, 'hour')}` : 'The server takes none by itself'} and keeps the newest {b.keep}, in{' '}
-              <code className="wrap-anywhere text-text-primary">{b.directory}</code>.{' '}
+              <code className="wrap-anywhere text-ink">{b.directory}</code>.{' '}
               {b.data[0] ? `Last one: ${formatDateTime(b.data[0].taken_at)}.` : 'None has been taken yet.'}
             </p>
             {b.data.length > 0 && (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <caption className="sr-only">Backups kept, newest first</caption>
-                  <thead className="text-xs text-text-secondary">
+                  <thead className="text-xs text-muted">
                     <tr>
                       <th scope="col" className="py-1.5 pr-4 font-medium">Taken</th>
                       <th scope="col" className="py-1.5 pr-4 font-medium">Name</th>
@@ -445,13 +439,13 @@ function BackupsPanel() {
                     {b.data.map((backup) => {
                       const graphs = backup.files.filter((f) => f.file.startsWith('graphs/')).length;
                       return (
-                        <tr key={backup.name} className="border-t border-border">
-                          <td className="py-1.5 pr-4 text-text-primary">{formatDateTime(backup.taken_at)}</td>
-                          <td className="py-1.5 pr-4"><code className="text-text-secondary">{backup.name}</code></td>
-                          <td className="py-1.5 pr-4 text-text-secondary">
+                        <tr key={backup.name} className="border-t border-line">
+                          <td className="py-1.5 pr-4 text-ink">{formatDateTime(backup.taken_at)}</td>
+                          <td className="py-1.5 pr-4"><code className="text-muted">{backup.name}</code></td>
+                          <td className="py-1.5 pr-4 text-muted">
                             {backup.store === 'sqlite' ? 'The store' : 'No store (PostgreSQL: use pg_dump)'} and {plural(graphs, 'system map')}
                           </td>
-                          <td className="py-1.5 text-text-secondary">{formatBytes(backup.bytes)}</td>
+                          <td className="py-1.5 text-muted">{formatBytes(backup.bytes)}</td>
                         </tr>
                       );
                     })}
@@ -466,7 +460,7 @@ function BackupsPanel() {
               </button>
             </div>
             <Feedback result={result} />
-            <p className="text-xs text-text-secondary">
+            <p className="text-xs text-muted">
               A backup beside the data survives a bad write or a mistake, not the loss of the disk: copy the directory off the machine, or set{' '}
               <code>BACKUP_DIR</code> to storage kept elsewhere. Restoring is done on the server (stop it, put the files back, start it): the deployment guide, &quot;Backup and restore&quot;.
             </p>
@@ -505,7 +499,7 @@ export default function SettingsPage() {
   const config = useApi(() => getConfig(), []);
 
   return (
-    <Page title="Workspace settings" subtitle="How this workspace analyses, reaches repositories and is deployed. Your own password, sessions and API keys: Your account, in the menu at the top right.">
+    <Page title="Workspace settings" subtitle="How this workspace analyzes, reaches repositories and is deployed. Your own password, sessions and API keys: Your account, in the menu at the top right.">
       <OnThisPage
         items={[
           { id: 'analysis', label: 'Analysis' },

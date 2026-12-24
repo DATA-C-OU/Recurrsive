@@ -16,7 +16,7 @@ function Cites({ cites }: { cites: Citation[] }) {
     <ul className="mt-0.5 space-y-0.5">
       {cites.map((c) => (
         <li key={`${c.at}|${c.quote}`} className="break-words">
-          <code className="text-text-primary">{c.at}</code> “{c.quote}”
+          <code className="text-ink">{c.at}</code> “{c.quote}”
         </li>
       ))}
     </ul>
@@ -38,11 +38,11 @@ export function DebateNote({ debate: d }: { debate: FindingDebate }) {
     unresolved: `The debate could not finish${d.error ? ` (${d.error})` : ''}; the first reading stands.`,
   }[d.outcome];
   return (
-    <div className="mt-1 text-xs text-text-secondary" data-testid="debate">
-      <p className={d.outcome === 'changed' || d.outcome === 'disputed' ? 'text-amber-200' : undefined}>{ending}</p>
+    <div className="mt-1 text-xs text-muted" data-testid="debate">
+      <p className={d.outcome === 'changed' || d.outcome === 'disputed' ? 'text-warning' : undefined}>{ending}</p>
       {d.outcome !== 'upheld' ? <p>First reading ({VERDICT[d.first.verdict].label.toLowerCase()}): <Inline text={d.first.reason} /></p> : null}
       <details className="mt-1">
-        <summary className="cursor-pointer text-text-primary">How it was debated</summary>
+        <summary className="cursor-pointer text-ink">How it was debated</summary>
         <ol className="mt-1 list-decimal space-y-2 pl-5">
           {d.rounds.map((r, i) => (
             <li key={`round-${i + 1}`}>
@@ -57,7 +57,7 @@ export function DebateNote({ debate: d }: { debate: FindingDebate }) {
               {r.challenge ? (
                 <div className="mt-1">
                   <p>
-                    <span className="font-medium text-text-primary">Challenge: </span>
+                    <span className="font-medium text-ink">Challenge: </span>
                     {r.challenge.stands
                       ? `the verdict stands${r.challenge.ungrounded ? ' (another verdict was proposed without citing a line shown, so it did not count)' : ''}. `
                       : `${VERDICT[r.challenge.verdict].label.toLowerCase()}. `}
@@ -71,7 +71,7 @@ export function DebateNote({ debate: d }: { debate: FindingDebate }) {
               {r.defense ? (
                 <div className="mt-1">
                   <p>
-                    <span className="font-medium text-text-primary">Answer: </span>
+                    <span className="font-medium text-ink">Answer: </span>
                     {r.defense.concedes ? (r.defense.ungrounded ? 'held without citing a line shown, which counts as conceding. ' : 'conceded. ') : 'held. '}
                     <Inline text={r.defense.reason} />
                   </p>

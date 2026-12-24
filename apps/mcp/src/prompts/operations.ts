@@ -67,7 +67,7 @@ export function registerOperationsPrompts(server: McpServer): void {
                 `- Resource availability`,
                 ``,
                 `## 3. Batches`,
-                `The server analyses a batch's projects one after another (no parallel runs), at most 10 per batch.`,
+                `The server analyzes a batch's projects one after another (no parallel runs), at most 10 per batch.`,
                 `Split the projects into batches in priority order and estimate each batch's time from the project sizes.`,
                 `Each path must be a directory on the server's machine, under a directory the server allows `,
                 `(RECURRSIVE_ALLOWED_PATHS).`,

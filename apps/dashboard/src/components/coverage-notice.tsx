@@ -14,12 +14,10 @@
  */
 
 import Link from 'next/link';
+import { Callout } from '@/components/callout';
 import type { Coverage } from '@/lib/api';
 import { humanize, plural } from '@/lib/format';
 import { useProjectHref, useProjects } from '@/lib/projects-context';
-
-const NOTE = 'rounded-lg border px-3 py-2 text-sm';
-const AMBER = `${NOTE} border-state-warning/30 bg-state-warning/10 text-state-warning`;
 
 /** Whether a count is of one thing (its words are singular). */
 const one = (n: number) => n === 1;
@@ -28,15 +26,12 @@ const one = (n: number) => n === 1;
 function PartialNotice({ coverage, partial }: { coverage: Coverage; partial: NonNullable<Coverage['evidence_partial']> }) {
   const single = one(partial.length);
   return (
-    <div role="status" className={AMBER}>
-      <p className="font-medium">
-        {single ? 'A rule' : plural(partial.length, 'rule')} ran on part of what {single ? 'it reads' : 'they read'}: {partial[0]!.reason}.
-      </p>
+    <Callout tone="warning" role="status" title={<>{single ? 'A rule' : plural(partial.length, 'rule')} ran on part of what {single ? 'it reads' : 'they read'}: {partial[0]!.reason}.</>}>
       <p className="mt-1">
         What {single ? 'it' : 'they'} found is there; what {single ? 'it' : 'they'} did not find was not checked, so {single ? 'its' : 'their'}{' '}
         opportunities stay as they were: <code>{partial.map((p) => p.rule_id).join(', ')}</code>. {coverage.asked.join(' ')}
       </p>
-    </div>
+    </Callout>
   );
 }
 
@@ -44,8 +39,7 @@ function PartialNotice({ coverage, partial }: { coverage: Coverage; partial: Non
 function FailedNotice({ coverage }: { coverage: Coverage }) {
   const single = one(coverage.failed.length);
   return (
-    <div role="alert" className={`${NOTE} border-state-danger/30 bg-state-danger/10 text-state-danger`}>
-      <p className="font-medium">This analysis is incomplete: {single ? 'an analyzer' : plural(coverage.failed.length, 'analyzer')} failed.</p>
+    <Callout tone="danger" role="alert" title={<>This analysis is incomplete: {single ? 'an analyzer' : plural(coverage.failed.length, 'analyzer')} failed.</>}>
       <ul className="mt-1 list-disc pl-5">
         {coverage.failed.map((f) => (
           <li key={f.id}>
@@ -56,7 +50,7 @@ function FailedNotice({ coverage }: { coverage: Coverage }) {
       <p className="mt-1">
         What {single ? 'it' : 'they'} would have found is unknown, so the numbers here leave {single ? 'it' : 'them'} out. {coverage.summary}
       </p>
-    </div>
+    </Callout>
   );
 }
 
@@ -72,8 +66,7 @@ function SkippedNotice({ coverage }: { coverage: Coverage }) {
     else byReason.set(skip.reason, [skip.rule_id]);
   }
   return (
-    <div role="status" className={AMBER}>
-      <p className="font-medium">Some rules could not run because required evidence was unavailable.</p>
+    <Callout tone="warning" role="status" title="Some rules could not run because required evidence was unavailable.">
       <ul className="mt-1 list-disc pl-5">
         {[...byReason].map(([reason, rules]) => (
           <li key={reason}>
@@ -83,21 +76,21 @@ function SkippedNotice({ coverage }: { coverage: Coverage }) {
         ))}
       </ul>
       <p className="mt-1">The absence of findings from these rules does not show that their issues were fixed. {coverage.summary}</p>
-    </div>
+    </Callout>
   );
 }
 
 /** Files a rule ran over and could not judge: what it did not find there was not checked. */
 function NotAssessedNotice({ unjudged }: { unjudged: NonNullable<Coverage['not_assessed']> }) {
   return (
-    <div role="status" className={AMBER}>
+    <Callout tone="warning" role="status">
       {unjudged.map((n) => (
         <p key={n.rule_id}>
           <code>{n.rule_id}</code> could not judge {plural(n.files.length, 'file')}: {n.reason}. What it did not find there was not checked
           {' '}({n.files.slice(0, 3).join(', ')}{n.files.length > 3 ? ` and ${plural(n.files.length - 3, 'more')}` : ''}).
         </p>
       ))}
-    </div>
+    </Callout>
   );
 }
 
@@ -114,9 +107,9 @@ export function EngineChangedNotice() {
   const { current } = useProjects();
   if (!current?.engineChanged) return null;
   return (
-    <p role="status" className={AMBER} data-testid="engine-changed">
-      This project was analyzed by a different version of Recurrsive. What is shown is what that version found: analyze it again to see what this one finds.
-    </p>
+    <Callout tone="info" role="status" data-testid="engine-changed" title="This project was analyzed by a different version of Recurrsive.">
+      What is shown is what that version found: analyze it again to see what this one finds.
+    </Callout>
   );
 }
 
@@ -127,20 +120,20 @@ export function CoverageNotice({ coverage }: { coverage: Coverage | undefined })
   const unjudged = coverage.not_assessed ?? [];
   if (coverage.complete !== false) {
     // every rule ran and all the source was read, but not every file (a manifest, a configuration): named, with why
-    if (coverage.unreadable) return <p role="status" className={AMBER}>{coverage.summary}</p>;
+    if (coverage.unreadable) return <Callout tone="warning" role="status">{coverage.summary}</Callout>;
     if (partial.length > 0) return <PartialNotice coverage={coverage} partial={partial} />;
     if (unjudged.length > 0) return <NotAssessedNotice unjudged={unjudged} />;
     // every rule ran, or what ran was not recorded: nothing to add, except what the analysis asked outside the repository
-    return coverage.asked.length > 0 ? <p role="status" className="text-xs text-text-secondary">{coverage.asked.join(' ')}</p> : null;
+    return coverage.asked.length > 0 ? <p role="status" className="text-xs text-muted">{coverage.asked.join(' ')}</p> : null;
   }
   if (coverage.failed.length > 0) return <FailedNotice coverage={coverage} />;
   if (coverage.evidence_skipped.length > 0) return <SkippedNotice coverage={coverage} />;
   // every rule ran, over part of the project's source: the numbers are of the part that was read
   const unread = coverage.code ? coverage.code.files - coverage.code.read : 0;
   return (
-    <p role="status" className={AMBER}>
+    <Callout tone="warning" role="status">
       The numbers here are from {unread > 0 && coverage.rules?.run === coverage.rules?.total ? 'the source files that were read' : 'the rules that ran'}. {coverage.summary}
-    </p>
+    </Callout>
   );
 }
 
@@ -156,12 +149,12 @@ function dimensionScoreText(score: number | null): string {
 export function DimensionScore({ dimension, score }: { dimension: string; score: number | null }) {
   const href = useProjectHref();
   const text = dimensionScoreText(score);
-  if (score === null) return <span className="text-text-secondary">{text}</span>;
-  if (score >= 100) return <span className="font-medium tabular-nums text-text-primary">{text}</span>;
+  if (score === null) return <span className="text-muted">{text}</span>;
+  if (score >= 100) return <span className="font-medium tabular-nums text-ink">{text}</span>;
   return (
     <Link
       href={href(`/findings?dimension=${encodeURIComponent(dimension)}`)}
-      className="font-medium tabular-nums text-text-primary underline decoration-[var(--rc-border-strong)] underline-offset-2 hover:decoration-current"
+      className="font-medium tabular-nums text-ink underline decoration-[var(--rc-border-strong)] underline-offset-2 hover:decoration-current"
       aria-label={`${humanize(dimension)} ${text}: its findings`}
     >
       {text}

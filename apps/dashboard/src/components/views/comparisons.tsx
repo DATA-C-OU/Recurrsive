@@ -39,12 +39,12 @@ function Comparison({ runs }: { runs: AnalysisRun[] }) {
       title="Latest run compared with a baseline"
       description="How many findings and opportunities each run had. Which opportunity was fixed or came back is under Outcomes."
       actions={
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mr-2">Baseline</span>
           <select
             value={baselineId}
             onChange={(e) => setChosen(e.target.value)}
-            className="rounded-lg border border-white/10 bg-base px-2 py-1.5 text-sm text-text-primary"
+            className="rounded-lg border border-line bg-canvas px-2 py-1.5 text-sm text-ink"
           >
             {baselines.map((r) => (
               <option key={r.id} value={r.id}>
@@ -59,7 +59,7 @@ function Comparison({ runs }: { runs: AnalysisRun[] }) {
         {(c) =>
           c.comparison && c.baseline ? (
             <div className="space-y-4">
-              <p className="text-sm text-text-primary">
+              <p className="text-sm text-ink">
                 Run of {formatDateTime(c.current.analyzed_at)} against the run of {formatDateTime(c.baseline.analyzed_at)}.
               </p>
               <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -73,7 +73,7 @@ function Comparison({ runs }: { runs: AnalysisRun[] }) {
               </div>
             </div>
           ) : (
-            <p className="text-sm text-text-secondary">Only one successful analysis so far.</p>
+            <p className="text-sm text-muted">Only one successful analysis so far.</p>
           )
         }
       </DataView>
@@ -100,7 +100,7 @@ export default function ComparisonsPage() {
                 {(page) => (
                   <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Comparison table">
                     <table className="w-full text-left text-sm">
-                      <thead className="border-b border-white/10 text-xs text-text-secondary">
+                      <thead className="border-b border-line text-xs text-muted">
                         <tr>
                           <th scope="col" className="px-3 py-2 font-medium">Started</th>
                           <th scope="col" className="px-3 py-2 font-medium">Status</th>
@@ -109,17 +109,17 @@ export default function ComparisonsPage() {
                           <th scope="col" className="px-3 py-2 font-medium">Opportunities</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-white/5">
+                      <tbody className="divide-y divide-line">
                         {page.map((r) => (
                           <tr key={r.id}>
-                            <td className="px-3 py-2 text-text-primary">{formatDateTime(r.startedAt)}</td>
-                            <td className="px-3 py-2 text-text-secondary">{r.status === "error" ? `error: ${r.error ?? "unknown"}` : r.status}</td>
-                            <td className="px-3 py-2 tabular-nums text-text-secondary">
+                            <td className="px-3 py-2 text-ink">{formatDateTime(r.startedAt)}</td>
+                            <td className="px-3 py-2 text-muted">{r.status === "error" ? `error: ${r.error ?? "unknown"}` : r.status}</td>
+                            <td className="px-3 py-2 tabular-nums text-muted">
                               {formatDuration(r.durationMs)}
                               {r.explanations?.duration_ms !== undefined ? <span className="block text-xs">{formatDuration(r.explanations.duration_ms)} of it explanations</span> : null}
                             </td>
-                            <td className="px-3 py-2 tabular-nums text-text-primary">{r.findingCount}</td>
-                            <td className="px-3 py-2 tabular-nums text-text-primary">{r.opportunityCount}</td>
+                            <td className="px-3 py-2 tabular-nums text-ink">{r.findingCount}</td>
+                            <td className="px-3 py-2 tabular-nums text-ink">{r.opportunityCount}</td>
                           </tr>
                         ))}
                       </tbody>

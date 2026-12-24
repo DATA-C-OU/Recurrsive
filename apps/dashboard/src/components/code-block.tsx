@@ -65,7 +65,7 @@ function useColors(code: CodeExcerpt, file: string): ReadonlyMap<number, CodePie
 }
 
 /** What can be done with a place, at the end of its bar. */
-const ON_THE_BAR = 'inline-flex h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-md px-1.5 text-xs text-text-secondary hover:bg-card-hover hover:text-text-primary';
+const ON_THE_BAR = 'inline-flex h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-md px-1.5 text-xs text-muted hover:bg-raised hover:text-ink';
 
 function PlaceBar({ place }: { place: PlaceWithCode }) {
   const name = placeName(place);
@@ -75,9 +75,9 @@ function PlaceBar({ place }: { place: PlaceWithCode }) {
   const cut = name.lastIndexOf('/') + 1;
   return (
     <div className="flex items-center gap-1 py-1 pl-3 pr-1.5">
-      <code className="min-w-0 flex-1 py-1 text-xs wrap-anywhere text-text-secondary">
+      <code className="min-w-0 flex-1 py-1 text-xs wrap-anywhere text-muted">
         {name.slice(0, cut)}
-        <span className="font-semibold text-text-primary">{name.slice(cut)}</span>
+        <span className="font-semibold text-ink">{name.slice(cut)}</span>
         {note && <span className="font-sans"> · {note}</span>}
       </code>
       {place.about?.kind !== 'project' && <CopyButton text={opens} name={opens} className={ON_THE_BAR} />}
@@ -103,7 +103,7 @@ const MOST_TINTED = 6;
 /** A place, with its code when it was kept; its name and address alone when it was not. */
 export function CodeBlock({ place }: { place: PlaceWithCode }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-border-light bg-code">
+    <div className="overflow-hidden rounded-lg border border-edge bg-code">
       <PlaceBar place={place} />
       {place.code && <CodeLines place={place} code={place.code} />}
     </div>
@@ -122,7 +122,7 @@ function CodeLines({ place, code }: { place: PlaceWithCode; code: CodeExcerpt })
       role="region"
       aria-label={`Code at ${placeName(place)}`}
       tabIndex={0}
-      className="overflow-x-auto border-t border-border-light py-1.5 text-xs leading-5"
+      className="overflow-x-auto border-t border-edge py-1.5 text-xs leading-5"
     >
       <code className="block w-max min-w-full">
         {code.lines.map((l) => {
@@ -130,15 +130,15 @@ function CodeLines({ place, code }: { place: PlaceWithCode; code: CodeExcerpt })
           return (
             <span key={l.n} className="block">
               {code.gap && l.n === code.gap.to + 1 && (
-                <span className="my-1 block border-y border-dashed border-border-light bg-card px-3 py-0.5 font-sans text-text-secondary">
+                <span className="my-1 block border-y border-dashed border-edge bg-surface px-3 py-0.5 font-sans text-muted">
                   {plural(code.gap.to - code.gap.from + 1, 'line')} not shown ({code.gap.from}–{code.gap.to})
                 </span>
               )}
               <span className={clsx('flex border-l-2', marked ? 'border-code-mark' : 'border-transparent', marked && tint && 'bg-code-mark/10')} data-marked={marked || undefined}>
-                <span className="shrink-0 select-none pl-2.5 pr-3 text-right text-text-tertiary" style={{ minWidth: `calc(${digits}ch + 1.375rem)` }} aria-hidden="true">
+                <span className="shrink-0 select-none pl-2.5 pr-3 text-right text-faint" style={{ minWidth: `calc(${digits}ch + 1.375rem)` }} aria-hidden="true">
                   {l.n}
                 </span>
-                <span className="whitespace-pre pr-4 text-text-primary">
+                <span className="whitespace-pre pr-4 text-ink">
                   {l.n === from && <span className="sr-only">Line {l.n}: </span>}
                   {(colors.get(l.n) ?? [{ text: l.text }]).map((piece, i) => (piece.kind ? <span key={i} className={COLOR[piece.kind]}>{piece.text}</span> : piece.text))}
                   {l.text === '' && ' '}

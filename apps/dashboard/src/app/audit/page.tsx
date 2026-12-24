@@ -41,8 +41,8 @@ export default function AuditPage() {
 
   return (
     <Page title="Audit trail" subtitle="Who changed what on this server, and when. Every request is recorded; the reads are one choice away.">
-      <div className="glass-card flex flex-wrap items-end gap-3 p-4">
-        <label className="text-xs text-text-secondary">
+      <div className="card flex flex-wrap items-end gap-3 p-4">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">Show</span>
           <select
             value={kind}
@@ -59,7 +59,7 @@ export default function AuditPage() {
             ))}
           </select>
         </label>
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">Person</span>
           <select
             value={userId}
@@ -77,7 +77,7 @@ export default function AuditPage() {
             ))}
           </select>
         </label>
-        {log.loading && log.data && <span className="text-xs text-text-secondary">Updating…</span>}
+        {log.loading && log.data && <span className="text-xs text-muted">Updating…</span>}
       </div>
 
       <DataView
@@ -92,21 +92,21 @@ export default function AuditPage() {
         }
       >
         {(page) => (
-          <div className="glass-card p-0">
-            <ol className="divide-y divide-white/5" aria-label="Audit events, newest first">
+          <div className="card p-0">
+            <ol className="divide-y divide-line" aria-label="Audit events, newest first">
               {page.data.map((e) => {
                 const { who, what, outcome } = auditLine(e, names);
                 return (
                   <li key={e.id} className="grid gap-1 px-4 py-3 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
-                    <time dateTime={e.timestamp} className="text-xs tabular-nums text-text-secondary">
+                    <time dateTime={e.timestamp} className="text-xs tabular-nums text-muted">
                       {formatDateTime(e.timestamp)}
                     </time>
                     <div className="min-w-0">
-                      <p className="text-sm text-text-primary">
+                      <p className="text-sm text-ink">
                         <span className="font-medium">{who}</span> {what}
-                        {outcome && <span className={e.statusCode >= 500 ? "text-red-200" : "text-amber-200"}>: {outcome}</span>}
+                        {outcome && <span className={e.statusCode >= 500 ? "text-danger" : "text-warning"}>: {outcome}</span>}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-text-secondary wrap-anywhere">
+                      <p className="mt-0.5 text-xs text-muted wrap-anywhere">
                         <code>
                           {e.method} {e.url}
                         </code>{" "}
@@ -120,7 +120,7 @@ export default function AuditPage() {
             </ol>
             <Pager
               offset={offset} total={page.total} size={PAGE_SIZE} loading={log.loading} onChange={setOffset}
-              back="Newer" on="Older" className="border-t border-white/10 px-4 py-3"
+              back="Newer" on="Older" className="border-t border-line px-4 py-3"
             />
           </div>
         )}

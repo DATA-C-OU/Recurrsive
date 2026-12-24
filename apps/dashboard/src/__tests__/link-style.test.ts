@@ -3,7 +3,7 @@
  * color: every one is written with the one link style, `text-link`, which is
  * always underlined (WCAG 1.4.1). Found in production on 2026-12-18: with the
  * shared brand tokens the violet was too close to the body text's lightness,
- * and links styled `text-accent-purple hover:underline` were told from their
+ * and links styled `text-brand hover:underline` were told from their
  * sentence by color alone.
  */
 
@@ -31,16 +31,16 @@ describe('the link style', () => {
     const css = readFileSync(join(SRC, 'app/globals.css'), 'utf8');
     const rule = /@utility text-link \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
     expect(rule).toContain('text-decoration-line: underline;');
-    expect(rule).toContain('color: var(--color-accent-purple);');
+    expect(rule).toContain('color: var(--color-brand);');
   });
 
   it('is what every link in the brand color is written with, unless it is drawn as a button', () => {
-    expect(links('<Link href="/x" className="text-accent-purple hover:underline">x</Link> <a className="text-link" href="y">y</a>')).toEqual(['text-accent-purple hover:underline', 'text-link']);
+    expect(links('<Link href="/x" className="text-brand hover:underline">x</Link> <a className="text-link" href="y">y</a>')).toEqual(['text-brand hover:underline', 'text-link']);
     const colorOnly: string[] = [];
     for (const file of files(SRC)) {
       for (const classes of links(readFileSync(file, 'utf8'))) {
         // a link drawn as a button (its own border or background) is not read as part of a sentence
-        if (/\btext-accent-purple\b/.test(classes) && !/\b(bg|border)-/.test(classes)) colorOnly.push(`${relative(SRC, file)}: ${classes}`);
+        if (/(?<![:\w-])text-(?:brand|info)\b/.test(classes) && !/\b(bg|border)-/.test(classes)) colorOnly.push(`${relative(SRC, file)}: ${classes}`);
       }
     }
     expect(colorOnly).toEqual([]);

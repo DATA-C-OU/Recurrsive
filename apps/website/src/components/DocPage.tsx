@@ -4,22 +4,22 @@ import Link from 'next/link';
 /** Shared layout for documentation pages: hero, readable column, section headings. */
 export function DocPage({ badge, title, intro, children }: { badge: string; title: string; intro: ReactNode; children: ReactNode }) {
   return (
-    <div style={{ paddingTop: 'var(--nav-height)' }}>
-      <section className="section" style={{ position: 'relative', overflow: 'hidden', paddingBottom: 'var(--space-2xl)' }}>
-        <div className="container" style={{ position: 'relative', zIndex: 1, maxWidth: 860 }}>
-          <p style={{ marginBottom: 'var(--space-md)' }}>
-            <Link href="/docs" style={{ color: 'var(--text-secondary)', textDecoration: 'underline' }}>Docs</Link>
-            <span style={{ color: 'var(--text-tertiary)' }}> / </span>
+    <div>
+      <section className="section-sm" style={{ paddingBottom: 'var(--rc-space-8)' }}>
+        <div className="container" style={{ maxWidth: 860 }}>
+          <p style={{ marginBottom: 'var(--rc-space-4)' }}>
+            <Link href="/docs" style={{ color: 'var(--rc-text-secondary)', textDecoration: 'underline' }}>Docs</Link>
+            <span style={{ color: 'var(--rc-text-tertiary)' }}> / </span>
             <span className="badge badge-accent">{badge}</span>
           </p>
-          <h1 style={{ marginBottom: 'var(--space-md)' }}>
-            <span className="text-gradient">{title}</span>
+          <h1 style={{ marginBottom: 'var(--rc-space-4)' }}>
+            {title}
           </h1>
-          <div style={{ fontSize: 'clamp(1rem, 2vw, 1.15rem)', color: 'var(--text-secondary)', lineHeight: 1.7 }}>{intro}</div>
+          <div style={{ fontSize: 'clamp(1rem, 2vw, 1.15rem)', color: 'var(--rc-text-secondary)', lineHeight: 1.7 }}>{intro}</div>
         </div>
       </section>
       <section className="section" style={{ paddingTop: 0 }}>
-        <div className="container doc-body" style={{ maxWidth: 860, display: 'grid', gap: 'var(--space-xl)', lineHeight: 1.75, color: 'var(--text-secondary)' }}>
+        <div className="container doc-body" style={{ maxWidth: 860, display: 'grid', gap: 'var(--rc-space-8)', lineHeight: 1.75, color: 'var(--rc-text-secondary)' }}>
           {children}
         </div>
       </section>
@@ -29,8 +29,8 @@ export function DocPage({ badge, title, intro, children }: { badge: string; titl
 
 export function Section({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
   return (
-    <section id={id} style={{ display: 'grid', gap: 'var(--space-md)' }}>
-      <h2 style={{ fontSize: '1.5rem', color: 'var(--text-primary)' }}>{title}</h2>
+    <section id={id} style={{ display: 'grid', gap: 'var(--rc-space-4)' }}>
+      <h2 style={{ fontSize: '1.5rem', color: 'var(--rc-text-primary)' }}>{title}</h2>
       {children}
     </section>
   );

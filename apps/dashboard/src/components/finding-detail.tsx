@@ -34,51 +34,51 @@ export default function FindingDetail({ finding: f }: { finding: FindingWithCode
 
   return (
     <div className="max-w-5xl space-y-4">
-      <header className="glass-card p-5">
+      <header className="card p-5">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <SeverityBadge severity={f.severity} />
           <CategoryBadge category={f.category} />
           {m.rule_id && (
-            <span className="rounded-full border border-border bg-card px-2 py-0.5 text-[11px] text-text-secondary">
+            <span className="rounded-full border border-line bg-surface px-2 py-0.5 text-xs text-muted">
               Rule <code>{m.rule_id}</code>
             </span>
           )}
         </div>
-        <h2 className="text-xl font-bold text-text-primary">{f.title}</h2>
-        <p className="mt-1 text-xs text-text-secondary">
+        <h2 className="text-xl font-bold text-ink">{f.title}</h2>
+        <p className="mt-1 text-xs text-muted">
           Analyzer {f.analyzer_id} · detected {formatDateTime(f.created_at)}
         </p>
       </header>
 
       <Section title="Description">
-        <p className="whitespace-pre-line text-sm text-text-primary"><Inline text={f.description} /></p>
+        <p className="whitespace-pre-line text-sm text-ink"><Inline text={f.description} /></p>
       </Section>
 
       <Section title={f.locations.length > 1 ? `Where (${f.locations.length} places)` : 'Where'} description={f.code_note ? <Inline text={f.code_note} /> : undefined}>
         {f.locations.length === 0
-          ? <p className="text-sm text-text-secondary">It is about the project as a whole, not a place in its code.</p>
+          ? <p className="text-sm text-muted">It is about the project as a whole, not a place in its code.</p>
           : <Places places={f.locations} />}
       </Section>
 
       <div className="grid gap-4 md:grid-cols-3">
         <Section title="Confidence">
-          <p className="text-lg font-semibold tabular-nums text-text-primary" data-testid="finding-confidence">
+          <p className="text-lg font-semibold tabular-nums text-ink" data-testid="finding-confidence">
             {formatPercent(f.confidence)}
           </p>
-          <p className="mt-1 text-sm text-text-secondary">
+          <p className="mt-1 text-sm text-muted">
             {m.confidence_basis ? `Basis: ${m.confidence_basis}` : "The server did not state a basis for this confidence."}
           </p>
         </Section>
         <Section title="Occurrences">
-          <p className="text-lg font-semibold tabular-nums text-text-primary">{occurrences}</p>
-          <p className="mt-1 text-sm text-text-secondary">Places in the code where the rule matched.</p>
+          <p className="text-lg font-semibold tabular-nums text-ink">{occurrences}</p>
+          <p className="mt-1 text-sm text-muted">Places in the code where the rule matched.</p>
         </Section>
         <Section title="Effort">
-          <p className="text-lg font-semibold tabular-nums text-text-primary">
+          <p className="text-lg font-semibold tabular-nums text-ink">
             {estimatedHours !== undefined ? formatHours(estimatedHours) : "Not estimated"}
           </p>
           {effort && estimatedHours !== undefined && (
-            <p className="mt-1 text-sm text-text-secondary">
+            <p className="mt-1 text-sm text-muted">
               {formatHours(effort.baseHours)} + {formatHours(effort.perOccurrenceHours)} × {plural(occurrences, "occurrence")}; rule estimate, not measured.
             </p>
           )}
@@ -87,13 +87,13 @@ export default function FindingDetail({ finding: f }: { finding: FindingWithCode
 
       {f.suggested_fix && (
         <Section title="Suggested fix">
-          <p className="text-sm text-text-primary">{f.suggested_fix}</p>
+          <p className="text-sm text-ink">{f.suggested_fix}</p>
         </Section>
       )}
 
       {Array.isArray(m.quantifiable_with) && m.quantifiable_with.length > 0 && (
         <Section title="Impact" description="Not quantified. These data sources would allow it:">
-          <ul className="list-disc space-y-1 pl-5 text-sm text-text-secondary">
+          <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
             {m.quantifiable_with.map((q) => (
               <li key={q}>{q}</li>
             ))}
@@ -105,8 +105,8 @@ export default function FindingDetail({ finding: f }: { finding: FindingWithCode
         <Section title={`Evidence (${evidence.length})`}>
           <ul className="space-y-2">
             {evidence.map((ev) => (
-              <li key={ev.id} className="rounded-lg border border-border-light p-3 text-sm">
-                <p className="text-text-primary">{ev.description}</p>
+              <li key={ev.id} className="rounded-lg border border-edge p-3 text-sm">
+                <p className="text-ink">{ev.description}</p>
                 <EvidenceCommits evidence={ev} />
               </li>
             ))}
@@ -114,7 +114,7 @@ export default function FindingDetail({ finding: f }: { finding: FindingWithCode
         </Section>
       )}
 
-      <p className="text-sm text-text-secondary">
+      <p className="text-sm text-muted">
         {opportunity ? (
           <>
             Decided on through its opportunity:{" "}

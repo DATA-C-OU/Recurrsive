@@ -87,7 +87,7 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
 
       <Section title="4. Gate pull requests in CI">
         <p>
-          The repository is also a GitHub Action: it builds the CLI, analyses the checkout and writes <code>recurrsive.sarif</code>,
+          The repository is also a GitHub Action: it builds the CLI, analyzes the checkout and writes <code>recurrsive.sarif</code>,
           which code scanning shows inline on pull requests. Pin a commit or tag you have reviewed.
         </p>
         <Code label="GitHub Actions workflow">{CI_WORKFLOW}</Code>
@@ -135,8 +135,8 @@ docker compose -f docker/docker-compose.yml up --build -d
           deploy, to analyze that branch; each branch is its own project). The dashboard's home lists the projects; each opens on
           its own pages (<code>/projects/&lt;name&gt;/…</code>), and the breadcrumb switches to the same page of another project. To verify fixes without anyone clicking
           <em> Analyze</em>, turn on <em>Settings → Re-analyze on push</em> and add the GitHub webhook it describes (a push to
-          the branch a project tracks re-analyses it), or give the project a schedule (<em>Project settings → New schedule for this project</em>): it
-          re-analyses the project before writing its report. CLI
+          the branch a project tracks re-analyzes it), or give the project a schedule (<em>Project settings → New schedule for this project</em>): it
+          re-analyzes the project before writing its report. CLI
           server commands take <code>--project &lt;id or slug&gt;</code> (or <code>RECURRSIVE_PROJECT</code>).
         </p>
         <p>

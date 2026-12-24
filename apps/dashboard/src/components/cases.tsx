@@ -8,10 +8,10 @@
  * The first are open; each of the others opens where it is.
  */
 
-import clsx from 'clsx';
 import { ChevronRight } from 'lucide-react';
 import { CodeBlock, placeName } from '@/components/code-block';
 import { DebateNote } from '@/components/debate-note';
+import { Tag } from '@/components/callout';
 import { EvidenceCommits } from '@/components/evidence-commits';
 import { Inline } from '@/components/inline';
 import { VERDICT } from '@/components/verdict';
@@ -27,12 +27,12 @@ const MOST_PLACES = 100;
 /** One row that opens: its name when closed, what it holds when open. */
 export function Opens({ summary, children }: { summary: React.ReactNode; children: React.ReactNode }) {
   return (
-    <details className="group rounded-lg border border-border-light">
-      <summary className="flex cursor-pointer list-none items-start gap-2 rounded-lg px-3 py-2 text-sm text-text-primary hover:bg-card-hover [&::-webkit-details-marker]:hidden">
-        <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-text-secondary transition-transform group-open:rotate-90" aria-hidden="true" />
+    <details className="group rounded-lg border border-edge">
+      <summary className="flex cursor-pointer list-none items-start gap-2 rounded-lg px-3 py-2 text-sm text-ink hover:bg-raised [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90" aria-hidden="true" />
         <span className="min-w-0 flex-1 break-words">{summary}</span>
       </summary>
-      <div className="space-y-3 border-t border-border-light p-3">{children}</div>
+      <div className="space-y-3 border-t border-edge p-3">{children}</div>
     </details>
   );
 }
@@ -40,10 +40,8 @@ export function Opens({ summary, children }: { summary: React.ReactNode; childre
 /** What the model said of a place it read. */
 export function Reading({ reading }: { reading: FindingReading }) {
   return (
-    <div className="text-sm text-text-secondary" data-testid="reading">
-      <span className={clsx('mr-2 inline-block rounded-full border px-2 py-0.5 text-xs', VERDICT[reading.verdict].className)}>
-        {VERDICT[reading.verdict].label}
-      </span>{' '}
+    <div className="text-sm text-muted" data-testid="reading">
+      <Tag tone={VERDICT[reading.verdict].tone} className="mr-2">{VERDICT[reading.verdict].label}</Tag>{' '}
       <Inline text={reading.reason} />
       {reading.debate ? <DebateNote debate={reading.debate} /> : null}
     </div>
@@ -69,7 +67,7 @@ export function Places({ places, readingOf }: { places: readonly PlaceWithCode[]
     <div className="space-y-3">
       {open.map((place, i) => <div key={`${placeName(place)}-${i}`} className="space-y-2">{shown(place)}</div>)}
       {rows.map((place, i) => <Opens key={`${placeName(place)}-${i}`} summary={<code className="text-xs wrap-anywhere">{placeName(place)}</code>}>{shown(place)}</Opens>)}
-      {places.length > listed.length && <p className="text-xs text-text-secondary">and {plural(places.length - listed.length, 'more place')}</p>}
+      {places.length > listed.length && <p className="text-xs text-muted">and {plural(places.length - listed.length, 'more place')}</p>}
     </div>
   );
 }
@@ -82,7 +80,7 @@ export function Cases({ cases, count, note, readings }: { cases: readonly Opport
     <>
       <Places places={c.locations} readingOf={readingOf} />
       {c.evidence.map((ev) => (
-        <div key={ev.id} className="text-sm text-text-secondary">
+        <div key={ev.id} className="text-sm text-muted">
           <p>{ev.description}</p>
           <EvidenceCommits evidence={ev} />
         </div>
@@ -91,11 +89,11 @@ export function Cases({ cases, count, note, readings }: { cases: readonly Opport
   );
   return (
     <div className="space-y-4" data-testid="cases">
-      {note && <p className="text-xs text-text-secondary"><Inline text={note} /></p>}
+      {note && <p className="text-xs text-muted"><Inline text={note} /></p>}
       <ol className="space-y-4">
         {cases.slice(0, OPEN_AT_FIRST).map((c) => (
           <li key={c.finding_id} className="space-y-2">
-            <p className="break-words text-sm text-text-primary"><Inline text={c.statement} /></p>
+            <p className="break-words text-sm text-ink"><Inline text={c.statement} /></p>
             {body(c)}
           </li>
         ))}
@@ -110,7 +108,7 @@ export function Cases({ cases, count, note, readings }: { cases: readonly Opport
         )}
       </ol>
       {count > cases.length && (
-        <p className="text-xs text-text-secondary">The {cases.length} most severe of {plural(count, 'finding')}. The Findings page lists them all.</p>
+        <p className="text-xs text-muted">The {cases.length} most severe of {plural(count, 'finding')}. The Findings page lists them all.</p>
       )}
     </div>
   );

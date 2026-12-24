@@ -36,13 +36,13 @@ export default function BatchRunPage() {
       <DataView state={run} loadingLabel="Loading batch run…">
         {(b) => (
           <>
-            <p className="text-sm text-text-secondary" role="status">
-              Status <span className="font-medium text-text-primary">{b.status}</span> · started {formatDateTime(b.created_at)}
+            <p className="text-sm text-muted" role="status">
+              Status <span className="font-medium text-ink">{b.status}</span> · started {formatDateTime(b.created_at)}
               {b.completed_at && ` · finished ${formatDateTime(b.completed_at)}`}
             </p>
-            <div className="glass-card overflow-x-auto p-0" tabIndex={0} role="region" aria-label="Batch projects table">
+            <div className="card overflow-x-auto p-0" tabIndex={0} role="region" aria-label="Batch projects table">
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-white/10 text-xs text-text-secondary">
+                <thead className="border-b border-line text-xs text-muted">
                   <tr>
                     <th scope="col" className="px-4 py-3 font-medium">Project</th>
                     <th scope="col" className="px-4 py-3 font-medium">Status</th>
@@ -51,27 +51,27 @@ export default function BatchRunPage() {
                     <th scope="col" className="px-4 py-3 font-medium">Opportunities</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/5">
+                <tbody className="divide-y divide-line">
                   {b.projects.map((p) => (
                     <tr key={p.target}>
                       <td className="px-4 py-3">
                         {p.project ? (
-                          <Link href={`/projects/${encodeURIComponent(p.project.slug)}`} className="font-medium text-blue-200 underline underline-offset-2">
+                          <Link href={`/projects/${encodeURIComponent(p.project.slug)}`} className="font-medium text-link">
                             {p.project.name}
                           </Link>
                         ) : (
-                          <code className="wrap-anywhere text-text-primary">{p.target}</code>
+                          <code className="wrap-anywhere text-ink">{p.target}</code>
                         )}
-                        {p.error && <p className="mt-1 text-xs text-red-200">{p.error}</p>}
+                        {p.error && <p className="mt-1 text-xs text-danger">{p.error}</p>}
                       </td>
-                      <td className="px-4 py-3 text-text-secondary">{p.status}</td>
-                      <td className="px-4 py-3 tabular-nums text-text-secondary">
+                      <td className="px-4 py-3 text-muted">{p.status}</td>
+                      <td className="px-4 py-3 tabular-nums text-muted">
                         {p.started_at && p.completed_at
                           ? formatDuration(new Date(p.completed_at).getTime() - new Date(p.started_at).getTime())
                           : "—"}
                       </td>
-                      <td className="px-4 py-3 tabular-nums text-text-primary">{p.findings_count ?? "—"}</td>
-                      <td className="px-4 py-3 tabular-nums text-text-primary">{p.opportunities_count ?? "—"}</td>
+                      <td className="px-4 py-3 tabular-nums text-ink">{p.findings_count ?? "—"}</td>
+                      <td className="px-4 py-3 tabular-nums text-ink">{p.opportunities_count ?? "—"}</td>
                     </tr>
                   ))}
                 </tbody>

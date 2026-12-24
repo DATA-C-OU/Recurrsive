@@ -9,13 +9,13 @@
 
 import { useState, type FormEvent } from 'react';
 import { KeyRound, Plus, Trash2 } from 'lucide-react';
-import { CopyButton } from '@/components/copy-button';
 import { buttonClass } from '@/components/button-class';
 import { Section, inputClass } from '@/components/page';
 import { DataView, isEmptyList } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
 import { createApiKey, getApiKeys, revokeApiKey, type ApiKeyInfo } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
+import { ShownOnce } from '@/components/callout';
 import { formatDateTime } from '@/lib/format';
 
 /** Lifetimes offered for a new key; a key that never expires is a choice, not the default. */
@@ -29,7 +29,7 @@ const LIFETIMES = [
 function Feedback({ result }: { result: { ok: boolean; message: string } | null }) {
   if (!result) return null;
   return (
-    <p role={result.ok ? 'status' : 'alert'} className={`text-sm ${result.ok ? 'text-green-200' : 'text-red-200'}`}>
+    <p role={result.ok ? 'status' : 'alert'} className={`text-sm ${result.ok ? 'text-success' : 'text-danger'}`}>
       {result.message}
     </p>
   );
@@ -38,13 +38,13 @@ function Feedback({ result }: { result: { ok: boolean; message: string } | null 
 function KeyList({ keys, showOwner, onRevoke }: { keys: ApiKeyInfo[]; showOwner: boolean; onRevoke: (k: ApiKeyInfo) => Promise<void> }) {
   const [confirming, setConfirming] = useState<string | null>(null);
   return (
-    <ul className="divide-y divide-white/5">
+    <ul className="divide-y divide-line">
       {keys.map((k) => (
         <li key={k.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
-          <span className="min-w-0 text-text-primary">
-            <KeyRound className="mr-2 inline h-4 w-4 text-text-secondary" aria-hidden="true" />
+          <span className="min-w-0 text-ink">
+            <KeyRound className="mr-2 inline h-4 w-4 text-muted" aria-hidden="true" />
             {k.name}{' '}
-            <span className="text-xs text-text-secondary">
+            <span className="text-xs text-muted">
               {showOwner ? `${k.owner ?? 'a removed user'} · ` : ''}
               created {formatDateTime(k.createdAt)} · last used {k.lastUsedAt ? formatDateTime(k.lastUsedAt) : 'never'} ·{' '}
               {k.expiresAt ? `expires ${formatDateTime(k.expiresAt)}` : 'never expires'}
@@ -52,7 +52,7 @@ function KeyList({ keys, showOwner, onRevoke }: { keys: ApiKeyInfo[]; showOwner:
           </span>
           {confirming === k.id ? (
             <span className="flex items-center gap-2">
-              <span className="text-xs text-text-secondary">Whatever uses it stops working.</span>
+              <span className="text-xs text-muted">Whatever uses it stops working.</span>
               <button
                 type="button"
                 onClick={() => void onRevoke(k).finally(() => setConfirming(null))}
@@ -118,11 +118,11 @@ export function YourApiKeys() {
       description="For CI, scripts, the CLI and the MCP server (RECURRSIVE_API_KEY). A key acts as you: never above your current role, and not at all if your account is disabled."
     >
       <form onSubmit={create} className="mb-4 flex flex-wrap items-end gap-2">
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">Name</span>
           <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="CI, my editor…" className={`${inputClass} w-56`} />
         </label>
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">Expires after</span>
           <select value={days} onChange={(e) => setDays(Number(e.target.value))} className={`${inputClass} w-36`}>
             {LIFETIMES.map((l) => (
@@ -136,16 +136,10 @@ export function YourApiKeys() {
         </button>
       </form>
       {created && (
-        <div role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">
-          <p className="font-medium">Key “{created.name}” created. Copy it now: it will not be shown again.</p>
-          <div className="mt-2 flex items-center gap-2">
-            <code className="wrap-anywhere text-text-primary">{created.key}</code>
-            <CopyButton text={created.key} name="API key" />
-          </div>
-        </div>
+        <ShownOnce className="mb-4" title={`Key “${created.name}” created. Copy it now: it will not be shown again.`} text={created.key} name="API key" />
       )}
       <Feedback result={result} />
-      <DataView state={keys} loadingLabel="Loading your API keys…" isEmpty={isEmptyList} empty={<p className="text-sm text-text-secondary">You have no API keys.</p>}>
+      <DataView state={keys} loadingLabel="Loading your API keys…" isEmpty={isEmptyList} empty={<p className="text-sm text-muted">You have no API keys.</p>}>
         {(list) => <KeyList keys={list} showOwner={false} onRevoke={revoke} />}
       </DataView>
     </Section>
@@ -174,7 +168,7 @@ export function WorkspaceApiKeys() {
       description="Every key in this workspace and whose it is. Each person creates their own under Your account; revoke any here."
     >
       <Feedback result={result} />
-      <DataView state={keys} loadingLabel="Loading API keys…" isEmpty={isEmptyList} empty={<p className="text-sm text-text-secondary">No one has an API key.</p>}>
+      <DataView state={keys} loadingLabel="Loading API keys…" isEmpty={isEmptyList} empty={<p className="text-sm text-muted">No one has an API key.</p>}>
         {(list) => <KeyList keys={list} showOwner onRevoke={revoke} />}
       </DataView>
     </Section>

@@ -53,9 +53,9 @@ function RepositoryAddress() {
 
   const unchanged = address.trim() === '' || address.trim() === project.repository;
   return (
-    <form onSubmit={move} className="mt-4 border-t border-white/5 pt-4" aria-label="Change where the repository is read from">
+    <form onSubmit={move} className="mt-4 border-t border-line pt-4" aria-label="Change where the repository is read from">
       <div className="flex flex-wrap items-end gap-2">
-        <label className="min-w-[260px] flex-1 text-xs text-text-secondary">
+        <label className="min-w-[260px] flex-1 text-xs text-muted">
           <span className="mb-1 block">The repository was renamed or moved? Its new address</span>
           <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder={project.repository} autoComplete="off" spellCheck={false} className={inputClass} />
         </label>
@@ -64,17 +64,17 @@ function RepositoryAddress() {
           {checking ? 'Checking…' : 'Change address'}
         </button>
       </div>
-      <p className="mt-2 text-xs text-text-secondary">
+      <p className="mt-2 text-xs text-muted">
         Accepted when it is the same repository: both addresses have the same branches at the same commits. Results, decisions and history are kept, and pushes to
         the new address are analyzed again. Another repository is a new project.
       </p>
       {moved && (
-        <p role="status" className="mt-2 text-sm text-emerald-200">
+        <p role="status" className="mt-2 text-sm text-success">
           This project now reads <span className="wrap-anywhere">{moved}</span>. Everything recorded about it is kept.
         </p>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-200">
+        <p role="alert" className="mt-2 text-sm text-danger">
           {error}
         </p>
       )}
@@ -128,7 +128,7 @@ function OutsideLookup() {
       title="What analyses send outside"
       description="Known vulnerabilities: an analysis that asks sends the names and versions in the project's lockfiles to osv.dev, and nothing else. This project's choice wins; when it follows, the repository's own configuration (vulnerabilities.lookup) decides, then the workspace's setting."
     >
-      <label className="block max-w-md text-xs text-text-secondary">
+      <label className="block max-w-md text-xs text-muted">
         <span className="mb-1 block">Known vulnerabilities for this project</span>
         <select
           value={current}
@@ -141,12 +141,12 @@ function OutsideLookup() {
           ))}
         </select>
       </label>
-      <p className="mt-2 text-xs text-text-secondary">
+      <p className="mt-2 text-xs text-muted">
         {workspace === undefined ? '' : `The workspace's setting is ${workspace ? 'on' : 'off'}. `}
         {admin ? 'Takes effect at the next analysis.' : 'Only an admin changes it.'}
       </p>
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-200">
+        <p role="alert" className="mt-2 text-sm text-danger">
           {error}
         </p>
       )}
@@ -177,11 +177,11 @@ function DangerZone() {
   }
 
   return (
-    <Section title="Danger zone" className="border-red-500/30" description="Deleting the project erases its results, decisions, history, knowledge graph, exports, schedules and their reports for everyone. It cannot be undone.">
+    <Section title="Danger zone" className="border-danger/30" description="Deleting the project erases its results, decisions, history, knowledge graph, exports, schedules and their reports for everyone. It cannot be undone.">
       <form onSubmit={remove} className="flex flex-wrap items-end gap-2" aria-label="Delete this project">
-        <label className="min-w-[220px] flex-1 text-xs text-text-secondary">
+        <label className="min-w-[220px] flex-1 text-xs text-muted">
           <span className="mb-1 block">
-            Type <strong className="text-text-primary">{project.slug}</strong> to confirm
+            Type <strong className="text-ink">{project.slug}</strong> to confirm
           </span>
           <input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" className={inputClass} />
         </label>
@@ -191,7 +191,7 @@ function DangerZone() {
         </button>
       </form>
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-200">
+        <p role="alert" className="mt-2 text-sm text-danger">
           {error}
         </p>
       )}
@@ -205,7 +205,7 @@ export default function ProjectSettingsPage() {
   const schedules = useApi(() => getSchedules(), []);
 
   return (
-    <Page title="Project settings" subtitle="What this project analyses, and when">
+    <Page title="Project settings" subtitle="Which repository and branch it reads, and when">
       <Section title="Repository">
         <dl className="grid gap-x-8 gap-y-2 text-sm md:grid-cols-2">
           {([
@@ -216,9 +216,9 @@ export default function ProjectSettingsPage() {
             ...(project.description ? [['Description', project.description] as [string, string]] : []),
             ['Created', formatDateTime(project.createdAt)],
           ] as Array<[string, string]>).map(([k, v]) => (
-            <div key={k} className="flex justify-between gap-4 border-b border-white/5 py-1.5">
-              <dt className="text-text-secondary">{k}</dt>
-              <dd className="wrap-anywhere text-right text-text-primary">{v}</dd>
+            <div key={k} className="flex justify-between gap-4 border-b border-line py-1.5">
+              <dt className="text-muted">{k}</dt>
+              <dd className="wrap-anywhere text-right text-ink">{v}</dd>
             </div>
           ))}
         </dl>
@@ -247,22 +247,22 @@ export default function ProjectSettingsPage() {
           {(list) => {
             const mine = list.filter((s) => s.projectId === project.id);
             return mine.length === 0 ? (
-              <p className="text-sm text-text-secondary">No schedule names this project.</p>
+              <p className="text-sm text-muted">No schedule names this project.</p>
             ) : (
-              <ul className="divide-y divide-white/5">
+              <ul className="divide-y divide-line">
                 {mine.map((s) => (
                   <li key={s.id} className="flex flex-wrap justify-between gap-2 py-2.5 text-sm">
-                    <span className="text-text-primary">
+                    <span className="text-ink">
                       {s.name} · <code>{s.schedule}</code> UTC · {s.status}
                     </span>
-                    <span className="text-xs text-text-secondary">{s.nextRunAt ? `next ${formatDateTime(s.nextRunAt)}` : 'not scheduled'}</span>
+                    <span className="text-xs text-muted">{s.nextRunAt ? `next ${formatDateTime(s.nextRunAt)}` : 'not scheduled'}</span>
                   </li>
                 ))}
               </ul>
             );
           }}
         </DataView>
-        <p className="mt-3 text-xs text-text-secondary">
+        <p className="mt-3 text-xs text-muted">
           All schedules, for every project: <Link href="/scheduling" className="text-link">Schedules</Link>.
         </p>
       </Section>

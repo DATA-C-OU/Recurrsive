@@ -1,63 +1,47 @@
 @import "../../../../packages/brand/tokens.css";
 @import "tailwindcss";
 
-/* ── Framework aliases mapped to the shared Recurrsive brand tokens ──────── */
 /*
- * A link in running text: the brand color, and always underlined, so a reader tells it from the text around it
- * by more than color (WCAG 1.4.1). The brand violet is too close to the body text's lightness to do it alone.
+ * Every color class of the product is a role from the shared tokens, under a
+ * short name; the framework's own palette is switched off, so a page cannot
+ * be drawn in a color that has no role, or that only one theme has.
  */
-@utility text-link {
-  color: var(--color-accent-purple);
-  text-decoration-line: underline;
-  text-underline-offset: 2px;
-  &:hover {
-    color: var(--color-accent-purple-hover);
-  }
-}
-
 @theme {
-  --color-base: var(--rc-bg-canvas);
-  --color-surface: var(--rc-bg-sidebar);
-  --color-card: var(--rc-bg-surface);
-  --color-card-hover: var(--rc-bg-raised);
-  --color-border: var(--rc-border-subtle);
-  --color-border-light: var(--rc-border);
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
 
-  --color-accent-blue: var(--rc-info);
-  --color-accent-purple: var(--rc-brand);
-  --color-accent-purple-hover: var(--rc-brand-hover);
-  --color-accent-cyan: var(--rc-brand-secondary);
-  --color-accent-green: var(--rc-success);
-  --color-accent-amber: var(--rc-warning);
-  --color-accent-red: var(--rc-danger);
-  --color-accent-pink: var(--rc-brand);
+  /* Surfaces, back to front */
+  --color-canvas: var(--rc-bg-canvas);
+  --color-sidebar: var(--rc-bg-sidebar);
+  --color-surface: var(--rc-bg-surface);
+  --color-raised: var(--rc-bg-raised);
+  --color-overlay: var(--rc-bg-overlay);
+  --color-input: var(--rc-bg-input);
+  --color-fill: var(--rc-fill);
+  --color-fill-strong: var(--rc-fill-strong);
+  --color-scrim: var(--rc-scrim);
 
-  /* Semantic text hierarchy; contrast is tested on actual component surfaces. */
-  --color-text-primary: var(--rc-text-primary);
-  --color-text-secondary: var(--rc-text-secondary);
-  --color-text-tertiary: var(--rc-text-tertiary);
-  --color-text-muted: var(--rc-text-disabled);
+  /* A line inside a surface, the edge of one, the edge of a field */
+  --color-line: var(--rc-border-subtle);
+  --color-edge: var(--rc-border);
+  --color-field: var(--rc-border-strong);
 
-  /* Semantic accent aliases — referenced by auth pages, error boundary, etc. */
-  --color-accent: var(--rc-brand);
-  --color-accent-secondary: var(--rc-brand-secondary);
-  --color-text-inverse: var(--rc-text-inverse);
-  --color-state-success: var(--rc-success);
-  --color-state-warning: var(--rc-warning);
-  --color-state-danger: var(--rc-danger);
-  --color-state-info: var(--rc-info);
+  /* Text, the most read first */
+  --color-ink: var(--rc-text-primary);
+  --color-muted: var(--rc-text-secondary);
+  --color-faint: var(--rc-text-tertiary);
+  --color-disabled: var(--rc-text-disabled);
+  --color-inverse: var(--rc-text-inverse);
 
-  --font-sans: var(--rc-font-sans);
-  --font-mono: var(--rc-font-mono);
+  --color-brand: var(--rc-brand);
+  --color-brand-hover: var(--rc-brand-hover);
+  --color-brand-secondary: var(--rc-brand-secondary);
 
-  --spacing: var(--rc-space-1);
-  --radius-sm: var(--rc-radius-sm);
-  --radius-md: var(--rc-radius-md);
-  --radius-lg: var(--rc-radius-lg);
-  --radius-xl: var(--rc-radius-xl);
-  --shadow-sm: var(--rc-shadow-sm);
-  --shadow-md: var(--rc-shadow-md);
-  --shadow-lg: var(--rc-shadow-overlay);
+  --color-success: var(--rc-success);
+  --color-warning: var(--rc-warning);
+  --color-danger: var(--rc-danger);
+  --color-info: var(--rc-info);
 
   --color-severity-critical: var(--rc-severity-critical);
   --color-severity-high: var(--rc-severity-high);
@@ -73,282 +57,87 @@
   --color-code-comment: var(--rc-code-comment);
   --color-code-name: var(--rc-code-name);
 
-  /* Compatibility aliases for existing utility classes. New UI code must use state-* and severity-* tokens. */
-  --color-blue-100: var(--rc-info);
-  --color-blue-200: var(--rc-info);
-  --color-blue-300: var(--rc-brand);
-  --color-blue-400: var(--rc-info);
-  --color-blue-500: var(--rc-info);
-  --color-blue-600: var(--rc-info);
-  --color-blue-700: var(--rc-info);
+  --font-sans: var(--rc-font-sans);
+  --font-mono: var(--rc-font-mono);
 
-  --color-red-100: var(--rc-danger);
-  --color-red-200: var(--rc-danger);
-  --color-red-300: var(--rc-danger);
-  --color-red-400: var(--rc-danger);
-  --color-red-500: var(--rc-danger);
-  --color-red-600: var(--rc-danger);
-
-  --color-amber-100: var(--rc-warning);
-  --color-amber-200: var(--rc-warning);
-  --color-amber-300: var(--rc-warning);
-  --color-amber-400: var(--rc-warning);
-  --color-amber-500: var(--rc-warning);
-
-  --color-emerald-100: var(--rc-success);
-  --color-emerald-200: var(--rc-success);
-  --color-emerald-300: var(--rc-success);
-  --color-emerald-400: var(--rc-success);
-  --color-emerald-500: var(--rc-success);
-  --color-green-100: var(--rc-success);
-  --color-green-200: var(--rc-success);
-  --color-green-300: var(--rc-success);
-  --color-green-400: var(--rc-success);
-  --color-green-500: var(--rc-success);
-
-  --color-purple-100: var(--rc-brand);
-  --color-purple-200: var(--rc-brand);
-  --color-purple-300: var(--rc-brand);
-  --color-purple-400: var(--rc-brand);
-  --color-purple-500: var(--rc-brand);
-  --color-purple-600: var(--rc-brand);
-
-  --color-slate-100: var(--rc-text-primary);
-  --color-slate-200: var(--rc-text-secondary);
-  --color-slate-300: var(--rc-text-secondary);
-  --color-slate-400: var(--rc-text-tertiary);
-  --color-slate-500: var(--rc-text-disabled);
-  --color-slate-600: var(--rc-text-disabled);
+  --spacing: var(--rc-space-1);
+  --radius-sm: var(--rc-radius-xs);
+  --radius-md: var(--rc-radius-sm);
+  --radius-lg: var(--rc-radius-md);
+  --radius-xl: var(--rc-radius-lg);
+  --radius-2xl: var(--rc-radius-xl);
+  --shadow-sm: var(--rc-shadow-sm);
+  --shadow-md: var(--rc-shadow-md);
+  --shadow-lg: var(--rc-shadow-overlay);
 }
 
-/* ── Base resets ──────────────────────────────────────────── */
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
+/*
+ * A link in running text: the brand color, and always underlined, so a reader tells it from the text around it
+ * by more than color (WCAG 1.4.1).
+ */
+@utility text-link {
+  color: var(--color-brand);
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+  &:hover {
+    color: var(--color-brand-hover);
+    text-decoration-color: currentColor;
+  }
+}
+
+/* A surface on the page: its edge, and nothing else. Only one that leads somewhere answers the pointer. */
+@utility card {
+  background: var(--rc-bg-surface);
+  border: 1px solid var(--rc-border-subtle);
+  border-radius: var(--rc-radius-lg);
+  &:is(a, button) {
+    transition: background-color var(--rc-duration-fast) var(--rc-ease-standard), border-color var(--rc-duration-fast) var(--rc-ease-standard);
+  }
+  &:is(a, button):hover {
+    background: var(--rc-bg-raised);
+    border-color: var(--rc-border);
+  }
 }
 
 html {
-  /* Native controls (checkboxes, selects, scrollbars, date pickers) are drawn for a dark page, in the accent color */
-  color-scheme: dark;
   accent-color: var(--rc-brand);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  scroll-behavior: smooth;
   scrollbar-width: thin;
   scrollbar-color: var(--rc-border-strong) transparent;
 }
 
 body {
   margin: 0;
-  font-family: var(--font-sans);
-  background-color: var(--color-base);
-  color: var(--color-text-primary);
   min-height: 100dvh;
 }
 
-/* ── Custom Scrollbar ────────────────────────────────────── */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-::-webkit-scrollbar-track {
-  background: rgba(13, 11, 28, 0.3);
-  border-left: 1px solid rgba(255, 255, 255, 0.02);
-}
-::-webkit-scrollbar-thumb {
-  background: var(--rc-border-strong);
-  border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.05);
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--rc-text-tertiary);
-}
-
-/* ── Focus visible ───────────────────────────────────────── */
 :focus-visible {
-  outline: 2px solid var(--rc-brand);
-  outline-offset: 2px;
   border-radius: 6px;
 }
 
-/* ── Skip to main content (a11y) ─────────────────────────── */
-.skip-nav {
-  position: absolute;
-  top: -40px;
-  left: 0;
-  z-index: 100;
-  padding: 8px 16px;
-  background: #6b21a8; /* white on purple-800: 8.7:1 */
-  color: white;
-  font-weight: 600;
-  border-radius: 0 0 8px 0;
-  transition: top 0.2s;
-}
-.skip-nav:focus {
-  top: 0;
-}
-
-/* ── Shared component compatibility classes ──────────────── */
-
-/* Frosted glassmorphism container */
-.glass-card {
-  background: var(--rc-bg-surface);
-  border: 1px solid var(--rc-border-subtle);
-  border-radius: var(--rc-radius-lg);
-  box-shadow: var(--rc-shadow-sm);
-  transition: background-color var(--rc-duration-normal) var(--rc-ease-standard),
-    border-color var(--rc-duration-normal) var(--rc-ease-standard);
-}
-.glass-card:hover {
-  background: var(--rc-bg-raised);
-  border-color: var(--rc-border);
-}
-
-/* Gradient and Neon Text styles */
-.gradient-text {
-  color: var(--rc-brand);
-  background: none;
-  -webkit-text-fill-color: currentColor;
-  text-shadow: none;
-}
-
-.gradient-text-warm {
-  color: var(--rc-warning);
-  background: none;
-  -webkit-text-fill-color: currentColor;
-}
-
-/* Cyber Glow Utilities */
-.glow-cyber-purple,
-.glow-cyber-cyan,
-.glow-cyber-pink {
-  box-shadow: none;
-}
-
-/* Screen-reader only (a11y) */
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border-width: 0;
-}
-
-/* Sidebar active indicator - sliding styled accent line */
-.nav-active-indicator {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 55%;
-  border-radius: 0 4px 4px 0;
-  background: var(--rc-brand);
-  box-shadow: none;
-}
-
-/* Pulse dot animation */
-@keyframes pulse-dot {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.4;
-    transform: scale(1.4);
-  }
-}
-.animate-pulse-dot {
-  animation: pulse-dot 2.5s ease-in-out infinite;
-}
-
-
-/* Shimmer skeleton loading */
+/* ── What a page shows while it is read ──────────────────── */
 @keyframes shimmer {
-  0% {
+  from {
     background-position: -200% 0;
   }
-  100% {
+  to {
     background-position: 200% 0;
   }
 }
 .skeleton {
-  background: linear-gradient(
-    90deg,
-    var(--rc-bg-surface) 25%,
-    var(--rc-bg-raised) 50%,
-    var(--rc-bg-surface) 75%
-  );
+  background: linear-gradient(90deg, var(--rc-fill) 25%, var(--rc-fill-strong) 50%, var(--rc-fill) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.8s ease-in-out infinite;
   border-radius: 8px;
 }
 
-/* Fade in animation */
-@keyframes fade-in-up {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-.animate-fade-in-up {
-  animation: fade-in-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-/* Stagger children - supports up to 12 children with soft hardware-accelerated curves */
-.stagger-children > * {
-  opacity: 0;
-  animation: fade-in-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-.stagger-children > *:nth-child(1)  { animation-delay: 0.04s; }
-.stagger-children > *:nth-child(2)  { animation-delay: 0.08s; }
-.stagger-children > *:nth-child(3)  { animation-delay: 0.12s; }
-.stagger-children > *:nth-child(4)  { animation-delay: 0.16s; }
-.stagger-children > *:nth-child(5)  { animation-delay: 0.2s; }
-.stagger-children > *:nth-child(6)  { animation-delay: 0.24s; }
-.stagger-children > *:nth-child(7)  { animation-delay: 0.28s; }
-.stagger-children > *:nth-child(8)  { animation-delay: 0.32s; }
-.stagger-children > *:nth-child(9)  { animation-delay: 0.36s; }
-.stagger-children > *:nth-child(10) { animation-delay: 0.4s; }
-.stagger-children > *:nth-child(11) { animation-delay: 0.44s; }
-.stagger-children > *:nth-child(12) { animation-delay: 0.48s; }
-.stagger-children > *:nth-child(n+13) { animation-delay: 0.52s; opacity: 0; animation: fade-in-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) 0.52s forwards; }
-
-/* Recharts presentation aligned with shared surfaces and text. */
-.recharts-cartesian-grid line {
-  stroke: rgba(255, 255, 255, 0.03) !important;
-}
-.recharts-text {
-  fill: #64748b !important;
-  font-size: 11px !important;
-}
 .recharts-tooltip-wrapper {
   outline: none !important;
 }
 
-/* ── Accessibility: Reduced motion ───────────────────────── */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-
-  .stagger-children > * {
-    opacity: 1;
-    animation: none;
+/* ── On paper ────────────────────────────────────────────── */
+@media print {
+  :root {
+    color-scheme: light !important;
   }
 }

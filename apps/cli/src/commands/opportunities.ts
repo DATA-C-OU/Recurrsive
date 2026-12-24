@@ -132,8 +132,8 @@ function printImpact(impact: Opportunity['expected_impact']): void {
     console.log(`  ${bold('Formula:')}    ${q.formula}`);
     for (const a of q.assumptions) console.log(`  ${dim('•')} ${a}`);
   } else {
-    console.log(`  ${bold('Quantified:')} ${yellow('no')}`);
     const missing = q?.status === 'not_quantified' ? q.missing_data : [];
+    console.log(`  ${bold('Quantified:')} ${yellow('no')}${missing.length > 0 ? '' : ', no runtime data measures this effect'}`);
     if (missing.length > 0) console.log(`  ${bold('Missing data:')} ${missing.join('; ')}`);
   }
   if (impact.metrics.length > 0) {

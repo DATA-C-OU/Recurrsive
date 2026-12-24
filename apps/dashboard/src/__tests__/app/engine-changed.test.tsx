@@ -21,7 +21,7 @@ describe('results made by another version of the engine', () => {
     withProject(true);
     renderProjectPage(<Page title="Opportunities"><p>the list</p></Page>, '/opportunities');
     expect(await screen.findByTestId('engine-changed')).toHaveTextContent(
-      'This project was analyzed by a different version of Recurrsive. What is shown is what that version found: analyze it again to see what this one finds.',
+      /^This project was analyzed by a different version of Recurrsive\.\s*What is shown is what that version found: analyze it again to see what this one finds\.$/,
     );
     expect(screen.getByTestId('engine-changed')).toHaveAttribute('role', 'status');
   });

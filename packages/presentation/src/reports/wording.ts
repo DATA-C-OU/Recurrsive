@@ -66,7 +66,7 @@ export function impactLines(o: ReportOpportunity): string[] {
   if (q?.status === 'quantified') {
     lines.push(`${q.metric}: ${q.low === q.high ? q.low : `${q.low}–${q.high}`} ${q.unit}${q.period ? ` per ${q.period}` : ''} (${q.formula})`);
   } else if (q?.status === 'not_quantified') {
-    lines.push(q.missing_data.length > 0 ? `Not quantified: it needs ${q.missing_data.join(', ')}.` : 'Not quantified.');
+    lines.push(q.missing_data.length > 0 ? `Not quantified. It would take: ${q.missing_data.join(', ')}.` : 'Not quantified: no runtime data measures this effect.');
   }
   return lines;
 }

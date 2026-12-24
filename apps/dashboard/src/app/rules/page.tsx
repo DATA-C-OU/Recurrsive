@@ -20,6 +20,7 @@ import { getConfig, getRules, setRuleEnabled, updateConfig, type Rule } from "@/
 import { errorMessage } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth-context";
 import { hasRole } from "@/lib/navigation";
+import { Tag } from '@/components/callout';
 import { formatHours, formatPercent, humanize, plural } from "@/lib/format";
 
 const SEVERITIES = ["critical", "high", "medium", "low", "info"];
@@ -28,44 +29,44 @@ function RuleDetails({ rule: r }: { rule: Rule }) {
   return (
     <div className="space-y-3 pt-3 text-sm">
       <p>
-        <span className="font-medium text-text-primary">Detection basis: </span>
-        <span className="text-text-secondary">{r.basis}</span>
+        <span className="font-medium text-ink">Detection basis: </span>
+        <span className="text-muted">{r.basis}</span>
       </p>
       {r.languages !== undefined && (
         <p>
-          <span className="font-medium text-text-primary">Reads: </span>
-          <span className="text-text-secondary">
+          <span className="font-medium text-ink">Reads: </span>
+          <span className="text-muted">
             {r.languages ? `${r.languages.join(", ")} code. A project with none is not told this rule ran.` : "the repository itself, whatever its code is written in."}
           </span>
         </p>
       )}
       <p>
-        <span className="font-medium text-text-primary">Precision: </span>
-        <span className="text-text-secondary">
+        <span className="font-medium text-ink">Precision: </span>
+        <span className="text-muted">
           {r.judged
             ? `${formatPercent(r.precision)}: its author's estimate of ${formatPercent(r.stated_precision)}, brought to what reviewers judged of its findings on audited repositories (${r.judged.true_positive} true, ${r.judged.false_positive} false, ${r.judged.debatable} debatable; a debatable one counts half as each).`
             : `${formatPercent(r.precision)}: its author's estimate. No finding of this rule has been judged by a reviewer.`}
         </span>
       </p>
       <p>
-        <span className="font-medium text-text-primary">Why it matters: </span>
-        <span className="text-text-secondary">{r.rationale}</span>
+        <span className="font-medium text-ink">Why it matters: </span>
+        <span className="text-muted">{r.rationale}</span>
       </p>
       <p>
-        <span className="font-medium text-text-primary">Fix: </span>
-        <span className="text-text-secondary">{r.fix}</span>
+        <span className="font-medium text-ink">Fix: </span>
+        <span className="text-muted">{r.fix}</span>
       </p>
       {r.when_asked && (
-        <p className="text-text-secondary">
+        <p className="text-muted">
           This rule runs only in an analysis that asks for what it reads: an admin turns that on for every project under{" "}
           <Link href="/settings" className="text-link">Settings</Link>, or a repository asks for itself in its
           configuration. An analysis that did not ask does not count it among its rules.
         </p>
       )}
-      <p className="text-text-secondary">
+      <p className="text-muted">
         Effort estimate: {formatHours(r.effort.baseHours)} + {formatHours(r.effort.perOccurrenceHours)} per occurrence (rule estimate, not measured).
       </p>
-      <p className="text-text-secondary">
+      <p className="text-muted">
         {r.quantifiable_with.length > 0
           ? `Impact can be quantified with: ${r.quantifiable_with.join("; ")}.`
           : "No data source is known that would quantify this rule's impact."}
@@ -106,16 +107,16 @@ function RuleRow({
     <li className="py-3">
       <div className="flex items-start gap-3">
         <details className="group min-w-0 flex-1">
-          <summary className="cursor-pointer list-none rounded-lg hover:bg-white/[0.04]">
-            <span className="block text-sm font-medium text-text-primary group-open:underline">{r.title}</span>
-            <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-text-secondary">
+          <summary className="cursor-pointer list-none rounded-lg hover:bg-fill">
+            <span className="block text-sm font-medium text-ink group-open:underline">{r.title}</span>
+            <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
               <SeverityBadge severity={r.severity} />
               <code className="wrap-anywhere">{r.id}</code>
               <span>{humanize(r.category)}</span>
               {r.languages && <span>{r.languages.join(", ")}</span>}
               <span>precision {formatPercent(r.precision)}</span>
-              {r.when_asked && <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-blue-100">runs when asked for</span>}
-              {!canEdit && !enabled && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-100">off</span>}
+              {r.when_asked && <Tag tone="info">runs when asked for</Tag>}
+              {!canEdit && !enabled && <Tag tone="warning">off</Tag>}
               {enabled && !analyzerOn && <span>not run while its analyzer is off</span>}
             </span>
           </summary>
@@ -124,7 +125,7 @@ function RuleRow({
         {canEdit && <Switch checked={enabled} onChange={toggle} saving={saving} label={`Run the rule ${r.title}`} />}
       </div>
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-200">
+        <p role="alert" className="mt-2 text-sm text-danger">
           {error}
         </p>
       )}
@@ -145,11 +146,11 @@ function AnalyzerSwitch({
 }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (!canEdit) return on ? null : <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-100">analyzer off</span>;
+  if (!canEdit) return on ? null : <Tag tone="warning">analyzer off</Tag>;
   return (
     <span className="flex flex-wrap items-center gap-2">
       {error && (
-        <span role="alert" className="text-xs text-red-200">
+        <span role="alert" className="text-xs text-danger">
           {error}
         </span>
       )}
@@ -223,13 +224,13 @@ export default function RulesPage() {
       <DataView state={rules} loadingLabel="Loading rules…" isEmpty={isEmptyList} empty={<EmptyState title="No rules reported by the server" description="An analysis on this server would check nothing. The server's log says why its rules did not load." />}>
         {() => (
           <div className="space-y-6">
-            <div className="glass-card space-y-3 p-4">
+            <div className="card space-y-3 p-4">
               <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-                <label className="block text-xs text-text-secondary">
+                <label className="block text-xs text-muted">
                   <span className="mb-1 block">Search rules</span>
                   <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className={inputClass} />
                 </label>
-                <label className="block text-xs text-text-secondary">
+                <label className="block text-xs text-muted">
                   <span className="mb-1 block">Severity</span>
                   <select value={severity} onChange={(e) => setSeverity(e.target.value)} className={inputClass}>
                     <option value="">All</option>
@@ -240,7 +241,7 @@ export default function RulesPage() {
                     ))}
                   </select>
                 </label>
-                <label className="block text-xs text-text-secondary">
+                <label className="block text-xs text-muted">
                   <span className="mb-1 block">Runs</span>
                   <select value={state} onChange={(e) => setState(e.target.value)} className={inputClass}>
                     <option value="">All</option>
@@ -249,7 +250,7 @@ export default function RulesPage() {
                   </select>
                 </label>
               </div>
-              <p className="text-xs text-text-secondary" aria-live="polite">
+              <p className="text-xs text-muted" aria-live="polite">
                 {shown.length} of {plural(all.length, "rule")}
                 {off > 0 ? `; ${off} not run` : ""}.{" "}
                 {canEdit
@@ -268,7 +269,7 @@ export default function RulesPage() {
                   ) : undefined
                 }
               >
-                <ul className="divide-y divide-white/5">
+                <ul className="divide-y divide-line">
                   {g.rules.map((r) => (
                     <RuleRow
                       key={r.id}

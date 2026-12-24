@@ -46,7 +46,7 @@ export function registerReportResources(server: McpServer): void {
   // Parts of the one report (`@recurrsive/presentation`), as every surface renders it
 
   reportResource('health-latest', 'recurrsive://health/latest',
-    'The health index of the latest analysis (its formula, level and each dimension, "not measured" where none of its rules ran), what the analysis checked, and its findings by severity and category.',
+    'The health index of the latest analysis (its formula and each dimension, "not measured" where none of its rules ran), what the analysis checked, and its findings by severity and category.',
     { sections: ['health', 'findings'] });
 
   reportResource('opportunities-top', 'recurrsive://opportunities/top',

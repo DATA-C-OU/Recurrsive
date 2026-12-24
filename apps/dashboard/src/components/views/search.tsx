@@ -42,12 +42,12 @@ export default function SearchPage() {
 
   return (
     <Page title="Search" subtitle="Findings, opportunities and knowledge-graph entities">
-      <form onSubmit={submit} className="glass-card flex flex-wrap items-end gap-3 p-4" role="search">
-        <label className="min-w-[240px] flex-1 text-xs text-text-secondary">
+      <form onSubmit={submit} className="card flex flex-wrap items-end gap-3 p-4" role="search">
+        <label className="min-w-[240px] flex-1 text-xs text-muted">
           <span className="mb-1 block">Query</span>
           <input type="search" value={input} onChange={(e) => setInput(e.target.value)} className={inputClass} />
         </label>
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">In</span>
           <select
             value={scope}
@@ -87,10 +87,10 @@ export default function SearchPage() {
                 <li key={`${r.type}-${r.id}`}>
                   <Link
                     href={hrefFor(r, href)}
-                    className="block rounded-xl border border-white/10 bg-white/[0.03] p-3 hover:bg-white/[0.06]"
+                    className="block rounded-xl border border-line bg-fill p-3 hover:bg-fill"
                   >
-                    <p className="text-sm font-medium text-text-primary">{r.name}</p>
-                    <p className="text-xs text-text-secondary">
+                    <p className="text-sm font-medium text-ink">{r.name}</p>
+                    <p className="text-xs text-muted">
                       {humanize(r.type)}
                       {r.match && r.match !== r.name ? ` · ${r.match}` : ""}
                     </p>
