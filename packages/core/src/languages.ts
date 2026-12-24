@@ -40,13 +40,17 @@ interface ProgrammingLanguage {
   component?: true;
   /** Where the packages its code imports are published. */
   ecosystem?: Ecosystem;
+  /** A program is built only when every value is of the type it is declared with: what is declared a number is never a text someone chose, whoever handed it over. */
+  holdsTypes?: true;
+  /** A package is a directory: its files use one another's names with nothing written, and an import names the directory. */
+  packageIsDirectory?: true;
 }
 
 export const PROGRAMMING_LANGUAGES = {
   typescript: { name: 'TypeScript', extensions: ['.ts', '.tsx', '.mts', '.cts'], parsed: true, ecosystem: 'npm' },
   javascript: { name: 'JavaScript', extensions: ['.js', '.jsx', '.mjs', '.cjs'], parsed: true, ecosystem: 'npm' },
   python: { name: 'Python', extensions: ['.py', '.pyi'], parsed: true, ecosystem: 'pypi' },
-  go: { name: 'Go', extensions: ['.go'], parsed: true, ecosystem: 'go' },
+  go: { name: 'Go', extensions: ['.go'], parsed: true, ecosystem: 'go', holdsTypes: true, packageIsDirectory: true },
   java: { name: 'Java', extensions: ['.java'] },
   kotlin: { name: 'Kotlin', extensions: ['.kt', '.kts'] },
   csharp: { name: 'C#', extensions: ['.cs'] },
@@ -80,6 +84,9 @@ export type ProgrammingLanguageId = keyof typeof PROGRAMMING_LANGUAGES;
 const IDS = Object.keys(PROGRAMMING_LANGUAGES) as ProgrammingLanguageId[];
 
 const isListed = (language: string): language is ProgrammingLanguageId => Object.hasOwn(PROGRAMMING_LANGUAGES, language);
+
+/** What the table says of a language, when it lists it. */
+const known = (language: string | undefined): ProgrammingLanguage | undefined => (language !== undefined && isListed(language) ? PROGRAMMING_LANGUAGES[language] : undefined);
 
 /** The code only the wider table knows: a language by its name (`OCaml`), or by the extension several share (`.m`). */
 const RECOGNIZED: ReadonlySet<string> = new Set([...Object.values(CODE_BY_EXTENSION), ...CODE_OF_SEVERAL]);
@@ -115,9 +122,14 @@ export function languageName(language: string): string {
 
 /** The ecosystem whose packages code in a language imports, when it is one whose packages are read. */
 export function ecosystemOf(language: string): Ecosystem | undefined {
-  const known: ProgrammingLanguage | undefined = isListed(language) ? PROGRAMMING_LANGUAGES[language] : undefined;
-  return known?.ecosystem;
+  return known(language)?.ecosystem;
 }
+
+/** Whether a program in a language is held to the types it declares when it is built. */
+export const holdsTypes = (language: string | undefined): boolean => known(language)?.holdsTypes === true;
+
+/** Whether the files of one directory are one package in a language. */
+export const packageIsDirectory = (language: string | undefined): boolean => known(language)?.packageIsDirectory === true;
 
 /** The languages whose files hold their code inside markup: of one, the script is what is read. */
 export const COMPONENT_LANGUAGES: ReadonlySet<string> = new Set<string>(

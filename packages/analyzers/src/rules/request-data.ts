@@ -14,7 +14,7 @@
  * data gets there and nothing is guessed; no report says nothing.
  */
 
-import { addUnder, isItem, leftAfterReading, plural, routeName } from '@recurrsive/core';
+import { addUnder, holdsTypes, isItem, leftAfterReading, plural, routeName } from '@recurrsive/core';
 import type { ArgumentPlace, CarriedValue, DangerousCallFact, EndpointFact, FactLocation, HandedOnFact, OutboundCallFact, ProjectFacts } from '@recurrsive/core';
 import { ClassFields } from './class-fields.js';
 import type { OfClass } from './class-fields.js';
@@ -75,6 +75,14 @@ const PARSES = /(^|[._])(parse|load|decode|deserial|unpack|unmarshal|from_?json|
 
 /** Functions that are there to check what they are handed, by their name: `validate_client_id`, `assertAllowed`, `isPublic`. */
 const CHECKS = /(^|\.)_*(assert|check|ensure|is|can|must|validate|verify|require|refuse|reject|restrict|forbid|guard|prevent|deny)(_|[A-Z]|$)[^.]*$/;
+
+/**
+ * Whether what came through a call is a check's word: what a function found
+ * its argument to be when it said yes (`?0`; Go's `if err := valid(name);
+ * err != nil`). One that is not seen to find anything leaves the value what
+ * it was.
+ */
+const isCheck = (c: CallThrough): boolean => c.gives?.startsWith('?') === true;
 
 /** Whether a name is a class's. */
 const namesClass = (to: string): boolean => /(^|\.)_*[A-Z]\w*[a-z]\w*$/.test(to);
@@ -161,7 +169,15 @@ export class RequestData {
   }
 
   private own(values: readonly CarriedValue[], file: string, from = '', question: Question): boolean {
-    return values.some((v) => !v.parameter && !(question === 'text' && v.shaped) && !(v.through ?? []).some((c) => this.keepsOut(c, file, from, question)));
+    return values.some((v) => !v.parameter && !this.isNumber(v, file) && !(question === 'text' && v.shaped) && !(v.through ?? []).some((c) => this.keepsOut(c, file, from, question))
+      // Of the request itself handed to a function, only what that is seen to give of it
+      && !(v.request && !(v.through ?? []).every((c) => this.says(c, file, from, question) === 'gives')));
+  }
+
+  /** Whether a value was read into a field that is never text: a number, a flag, a moment. */
+  private isNumber({ readInto }: CarriedValue, file: string): boolean {
+    const of = readInto?.property === undefined ? undefined : this.classes.declared(file, readInto.type);
+    return of !== undefined && this.classes.at(of, readInto!.property!) === 'plain';
   }
 
   /**
@@ -270,7 +286,7 @@ export class RequestData {
     for (const call of this.facts.handedOn) {
       if (!this.followed(call, question)) continue;
       for (const v of call.carries) {
-        if (v.parameter || !this.answers(call) || !this.passes(v, call, question)) continue;
+        if (v.parameter || this.isNumber(v, call.loc.file) || !this.answers(call) || !this.passes(v, call, question)) continue;
         this.handIn(call, v.under, { entry: this.entryOf(call) }, arrive, { except: v.except });
       }
     }
@@ -298,7 +314,8 @@ export class RequestData {
 
   /** One parameter filled from the request, held to its type ({@link ClassFields.named}). */
   private fill(node: GraphNode, at: number, entry: string, arrive: (a: Arrived) => void): void {
-    const type = this.classes.named(node.slice(0, node.indexOf('#')), this.ix.symbol(node)?.parameters?.[at] ?? {});
+    const file = node.slice(0, node.indexOf('#'));
+    const type = holdsTypes(this.ix.files.get(file)?.language) ? this.heldTo(node, at, undefined) : this.classes.named(file, this.ix.symbol(node)?.parameters?.[at] ?? {});
     if (type !== 'plain') arrive({ node, at, built: false, entry, ...(type ? { type } : {}) });
   }
 
@@ -337,12 +354,22 @@ export class RequestData {
     const from = 'from' in came ? came.from : undefined;
     for (const node of this.ix.callGraph.resolve(call.loc.file, call.from, call.to, call.kind)) {
       const at = this.position(node, call.at);
-      if (at === undefined) continue;
+      const type = known.type ?? (at === undefined ? undefined : this.heldTo(node, at, property));
+      if (at === undefined || type === 'plain') continue;
       arrive({
-        node, at, ...(property !== undefined ? { property } : {}), ...(known.type ? { type: known.type } : {}), ...(known.except?.length ? { except: known.except } : {}),
+        node, at, ...(property !== undefined ? { property } : {}), ...(type ? { type } : {}), ...(known.except?.length ? { except: known.except } : {}),
         built: call.sql !== undefined || from?.built === true, entry: 'entry' in came ? came.entry : came.from.entry, via: { ...(from ? { from } : {}), call: call.to },
       });
     }
+  }
+
+  /** What a parameter's type says of what is handed there, or of a part of it, where the program is held to its types (Go). */
+  private heldTo(node: GraphNode, at: number, property: string | undefined): OfClass | 'plain' | undefined {
+    const file = node.slice(0, node.indexOf('#'));
+    const parameter = holdsTypes(this.ix.files.get(file)?.language) ? this.ix.symbol(node)?.parameters?.[at] : undefined;
+    if (parameter?.plain) return 'plain';
+    const of = parameter?.type === undefined ? undefined : this.classes.declared(file, parameter.type, parameter.list);
+    return of && property !== undefined ? this.classes.at(of, property) : of;
   }
 
   private byParameter(): Map<string, Array<{ call: HandedOnFact; value: CarriedValue }>> {
@@ -427,14 +454,14 @@ export class RequestData {
    */
   private says(c: CallThrough, file: string, from: string, question: Question, deep = MOST_GIVEN): Says {
     const reached = this.ix.callGraph.resolve(file, from, c.to);
-    if (reached.length === 0) return 'unknown';
+    if (reached.length === 0) return isCheck(c) ? 'gives' : 'unknown';
     const each = reached.map((node): Says => {
       const key = `${node}\0${c.at}\0${c.property ?? ''}\0${c.gives ?? ''}\0${question}\0${deep}`;
       let said = this.said.get(key);
       if (said === undefined) this.said.set(key, said = this.functionSays(node, c, question, deep));
       return said;
     });
-    return each.includes('gives') ? 'gives' : each.every((s) => s === 'keeps') ? 'keeps' : 'unknown';
+    return each.includes('gives') ? 'gives' : each.every((s) => s === 'keeps') ? 'keeps' : isCheck(c) ? 'gives' : 'unknown';
   }
 
   private functionSays(node: GraphNode, c: CallThrough, question: Question, deep: number): Says {

@@ -210,7 +210,7 @@ export {
   PARSED_LANGUAGES,
   PROGRAMMING_LANGUAGE_BY_EXTENSION,
   isProgrammingLanguage,
-  isUnknownKind,
+  holdsTypes, isUnknownKind, packageIsDirectory,
   languageName,
   ecosystemOf,
   COMPONENT_LANGUAGES,

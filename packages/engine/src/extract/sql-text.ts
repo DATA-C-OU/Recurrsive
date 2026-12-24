@@ -19,3 +19,25 @@ export function holdsSql(text: string): boolean {
   const from = /[\s\S]\sfrom\s*/i.exec(listed);
   return from !== null && !PROSE.test(listed) && !PROSE_TABLE.test(listed.slice(from.index + from[0].length));
 }
+
+/** Before the first word of a query: a comment that names it, a bracket. */
+const BEFORE = /^(?:[\s(]|--[^\n]*\n|\/\*[^*]*\*\/)*/;
+/** What a statement begins with; after a word everybody uses, what SQL has there (`?` stands for a value written in). */
+const COMMAND = new RegExp(`^(?:${[
+  'insert|update|delete|truncate|vacuum|analyze|reindex|pragma|explain|grant|revoke|savepoint|attach|detach|optimize|describe|exec|execute|call|declare|upsert|kill|use|set|show|lock|copy|notify|listen',
+  '(?:create|alter|drop)\\s+(?:\\?|or\\s+replace|temp|temporary|unlogged|unique|global|virtual|materialized|foreign|external|table|database|schema|view|index|user|role|login|function|procedure|trigger|sequence|type|domain|extension|policy|publication|subscription|tablespace|event|column|constraint|server|keyspace)',
+  '(?:merge|replace)\\s+into|refresh\\s+materialized|comment\\s+on|load\\s+data|with\\s+(?:recursive\\s+)?\\S+\\s*(?:\\([^)]*\\)\\s*)?as',
+].join('|')})(?![\\w-])`, 'i');
+
+/**
+ * Whether a text is SQL where something is known to run it as SQL: what a
+ * database is given need not hold a whole statement to be one (`select ` and
+ * the columns asked for, `vacuum ` and a table's name). Of a call nobody can
+ * be sure of, {@link holdsSql} is asked.
+ */
+export function runsAsSql(text: string): boolean {
+  if (holdsSql(text)) return true;
+  const statement = text.slice(BEFORE.exec(text)![0].length);
+  const select = /^select(?![\w-])\s*/i.exec(statement);
+  return select ? !PROSE.test(statement.slice(select[0].length)) : COMMAND.test(statement);
+}

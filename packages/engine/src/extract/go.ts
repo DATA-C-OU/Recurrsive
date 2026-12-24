@@ -8,24 +8,34 @@
  */
 
 import { appendAll, isComplexFunction, stableId } from '@recurrsive/core';
-import type { CallFact, FactLocation, SymbolFact } from '@recurrsive/core';
+import type { CallFact, CarriedValue, DangerousCallFact, FactLocation, SymbolFact } from '@recurrsive/core';
 import { toRequests } from './go-answers.js';
 import { goComplexity } from './go-complexity.js';
 import { noFacts, type FileFacts } from './file-facts.js';
 import { ENV_NAME, envHanded, envOfFlag, envOfTags, envReadBy, envSetBy, readsNamed } from './go-env.js';
-import type { GoFileFact } from './go-packages.js';
+import { GRAPHQL_FIELD, REMOTE_CALL, type GoFileFact } from './go-packages.js';
+import { GoCarried } from './go-carried.js';
+import { queryRun } from './go-database.js';
+import { isPlainParameter } from './go-input.js';
 import { GoNames } from './go-names.js';
 import { GoRequests } from './go-http.js';
 import { GoRoutes } from './go-routes.js';
+import { GoSql, programStarted } from './go-sinks.js';
 import { GoCertificates, VERIFIES_NOTHING } from './go-tls.js';
-import { BUILT_IN, fieldsOf, GoScopes, namesOfPackage, specsOf, structOf } from './go-scopes.js';
+import { BUILT_IN, fieldsOf, GoScopes, namesOfPackage, specsOf, STANDARD, structOf } from './go-scopes.js';
 import { argumentsOf, calleeOf, ERROR_NAME, functionAround, isFunction, lastName, listedIn, literalElement, operandOf, parametersOf, resultsOf, stringValue, typeName, unwrapped } from './go-syntax.js';
+import { distinctValues } from './carried-values.js';
 import { assignsSecret, redact, scanSecrets } from './secrets.js';
+import { holdsSql, runsAsSql } from './sql-text.js';
 import type { SyntaxNode } from './syntax-tree.js';
 import { treeOf } from './tree-parser.js';
+import { UrlGuards } from './url-guard.js';
 
 /** A function handed the name of a variable takes few arguments. */
 const MOST_ASKED = 6;
+
+/** What of the code a finding quotes. */
+const SNIPPET = 160;
 
 /** What code gives a variable of the environment a value by. */
 const MAY_SET: ReadonlySet<string> = new Set(['interpreted_string_literal', 'binary_expression', 'assignment_statement', 'call_expression']);
@@ -39,6 +49,9 @@ class GoFile {
   private readonly routes: GoRoutes;
   private readonly requests: GoRequests;
   private readonly certificates: GoCertificates;
+  private readonly carried: GoCarried;
+  private readonly sql: GoSql;
+  private readonly urlGuards: UrlGuards;
   /** What the file takes of each package, by the name it has for it. */
   private readonly taken = new Map<string, Set<string>>();
   private readonly uses = new Set<string>();
@@ -52,7 +65,10 @@ class GoFile {
     this.routes = new GoRoutes({ path, names: this.names, loc, out: this.out });
     this.requests = new GoRequests(root, this.scopes);
     this.certificates = new GoCertificates(this.scopes);
-    this.itself = { file: path, package: root.namedChildren.find((c) => c.type === 'package_clause')?.namedChildren[0]?.text ?? '', declares: [], uses: [], readsEnv: [], asksEnv: [], constants: {}, sharedClient: [] };
+    this.carried = new GoCarried(this.scopes, this.names);
+    this.sql = new GoSql(this.carried, this.scopes);
+    this.urlGuards = new UrlGuards(content, () => ({ text: codeOf(root, content), from: 0 }));
+    this.itself = { file: path, package: root.namedChildren.find((c) => c.type === 'package_clause')?.namedChildren[0]?.text ?? '', declares: [], uses: [], readsEnv: [], asksEnv: [], constants: {}, sharedClient: [], serves: [] };
   }
 
   read(): FileFacts {
@@ -139,11 +155,17 @@ class GoFile {
     const struct = structOf(spec);
     const l = this.loc(spec);
     const fields = struct ? fieldsOf(struct) : [];
-    const typed = fields.flatMap((f) => {
+    const typed = fields.flatMap((f): NonNullable<SymbolFact['fields']> => {
       const type = typeName(f.type);
-      return type === undefined || BUILT_IN.has(type) || f.name === '' ? [] : [{ name: f.name, type }];
+      if (f.name === '') return [];
+      if (isPlainParameter(f.type, this.scopes)) return [{ name: f.name, plain: true as const, ...(type === undefined || BUILT_IN.has(type) ? {} : { type }) }];
+      return type === undefined || BUILT_IN.has(type) ? [] : [{ name: f.name, type }];
     });
     const embedded = fields.filter((f) => f.embedded).flatMap((f) => typeName(f.type) ?? []);
+    // What a protocol generates for the methods a service has not: `pb.UnimplementedItemsServer`
+    if (embedded.some((of) => /(^|\.)Unimplemented\w+(Server|Handler)$/.test(of))) this.itself.serves.push({ type: name.text, by: REMOTE_CALL, loc: this.loc(spec) });
+    // What gqlgen writes for whoever answers a schema's fields
+    if (struct && /^(query|mutation)Resolver$/.test(name.text)) this.itself.serves.push({ type: name.text, by: GRAPHQL_FIELD, loc: this.loc(spec) });
     const type = spec.childForFieldName('type');
     const asks = type?.type === 'interface_type' ? type.namedChildren.flatMap((m) => (m.type === 'method_elem' ? [m.childForFieldName('name')!.text] : [])) : [];
     this.out.symbols.push({
@@ -155,14 +177,14 @@ class GoFile {
   }
 
   /** A function: a symbol when it has a name, or is complex enough to be one's work to change. */
-  private functionSymbol(fn: SyntaxNode): void {
+  private functionSymbol(fn: SyntaxNode): SymbolFact | undefined {
     const l = this.loc(fn);
     const complexity = goComplexity(fn);
     const lineCount = (l.endLine ?? l.line) - l.line + 1;
     const q = this.names.ofFunction(fn);
     const last = q.slice(q.lastIndexOf('.') + 1);
     const isNamed = !last.startsWith('<');
-    if (!isNamed && !isComplexFunction({ kind: 'function', complexity, lineCount })) return;
+    if (!isNamed && !isComplexFunction({ kind: 'function', complexity, lineCount })) return undefined;
     const gives = resultsOf(fn).map(typeName)[0];
     const answers = toRequests(fn, this.scopes);
     const symbol: SymbolFact = {
@@ -173,17 +195,45 @@ class GoFile {
       ...(answers ? { answers } : {}),
     };
     this.out.symbols.push(symbol);
+    return symbol;
+  }
+
+  /** What the walk through a function's body told of it: what it gives back of what it is handed, and whether it checks where an address goes. */
+  private learned(fn: SyntaxNode, symbol: SymbolFact): void {
+    Object.assign(symbol, this.carried.factsOf(fn));
+    const parameters = parametersOf(fn).map(({ name, type, variadic }) => {
+      const named = typeName(type);
+      const plain = isPlainParameter(type, this.scopes);
+      return { name: name?.text ?? '', ...(plain ? { plain: true as const } : named === undefined || BUILT_IN.has(named) ? {} : { type: named, ...(variadic ? { list: true as const } : {}) }) };
+    });
+    // What an object of a type holds is asked of the type; a text is a text
+    if (parameters.some((p) => 'type' in p)) symbol.parameters = parameters;
+    if (this.guards(fn)) symbol.guardsUrl = true;
+  }
+
+  /** Whether a function's code shows a check of where an address goes. */
+  private guards(fn: SyntaxNode): boolean {
+    const body = fn.childForFieldName('body');
+    return body !== null && this.urlGuards.within(body.startIndex, body.endIndex);
+  }
+
+  /** The same of the function a node stands in, or one that is written in. */
+  private guardsAround(n: SyntaxNode): boolean {
+    for (let fn = functionAround(n); fn; fn = functionAround(fn)) if (this.guards(fn)) return true;
+    return false;
   }
 
   // ── The walk ─────────────────────────────────────────────────────────────
 
   private visit(n: SyntaxNode): void {
+    let symbol: SymbolFact | undefined;
+    if (this.followed) this.carried.enter(n);
     if (MAY_SET.has(n.type)) appendAll(this.itself.asksEnv, envSetBy(n, this.scopes, (x) => this.loc(x)));
     switch (n.type) {
       case 'function_declaration':
       case 'method_declaration':
       case 'func_literal':
-        this.functionSymbol(n);
+        symbol = this.functionSymbol(n);
         if (n.type === 'func_literal') this.within(n);
         break;
       case 'call_expression':
@@ -223,6 +273,10 @@ class GoFile {
         break;
     }
     for (const c of n.namedChildren) this.visit(c);
+    if (!this.followed) return;
+    this.carried.leave(n);
+    this.sql.leave(n);
+    if (symbol) this.learned(n, symbol);
   }
 
   private take(local: string, name: string): void {
@@ -265,15 +319,77 @@ class GoFile {
       const q = fn && this.names.ofFunction(fn);
       const target = this.routes.text(sent.address);
       const id = stableId('outbound', this.path, n.startIndex);
+      const deciding = this.followed ? distinctValues(this.carried.inText(sent.address).filter((v) => v.leads)) : [];
       if (sent.byDefault) this.itself.sharedClient.push(id);
       this.out.outbound.push({
         id, api: 'net/http', ...(target !== undefined ? { target } : {}), timeout: sent.timeout, handled: isAnswerKept(n),
+        ...(deciding.some((v) => !v.parameter) ? { targetFromInput: true } : {}), ...(deciding.length > 0 ? { targetCarries: deciding, ...(sent.connects || this.guardsAround(n) ? { targetGuarded: true } : {}) } : {}),
         runsIn: q ?? '<module>', loc: loc(n), ...(q !== undefined ? { enclosingSymbol: q } : {}),
       });
     }
+    this.serves(n, callee);
     if (callee.type === 'identifier' && callee.text === 'recover' && !this.scopes.top.has('recover')) this.recovered(n);
     if (env.read.length === 0 && env.asked.length === 0) this.asksForVariable(n, callee);
-    if (this.followed) this.edges(n, callee);
+    if (!this.followed) return;
+    this.edges(n, callee);
+    this.handsOn(n, callee);
+    this.dangerous(n);
+  }
+
+  /** What a call hands on of what was read of the request, or of what its function was handed itself. */
+  private handsOn(n: SyntaxNode, callee: SyntaxNode): void {
+    const fn = functionAround(n);
+    const to = fn && this.names.named(callee);
+    if (!fn || to === undefined || this.isStandardCall(to)) return;
+    const from = this.names.ofFunction(fn);
+    argumentsOf(n).forEach((value, at) => {
+      // The request itself, handed on, is read by the function it is handed to
+      const carries = this.carried.of(value).filter((v) => !v.request || v.through !== undefined);
+      if (carries.length === 0) return;
+      const key = `${from}\0${to}\0${at}\0${JSON.stringify(carries)}`;
+      if (this.seen.has(key)) return;
+      this.seen.add(key);
+      const built = this.sql.builtAs(value, value);
+      this.out.handedOn.push({
+        from, to, kind: 'call', at, carries: [...carries], ...(built ? { sql: { text: built.text.slice(0, SNIPPET), loc: this.loc(built) } } : {}),
+        ...(carries.some((v) => v.leads) && this.guardsAround(n) ? { guarded: true as const } : {}), loc: this.loc(n),
+      });
+    });
+  }
+
+  /** Calls that start a program, or run a query put together from text. */
+  private dangerous(n: SyntaxNode): void {
+    const fn = functionAround(n);
+    if (!fn) return;
+    const record = (kind: DangerousCallFact['kind'], values: readonly CarriedValue[], built: SyntaxNode = n): void => {
+      const carries = distinctValues(values);
+      this.out.dangerous.push({
+        kind, dynamic: true, inputDerived: carries.some((v) => !v.parameter), ...(carries.length > 0 ? { carries, runsIn: this.names.ofFunction(fn) } : {}), snippet: built.text.slice(0, SNIPPET), loc: this.loc(built),
+      });
+    };
+    const program = programStarted(n, this.carried, this.scopes);
+    if (program && program.values.length > 0) record('child_process_spawn', program.values);
+    const query = queryRun(n, this.scopes);
+    if (!query || (query.condition && !this.sql.isCondition(query.text))) return;
+    const values = this.carried.freeInText(query.text);
+    if (values.length === 0) return;
+    const built = this.sql.builtAs(query.text, n, query.typed ? () => true : query.database ? runsAsSql : holdsSql)
+      ?? (query.typed && values.some((v) => !v.itself && !v.through) ? n : undefined);
+    if (built) record('sql_interpolation', values, built);
+    // Run as it was handed over: whoever built it is asked
+    else if (!query.piece && query.database && values.some((v) => v.itself && !v.through)) record('sql_handed', values);
+    else if (query.piece) record('sql_interpolation', values);
+  }
+
+  /** `pb.RegisterItemsServer(server, &items{})`, `itemsconnect.NewItemsHandler(&items{})`: the methods of what is handed over answer remote calls. */
+  private serves(n: SyntaxNode, callee: SyntaxNode): void {
+    const path = this.scopes.packageOf(operandOf(callee));
+    const name = lastName(callee) ?? '';
+    if (path === undefined) return;
+    const args = argumentsOf(n);
+    const service = /^Register\w+Server$/.test(name) && args.length > 1 ? args.at(-1) : /connect$/.test(path) && /^New\w+Handler$/.test(name) ? args[0] : undefined;
+    const type = service && this.scopes.typeOf(service);
+    if (type !== undefined && !BUILT_IN.has(type)) this.itself.serves.push({ type: this.scopes.written(type), by: REMOTE_CALL, loc: this.loc(n) });
   }
 
   /** A text written like a variable's name, or a constant, handed to a function of the project: `getEnv("PORT", "8080")`. */
@@ -302,12 +418,16 @@ class GoFile {
   private edge(from: string, to: string | undefined, kind: CallFact['kind'], n: SyntaxNode): void {
     if (to === undefined) return;
     // What the standard library is asked leads nowhere in the project
-    const path = this.scopes.packages.get(to.split('.', 1)[0]!);
-    if (path !== undefined && !/^[^/]*\./.test(path) && STANDARD.has(path.split('/', 1)[0]!)) return;
+    if (this.isStandardCall(to)) return;
     const key = `${from}\0${to}\0${kind}`;
     if (this.seen.has(key)) return;
     this.seen.add(key);
     this.out.calls.push({ from, to, kind, loc: this.loc(n) });
+  }
+
+  private isStandardCall(to: string): boolean {
+    const path = this.scopes.packages.get(to.split('.', 1)[0]!);
+    return path !== undefined && !/^[^/]*\./.test(path) && STANDARD.has(path.split('/', 1)[0]!);
   }
 
   /** A function written inside another runs when it does, or later. */
@@ -394,6 +514,23 @@ class GoFile {
   }
 }
 
+/** The code of a file, with its comments and what its strings say left blank, every character at its place. */
+function codeOf(root: SyntaxNode, content: string): string {
+  const parts: string[] = [];
+  let at = 0;
+  const blank = (n: SyntaxNode): void => {
+    parts.push(content.slice(at, n.startIndex), ' '.repeat(n.endIndex - n.startIndex));
+    at = n.endIndex;
+  };
+  const look = (n: SyntaxNode): void => {
+    if (n.type === 'comment' || /_string_literal$/.test(n.type)) return blank(n);
+    for (const c of n.namedChildren) look(c);
+  };
+  look(root);
+  parts.push(content.slice(at));
+  return parts.join('');
+}
+
 const isRecover = (e: SyntaxNode | undefined): boolean => e?.type === 'call_expression' && calleeOf(e).text === 'recover';
 
 /** The line above the one a node starts on. */
@@ -430,9 +567,6 @@ function isAnswerKept(call: SyntaxNode): boolean {
   const names = listedIn(st.childForFieldName('left'));
   return names[names.length - 1]?.text !== '_';
 }
-
-/** The first parts of the standard library's paths. */
-export const STANDARD: ReadonlySet<string> = new Set(('archive bufio builtin bytes cmp compress container context crypto database debug embed encoding errors expvar flag fmt go hash html image index internal io iter log maps math mime net os path plugin reflect regexp runtime slices sort strconv strings structs sync syscall testing text time unicode unique unsafe weak C').split(' '));
 
 /**
  * The facts of a Go file.

@@ -4,7 +4,7 @@
  */
 
 import { posix } from 'node:path';
-import { addUnder, appendAll, inVersionRanges, isProgrammingLanguage, largest, plural, routeName, versionBefore, inTextOrder } from '@recurrsive/core';
+import { addUnder, appendAll, inVersionRanges, isProgrammingLanguage, largest, packageIsDirectory, plural, routeName, versionBefore, inTextOrder } from '@recurrsive/core';
 import type { AdvisoryFact, EndpointFact, EnvVarFact, FileFact, PackageFact, ProjectFacts, Severity } from '@recurrsive/core';
 import type { FactIndex, NotAssessed, RepositoryFacts, Rule, RuleHit } from './framework.js';
 import { answers, byLanguage, dependencyLoc, fileLoc, IMPORTING_LANGUAGES, perFile, SERVER_FRAMEWORKS, unreadFiles, wholeFile } from './framework.js';
@@ -547,9 +547,9 @@ function byMethod(items: ReadonlyArray<{ method: string }>): Map<string, number>
   return count;
 }
 
-/** The package a route is in: the manifest's, or in Go, where one module holds many, the directory. */
+/** The package a route is in: the manifest's, or the directory where a language's packages are directories and one manifest holds many. */
 const packageDirOf = (route: EndpointFact, ix: FactIndex): string =>
-  (ix.files.get(route.loc.file)?.language === 'go' ? posix.dirname(route.loc.file) : ix.packageOf(route.loc.file)?.dir ?? '');
+  (packageIsDirectory(ix.files.get(route.loc.file)?.language) ? posix.dirname(route.loc.file) : ix.packageOf(route.loc.file)?.dir ?? '');
 
 /**
  * The packages a description is of: those with the route that answers an

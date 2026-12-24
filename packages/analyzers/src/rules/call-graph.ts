@@ -34,7 +34,7 @@
  * all it asks for.
  */
 
-import { addUnder, COMMON_METHODS, COMMON_METHODS_GO, COMMON_METHODS_PYTHON } from '@recurrsive/core';
+import { addUnder, COMMON_METHODS, COMMON_METHODS_GO, COMMON_METHODS_PYTHON, packageIsDirectory } from '@recurrsive/core';
 import type { CallFact, FactLocation, PackageFact, ProjectFacts, SymbolFact } from '@recurrsive/core';
 import type { ExportUse } from './export-use.js';
 
@@ -50,6 +50,8 @@ const MOST_OBJECTS = 4;
 
 /** More functions than this under one name, and a call by that name alone is not followed. */
 const MAX_NAMESAKES = 3;
+/** The types that have every method an interface asks for are what may be called there, and no guess: a call is followed into this many. */
+const MOST_KINDS = 20;
 
 /** A function of the graph: its file's path and its qualified name there (`path#Class.method`). */
 export type GraphNode = string;
@@ -104,7 +106,7 @@ export class CallGraph {
 
   /** The files whose calls say what they are called on, by the language they are written in; the rest are TypeScript's and JavaScript's. */
   private readonly typed = new Map<string, 'python' | 'go'>();
-  /** The files of each Go file's package, itself first: they share their names. */
+  /** The files of each file's package, where a package is a directory: they share their names. */
   private readonly beside = new Map<string, readonly string[]>();
   /** What a file takes whole from other modules (`from .orders import *`). */
   private readonly takenWhole = new Map<string, Array<ProjectFacts['imports'][number]>>();
@@ -115,7 +117,7 @@ export class CallGraph {
       if (f.language === 'python') this.typed.set(f.path, 'python');
       else if (f.language === 'go') this.typed.set(f.path, 'go');
     }
-    this.readGoPackages();
+    this.readDirectories(facts.files);
     this.readPackages(facts.packages);
     for (const s of facts.symbols) {
       const file = s.loc.file;
@@ -152,34 +154,39 @@ export class CallGraph {
     if (held.length <= MOST_OBJECTS && !held.includes(of)) addUnder(names, name, of);
   }
 
-  /** The files of each Go directory, as each of them sees the others: a test's names are the tests'. */
-  private readGoPackages(): void {
+  /** The files of each directory that is a package, as each of them sees the others: a test's names are the tests'. */
+  private readDirectories(all: ProjectFacts['files']): void {
     const byDir = new Map<string, string[]>();
-    for (const [file, language] of this.typed) if (language === 'go') addUnder(byDir, file.slice(0, file.lastIndexOf('/') + 1), file);
+    for (const { path, language } of all) if (packageIsDirectory(language)) addUnder(byDir, path.slice(0, path.lastIndexOf('/') + 1), path);
     for (const files of byDir.values()) {
       const product = files.filter((file) => !file.endsWith('_test.go'));
       for (const file of files) this.beside.set(file, file.endsWith('_test.go') ? files : product);
     }
   }
 
-  /** What a file declares under a name, or, in Go, another file of its package. */
-  private declaredIn(file: string, name: string): readonly SymbolFact[] {
-    const own = this.symbolsOf.get(file)?.get(name) ?? [];
-    if (own.length > 0) return own;
-    for (const other of this.beside.get(file) ?? []) {
-      const found = this.symbolsOf.get(other)?.get(name)?.filter((s) => s.qualifiedName === `${other}#${name}`) ?? [];
-      if (found.length > 0) return found;
-    }
-    return own;
+  /**
+   * What a name of a file is declared as: in the file, or, where a directory
+   * is one package, in others of it. There a name is declared once for each
+   * build (`fetch_linux.go`, `fetch_windows.go`), and stands for all of them:
+   * what is written beside one of them, and what is written in another
+   * package, may run any.
+   */
+  private declaredIn(file: string, name: string, asked: 'in it' | 'from outside' = 'in it'): readonly SymbolFact[] {
+    const all = this.symbolsOf.get(file)?.get(name) ?? [];
+    const beside = this.beside.get(file);
+    if (!beside) return all;
+    // A method of the name is no declaration of it: `Get` is the package's, whatever type has one too
+    const declares = (other: string): SymbolFact[] => this.symbolsOf.get(other)?.get(name)?.filter((s) => s.qualifiedName === `${other}#${name}`) ?? [];
+    const own = declares(file);
+    return own.length > 0 && asked === 'in it' ? own : beside.flatMap(declares);
   }
 
-  /** The function a class's object runs under a name: the class's own method, or one of a class it is made from (Python says which). */
+  /** The function a class's object runs under a name: the class's own method, or one of a class it is made from (Python and Go say which). */
   private methodOf(cls: GraphNode, name: string, seen = new Set<GraphNode>()): GraphNode[] {
-    if (this.qualified.has(`${cls}.${name}`)) return [`${cls}.${name}`];
-    // A type of Go and its methods may be written in different files of the package
+    // A type of Go and its methods may be written in different files of the package, and once for each build
     const file = cls.slice(0, cls.indexOf('#'));
-    const beside = (this.beside.get(file) ?? []).map((other) => `${other}${cls.slice(file.length)}.${name}`).find((node) => this.qualified.has(node));
-    if (beside !== undefined) return [beside];
+    const own = (this.beside.get(file) ?? [file]).map((other) => `${other}${cls.slice(file.length)}.${name}`).filter((node) => this.qualified.has(node));
+    if (own.length > 0) return own;
     if (seen.has(cls)) return [];
     seen.add(cls);
     const symbol = this.classes.get(cls);
@@ -194,7 +201,7 @@ export class CallGraph {
   /**
    * A method of an interface, followed to the types of the project that have
    * every method it asks for: any of them may be what is called, so it is
-   * followed when they are few. Undefined for what is no interface.
+   * followed when they are not a crowd. Undefined for what is no interface.
    */
   private thoseThatAre(type: GraphNode, name: string): GraphNode[] | undefined {
     const asks = this.classes.get(type)?.asksFor;
@@ -203,7 +210,7 @@ export class CallGraph {
       const of = s.qualifiedName.slice(0, -name.length - 1);
       return s.kind === 'method' && this.typed.get(s.loc.file) === 'go' && asks.every((method) => this.methodOf(of, method).length > 0);
     }).map((s) => s.qualifiedName);
-    if (nodes.length > MAX_NAMESAKES) return [];
+    if (nodes.length > MOST_KINDS) return [];
     this.guesses.add(nodes);
     return nodes;
   }
@@ -356,7 +363,7 @@ export class CallGraph {
     const key = `${file}\0${name}`;
     if (seen.has(key)) return [];
     seen.add(key);
-    const own = this.declaredIn(file, name).filter((s) => s.qualifiedName === `${s.loc.file}#${name}`);
+    const own = this.declaredIn(file, name, 'from outside').filter((s) => s.qualifiedName === `${s.loc.file}#${name}`);
     if (own.length > 0) return own.map((s) => ({ file: s.loc.file, local: name, kind: s.kind }));
     const binding = this.bindings.get(file)?.get(name);
     if (binding) return binding.exported === '*' ? [] : this.exportUse.targetsOf(binding.imp).flatMap((target) => this.declarationsOf(target, binding.exported, seen));

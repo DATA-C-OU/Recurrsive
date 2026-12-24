@@ -9,9 +9,9 @@
  * have come through that call, for the rules to ask the function it reaches.
  */
 
-import { ANY_ITEM, ANY_NAME, addUnder, isItem } from '@recurrsive/core';
+import { ANY_ITEM, ANY_NAME, addUnder } from '@recurrsive/core';
 import type { ArgumentPlace, CarriedValue } from '@recurrsive/core';
-import { LOOKS_UP, MOST_CALLS, NONE, asText, inside, isFree, isPlainPattern, limitedAt, made, moved, propertyOf, put, together, without, writtenInOrder } from './carried-values.js';
+import { LOOKS_UP, MOST_CALLS, NONE, anyOf, asText, cut, inOne, inside, isFree, isPlainPattern, limitedAt, made, moved, pieces, propertyOf, put, together, without, writtenInOrder } from './carried-values.js';
 import type { Limit, Piece } from './carried-values.js';
 import { ASSERTS, Said } from './conditions.js';
 import type { Check } from './conditions.js';
@@ -672,17 +672,8 @@ export class PythonCarried {
 /** Whether a function gives nothing of what it is handed: it answers, escapes it, or finds what is kept under it. */
 const givesNothingOf = (name: string, bare: boolean): boolean => ESCAPES.test(name) || LOOKS_UP.test(name) || (bare ? ANSWERS.has(name) : ASKS.has(name) || ANSWERS.has(name));
 
-/** What reading an object or a list by a key nobody knows gives: any of what it holds. */
-const anyOf = (values: Values): CarriedValue[] => values.flatMap((v) => [...propertyOf([v], v.under === undefined ? undefined : isItem(v.under.split('.', 1)[0]!) ? ANY_ITEM : ANY_NAME)]);
-
 /** The names and the values of an object, in pairs: `for column, value in body.items()`. */
 const pairsOf = (values: Values): CarriedValue[] => [...propertyOf(values, ANY_ITEM).flatMap((v) => put(v, '0')), ...anyOf(values).flatMap((v) => put(v, '1'))];
-
-/** The pieces of a text, in a list: what the text starts with is in the first; what is written further on is somewhere after it. */
-const pieces = (values: Values): CarriedValue[] => values.flatMap((v) => [...(v.leads ? put(made(v), '0') : []), ...put(made(v), ANY_ITEM)]);
-
-/** Every value of a list or an object as one text's: what is written of it, wherever it is in it. */
-const inOne = (values: Values): CarriedValue[] => values.flatMap((v) => (v.under !== undefined ? [inside(v)] : v.itself && !v.through ? [...propertyOf([v], ANY_ITEM)] : [v]));
 
 /** The value at the end of `a = b = value`. */
 function lastRight(n: SyntaxNode): SyntaxNode | null {
@@ -701,15 +692,4 @@ function taken(target: SyntaxNode, values: Values, name: string): Values | undef
     return taken(child, propertyOf(values, spread >= 0 && i > spread ? ANY_ITEM : String(i)), name);
   }
   return undefined;
-}
-
-/** A text cut where a pattern matches, each match put in its place. */
-function cut(text: string, pattern: RegExp, put: (match: RegExpMatchArray) => Piece): Piece[] {
-  const pieces: Piece[] = [];
-  let at = 0;
-  for (const match of text.matchAll(pattern)) {
-    pieces.push(text.slice(at, match.index), put(match));
-    at = match.index + match[0].length;
-  }
-  return [...pieces, text.slice(at)];
 }

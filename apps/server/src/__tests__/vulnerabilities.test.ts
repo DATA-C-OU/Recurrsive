@@ -105,7 +105,7 @@ describe('the lookup of known vulnerabilities on a server', () => {
 
   it('says of each rule which languages it reads, or that it reads the repository', async () => {
     const rules = new Map(((await get('/api/v1/rules')).json().data as Array<{ id: string; languages: string[] | null }>).map((r) => [r.id, r.languages]));
-    expect(rules.get('security.sql-built-from-input')).toEqual(['TypeScript', 'JavaScript', 'Python']);
+    expect(rules.get('security.sql-built-from-input')).toEqual(['TypeScript', 'JavaScript', 'Python', 'Go']);
     expect(rules.get('ux.image-without-alt')).toEqual(['TypeScript', 'JavaScript']);
     expect(rules.get('security.unpinned-ci-actions')).toBeNull();
   });

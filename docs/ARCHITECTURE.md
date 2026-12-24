@@ -221,6 +221,22 @@ without an error).
   declares is named, and looked up when the files are joined. In complexity
   one break is not counted: a check that only hands an error on, which an
   exception does by itself in the other languages.
+- What a Go expression carries (`go-carried.ts`), on the same operations as
+  Python's and TypeScript's (`carried-values.ts`): what someone sent
+  (`go-input.ts`: a request is known by its type, the standard library's or
+  what Gin, Echo or Fiber hands a handler, and what is read into the address
+  it is given, `Decode(&order)`), and what the function was handed. What a
+  name holds where it is used, and what was checked on the way there, is
+  followed as the code runs (`go-flow.ts`, `go-conditions.ts`: `if err !=
+  nil { return }`, `value, ok := table[key]`, a pattern matched whole).
+  Where it ends: a query, by the type of what runs it, a builder's raw piece
+  or condition among them (`go-database.ts`, `go-sinks.ts`), a program
+  started, a server's request. What a type written down holds to a number
+  carries nothing, wherever the type is declared (`CarriedValue.readInto`).
+- What is SQL (`sql-text.ts`) is one question in every language, asked two
+  ways: a text given to what may be a database has to hold a statement
+  (`holdsSql`), one that a database runs has to begin like SQL
+  (`runsAsSql`), and in Go, where a type says it is one, not even that.
 - `go-packages.ts`: a Go package is a directory. Its files use each other's
   names with nothing written, and an import names a directory by the path of
   the module it is in (`go.mod`). Each use is led to the file that declares
@@ -330,7 +346,7 @@ without an error).
   unchecked input follows each as the call graph follows any call: when
   the function reached checks what it is handed there, the body is
   checked. One call from the handler, and no further.
-- Where request data ends up. A file says what
+- Where request data ends up (TypeScript, JavaScript, Python, Go). A file says what
   its queries, commands and requests carry (`DangerousCallFact.carries`,
   `OutboundCallFact.targetCarries`), what its calls hand on
   (`ProjectFacts.handedOn`: request input, or what the caller was itself
@@ -732,8 +748,10 @@ In Python that class is known of an object a module keeps under a name
 (`ProjectFacts.objects`), of what a function gives (`SymbolFact.returns`) and
 of what a class holds in a field, wherever they are imported.
 In Go a name is any file's of the package, an import leads to all of them, a
-type's method is followed wherever the package declares it, and a method of
-an interface to the types that have all it asks for, when they are few.
+type's method is followed wherever the package declares it, a name declared
+once for each build (`fetch_linux.go`, `fetch_windows.go`) stands for each of
+them, and a method of an interface leads to every type that has all it asks
+for, which is no guess, unless they are a crowd (more than twenty).
 Where nothing says what it is called on it follows the method's name, when few
 functions of the project have it, and the edge says so (`guessed`). Request
 data is followed along both kinds, since what arrives there is checked on the

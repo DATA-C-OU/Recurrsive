@@ -150,7 +150,8 @@ export interface SymbolFact {
   /** What a function was handed that is in what it returns: a helper that writes a path after a base gives back both. */
   givesBack?: CarriedValue[];
   /**
-   * The parameters of a function called with names (Python), in order and
+   * The parameters of a function called with names (Python), or held to their
+   * types when the program is built (Go), in order and
    * without the object a method is called on, each with the class its
    * annotation names (`list` when it is handed several); `plain` for one that
    * is never text someone chose: a number, a flag, what another function
@@ -158,7 +159,7 @@ export interface SymbolFact {
    */
   parameters?: Array<{ name: string; type?: string; list?: true; plain?: true }>;
   /**
-   * The fields a class declares with their types (Python): `plain` for one
+   * The fields a class declares with their types (Python, Go): `plain` for one
    * that is never text someone chose (a number, a flag, a date, one of the
    * words it lists, a text held to a pattern of plain characters), and the
    * class of any other that names one, `list` when it holds several. A
@@ -212,12 +213,18 @@ export interface CarriedValue {
   under?: string;
   /** The value is an object without what is at these paths of it: taken out, written over, or found to be one of what is allowed. */
   except?: string[];
+  /** It is an item of a list at no known position (`under` starts so), and not at these: what is there was written over, or found to be one of what is allowed. */
+  notAt?: string[];
   /** It was found in a collection the code holds itself, or a pattern of plain characters to match all of it (`/^[\w-]+$/`): it cannot end the text it is written into. One a pattern matched may still name any host (`leads`). */
   shaped?: true;
   /** Nothing is written before it but a scheme: in a URL, it decides the host. */
   leads?: true;
   /** It is the value as it was handed, nothing made of it: a property of it is a property of what was handed. */
   itself?: true;
+  /** It is the request as a whole, handed to a function (Go): what comes back holds what was sent only where the function is seen to read it. */
+  request?: true;
+  /** The type of the object it was read into, as its file names it, and where in it the value stands (Go, which holds an object to its type): a field that is a number is never text someone chose. */
+  readInto?: { type: string; property?: string };
 }
 
 /** A parameter of a function, or what is at one path of the object it is handed there. */

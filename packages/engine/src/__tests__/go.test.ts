@@ -98,7 +98,7 @@ describe('the files of a Go project', () => {
     expect(reaches('internal/store/store.go#Store.Save')).toEqual(['internal/store/write.go#write']);
   });
 
-  it('follow a method of an interface to the types that have all it asks for, when they are few', async () => {
+  it('follow a method of an interface to every type that has all it asks for, unless they are a crowd', async () => {
     const type = (name: string, ...methods: string[]): string[] => [`type ${name} struct{}`, ...methods.map((m) => `func (${name}) ${m}() {}`)];
     const reaches = async (...more: string[]): Promise<string[]> => {
       const f = await facts({ 'a.go': go('package app', 'type Sender interface {', '\tDeliver()', '\tClose()', '}', 'func run(s Sender) { s.Deliver() }', ...type('Mail', 'Deliver', 'Close'), ...type('Log', 'Deliver'), ...more) });
@@ -106,7 +106,29 @@ describe('the files of a Go project', () => {
     };
     // `Log` cannot be closed: it is no Sender
     expect(await reaches()).toEqual(['a.go#Mail.Deliver (one of those that may be)']);
-    expect(await reaches(...type('Push', 'Deliver', 'Close'), ...type('Chat', 'Deliver', 'Close'), ...type('Hook', 'Deliver', 'Close'))).toEqual([]);
+    // a type that has all of it is no guess, however many there are of them: one screenful
+    const more = (count: number): string[] => Array.from({ length: count }, (_, i) => type(`Kind${i}`, 'Deliver', 'Close')).flat();
+    expect(await reaches(...more(19))).toHaveLength(20);
+    // one that so many types answer (an error's text) says nothing of which is meant
+    expect(await reaches(...more(20))).toEqual([]);
+  });
+
+  it('lead to a function in every build it is declared for, and to the package\'s where a type has a method of the name', async () => {
+    const f = await facts({
+      'go.mod': go('module example.com/app'),
+      'main.go': go('package main', 'import "example.com/app/fetch"', 'func main() { fetch.Run(); fetch.Default().Close() }'),
+      'fetch/run_linux.go': go('package fetch', 'type Kept struct{}', 'func (Kept) Close() {}', 'func Run() { report() }'),
+      'fetch/run_windows.go': go('package fetch', 'type Kept struct{}', 'func (Kept) Close() {}', 'func Run() { report() }'),
+      'fetch/run.go': go('package fetch', 'func Default() Kept { Run(); return Kept{} }'),
+      'fetch/log.go': go('package fetch', 'type Log struct{}', 'func (Log) Run() {}', 'func again() { Run() }', 'func report() {}'),
+    });
+    const graph = new FactIndex(f).callGraph;
+    const reaches = (from: string): string[] => graph.callsOf(from).map((e) => `${e.to}${e.guessed ? ' (one of those that may be)' : ''}`);
+    const both = ['fetch/run_linux.go#Run', 'fetch/run_windows.go#Run'];
+    expect(reaches('main.go#main')).toEqual([...both, 'fetch/run_linux.go#Kept.Close', 'fetch/run_windows.go#Kept.Close', 'fetch/run.go#Default']);
+    expect(reaches('fetch/run.go#Default')).toEqual(both);
+    expect(reaches('fetch/log.go#again')).toEqual(both);
+    expect(reaches('fetch/run_linux.go#Run')).toEqual(['fetch/log.go#report']);
   });
 
   it('are read as the project\'s, a test\'s or an example\'s by Go\'s own conventions', async () => {

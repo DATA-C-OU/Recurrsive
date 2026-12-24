@@ -7,7 +7,7 @@
  */
 
 import { posix } from 'node:path';
-import type { EndpointFact, EnvVarFact, ImportFact, ModuleObjectFact, OutboundCallFact, PackageFact, SymbolFact } from '@recurrsive/core';
+import type { EndpointFact, EnvVarFact, FactLocation, ImportFact, ModuleObjectFact, OutboundCallFact, PackageFact, RequestHookFact, SymbolFact } from '@recurrsive/core';
 import { addUnder, appendAll } from '@recurrsive/core';
 import { withoutPassedOn } from './env-given.js';
 import type { EnvAsked, EnvReader } from './go-env.js';
@@ -31,6 +31,8 @@ export interface GoFileFact {
   setsSharedClient?: true;
   /** The requests it sends by that client. */
   sharedClient: string[];
+  /** The types whose methods answer requests that no route names, as the file names them, or what makes one, and what runs them: `the remote call`, `the GraphQL field`. */
+  serves: Array<{ type: string; by: string; loc: FactLocation }>;
 }
 
 /** What is joined, in place. */
@@ -39,6 +41,7 @@ interface GoFacts {
   envVars: EnvVarFact[];
   endpoints: EndpointFact[];
   outbound: OutboundCallFact[];
+  requestHooks: RequestHookFact[];
   symbols: readonly SymbolFact[];
   goFiles: readonly GoFileFact[];
 }
@@ -113,6 +116,34 @@ export class GoPackages {
     appendAll(facts.imports, more);
     this.variables(facts);
     this.sharedClient(facts.outbound);
+    this.services(facts);
+  }
+
+  /** The methods of a type that serves a protocol (gRPC, Connect, GraphQL): a request runs each, and hands it what was sent. */
+  private services(facts: GoFacts): void {
+    const served = [...this.files.values()].flatMap((f) => (isTestFile(f.file) ? [] : f.serves.map((s) => ({ ...s, file: f.file }))));
+    if (served.length === 0) return;
+    const inDir = new Map<string, SymbolFact[]>();
+    for (const s of facts.symbols) if (this.files.has(s.loc.file) && !isTestFile(s.loc.file)) addUnder(inDir, dirOf(s.loc.file), s);
+    const nameOf = (s: SymbolFact): string => s.qualifiedName.slice(s.loc.file.length + 1);
+    const done = new Set<string>();
+    for (const { type, by, loc, file } of served) {
+      const dot = type.indexOf('.');
+      const of = dot < 0 ? undefined : facts.imports.find((i) => i.file === file && i.resolved !== undefined && i.bindings?.[type.slice(0, dot)] !== undefined)?.resolved;
+      if (dot >= 0 && of === undefined) continue;
+      const beside = inDir.get(dirOf(of ?? file)) ?? [];
+      const named = type.slice(dot + 1);
+      // `RegisterItemsServer(server, NewItems(db))`: what makes one says its type
+      const own = beside.find((s) => nameOf(s) === named && s.kind === 'function')?.returns ?? named;
+      for (const s of beside) {
+        const name = nameOf(s);
+        if (s.kind !== 'method' || !s.exported || !name.startsWith(`${own}.`) || done.has(s.qualifiedName)) continue;
+        const inputs = inputsOf(s, by);
+        if (inputs.length === 0) continue;
+        done.add(s.qualifiedName);
+        facts.requestHooks.push({ hook: `${by} ${name}`, handler: s.qualifiedName, inputParameters: inputs, loc });
+      }
+    }
   }
 
   /** A program that gives the client all its packages share a limit has it for all of them: what a request by it waits for is not known then. */
@@ -195,6 +226,17 @@ export class GoPackages {
     }
     return reads;
   }
+}
+
+/** What runs the methods of a type that serves a protocol, in words. */
+export const REMOTE_CALL = 'the remote call';
+export const GRAPHQL_FIELD = 'the GraphQL field';
+
+/** The parameters of a method that are what was sent: the message of a remote call, not its context nor the stream it answers on; every argument of a field. */
+function inputsOf(method: SymbolFact, by: string): number[] {
+  const all = method.parameters ?? [];
+  if (by === GRAPHQL_FIELD) return all.length > 0 ? all.flatMap((p, at) => (p.plain ? [] : [at])) : Array.from({ length: Math.max(0, method.parameterCount - 1) }, (_, i) => i + 1);
+  return all.flatMap((p, at) => (p.type === undefined || p.plain || /Server$/.test(p.type) ? [] : [at]));
 }
 
 /** What a Go type keeps under each of its fields (`Server.store`), and what a function gives (`NewStore`): an object, wherever the project names it. */

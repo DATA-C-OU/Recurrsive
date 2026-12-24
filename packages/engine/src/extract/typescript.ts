@@ -34,7 +34,7 @@ import { CallRecorder, calleeRef, resultIsKept } from './ts-calls.js';
 import { Carried, HANDS_ITEMS } from './ts-carried.js';
 import { UrlGuards } from './url-guard.js';
 import { distinctValues } from './carried-values.js';
-import { holdsSql } from './sql-text.js';
+import { holdsSql, runsAsSql } from './sql-text.js';
 import { codeText } from './ts-code-text.js';
 import { checkedParameters, takesBodyOf } from './ts-input.js';
 import { parseSource, scriptKindOf } from './ts-parse.js';
@@ -320,9 +320,9 @@ const PRIVILEGED_NAME = /^(supabaseAdmin|adminSupabase|supabaseService|serviceSu
 const EQUALITY = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
 
 /** Whether a string is built at run time (a template with parts, or a concatenation) and reads as SQL. */
-function interpolatesSql(a: ts.Expression): boolean {
+function interpolatesSql(a: ts.Expression, isSql: (text: string) => boolean): boolean {
   return (ts.isTemplateExpression(a) || (ts.isBinaryExpression(a) && a.operatorToken.kind === ts.SyntaxKind.PlusToken))
-    && isDynamicString(a) && holdsSql(templateText(a));
+    && isDynamicString(a) && isSql(templateText(a));
 }
 
 /** Each name a file's import statements bind, with the module it comes from. */
@@ -976,16 +976,16 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   /** Variables that hold SQL, with where a value was last written into it: `const sql = `select … ${sort}``, `sql += ` order by ${sort}``. */
   const sqlKept = new Map<Binding | undefined, ts.Node>();
   const keepsSql = (binding: Binding | undefined, text: ts.Expression, where: ts.Node): void => {
-    if (binding && (sqlKept.has(binding) ? carried.inText(text).length > 0 : holdsSql(templateText(text)))) sqlKept.set(binding, where);
+    if (binding && (sqlKept.has(binding) ? carried.inText(text).length > 0 : runsAsSql(templateText(text)))) sqlKept.set(binding, where);
   };
   /** The SQL an argument is, where it is built: written in place, or kept in a variable first and then told by what is known to be written into it. */
-  const sqlIn = (a: ts.Expression, call: ts.Node = a): ts.Node | undefined => (interpolatesSql(a) ? call : ts.isIdentifier(a) && carried.inText(a).length > 0 ? sqlKept.get(declarationOf(a)) : undefined);
+  const sqlIn = (a: ts.Expression, call: ts.Node = a, isSql = runsAsSql): ts.Node | undefined => (interpolatesSql(a, isSql) ? call : ts.isIdentifier(a) && carried.inText(a).length > 0 ? sqlKept.get(declarationOf(a)) : undefined);
 
   const queryCall = (call: ts.CallExpression): void => {
     const run = queryRun(call);
     if (!run) return;
     const values = inputIn(run.text);
-    const built = sqlIn(run.text, call) ?? (run.piece && run.database && values.carries ? call : undefined);
+    const built = sqlIn(run.text, call, run.database ? runsAsSql : holdsSql) ?? (run.piece && run.database && values.carries ? call : undefined);
     // Where its text is written is where it is fixed
     if (built) out.dangerous.push({ kind: 'sql_interpolation', dynamic: true, ...values, snippet: snippet(built), loc: loc(built) });
     else if (run.database && values.carries?.some((v) => v.itself && !v.through)) out.dangerous.push({ kind: 'sql_handed', dynamic: true, ...values, snippet: snippet(call), loc: loc(call) });
