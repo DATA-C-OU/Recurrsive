@@ -114,10 +114,10 @@ function sarifRule(o: Opportunity, id: string): SarifRule {
     name: id.replace(/[^A-Za-z0-9]+(.)/g, (_m, c: string) => c.toUpperCase()),
     shortDescription: { text: title },
     fullDescription: { text: o.expected_impact.summary || title },
-    help: { text: o.recommendation, markdown: `**Fix:** ${o.recommendation}\n\n**Why:** ${o.expected_impact.summary}` },
+    help: { text: o.recommendation, markdown: `**Fix:** ${o.recommendation}\n\n**Why:** ${o.expected_impact.summary}${o.known_as ? `\n\n**Also called:** ${o.known_as.map((k) => (k.address ? `[${k.name}](${k.address})` : k.name)).join(', ')}` : ''}` },
     defaultConfiguration: { level: LEVEL[o.severity] },
     properties: {
-      tags: [...new Set([o.category, ...(security ? ['security'] : [])])],
+      tags: [...new Set([o.category, ...(security ? ['security'] : []), ...(o.known_as ?? []).flatMap((k) => k.tag ?? [])])],
       precision: o.confidence >= 0.85 ? 'high' : o.confidence >= 0.65 ? 'medium' : 'low',
       ...(security ? { 'security-severity': SECURITY_SEVERITY[o.severity] } : {}),
     },

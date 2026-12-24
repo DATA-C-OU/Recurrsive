@@ -127,6 +127,7 @@ function found(opp: Opportunity): string[] {
     '## How it was found',
     '',
     `- **Rule:** ${opp.tags?.[0] ?? opp.reasoning.proposer.replace(/^rule:/, '')}`,
+    ...(opp.known_as ? [`- **Also called:** ${opp.known_as.map((k) => (k.address ? `[${k.name}](${k.address})` : k.name)).join(', ')}`] : []),
     ...(opp.reasoning.reasoning_trace ? [`- **Detection basis:** ${opp.reasoning.reasoning_trace}`] : []),
     '',
   ];

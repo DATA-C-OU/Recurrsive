@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { Severity, Inline } from '@/components/Result';
 import { DocPage, Section } from '@/components/DocPage';
 import { ANALYZERS, JUDGED, percent, RULES, type Rule } from '@/lib/results';
@@ -14,6 +15,9 @@ function RuleEntry({ rule: r }: { rule: Rule }) {
         <span>{percent(r.precision)} precision, {r.judged ? 'from findings judged' : 'its author’s estimate'}</span>
         <span>{r.languages ? r.languages.join(', ') : 'Any language'}</span>
         <code className="inline-code">{r.id}</code>
+      </p>
+      <p className="small">
+        Also called {r.knownAs.map((k, i) => <Fragment key={k.name}>{i > 0 && ', '}{k.address ? <a href={k.address} target="_blank" rel="noopener noreferrer">{k.name}</a> : k.name}</Fragment>)}
       </p>
       <p><Inline text={r.why} /></p>
       <p><strong>Fix.</strong> <Inline text={r.fix} /></p>

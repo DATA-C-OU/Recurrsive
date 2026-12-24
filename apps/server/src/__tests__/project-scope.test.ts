@@ -232,6 +232,16 @@ describe('several projects on one server', () => {
     expect(search.json().data.length).toBeGreaterThan(0);
   });
 
+  it('an opportunity is found by what the rest of the world calls it, which its title need not say', async () => {
+    const { data } = (await get(`/api/v1/opportunities?project=${A.id}`)).json() as { data: Array<{ id: string; title: string; problem: string; known_as: Array<{ name: string }> }> };
+    const told = data.flatMap((o) => o.known_as.map(({ name }) => ({ o, name }))).filter(({ o, name }) => !`${o.title} ${o.problem}`.toLowerCase().includes(name.toLowerCase()));
+    expect(told.length).toBeGreaterThan(0);
+    for (const { o, name } of told) {
+      const found = (await get(`/api/v1/search?q=${encodeURIComponent(name)}&scope=opportunities&project=${A.id}`)).json() as { data: Array<{ id: string; match: string }> };
+      expect(found.data.map((r) => r.id), name).toContain(o.id);
+    }
+  });
+
   it('after a restart, serves every project from what was stored', async () => {
     const a = await opportunityIds(A.id);
     const b = await opportunityIds(B.id);

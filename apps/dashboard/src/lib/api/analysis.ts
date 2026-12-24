@@ -76,6 +76,12 @@ export interface PlaceWithCode extends SourceLocation {
   places?: number;
 }
 
+/** A name the rest of the world has for what a rule finds; an entry of a public catalog has its address there. */
+export interface KnownName {
+  name: string;
+  address?: string;
+}
+
 /** Rule metadata the engine attaches to every finding. */
 export interface FindingMetadata {
   rule_id?: string;
@@ -84,6 +90,7 @@ export interface FindingMetadata {
   /** How the rule detects the issue; the basis for `confidence`. */
   confidence_basis?: string;
   effort?: { baseHours?: number; perOccurrenceHours?: number };
+  known_as?: KnownName[];
   /** Data that would allow the impact to be quantified. */
   quantifiable_with?: string[];
   [key: string]: unknown;

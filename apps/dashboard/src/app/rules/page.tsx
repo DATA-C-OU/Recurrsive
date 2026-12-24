@@ -20,6 +20,7 @@ import { getConfig, getRules, setRuleEnabled, updateConfig, type Rule } from "@/
 import { errorMessage } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth-context";
 import { hasRole } from "@/lib/navigation";
+import { AlsoCalled } from '@/components/also-called';
 import { Tag } from '@/components/callout';
 import { formatHours, formatPercent, humanize, plural } from "@/lib/format";
 
@@ -28,6 +29,7 @@ const SEVERITIES = ["critical", "high", "medium", "low", "info"];
 function RuleDetails({ rule: r }: { rule: Rule }) {
   return (
     <div className="space-y-3 pt-3 text-sm">
+      <AlsoCalled names={r.known_as} />
       <p>
         <span className="font-medium text-ink">Detection basis: </span>
         <span className="text-muted">{r.basis}</span>
@@ -206,7 +208,7 @@ export default function RulesPage() {
   const shown = all.filter((r) => {
     const q = search.trim().toLowerCase();
     return (
-      (!q || r.title.toLowerCase().includes(q) || r.id.includes(q) || r.category.includes(q)) &&
+      (!q || [r.title, r.id, r.category, ...(r.known_as ?? []).map((k) => k.name)].some((name) => name.toLowerCase().includes(q))) &&
       (!severity || r.severity === severity) &&
       (!state || (state === "on" ? runs(r) : !runs(r)))
     );

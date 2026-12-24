@@ -34,11 +34,12 @@ await server.close();
 const mcp = await (await built('apps/mcp/dist/reference.js')).buildReference();
 
 const { ANALYZER_DEFINITIONS, languagesRead } = await built('packages/analyzers/dist/index.js');
+const { knownName } = await built('packages/core/dist/index.js');
 const rules = ANALYZER_DEFINITIONS.map((a) => ({
   id: a.id, name: a.name, description: a.description,
   rules: a.rules.map((r) => ({
     id: r.id, title: r.title, severity: r.severity, precision: r.precision, judged: r.judged !== undefined, basis: r.basis,
-    why: r.rationale, fix: r.fix, languages: languagesRead(r) ?? null,
+    knownAs: r.knownAs.map(knownName), why: r.rationale, fix: r.fix, languages: languagesRead(r) ?? null,
   })),
 }));
 

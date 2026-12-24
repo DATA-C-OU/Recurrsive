@@ -14,7 +14,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Command } from 'commander';
 import type { OpportunityCategory, OpportunityStatus, Opportunity } from '@recurrsive/core';
-import { evidenceLines, OPPORTUNITY_KINDS, placeName, plural } from '@recurrsive/core';
+import { evidenceLines, namesOf, OPPORTUNITY_KINDS, placeName, plural } from '@recurrsive/core';
 import { readStoredCode } from '@recurrsive/engine';
 import { debateLine, debateRoundLines, EXPLANATION_ATTRIBUTION, fixPrompt, problemStatements, readingLine } from '@recurrsive/presentation';
 import { casesOf, OpportunityManager, priorityFormula, rankingOf, type OpportunityCases, type Ranking } from '@recurrsive/opportunities';
@@ -151,6 +151,7 @@ function printBasis(opp: Opportunity, ranking?: Ranking): void {
   // The fix's risk, said as the fix's: the severity above is the problem's
   row('Fix risk', `${opp.risk.level}. ${[opp.risk.description, ...opp.risk.mitigations].filter(Boolean).join(' ')}`);
   row('Rule', opp.reasoning.proposer.replace(/^rule:/, ''));
+  if (opp.known_as) row('Also called', namesOf(opp.known_as));
 
   header('How a Fix Is Verified');
   for (const s of opp.validation.steps) console.log(`  ${dim('•')} ${s.description}`);

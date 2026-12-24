@@ -82,6 +82,7 @@ export const boundaryRules: Rule[] = [
     id: 'reliability.client-function-called-on-server',
     languages: ['js'],
     title: 'Pages that call a browser function on the server',
+    knownAs: ['use client', 'React Server Components'],
     category: 'reliability',
     severity: 'high',
     precision: 0.85,
