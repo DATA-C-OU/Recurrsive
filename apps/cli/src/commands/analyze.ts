@@ -41,7 +41,7 @@ import {
 import { notAskedLines } from '../output/not-asked.js';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { PipelineStage, ProductionSignals } from '@recurrsive/engine';
-import { CLOSED_STATUSES, OpportunityManager, describeOutcomes, priority, rankOpportunities, reconcileOpportunities, ruleFeedback } from '@recurrsive/opportunities';
+import { CLOSED_STATUSES, OpportunityManager, describeOutcomes, judgeRun, priority, ruleFeedback, settleRun, type Judgment } from '@recurrsive/opportunities';
 import type { Opportunity } from '@recurrsive/core';
 import { BRIEF_ATTRIBUTION, generateReport, reasoningLines, REPORT_FILE_TYPES, REPORT_FORMATS } from '@recurrsive/presentation';
 import { gateOf, loadConfig } from '../config/loader.js';
@@ -82,8 +82,11 @@ export function registerAnalyzeCommand(program: Command): void {
       // The previous run's decisions: carried over, used to calibrate rules, and checked for fixes
       const previous = await readPrevious(request.outputDir);
       const analyzed = await analyze(request, opts, previous, production);
-      const reasoned = await readByModel(request, analyzed.run, analyzed.ranked, previous, Boolean(opts.explain));
-      const result: Result = { ...analyzed, reasoned, open: reasoned.opportunities.filter((o) => !CLOSED_STATUSES.has(o.status)), production };
+      const read = await readByModel(request, analyzed.run, analyzed.judged.opportunities, previous, Boolean(opts.explain));
+      // A decision made in the project's directory meanwhile (another terminal) is judged with the run, not written over
+      const { opportunities, outcomes } = settleRun(analyzed.judged, read.opportunities, (await readPrevious(request.outputDir)).opportunities);
+      const reasoned: Reasoned = { ...read, opportunities };
+      const result: Result = { run: analyzed.run, outcomes, reasoned, open: reasoned.opportunities.filter((o) => !CLOSED_STATUSES.has(o.status)), production };
       warnOfWhatWasSkipped(analyzed.run, Boolean(opts.verbose));
       await persist(request, opts, result);
 
@@ -106,7 +109,7 @@ type Loaded = Awaited<ReturnType<typeof loadConfig>>;
 type Previous = Awaited<ReturnType<typeof readPrevious>>;
 type Run = Awaited<ReturnType<typeof analyzeProject>>;
 type Reasoned = Awaited<ReturnType<typeof reasonOverAnalysis>>;
-type Outcomes = ReturnType<typeof reconcileOpportunities>['outcomes'];
+type Outcomes = Judgment['outcomes'];
 type Gate = ReturnType<typeof evaluateGate>;
 
 /** What a run was asked for, checked before any work is done. */
@@ -119,10 +122,9 @@ interface Request {
   outputDir: string;
 }
 
-/** An analysis with everything said of it: the run, its opportunities in rank order, what changed since the last run, the model's reading, the deployment's metrics. */
+/** An analysis with everything said of it: the run, what changed since the last one, its opportunities in rank order with the model's reading, the deployment's metrics. */
 interface Result {
   run: Run;
-  ranked: Opportunity[];
   outcomes: Outcomes;
   reasoned: Reasoned;
   open: Opportunity[];
@@ -169,8 +171,8 @@ async function productionOf(url: string | undefined): Promise<ProductionSignals 
   return production;
 }
 
-/** The analysis, with the previous run's decisions carried over, its fixes validated and its regressions reopened. */
-async function analyze(request: Request, opts: AnalyzeFlags, previous: Previous, production: ProductionSignals | null): Promise<{ run: Run; ranked: Opportunity[]; outcomes: Outcomes }> {
+/** The analysis, judged against the previous run: its decisions carried over, its fixes validated and its regressions reopened. */
+async function analyze(request: Request, opts: AnalyzeFlags, previous: Previous, production: ProductionSignals | null): Promise<{ run: Run; judged: Judgment }> {
   const { loaded } = request;
   const spinner = new Spinner('Extracting facts...').start();
   let run: Run;
@@ -194,10 +196,10 @@ async function analyze(request: Request, opts: AnalyzeFlags, previous: Previous,
   }
   // Only rules that ran were checked, and a location suppressed in the repository is not a fix
   const { scope } = reconcileScopeOf(run, previous.suppressedByRule, previous.engineVersion);
-  const reconciled = reconcileOpportunities(previous.opportunities, run.opportunities, run.startedAt, scope);
+  const judged = judgeRun(previous.opportunities, run.opportunities, run.startedAt, scope);
   const { stats } = run.facts;
   spinner.succeed(`Analyzed ${bold(plural(stats.files, 'file'))} (${stats.sourceFiles} source, ${stats.testFiles} test) in ${formatDuration(run.durationMs)}`);
-  return { run, ranked: rankOpportunities(reconciled.opportunities), outcomes: reconciled.outcomes };
+  return { run, judged };
 }
 
 /** The model's reading: asked for with --explain; what an earlier run wrote about code that changed is dropped either way. */
