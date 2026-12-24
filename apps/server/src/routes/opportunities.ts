@@ -17,7 +17,7 @@ import { projectState } from '../project-states.js';
 import { sendNoAnalysis } from './errors.js';
 import * as Q from './query.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { sendInternalError } from '../middleware/error-handler.js';
+import { sendError } from '../middleware/error-handler.js';
 import { issueJson, linkOf } from '../connections/issues.js';
 
 
@@ -204,7 +204,7 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
         if (err instanceof OpportunityNotFoundError) {
           return reply.status(404).send({ error: 'Not Found', message: err.message });
         }
-        return sendInternalError(request, reply, err, 'Failed to update opportunity status');
+        return sendError(request, reply, err, 'Failed to update opportunity status');
       }
     },
   );

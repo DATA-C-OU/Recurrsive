@@ -1201,8 +1201,11 @@ Fastify 5. `createServer()` in `src/index.ts`:
   acts at all, for sign-in, session tokens, refresh, API keys and the event
   stream. Also: API keys, SAML SSO via `@node-saml` (`sso/saml.ts`), and
   first-run setup gated by `SETUP_TOKEN` with an atomic claim.
-- **Errors**: a 5xx answer never carries an error's own text. The global
-  handler and `sendInternalError` (for routes that catch) log the detail
+- **Errors**: what the server refuses, or cannot do, is thrown as an
+  `HttpError` whose message was written to be read, and answered with those
+  words whether or not the route catches it. Any other 5xx answer never
+  carries an error's own text. The global
+  handler and `sendError` (for routes that catch) log the detail
   under the request's id (the address with its credentials, such as an
   invite's token, redacted) and answer what failed with that id; a guard test
   reads every source file's syntax tree and refuses a caught error in a 5xx
