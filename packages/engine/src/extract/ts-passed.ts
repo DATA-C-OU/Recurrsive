@@ -25,6 +25,8 @@ export interface StepReader {
   left: { inFile: number };
   /** What is read runs once, to set the server up: a function written there (a callback for when it listens, a plugin) is nothing a request passes. */
   once?: true;
+  /** What is read runs before every route of the router, and is written for none of them. */
+  forEvery?: true;
 }
 
 /** What is read of the steps of one file, each time a list of them is given: what is past it is said not to have been read. */
@@ -97,6 +99,27 @@ function takenOutOf(name: ts.Identifier): ts.Expression | undefined {
   let owner: ts.Node = binding;
   while (ts.isBindingElement(owner)) owner = owner.parent.parent;
   return ts.isVariableDeclaration(owner) ? madeByPackage(initialOf(owner)) : undefined;
+}
+
+/**
+ * Whether what a package makes there is told nothing, so it does the same
+ * wherever it is put: it starts from what the file loads, not from what
+ * something made (`const v = new Validator(spec)`), and no call in it is
+ * given anything (`flash()`, `passport.initialize()`). What is only named
+ * (`checkCat`) may have been told where the package makes it.
+ */
+function isToldNothing(e: ts.Expression): boolean {
+  let at = unwrap(e);
+  for (let isMade = false; ;) {
+    const binding = ts.isIdentifier(at) ? declarationOf(at) : undefined;
+    const spec = ts.isCallExpression(at) && ts.isIdentifier(at.expression) && at.expression.text === 'require' ? stringValue(at.arguments[0]) : binding && moduleOf(binding);
+    if (spec !== undefined) return isMade && !isOwnModule(spec);
+    if (ts.isCallExpression(at) || ts.isNewExpression(at)) {
+      if (at.arguments !== undefined && at.arguments.length > 0) return false;
+      isMade = true;
+    } else if (!ts.isPropertyAccessExpression(at)) return false;
+    at = unwrap(at.expression);
+  }
 }
 
 /** The words a call is made with: its texts, and the names in its objects. */
@@ -190,6 +213,7 @@ class ListReading {
     return {
       name: loaded ? `${loaded.member}${made && loaded.member !== '' ? '()' : ''}` : nameOf(e),
       ...(from !== undefined ? { package: from } : loaded ? { loads: loaded.spec } : {}),
+      ...(this.reader.forEvery && isToldNothing(e) ? { toldNothing: true as const } : {}),
       ...(words.length > 0 ? { with: words } : {}),
       ...(handed.length > 0 ? { given: handed.map((name) => followable(name, e)) } : {}),
       loc: this.reader.loc(e),

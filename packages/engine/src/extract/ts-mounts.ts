@@ -257,9 +257,9 @@ export class MountRecorder {
         if (placed) this.mount(call, onto, placed.router, placed.at === undefined ? '' : stringValue(placed.at) ?? this.text(placed.at));
         else this.mount(call, onto, mounted, isPath ? at : '');
       }
-      if (method === 'use') this.runsFirst(onto, call, stepsOf(given, this.steps), { inOrder: true }, isPath ? this.pathsOf(first, framework) : undefined);
+      if (method === 'use') this.runsFirst(onto, call, stepsOf(given, isPath ? this.steps : { ...this.steps, forEvery: true }), { inOrder: true }, isPath ? this.pathsOf(first, framework) : undefined);
     } else if (method === 'addHook' && framework === 'fastify' && second && ROUTE_HOOKS.some((hook) => hook === stringValue(first))) {
-      this.runsFirst(onto, call, hookSteps(stringValue(first)!, [second], this.steps), {});
+      this.runsFirst(onto, call, hookSteps(stringValue(first)!, [second], { ...this.steps, forEvery: true }), {});
     } else if (method === 'decorate' && framework === 'fastify' && second && stringValue(first) !== undefined) {
       const steps = stepsOf([second], { ...this.steps, inPlace: (fn, step) => this.steps.inPlace(fn, step, false) });
       if (steps.length > 0) this.out.keptSteps.push({ name: stringValue(first)!, onServer: true, steps, loc: this.loc(call) });

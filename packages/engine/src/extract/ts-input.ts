@@ -12,7 +12,7 @@ import type { HttpFramework, SymbolFact } from '@recurrsive/core';
 import { calleeRef } from './ts-calls.js';
 import { REQUEST, isBodyRead, readsRequestBody } from './ts-routes.js';
 import { FORMATS_READ, isFormatReaderPackage, isRuntimeModule, packageNameOf } from './frameworks.js';
-import { EITHER_OPERATORS, FLAG_OPERATORS, bindingNames, declarationOf, functionAround, moduleOf, rootIdentifier, unwrap } from './ts-syntax.js';
+import { EITHER_OPERATORS, FLAG_OPERATORS, bindingNames, constantOf, declarationOf, functionAround, moduleOf, rootIdentifier, unwrap } from './ts-syntax.js';
 
 /** Reading a format gives a value, not a checked one: `JSON.parse(body)` validates nothing. */
 const FORMAT_READERS = new Set(['JSON', 'qs', 'querystring', 'url', 'URL', 'cookie', 'Buffer', 'Number', 'Date', 'Intl', 'Math', 'path', 'yaml', 'YAML']);
@@ -389,6 +389,31 @@ function checksTheWhole(code: ts.Node): boolean {
   return found;
 }
 
+/** Whether a value is the body as it was sent: a read of it, or a name given to one, and not something taken from it. */
+function isBodyItself(value: ts.Expression, framework: HttpFramework): boolean {
+  const e = unwrap(value);
+  if (!ts.isIdentifier(e)) return isBodyRead(e, framework);
+  const kept = constantOf(e);
+  return kept !== undefined && isBodyRead(kept, framework);
+}
+
+/**
+ * Whether a schema is asked of the whole body, and somebody listens to the
+ * answer (`if (!Cat.safeParse(req.body).success) return refuse()`): what does
+ * only that takes nothing from the body, and has checked it. A check of one
+ * value of it (`safeParse(req.body.token)`) says nothing of the others.
+ */
+function asksOfTheBody(code: ts.Node, framework: HttpFramework): boolean {
+  let found = false;
+  const visit = (n: ts.Node): void => {
+    if (found || ts.isTypeNode(n)) return;
+    if (ts.isCallExpression(n) && isSchemaCheck(n) && n.arguments.some((a) => isBodyItself(a, framework))) found = true;
+    else ts.forEachChild(n, visit);
+  };
+  visit(code);
+  return found;
+}
+
 /** Whether code writes the word that names the body: a text, a property or a key (`['params', 'query', 'body']`). */
 function namesTheBody(code: ts.Node): boolean {
   let found = false;
@@ -404,6 +429,7 @@ function namesTheBody(code: ts.Node): boolean {
 /** What a function does with the body of a request, when it takes something from one: read for every function, since what answers a route is often written in another file than registers it. */
 export function takesBodyOf(fn: ts.Node, framework: HttpFramework): Pick<SymbolFact, 'takesBody'> {
   if (!takesFromBody(fn, framework)) {
+    if (readsRequestBody(fn, framework) && asksOfTheBody(fn, framework)) return { takesBody: { checked: true } };
     // Most functions are handed no request
     if (!NAMES_REQUEST.test(fn.getSourceFile().text.slice(fn.pos, fn.end)) || !(checks(fn, new BodyNames(fn, isPartAsTold)) || checksTheWhole(fn))) return {};
     return { takesBody: { checked: true, ...(namesTheBody(fn) ? {} : { asTold: true as const }) } };

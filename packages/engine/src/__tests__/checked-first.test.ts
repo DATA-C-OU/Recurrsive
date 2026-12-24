@@ -53,6 +53,22 @@ describe('a check given to an application or a router runs before the routes it 
     expect(await bodies(['express', 'morgan'], express("if (process.env.LOG) app.use(require('morgan')('dev'));", takes('/dogs')))).toEqual(['POST /dogs !']);
   });
 
+  it('a package nobody knows may check a body, but not when it is told nothing and runs before every route', async () => {
+    const run = (loads: string, ...body: string[]): Promise<string[]> => bodies(['express', 'some-package'], { 'src/app.ts': `${loads}\n${express(...body)['src/app.ts']}` });
+    const before = (loads: string, what: string): Promise<string[]> => run(loads, `app.use(${what});`, takes('/dogs'));
+    for (const [loads, what] of [['', "require('some-package')()"], ['', "require('some-package').everyone().always()"], ["import some from 'some-package';", 'some()'], ["import * as some from 'some-package';", 'some.everyone()']] as const) {
+      expect(await before(loads, what), what).toEqual(['POST /dogs !']);
+    }
+    for (const [loads, what] of [
+      ['', "require('some-package')(Cat)"], ['', "require('some-package')({ spec: './api.yaml' }).middleware()"],
+      // Told where it is made, and not where it is put; and what is only named, which the package may have told
+      ["import { Some } from 'some-package';\nconst some = new Some('./api.yaml');", 'some.middleware()'], ["import { checkDog } from 'some-package';", 'checkDog'],
+    ] as const) expect(await before(loads, what), what).toEqual(['POST /dogs ?']);
+    // Written for one route, or for the routes under a path, it may be theirs
+    expect(await run("import { dogs } from 'some-package';", "app.post('/dogs', dogs(), (req, res) => { db.insert(req.body); res.end(); });")).toEqual(['POST /dogs ?']);
+    expect(await run("import { dogs } from 'some-package';", "app.use('/dogs', dogs());", takes('/dogs'))).toEqual(['POST /dogs ?']);
+  });
+
   it('a router nothing here mounts is reached through what nobody read', async () => {
     const cats = lines("import { Router } from 'express';", 'export const cats = Router();', takes('/cats', 'cats'));
     expect(await bodies(['express'], { 'src/cats.ts': cats })).toEqual(['POST /cats ?']);
@@ -283,6 +299,10 @@ describe('a hook of Fastify\'s runs for the instance it is added to', () => {
     const app = (hook: string): Promise<string[]> => bodies(['fastify'], { 'src/app.ts': fastify("import { validateRequest } from 'somewhere';", 'const app = Fastify();', `app.addHook('${hook}', validateRequest);`, posts('/cats')) });
     expect(await app('onRequest')).toEqual(['POST /cats !']);
     expect(await app('preHandler')).toEqual(['POST /cats ?']);
+    // What a package makes when it is told nothing knows nothing of cats, before every route; for the one it is decorated for, it may
+    const told = (...body: string[]): Promise<string[]> => bodies(['fastify'], { 'src/app.ts': fastify("import { checks } from 'somewhere';", 'const app = Fastify();', ...body) });
+    expect(await told("app.addHook('preHandler', checks());", posts('/cats'))).toEqual(['POST /cats !']);
+    expect(await told("app.decorate('checkCat', checks());", "app.post('/cats', { preHandler: [app.checkCat] }, async (request) => { await db.insert(request.body); return 1; });")).toEqual(['POST /cats ?']);
   });
 
   it('what is decorated on the server is found under its name, wherever the server goes', async () => {
@@ -316,6 +336,23 @@ describe('a check counts for what it does', () => {
     for (const heard of ['  if (!Cat.safeParse(req.body).success) return res.sendStatus(400);', '  const fits = Cat.safeParse(req.body);\n  if (!fits.success) return res.sendStatus(400);', '  const { success } = Cat.safeParse(req.body);\n  if (!success) return res.sendStatus(400);', '  Cat.parse(req.body);']) {
       expect([heard, await answers(heard)]).toEqual([heard, ['POST /cats =']]);
     }
+  });
+
+  it('a step that only asks whether the whole body fits, and refuses it when it does not, has checked it', async () => {
+    const above = (...step: string[]): Promise<string[]> => bodies(['express', 'zod'], express('app.use((req, res, next) => {', ...step, '});', "app.post('/cats', (req, res) => { db.insert(req.body); res.end(); });"));
+    for (const asks of [
+      ['  if (!Cat.safeParse(req.body).success) return res.sendStatus(400);', '  next();'],
+      ['  const fits = Cat.safeParse(req.body);', '  if (!fits.success) return res.sendStatus(400);', '  next();'],
+      ['  const body = req.body;', '  if (!Cat.safeParse(body).success) { res.sendStatus(400); return; }', '  next();'],
+      ['  Cat.safeParseAsync(req.body).then((fits) => (fits.success ? next() : res.sendStatus(400)));'],
+    ]) expect([asks[0], await above(...asks)]).toEqual([asks[0], ['POST /cats =']]);
+    // One value of the body says nothing of the others, and an answer nobody listens to says nothing at all
+    for (const asks of [
+      ['  if (!z.string().safeParse(req.body.token).success) return res.sendStatus(401);', '  next();'],
+      ['  const { token } = req.body;', '  if (!Token.safeParse(token).success) return res.sendStatus(401);', '  next();'],
+      ['  Cat.safeParse(req.body);', '  next();'],
+      ['  if (!req.body) return res.sendStatus(400);', '  next();'],
+    ]) expect([asks[0], await above(...asks)]).toEqual([asks[0], ['POST /cats !']]);
   });
 
   it('what reads a format gives what was sent, whoever wrote it, and checks nothing', async () => {
@@ -379,7 +416,7 @@ describe('a check counts for what it does', () => {
   });
 
   it('what a package is known to do instead checks nothing, and one nobody knows may', async () => {
-    const run = (name: string): Promise<string[]> => bodies(['express', name], { 'src/app.ts': lines("import express from 'express';", `import given from '${name}';`, 'const app = express();', 'app.use(express.json(), given());', takes('/cats'), 'app.listen(3000);') });
+    const run = (name: string): Promise<string[]> => bodies(['express', name], { 'src/app.ts': lines("import express from 'express';", `import given from '${name}';`, 'const app = express();', "app.use(express.json(), given({ mode: 'strict' }));", takes('/cats'), 'app.listen(3000);') });
     expect(await run('helmet')).toEqual(['POST /cats !']);
     expect(await run('some-middleware')).toEqual(['POST /cats ?']);
   });

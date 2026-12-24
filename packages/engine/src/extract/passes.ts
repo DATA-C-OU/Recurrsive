@@ -153,9 +153,12 @@ class Steps {
   private itself(step: PassedFact, deep: number): PassedFact[] {
     const file = step.loc.file;
     if (step.loads !== undefined) return this.loaded(step, step.loads, deep);
-    if (step.runs !== undefined || step.package !== undefined || step.name === '') return [step];
+    if (step.runs !== undefined || step.name === '') return [step];
     const isDecorator = step.name.startsWith('@');
     const name = step.name.replace(/^@|\(\)$/g, '');
+    const given = deep < MOST_KEPT && name.includes('.') ? this.onServer.get(name.slice(name.lastIndexOf('.') + 1)) : undefined;
+    // What the project puts on its server under a name is the project's, though a package made the server
+    if (step.package !== undefined) return given && step.package === 'fastify' ? this.asWritten(step, given, deep) : [step];
     if (!isDecorator) {
       if (this.routers.meant(file, { router: name }).length > 0 || (KOA_ROUTES.test(name) && this.isKoa(file))) return [];
       if (step.name.endsWith('()') && this.routers.meant(file, { router: name, returned: true }).length > 0) return [];
@@ -179,8 +182,7 @@ class Steps {
       const known = ['*', 'default'].includes(exported) ? [root, ...rest] : [exported, ...rest];
       return [{ ...step, name: `${known.join('.')}${step.name.endsWith('()') ? '()' : ''}`, package: imp.packageName ?? imp.specifier }];
     }
-    const given = rest.length > 0 ? this.onServer.get(rest[rest.length - 1]!) : undefined;
-    return given && deep < MOST_KEPT ? this.asWritten(step, given, deep) : [step];
+    return given ? this.asWritten(step, given, deep) : [step];
   }
 
   /** What a module loaded in place gives, or a member of it: a router mounted there, a function, or steps it keeps. */

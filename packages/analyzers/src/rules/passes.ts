@@ -85,7 +85,8 @@ function packageChecks(step: PassedFact, parameter: BodyParameter | undefined): 
     return name === CHECKS_A_SCHEMA ? 'unknown' : 'no';
   }
   const purpose = purposeOf(step.package!, name);
-  if (purpose === undefined) return 'unknown';
+  // Whatever it does, a check of a body has to be told what the body is
+  if (purpose === undefined) return step.toldNothing ? 'no' : 'unknown';
   return purpose === 'checks' && !readsAnotherPart(step) ? 'yes' : 'no';
 }
 

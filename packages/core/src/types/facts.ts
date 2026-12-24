@@ -801,6 +801,8 @@ export interface PassedFact {
   loads?: string;
   /** The words it is made with: the texts it is given and the names in the objects (`zValidator('json', Cat)`, `celebrate({ body: Cat })`). */
   with?: string[];
+  /** What a package makes when it is given nothing, put before every route (`app.use(flash())`): it knows nothing of what one of them takes. */
+  toldNothing?: true;
   /** The functions it is made with, as the file names them, until they are known to be the project's (`wrap(checkCat)`): each then is a step of its own. */
   given?: string[];
   /** The one parameter of the handler it runs for, by position (a pipe on a parameter, NestJS). Absent when it is for the request. */
