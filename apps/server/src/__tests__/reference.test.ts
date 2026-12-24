@@ -1,0 +1,119 @@
+/**
+ * The API described as it is: every route registered has its sentence and
+ * every sentence its route, a request is held to what the description says a
+ * route takes, the page at /api/docs loads nothing, and the website prints
+ * this and nothing else.
+ */
+
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { createServer } from '../index.js';
+import { routeCatalog } from '../middleware/access.js';
+import { buildReference, declared } from '../reference.js';
+import { AREAS } from '../routes/operations.js';
+import { signIn } from './helpers/sign-in.js';
+
+/** Routes whose body is not closed, each with why. */
+const OPEN_BODY: Record<string, string> = {
+  'POST /api/v1/hooks/github': 'GitHub chooses what it sends; its signature is what is checked',
+};
+
+let app: FastifyInstance;
+const savedEnv = { ...process.env };
+const admin = { authorization: `Bearer ${(await signIn('admin', 'reference-admin')).token}` };
+
+beforeAll(async () => {
+  delete process.env['DATABASE_URL'];
+  app = await createServer({ logger: false, rateLimitMax: 0 });
+  await app.ready();
+});
+
+afterAll(async () => {
+  await app.close();
+  process.env = savedEnv;
+});
+
+const operations = () => buildReference().flatMap((area) => area.operations);
+
+describe('the description of the API', () => {
+  it('has one sentence for every route, and none for a route that is not there', () => {
+    const described = AREAS.flatMap((area) => Object.keys(area.operations));
+    expect(described.filter((key, i) => described.indexOf(key) !== i), 'described twice').toEqual([]);
+    expect([...described].sort()).toEqual([...new Set(routeCatalog.map((r) => `${r.method} ${r.url}`))].sort());
+    expect(operations()).toHaveLength(described.length);
+    for (const area of AREAS) {
+      for (const [key, says] of [[area.name, area.says], ...Object.entries(area.operations)]) expect(says, key).toMatch(/^[A-Z].*\.$/);
+    }
+  });
+
+  it('is what the website prints (run apps/website/scripts/references.mjs after a change)', () => {
+    const published = JSON.parse(readFileSync(resolve(__dirname, '../../../website/src/data/api.json'), 'utf8')) as unknown;
+    expect(published).toEqual(JSON.parse(JSON.stringify(buildReference())));
+  });
+
+  it('names what each operation does in the OpenAPI document, by its area', async () => {
+    const document = (await app.inject({ method: 'GET', url: '/api/v1/openapi.json' })).json() as { tags: Array<{ name: string }>; paths: Record<string, Record<string, { summary?: string; tags?: string[]; requestBody?: unknown }>> };
+    const tags = document.tags.map((t) => t.name);
+    for (const [path, methods] of Object.entries(document.paths)) {
+      for (const [method, op] of Object.entries(methods)) {
+        expect(op.summary, `${method} ${path}`).toBeTruthy();
+        expect(tags, `${method} ${path}`).toContain(op.tags?.[0]);
+      }
+    }
+    // What takes no body says none
+    expect(document.paths['/api/v1/backups']!['post']!.requestBody).toBeUndefined();
+    expect(document.paths['/api/v1/webhooks']!['post']!.requestBody).toMatchObject({ content: { 'application/json': { schema: { required: ['url', 'events'], additionalProperties: false } } } });
+  });
+});
+
+describe('a body', () => {
+  const taking = () => routeCatalog.filter((r) => r.method !== 'GET');
+
+  it('is closed on every route, or is listed here with the reason it is open', () => {
+    const open = taking().filter((r) => ((r.schema?.body ?? {}) as { additionalProperties?: unknown }).additionalProperties !== false).map((r) => `${r.method} ${r.url}`);
+    expect([...new Set(open)].sort()).toEqual(Object.keys(OPEN_BODY).sort());
+  });
+
+  it('with a field the route does not take is refused before the route does anything, by its name', async () => {
+    const wrong: string[] = [];
+    for (const route of new Map(taking().map((r) => [`${r.method} ${r.url}`, r])).values()) {
+      if (OPEN_BODY[`${route.method} ${route.url}`]) continue;
+      const res = await app.inject({ method: route.method as 'POST', url: route.url.replace(/:[A-Za-z_]+/g, 'x'), headers: admin, payload: { not_a_field: 1 } });
+      const { message = '' } = res.json() as { message?: string };
+      const needs = ((declared(route).body ?? {}) as { required?: string[] }).required ?? [];
+      // A field that is missing may be named first
+      if (res.statusCode !== 400 || !(message.includes('not_a_field') || needs.some((name) => message.includes(`"${name}"`)))) wrong.push(`${route.method} ${route.url} -> ${res.statusCode} ${message}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('of a webhook is refused when a field is of another kind, or is one that a change does not take', async () => {
+    const send = async (method: 'POST' | 'PATCH', url: string, payload: object) => {
+      const res = await app.inject({ method, url, headers: admin, payload });
+      return [res.statusCode, (res.json() as { message: string }).message];
+    };
+    // Both were taken: any value was kept as whether it is active, and a new secret was dropped without a word
+    expect(await send('PATCH', '/api/v1/webhooks/x', { active: 'sometimes' })).toEqual([400, 'Field "active" must be boolean in the body.']);
+    expect(await send('PATCH', '/api/v1/webhooks/x', { secret: 'another' })).toEqual([400, 'Unknown field "secret" in the body.']);
+    expect(await send('POST', '/api/v1/webhooks', { url: 'https://example.com/hook', events: ['analysis.done'] })).toEqual([400, expect.stringMatching(/^Field "events\.0" in the body must be one of: analysis\.complete, /)]);
+    expect(await send('POST', '/api/v1/webhooks', { events: ['analysis.complete'] })).toEqual([400, 'Field "url" is required in the body.']);
+  });
+});
+
+describe('the page at /api/docs', () => {
+  it('describes every operation, runs nothing and loads nothing', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/docs' });
+    expect(res.headers['content-type']).toContain('text/html');
+    for (const o of operations()) expect(res.body).toContain(`<span class="method">${o.method}</span>${o.path}</code>`);
+    expect(res.body).not.toMatch(/<(script|iframe|img)\b/i);
+    expect([...res.body.matchAll(/\b(?:src|href)="([^"]*)"/g)].map(([, to = '']) => to).filter((to) => !/^(#|data:image|\/api\/v1\/openapi\.json$)/.test(to))).toEqual([]);
+    const style = /<style>([\s\S]*?)<\/style>/.exec(res.body)![1]!;
+    const policy = String(res.headers['content-security-policy']);
+    expect(policy).toContain(`style-src 'sha256-${createHash('sha256').update(style).digest('base64')}'`);
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).not.toMatch(/https?:|unsafe/);
+  });
+});

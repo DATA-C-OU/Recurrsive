@@ -194,7 +194,7 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
             type: 'object',
             additionalProperties: false,
             properties: {
-              webhookUrl: { type: 'string', maxLength: 2000 },
+              webhookUrl: { type: 'string', maxLength: 2000, description: 'Where to send it: the server’s own when not given' },
             },
           },
         },

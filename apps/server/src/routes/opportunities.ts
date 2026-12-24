@@ -69,13 +69,13 @@ interface DecisionBody {
 
 /** What a decision may say, the same for one opportunity and for several. */
 const DECISION = {
-  status: { type: 'string', enum: ['proposed', 'accepted', 'rejected', 'in_progress', 'implemented', 'validated', 'archived'] },
-  reason: { type: 'string', maxLength: 2000 },
-  false_positive: { type: 'boolean' },
+  status: { type: 'string', enum: ['proposed', 'accepted', 'rejected', 'in_progress', 'implemented', 'validated', 'archived'], description: 'What was decided. Only an analysis sets `validated`' },
+  reason: { type: 'string', maxLength: 2000, description: 'Kept with the decision and in its issue' },
+  false_positive: { type: 'boolean', description: 'With a rejection: whether the finding was wrong here, which lowers its rule’s confidence in this project' },
 } as const;
 
 /** Opportunities changed by one request, at most: a list's worth. */
-const IDS = { type: 'array', minItems: 1, maxItems: 200, items: { type: 'string', minLength: 1, maxLength: 64 } } as const;
+const IDS = { type: 'array', minItems: 1, maxItems: 200, items: { type: 'string', minLength: 1, maxLength: 64 }, description: 'The opportunities, by id' } as const;
 
 /** Why a decision cannot be one, whatever it is made on; null when it can. */
 function notADecision({ status, false_positive: falsePositive }: DecisionBody): string | null {

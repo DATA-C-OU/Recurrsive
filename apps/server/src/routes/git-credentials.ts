@@ -24,8 +24,8 @@ export async function registerGitCredentialRoutes(app: FastifyInstance): Promise
       body: {
         type: 'object', required: ['token'], additionalProperties: false,
         properties: {
-          token: { type: 'string', minLength: 8, maxLength: 4096 },
-          username: { type: 'string', minLength: 1, maxLength: 200, pattern: '^[^:\\s]+$' },
+          token: { type: 'string', minLength: 8, maxLength: 4096, description: 'One that can read the repositories and nothing else' },
+          username: { type: 'string', minLength: 1, maxLength: 200, pattern: '^[^:\\s]+$', description: 'For a host that asks for one beside the token' },
         },
       },
     },

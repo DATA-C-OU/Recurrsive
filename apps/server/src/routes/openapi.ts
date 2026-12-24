@@ -1,61 +1,75 @@
 /**
  * @module @recurrsive/server/routes/openapi
  *
- * Auto-generated OpenAPI 3.1 specification for the Recurrsive API.
- * Serves the spec at /api/v1/openapi.json and a simple Swagger UI at /api/docs.
+ * The API's description, for a program and for a person: an OpenAPI 3.1
+ * document at `/api/v1/openapi.json` and a page at `/api/docs`. Both are
+ * printed from the routes registered on this server and the table of what
+ * they do (`../reference.ts`), so they cannot drift from it. The page is one
+ * file that loads nothing, from here or from elsewhere: any API client
+ * imports the document to try a request.
  *
  * @packageDocumentation
  */
 
-import type { FastifyInstance } from 'fastify';
-import { VERSION, inTextOrder } from '@recurrsive/core';
 import { createHash } from 'node:crypto';
-import { routeCatalog } from '../middleware/access.js';
+import type { FastifyInstance } from 'fastify';
+import { VERSION, inTextOrder, type SchemaField } from '@recurrsive/core';
+import { esc, htmlTable, inline, pageStyle, standalonePage } from '@recurrsive/presentation';
+import { routeCatalog, type CatalogRoute } from '../middleware/access.js';
+import { buildReference, declared, type ApiArea, type ApiOperation } from '../reference.js';
+import { AREAS } from './operations.js';
 
-/**
- * The OpenAPI document is generated from the routes actually registered
- * (method, path, access level, request schemas), so it cannot drift from
- * the implementation.
- */
+/** What holds for every operation. */
+const FOR_ALL = 'Every operation states the least role it needs. A request says who asks with `Authorization: Bearer <session token>` or `X-API-Key: <key>`. '
+  + 'What is about a project takes `?project=<id or slug>`: a server with one project reads it without, and a server with several answers 400 `PROJECT_REQUIRED` naming them. '
+  + 'A parameter or a field an operation does not take is a 400 that names it. An error is `{ error, message }`, some with a `code`.';
+
+interface ObjectSchema { properties?: Record<string, unknown>; required?: string[] }
+
+/** The parameters of a route's address and of its query string. */
+function parameters(route: CatalogRoute): unknown[] {
+  const { query, params } = declared(route) as { query?: ObjectSchema; params?: ObjectSchema };
+  const inPath = [...route.url.matchAll(/:([A-Za-z0-9_]+)/g)].map(([, name = '']) => ({ name, in: 'path', required: true, schema: params?.properties?.[name] ?? { type: 'string' } }));
+  const inQuery = Object.entries(query?.properties ?? {}).map(([name, schema]) => ({ name, in: 'query', required: query?.required?.includes(name) ?? false, schema }));
+  return [...inPath, ...inQuery];
+}
+
+function operation(route: CatalogRoute, area: string | undefined, says: string | undefined): Record<string, unknown> {
+  const { body } = declared(route);
+  const takes = parameters(route);
+  return {
+    operationId: `${route.method.toLowerCase()}_${route.url.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '')}`,
+    ...(says ? { summary: says } : {}),
+    ...(area ? { tags: [area] } : {}),
+    ...(takes.length > 0 ? { parameters: takes } : {}),
+    ...(body ? { requestBody: { required: true, content: { 'application/json': { schema: body } } } } : {}),
+    responses: {
+      '200': { description: 'Success' },
+      ...(route.access !== 'public' ? { '401': { description: 'Not authenticated' }, '403': { description: `Requires the ${route.access} role` } } : {}),
+    },
+    ...(route.access === 'public' ? { security: [] } : {}),
+    'x-required-role': route.access,
+  };
+}
+
+/** The description as an OpenAPI document. */
 function buildSpec(): Record<string, unknown> {
+  const about = new Map(AREAS.flatMap((area) => Object.entries(area.operations).map(([key, says]) => [key, { area: area.name, says }] as const)));
   const paths: Record<string, Record<string, unknown>> = {};
-  const routes = [...routeCatalog]
-    .filter((r) => r.url.startsWith('/api/') || r.url === '/health')
-    .filter((r) => r.url !== '/api/docs')
+  const routes = routeCatalog
+    // The page is the document for a person, and the event stream is not an operation OpenAPI describes
+    .filter((r) => (r.url.startsWith('/api/') || r.url === '/health') && r.url !== '/api/docs')
     .sort((x, y) => inTextOrder(x.url, y.url) || inTextOrder(x.method, y.method));
-  for (const r of routes) {
-    const path = r.url.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
-    const params = [...r.url.matchAll(/:([A-Za-z0-9_]+)/g)].map((m) => ({ name: m[1], in: 'path', required: true, schema: { type: 'string' } }));
-    const segment = r.url.split('/')[3] ?? 'health';
-    const schema = (r.schema ?? {}) as { body?: unknown; querystring?: { properties?: Record<string, unknown>; required?: string[] } };
-    const query = Object.entries(schema.querystring?.properties ?? {}).map(([name, s]) => ({
-      name, in: 'query', required: schema.querystring?.required?.includes(name) ?? false, schema: s,
-    }));
-    const op: Record<string, unknown> = {
-      operationId: `${r.method.toLowerCase()}_${r.url.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '')}`,
-      tags: [segment],
-      ...(params.length || query.length ? { parameters: [...params, ...query] } : {}),
-      ...(schema.body ? { requestBody: { required: true, content: { 'application/json': { schema: schema.body } } } } : {}),
-      responses: {
-        '200': { description: 'Success' },
-        ...(r.access !== 'public' ? { '401': { description: 'Not authenticated' }, '403': { description: `Requires the ${r.access} role` } } : {}),
-      },
-      ...(r.access === 'public' ? { security: [] } : {}),
-      'x-required-role': r.access,
-    };
-    paths[path] = { ...(paths[path] ?? {}), [r.method.toLowerCase()]: op };
+  for (const route of routes) {
+    const said = about.get(`${route.method} ${route.url}`);
+    const path = route.url.replace(/:([A-Za-z0-9_]+)/g, '{$1}');
+    paths[path] = { ...(paths[path] ?? {}), [route.method.toLowerCase()]: operation(route, said?.area, said?.says) };
   }
   return {
     openapi: '3.1.0',
-    info: {
-      title: 'Recurrsive API',
-      version: VERSION,
-      description: 'Generated from the routes registered on this server. Every operation lists the minimum role it requires (x-required-role). '
-        + 'Routes that read analysis results (opportunities, findings, health, the gate, graph, timeline, outcomes, reports, exports, search) accept '
-        + '`?project=<id or slug>` to choose the project; without it they read the project analyzed most recently. An unknown project answers 404 with code UNKNOWN_PROJECT.',
-    },
+    info: { title: 'Recurrsive API', version: VERSION, description: `Printed from the routes registered on this server. ${FOR_ALL}` },
     servers: process.env['PUBLIC_URL'] ? [{ url: process.env['PUBLIC_URL'], description: 'This deployment' }] : [],
-    tags: [...new Set(routes.map((r) => r.url.split('/')[3] ?? 'health'))].sort().map((name) => ({ name })),
+    tags: AREAS.map(({ name, says }) => ({ name, description: says })),
     security: [{ bearerAuth: [] }, { apiKey: [] }],
     components: {
       securitySchemes: {
@@ -67,70 +81,49 @@ function buildSpec(): Record<string, unknown> {
   };
 }
 
-export async function registerOpenAPIRoutes(app: FastifyInstance): Promise<void> {
-  /**
-   * GET /api/v1/openapi.json
-   *
-   * Serves the OpenAPI 3.1 specification.
-   */
-  app.get('/api/v1/openapi.json', async (_request, reply) => {
-    return reply.header('Content-Type', 'application/json').send(buildSpec());
-  });
+/** What the page has beyond what every page has. */
+const CSS = `
+nav ul { display: flex; flex-wrap: wrap; gap: 0.35rem 1.1rem; padding: 0; list-style: none; margin-bottom: 1.5rem; }
+.operation { padding: 1rem 0; border-top: 1px solid var(--rc-border-subtle); }
+.operation h3 { font-size: 0.95rem; font-weight: 500; }
+.operation h3 code { background: none; padding: 0; }
+.method { display: inline-block; min-width: 4.2rem; font-weight: 700; }
+.code { padding: 0.8rem 1rem; }
+`;
 
-  /**
-   * GET /api/docs
-   *
-   * Serves a minimal Swagger UI page.
-   */
-  app.get('/api/docs', async (_request, reply) => {
-    return reply
-      .header('Content-Type', 'text/html; charset=utf-8')
-      .header('Content-Security-Policy', DOCS_CSP)
-      .send(DOCS_HTML);
-  });
+function takes(title: string, fields: readonly SchemaField[]): string {
+  if (fields.length === 0) return '';
+  return htmlTable([title, 'Takes', 'What it is for'], fields.map((f) => [`<code>${esc(f.name)}</code>${f.required ? ' <span class="muted">required</span>' : ''}`, esc(f.takes), f.says ? inline(f.says) : '']));
 }
 
-// ── Swagger UI page with a hash-based CSP ─────────────────────────────────────
-const SWAGGER_UI = 'https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14';
-const DOCS_STYLE = `
-    :root { color-scheme: light; }
-    body { margin: 0; background: #f9fafb; }
-    .swagger-ui .topbar { display: none; }
-    .swagger-ui { max-width: 1200px; margin: 0 auto; padding: 20px; }
-  `;
-const DOCS_SCRIPT = `
-    SwaggerUIBundle({
-      url: '/api/v1/openapi.json',
-      dom_id: '#swagger-ui',
-      deepLinking: true,
-      presets: [SwaggerUIBundle.presets.apis],
-      layout: 'BaseLayout',
-    });
-  `;
-const sha256 = (text: string): string => `'sha256-${createHash('sha256').update(text).digest('base64')}'`;
-const DOCS_HTML = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Recurrsive API — Documentation</title>
-  <link rel="stylesheet" href="${SWAGGER_UI}/swagger-ui.css" />
-  <style>${DOCS_STYLE}</style>
-</head>
-<body>
-  <div id="swagger-ui"></div>
-  <script src="${SWAGGER_UI}/swagger-ui-bundle.js"></script>
-  <script>${DOCS_SCRIPT}</script>
-</body>
-</html>`;
-const DOCS_CSP = [
-  "default-src 'none'",
-  `script-src https://cdn.jsdelivr.net ${sha256(DOCS_SCRIPT)}`,
-  `style-src https://cdn.jsdelivr.net ${sha256(DOCS_STYLE)}`,
-  "img-src 'self' data: https://cdn.jsdelivr.net",
-  "font-src https://cdn.jsdelivr.net data:",
-  "connect-src 'self'",
-  "frame-ancestors 'none'",
-  "base-uri 'none'",
-  "form-action 'none'",
-].join('; ');
+function operationHtml(o: ApiOperation): string {
+  return `<section class="operation"><h3><code><span class="method">${esc(o.method)}</span>${esc(o.path)}</code></h3>
+<p>${inline(o.says)} <span class="muted">${o.role === 'public' ? 'Needs no account.' : `Needs the ${esc(o.role)} role.`}</span></p>
+${takes('In the address', o.query)}${takes('In the body', o.body)}</section>`;
+}
+
+const areaHtml = (area: ApiArea): string => `<h2 id="${esc(area.id)}">${esc(area.name)}</h2>\n<p>${inline(area.says)}</p>\n${area.operations.map(operationHtml).join('\n')}`;
+
+/** The description as a page. */
+function buildPage(): string {
+  const areas = buildReference();
+  return standalonePage('Recurrsive API', `<h1>Recurrsive API</h1>
+<p class="muted">Version ${esc(VERSION)}, printed from the routes registered on this server.</p>
+<p>${inline(FOR_ALL)}</p>
+<pre class="code" tabindex="0" role="region" aria-label="A request">curl -s "$SERVER/api/v1/opportunities?status=open&amp;project=web" -H "x-api-key: $API_KEY"</pre>
+<p>To try requests, import <a href="/api/v1/openapi.json">the OpenAPI document</a> into the API client you use.</p>
+<nav aria-label="Areas"><ul>${areas.map((a) => `<li><a href="#${esc(a.id)}">${esc(a.name)}</a></li>`).join('')}</ul></nav>
+${areas.map(areaHtml).join('\n')}`, CSS);
+}
+
+/** Nothing but the page's own style and the mark in the browser's tab. */
+const PAGE_POLICY = `default-src 'none'; style-src 'sha256-${createHash('sha256').update(pageStyle(CSS)).digest('base64')}'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`;
+
+export async function registerOpenAPIRoutes(app: FastifyInstance): Promise<void> {
+  app.get('/api/v1/openapi.json', async (_request, reply) => reply.header('Content-Type', 'application/json').send(buildSpec()));
+
+  app.get('/api/docs', async (_request, reply) => reply
+    .header('Content-Type', 'text/html; charset=utf-8')
+    .header('Content-Security-Policy', PAGE_POLICY)
+    .send(buildPage()));
+}

@@ -11,12 +11,15 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createServer as createNetServer, type AddressInfo } from 'node:net';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { VERSION } from '@recurrsive/core';
+import { buildReference } from '../reference.js';
 import { createServer } from '../server.js';
+import { ROLE, WHERE } from '../tools/define.js';
 
 /** Tools that run the engine in the MCP process. */
 const LOCAL_TOOLS = [
@@ -106,6 +109,31 @@ describe('MCP server', () => {
       expect(result.isError, tool.name).toBe(true);
       expect((result.content as Array<{ text: string }>)[0]!.text, tool.name).toContain('not_an_argument');
     }
+  });
+
+  it('says of every tool what it does to what it touches, so a client can run what only reads without asking', async () => {
+    const { tools } = await client.listTools();
+    const nature = (t: (typeof tools)[number]) => (t.annotations?.readOnlyHint ? 'reads' : t.annotations?.destructiveHint ? 'removes' : 'writes');
+    for (const tool of tools) {
+      expect(tool.title, tool.name).toMatch(/^[A-Z][a-z ]+$/);
+      expect(tool.annotations, tool.name).toMatchObject({ readOnlyHint: expect.any(Boolean), destructiveHint: expect.any(Boolean), openWorldHint: expect.any(Boolean) });
+      expect(tool._meta?.[WHERE], tool.name).toBe(LOCAL_TOOLS.includes(tool.name) ? 'this machine' : 'server');
+      expect(Boolean(tool._meta?.[ROLE]), tool.name).toBe(SERVER_TOOLS.includes(tool.name));
+    }
+    expect(Object.fromEntries(tools.filter((t) => nature(t) !== 'reads').map((t) => [t.name, nature(t)]))).toEqual({
+      decide_opportunities: 'writes', undo_decisions: 'writes', start_batch_analysis: 'writes', register_webhook: 'writes', manage_webhook: 'removes',
+    });
+  });
+
+  it('is what the website and this package\'s README say it is (run apps/website/scripts/references.mjs after a change)', async () => {
+    const reference = await buildReference();
+    const file = (path: string) => readFileSync(resolve(__dirname, '../../../..', path), 'utf8');
+    expect(JSON.parse(file('apps/website/src/data/mcp.json'))).toEqual(JSON.parse(JSON.stringify(reference)));
+    const readme = file('apps/mcp/README.md');
+    const rows = [...readme.matchAll(/^\| `([a-z_]+)` \|.*?(?:\| (viewer|analyst|admin) \|)?$/gm)].map(([, name = '', role]) => [name, role]);
+    const tools = new Map(rows);
+    for (const tool of reference.tools) expect([tool.name, tools.get(tool.name)]).toEqual([tool.name, tool.role]);
+    expect(readme).toContain(`${reference.tools.length} tools, ${reference.resources.length} resources and ${reference.prompts.length} prompts`);
   });
 
   it('a filter a tool does not have is refused beside arguments it does take (the report is not answered whole as if filtered)', async () => {

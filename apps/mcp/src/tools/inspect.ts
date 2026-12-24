@@ -23,7 +23,7 @@ import { CATEGORY_DIMENSION, HEALTH_DIMENSIONS } from '@recurrsive/engine';
 import type { ExtendedGraphClient } from '@recurrsive/graph';
 import { state } from '../state.js';
 import { noAnalysisResult } from './result.js';
-import { defineTool } from './define.js';
+import { defineTool, onThisMachine } from './define.js';
 import { answeredFor, dependenceOf, dependencyReport, impactReport } from './impact.js';
 import { connectionSections } from './connections.js';
 import { EXPLAINED_CONNECTIONS, formatEntityDetail, modelExplanation, structuredExplanation } from './entity-explanation.js';
@@ -90,9 +90,9 @@ export function registerInspectTools(server: McpServer): void {
   // ── list_findings ──────────────────────────────────────────────────────
 
   defineTool(
-
     server,
     'list_findings',
+    onThisMachine(),
     'List analysis findings from the most recent analysis run. ' +
     'Findings are the rules\' observations, one per rule and place; each rule\'s findings are grouped, ' +
     'deterministically, into one opportunity. Supports severity, category and health-dimension filters.',
@@ -159,9 +159,9 @@ export function registerInspectTools(server: McpServer): void {
   // ── get_entity ─────────────────────────────────────────────────────────
 
   defineTool(
-
     server,
     'get_entity',
+    onThisMachine(),
     'Get one entity of the knowledge graph: its properties, where it is, and its own relationships a kind at a time ' +
     '("Imported by", "Contains"), each with how many there are and a page of the entities at the other end, by path ' +
     'or qualified name.',
@@ -211,9 +211,9 @@ export function registerInspectTools(server: McpServer): void {
   // ── trace_dependency ───────────────────────────────────────────────────
 
   defineTool(
-
     server,
     'trace_dependency',
+    onThisMachine(),
     'What an entity depends on, directly and through others: the files it imports, the packages and models it uses, ' +
     'followed transitively, the nearest first. With a target, says whether it depends on that one and by which ' +
     'shortest chain. Calls between functions are not extracted, so a function, class or endpoint is answered for the ' +
@@ -255,9 +255,9 @@ export function registerInspectTools(server: McpServer): void {
   // ── explain_entity ─────────────────────────────────────────────────────
 
   defineTool(
-
     server,
     'explain_entity',
+    onThisMachine('reads', 'reaches out'),
     'Use the LLM to explain what an entity does based on its knowledge ' +
     'graph context: its properties and its own relationships, the first ' +
     `${EXPLAINED_CONNECTIONS} of each kind. ` +
@@ -295,9 +295,9 @@ export function registerInspectTools(server: McpServer): void {
   // ── analyze_impact ─────────────────────────────────────────────────────
 
   defineTool(
-
     server,
     'analyze_impact',
+    onThisMachine(),
     'List what depends on an entity in the knowledge graph: the files that import a file or module, and the files and ' +
     'manifests that use a dependency or a model, followed transitively. Calls between functions are not extracted, so ' +
     'for a function, class or endpoint the tool analyzes the file that contains it, and says so.',
@@ -330,9 +330,9 @@ export function registerInspectTools(server: McpServer): void {
   // ── search_graph ─────────────────────────────────────────────────────
 
   defineTool(
-
     server,
     'search_graph',
+    onThisMachine(),
     'Search the knowledge graph: the entities whose name, qualified name or description contains a term of the query, wherever in it and whatever its case ("analysis" finds runAnalysis). The closest first: a name or a path that is the query ("src/auth.ts"), a path that ends with it, then names holding more of its terms, names that begin with it, shorter names; other matches in a path or a description come last.',
     {
       query: z.string().describe(

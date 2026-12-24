@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Recurrsive report: owasp-nodejs-goat</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%20role%3D%22img%22%20aria-label%3D%22Recurrsive%22%3E%0A%20%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22%23111a26%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M17%2029a16%2016%200%200%201%2026-11l4%204%22%20fill%3D%22none%22%20stroke%3D%22%23a99bff%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M47%2013v9H38%22%20fill%3D%22none%22%20stroke%3D%22%23a99bff%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M47%2035a16%2016%200%200%201-26%2011l-4-4%22%20fill%3D%22none%22%20stroke%3D%22%2370d4da%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M17%2051v-9h9%22%20fill%3D%22none%22%20stroke%3D%22%2370d4da%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2232%22%20cy%3D%2232%22%20r%3D%224%22%20fill%3D%22%23f2f5f9%22%2F%3E%0A%3C%2Fsvg%3E">
 <style>
 :root { color-scheme: light dark; --rc-bg-canvas: light-dark(oklch(0.984 0.002 265), oklch(0.17 0.012 262)); --rc-bg-surface: light-dark(oklch(1 0 0), oklch(0.215 0.016 262)); --rc-border-subtle: light-dark(oklch(0.925 0.004 265), oklch(0.29 0.016 262)); --rc-border: light-dark(oklch(0.88 0.006 265), oklch(0.35 0.018 262)); --rc-text-primary: light-dark(oklch(0.225 0.018 265), oklch(0.965 0.005 262)); --rc-text-secondary: light-dark(oklch(0.42 0.018 265), oklch(0.79 0.018 262)); --rc-text-tertiary: light-dark(oklch(0.495 0.018 265), oklch(0.715 0.02 262)); --rc-fill: light-dark(oklch(0.3 0.03 265 / 0.055), oklch(0.9 0.03 265 / 0.07)); --rc-brand: light-dark(oklch(0.49 0.2 285), oklch(0.74 0.135 290)); --rc-severity-critical: light-dark(oklch(0.47 0.19 20), oklch(0.74 0.14 18)); --rc-severity-high: light-dark(oklch(0.51 0.145 42), oklch(0.77 0.12 45)); --rc-severity-medium: light-dark(oklch(0.5 0.1 78), oklch(0.83 0.115 80)); --rc-severity-low: light-dark(oklch(0.48 0.13 250), oklch(0.78 0.095 253)); --rc-severity-info: light-dark(oklch(0.48 0.02 265), oklch(0.74 0.03 262)); --rc-code-bg: light-dark(oklch(0.988 0.002 265), oklch(0.185 0.014 262)); --rc-code-mark: light-dark(oklch(0.65 0.14 70), oklch(0.83 0.115 80)); }
 @media print { :root { color-scheme: light; } }
@@ -17,14 +18,21 @@ p, ul, ol { margin-bottom: 0.6rem; }
 p, li, h1, h3 { overflow-wrap: anywhere; } /* paths and names from the repository are long words */
 ul, ol { padding-left: 1.4rem; }
 code { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85em; background: var(--rc-fill); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
-.subtitle, .muted { color: var(--rc-text-secondary); font-size: 0.9rem; }
-.health { display: flex; align-items: center; gap: 2rem; flex-wrap: wrap; margin-bottom: 1rem; }
-.health > div { flex: 1 1 18rem; min-width: 0; }
+.muted { color: var(--rc-text-secondary); font-size: 0.9rem; }
+.label { font-weight: 600; }
 .card { background: var(--rc-bg-surface); border: 1px solid var(--rc-border-subtle); border-radius: 10px; padding: 1.25rem; margin-bottom: 1rem; }
 .scroll { overflow-x: auto; margin-bottom: 1rem; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 0.5rem 0.8rem 0.5rem 0; text-align: left; border-bottom: 1px solid var(--rc-border-subtle); vertical-align: top; }
 th { color: var(--rc-text-secondary); font-size: 0.85rem; font-weight: 500; }
+a { color: var(--rc-brand); }
+.code { background: var(--rc-code-bg); border: 1px solid var(--rc-border); border-radius: 8px; padding: 0.5rem 0; margin-bottom: 0.8rem; overflow-x: auto; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; line-height: 1.55; }
+@media (max-width: 640px) { body { padding: 1.25rem 1rem; } h1 { font-size: 1.35rem; } }
+@media print { body { padding: 0; } .card, .code { break-inside: avoid; } }
+
+.subtitle { color: var(--rc-text-secondary); font-size: 0.9rem; }
+.health { display: flex; align-items: center; gap: 2rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.health > div { flex: 1 1 18rem; min-width: 0; }
 .badge { font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
 .badge::before { content: ''; display: inline-block; width: 0.5rem; height: 0.5rem; margin-right: 0.35rem; border-radius: 50%; background: currentColor; }
 .sev-critical { color: var(--rc-severity-critical); }
@@ -33,24 +41,19 @@ th { color: var(--rc-text-secondary); font-size: 0.85rem; font-weight: 500; }
 .sev-low { color: var(--rc-severity-low); }
 .sev-info { color: var(--rc-severity-info); }
 .meta { color: var(--rc-text-secondary); font-size: 0.85rem; margin-bottom: 0.6rem; }
-.label { font-weight: 600; }
 .case { margin: 0 0 1rem; }
-a { color: var(--rc-brand); }
-.code { background: var(--rc-code-bg); border: 1px solid var(--rc-border); border-radius: 8px; padding: 0.5rem 0; margin-bottom: 0.8rem; overflow-x: auto; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; line-height: 1.55; }
 .code span { display: block; width: max-content; min-width: 100%; padding-right: 1rem; border-left: 2px solid transparent; }
 .code .marked { border-left-color: var(--rc-code-mark); background: color-mix(in oklab, var(--rc-code-mark) 10%, transparent); }
 .code .gap { color: var(--rc-text-secondary); padding-left: 1rem; }
 .code i { display: inline-block; width: 3.5rem; padding-right: 0.9rem; text-align: right; font-style: normal; color: var(--rc-text-tertiary); user-select: none; }
 .by-model { border-left: 2px solid var(--rc-border); padding-left: 0.9rem; margin-top: 0.8rem; }
 .attribution { color: var(--rc-text-secondary); font-size: 0.85rem; }
-@media (max-width: 640px) { body { padding: 1.25rem 1rem; } h1 { font-size: 1.35rem; } }
-@media print { body { padding: 0; } .card, .code { break-inside: avoid; } }
 </style>
 </head>
 <body>
 <main>
 <h1>Recurrsive report: owasp-nodejs-goat</h1>
-<p class="subtitle">owasp-nodejs-goat · commit c5cb68a708 · analyzed 2026-12-24T10:12:41.682Z</p>
+<p class="subtitle">owasp-nodejs-goat · commit c5cb68a708 · analyzed 2026-12-24T11:32:52.862Z</p>
 <h2>Health</h2>
 <div class="health"><svg width="180" height="180" viewBox="0 0 200 200" role="img" aria-label="Health index 81 of 100">
 <circle cx="100" cy="100" r="80" fill="none" stroke="var(--rc-fill)" stroke-width="12"/>

@@ -1,0 +1,860 @@
+{
+ "tools": [
+  {
+   "name": "analyze_project",
+   "says": "Run the Recurrsive analysis pipeline in this MCP process on a project directory of this machine: extracts code facts, builds the knowledge graph, runs the analyzers and ranks the opportunities. The other local tools read this run. Nothing leaves this machine unless include_reasoning sends the open opportunities (their evidence and a few lines of code at their first locations) to an LLM, metrics_url reads the deployment's metrics, or lookup_vulnerabilities (or the project's own configuration) sends the names and versions in its lockfiles to osv.dev.",
+   "where": "this machine",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "path",
+     "takes": "text",
+     "required": true,
+     "says": "Absolute path to the project directory to analyze"
+    },
+    {
+     "name": "analyzers",
+     "takes": "list of text",
+     "required": false,
+     "says": "Optional list of analyzer IDs to run. Omit to run all analyzers."
+    },
+    {
+     "name": "include_reasoning",
+     "takes": "true or false",
+     "required": false,
+     "says": "Whether to add LLM-written explanations to every open opportunity (the findings and ranking do not change; an explanation whose evidence is unchanged since the previous run is reused). Requires the RECURRSIVE_LLM_API_KEY env var. Defaults to false."
+    },
+    {
+     "name": "metrics_url",
+     "takes": "address (URL)",
+     "required": false,
+     "says": "URL of the deployment's Prometheus metrics (often /metrics), read before the analysis as runtime evidence: firing alerts and the measured AI spend are reported, and the impact a measured series bounds is quantified. A token, if needed, comes from the RECURRSIVE_METRICS_TOKEN env var."
+    },
+    {
+     "name": "lookup_vulnerabilities",
+     "takes": "true or false",
+     "required": false,
+     "says": "Ask an advisory database (osv.dev) which package versions the lockfiles install have known vulnerabilities, and report each with the version that fixes it and whether the product imports the package. It sends those names and versions, and nothing else; names under a scope the project's .npmrc keeps on a registry of its own are not sent. Left out, the project's own configuration decides (vulnerabilities.lookup), and without it nothing is asked."
+    }
+   ]
+  },
+  {
+   "name": "get_opportunities",
+   "says": "Get prioritized improvement opportunities from the most recent analysis. Opportunities are ranked by priority = the severity weights of their locations × confidence ÷ max(1, effort hours), the risk a fix removes per hour; closed ones (validated, rejected, archived) rank last.",
+   "where": "this machine",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "category",
+     "takes": "architecture, performance, security, cost, ai_quality, reliability, ux, accessibility, privacy, compliance, developer_experience, product, data, documentation or infrastructure",
+     "required": false,
+     "says": "Only opportunities of this category"
+    },
+    {
+     "name": "severity",
+     "takes": "critical, high, medium, low or info",
+     "required": false,
+     "says": "Only opportunities of this severity"
+    },
+    {
+     "name": "top_n",
+     "takes": "whole number, 1 or more",
+     "required": false,
+     "says": "Maximum number of opportunities to return (default: 10)"
+    },
+    {
+     "name": "status",
+     "takes": "proposed, accepted, rejected, in_progress, implemented, validated or archived",
+     "required": false,
+     "says": "Only opportunities in this status"
+    }
+   ]
+  },
+  {
+   "name": "get_opportunity_detail",
+   "says": "Get the full detail of a specific opportunity: what is wrong case by case with the code at each place, impact assessment, validation plan, and rollback plan.",
+   "where": "this machine",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "id",
+     "takes": "text",
+     "required": true,
+     "says": "UUID of the opportunity to retrieve"
+    }
+   ]
+  },
+  {
+   "name": "query_graph",
+   "says": "Query the Recurrsive knowledge graph: an entity type (file, module, function, class, endpoint, model, dependency, pipeline, infrastructure_resource) lists those entities with how many connections of each kind they have; any other text is searched for in entity names, qualified names and descriptions (as search_graph does), the closest matches first.",
+   "where": "this machine",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "query",
+     "takes": "text",
+     "required": true,
+     "says": "An entity type name (e.g. \"function\", \"endpoint\", \"model\") or text to find in entity names, such as \"auth\" or \"server.ts\""
+    },
+    {
+     "name": "entity_type",
+     "takes": "repository, file, function, class, module, endpoint, prompt, agent, tool, model, dataset, table, collection, query, index, dependency, config, secret, mcp_server, mcp_tool, mcp_resource, workflow, pipeline, job, step, user, team, organization, incident, alert, cost_metric, business_metric, performance_metric, infrastructure_resource, deployment, environment, experiment, feature_flag, evaluation, document, adr, rfc or api_contract",
+     "required": false,
+     "says": "List the entities of this type, whatever the query says"
+    },
+    {
+     "name": "limit",
+     "takes": "whole number, 1 or more",
+     "required": false,
+     "says": "Maximum results to return (default: 20)"
+    }
+   ]
+  },
+  {
+   "name": "get_health_score",
+   "says": "Get the overall health index and each dimension's score for the analyzed project. Returns a score from 0–100 with dimension breakdowns and top risks.",
+   "where": "this machine",
+   "does": "reads",
+   "takes": []
+  },
+  {
+   "name": "list_findings",
+   "says": "List analysis findings from the most recent analysis run. Findings are the rules' observations, one per rule and place; each rule's findings are grouped, deterministically, into one opportunity. Supports severity, category and health-dimension filters.",
+   "where": "this machine",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "severity",
+     "takes": "critical, high, medium, low or info",
+     "required": false,
+     "says": "Only findings of this severity"
+    },
+    {
+     "name": "category",
+     "takes": "architecture, performance, security, cost, ai_quality, reliability, ux, accessibility, privacy, compliance, developer_experience, product, data, documentation or infrastructure",
+     "required": false,
+     "says": "Only findings of this category"
+    },
+    {
+     "name": "dimension",
+     "takes": "security, reliability, architecture, ai, operational, data, documentation, developer_experience or product",
+     "required": false,
+     "says": "Only the findings a health dimension's score is computed from (those in the categories it covers)"
+    },
+    {
+     "name": "limit",
+     "takes": "whole number, 1 or more",
+     "required": false,
+     "says": "Maximum number of findings to return (default: 20)"
+    }
+   ]
+  },
+  {
+   "name": "get_entity",
+   "says": "Get one entity of the knowledge graph: its properties, where it is, and its own relationships a kind at a time (\"Imported by\", \"Contains\"), each with how many there are and a page of the entities at the other end, by path or qualified name.",
+   "where": "this machine",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "entity",
+     "takes": "text",
+     "required": true,
+     "says": "The entity to retrieve: its path (\"src/auth.ts\"), its qualified name (\"src/auth.ts#login\"), its name when only one entity has it, or its id"
+    },
+    {
+     "name": "direction",
+     "takes": "out or in",
+     "required": false,
+     "says": "Only relationships from the entity (\"out\": what it imports, contains) or to it (\"in\": what imports it)"
+    },
+    {
+     "name": "relationship",
+     "takes": "contains, imports, exports, calls, implements, extends, overrides, references, instantiates, uses_model, uses_tool, has_prompt, invokes_agent, retrieves_from, embeds_with, evaluates_with, queries_table, writes_to, reads_from, migrates, depends_on, deploys_to, routes_to, caches, load_balances, scales_with, owns, maintains, reviews, triggers, produces, consumes, transforms, monitors, alerts_on, supersedes, conflicts_with, enables, blocks, tests, validates, authenticates or rate_limits",
+     "required": false,
+     "says": "Only relationships of this type"
+    },
+    {
+     "name": "limit",
+     "takes": "whole number, 1 to 200",
+     "required": false,
+     "says": "Connections of each kind to list (default 20)"
+    },
+    {
+     "name": "offset",
+     "takes": "whole number, 0 or more",
+     "required": false,
+     "says": "Connections of each kind to skip first (default 0)"
+    }
+   ]
+  },
+  {
+   "name": "trace_dependency",
+   "says": "What an entity depends on, directly and through others: the files it imports, the packages and models it uses, followed transitively, the nearest first. With a target, says whether it depends on that one and by which shortest chain. Calls between functions are not extracted, so a function, class or endpoint is answered for the file that contains it, and the answer says so.",
+   "where": "this machine",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "entity",
+     "takes": "text",
+     "required": true,
+     "says": "The entity to trace from: its path (\"src/auth.ts\"), its qualified name (\"src/auth.ts#login\"), its name when only one entity has it, or its id"
+    },
+    {
+     "name": "target",
+     "takes": "text",
+     "required": false,
+     "says": "Another entity, named the same way: whether the first depends on it, and the shortest chain between them"
+    }
+   ]
+  },
+  {
+   "name": "explain_entity",
+   "says": "Use the LLM to explain what an entity does based on its knowledge graph context: its properties and its own relationships, the first 30 of each kind. NOTE: Requires RECURRSIVE_LLM_API_KEY environment variable to be set.",
+   "where": "this machine",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "entity",
+     "takes": "text",
+     "required": true,
+     "says": "The entity to explain: its path (\"src/auth.ts\"), its qualified name (\"src/auth.ts#login\"), its name when only one entity has it, or its id"
+    }
+   ]
+  },
+  {
+   "name": "analyze_impact",
+   "says": "List what depends on an entity in the knowledge graph: the files that import a file or module, and the files and manifests that use a dependency or a model, followed transitively. Calls between functions are not extracted, so for a function, class or endpoint the tool analyzes the file that contains it, and says so.",
+   "where": "this machine",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "entity",
+     "takes": "text",
+     "required": true,
+     "says": "The entity (a file, module, dependency or model; a function, class or endpoint is answered for its file): its path (\"src/auth.ts\"), its qualified name (\"src/auth.ts#login\"), its name when only one entity has it, or its id"
+    }
+   ]
+  },
+  {
+   "name": "search_graph",
+   "says": "Search the knowledge graph: the entities whose name, qualified name or description contains a term of the query, wherever in it and whatever its case (\"analysis\" finds runAnalysis). The closest first: a name or a path that is the query (\"src/auth.ts\"), a path that ends with it, then names holding more of its terms, names that begin with it, shorter names; other matches in a path or a description come last.",
+   "where": "this machine",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "query",
+     "takes": "text",
+     "required": true,
+     "says": "Terms separated by spaces; an entity containing any of them is found. Examples: \"auth\", \"payment handler\", \"server.ts\"."
+    },
+    {
+     "name": "type",
+     "takes": "repository, file, function, class, module, endpoint, prompt, agent, tool, model, dataset, table, collection, query, index, dependency, config, secret, mcp_server, mcp_tool, mcp_resource, workflow, pipeline, job, step, user, team, organization, incident, alert, cost_metric, business_metric, performance_metric, infrastructure_resource, deployment, environment, experiment, feature_flag, evaluation, document, adr, rfc or api_contract",
+     "required": false,
+     "says": "Only entities of this type"
+    },
+    {
+     "name": "limit",
+     "takes": "whole number, 1 to 100",
+     "required": false,
+     "says": "Maximum number of results to return (default 20)"
+    }
+   ]
+  },
+  {
+   "name": "what_next",
+   "says": "What to do now in the analyzed project, and why: `next` is the one thing to do next (what a person or an agent should start with), and `sections` holds every opportunity that asks something, each once, in the first section it fits: came back after a verified fix, fails the gate, needs a decision, accepted, waiting for an analysis; then what is for information, what the latest analysis found fixed, and what is gone without anything showing a fix. Each item says why it stands there, what it asks for (`action`: decide, fix or analyze) and the first place it was found in. Read the code of one with get_opportunity_detail. The same answer as `recurrsive next` and the dashboard's Overview.",
+   "where": "this machine",
+   "does": "reads",
+   "takes": []
+  },
+  {
+   "name": "check_gate",
+   "says": "Whether the analyzed project passes its gate as it stands: the verdict `recurrsive analyze --gate` exits with. An open opportunity at or above the failing threshold fails it, one at or above the warning threshold warns; the thresholds are the project's own (gate in its .recurrsive/config.json) or the defaults (fail on high, warn on medium). Lists what fails it and what warns, each with what judged it. A fix the next analysis checks clears it, or a suppression written in the repository with its reason; a decision `recurrsive opportunities` recorded in the project's directory counts here as it does for `recurrsive gate`.",
+   "where": "this machine",
+   "does": "reads",
+   "takes": []
+  },
+  {
+   "name": "check_change",
+   "says": "What the working tree's change does against its base, before it lands: the findings it introduces (each judged by the project's gate: fails or warns), fixes and suppresses, as `recurrsive change` says it. Ask it after editing code to learn whether the edit fixed what it meant to and introduced nothing the gate fails on; the verdict is \"pass\" or \"fail\". The base is a branch, tag or commit (default: where HEAD leaves the default branch); rules that read the git history are not judged on a change. A finding its rule could no longer judge is said apart, never counted as fixed.",
+   "where": "this machine",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "path",
+     "takes": "text",
+     "required": false,
+     "says": "A directory in a git repository (default: the analyzed project)"
+    },
+    {
+     "name": "base",
+     "takes": "text",
+     "required": false,
+     "says": "Branch, tag or commit to judge the change against"
+    }
+   ]
+  },
+  {
+   "name": "list_projects",
+   "says": "List the projects registered on the Recurrsive server (one per analyzed repository), sorted by name, with each project's repository, detected language and frameworks, latest health score (null until it has been analyzed) and the time of its last analysis.",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": []
+  },
+  {
+   "name": "get_project",
+   "says": "Get one project registered on the Recurrsive server by its ID or slug (from list_projects): repository, language, frameworks, latest health score and last analysis time.",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "id",
+     "takes": "text",
+     "required": true,
+     "says": "The project's ID or slug, as list_projects returns them"
+    }
+   ]
+  },
+  {
+   "name": "compare_project_health",
+   "says": "Rank the projects on the Recurrsive server by the health score of their latest analysis (best first; projects not yet analyzed come last with a null score), with the average over the analyzed projects.",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": []
+  },
+  {
+   "name": "get_analysis_brief",
+   "says": "Read from the Recurrsive server: the brief of the latest analysis of the project RECURRSIVE_PROJECT names (or the server's only project): where to start and why, which open opportunities look like noise here, and what drives the health index. Written by a language model from the rule engine's numbers and the explanations; it changes no number or rank. Each opportunity it names comes with its current title, rank and status. `brief` is null when the latest analysis has none (explanations off, no model configured on the server, or nothing open).",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": []
+  },
+  {
+   "name": "get_inbox",
+   "says": "Read from the Recurrsive server: what to do now in the project RECURRSIVE_PROJECT names (or the server's only project), and why. `next` is the one thing to do next; `sections` holds every opportunity that asks something, each once, in the first section it fits (came back, fails the gate, needs a decision, accepted, waiting for an analysis), with the decisions recorded on the server applied, then what is for information and what the latest analysis found fixed or gone. What the project's Overview shows.",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": []
+  },
+  {
+   "name": "get_gate",
+   "says": "Read from the Recurrsive server: whether the project RECURRSIVE_PROJECT names (or the server's only project) passes its gate as it stands. Its open opportunities, with the decisions recorded on the server, are judged by the rules in force at its latest analysis: the project's own (gate in its .recurrsive/config.json, read from the analyzed commit) or the defaults (fail on high, warn on medium). Gives the verdict, what fails it and what warns, and why. A verified fix or a recorded decision clears it.",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": []
+  },
+  {
+   "name": "list_server_opportunities",
+   "says": "List the opportunities of the selected project on the Recurrsive server, in rank order (the highest priority open one first), as its latest analysis and the decisions recorded since leave them: id, rank, title, severity, category, status and where it is. Filter by status (\"open\" for those not yet resolved, or one status), category or severity. These are the team's opportunities, with their decisions; get_opportunities reads an analysis run in this process instead.",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "status",
+     "takes": "proposed, accepted, rejected, in_progress, implemented, validated, archived, open or closed",
+     "required": false,
+     "says": "One status, or \"open\" (not yet decided or resolved) or \"closed\""
+    },
+    {
+     "name": "category",
+     "takes": "architecture, performance, security, cost, ai_quality, reliability, ux, accessibility, privacy, compliance, developer_experience, product, data, documentation or infrastructure",
+     "required": false,
+     "says": "Only this category"
+    },
+    {
+     "name": "severity",
+     "takes": "critical, high, medium, low or info",
+     "required": false,
+     "says": "Only this severity"
+    },
+    {
+     "name": "limit",
+     "takes": "whole number, 1 to 500",
+     "required": false,
+     "says": "At most this many (default 20)"
+    }
+   ]
+  },
+  {
+   "name": "get_server_opportunity",
+   "says": "Get one opportunity of the selected project on the Recurrsive server by its id (from list_server_opportunities): what is wrong case by case with the code at each place (the 20 most severe cases; case_count says how many there are), recommendation, effort, impact, validation plan, rank and priority, the decision recorded on it with its reason, and the issue it is tracked in when its project is tracked in its repository's issues.",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "id",
+     "takes": "text",
+     "required": true,
+     "says": "The opportunity's id, as list_server_opportunities returns it"
+    }
+   ]
+  },
+  {
+   "name": "decide_opportunities",
+   "says": "Record a decision on one or several opportunities of the selected project on the Recurrsive server, as the API key's owner (analyst or admin; kept in the audit trail). \"accepted\" takes them on: the next analysis then verifies the fix, and a project tracked in its repository's issues opens one for each. \"in_progress\" and \"implemented\" follow the work. \"rejected\" sets them aside and needs false_positive: true when the finding is wrong here (lowers the rule's confidence for the project), false when it is real but not worth doing; give the reason. \"archived\" sets them aside without a judgment; \"proposed\" reopens them. \"validated\" is never set by hand: an analysis sets it when the rule no longer finds the problem. Those the decision cannot be made on from where they stand are refused, each with the moves it allows, and the others are decided. undo_decisions takes it back.",
+   "where": "server",
+   "role": "analyst",
+   "does": "writes",
+   "takes": [
+    {
+     "name": "ids",
+     "takes": "list of 1 to 200, each text, at most 64 characters",
+     "required": true,
+     "says": "The opportunities' ids; one or several"
+    },
+    {
+     "name": "status",
+     "takes": "proposed, accepted, rejected, in_progress, implemented or archived",
+     "required": true,
+     "says": "The decision"
+    },
+    {
+     "name": "reason",
+     "takes": "text, at most 2000 characters",
+     "required": false,
+     "says": "Why, in a sentence a teammate reads (shown with the decision, and on its issue)"
+    },
+    {
+     "name": "false_positive",
+     "takes": "true or false",
+     "required": false,
+     "says": "With \"rejected\" only: true when the finding is wrong here, false when it is real but not worth doing"
+    }
+   ]
+  },
+  {
+   "name": "undo_decisions",
+   "says": "Take back the latest decision on one or several opportunities of the selected project on the Recurrsive server, for a decision made by mistake: each is again as it was before it, its earlier reason included, and an issue the decision opened is closed. Only a decision made since the latest analysis can be undone; the audit trail keeps both.",
+   "where": "server",
+   "role": "analyst",
+   "does": "writes",
+   "takes": [
+    {
+     "name": "ids",
+     "takes": "list of 1 to 200, each text, at most 64 characters",
+     "required": true,
+     "says": "The opportunities' ids; one or several"
+    }
+   ]
+  },
+  {
+   "name": "get_timeline",
+   "says": "Get the Recurrsive server's timeline of the project RECURRSIVE_PROJECT names (or of its only project): one snapshot per completed analysis on record (run number, health score, findings, open opportunities, score per dimension and the outcomes the run recorded; recent runs are all kept, of older ones the last of each week), the months (health and open opportunities at the end of each, fixes verified and regressions in it, median days from first report to verified fix) and the newest events (analyses, failures, fixes verified, progress, regressions, findings no longer detected). Everything comes from what the runs recorded; nothing is estimated.",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "last_runs",
+     "takes": "whole number, 1 to 200",
+     "required": false,
+     "says": "How many of the most recent runs to return (default 20)"
+    },
+    {
+     "name": "months",
+     "takes": "whole number, 0 to 240",
+     "required": false,
+     "says": "How many of the most recent months to return (default 12)"
+    },
+    {
+     "name": "events",
+     "takes": "whole number, 0 to 200",
+     "required": false,
+     "says": "How many of the newest events to return (default 20)"
+    }
+   ]
+  },
+  {
+   "name": "compare_analysis_runs",
+   "says": "Compare two completed analyses recorded on the Recurrsive server's timeline (of the project RECURRSIVE_PROJECT names, or its only project): the net change in health score, findings, open opportunities and each dimension's score, and the outcomes recorded in between (fixes verified, progress, regressions). Runs are numbered from 1 (the oldest on record) as in get_timeline; by default the latest run is compared with the one before it.",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "baseline_run",
+     "takes": "whole number, 1 or more",
+     "required": false,
+     "says": "Run number to compare from (default: the run before target_run)"
+    },
+    {
+     "name": "target_run",
+     "takes": "whole number, 1 or more",
+     "required": false,
+     "says": "Run number to compare to (default: the latest run)"
+    }
+   ]
+  },
+  {
+   "name": "search_codebase",
+   "says": "Search the Recurrsive server's latest analysis: opportunities and findings by title, text, file or id (the whole id or its first part), and files, functions and other entities by name or path. Each comes with its place, and its severity, decision or kind. A name or a path that is the query comes first, then names that hold it, then what only a text or a file mentions. Searches the project RECURRSIVE_PROJECT names (or the server's only project); a project not analyzed yet has nothing to search.",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "query",
+     "takes": "text, at most 200 characters",
+     "required": true,
+     "says": "What to look for: a word, several (any of them matches), a file such as src/auth.ts, or an id"
+    },
+    {
+     "name": "scope",
+     "takes": "all, findings, opportunities or entities",
+     "required": false,
+     "says": "Limit the search to one kind of result (default: all)"
+    },
+    {
+     "name": "limit",
+     "takes": "whole number, 1 to 50",
+     "required": false,
+     "says": "Results of each kind, at most (default 10)"
+    }
+   ]
+  },
+  {
+   "name": "get_audit_events",
+   "says": "Read the Recurrsive server's audit log, newest first: one event per API request with its time, user, role, method, path, status code, action class and client. Requires an admin's credentials.",
+   "where": "server",
+   "role": "admin",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "action",
+     "takes": "read, write, delete, auth or admin",
+     "required": false,
+     "says": "Only events of this action class"
+    },
+    {
+     "name": "method",
+     "takes": "GET, POST, PUT, PATCH or DELETE",
+     "required": false,
+     "says": "Only requests with this HTTP method"
+    },
+    {
+     "name": "status",
+     "takes": "2xx, 3xx, 4xx or 5xx",
+     "required": false,
+     "says": "Only responses in this status class"
+    },
+    {
+     "name": "user_id",
+     "takes": "text",
+     "required": false,
+     "says": "Only events of this user ID"
+    },
+    {
+     "name": "limit",
+     "takes": "whole number, 1 to 1000",
+     "required": false,
+     "says": "Maximum events to return (default 20)"
+    }
+   ]
+  },
+  {
+   "name": "export_report",
+   "says": "Get the report the Recurrsive server generates for the project RECURRSIVE_PROJECT names (or its only project): its health, whether it passes its gate, its findings and its open opportunities with their evidence, as Markdown (for reading) or JSON (for processing); or its open opportunities as SARIF 2.1.0 (for code-scanning tools). Always the whole report.",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "format",
+     "takes": "markdown, json or sarif",
+     "required": true,
+     "says": "Report format"
+    }
+   ]
+  },
+  {
+   "name": "start_batch_analysis",
+   "says": "Start a batch analysis on the Recurrsive server: up to 10 projects analyzed one after another. Each entry names a project on the server (its slug or ID), a git URL, or a directory on the server's own file system (under RECURRSIVE_ALLOWED_PATHS). A git URL or directory that is not a project yet becomes one, with its own results and history; the other server tools read the project RECURRSIVE_PROJECT names (needed once the server has several). Requires an analyst's or admin's API key. Returns the batch for get_batch_status.",
+   "where": "server",
+   "role": "analyst",
+   "does": "writes",
+   "takes": [
+    {
+     "name": "projects",
+     "takes": "list of 1 to 10, each text",
+     "required": true,
+     "says": "What to analyze, in order (at most 10)"
+    }
+   ]
+  },
+  {
+   "name": "get_batch_status",
+   "says": "Get a batch analysis from the Recurrsive server: its status (pending, running, completed, partial or failed) and for each entry: what was asked for, the project it is on the server, its status, start and end times, the findings and opportunities its analysis found, and its error if it failed.",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "batch_id",
+     "takes": "text",
+     "required": true,
+     "says": "The batch_id start_batch_analysis returned"
+    }
+   ]
+  },
+  {
+   "name": "list_webhooks",
+   "says": "List the webhooks registered on the Recurrsive server: URL, subscribed events, whether active, whether deliveries are signed, deliveries, failures and last successful delivery. A signing secret is never returned. Requires an admin's API key: a webhook's address often carries a token.",
+   "where": "server",
+   "role": "admin",
+   "does": "reads",
+   "takes": []
+  },
+  {
+   "name": "register_webhook",
+   "says": "Register a webhook on the Recurrsive server: it POSTs a JSON payload to the URL when a subscribed event happens (signed with HMAC-SHA256 when a secret is given). The URL must resolve to a public address. Requires an admin's credentials.",
+   "where": "server",
+   "role": "admin",
+   "does": "writes",
+   "takes": [
+    {
+     "name": "url",
+     "takes": "address (URL)",
+     "required": true,
+     "says": "URL that receives the POST requests"
+    },
+    {
+     "name": "events",
+     "takes": "list of 1 or more, each analysis.complete, analysis.failed, opportunity.created, opportunity.updated, outcome.validated, outcome.regressed or report.generated",
+     "required": true,
+     "says": "Events to subscribe to"
+    },
+    {
+     "name": "secret",
+     "takes": "text",
+     "required": false,
+     "says": "Secret for the HMAC-SHA256 payload signature"
+    }
+   ]
+  },
+  {
+   "name": "manage_webhook",
+   "says": "Act on a webhook registered on the Recurrsive server: \"test\" sends it a test event now and reports the delivery; \"enable\" and \"disable\" switch it on or off; \"delete\" removes it. Requires an admin's credentials.",
+   "where": "server",
+   "role": "admin",
+   "does": "removes",
+   "takes": [
+    {
+     "name": "webhook_id",
+     "takes": "text",
+     "required": true,
+     "says": "Webhook ID from list_webhooks, e.g. wh_000001"
+    },
+    {
+     "name": "action",
+     "takes": "test, enable, disable or delete",
+     "required": true,
+     "says": "What to do"
+    }
+   ]
+  }
+ ],
+ "resources": [
+  {
+   "uri": "recurrsive://health/latest",
+   "says": "The health index of the latest analysis (its formula and each dimension, \"not measured\" where none of its rules ran), what the analysis checked, and its findings by severity and category."
+  },
+  {
+   "uri": "recurrsive://opportunities/top",
+   "says": "The open opportunities of the latest analysis in rank order (closed ones counted apart), the first 10 in detail: priority and what it is made of, locations, impact, effort, evidence, and the model's explanation when there is one."
+  },
+  {
+   "uri": "recurrsive://gate/verdict",
+   "says": "Whether the analyzed project passes its gate as it stands: the verdict, the rules in force and where they come from, and the open opportunities that fail it or warn. The same verdict as the check_gate tool and `recurrsive analyze --gate`."
+  },
+  {
+   "uri": "recurrsive://report/latest",
+   "says": "The report of the latest analysis: health, the gate, findings and every open opportunity in detail. The same report as `recurrsive report` and the server's reports."
+  },
+  {
+   "uri": "recurrsive://graph/summary",
+   "says": "Knowledge graph statistics: entity and relationship counts by type."
+  },
+  {
+   "uri": "recurrsive://webhooks/status",
+   "says": "Webhooks registered on the Recurrsive server with their events, state, deliveries and failures, and the events the server can send."
+  },
+  {
+   "uri": "recurrsive://analytics/summary",
+   "says": "Analytics of the project RECURRSIVE_PROJECT names (or the Recurrsive server's only project): analysis runs, the health score with its change and per-dimension scores, open opportunities, verified fixes, regressions, and the health and counts recorded by each run."
+  },
+  {
+   "uri": "recurrsive://projects/list",
+   "says": "The projects registered on the Recurrsive server, with repository, language, frameworks, latest health score and last analysis time."
+  },
+  {
+   "uri": "recurrsive://projects/comparison",
+   "says": "The projects on the Recurrsive server ranked by the health score of their latest analysis, with the average over the analyzed ones."
+  },
+  {
+   "uri": "recurrsive://projects/timeline",
+   "says": "The timeline of the project RECURRSIVE_PROJECT names (or the server's only project): one row per completed analysis with its recorded health score, findings, open opportunities and outcomes, then the newest events."
+  },
+  {
+   "uri": "recurrsive://platform/status",
+   "says": "Status of the Recurrsive server this MCP server is configured for: version, uptime, store, the analysis pipeline's phase, knowledge-graph size, current health score, memory and load."
+  }
+ ],
+ "prompts": [
+  {
+   "name": "interpret_health_report",
+   "says": "Guide for interpreting a Recurrsive health report. Provides a structured framework for reading the dimension scores, identifying priority areas, and creating an action plan.",
+   "takes": [
+    {
+     "name": "health_score",
+     "takes": "text",
+     "required": false,
+     "says": "The overall health score (0-100). If omitted, fetches from latest analysis."
+    },
+    {
+     "name": "focus_area",
+     "takes": "text",
+     "required": false,
+     "says": "Optional dimension to focus on: architecture, ai, security, operational, product, developer_experience, reliability, data, documentation, testing"
+    }
+   ]
+  },
+  {
+   "name": "plan_improvement_cycle",
+   "says": "Template for planning an improvement cycle based on opportunities. Helps organize opportunities into phases with clear milestones.",
+   "takes": [
+    {
+     "name": "cycle_length",
+     "takes": "text",
+     "required": false,
+     "says": "Length of the improvement cycle (e.g. \"2 weeks\", \"1 sprint\", \"1 quarter\"). Defaults to \"2 weeks\"."
+    },
+    {
+     "name": "max_opportunities",
+     "takes": "text",
+     "required": false,
+     "says": "Maximum number of opportunities to include in the plan. Defaults to 5."
+    },
+    {
+     "name": "focus_categories",
+     "takes": "text",
+     "required": false,
+     "says": "Comma-separated list of categories to focus on (e.g. \"security,performance\"). Defaults to all categories."
+    }
+   ]
+  },
+  {
+   "name": "explain_opportunity",
+   "says": "Template for explaining a specific opportunity to stakeholders, in their words, from the opportunity's own evidence, effort estimate and impact.",
+   "takes": [
+    {
+     "name": "opportunity_id",
+     "takes": "text",
+     "required": true,
+     "says": "UUID of the opportunity to explain."
+    },
+    {
+     "name": "audience",
+     "takes": "text",
+     "required": false,
+     "says": "Target audience: \"technical\" (engineers), \"management\" (eng managers), or \"executive\" (C-level). Defaults to \"management\"."
+    }
+   ]
+  },
+  {
+   "name": "architecture_review",
+   "says": "Provides a structured prompt template for reviewing system architecture. Guides the AI through analyzing coupling, modularity, dependency patterns, and architectural anti-patterns using the knowledge graph.",
+   "takes": [
+    {
+     "name": "focus_area",
+     "takes": "text",
+     "required": false,
+     "says": "Optional focus area for the review: coupling, modularity, dependencies, patterns. Defaults to a comprehensive review."
+    }
+   ]
+  },
+  {
+   "name": "security_assessment",
+   "says": "Report what the analysis found about the security of the analyzed project: the findings of the security rules, the write endpoints that take input unchecked, and known vulnerabilities of installed packages when the analysis asked for the lookup. Says what the analysis does not check.",
+   "takes": []
+  },
+  {
+   "name": "gate_report",
+   "says": "Report on the analyzed project's gate: whether it passes as it stands, what fails it and why, and what clears it, in the order to work in.",
+   "takes": []
+  },
+  {
+   "name": "fix_opportunity",
+   "says": "Work one opportunity of the analyzed project to a verified fix: read it, change the code, and check after every edit what the change does (check_change) until its findings are fixed and nothing the gate fails on is introduced.",
+   "takes": [
+    {
+     "name": "opportunity_id",
+     "takes": "text",
+     "required": false,
+     "says": "The opportunity to work (default: the highest-ranked open one)"
+    }
+   ]
+  },
+  {
+   "name": "batch_analysis_plan",
+   "says": "Create a batch analysis plan for multiple projects on a Recurrsive server. Helps order and split a project portfolio into batches the server analyses one project at a time.",
+   "takes": [
+    {
+     "name": "project_count",
+     "takes": "text",
+     "required": true,
+     "says": "The number of projects to include in the batch analysis plan."
+    }
+   ]
+  },
+  {
+   "name": "audit_review",
+   "says": "Review the Recurrsive server's recent audit trail and identify patterns: who did what through the API, failures, refused requests and unusual activity.",
+   "takes": []
+  },
+  {
+   "name": "deep_dive_finding",
+   "says": "Investigate a specific finding in depth. Guides a thorough investigation of security, performance, architecture, or reliability findings with structured analysis steps.",
+   "takes": [
+    {
+     "name": "finding_type",
+     "takes": "text",
+     "required": true,
+     "says": "The type of finding to investigate: security, performance, architecture, or reliability."
+    }
+   ]
+  },
+  {
+   "name": "compare_snapshots",
+   "says": "Compare the analysis snapshots a Recurrsive server recorded over a timeframe to identify drift: health score, findings, open opportunities, dimension scores and the fixes verified or regressed in between.",
+   "takes": [
+    {
+     "name": "timeframe",
+     "takes": "text",
+     "required": true,
+     "says": "The timeframe for snapshot comparison: week, month, or quarter."
+    }
+   ]
+  },
+  {
+   "name": "generate_action_items",
+   "says": "Generate prioritized action items from analysis results. Creates a structured list of actionable improvements sorted by impact and effort, each resting on an opportunity and its evidence.",
+   "takes": [
+    {
+     "name": "focus",
+     "takes": "text",
+     "required": true,
+     "says": "The focus area for action items: security, performance, or all."
+    }
+   ]
+  }
+ ]
+}

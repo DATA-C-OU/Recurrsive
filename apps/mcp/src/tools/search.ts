@@ -14,7 +14,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { apiGetEnvelope, apiErrorResult } from '../api.js';
 import { jsonResult } from './result.js';
-import { defineTool } from './define.js';
+import { defineTool, onServer } from './define.js';
 
 /** A search hit (apps/server/src/routes/search.ts). */
 interface SearchHit {
@@ -38,6 +38,7 @@ export function registerSearchTools(server: McpServer): void {
   defineTool(
     server,
     'search_codebase',
+    onServer('viewer'),
     'Search the Recurrsive server\'s latest analysis: opportunities and findings by title, text, file or id (the whole ' +
     'id or its first part), and files, functions and other entities by name or path. Each comes with its place, and its ' +
     'severity, decision or kind. A name or a path that is the query comes first, then names that hold it, then what ' +
@@ -69,9 +70,9 @@ export function registerSearchTools(server: McpServer): void {
   );
 
   defineTool(
-
     server,
     'get_audit_events',
+    onServer('admin'),
     'Read the Recurrsive server\'s audit log, newest first: one event per API request with its time, user, role, ' +
     'method, path, status code, action class and client. Requires an admin\'s credentials.',
     {

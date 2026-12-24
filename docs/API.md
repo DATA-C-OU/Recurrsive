@@ -1,11 +1,15 @@
 # API reference
 
-The API description is generated from the routes the server actually
-registers, so it cannot drift from the code:
+Every operation, with what it does, the role it needs and what it takes, is
+printed from the routes the server registers and the table beside them
+(`apps/server/src/routes/operations.ts`; a test holds one to the other):
 
-- `GET /api/v1/openapi.json`: OpenAPI 3 document. Each operation carries
-  `x-required-role` (public, viewer, analyst or admin).
-- `GET /api/docs`: Swagger UI over the same document.
+- `GET /api/docs`: a page, which loads nothing.
+- `GET /api/v1/openapi.json`: an OpenAPI 3.1 document, for an API client.
+  Each operation carries `x-required-role` (public, viewer, analyst or admin).
+- <https://recurrsive.com/docs/api-reference>: the same on the website.
+
+What follows is what an operation's own line does not say.
 
 Authentication: a session token from `POST /api/v1/auth/login` (or from single
 sign-on, which a browser completes through the dashboard: `GET /api/v1/sso/public`
@@ -21,11 +25,12 @@ session, not from another key; at most 20 each), lists them (`GET`) and
 revokes them (`DELETE /api/v1/api-keys/:id`); an admin lists every key with
 its owner (`GET /api/v1/api-keys?all=true`) and revokes any. A key acts for
 its owner as the owner is now: never above the owner's current role, and not
-at all once the owner is disabled or deleted. Request bodies are validated against JSON schemas.
-Unknown fields are rejected with `400 { error, message }`.
+at all once the owner is disabled or deleted.
 
-Query strings are closed too. A route takes the query parameters it declares
-(the OpenAPI document lists them) and `?project=`, which every route takes. A
+Requests are closed. A route takes the fields and the query parameters it
+declares (the OpenAPI document lists them) and `?project=`, which every route
+takes; one that declares no body takes none. GitHub's deliveries alone hold
+what GitHub chooses. A field or a
 parameter it does not take, a value outside a filter's list or a number out of
 range is a `400` whose message names it (`Unknown query parameter "sevrity".`,
 `Query parameter "severity" must be one of: critical, high, medium, low,

@@ -5,7 +5,7 @@
  * production runs them (production mode, its configuration checks, secrets
  * made for this run), set up as a person sets them up (first-run setup with
  * the setup token, an analysis of the engine's sample app), then every page
- * of both swept by scripts/ui-sweep.mjs at each width: WCAG 2.1 A and AA,
+ * of both, and the page the server describes its API on, swept by scripts/ui-sweep.mjs at each width: WCAG 2.1 A and AA,
  * sideways scroll, console errors, failed requests, titles shared by two
  * pages. CI runs it on every pull request; color contrast and layout are seen
  * only by a browser, and jsdom draws nothing.
@@ -53,9 +53,11 @@ try {
   const passed = Object.fromEntries(['SWEEP_VIEWS', 'SWEEP_EXECUTABLE'].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])));
   console.log(`\nThe dashboard, signed in as the admin first-run setup made:`);
   const dashboard = await sweep({ ...passed, SWEEP_URL: urls.dashboard, SWEEP_USER: account.username, SWEEP_PASSWORD: account.password, SWEEP_OUT: join(OUT, 'dashboard') });
-  console.log(`\nThe website, every page its sitemap lists:`);
-  const website = await sweep({ ...passed, SWEEP_URL: urls.website, SWEEP_PAGES: 'sitemap', SWEEP_OUT: join(OUT, 'website') });
-  exit = Math.max(dashboard, website);
+  console.log(`\nThe website, every page its sitemap lists and the report it shows:`);
+  const website = await sweep({ ...passed, SWEEP_URL: urls.website, SWEEP_PAGES: 'sitemap,/example/report.html', SWEEP_OUT: join(OUT, 'website') });
+  console.log(`\nThe server's own page, the API's description:`);
+  const server = await sweep({ ...passed, SWEEP_URL: urls.server, SWEEP_PAGES: '/api/docs', SWEEP_OUT: join(OUT, 'server') });
+  exit = Math.max(dashboard, website, server);
   // A page can look right while its server fails: what each process logged as an error is a problem too
   for (const { name, errors } of stack.processes) {
     for (const [line, times] of errors) {

@@ -545,7 +545,7 @@ describe ('Webhook endpoints', () => {
     });
     expect(res.statusCode).toBe(400);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Invalid request');
+    expect(body.error).toBe('Bad Request');
     expect(body.message).toContain('url');
   });
 
@@ -560,7 +560,7 @@ describe ('Webhook endpoints', () => {
     });
     expect(res.statusCode).toBe(400);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Invalid request');
+    expect(body.error).toBe('Bad Request');
     expect(body.message).toContain('events');
   });
 
@@ -576,9 +576,7 @@ describe ('Webhook endpoints', () => {
     });
     expect(res.statusCode).toBe(400);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Invalid events');
-    expect(body.message).toContain('invalid.event');
-    expect(body).toHaveProperty('valid_events');
+    expect(body.message).toMatch(/^Field "events\.0" in the body must be one of: analysis\.complete, /);
   });
 
   it ('GET /api/v1/webhooks/events returns all supported event types', async () => {

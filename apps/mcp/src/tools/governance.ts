@@ -17,7 +17,7 @@ import { z } from 'zod';
 import { analyzeChange, describeGateRules, describeGateVerdict, userFactCacheFile, type SideAnalysis } from '@recurrsive/engine';
 import { state } from '../state.js';
 import { errorResult, jsonResult, noAnalysisResult } from './result.js';
-import { defineTool } from './define.js';
+import { defineTool, onThisMachine } from './define.js';
 
 // ---------------------------------------------------------------------------
 // Tool Registration
@@ -34,6 +34,7 @@ export function registerGovernanceTools(server: McpServer): void {
   defineTool(
     server,
     'what_next',
+    onThisMachine(),
     'What to do now in the analyzed project, and why: `next` is the one thing to do next (what a person or an agent should start with), ' +
     'and `sections` holds every opportunity that asks something, each once, in the first section it fits: came back after a verified fix, ' +
     'fails the gate, needs a decision, accepted, waiting for an analysis; then what is for information, what the latest analysis found fixed, and what is gone ' +
@@ -46,9 +47,9 @@ export function registerGovernanceTools(server: McpServer): void {
   // ── check_gate ─────────────────────────────────────────────────────────
 
   defineTool(
-
     server,
     'check_gate',
+    onThisMachine(),
     'Whether the analyzed project passes its gate as it stands: the verdict `recurrsive analyze --gate` exits with. ' +
     'An open opportunity at or above the failing threshold fails it, one at or above the warning threshold warns; ' +
     'the thresholds are the project\'s own (gate in its .recurrsive/config.json) or the defaults (fail on high, warn on medium). ' +
@@ -69,6 +70,7 @@ export function registerGovernanceTools(server: McpServer): void {
   defineTool(
     server,
     'check_change',
+    onThisMachine(),
     'What the working tree\'s change does against its base, before it lands: the findings it introduces (each judged by the project\'s gate: ' +
     'fails or warns), fixes and suppresses, as `recurrsive change` says it. Ask it after editing code to learn whether the edit fixed ' +
     'what it meant to and introduced nothing the gate fails on; the verdict is "pass" or "fail". The base is a branch, tag or commit ' +

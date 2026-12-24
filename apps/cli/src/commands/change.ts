@@ -20,7 +20,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
 import { SeveritySchema, type Severity } from '@recurrsive/core';
-import { analyzeChange, changeLine, changeMarkdown, headDescription, userFactCacheFile, withFailOn, type ChangeReport, type FindingChange, type SideAnalysis } from '@recurrsive/engine';
+import { analyzeChange, changeLine, changeMarkdown, headDescription, notJudgedLine, userFactCacheFile, withFailOn, type ChangeReport, type FindingChange, type SideAnalysis } from '@recurrsive/engine';
 import { gateOf, loadConfig } from '../config/loader.js';
 import { outputDirOf } from '../local/analysis-output.js';
 import { projectDirProblem } from '../local/project-dir.js';
@@ -77,7 +77,8 @@ function printReport(report: ChangeReport): void {
   printList('Suppressed in the code (a decision, not a fix)', report.suppressed);
   printList('No longer judged (not counted as fixed)', report.noLongerAssessed);
   printList('Judged now (not counted as introduced)', report.newlyAssessed);
-  if (report.notJudged.rules.length > 0) info(dim(`Not judged on a change: ${report.notJudged.rules.join(', ')}, because ${report.notJudged.reason}.`));
+  const unasked = notJudgedLine(report);
+  if (unasked) info(dim(unasked));
   const say = report.verdict === 'pass' ? green : red;
   console.log(`\n  ${bold(say(report.summary))}\n`);
 }

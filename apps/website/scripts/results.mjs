@@ -2,17 +2,16 @@
 /**
  * What the site shows of the product, made by the product: the analysis of a
  * public training project with the code of every place it found, a fix made
- * there and what `recurrsive change` says of it, how long the analysis of
- * projects of several sizes takes and how short their lists are, and the
- * catalog of the rules.
+ * there and what `recurrsive change` says of it, and how long the analysis of
+ * projects of several sizes takes and how short their lists are. The rules
+ * and the other references are printed by references.mjs.
  *
  *   pnpm build && node apps/website/scripts/results.mjs
  *
  * Needs git and the network (it clones the projects at the commits named
- * here). Writes src/data/results.json, src/data/rules.json and
- * public/example/report.html; a test holds the rules in both to the
- * analyzers, so a rule that changes asks for this to be run again. The
- * projects are training material, deliberately vulnerable, and Recurrsive
+ * here). Writes src/data/results.json and public/example/report.html; a test
+ * holds the rules in them to the analyzers, so a rule that changes asks for
+ * this to be run again. The projects are training material, deliberately vulnerable, and Recurrsive
  * itself: a finding about anybody else's code is not ours to publish.
  */
 
@@ -21,7 +20,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir, cpus } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ANALYZER_DEFINITIONS, languagesRead } from '../../../packages/analyzers/dist/index.js';
+import { ANALYZER_DEFINITIONS } from '../../../packages/analyzers/dist/index.js';
 import { placeShown } from '../../../packages/core/dist/index.js';
 import { codeLanguageOf } from '../../dashboard/src/lib/code-language.ts';
 import { highlightLines } from '../../dashboard/src/lib/highlight.ts';
@@ -140,15 +139,8 @@ try {
     made: { on: report.analyzed_at.slice(0, 10), by: PROJECTS.at(-1).commit.slice(0, 10), cores: cpus().length },
     example, projects: runs.map((r) => r.row).sort((a, b) => a.lines - b.lines),
   };
-  const rules = ANALYZER_DEFINITIONS.map((a) => ({
-    id: a.id, name: a.name, description: a.description,
-    rules: a.rules.map((r) => ({
-      id: r.id, title: r.title, severity: r.severity, precision: r.precision, judged: r.judged !== undefined, basis: r.basis,
-      why: r.rationale, fix: r.fix, languages: languagesRead(r) ?? null,
-    })),
-  }));
   mkdirSync(join(SITE, 'src/data'), { recursive: true });
-  for (const [file, data] of [['results', results], ['rules', rules]]) writeFileSync(join(SITE, `src/data/${file}.json`), `${JSON.stringify(data, null, 1)}\n`);
+  writeFileSync(join(SITE, 'src/data/results.json'), `${JSON.stringify(results, null, 1)}\n`);
   for (const r of results.projects) console.log(`${r.name}: ${r.files} files, ${r.lines} lines of product code, ${r.seconds} s, ${r.findings} findings, ${r.opportunities} opportunities`);
 } finally {
   rmSync(WORK, { recursive: true, force: true });

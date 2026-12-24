@@ -1,0 +1,230 @@
+/**
+ * @module @recurrsive/server/routes/operations
+ *
+ * Every operation of the API, by what a person comes to do with it, and what
+ * it does in a sentence. The OpenAPI document, the page at `/api/docs` and
+ * the reference on the website are printed from this table and from the
+ * routes themselves (their address, role and schemas); a test holds the two
+ * to each other, so a route is not added without a word on what it does, and
+ * none is described that is not there.
+ *
+ * @packageDocumentation
+ */
+
+/** Operations that serve one purpose. */
+export interface Area {
+  readonly id: string;
+  readonly name: string;
+  /** What the area is for, and what holds for all of it. */
+  readonly says: string;
+  /** Method and address, as the route is registered, and what it does. */
+  readonly operations: Readonly<Record<string, string>>;
+}
+
+export const AREAS: readonly Area[] = [
+  {
+    id: 'signing-in', name: 'Signing in', says: 'A session token goes as `Authorization: Bearer`, an API key as `X-API-Key`. A session acts with the role its person has now, an API key never above the role they had when they made it.',
+    operations: {
+      'POST /api/v1/auth/login': 'Sign in with a username or an email: the session token and who it belongs to. Wrong passwords are counted, and past a limit the answer is 429.',
+      'POST /api/v1/auth/logout': 'End this session.',
+      'GET /api/v1/auth/me': 'Who is signed in, and with which role.',
+      'POST /api/v1/auth/refresh': 'A new token for this session, with the role the account has now. The session still ends when it would have.',
+      'PUT /api/v1/auth/change-password': 'Change your own password. Your other sessions end.',
+      'GET /api/v1/auth/sessions': 'Your sessions that are open, and which of them this is.',
+      'DELETE /api/v1/auth/sessions/:id': 'End one of your sessions, or anyone’s as an admin.',
+      'POST /api/v1/auth/sessions/revoke-others': 'End all your sessions but this one.',
+      'GET /api/v1/api-keys': 'Your API keys, never their values. An admin asks for everyone’s with `all`.',
+      'POST /api/v1/api-keys': 'Create an API key that acts as you, up to 20. Its value is in this answer and never again. An API key cannot create one.',
+      'DELETE /api/v1/api-keys/:id': 'Revoke an API key: your own, or anyone’s as an admin.',
+      'POST /api/v1/auth/ws-ticket': 'A ticket that opens the event stream once, within 30 seconds.',
+      'GET /ws': 'The event stream (WebSocket), opened with a ticket: analyses as they run, opportunities as they change.',
+    },
+  },
+  {
+    id: 'projects', name: 'Projects', says: 'One branch of one repository is one project, with its own results, decisions and history. An address takes a project’s id or its slug.',
+    operations: {
+      'GET /api/v1/projects': 'The projects, each with its repository, its latest health index and when it was analyzed.',
+      'POST /api/v1/projects': 'Add a project without analyzing it yet.',
+      'GET /api/v1/projects/:id': 'One project.',
+      'PUT /api/v1/projects/:id': 'Rename a project, or change its repository and branch before its first analysis. An admin can also give the new address of a repository that moved, and say whether installed packages are looked up for known vulnerabilities.',
+      'DELETE /api/v1/projects/:id': 'Delete a project and everything recorded about it.',
+      'GET /api/v1/projects/compare/health': 'The projects ranked by their latest health index, with the average.',
+    },
+  },
+  {
+    id: 'analyses', name: 'Analyses', says: 'One analysis runs at a time and the others wait in line. A request is answered once its repository is cloned and its analysis runs, or, when others are before it, at once with its place in line.',
+    operations: {
+      'POST /api/v1/analyze': 'Analyze a repository by its address, or a directory this server is allowed to read. Answers 202 with the project, and its place in line when it waits. Refused while that project is being analyzed or the line is full.',
+      'GET /api/v1/analysis/status': 'Where the project’s analysis is: its phase, its progress, how many run before it, or why it failed.',
+      'GET /api/v1/analysis/queue': 'What the server is analyzing now, and what waits, first in line first.',
+      'GET /api/v1/analysis/history': 'The project’s analyses, newest first: the latest 100, and before those the last completed one of each week.',
+      'GET /api/v1/analysis/compare': 'The latest analysis against an earlier one: how many findings and opportunities each had, and the difference.',
+      'GET /api/v1/analysis/brief': 'The model’s brief of the latest analysis: where to start, what is likely noise, what drives the health index. An earlier brief is kept while it still holds. Null when there is none.',
+      'POST /api/v1/batch/analyze': 'Analyze up to 10 projects one after another.',
+      'GET /api/v1/batch/status/:id': 'Where a batch is, and what each of its analyses found.',
+      'GET /api/v1/batch/history': 'The latest 50 batches of the server, newest first.',
+      'GET /api/v1/metrics/performance': 'How the project’s latest analysis went: its time, the lines of code it read, how dense the findings are and how connected the graph is.',
+    },
+  },
+  {
+    id: 'opportunities', name: 'What to do, and decisions', says: 'An opportunity is one thing to do, however many findings it closes. A decision on it stands until an analysis shows otherwise, and can be undone until the next analysis.',
+    operations: {
+      'GET /api/v1/inbox': 'What to do now and why: the one thing to do next, then everything that asks for a decision, a fix or an analysis, each once.',
+      'GET /api/v1/opportunities': 'The project’s opportunities in rank order, a page at a time, the closed ones last, with the decisions recorded on them.',
+      'GET /api/v1/opportunities/:id': 'One opportunity: each case with its code, the fix, its rank and the formula behind it, and what was decided.',
+      'PATCH /api/v1/opportunities/:id': 'Record a decision on one opportunity. A rejection can give its reason and say whether the finding was wrong here.',
+      'POST /api/v1/opportunities/decisions': 'Record one decision on up to 200 opportunities. Those it cannot change are named with why, and the others are changed.',
+      'POST /api/v1/opportunities/decisions/undo': 'Take back the latest decision on each of up to 200: it stands again as it did before. One decided before the latest analysis cannot be taken back, and is named with why.',
+      'GET /api/v1/gate': 'Whether the project passes its gate as it stands, what fails it, and the rules in force.',
+      'GET /api/v1/outcomes': 'What analyses verified of the opportunities: fixes, progress, fixes that came back, what is no longer detected. Newest first, 100 unless you ask for more.',
+    },
+  },
+  {
+    id: 'findings', name: 'Findings and health', says: 'What the rules found in the latest analysis, place by place, before it is grouped into things to do.',
+    operations: {
+      'GET /api/v1/findings': 'The findings, the most severe first, a page at a time, with their places, evidence and confidence.',
+      'GET /api/v1/findings/:id': 'One finding, with the code of its places.',
+      'GET /api/v1/findings/summary': 'How many findings there are of each severity and category.',
+      'GET /api/v1/findings/suppressed': 'What the repository says to leave out, with each reason; the suppressions that matched nothing, and those that cannot apply.',
+      'GET /api/v1/health-score': 'The health index and each dimension’s score, with the formula.',
+      'GET /api/v1/health-score/history': 'The health index at the end of each completed analysis on record, oldest first, with a letter grade.',
+      'GET /api/v1/health/dashboard': 'The project’s health index, where its analysis is and the size of its graph, with the server’s memory, load, uptime and version.',
+      'GET /api/v1/analytics/summary': 'How findings, opportunities and health moved over the analyses.',
+      'GET /api/v1/analytics/top-categories': 'The findings by category, the most frequent first.',
+    },
+  },
+  {
+    id: 'graph', name: 'The code and its connections', says: 'What an analysis read: files, functions, routes, packages and models, and how they are connected.',
+    operations: {
+      'GET /api/v1/search': 'Find opportunities and findings by name, text, file or id, and code by name, path or description, the closest first.',
+      'GET /api/v1/graph/stats': 'How many entities and relationships there are of each kind.',
+      'GET /api/v1/graph/search': 'Entities whose name, path or description contains any of the words, the closest first.',
+      'GET /api/v1/graph/entities': 'The entities, a page at a time.',
+      'GET /api/v1/graph/entities/:id': 'One entity: where it is and what is known of it.',
+      'GET /api/v1/graph/entities/:id/connections': 'What an entity is connected to, grouped by kind and direction, with how many there are of each and a page of them.',
+      'GET /api/v1/graph/entities/:id/neighbors': 'The entities within a few steps of one, and the relationships between them.',
+      'GET /api/v1/graph/export/:format': 'The whole graph as a file: `json` or `graphml`.',
+    },
+  },
+  {
+    id: 'timeline', name: 'What changed over time', says: 'Made from the analyses on record and what became of the opportunities, and nothing else.',
+    operations: {
+      'GET /api/v1/timeline': 'The project’s history in one answer: its completed analyses, oldest first, its trends, its months and all its events, newest first.',
+      'GET /api/v1/timeline/snapshots': 'One entry for each completed analysis on record, newest first.',
+      'GET /api/v1/timeline/months': 'What each month left the project at, what was verified in it and how long fixes took, newest first.',
+      'GET /api/v1/timeline/trends': 'The health index and each dimension over the analyses.',
+      'GET /api/v1/timeline/events': 'What happened, newest first, a page at a time.',
+    },
+  },
+  {
+    id: 'reports', name: 'Reports and schedules', says: 'A schedule can analyze the project again before it writes its report.',
+    operations: {
+      'GET /api/v1/reports/:format': 'The report of the latest analysis: `markdown`, `html`, `json` or `sarif`.',
+      'GET /api/v1/schedules': 'The schedules, and when each runs next.',
+      'POST /api/v1/schedules': 'Write a project’s report on a schedule, given as a cron expression in UTC, no more often than every 15 minutes. The project is analyzed again first unless `reanalyze` is false.',
+      'PUT /api/v1/schedules/:id': 'Change a schedule, pause it or start it again.',
+      'DELETE /api/v1/schedules/:id': 'Delete a schedule, with its runs and the reports they wrote.',
+      'POST /api/v1/schedules/:id/run': 'Run a schedule now. Answers at once with the run, which goes on after.',
+      'GET /api/v1/schedules/history': 'The runs of every schedule, newest first, with the files each wrote.',
+      'GET /api/v1/schedules/runs/:runId/:format': 'Download a file a run wrote. The server keeps the newest 500.',
+    },
+  },
+  {
+    id: 'rules', name: 'Rules and settings', says: 'What the server checks, and what an analysis does when its request does not say.',
+    operations: {
+      'GET /api/v1/rules': 'Every rule: what it finds, how sure it is and why, the languages it reads, its fix, and whether it is on.',
+      'PUT /api/v1/rules/:id': 'Turn a rule on or off for every project.',
+      'GET /api/v1/config': 'The settings in force.',
+      'PATCH /api/v1/config': 'Change what every analysis does by default: the analyzers it runs, whether a model reads it, whether installed packages are looked up, whether lines of code are kept. Turning the last one off deletes the lines already kept.',
+    },
+  },
+  {
+    id: 'production', name: 'Production metrics', says: 'What the project’s own deployment measures, read from its Prometheus endpoint.',
+    operations: {
+      'GET /api/v1/production': 'The latest read: the series, the alerts that fire, the AI spend measured, or why it failed.',
+      'PUT /api/v1/production/source': 'Connect the project to its metrics and read them at once. The token is stored encrypted and never returned.',
+      'DELETE /api/v1/production/source': 'Disconnect the project from its metrics, and delete the latest read.',
+      'POST /api/v1/production/read': 'Read the metrics now.',
+    },
+  },
+  {
+    id: 'connections', name: 'Repositories, pushes and issues', says: 'What the server may reach on your git host. A token is stored encrypted and never returned.',
+    operations: {
+      'GET /api/v1/git-credentials': 'The hosts the server holds a token for, never the tokens.',
+      'PUT /api/v1/git-credentials/:host': 'Store a read-only token for cloning private repositories of a host.',
+      'DELETE /api/v1/git-credentials/:host': 'Remove a host’s token.',
+      'GET /api/v1/push-hook': 'Whether a push analyzes its project again, and the address GitHub sends pushes to.',
+      'POST /api/v1/push-hook/secret': 'Turn it on, or give it a new secret. The secret is in this answer and never again.',
+      'DELETE /api/v1/push-hook': 'Turn it off, and delete the record of its deliveries.',
+      'GET /api/v1/push-hook/deliveries': 'The latest 50 deliveries from GitHub, newest first, and what was done with each.',
+      'POST /api/v1/hooks/github': 'Where GitHub sends its pushes. A delivery is accepted by its signature.',
+      'GET /api/v1/connections/issues': 'The hosts with a token, and every project: whether its opportunities are worked as issues, where, and what is open.',
+      'PUT /api/v1/connections/issues/hosts/:host': 'Store the token that opens and closes issues on a host.',
+      'DELETE /api/v1/connections/issues/hosts/:host': 'Remove that token.',
+      'PUT /api/v1/connections/issues/projects/:project': 'Work a project’s opportunities as issues in its GitHub repository, or stop. Turning it on opens one at once for each already accepted. A verified fix closes it. Security and privacy ones are never opened in a public repository.',
+    },
+  },
+  {
+    id: 'webhooks', name: 'Webhooks and notifications', says: 'What the server tells other systems, and when. A signed delivery carries `X-Recurrsive-Signature`.',
+    operations: {
+      'GET /api/v1/webhooks': 'The webhooks, with how their deliveries went.',
+      'POST /api/v1/webhooks': 'Send chosen events to an address, signed when a secret is given.',
+      'PATCH /api/v1/webhooks/:id': 'Change a webhook’s address or events, pause it or start it again.',
+      'DELETE /api/v1/webhooks/:id': 'Delete a webhook and the record of its deliveries.',
+      'POST /api/v1/webhooks/:id/test': 'Send a webhook a test event now, an `analysis.complete` marked `test`, and say how it went.',
+      'GET /api/v1/webhooks/:id/deliveries': 'A webhook’s deliveries on record, newest first, each with the status it was answered or why it failed.',
+      'GET /api/v1/webhooks/events': 'The events a webhook can be sent, and when each happens.',
+      'GET /api/v1/notifications/channels': 'The channels a notification can go to, and which are set up.',
+      'POST /api/v1/notifications/test': 'Send a test notification.',
+      'GET /api/v1/notifications/history': 'The latest notifications sent, newest first.',
+    },
+  },
+  {
+    id: 'people', name: 'People', says: 'An account is `viewer`, `analyst` or `admin`. The only active admin cannot be demoted, disabled or deleted.',
+    operations: {
+      'GET /api/v1/users': 'The accounts.',
+      'POST /api/v1/users': 'Create an account.',
+      'GET /api/v1/users/:id': 'One account.',
+      'PUT /api/v1/users/:id': 'Change an account, its role or its password, or disable it. Each of those three ends its sessions. You cannot lower or disable your own.',
+      'DELETE /api/v1/users/:id': 'Delete an account: its sessions end and its API keys are revoked.',
+      'PUT /api/v1/users/:id/reset-password': 'Give an account a new password. Its sessions end.',
+      'GET /api/v1/invites': 'The invitations, and which were accepted.',
+      'POST /api/v1/invites': 'Create an invitation for an email address, with a role, good for 7 days. No email is sent: its token is in this answer and never again.',
+      'DELETE /api/v1/invites/:id': 'Withdraw an invitation.',
+      'GET /api/v1/invites/:token/validate': 'Whether an invitation can still be accepted, and for which email and role.',
+      'POST /api/v1/invites/:token/accept': 'Accept an invitation: create the account and sign in.',
+      'GET /api/v1/audit': 'What was asked of the server, by whom and with which answer, newest first, a page at a time. The newest 20,000 changes and 5,000 reads are kept unless set otherwise.',
+    },
+  },
+  {
+    id: 'sso', name: 'Single sign-on', says: 'SAML 2.0. A browser completes it through the dashboard.',
+    operations: {
+      'GET /api/v1/sso/public': 'The providers a sign-in page offers.',
+      'GET /api/v1/sso/login/:provider': 'Start signing in: the address of the identity provider to send the browser to.',
+      'POST /api/v1/sso/callback/:provider': 'Where the identity provider posts its signed answer.',
+      'POST /api/v1/sso/exchange': 'Exchange the one-time code of a sign-in for a session.',
+      'GET /api/v1/sso/metadata/:provider': 'This server’s metadata for an identity provider, as XML.',
+      'GET /api/v1/sso/providers': 'The identity providers set up.',
+      'GET /api/v1/sso/providers/:id': 'One identity provider.',
+      'PUT /api/v1/sso/providers/:id': 'Set up an identity provider or change it: its address and certificate, and the role each of its groups gives.',
+      'DELETE /api/v1/sso/providers/:id': 'Remove an identity provider and end the sessions of those who sign in through it. Refused when every active admin does.',
+      'GET /api/v1/sso/service-provider/:id': 'What to enter at the identity provider: this server’s entity ID and answer address.',
+      'GET /api/v1/sso/sessions': 'The sessions opened by single sign-on.',
+      'DELETE /api/v1/sso/sessions/:id': 'End one of them.',
+    },
+  },
+  {
+    id: 'server', name: 'The server itself', says: 'Whether it runs, what it was built from, its first account and its backups.',
+    operations: {
+      'GET /health': 'Whether the server answers, and which version and commit it runs.',
+      'GET /api/v1/health': 'The same, for whoever is signed in.',
+      'GET /api/v1/health/detailed': 'The server’s process: memory, processor and platform.',
+      'GET /api/v1/setup/status': 'Whether the first account is still to be created.',
+      'POST /api/v1/setup': 'Create the first account, an admin, and sign in. The setup token is needed in production, or where one is set. Refused once there is an account.',
+      'GET /api/v1/backups': 'The backups kept, newest first, and how often one is taken.',
+      'POST /api/v1/backups': 'Take a backup now, on the server’s disk, and remove the oldest beyond the number kept. With PostgreSQL it holds the graphs only: dump the database yourself.',
+      'GET /api/v1/openapi.json': 'This description, as an OpenAPI 3.1 document.',
+      'GET /api/docs': 'This description, as a page.',
+    },
+  },
+];

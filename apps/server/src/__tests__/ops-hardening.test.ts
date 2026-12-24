@@ -216,7 +216,7 @@ describe('batches', () => {
 describe('schedules', () => {
   let projectId = '';
   beforeAll(async () => {
-    const created = await app.inject({ method: 'POST', url: '/api/v1/projects', headers: admin, payload: { name: 'ops-schedules', gitUrl: git.url, branch: 'schedules' } });
+    const created = await app.inject({ method: 'POST', url: '/api/v1/projects', headers: admin, payload: { name: 'ops-schedules', repository: git.url, branch: 'schedules' } });
     expect(created.statusCode, created.body).toBe(201);
     projectId = created.json().data.id as string;
   });
@@ -272,7 +272,7 @@ describe('deleting a project', () => {
 
 describe('projects', () => {
   it('only an admin deletes one (it erases results, decisions and history for everyone)', async () => {
-    const created = await app.inject({ method: 'POST', url: '/api/v1/projects', headers: analyst, payload: { name: 'ops-delete', gitUrl: git.url } });
+    const created = await app.inject({ method: 'POST', url: '/api/v1/projects', headers: analyst, payload: { name: 'ops-delete', repository: git.url } });
     expect(created.statusCode, created.body).toBe(201);
     const id = created.json().data.id as string;
     expect((await app.inject({ method: 'DELETE', url: `/api/v1/projects/${id}`, headers: analyst })).statusCode).toBe(403);

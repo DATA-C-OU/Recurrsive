@@ -188,6 +188,7 @@ export async function registerBatchRoutes(app: FastifyInstance): Promise<void> {
             items: { type: 'string', minLength: 1, maxLength: 4096 },
             minItems: 1,
             maxItems: MAX_PROJECTS,
+            description: 'Each a project by its id or slug, a git address, or a directory this server may read',
           },
         },
       },

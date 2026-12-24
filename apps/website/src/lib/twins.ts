@@ -19,6 +19,7 @@ import CliReference from '@/app/docs/cli-reference/page';
 import Deployment from '@/app/docs/deployment/page';
 import GettingStarted from '@/app/docs/getting-started/page';
 import Limits from '@/app/docs/limits/page';
+import Mcp from '@/app/docs/mcp/page';
 import Rules from '@/app/docs/rules/page';
 import YourData from '@/app/docs/your-data/page';
 import Example from '@/app/example/page';
@@ -34,6 +35,7 @@ export const PAGE: Readonly<Record<PagePath, () => ReactNode>> = {
   '/docs/rules': Rules,
   '/docs/cli-reference': CliReference,
   '/docs/api-reference': ApiReference,
+  '/docs/mcp': Mcp,
   '/docs/deployment': Deployment,
   '/docs/your-data': YourData,
   '/docs/architecture': Architecture,

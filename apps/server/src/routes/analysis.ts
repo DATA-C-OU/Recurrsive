@@ -70,10 +70,10 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
       body: {
         type: 'object', additionalProperties: false,
         properties: {
-          path: { type: 'string', minLength: 1, maxLength: 4096 },
-          gitUrl: { type: 'string', minLength: 1, maxLength: 2048 },
-          branch: { type: 'string', minLength: 1, maxLength: 255 },
-          analyzers: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 100 }, maxItems: 50 },
+          path: { type: 'string', minLength: 1, maxLength: 4096, description: 'A directory of the server, under those it is allowed to read' },
+          gitUrl: { type: 'string', minLength: 1, maxLength: 2048, description: 'The repository’s address, without credentials' },
+          branch: { type: 'string', minLength: 1, maxLength: 255, description: 'The branch to analyze: the repository’s default one when not given' },
+          analyzers: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 100 }, maxItems: 50, description: 'The analyzers to run: those in the settings when not given' },
           include_reasoning: { type: 'boolean', description: 'Explain every open opportunity with the configured model, reusing explanations whose input is unchanged (default: the analysis setting enable_reasoning). true is refused (403) while that setting is off, unless an admin asks' },
         },
       },

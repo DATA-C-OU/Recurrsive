@@ -15,7 +15,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { apiGetText, apiErrorResult } from '../api.js';
 import { textResult } from './result.js';
-import { defineTool } from './define.js';
+import { defineTool, onServer } from './define.js';
 
 /**
  * Register the export tools on the MCP server.
@@ -26,6 +26,7 @@ export function registerExportTools(server: McpServer): void {
   defineTool(
     server,
     'export_report',
+    onServer('viewer'),
     'Get the report the Recurrsive server generates for the project RECURRSIVE_PROJECT names (or its only project): its health, ' +
     'whether it passes its gate, its findings and its open opportunities with their evidence, as Markdown (for reading) or JSON ' +
     '(for processing); or its open opportunities as SARIF 2.1.0 (for code-scanning tools). Always the whole report.',

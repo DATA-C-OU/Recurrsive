@@ -86,7 +86,7 @@ export async function registerSetupRoutes(app: FastifyInstance): Promise<void> {
     schema: {
       body: {
         type: 'object', required: ['username', 'email', 'password'], additionalProperties: false,
-        properties: { username: S.username, email: S.email, password: S.newPassword, displayName: S.displayName, setupToken: { type: 'string', maxLength: 512 } },
+        properties: { username: S.username, email: S.email, password: S.newPassword, displayName: S.displayName, setupToken: { type: 'string', maxLength: 512, description: 'The server’s SETUP_TOKEN' } },
       },
     },
   }, async (request, reply) => {

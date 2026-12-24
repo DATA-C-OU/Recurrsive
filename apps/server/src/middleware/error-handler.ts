@@ -87,8 +87,8 @@ function validationProblem(error: FastifyError): { kind: 'unknown' | 'value'; me
   if (v.keyword === 'required' && typeof missing === 'string') {
     return { kind: 'value', message: `${named(path ? `${path}.${missing}` : missing)} is required${where}.` };
   }
-  // A query parameter of the wrong type, out of range or not in its format: its name, then ajv's own words ("must be <= 500")
-  if (inQuery && path && v.message) return { kind: 'value', message: `${named(path)} ${v.message}.` };
+  // Of the wrong type, out of range or not in its format: its name, then ajv's own words ("must be <= 500")
+  if (path && v.message) return { kind: 'value', message: `${named(path)} ${v.message}${where}.` };
   return null;
 }
 

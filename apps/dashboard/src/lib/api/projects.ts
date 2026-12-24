@@ -37,8 +37,7 @@ export interface Project {
 
 export interface ProjectInput {
   name: string;
-  repository?: string;
-  gitUrl?: string;
+  repository: string;
   /** For a git URL: the branch to analyze (default: the repository's default branch). */
   branch?: string;
   description?: string;

@@ -108,8 +108,9 @@ export function Table({ head, rows, label }: { head: string[]; rows: ReactNode[]
   // A column of short values stands beside its name on a narrow screen, and one of sentences under it
   const short = head.map((_, j) => rows.every((r) => (typeof r[j] === 'string' && r[j].length <= SHORT) || typeof r[j] === 'number'));
   return (
-    // A table wider than the screen scrolls; the keyboard reaches it, and a screen reader is told what it holds
-    <div role="region" aria-label={label ?? head.join(', ')} tabIndex={0} style={{ overflowX: 'auto' }}>
+    // A table wider than the screen scrolls; the keyboard reaches it, and a screen reader is told what it holds (a
+    // group: a reference has a hundred of them, and a region is a place it lists)
+    <div role="group" aria-label={label ?? head.join(', ')} tabIndex={0} style={{ overflowX: 'auto' }}>
       <table role="table" className="doc-table">
         <thead role="rowgroup">
           <tr role="row">

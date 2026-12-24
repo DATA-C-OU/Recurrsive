@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { analyzeChange, changeMarkdown, type SideAnalysis } from '../change.js';
+import { analyzeChange, changeMarkdown, notJudgedLine, type SideAnalysis } from '../change.js';
 import { DEFAULT_GATE } from '../gate.js';
 import { analyzeProject } from '../pipeline.js';
 import { coverageReport } from '../coverage.js';
@@ -77,6 +77,9 @@ describe('what a change does', () => {
     // Rules that read the history are named as not judged, with why
     expect(report.notJudged.rules).toEqual(expect.arrayContaining(['reliability.defect-prone-file']));
     expect(report.notJudged.reason).toContain('history');
+    // In a sentence a person reads at every run: how many and why, their names being in the data
+    expect(notJudgedLine(report)).toBe(`${report.notJudged.rules.length} rules that read the git history are not asked of a change: they judge the branch.`);
+    expect(notJudgedLine({ notJudged: { ...report.notJudged, rules: [] } })).toBe('');
 
     // The base's worktree is gone
     expect(git('worktree', 'list').split('\n')).toHaveLength(1);

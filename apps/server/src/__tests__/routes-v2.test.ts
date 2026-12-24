@@ -550,15 +550,6 @@ describe ('OpenAPI Routes', () => {
     // removed fictional features are not described
     expect(Object.keys(body.paths).some((p: string) => /marketplace|partners|cloud|simulations/.test(p))).toBe(false);
   });
-
-  it ('GET /api/docs returns HTML documentation page', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/docs' });
-    expect(res.statusCode).toBe(200);
-    expect(res.headers['content-type']).toContain('text/html');
-    const html = res.body;
-    expect(html).toContain('swagger-ui');
-    expect(html).toContain('Recurrsive API');
-  });
 });
 
 // ===========================================================================

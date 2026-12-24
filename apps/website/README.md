@@ -23,9 +23,10 @@ Every page is also Markdown, made from the elements it is drawn from
 that accepts `text/markdown`. `/llms.txt` lists them, `/llms-full.txt` is all
 of them.
 
-What the site says of the product comes from runs of the product: the results
-and the rules (`src/data/`, written by `scripts/results.mjs`), the pictures
-(`scripts/screens.mjs`) and the CLI reference (`scripts/cli-reference.mjs`).
+What the site says of the product comes from the product: the results of its
+runs (`scripts/results.mjs`), the pictures (`scripts/screens.mjs`), and the
+commands, the API's operations, the MCP tools and the rules, each printed from
+the surface itself (`scripts/references.mjs`). All of it is in `src/data/`.
 Tests (`src/__tests__`) hold them to the product, find every word of a page in
 its Markdown, follow every link, and reject claims about what does not exist.
 
@@ -38,7 +39,7 @@ its Markdown, follow every link, and reject claims about what does not exist.
 | `typecheck`, `lint` | Type-check, ESLint |
 | `node scripts/results.mjs` | Runs the product on the example projects and writes what it said, after a change to a rule |
 | `node scripts/screens.mjs` | Photographs the dashboard in both themes |
-| `node scripts/cli-reference.mjs` | Writes the CLI reference from the CLI's own help |
+| `node scripts/references.mjs` | Writes the references, after a change to a command, a route, a tool or a rule |
 
 ## License
 

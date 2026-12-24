@@ -1,5 +1,8 @@
 import { Code, DocPage, Section, Table } from '@/components/DocPage';
+import { OperationEntry } from '@/components/Reference';
+import { Inline } from '@/components/Result';
 import { pageMetadata } from '@/lib/pages';
+import { API, OPERATIONS } from '@/lib/references';
 
 export const metadata = pageMetadata('/docs/api-reference');
 
@@ -20,8 +23,9 @@ export default function ApiReferencePage() {
       title="REST API"
       intro={
         <p>
-          The OpenAPI description is generated from the routes the server registers, so it cannot drift from the code. Fetch it from your
-          server at <code>/api/v1/openapi.json</code>, or browse it at <code>/api/docs</code>.
+          All {OPERATIONS.length} operations, with the role each needs and what it takes, printed from the routes the server registers. Your own
+          server describes itself the same way: as a page at <code>/api/docs</code>, and as an OpenAPI document
+          at <code>/api/v1/openapi.json</code>, which any API client imports.
         </p>
       }
     >
@@ -38,37 +42,23 @@ curl -s $SERVER/api/v1/opportunities -H "x-api-key: $API_KEY"   # your own key: 
         </p>
       </Section>
 
-      <Section title="Common operations">
+      <Section title="Which project">
         <p>
-          A server keeps each project apart. Routes about a project take <code>?project=&lt;slug&gt;</code>; a server with one project
+          A server keeps each project apart. Routes about a project take <code>?project=&lt;id or slug&gt;</code>; a server with one project
           reads it without, and a server with several answers <code>400 PROJECT_REQUIRED</code> naming them, so what a request reads
           never changes because another project was analyzed.
         </p>
-        <Table
-          head={['Operation', 'What it does']}
-          rows={[
-            [<code key="a">POST /api/v1/analyze</code>, <>Analyze <code>{'{ gitUrl, branch? }'}</code> or an allowed local <code>{'{ path }'}</code>; 202, then progress over WebSocket</>],
-            [<code key="b">GET /api/v1/analysis/status</code>, 'Phase, progress and errors of the project’s analysis; GET /api/v1/analysis/queue: what the workspace is analyzing and what waits'],
-            [<code key="c">GET /api/v1/opportunities</code>, 'Ranked opportunities of the project’s latest analysis'],
-            [<code key="d">PATCH /api/v1/opportunities/:id</code>, <>Record a decision: <code>{'{ status, reason?, false_positive? }'}</code> (a rejection says whether the finding was wrong here, which recalibrates the rule); invalid transitions get 409</>],
-            [<code key="e">GET /api/v1/findings</code>, 'Findings with locations, evidence and confidence basis'],
-            [<code key="f">GET /api/v1/rules</code>, 'Rule catalog with precision, basis, rationale, fix; PUT /api/v1/rules/:id enables or disables'],
-            [<code key="g">GET /api/v1/outcomes</code>, 'Verified fixes, progress, regressions and no-longer-detected, newest first'],
-            [<code key="h">GET /api/v1/reports/:format</code>, 'Report of the project’s latest analysis: markdown, html, json or sarif'],
-            [<code key="j">POST /api/v1/hooks/github</code>, <>GitHub push deliveries, verified by <code>X-Hub-Signature-256</code> with the secret an admin generates (<code>POST /api/v1/push-hook/secret</code>); a push to the branch a project tracks (its own, or the repository&apos;s default) re-analyzes it</>],
-            [<code key="i">PUT /api/v1/git-credentials/:host</code>, <>Admin: store a read-only token <code>{'{ token, username? }'}</code> for cloning private repositories from that host; GET lists hosts (never tokens), DELETE removes</>],
-            [<code key="m">PUT /api/v1/connections/issues/projects/:project</code>, <>Admin: work a project&apos;s opportunities in its repository&apos;s GitHub issues <code>{'{ enabled }'}</code>: accepted opens the issue, a verified fix closes it with the evidence, a regression reopens it, a rejection closes it as not planned; a security or privacy finding is never opened on a public repository. The host&apos;s token: <code>PUT /api/v1/connections/issues/hosts/:host</code>; GET /api/v1/connections/issues lists hosts (never tokens) and projects</>],
-            [<code key="k">PUT /api/v1/production/source</code>, <>Admin: connect the project&apos;s Prometheus metrics <code>{'{ url, token? }'}</code> (token sent as a bearer, stored encrypted, never returned) and read them at once; every analysis reads them first. DELETE removes</>],
-            [<code key="l">GET /api/v1/production</code>, 'The latest read of the project’s production metrics: series, firing alerts, the AI spend measured over 24 h, or why the read failed; POST /api/v1/production/read reads now'],
-          ]}
-        />
+        <Code label="A first analysis over the API">{`curl -s -X POST $SERVER/api/v1/analyze -H "x-api-key: $API_KEY" -H 'content-type: application/json' \\
+  -d '{"gitUrl":"https://github.com/OWASP/NodeGoat"}'      # → 202 { project: { slug: "nodegoat", … }, status }
+curl -s "$SERVER/api/v1/analysis/status?project=nodegoat" -H "x-api-key: $API_KEY"
+curl -s "$SERVER/api/v1/inbox?project=nodegoat" -H "x-api-key: $API_KEY"      # what to do now, and why`}</Code>
       </Section>
 
       <Section title="Errors">
         <p>
-          Errors are <code>{'{ error, message }'}</code> with the HTTP status. Request bodies are validated against JSON schemas: unknown
-          fields are rejected with 400 rather than ignored. Before the first analysis, analysis endpoints answer 404 with{' '}
-          <code>code: &quot;NO_ANALYSIS&quot;</code>.
+          Errors are <code>{'{ error, message }'}</code> with the HTTP status, some with a <code>code</code>. A parameter or a field an
+          operation does not take, or a value outside its list, is a 400 that names it, never ignored. Before the first analysis, what
+          reads its results answers 404 with <code>code: &quot;NO_ANALYSIS&quot;</code>.
         </p>
       </Section>
 
@@ -83,7 +73,7 @@ curl -s $SERVER/api/v1/opportunities -H "x-api-key: $API_KEY"   # your own key: 
         </p>
       </Section>
 
-      <Section title="Webhooks">
+      <Section title="Webhook deliveries">
         <Table
           head={['Event', 'When']}
           rows={[
@@ -103,6 +93,12 @@ curl -s $SERVER/api/v1/opportunities -H "x-api-key: $API_KEY"   # your own key: 
         </p>
         <Code label="Verify a webhook signature (Node.js)">{VERIFY}</Code>
       </Section>
+      {API.map((area) => (
+        <Section key={area.id} id={area.id} title={area.name}>
+          <p><Inline text={area.says} /></p>
+          {area.operations.map((o) => <OperationEntry key={`${o.method} ${o.path}`} operation={o} />)}
+        </Section>
+      ))}
     </DocPage>
   );
 }

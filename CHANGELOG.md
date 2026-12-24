@@ -18,6 +18,20 @@ they remain in the git history.
   and output.
 - 53 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
+- Every reference is printed from the surface it describes: the API's 130
+  operations with what each does, the role it needs and what it takes, on the
+  website and by the server itself at `/api/docs` (a page that loads nothing,
+  in place of Swagger UI from a CDN); the MCP server's tools, resources and
+  prompts at `/docs/mcp`; the commands and the rules as before.
+- A request's body is closed as its query string is: a field an operation does
+  not take is a 400 that names it, on every operation. Creating and changing a
+  webhook had no schema, so a new signing secret sent with a change was
+  dropped without a word, and any value was kept as whether it is active.
+- Every MCP tool says whether it only reads, changes something or can remove
+  something, in the protocol's own annotations, so a client can run what only
+  reads without asking.
+- Adding a project takes its address as `repository` alone (`gitUrl` was a
+  second name for it), and a webhook's deliveries are listed newest first.
 - A decision made while a project is being analyzed stands. A run judges the
   decisions as they are when it ends, not as they were when it began: before,
   one recorded in between was answered as saved and then written over, on the

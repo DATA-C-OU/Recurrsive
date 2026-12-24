@@ -1,7 +1,7 @@
 /**
  * What the site shows of the product is what the product says now: the rules
  * printed on it are the analyzers' own, and the example was found by them.
- * A rule that changes asks for `node apps/website/scripts/results.mjs`.
+ * A rule that changes asks for both scripts named below.
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -14,7 +14,7 @@ import LimitsPage from '@/app/docs/limits/page';
 import RulesPage from '@/app/docs/rules/page';
 import { ANALYZERS, EXAMPLE, PROJECTS, RULES } from '@/lib/results';
 
-const AGAIN = 'run `pnpm build && node apps/website/scripts/results.mjs`';
+const AGAIN = 'run `pnpm build`, then apps/website/scripts/references.mjs and results.mjs';
 const PUBLIC = join(__dirname, '../../../public');
 
 afterEach(cleanup);

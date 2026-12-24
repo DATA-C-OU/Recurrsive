@@ -3,7 +3,7 @@
  *
  * The CLI reference the website publishes, built from the CLI's own help:
  * the same text `--help` prints, read from the registered commands. The
- * website's generator (apps/website/scripts/cli-reference.mjs) writes it; a
+ * website's generator (apps/website/scripts/references.mjs) writes it; a
  * test compares the published copy with it, so the docs cannot drift from
  * the CLI (names, descriptions, options, defaults, and whether a command is
  * local or works against a server).

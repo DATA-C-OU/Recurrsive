@@ -147,17 +147,18 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
         type: 'object',
         additionalProperties: false,
         properties: {
-          displayName: { type: 'string', minLength: 1, maxLength: 100 },
-          entityId: { type: 'string', maxLength: 2048 },
-          ssoUrl: { type: 'string', maxLength: 2048 },
-          certificate: { type: 'string', maxLength: 20000 },
-          autoProvision: { type: 'boolean' },
-          defaultRole: { type: 'string', enum: ['admin', 'analyst', 'viewer'] },
+          displayName: { type: 'string', minLength: 1, maxLength: 100, description: 'What its button on the sign-in page says' },
+          entityId: { type: 'string', maxLength: 2048, description: 'The identity provider’s entity ID' },
+          ssoUrl: { type: 'string', maxLength: 2048, description: 'Where it signs people in' },
+          certificate: { type: 'string', maxLength: 20000, description: 'The certificate its answers are signed with' },
+          autoProvision: { type: 'boolean', description: 'Whether signing in creates an account' },
+          defaultRole: { type: 'string', enum: ['admin', 'analyst', 'viewer'], description: 'For an account none of whose groups gives a role' },
           attributeMapping: {
             type: 'object', additionalProperties: false,
             properties: Object.fromEntries(['userId', 'email', 'firstName', 'lastName', 'role', 'groups'].map((k) => [k, { type: 'string', maxLength: 300 }])),
+            description: 'The attribute that holds each: the usual names are tried when not given',
           },
-          groupRoleMapping: { type: 'object', maxProperties: 200, additionalProperties: { type: 'string', enum: ['admin', 'analyst', 'viewer'] } },
+          groupRoleMapping: { type: 'object', maxProperties: 200, additionalProperties: { type: 'string', enum: ['admin', 'analyst', 'viewer'] }, description: 'The role each group gives, by its name' },
         },
       },
     },
@@ -226,7 +227,7 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
   // `state` is the starting browser's own secret (the dashboard keeps it in an HttpOnly cookie). It comes back
   // with the assertion as RelayState, and the sign-in is collected only by whoever holds it.
   app.get<{ Params: { provider: string }; Querystring: { state: string } }>('/api/v1/sso/login/:provider', {
-    schema: { querystring: { type: 'object', required: ['state'], properties: { state: { type: 'string', pattern: RELAY_STATE.source } } } },
+    schema: { querystring: { type: 'object', required: ['state'], properties: { state: { type: 'string', pattern: RELAY_STATE.source, description: 'A random value the caller keeps, given back with the answer' } } } },
   }, async (request, reply) => {
     const config = await store.get<SSOConfig>('sso_configs', request.params.provider);
     if (!config) return reply.status(404).send({ error: 'Not Found', message: 'SSO provider not configured' });
