@@ -41,7 +41,7 @@ const get = async <T>(path: string): Promise<T> => {
   expect(res.statusCode, res.body).toBe(200);
   return res.json().data as T;
 };
-type InFull = Opportunity & OpportunityCases;
+type InFull = Opportunity & OpportunityCases & { fix: { prompt: string; github: string | null } | null };
 const sql = async (): Promise<InFull> => {
   const list = await get<Opportunity[]>('/opportunities?limit=500');
   return get<InFull>(`/opportunities/${list.find((o) => o.tags?.[0] === 'security.sql-built-from-input')!.id}`);
@@ -80,6 +80,17 @@ describe('the code of a result', () => {
     const lists = JSON.stringify([await get('/findings?limit=500'), await get('/opportunities?limit=500')]);
     expect(lists).not.toContain('"code":{');
     expect(lists).not.toContain('"cases"');
+  });
+
+  it('is named, not carried, in what hands the opportunity to a coding agent; a closed one has none', async () => {
+    const o = await sql();
+    const place = o.cases[0]!.locations[0]!;
+    expect(o.fix!.github).toBeNull(); // a directory of the server's
+    expect(o.fix!.prompt).toContain(`- ${place.file}:${place.start_line}: ${o.cases[0]!.statement}`);
+    expect(o.fix!.prompt).not.toContain(place.code!.lines.map((l) => l.text).join('\n'));
+    const decide = (status: string) => app.inject({ method: 'PATCH', url: `/api/v1/opportunities/${o.id}?project=${id}`, headers: analyst, payload: { status } });
+    expect((await decide('rejected')).json().data.fix).toBeNull();
+    expect((await decide('proposed')).json().data.fix).toEqual(o.fix);
   });
 
   it('stays with an opportunity when it is decided on', async () => {

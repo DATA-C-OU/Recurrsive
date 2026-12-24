@@ -328,6 +328,11 @@ those the analyzed commit had, credentials redacted, kept unless the analysis
 setting `keep_code` is off (`PATCH /api/v1/config`, admin; off deletes what was
 kept, and `GET /api/v1/config` shows it as `code: { kept }`) or the
 repository's configuration says `"output": { "code": false }`.
+`fix`, beside `cases`, hands the opportunity to a coding agent: `{ prompt,
+github }`, a text with the places, what is wrong at each, how to fix it and how
+to check the fix (no code but what a statement quotes; short enough for the
+links agents open), and `owner/name` of the repository when it is on
+github.com. It is `null` for a closed opportunity.
 `PATCH /api/v1/opportunities/:id` with `{ status, reason?, false_positive? }`
 moves one through its lifecycle (a move that is not allowed answers `409` with
 the `allowed` ones). `validated` is never set by hand (`400`): the next

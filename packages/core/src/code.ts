@@ -376,6 +376,12 @@ export function hostedRepository(address: string): HostedRepository | null {
   return { kind, web: `${scheme?.toLowerCase() ?? 'https'}://${(scheme ? host : host.replace(/:\d+$/, '')).toLowerCase()}/${parts.join('/')}` };
 }
 
+/** `owner/name` of a repository on github.com, as GitHub's own tools take it; null for one kept elsewhere. */
+export function gitHubSlug(address: string): string | null {
+  const hosted = hostedRepository(address);
+  return hosted?.kind === 'github' && /^https?:\/\/github\.com\//.test(hosted.web) ? hosted.web.replace(/^https?:\/\/github\.com\//, '') : null;
+}
+
 /** A path as an address holds it; parentheses too, which would end a link written in Markdown. */
 const inAddress = (path: string): string => path.split('/').map((s) => encodeURIComponent(s).replace(/[()]/g, (c) => (c === '(' ? '%28' : '%29'))).join('/');
 

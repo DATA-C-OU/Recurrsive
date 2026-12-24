@@ -209,7 +209,7 @@ describe('OpportunityDetail', () => {
       'package.json:1Confirmed Dependencies with ranges and no lockfile beside it.',
       'examples/package.json:1Likely false positive An example never installed in CI.',
     ]);
-    expect(screen.getByText(/Findings checked \(2 of 1 location/)).toBeInTheDocument();
+    expect(screen.getByText(/It checked 2 of 1 location, those whose code it read:/)).toBeInTheDocument();
     expect(screen.getByTestId('explanation-priority')).toHaveTextContent('Priority here: Medium and certain');
     expect(screen.getByTestId('explanation-effort')).toHaveTextContent('Effort here: One install and one commit');
   });

@@ -108,6 +108,7 @@ Numbers over time, the dimensions of the health index and the findings by severi
 - The list distinguishes open, closed, rejected, archived and other server-defined states.
 - Decision updates show the actor, time, reason and server-confirmed next state.
 - An opportunity reads top to bottom, on its own page, beside the list and in the CLI: why it matters, what is wrong with the code of each place (the first open, each other a line that opens, or all at once), how to fix it, the decision with what was decided and measured so far, then what it rests on, one line each that opens: rank inputs, effort assumptions, confidence basis, quantified or explicitly unquantified impact, how a fix is verified, the risk of the change, the model's reading, labeled as one, and the rule.
+- "How to fix it" hands the opportunity to the person's own coding agent: opened there by the link the agent documents, with the prompt filled in and nothing sent, or copied for any other. What is handed over can be read first. An agent is named only when its link is documented.
 - Where there is room the decision stands beside the code and stays in sight while it is read; the opportunity open beside the list stays in sight wherever the list is scrolled to.
 - A marked-fixed status is not a verified outcome. Only a later comparable analysis can validate according to the tracked rule.
 
