@@ -205,13 +205,13 @@ function stopScheduler(): void {
 /** What a schedule's change may set; its project is set once, when it is created: its runs are reports of that project. */
 const changeableFields = {
   name: { type: 'string', minLength: 1, maxLength: 200 },
-  schedule: { type: 'string', minLength: 9, maxLength: 120 },
+  schedule: { type: 'string', minLength: 9, maxLength: 120, description: 'A cron expression of five fields, as `0 6 * * 1`' },
   timezone: { type: 'string', enum: ['UTC'] },
-  formats: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', enum: [...REPORT_FORMATS] } },
-  reanalyze: { type: 'boolean' },
+  formats: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', enum: [...REPORT_FORMATS] }, description: 'The files each run writes' },
+  reanalyze: { type: 'boolean', description: 'Whether a run analyzes the project first' },
 } as const;
 
-const scheduleFields = { ...changeableFields, projectId: { type: 'string', minLength: 1, maxLength: 200 } } as const;
+const scheduleFields = { ...changeableFields, projectId: { type: 'string', minLength: 1, maxLength: 200, description: 'The project, by id or slug' } } as const;
 
 type ScheduleBody = Partial<Pick<ScheduledReport, 'name' | 'schedule' | 'formats' | 'projectId' | 'reanalyze' | 'status'>>;
 

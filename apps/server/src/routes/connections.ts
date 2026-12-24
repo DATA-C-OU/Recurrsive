@@ -70,7 +70,7 @@ export async function registerConnectionRoutes(app: FastifyInstance): Promise<vo
     schema: {
       body: {
         type: 'object', required: ['token'], additionalProperties: false,
-        properties: { token: { type: 'string', minLength: 8, maxLength: 4096 }, api_url: { type: 'string', maxLength: 500, pattern: '^https?://[^\\s@]+$' } },
+        properties: { token: { type: 'string', minLength: 8, maxLength: 4096, description: 'One that can read and write issues' }, api_url: { type: 'string', maxLength: 500, pattern: '^https?://[^\\s@]+$', description: 'The API of a GitHub Enterprise server, when it is not at its usual address' } },
       },
     },
   }, async (request, reply) => {

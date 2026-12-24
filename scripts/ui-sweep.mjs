@@ -39,7 +39,7 @@ import { join } from 'node:path';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
-const AXE = require.resolve('axe-core/axe.min.js');
+const AXE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 
 const BASE = (process.env.SWEEP_URL ?? 'http://localhost:3001').replace(/\/$/, '');
 const USER = process.env.SWEEP_USER;
@@ -60,9 +60,8 @@ async function sitemapPages() {
   if (paths.length === 0) throw new Error(`${BASE}/sitemap.xml lists no page`);
   return [...new Set(paths)];
 }
-const PUBLIC = process.env.SWEEP_PAGES === 'sitemap'
-  ? await sitemapPages()
-  : process.env.SWEEP_PAGES?.split(',').map((s) => s.trim()).filter(Boolean);
+const listedPages = process.env.SWEEP_PAGES?.split(',').map((s) => s.trim()).filter(Boolean);
+const PUBLIC = listedPages?.includes('sitemap') ? [...new Set([...await sitemapPages(), ...listedPages.filter((p) => p !== 'sitemap')])] : listedPages;
 if (!PUBLIC && (!USER || !PASSWORD)) {
   console.error('SWEEP_USER and SWEEP_PASSWORD name the account the sweep signs in as (or SWEEP_PAGES lists the pages of a public site).');
   process.exit(2);
@@ -137,14 +136,16 @@ async function visit(page, path, view, errors, failed, opened) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   const title = await page.title();
   const h1 = (await page.locator('h1').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
-  await page.addScriptTag({ path: AXE });
+  // Run from outside the page: a page whose policy allows no script is checked as any other
+  await page.evaluate(AXE);
   const axe = await page.evaluate(async () => {
     // eslint-disable-next-line no-undef
     const r = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }, resultTypes: ['violations'] });
     return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.length, targets: v.nodes.slice(0, 3).map((n) => n.target.join(' ')) }));
   });
   const theme = await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
-  if (theme !== view.theme) errors.push(`drawn in ${theme} where ${view.theme} was chosen`);
+  // A page with no choice of its own (a report, the API's) is drawn in both, as the device asks
+  if (theme !== view.theme && theme !== 'light dark') errors.push(`drawn in ${theme} where ${view.theme} was chosen`);
   const shot = shotName(opened ? `${path} ${opened.what}` : path, view.name);
   // What is open stands in the window, not on the length of the page
   await page.screenshot({ path: join(OUT, 'shots', shot), fullPage: !opened });
@@ -162,7 +163,7 @@ const pages = [];
 let exit = 0;
 try {
   for (const view of VIEWS) {
-    const context = await browser.newContext({ viewport: { width: view.width, height: view.width >= 1024 ? 900 : 844 }, deviceScaleFactor: 1 });
+    const context = await browser.newContext({ viewport: { width: view.width, height: view.width >= 1024 ? 900 : 844 }, deviceScaleFactor: 1, colorScheme: view.theme });
     // As a person's own choice in the page is kept (packages/brand/theme.ts)
     if (view.theme !== 'light') await context.addInitScript((theme) => localStorage.setItem('recurrsive-theme', theme), view.theme);
     const page = await context.newPage();

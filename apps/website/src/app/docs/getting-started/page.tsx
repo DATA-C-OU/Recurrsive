@@ -162,24 +162,11 @@ docker compose -f docker/docker-compose.yml up --build -d
         </p>
       </Section>
 
-      <Section id="mcp" title="6. Give your AI assistant the analysis (MCP)">
+      <Section id="mcp" title="6. Give your coding agent the analysis (MCP)">
         <Code label="Claude Code">{`claude mcp add recurrsive -- node /path/to/Recurrsive/apps/mcp/dist/bin.js`}</Code>
         <p>
-          The assistant can then analyze a directory of your machine, query the knowledge graph and read findings and opportunities, so its
-          suggestions start from the same evidence. The analysis runs locally, in the MCP server&apos;s process.
-        </p>
-        <p>
-          To let it read your Recurrsive server too (projects, the timeline of recorded analyses, search, reports, batches, webhooks and
-          the audit log), give it the server&apos;s address and your own API key from <em>Your account → API keys</em> (the menu at the top right):
-        </p>
-        <Code label="Claude Code, with a server">{`claude mcp add recurrsive \\
-  -e RECURRSIVE_API_URL=https://recurrsive.example.com \\
-  -e RECURRSIVE_API_KEY=<api key> \\
-  -- node /path/to/Recurrsive/apps/mcp/dist/bin.js`}</Code>
-        <p>
-          The key acts as you, never above your current role. When the server cannot be reached, refuses the key or has not analyzed
-          anything yet, the tool says so and what to do. Every tool, resource and prompt is listed in <code>apps/mcp/README.md</code> in
-          the repository.
+          The agent can then analyze a directory of your machine, read the same list you do and ask whether each of its edits helped.
+          The analysis runs locally, in the MCP server&apos;s process. <Link href="/docs/mcp">Other clients, your server, and every tool it has</Link>.
         </p>
       </Section>
     </DocPage>

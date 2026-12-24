@@ -12,6 +12,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
+import { page } from './query.js';
 import { projectState } from '../project-states.js';
 import type { ServerState } from '../state.js';
 import { outcomesOf } from '../run-history.js';
@@ -71,7 +72,7 @@ export async function registerTimelineRoutes(app: FastifyInstance): Promise<void
     schema: {
       querystring: {
         type: 'object', additionalProperties: false,
-        properties: { limit: { type: 'integer', minimum: 1, maximum: 200, default: 50 }, offset: { type: 'integer', minimum: 0, default: 0 } },
+        properties: page(50, 200),
       },
     },
   }, async (request, reply) => {
@@ -95,7 +96,7 @@ export async function registerTimelineRoutes(app: FastifyInstance): Promise<void
    */
   app.get<{ Querystring: { baseline?: string } }>(
     '/api/v1/analysis/compare',
-    { preHandler: [authMiddleware], schema: { querystring: { type: 'object', properties: { baseline: { type: 'string', minLength: 1, maxLength: 100 } } } } },
+    { preHandler: [authMiddleware], schema: { querystring: { type: 'object', properties: { baseline: { type: 'string', minLength: 1, maxLength: 100, description: 'The earlier analysis, by its id: the one before the latest when not given' } } } } },
     async (request, reply) => {
       const state = await projectState(request);
       if (!state.isInitialized()) {

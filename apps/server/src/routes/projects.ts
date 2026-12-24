@@ -146,30 +146,22 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
     schema: {
       body: {
         type: 'object',
-        required: ['name'],
+        required: ['name', 'repository'],
         properties: {
-          name: { type: 'string', minLength: 1 },
-          repository: { type: 'string', minLength: 1 },
-          gitUrl: { type: 'string', minLength: 1 },
-          branch: { type: 'string', minLength: 1, maxLength: 200 },
-          slug: { type: 'string' },
-          description: { type: 'string' },
+          name: { type: 'string', minLength: 1, maxLength: 200, description: 'What people call it' },
+          repository: { type: 'string', minLength: 1, maxLength: 2048, description: 'Its git address, without credentials, or a directory this server may read' },
+          branch: { type: 'string', minLength: 1, maxLength: 200, description: 'The branch to analyze: the repository’s default one when not given' },
+          slug: { type: 'string', maxLength: 100, description: 'Its name in addresses, made from the name when not given' },
+          description: { type: 'string', maxLength: 2000 },
         },
         additionalProperties: false,
       },
     },
   }, async (request, reply) => {
     try {
-      const body = request.body as Partial<Project> & { gitUrl?: string };
-      const repository = body.repository ?? body.gitUrl;
+      const body = request.body as Pick<Project, 'name' | 'repository'> & Partial<Project>;
+      const { repository } = body;
       const branch = body.branch?.trim() || null;
-
-      if (!body.name || !repository) {
-        return reply.status(400).send({
-          error: 'Bad Request',
-          message: 'name and repository (or gitUrl) are required',
-        });
-      }
 
       if (hasEmbeddedCredentials(repository)) {
         return reply.status(400).send({ error: 'Bad Request', message: 'Remove the credentials from the URL; an admin can add a read-only token for its host under Settings → Repository access.' });
@@ -204,10 +196,10 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         type: 'object',
         properties: {
           name: { type: 'string', minLength: 1, maxLength: 200 },
-          slug: { type: 'string', minLength: 1, maxLength: 100 },
-          description: { type: 'string' },
-          repository: { type: 'string' },
-          branch: { type: ['string', 'null'], maxLength: 200 },
+          slug: { type: 'string', minLength: 1, maxLength: 100, description: 'Its name in addresses' },
+          description: { type: 'string', maxLength: 2000 },
+          repository: { type: 'string', maxLength: 2048, description: 'Where the same repository lives now' },
+          branch: { type: ['string', 'null'], maxLength: 200, description: 'null is the repository’s default one' },
           lookupVulnerabilities: { type: ['boolean', 'null'], description: 'Known vulnerabilities for this project: true always asks osv.dev, false never does, null follows the repository\'s configuration, then the workspace\'s setting (admin only)' },
         },
         additionalProperties: false,

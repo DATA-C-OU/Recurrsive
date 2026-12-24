@@ -69,7 +69,8 @@ export async function registerPushHookRoutes(app: FastifyInstance): Promise<void
   await app.register(async (hook) => {
     hook.removeContentTypeParser('application/json');
     hook.addContentTypeParser('application/json', { parseAs: 'string', bodyLimit: 5 * 1024 * 1024 }, (_req, body, done) => done(null, body));
-    hook.post(HOOK_PATH, async (request, reply) => {
+    // What GitHub sends is GitHub's to choose: any body, read once its signature holds
+    hook.post(HOOK_PATH, { schema: { body: {} } }, async (request, reply) => {
       const raw = typeof request.body === 'string' ? request.body : '';
       const verdict = await verifySignature(raw, header(request.headers['x-hub-signature-256']));
       if (verdict === 'off') return reply.status(404).send({ error: 'Not Found', message: 'Re-analysis on push is not turned on for this server.' });

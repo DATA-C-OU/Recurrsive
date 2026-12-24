@@ -1,12 +1,12 @@
 import Link from 'next/link';
-import { BookOpen, CircleSlash, Code2, Database, ListChecks, Network, Server, Terminal, type LucideIcon } from 'lucide-react';
+import { BookOpen, Bot, CircleSlash, Code2, Database, ListChecks, Network, Server, Terminal, type LucideIcon } from 'lucide-react';
 import { DOC_GROUPS, DOCS, pageMetadata } from '@/lib/pages';
 
 export const metadata = pageMetadata('/docs');
 
 const ICON: Readonly<Record<string, LucideIcon>> = {
   '/docs/getting-started': BookOpen, '/docs/rules': ListChecks, '/docs/cli-reference': Terminal, '/docs/api-reference': Code2,
-  '/docs/deployment': Server, '/docs/your-data': Database, '/docs/architecture': Network, '/docs/limits': CircleSlash,
+  '/docs/mcp': Bot, '/docs/deployment': Server, '/docs/your-data': Database, '/docs/architecture': Network, '/docs/limits': CircleSlash,
 };
 
 export default function DocsPage() {
@@ -39,7 +39,7 @@ export default function DocsPage() {
         <h2>For your assistant</h2>
         <p className="text-secondary">
           Every page is Markdown at its own address with <code>.md</code> after it. <a href="/llms.txt">llms.txt</a> lists them
-          and <a href="/llms-full.txt">llms-full.txt</a> is all of them in one file. To give an assistant your own analysis, <Link href="/docs/getting-started#mcp">connect it over MCP</Link>.
+          and <a href="/llms-full.txt">llms-full.txt</a> is all of them in one file. To give an assistant your own analysis, <Link href="/docs/mcp">connect it over MCP</Link>.
         </p>
       </section>
     </div>

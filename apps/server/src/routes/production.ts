@@ -49,8 +49,8 @@ export async function registerProductionRoutes(app: FastifyInstance): Promise<vo
       body: {
         type: 'object', required: ['url'], additionalProperties: false,
         properties: {
-          url: { type: 'string', minLength: 8, maxLength: 2048 },
-          token: { anyOf: [{ type: 'string', minLength: 1, maxLength: 4096, pattern: '^\\S+$' }, { type: 'null' }] },
+          url: { type: 'string', minLength: 8, maxLength: 2048, description: 'The Prometheus endpoint of the project’s deployment' },
+          token: { anyOf: [{ type: 'string', minLength: 1, maxLength: 4096, pattern: '^\\S+$' }, { type: 'null' }], description: 'Sent as a bearer token; null removes the one stored' },
         },
       },
     },

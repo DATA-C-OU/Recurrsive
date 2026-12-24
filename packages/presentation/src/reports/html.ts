@@ -10,7 +10,7 @@
  * @packageDocumentation
  */
 
-import { appendAll, evidenceLines, inlinePieces, OPPORTUNITY_KINDS, placeCount, placeName, placeShown, plural, pointsAt, type PlaceWithCode } from '@recurrsive/core';
+import { appendAll, evidenceLines, OPPORTUNITY_KINDS, placeCount, placeName, placeShown, plural, pointsAt, type PlaceWithCode } from '@recurrsive/core';
 import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
@@ -18,19 +18,7 @@ import {
   LOCATIONS_SHOWN, priorityLine, problemStatements, projectLine, verdictWords,
 } from './wording.js';
 import type { ReportSection } from './sections.js';
-import { REPORT_MARK, REPORT_THEME } from './theme.js';
-
-function esc(value: unknown): string {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
-
-/** Escaped text in which what stands between backticks is code. */
-const inline = (text: string): string => inlinePieces(text).map((piece) => (piece.code ? `<code>${esc(piece.text)}</code>` : esc(piece.text))).join('');
+import { esc, htmlTable as table, inline, standalonePage } from '../page.js';
 
 const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'] as const;
 const SEVERITY_CLASS = new Set<string>(SEVERITIES);
@@ -47,47 +35,23 @@ function gauge(score: number): string {
 </svg>`;
 }
 
+/** What a report has beyond what every page has (`page.ts`). */
 const CSS = `
-${REPORT_THEME}
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; background: var(--rc-bg-canvas); color: var(--rc-text-primary); line-height: 1.55; padding: 2.5rem 2rem; }
-main { max-width: 1000px; margin: 0 auto; }
-h1 { font-size: 1.6rem; line-height: 1.25; letter-spacing: -0.015em; }
-h2 { font-size: 1.2rem; margin: 2.5rem 0 0.9rem; }
-h3 { font-size: 1.05rem; margin-bottom: 0.4rem; }
-p, ul, ol { margin-bottom: 0.6rem; }
-p, li, h1, h3 { overflow-wrap: anywhere; } /* paths and names from the repository are long words */
-ul, ol { padding-left: 1.4rem; }
-code { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85em; background: var(--rc-fill); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
-.subtitle, .muted { color: var(--rc-text-secondary); font-size: 0.9rem; }
+.subtitle { color: var(--rc-text-secondary); font-size: 0.9rem; }
 .health { display: flex; align-items: center; gap: 2rem; flex-wrap: wrap; margin-bottom: 1rem; }
 .health > div { flex: 1 1 18rem; min-width: 0; }
-.card { background: var(--rc-bg-surface); border: 1px solid var(--rc-border-subtle); border-radius: 10px; padding: 1.25rem; margin-bottom: 1rem; }
-.scroll { overflow-x: auto; margin-bottom: 1rem; }
-table { width: 100%; border-collapse: collapse; }
-th, td { padding: 0.5rem 0.8rem 0.5rem 0; text-align: left; border-bottom: 1px solid var(--rc-border-subtle); vertical-align: top; }
-th { color: var(--rc-text-secondary); font-size: 0.85rem; font-weight: 500; }
 .badge { font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
 .badge::before { content: ''; display: inline-block; width: 0.5rem; height: 0.5rem; margin-right: 0.35rem; border-radius: 50%; background: currentColor; }
 ${SEVERITIES.map((s) => `.sev-${s} { color: var(--rc-severity-${s}); }`).join('\n')}
 .meta { color: var(--rc-text-secondary); font-size: 0.85rem; margin-bottom: 0.6rem; }
-.label { font-weight: 600; }
 .case { margin: 0 0 1rem; }
-a { color: var(--rc-brand); }
-.code { background: var(--rc-code-bg); border: 1px solid var(--rc-border); border-radius: 8px; padding: 0.5rem 0; margin-bottom: 0.8rem; overflow-x: auto; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; line-height: 1.55; }
 .code span { display: block; width: max-content; min-width: 100%; padding-right: 1rem; border-left: 2px solid transparent; }
 .code .marked { border-left-color: var(--rc-code-mark); background: color-mix(in oklab, var(--rc-code-mark) 10%, transparent); }
 .code .gap { color: var(--rc-text-secondary); padding-left: 1rem; }
 .code i { display: inline-block; width: 3.5rem; padding-right: 0.9rem; text-align: right; font-style: normal; color: var(--rc-text-tertiary); user-select: none; }
 .by-model { border-left: 2px solid var(--rc-border); padding-left: 0.9rem; margin-top: 0.8rem; }
 .attribution { color: var(--rc-text-secondary); font-size: 0.85rem; }
-@media (max-width: 640px) { body { padding: 1.25rem 1rem; } h1 { font-size: 1.35rem; } }
-@media print { body { padding: 0; } .card, .code { break-inside: avoid; } }
 `;
-
-function table(head: readonly string[], rows: readonly (readonly string[])[]): string {
-  return `<div class="scroll"><table><thead><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-}
 
 function health(report: AnalysisReport): string {
   const rows = report.health.dimensions.map((d) => d.score === null
@@ -216,25 +180,10 @@ function opportunities(report: AnalysisReport, limit?: number): string {
 /** The report as one HTML page; `sections` limits it to some of its parts (default: all), `limit` the opportunities shown in detail. */
 export function renderHtml(report: AnalysisReport, sections?: readonly ReportSection[], limit?: number): string {
   const wants = (s: ReportSection) => !sections || sections.includes(s);
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>${esc(report.title)}</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(REPORT_MARK)}">
-<style>${CSS}</style>
-</head>
-<body>
-<main>
-<h1>${esc(report.title)}</h1>
+  return standalonePage(report.title, `<h1>${esc(report.title)}</h1>
 <p class="subtitle">${esc(projectLine(report))}</p>
 ${wants('health') ? health(report) : ''}
 ${wants('gate') ? gate(report) : ''}
 ${wants('findings') ? findings(report) : ''}
-${wants('opportunities') ? `${brief(report)}\n${opportunities(report, limit)}` : ''}
-</main>
-</body>
-</html>
-`;
+${wants('opportunities') ? `${brief(report)}\n${opportunities(report, limit)}` : ''}`, CSS);
 }

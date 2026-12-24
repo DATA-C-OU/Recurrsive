@@ -7,7 +7,7 @@ export const metadata = pageMetadata('/docs/rules');
 
 function RuleEntry({ rule: r }: { rule: Rule }) {
   return (
-    <article id={r.id} className="rule">
+    <article id={r.id} className="entry">
       <h3>{r.title}</h3>
       <p className="facts">
         <Severity severity={r.severity} />

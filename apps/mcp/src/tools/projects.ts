@@ -19,7 +19,7 @@ import { z } from 'zod';
 import { apiGet, apiGetList, apiGetEnvelope, apiErrorResult } from '../api.js';
 import type { ProjectRecord, ProjectHealthRow, ServerBrief, ServerGate, ServerInbox } from '../server-types.js';
 import { jsonResult } from './result.js';
-import { defineTool } from './define.js';
+import { defineTool, onServer } from './define.js';
 
 /**
  * Register the project tools with the MCP server.
@@ -30,6 +30,7 @@ export function registerProjectTools(server: McpServer): void {
   defineTool(
     server,
     'list_projects',
+    onServer('viewer'),
     'List the projects registered on the Recurrsive server (one per analyzed repository), sorted by name, with each ' +
     'project\'s repository, detected language and frameworks, latest health score (null until it has been analyzed) ' +
     'and the time of its last analysis.',
@@ -45,9 +46,9 @@ export function registerProjectTools(server: McpServer): void {
   );
 
   defineTool(
-
     server,
     'get_project',
+    onServer('viewer'),
     'Get one project registered on the Recurrsive server by its ID or slug (from list_projects): repository, language, ' +
     'frameworks, latest health score and last analysis time.',
     {
@@ -64,9 +65,9 @@ export function registerProjectTools(server: McpServer): void {
   );
 
   defineTool(
-
     server,
     'compare_project_health',
+    onServer('viewer'),
     'Rank the projects on the Recurrsive server by the health score of their latest analysis (best first; projects ' +
     'not yet analyzed come last with a null score), with the average over the analyzed projects.',
     {},
@@ -86,9 +87,9 @@ export function registerProjectTools(server: McpServer): void {
   );
 
   defineTool(
-
     server,
     'get_analysis_brief',
+    onServer('viewer'),
     'Read from the Recurrsive server: the brief of the latest analysis of the project RECURRSIVE_PROJECT names (or the server\'s only project): where ' +
     'to start and why, which open opportunities look like noise here, and what drives the health index. Written by a ' +
     'language model from the rule engine\'s numbers and the explanations; it changes no number or rank. Each ' +
@@ -108,6 +109,7 @@ export function registerProjectTools(server: McpServer): void {
   defineTool(
     server,
     'get_inbox',
+    onServer('viewer'),
     'Read from the Recurrsive server: what to do now in the project RECURRSIVE_PROJECT names (or the server\'s only project), and why. ' +
     '`next` is the one thing to do next; `sections` holds every opportunity that asks something, each once, in the first section it fits ' +
     '(came back, fails the gate, needs a decision, accepted, waiting for an analysis), with the decisions recorded on the server applied, ' +
@@ -123,9 +125,9 @@ export function registerProjectTools(server: McpServer): void {
   );
 
   defineTool(
-
     server,
     'get_gate',
+    onServer('viewer'),
     'Read from the Recurrsive server: whether the project RECURRSIVE_PROJECT names (or the server\'s only project) passes its gate as it stands. ' +
     'Its open opportunities, with the decisions recorded on the server, are judged by the rules in force at its latest analysis: ' +
     'the project\'s own (gate in its .recurrsive/config.json, read from the analyzed commit) or the defaults (fail on high, warn on medium). ' +

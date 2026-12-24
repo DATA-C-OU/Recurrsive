@@ -27,7 +27,7 @@ results, decisions, outcomes and history.
   personal API keys, SAML SSO, audit trail, signed and retried webhooks, Slack
   notifications.
 - **API description**: generated from the registered routes at
-  `/api/v1/openapi.json` (Swagger UI at `/api/docs`), each operation with the
+  `/api/v1/openapi.json` (a page at `/api/docs`), each operation with the
   role it requires.
 
 Routes live in `src/routes/` (one module per area); `docs/API.md` and

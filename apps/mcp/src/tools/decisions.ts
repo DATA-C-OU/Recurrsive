@@ -23,7 +23,7 @@ import { OpportunityCategorySchema, OpportunityStatusSchema, placeName, placeSho
 import { apiGet, apiGetList, apiPost, apiErrorResult } from '../api.js';
 import type { ServerOpportunity, ServerOpportunityWithCases } from '../server-types.js';
 import { errorResult, jsonResult } from './result.js';
-import { defineTool } from './define.js';
+import { defineTool, onServer } from './define.js';
 
 /** The statuses a person (or an agent acting for one) may set: "validated" is the next analysis's to set. */
 const DECIDABLE = OpportunityStatusSchema.options.filter((s) => s !== 'validated');
@@ -75,6 +75,7 @@ export function registerDecisionTools(server: McpServer): void {
   defineTool(
     server,
     'list_server_opportunities',
+    onServer('viewer'),
     'List the opportunities of the selected project on the Recurrsive server, in rank order (the highest priority open ' +
     'one first), as its latest analysis and the decisions recorded since leave them: id, rank, title, severity, category, ' +
     'status and where it is. Filter by status ("open" for those not yet resolved, or one status), category or severity. ' +
@@ -102,6 +103,7 @@ export function registerDecisionTools(server: McpServer): void {
   defineTool(
     server,
     'get_server_opportunity',
+    onServer('viewer'),
     'Get one opportunity of the selected project on the Recurrsive server by its id (from list_server_opportunities): ' +
     'what is wrong case by case with the code at each place (the 20 most severe cases; case_count says how many there are), recommendation, effort, impact, validation plan, rank and priority, the ' +
     'decision recorded on it with its reason, and the issue it is tracked in when its project is tracked in its ' +
@@ -123,6 +125,7 @@ export function registerDecisionTools(server: McpServer): void {
   defineTool(
     server,
     'decide_opportunities',
+    onServer('analyst', 'writes'),
     'Record a decision on one or several opportunities of the selected project on the Recurrsive server, as the API key\'s ' +
     'owner (analyst or admin; kept in the audit trail). "accepted" takes them on: the next analysis then verifies the fix, and ' +
     'a project tracked in its repository\'s issues opens one for each. "in_progress" and "implemented" follow the work. ' +
@@ -151,6 +154,7 @@ export function registerDecisionTools(server: McpServer): void {
   defineTool(
     server,
     'undo_decisions',
+    onServer('analyst', 'writes'),
     'Take back the latest decision on one or several opportunities of the selected project on the Recurrsive server, for a ' +
     'decision made by mistake: each is again as it was before it, its earlier reason included, and an issue the decision ' +
     'opened is closed. Only a decision made since the latest analysis can be undone; the audit trail keeps both.',

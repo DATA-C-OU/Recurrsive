@@ -18,7 +18,7 @@ import { sameHealthScale } from '@recurrsive/engine';
 import { apiGet, apiErrorResult } from '../api.js';
 import type { RunChanges, Timeline, TimelineSnapshot } from '../server-types.js';
 import { errorResult, jsonResult } from './result.js';
-import { defineTool } from './define.js';
+import { defineTool, onServer } from './define.js';
 
 function runSummary(snapshot: TimelineSnapshot, run: number) {
   return {
@@ -90,6 +90,7 @@ export function registerTimelineTools(server: McpServer): void {
   defineTool(
     server,
     'get_timeline',
+    onServer('viewer'),
     'Get the Recurrsive server\'s timeline of the project RECURRSIVE_PROJECT names (or of its only project): one snapshot per completed ' +
     'analysis on record (run number, health score, findings, open opportunities, score per dimension and the outcomes the run ' +
     'recorded; recent runs are all kept, of older ones the last of each week), the months (health and open opportunities at the end ' +
@@ -123,9 +124,9 @@ export function registerTimelineTools(server: McpServer): void {
   );
 
   defineTool(
-
     server,
     'compare_analysis_runs',
+    onServer('viewer'),
     'Compare two completed analyses recorded on the Recurrsive server\'s timeline (of the project RECURRSIVE_PROJECT names, or its only project): the net ' +
     'change in health score, findings, open opportunities and each dimension\'s score, and the outcomes recorded in ' +
     'between (fixes verified, progress, regressions). Runs are numbered from 1 (the oldest on record) as in get_timeline; by ' +

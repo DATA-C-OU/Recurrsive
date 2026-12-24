@@ -51,6 +51,7 @@ const releases = [
       'Decide by keyboard, on several at once, and take it back: every decision can be undone until the next analysis, from the page, the CLI, the API and MCP, and an issue it opened is closed',
       'One place to find anything and do anything, on every page: what can be done there, every page and project, and the project’s opportunities, findings and code by name, text, file or id',
       'This website shows the product: a real result with its code, a fix followed to its check, every rule with how sure it is and why, and what it does not do yet, all written by runs of the product',
+      'References printed from the product: every operation of the API with the role it needs and what it takes, every MCP tool with whether it only reads, every command and every rule; a server describes its own API on a page that loads nothing',
       'Every page of this website is also Markdown, for an assistant: at its address with .md after it, listed in /llms.txt; the documentation has its own navigation',
       'MCP prompt fix_opportunity: the loop an agent works an opportunity in, edit by edit, until the change passes',
       'Removed: simulations, forecasting, multi-agent debate, marketplace, plugins, multi-tenancy, data masking, GraphQL and the Apache AGE backend, which returned invented data or did nothing',

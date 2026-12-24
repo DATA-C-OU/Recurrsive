@@ -87,7 +87,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     schema: {
       body: {
         type: 'object', required: ['username', 'password'], additionalProperties: false,
-        properties: { username: { type: 'string', minLength: 1, maxLength: 254 }, password: S.existingPassword },
+        properties: { username: { type: 'string', minLength: 1, maxLength: 254, description: 'Or the account’s email' }, password: S.existingPassword },
       },
     },
   }, async (request, reply) => {
@@ -225,7 +225,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     schema: {
       body: {
         type: 'object', required: ['name'], additionalProperties: false,
-        properties: { name: S.shortText, expiresAt: { anyOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }] } },
+        properties: { name: S.shortText, expiresAt: { anyOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }], description: 'When it stops working: never when not given' } },
       },
     },
   }, async (request, reply) => {
@@ -262,7 +262,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Querystring: { all?: boolean } }>('/api/v1/api-keys', {
     preHandler: authMiddleware,
     config: { access: 'viewer' },
-    schema: { querystring: { type: 'object', additionalProperties: false, properties: { all: { type: 'boolean' } } } },
+    schema: { querystring: { type: 'object', additionalProperties: false, properties: { all: { type: 'boolean', description: 'Everyone’s, for an admin' } } } },
   }, async (request, reply) => {
     const user = (request as typeof request & { user: AuthUser }).user;
     if (request.query.all && user.role !== 'admin') {

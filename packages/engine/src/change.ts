@@ -80,6 +80,12 @@ export interface ChangeReport {
 
 const NOT_JUDGED_REASON = 'they read the git history, which judges the branch, not the code the change wrote';
 
+/** What was not asked of a change, in a sentence; '' when everything was. Which rules those are is in the report's data. */
+export function notJudgedLine({ notJudged }: Pick<ChangeReport, 'notJudged'>): string {
+  const n = notJudged.rules.length;
+  return n === 0 ? '' : `${plural(n, 'rule that reads', 'rules that read')} the git history ${n === 1 ? 'is' : 'are'} not asked of a change: ${n === 1 ? 'it judges' : 'they judge'} the branch.`;
+}
+
 /** Rules whose findings depend on the history rather than the code. */
 export function historyRules(): string[] {
   return allRules().filter((r) => (r.needs ?? []).some((n) => n.startsWith('git.history'))).map((r) => r.id).sort();
@@ -334,7 +340,7 @@ export function changeMarkdown(report: ChangeReport): string {
   section('No longer judged (the rule cannot see them at the head; not counted as fixed)', report.noLongerAssessed, changeLine);
   section('Judged now (the rule could not see them at the base; not counted as introduced)', report.newlyAssessed, changeLine);
   if (report.notJudged.rules.length > 0) {
-    lines.push('', `Not judged on a change: ${report.notJudged.rules.map((r) => `\`${r}\``).join(', ')}, because ${report.notJudged.reason}.`);
+    lines.push('', notJudgedLine(report));
   }
   return `${lines.join('\n')}\n`;
 }

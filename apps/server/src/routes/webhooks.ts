@@ -16,6 +16,7 @@ import type { FastifyInstance } from 'fastify';
 import { createHmac, randomBytes } from 'node:crypto';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
+import { bodyOf } from './query.js';
 import { assertPublicUrl, safeFetch } from '../security/outbound.js';
 
 // ---------------------------------------------------------------------------
@@ -42,6 +43,11 @@ export const WEBHOOK_EVENTS: readonly WebhookEvent[] = [
   'outcome.regressed',
   'report.generated',
 ];
+
+/** What a webhook is registered or changed with. */
+const WEBHOOK_URL = { type: 'string', minLength: 1, maxLength: 2048, description: 'Where events are sent, an address the internet reaches' } as const;
+const WEBHOOK_EVENT_LIST = { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', enum: WEBHOOK_EVENTS }, description: 'The events it is sent' } as const;
+const WEBHOOK_SECRET = { type: 'string', minLength: 1, maxLength: 512, description: 'Signs every delivery; stored encrypted and never returned' } as const;
 
 /** A registered webhook configuration. */
 export interface WebhookRegistration {
@@ -347,39 +353,14 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
       events: WebhookEvent[];
       secret?: string;
     };
-  }>('/api/v1/webhooks', { preHandler: [authMiddleware] }, async (request, reply) => {
-    const { url, events, secret } = request.body ?? {};
+  }>('/api/v1/webhooks', { preHandler: [authMiddleware], schema: { body: bodyOf({ url: WEBHOOK_URL, events: WEBHOOK_EVENT_LIST, secret: WEBHOOK_SECRET }, ['url', 'events']) } }, async (request, reply) => {
+    const { url, events, secret } = request.body;
 
-    if (!url || typeof url !== 'string') {
-      return reply.status(400).send({
-        error: 'Invalid request',
-        message: 'url is required and must be a string.',
-      });
-    }
-
-    // Validate URL and prevent SSRF (resolves the host; rejects non-public addresses)
+    // Prevents SSRF: resolves the host and refuses an address that is not public
     try {
       await assertPublicUrl(url);
     } catch (err) {
       return reply.status(400).send({ error: 'Invalid request', message: `url rejected: ${err instanceof Error ? err.message : String(err)}` });
-    }
-
-    if (!events || !Array.isArray(events) || events.length === 0) {
-      return reply.status(400).send({
-        error: 'Invalid request',
-        message: 'events is required and must be a non-empty array.',
-      });
-    }
-
-    const validEvents: readonly WebhookEvent[] = WEBHOOK_EVENTS;
-
-    const invalidEvents = events.filter((e) => !validEvents.includes(e));
-    if (invalidEvents.length > 0) {
-      return reply.status(400).send({
-        error: 'Invalid events',
-        message: `Unknown event types: ${invalidEvents.join(', ')}`,
-        valid_events: validEvents,
-      });
     }
 
     const id = await generateWebhookId();
@@ -443,7 +424,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
       events?: WebhookEvent[];
       url?: string;
     };
-  }>('/api/v1/webhooks/:id', { preHandler: [authMiddleware] }, async (request, reply) => {
+  }>('/api/v1/webhooks/:id', { preHandler: [authMiddleware], schema: { body: bodyOf({ active: { type: 'boolean', description: 'false pauses its deliveries' }, events: WEBHOOK_EVENT_LIST, url: WEBHOOK_URL }) } }, async (request, reply) => {
     const { id } = request.params;
     const hook = await store.get<WebhookRegistration>('webhooks', id);
 
@@ -454,19 +435,7 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
       });
     }
 
-    const { active, events, url } = request.body ?? {};
-
-    if (events) {
-      const validEvents: readonly WebhookEvent[] = WEBHOOK_EVENTS;
-      const invalidEvents = events.filter((e: string) => !validEvents.includes(e as WebhookEvent));
-      if (invalidEvents.length > 0) {
-        return reply.status(400).send({
-          error: 'Invalid events',
-          message: `Unknown event types: ${invalidEvents.join(', ')}`,
-          valid_events: validEvents,
-        });
-      }
-    }
+    const { active, events, url } = request.body;
 
     if (active !== undefined) hook.active = active;
     if (events !== undefined) hook.events = events;
@@ -569,7 +538,8 @@ export async function registerWebhookRoutes(app: FastifyInstance): Promise<void>
       }
 
       const allDeliveries = await store.all<DeliveryLogEntry>('webhook_deliveries');
-      const history = allDeliveries.filter((d) => d.webhook_id === id);
+      // As they are kept, the oldest first; read the other way round, as every record of the server is
+      const history = allDeliveries.filter((d) => d.webhook_id === id).reverse();
 
       return reply.status(200).send({
         data: history,

@@ -35,7 +35,7 @@ import { noAnalysisResult } from './result.js';
 import type { ConnectionGroup } from '@recurrsive/graph';
 import { connectionCounts } from './connections.js';
 import { opportunityDetail } from './opportunity-detail.js';
-import { defineTool } from './define.js';
+import { defineTool, onThisMachine } from './define.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -247,9 +247,9 @@ export function registerAnalyzeTools(server: McpServer): void {
   // ── analyze_project ────────────────────────────────────────────────────
 
   defineTool(
-
     server,
     'analyze_project',
+    onThisMachine('reads', 'reaches out'),
     'Run the Recurrsive analysis pipeline in this MCP process on a project directory of this machine: ' +
     'extracts code facts, builds the knowledge graph, runs the analyzers and ranks the opportunities. ' +
     'The other local tools read this run. Nothing leaves this machine unless include_reasoning sends the open ' +
@@ -314,9 +314,9 @@ export function registerAnalyzeTools(server: McpServer): void {
   // ── get_opportunities ──────────────────────────────────────────────────
 
   defineTool(
-
     server,
     'get_opportunities',
+    onThisMachine(),
     'Get prioritized improvement opportunities from the most recent analysis. ' +
     'Opportunities are ranked by priority = the severity weights of their locations × confidence ÷ ' +
     'max(1, effort hours), the risk a fix removes per hour; closed ones (validated, rejected, archived) rank last.',
@@ -379,9 +379,9 @@ export function registerAnalyzeTools(server: McpServer): void {
   // ── get_opportunity_detail ─────────────────────────────────────────────
 
   defineTool(
-
     server,
     'get_opportunity_detail',
+    onThisMachine(),
     'Get the full detail of a specific opportunity: what is wrong case by case with the code at each place, ' +
     'impact assessment, validation plan, and rollback plan.',
     {
@@ -425,9 +425,9 @@ export function registerAnalyzeTools(server: McpServer): void {
   // ── query_graph ────────────────────────────────────────────────────────
 
   defineTool(
-
     server,
     'query_graph',
+    onThisMachine(),
     'Query the Recurrsive knowledge graph: an entity type (file, module, function, class, endpoint, model, ' +
     'dependency, pipeline, infrastructure_resource) lists those entities with how many connections of each kind they have; any other text ' +
     'is searched for in entity names, qualified names and descriptions (as search_graph does), the closest matches first.',
@@ -494,9 +494,9 @@ export function registerAnalyzeTools(server: McpServer): void {
   // ── get_health_score ───────────────────────────────────────────────────
 
   defineTool(
-
     server,
     'get_health_score',
+    onThisMachine(),
     'Get the overall health index and each dimension\'s score ' +
     'for the analyzed project. Returns a score from 0–100 with dimension ' +
     'breakdowns and top risks.',
