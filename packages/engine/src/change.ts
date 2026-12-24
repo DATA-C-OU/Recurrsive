@@ -40,8 +40,11 @@ export interface FindingChange {
   title: string;
   severity: Severity;
   category: Finding['category'];
+  /** How many places it has at `severity` or above, at the base and at the head. */
   before: number;
   after: number;
+  /** All the places it has at the head, when `severity` is not the least severe of them: `before` and `after` then count some of its places. */
+  among?: number;
   /** Where it is at the head; for one the change removed, where it was at the base. */
   locations: Array<{ file: string; line?: number }>;
   /** For an introduced finding: whether the gate's rules fail or warn on it. */
@@ -105,13 +108,40 @@ export function historyRules(): string[] {
   return allRules().filter((r) => (r.needs ?? []).some((n) => n.startsWith('git.history'))).map((r) => r.id).sort();
 }
 
+const SEVERITIES: readonly Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
+const severityRank = (s: Severity): number => SEVERITIES.indexOf(s);
 const occurrencesOf = (f: Finding): number => (typeof f.metadata?.['occurrences'] === 'number' ? f.metadata['occurrences'] : f.locations.length);
 const ruleOfFinding = (f: Finding): string => (typeof f.metadata?.['rule_id'] === 'string' ? f.metadata['rule_id'] : f.analyzer_id);
 const placesOf = (f: Finding): FindingChange['locations'] =>
   f.locations.slice(0, 20).map((l) => ({ file: l.file, ...(l.start_line !== undefined ? { line: l.start_line } : {}) }));
 
-function changeOf(f: Finding, before: number, after: number): FindingChange {
-  return { id: f.id, rule: ruleOfFinding(f), title: f.title, severity: f.severity, category: f.category, before, after, locations: placesOf(f) };
+/** How many places a finding has at each severity or above, the most severe first. */
+function placesAtOrAbove(f: Finding | undefined): number[] {
+  if (!f) return SEVERITIES.map(() => 0);
+  const of = f.locations.map((l) => l.severity ?? f.severity);
+  // What it counts beyond the places it names is as severe as it is
+  for (let more = occurrencesOf(f) - of.length; more > 0; more--) of.push(f.severity);
+  return SEVERITIES.map((_, level) => of.filter((s) => severityRank(s) <= level).length);
+}
+
+/**
+ * How a change moved a finding: the most severe level at which it has more
+ * places than it had, or else the most severe at which it has fewer.
+ * Undefined when it has as many at every level.
+ */
+function moved(base: Finding | undefined, head: Finding | undefined): { severity: Severity; before: number; after: number; grew: boolean } | undefined {
+  const [was, now] = [placesAtOrAbove(base), placesAtOrAbove(head)];
+  const grew = now.findIndex((n, level) => n > was[level]!);
+  const level = grew >= 0 ? grew : now.findIndex((n, at) => n < was[at]!);
+  return level < 0 ? undefined : { severity: SEVERITIES[level]!, before: was[level]!, after: now[level]!, grew: grew >= 0 };
+}
+
+function changeOf(f: Finding, at: { severity: Severity; before: number; after: number }, head: Finding | undefined): FindingChange {
+  const all = head ? occurrencesOf(head) : 0;
+  return {
+    id: f.id, rule: ruleOfFinding(f), title: f.title, severity: at.severity, category: f.category, before: at.before, after: at.after,
+    ...(all > at.after ? { among: all } : {}), locations: placesOf(f),
+  };
 }
 
 /** Suppressions applied, by rule and file: a change that adds one there took a finding out by a decision. */
@@ -123,9 +153,12 @@ function suppressionCounts(applied: readonly SuppressedLocation[]): Map<string, 
 
 /**
  * Compare the two sides of a change: what it introduces (a finding the base
- * did not have, or more occurrences of one), what it fixes (one gone, or
- * fewer occurrences) and what it suppresses (fewer, where it wrote a
- * suppression), and judge what it introduces by the gate's thresholds.
+ * did not have, more places of one, or a place of one made more severe: a
+ * new route into an old shell command), what it fixes (one gone, fewer
+ * places, or a place made less severe) and what it suppresses (fewer, where
+ * it wrote a suppression), and judge what it introduces by the gate's
+ * thresholds. One measure says all of these: how many places a finding has
+ * at each severity or above.
  */
 export function compareChange(base: SideAnalysis, head: SideAnalysis, gate: GateRulesInForce, notJudged: readonly string[] = historyRules()): Omit<ChangeReport, 'base' | 'head' | 'summary'> {
   const skip = new Set(notJudged);
@@ -149,26 +182,26 @@ export function compareChange(base: SideAnalysis, head: SideAnalysis, gate: Gate
   const introduced: FindingChange[] = [];
   const newlyAssessed: FindingChange[] = [];
   for (const f of atHead.values()) {
-    const before = atBase.has(f.id) ? occurrencesOf(atBase.get(f.id)!) : 0;
-    const after = occurrencesOf(f);
-    if (after <= before) continue;
+    const at = moved(atBase.get(f.id), f);
+    if (!at?.grew) continue;
     if (unjudgedAtBase(f)) {
-      newlyAssessed.push(changeOf(f, before, after));
+      newlyAssessed.push(changeOf(f, at, f));
       continue;
     }
-    const judgedLevel = gateLevelOf(gate.rules, { rule: ruleOfFinding(f), category: f.category, severity: f.severity });
-    introduced.push({ ...changeOf(f, before, after), ...(judgedLevel ? { gate: judgedLevel.level } : {}) });
+    // Judged at the severity of what it added, not of what the finding already had
+    const judgedLevel = gateLevelOf(gate.rules, { rule: ruleOfFinding(f), category: f.category, severity: at.severity });
+    introduced.push({ ...changeOf(f, at, f), ...(judgedLevel ? { gate: judgedLevel.level } : {}) });
   }
   const fixed: FindingChange[] = [];
   const suppressed: FindingChange[] = [];
   const noLongerAssessed: FindingChange[] = [];
   for (const f of atBase.values()) {
-    const before = occurrencesOf(f);
     const now = atHead.get(f.id);
-    const after = now ? occurrencesOf(now) : 0;
-    if (after >= before) continue;
+    const at = moved(f, now);
+    // One that grew at any severity is what the change introduces, whatever else of it went
+    if (!at || at.grew) continue;
     const bucket = newlySuppressed(f) ? suppressed : unjudgedAtHead(f) ? noLongerAssessed : fixed;
-    bucket.push(changeOf(now ?? f, before, after));
+    bucket.push(changeOf(now ?? f, at, now));
   }
   const bySeverity = (a: FindingChange, b: FindingChange): number => severityRank(a.severity) - severityRank(b.severity) || inTextOrder(a.rule, b.rule) || inTextOrder(a.id, b.id);
   for (const list of [introduced, fixed, suppressed, noLongerAssessed, newlyAssessed]) list.sort(bySeverity);
@@ -189,8 +222,6 @@ export function compareChange(base: SideAnalysis, head: SideAnalysis, gate: Gate
   };
 }
 
-const SEVERITIES: readonly Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
-const severityRank = (s: Severity): number => SEVERITIES.indexOf(s);
 
 /** One sentence for what a change does, as every surface says it. */
 export function describeChange(report: Pick<ChangeReport, 'introduced' | 'fixed' | 'suppressed' | 'noLongerAssessed' | 'newlyAssessed' | 'verdict' | 'reasons'>): string {
@@ -391,6 +422,15 @@ function placesText(c: FindingChange, shown = 3): string {
 
 /** One finding as a change moved it, in a line. */
 export function changeLine(c: FindingChange): string {
-  const counts = c.before === 0 || c.after === 0 ? '' : ` (${c.before} → ${c.after})`;
-  return `${c.severity} · ${c.title}${counts} · \`${c.rule}\` · ${placesText(c)}`;
+  const counts = movedText(c);
+  return `${c.severity} · ${c.title}${counts ? ` (${counts})` : ''} · \`${c.rule}\` · ${placesText(c)}`;
+}
+
+/**
+ * How many of a finding's places a change moved, when that is not simply that it is new or gone: `1 → 2`, or
+ * `0 → 1 of its 3 places` for one that has others, less severe.
+ */
+export function movedText(c: Pick<FindingChange, 'before' | 'after' | 'among'>): string {
+  if (c.among !== undefined) return `${c.before} → ${c.after} of its ${plural(c.among, 'place')}`;
+  return c.before === 0 || c.after === 0 ? '' : `${c.before} → ${c.after}`;
 }

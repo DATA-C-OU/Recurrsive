@@ -293,6 +293,23 @@ describe('hitToFinding', () => {
     expect(f.evidence).toHaveLength(25);
     expect(f.locations).toHaveLength(40);
   });
+
+  it('is as severe as the hit says, or else as the worst of its places; a place says its own only where it differs', () => {
+    const rule = allRules().find((r) => r.id === 'security.hardcoded-credential')!; // critical
+    const made = (hit: Pick<Parameters<typeof hitToFinding>[2], 'severity' | 'locations'>) => {
+      const f = hitToFinding('security', rule, { key: 'src/a.ts', message: 'm', ...hit }, '2026-11-27T00:00:00.000Z');
+      return [f.severity, f.locations.map((l) => l.severity)];
+    };
+    const at = (line: number, severity?: 'critical' | 'high' | 'medium') => ({ file: 'src/a.ts', line, column: 1, ...(severity ? { severity } : {}) });
+    // The rule's severity, said once
+    expect(made({ locations: [at(1), at(2)] })).toEqual(['critical', [undefined, undefined]]);
+    // The hit's, when it says one: its places are as severe as it, not as the rule
+    expect(made({ severity: 'high', locations: [at(1), at(2)] })).toEqual(['high', [undefined, undefined]]);
+    // The worst of its places; one that says nothing is as severe as the rule
+    expect(made({ locations: [at(1, 'medium'), at(2)] })).toEqual(['critical', ['medium', 'critical']]);
+    expect(made({ locations: [at(1, 'medium'), at(2, 'medium')] })).toEqual(['medium', [undefined, undefined]]);
+    expect(made({ severity: 'high', locations: [at(1, 'medium'), at(2)] })).toEqual(['high', ['medium', 'high']]);
+  });
 });
 
 describe('FactIndex', () => {
@@ -884,6 +901,16 @@ describe('request data reaching a sensitive sink', () => {
     expect(found.map((f) => [f.locations.map((l) => l.start_line), f.severity])).toEqual([[[10], 'high'], [[5], 'critical']]);
     expect(found[0]!.description).toContain('and nothing ties the rows to the signed-in user');
     expect(found[1]!.description).toContain('in code that checks no sign-in');
+    // Places as severe as their finding do not say it again
+    expect(found.flatMap((f) => f.locations.map((l) => l.severity))).toEqual([undefined, undefined]);
+  });
+
+  it('a finding is as severe as the worst of its places, and each says its own where they differ', async () => {
+    const q = (line: number, signedIn: boolean) => ({ kind: 'privileged_query' as const, dynamic: false, snippet: `admin.from('files') #${line}`, loc: at('app/api/files/route.ts', line), inputDerived: true, signedIn, scopedToUser: false });
+    const of = await run(facts({ files: [file('app/api/files/route.ts')], dangerous: [q(10, true), q(20, false), q(30, true)] }));
+    const [found] = of('security.privileged-query-from-request');
+    expect(found!.severity).toBe('critical');
+    expect(found!.locations.map((l) => [l.start_line, l.severity])).toEqual([[10, 'high'], [20, 'critical'], [30, 'high']]);
   });
 });
 

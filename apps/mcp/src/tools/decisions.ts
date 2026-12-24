@@ -63,6 +63,8 @@ function inFull({ cases, evidence, locations, fix: _prompt, ...o }: ServerOpport
       places: c.locations.map((l) => ({
         at: placeShown(l).name,
         ...(placeShown(l).note ? { note: placeShown(l).note } : {}),
+        // Its own severity, when it is not the case's
+        ...(l.severity ? { severity: l.severity } : {}),
         // How it is reached: each step, where it is and its line
         ...(l.way ? { way: l.way.map((step) => ({ says: step.says, at: `${step.file}:${step.start_line}`, ...(step.text ? { code: step.text } : {}) })) } : {}),
         ...(l.code ? { code: renderExcerpt(l.code) } : {}),

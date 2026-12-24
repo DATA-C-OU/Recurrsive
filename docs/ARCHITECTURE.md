@@ -822,7 +822,9 @@ the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).
   3, low 1 and info 0 (nothing to do yet): the risk a fix removes per hour of work, Weighted
   Shortest Job First (Reinertsen, *The Principles of Product Development
   Flow*), with severity as the cost of delay and the effort estimate as the
-  job's size. Each location counts with its own finding's severity, and since
+  job's size. Each location counts with its own severity (its finding's,
+  unless the place says its own: of three shell commands in a file, the one
+  request data reaches is critical and the others are not), and since
   a rule's effort grows with its locations, a problem neither gains nor loses
   rank by being spread (the formula it replaced divided by √effort, so the more
   widespread a problem the lower it ranked). `priorityFormula` is the one

@@ -326,6 +326,12 @@ export const SourceLocationSchema = z.object({
   commit: z.string().optional(),
   /** How what is wrong there is reached: the calls that hand a request's data on, or that lead to the work. Absent when it all happens at the place itself. */
   way: z.array(WayStepSchema).optional(),
+  /**
+   * How severe it is there, when that is not what it is listed under says:
+   * of three shell commands in a file, the one request data reaches. A place
+   * without it is as severe as its finding, or as the opportunity that lists it.
+   */
+  severity: SeveritySchema.optional(),
 });
 
 /** Inferred TypeScript type for {@link SourceLocationSchema}. */
@@ -500,9 +506,9 @@ export const OpportunitySchema = z.object({
   reasoning: AgentProvenanceSchema,
   /** Source locations relevant to this opportunity. */
   /**
-   * The severity this opportunity removes: for each finding, the weight of its
-   * own severity times the problems it counts as (one per location, or one
-   * for a finding whose locations are parts of one problem), summed. The
+   * The severity this opportunity removes: the weight of each problem at its
+   * own severity, summed (one problem a location, at the location's severity,
+   * or one for a finding whose locations are parts of one problem). The
    * ranking's cost of delay; computed when the opportunity is built.
    */
   severity_total: z.number().nonnegative().optional(),

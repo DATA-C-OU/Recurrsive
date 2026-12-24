@@ -22,6 +22,8 @@ export interface Place {
   url?: string;
   lines?: Array<{ n: number; pieces: Piece[] }>;
   gap?: { from: number; to: number };
+  /** How severe it is there, when that is not its opportunity's severity. */
+  severity?: string;
 }
 
 export interface ShownOpportunity {

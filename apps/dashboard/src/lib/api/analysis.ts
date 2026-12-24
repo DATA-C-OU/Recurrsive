@@ -67,6 +67,8 @@ export interface SourceLocation {
   commit?: string;
   /** How what is wrong there is reached, when that is not at the place itself. */
   way?: WayStep[];
+  /** How severe it is there, when that is not what it is listed under says. */
+  severity?: Severity;
 }
 
 /** Lines of a file as they were in the analyzed commit, credentials redacted; `gap` says which of a long stretch are left out. */

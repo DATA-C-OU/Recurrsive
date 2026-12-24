@@ -100,6 +100,28 @@ describe('how a place is reached', () => {
     ]);
   });
 
+  it('says which of a finding\'s places request data reaches: that one is as severe as the finding, the other as the rule', () => {
+    const [shell] = of('security.shell-command-from-input');
+    expect(shell!.severity).toBe('critical');
+    expect(shell!.locations.map((l) => [l.start_line, l.severity])).toEqual([[3, 'critical'], [6, 'high']]);
+  });
+
+  it('a change that leads a request to a command that was there introduces it, though the finding has no more places than before', async () => {
+    await writeFile(join(root, 'src/app.ts'), [...FILES['src/app.ts']!, "app.post('/tidy', (req, res) => { tidy(req.query.dir); res.end(); });", ''].join('\n'));
+    try {
+      const report = await analyzeChange(root, { base: 'HEAD' });
+      const shell = report.introduced.find((c) => c.rule === 'security.shell-command-from-input')!;
+      // One critical place of two before, two of two now: judged as what it added, a critical
+      expect(shell).toMatchObject({ severity: 'critical', before: 1, after: 2, gate: 'fail', detail: { on_written_lines: true } });
+      expect(shell).not.toHaveProperty('among');
+      expect(shell.detail!.locations.map((l) => [l.start_line, l.way?.map((s) => s.says)])).toEqual([[6, ['POST /tidy', 'tidy()']]]);
+      expect(report.verdict).toBe('fail');
+      expect(report.summary).toContain('introduces');
+    } finally {
+      await writeFile(join(root, 'src/app.ts'), `${FILES['src/app.ts']!.join('\n')}\n`);
+    }
+  }, 120_000);
+
   it('a change that leads a request into code that was there is shown with the way it opened', async () => {
     await writeFile(join(root, 'src/old.ts'), ["import { pool } from './db.js';", 'export const byColor = (color: string) => pool.query(`select * from cats where color = ${color}`);', ''].join('\n'));
     git('add', '--all');

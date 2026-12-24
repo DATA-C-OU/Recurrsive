@@ -29,6 +29,7 @@ export function PlaceShown({ place }: { place: Place }) {
     <figure className="place">
       <figcaption>
         {place.url ? <a href={place.url} target="_blank" rel="noopener noreferrer">{place.name}</a> : <span>{place.name}{place.about?.kind === 'missing' ? ' · missing' : ''}</span>}
+        {place.severity && <Severity severity={place.severity} />}
       </figcaption>
       {place.lines && (
         <pre className="lines" role="region" aria-label={`Code at ${place.name}`} tabIndex={0}>

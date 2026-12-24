@@ -71,6 +71,7 @@ function drawn(place, address) {
     ...(about?.kind === 'missing' || about?.kind === 'project' ? {} : { url: `${address}/${file}${about ? '' : `#L${from}${to > from ? `-L${to}` : ''}`}` }),
     ...(code ? { lines: code.lines.map((l, i) => ({ n: l.n, pieces: pieces[i] ?? [{ text: l.text }] })) } : {}),
     ...(code?.gap ? { gap: code.gap } : {}),
+    ...(place.severity ? { severity: place.severity } : {}),
   };
 }
 

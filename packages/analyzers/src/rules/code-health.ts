@@ -428,9 +428,9 @@ export const architectureRules: Rule[] = [
     fix: 'Split by responsibility (extract the branches into named functions or a lookup table) and add tests for the extracted paths first.',
     effort: { baseHours: 1, perOccurrenceHours: 3 },
     check: (facts, ix) => perFile(
-      facts.symbols.filter((s) => isComplexFunction(s) && ix.isProduct(s.loc.file)),
+      facts.symbols.filter((s) => isComplexFunction(s) && ix.isProduct(s.loc.file)).map((s) => (s.complexity >= 50 ? { ...s, severity: 'high' as const } : s)),
       (file, l) => `${file}: ${l.sort((a, b) => b.complexity - a.complexity).slice(0, 5).map((s) => `${s.name} (cognitive complexity ${s.complexity}, ${s.lineCount} lines)`).join(', ')}.`,
-      (_f, l) => ({ severity: l.some((s) => s.complexity >= 50) ? 'high' : 'medium', data: { functions: l.map((s) => ({ name: s.qualifiedName, complexity: s.complexity, lines: s.lineCount })) } }),
+      (_f, l) => ({ data: { functions: l.map((s) => ({ name: s.qualifiedName, complexity: s.complexity, lines: s.lineCount })) } }),
     ),
   },
   {

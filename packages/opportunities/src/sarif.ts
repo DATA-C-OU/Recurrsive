@@ -138,7 +138,8 @@ function sarifResults(o: Opportunity, id: string, index: number, code: KeptCode 
     return {
       ruleId: id,
       ruleIndex: index,
-      level: LEVEL[o.severity],
+      // A place that says how severe it is has its own level
+      level: LEVEL[loc?.severity ?? o.severity],
       message: { text: `${o.title}: ${o.recommendation}` },
       locations: loc ? [{ physicalLocation: physicalLocation(loc, code) }] : [],
       ...(loc?.way ? { codeFlows: [{ threadFlows: [{ locations: [...loc.way.map((step) => ({ at: step, says: step.says })), { at: loc, says: title }].map(({ at, says }) => ({ location: { physicalLocation: physicalLocation(at, code), message: { text: says } } })) }] }] } : {}),
@@ -148,7 +149,7 @@ function sarifResults(o: Opportunity, id: string, index: number, code: KeptCode 
         confidence: o.confidence,
         effortHours: o.effort.estimated_hours,
         impact: quant?.status === 'quantified' ? `${quant.low}–${quant.high} ${quant.unit}` : 'not quantified',
-        ...(o.category === 'security' ? { 'security-severity': SECURITY_SEVERITY[o.severity] } : {}),
+        ...(o.category === 'security' ? { 'security-severity': SECURITY_SEVERITY[loc?.severity ?? o.severity] } : {}),
       },
     };
   });

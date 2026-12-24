@@ -301,6 +301,10 @@ export const wayPlaces = (places: readonly SourceLocation[]): CodePlace[] => pla
 /** A way in one line: what happens at each step, and where. */
 export const wayShown = (way: readonly WayStep[]): string => way.map((step) => `${step.says} (${step.file}:${step.start_line})`).join(' → ');
 
+/** Whether two places are reached the same way: by the same steps, or neither by any. */
+const sameWay = (a: readonly WayStep[] | undefined, b: readonly WayStep[] | undefined): boolean =>
+  (a?.length ?? 0) === (b?.length ?? 0) && (a ?? []).every((step, i) => step.says === b![i]!.says && step.file === b![i]!.file && step.start_line === b![i]!.start_line);
+
 /** One line as it was kept, without what it is indented by. */
 function lineAt(kept: KeptCode | null | undefined, { file, start_line: n }: WayStep): string | undefined {
   const stretches = kept && Object.hasOwn(kept.files, file) ? kept.files[file]?.kept : undefined;
@@ -324,8 +328,14 @@ export type PlaceWithCode = Omit<SourceLocation, 'way'> & {
   places?: number;
 };
 
-/** A place as a person reads it, with what is to be said of it beside its name. */
-export function placeShown(place: Pick<PlaceWithCode, 'about'> & CodePlace): { name: string; note?: string } {
+/** A place as a person reads it, with what is to be said of it beside its name: what it is about, and how severe it is when it says so. */
+export function placeShown(place: Pick<PlaceWithCode, 'about' | 'severity'> & CodePlace): { name: string; note?: string } {
+  const { name, note: about } = namedPlace(place);
+  const note = [about, place.severity].filter(Boolean).join(', ');
+  return { name, ...(note ? { note } : {}) };
+}
+
+function namedPlace(place: Pick<PlaceWithCode, 'about'> & CodePlace): { name: string; note?: string } {
   switch (place.about?.kind) {
     case 'file':
       return { name: place.file, note: plural(place.about.lines, 'line') };
@@ -368,8 +378,8 @@ function together(places: readonly SourceLocation[], kept: KeptCode | null | und
     const near = last && stretch && first && end && last.place.file === next.file && stretch.from >= first.from
       && stretch.from <= end.to + 2 * CONTEXT + 1 && Math.max(end.to, stretch.to) - first.from + 1 + 2 * CONTEXT <= KEPT_SIZE.max
       && !aboutOf(next, kept) && !aboutOf(last.place, kept)
-      // Each says how it is reached
-      && !next.way && !last.place.way;
+      // What is said of one is said of all of them: how they are reached, and how severe they are
+      && sameWay(next.way, last.place.way) && next.severity === last.place.severity;
     if (!near) {
       out.push({ place: next, of: [next] });
       continue;

@@ -97,9 +97,10 @@ export const securityRules: Rule[] = [
     fix: 'Query through the signed-in user\'s client so row-level security applies; where the service role is needed, first check that the rows belong to the signed-in user (filter by their id from the auth call, never from the request).',
     effort: { baseHours: 1, perOccurrenceHours: 1 },
     check: (facts, ix) => perFile(
-      dangerous(['privileged_query'], (d) => d.inputDerived && !d.scopedToUser && !d.ownershipChecked && !ix.isClientCode(d.loc))(facts, (f) => ix.isProduct(f)),
+      // Where no sign-in is checked either, anyone at all can ask
+      dangerous(['privileged_query'], (d) => d.inputDerived && !d.scopedToUser && !d.ownershipChecked && !ix.isClientCode(d.loc))(facts, (f) => ix.isProduct(f))
+        .map((d) => (d.signedIn ? d : { ...d, severity: 'critical' as const })),
       (file, l) => `${plural(l.length, 'query', 'queries')} in ${file} ${l.length === 1 ? 'takes' : 'take'} request data through a client that bypasses row-level security${l.some((d) => !d.signedIn) ? ', in code that checks no sign-in' : ', and nothing ties the rows to the signed-in user'}: ${l.map((d) => inCode(d.snippet)).join('; ')}.`,
-      (_f, l) => (l.some((d) => !d.signedIn) ? { severity: 'critical' } : {}),
     ),
   },
   {
@@ -118,8 +119,8 @@ export const securityRules: Rule[] = [
       const product = (f: string): boolean => ix.isProduct(f);
       const { requestData } = ix;
       const commands = [
-        ...requestData.marked(dangerous(['child_process_exec'], (d) => d.dynamic)(facts, product)),
-        ...requestData.marked(dangerous(['child_process_spawn'], () => true)(facts, product)).filter((d) => d.reached),
+        ...requestData.marked(dangerous(['child_process_exec'], (d) => d.dynamic)(facts, product), 'critical'),
+        ...requestData.marked(dangerous(['child_process_spawn'], () => true)(facts, product), 'critical').filter((d) => d.reached),
       ];
       return perFile(commands, (file, l) => {
         const shell = l.filter((d) => d.kind === 'child_process_exec');
@@ -129,7 +130,7 @@ export const securityRules: Rule[] = [
           ...(programs.length > 0 ? [`${plural(programs.length, 'process', 'processes')} in ${file} ${programs.length === 1 ? 'is' : 'are'} started with request data: ${programs.map((d) => inCode(d.snippet)).join('; ')}.`] : []),
         ];
         return `${says.join(' ')}${programs.length > 0 ? saysHow(l) : saysWhich(l)}`;
-      }, (_f, l) => (l.some((d) => d.reached) ? { severity: 'critical', confidence: 0.85 } : {}));
+      }, (_f, l) => (l.some((d) => d.reached) ? { confidence: 0.85 } : {}));
     },
   },
   {
@@ -145,9 +146,9 @@ export const securityRules: Rule[] = [
     fix: 'Replace with explicit parsing (JSON.parse, a lookup table, or a sandboxed expression evaluator with a fixed grammar).',
     effort: { baseHours: 1, perOccurrenceHours: 2 },
     check: (facts, ix) => perFile(
-      ix.requestData.marked(dangerous(['eval', 'new_function'], (d) => d.dynamic)(facts, (f) => ix.isProduct(f))),
+      ix.requestData.marked(dangerous(['eval', 'new_function'], (d) => d.dynamic)(facts, (f) => ix.isProduct(f)), 'critical'),
       (file, l) => `${plural(l.length, 'dynamic evaluation')} in ${file}.${saysWhich(l)}`,
-      (_f, l) => (l.some((d) => d.reached) ? { severity: 'critical', confidence: 0.9 } : {}),
+      (_f, l) => (l.some((d) => d.reached) ? { confidence: 0.9 } : {}),
     ),
   },
   {
@@ -163,9 +164,9 @@ export const securityRules: Rule[] = [
     fix: 'Render text instead of HTML, or sanitize with a maintained sanitizer (DOMPurify) at the point of insertion.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
     check: (facts, ix) => perFile(
-      ix.requestData.marked(dangerous(['inner_html', 'dangerously_set_inner_html'], (d) => d.dynamic)(facts, (f) => ix.isProduct(f))),
+      ix.requestData.marked(dangerous(['inner_html', 'dangerously_set_inner_html'], (d) => d.dynamic)(facts, (f) => ix.isProduct(f)), 'high'),
       (file, l) => `${plural(l.length, 'HTML injection point')} in ${file}.${saysWhich(l)}`,
-      (_f, l) => (l.some((d) => d.reached) ? { severity: 'high', confidence: 0.8 } : {}),
+      (_f, l) => (l.some((d) => d.reached) ? { confidence: 0.8 } : {}),
     ),
   },
   {
