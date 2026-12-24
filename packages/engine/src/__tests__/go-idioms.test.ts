@@ -174,8 +174,11 @@ describe('a Go project as it is kept', () => {
 
   it('serves the description of its API, which is no operation of it', async () => {
     const spec = go('openapi: 3.0.0', 'info: { title: t, version: "1" }', 'paths:', '  /orders:', '    get: { responses: { "200": { description: ok } } }');
-    const server = (...more: string[]): string => file(['github.com/gin-gonic/gin'], 'func f(r *gin.Engine) {', '\tr.GET("/orders", h)', '\tr.GET("/swagger/*any", h)', '\tr.GET("/openapi.json", h)', ...more, '}', 'func h(c *gin.Context) {}');
+    const server = (...more: string[]): string => file(['github.com/gin-gonic/gin'], 'func f(r *gin.Engine) {', '\tr.GET("/orders", h)', '\tr.GET("/swagger/*any", h)', '\tr.GET("/openapi.json", h)', '\tr.GET("/docs", h)', ...more, '}', 'func h(c *gin.Context) {}');
     expect(await reported('api.spec-drift', { 'openapi.yaml': spec, 'a.go': server() })).toEqual([]);
     expect(await reported('api.spec-drift', { 'openapi.yaml': spec, 'a.go': server('\tr.GET("/refunds", h)') })).toHaveLength(1);
+    // What writes to an address of that name is an operation, and one the description lists is answered
+    expect(await reported('api.spec-drift', { 'openapi.yaml': spec, 'a.go': server('\tr.POST("/docs", h)') })).toHaveLength(1);
+    expect(await reported('api.spec-drift', { 'openapi.yaml': `${spec}  /docs:\n    get: { responses: { "200": { description: ok } } }\n`, 'a.go': server() })).toEqual([]);
   });
 });

@@ -147,11 +147,12 @@ one person changes, undocumented variables, duplicate routes and drift from
 an OpenAPI description. Those that follow request data, or read calls to
 language models, do not read Go yet, and an analysis of a Go project names
 them as no part of it. Source in another programming language
-(Java, C#, Rust and the rest of a list of about thirty) is recognized
-and not read: an analysis says
+(Java, C#, Rust and the others GitHub knows by a file's extension) is
+recognized and not read: an analysis says
 how many source files the rules that read code did not read, those rules say
 nothing is absent where an unread file could hold it, and a project none of
-whose source was read cannot pass the gate. What does not depend on the
+whose source was read cannot pass the gate. A project in a language nobody
+has listed yet cannot either: its files are named by their extension. What does not depend on the
 language is read everywhere: credentials written in a file, manifests and
 lockfiles, CI, containers, migrations, documents and the git history.
 

@@ -15,8 +15,8 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
-import { isProgrammingLanguage, languageName, parsedLanguageNames, plural, RecurrsiveConfigSchema, type Language, type RecurrsiveConfig, inTextOrder } from '@recurrsive/core';
-import { unreadByLanguage } from '@recurrsive/analyzers';
+import { languageName, parsedLanguageNames, plural, RecurrsiveConfigSchema, type Language, type RecurrsiveConfig, inTextOrder } from '@recurrsive/core';
+import { codeRead, unknownKinds, unreadByLanguage, type CodeRead } from '@recurrsive/analyzers';
 import { inventory, isCheckedCode } from '@recurrsive/engine';
 import { projectNameAt } from '../config/loader.js';
 import { keepResultsOutOfGit } from '../local/analysis-output.js';
@@ -44,17 +44,8 @@ export interface ProjectSurvey {
   files: number;
   /** Files of code the rules check, per parsed language, most first. */
   checked: Array<[Language, number]>;
-  /** Source files whose code will not be read, per language: one Recurrsive does not parse, or a file too large to. */
-  unread: Record<string, number>;
-}
-
-/** The project's source files the rules that read code will not read, by language: what the analysis then says of its coverage. */
-function unread(entries: Awaited<ReturnType<typeof inventory>>): Record<string, number> {
-  const counts: Record<string, number> = {};
-  for (const e of entries) {
-    if (e.role === 'source' && isProgrammingLanguage(e.language) && !isCheckedCode(e)) counts[e.language] = (counts[e.language] ?? 0) + 1;
-  }
-  return counts;
+  /** The source files whose code will and will not be read, counted as the analysis counts them. */
+  code: CodeRead;
 }
 
 export async function surveyProject(dir: string): Promise<ProjectSurvey> {
@@ -65,7 +56,7 @@ export async function surveyProject(dir: string): Promise<ProjectSurvey> {
     name: projectNameAt(dir),
     files: entries.length,
     checked: [...checked.entries()].sort((a, b) => b[1] - a[1] || inTextOrder(a[0], b[0])),
-    unread: unread(entries),
+    code: codeRead({ files: entries.map((e) => (isCheckedCode(e) ? { ...e, parsed: true as const } : e)) }),
   };
 }
 
@@ -82,10 +73,12 @@ function printSurvey(survey: ProjectSurvey): void {
     warning(`No code that Recurrsive reads was found here (it reads ${parsedLanguageNames()}): the rules that read code will not run, and an analysis will say so. ` +
       'Manifests, lockfiles, CI, containers, docs, the git history and credentials written in any file are still read.');
   }
-  const notRead = Object.values(survey.unread).reduce((n, count) => n + count, 0);
+  const notRead = survey.code.files - survey.code.read;
   if (notRead > 0) {
-    info(`${plural(notRead, 'source file')} will not be read by the rules that read code (${unreadByLanguage(survey.unread)}): Recurrsive reads ${parsedLanguageNames()}.`);
+    info(`${plural(notRead, 'source file')} will not be read by the rules that read code (${unreadByLanguage(survey.code.unread)}): Recurrsive reads ${parsedLanguageNames()}.`);
   }
+  const unknown = unknownKinds(survey.code);
+  if (unknown) info(`Of what Recurrsive finds here, ${unknown}: if they are code, none of it will be judged.`);
 }
 
 /**

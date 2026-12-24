@@ -10,15 +10,22 @@
  * language that is not parsed is recognized by its files' extension, so its files
  * count as the project's source (their size, their history, the credentials
  * written in them are read as any text is), and every surface can say that
- * the rules that read code did not read them. An extension two languages
- * share (`.m`, `.fs`) is left out: a file is never named as a language it
- * may not be in.
+ * the rules that read code did not read them.
  *
- * Markup, styles, data and shell are not in it: no rule that reads code was
- * written for them, and saying of every repository that its shell scripts
- * were not read would say nothing.
+ * What is only recognized comes from the table GitHub keeps of every
+ * language (./file-kinds.ts): a language not in the table below is known by
+ * its name there. An extension several languages share (`.m`, `.fs`) is code,
+ * and is called by the extension: a file is never named as a language it may
+ * not be in. Markup, styles, data, builds and shell are no code here: no rule
+ * that reads code was written for them, and saying of every repository that
+ * its shell scripts were not read would say nothing.
+ *
+ * And there is always a language younger than any table. A text file whose
+ * extension nobody lists is of a kind Recurrsive does not know, and that is
+ * said ({@link isUnknownKind}), never passed over.
  */
 
+import { CODE_BY_EXTENSION, CODE_OF_SEVERAL, NO_CODE } from './file-kinds.js';
 import type { Ecosystem } from './types/facts.js';
 import { listed } from './utils/text.js';
 
@@ -72,9 +79,14 @@ export type ProgrammingLanguageId = keyof typeof PROGRAMMING_LANGUAGES;
 
 const IDS = Object.keys(PROGRAMMING_LANGUAGES) as ProgrammingLanguageId[];
 
+const isListed = (language: string): language is ProgrammingLanguageId => Object.hasOwn(PROGRAMMING_LANGUAGES, language);
+
+/** The code only the wider table knows: a language by its name (`OCaml`), or by the extension several share (`.m`). */
+const RECOGNIZED: ReadonlySet<string> = new Set([...Object.values(CODE_BY_EXTENSION), ...CODE_OF_SEVERAL]);
+
 /** Whether a language (as a file's `language` says it) is a programming language. */
-export function isProgrammingLanguage(language: string): language is ProgrammingLanguageId {
-  return Object.hasOwn(PROGRAMMING_LANGUAGES, language);
+export function isProgrammingLanguage(language: string): boolean {
+  return isListed(language) || RECOGNIZED.has(language);
 }
 
 /** The languages whose code is read. */
@@ -83,18 +95,27 @@ export const PARSED_LANGUAGES: ReadonlySet<string> = new Set<string>(
 );
 
 /** The language each extension says a file is in. */
-export const PROGRAMMING_LANGUAGE_BY_EXTENSION: ReadonlyMap<string, ProgrammingLanguageId> = new Map(
-  IDS.flatMap((id) => PROGRAMMING_LANGUAGES[id].extensions.map((extension) => [extension, id] as const)),
-);
+export const PROGRAMMING_LANGUAGE_BY_EXTENSION: ReadonlyMap<string, string> = new Map([
+  ...CODE_OF_SEVERAL.map((extension) => [extension, extension] as const),
+  ...Object.entries(CODE_BY_EXTENSION),
+  ...IDS.flatMap((id) => PROGRAMMING_LANGUAGES[id].extensions.map((extension) => [extension, id] as const)),
+]);
+
+const KNOWN_KINDS: ReadonlySet<string> = new Set(NO_CODE);
+
+/** Whether nothing says what files of an extension are: no language's, and no kind of text known to hold no code. */
+export function isUnknownKind(extension: string): boolean {
+  return /^\.[a-z][\w+-]*$/.test(extension) && !PROGRAMMING_LANGUAGE_BY_EXTENSION.has(extension) && !KNOWN_KINDS.has(extension);
+}
 
 /** A language's name as written in a sentence ("C#", "TypeScript"); another kind of file's language as it is. */
 export function languageName(language: string): string {
-  return isProgrammingLanguage(language) ? PROGRAMMING_LANGUAGES[language].name : language;
+  return isListed(language) ? PROGRAMMING_LANGUAGES[language].name : language;
 }
 
 /** The ecosystem whose packages code in a language imports, when it is one whose packages are read. */
 export function ecosystemOf(language: string): Ecosystem | undefined {
-  const known: ProgrammingLanguage | undefined = isProgrammingLanguage(language) ? PROGRAMMING_LANGUAGES[language] : undefined;
+  const known: ProgrammingLanguage | undefined = isListed(language) ? PROGRAMMING_LANGUAGES[language] : undefined;
   return known?.ecosystem;
 }
 

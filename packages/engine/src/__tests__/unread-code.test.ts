@@ -93,6 +93,59 @@ describe('a project none of whose code is in a language that is read', () => {
   });
 });
 
+describe('a project in a language nobody lists', () => {
+  const PROOF = { 'src/main.rt': 'fn main() requires { true } ensures { true } {\n}\n', 'src/lib.rt': 'fn half(n: u32) -> u32 { n / 2 }\n', 'proofs/main.antt': 'theorem halves : True := by trivial\n', 'README.md': '# proved\n', 'Makefile': 'all:\n\tbuild\n', 'data/table.csv': 'a,b\n1,2\n' };
+  const KINDS = '3 files are of kinds it does not know (.rt 2, .antt 1)';
+
+  it('is said to hold files of kinds that are not known, and cannot be said to pass its gate', async () => {
+    const run = await analyzeProject(await repository(PROOF));
+    expect(run.coverage.code).toEqual({ files: 0, read: 0, unread: {}, unknown: { '.rt': 2, '.antt': 1 } });
+    expect(new Set(forCode(run).map((skip) => skip.reason))).toEqual(new Set([`no code in a language Recurrsive reads was found (it reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components; ${KINDS})`]));
+    const verdict = evaluateGate({ opportunities: [], coverage: run.coverage });
+    expect(verdict.verdict).toBe('fail');
+    expect(verdict.reasons).toEqual([`No code Recurrsive knows was found, and ${KINDS}: nothing was judged, so it cannot be said to pass.`]);
+  });
+
+  it('says nothing of such files beside code it knows: what notes or data are called is no sign of code', async () => {
+    const run = await analyzeProject(await repository({ ...PROOF, 'src/app.ts': 'export const a = 1;\n' }));
+    expect(run.coverage.code).toEqual({ files: 1, read: 1, unread: {} });
+    expect(evaluateGate({ opportunities: [], coverage: run.coverage }).verdict).toBe('pass');
+  });
+
+  it('is named by its language where GitHub\'s table has it, and by its extension where several share one', async () => {
+    const run = await analyzeProject(await repository({ 'src/main.nim': 'echo "hello"\n', 'src/solve.f90': 'program solve\nend program\n', 'src/App.fs': 'let main = 0\n', 'infra/main.tf': 'resource "x" "y" {}\n', 'api/v1.proto': 'syntax = "proto3";\n' }));
+    // Infrastructure and an interface's description are no code a rule was written for
+    expect(run.coverage.code).toEqual({ files: 3, read: 0, unread: { Nim: 1, Fortran: 1, '.fs': 1 } });
+    expect(evaluateGate({ opportunities: [], coverage: run.coverage }).reasons.join()).toContain('None of the project\'s 3 source files was read (.fs 1, Fortran 1, Nim 1;');
+  });
+});
+
+describe('a project whose code is all where scripts, examples or tests are kept', () => {
+  it.each([
+    ['a console program in bin/', { 'bin/main.ml': 'let () = print_endline "hello"\n', 'dune-project': '(lang dune 3.0)\n' }, { files: 1, read: 0, unread: { '.ml': 1 } }],
+    ['a repository of examples', { 'examples/one.rs': 'fn main() {}\n', 'examples/two.rs': 'fn main() {}\n', 'tests/one.rs': '#[test]\nfn a() {}\n' }, { files: 2, read: 0, unread: { rust: 2 } }],
+    ['a suite of tests', { 'tests/one_test.exs': 'assert 1 + 1 == 2\n', 'README.md': '# suite\n' }, { files: 1, read: 0, unread: { elixir: 1 } }],
+  ])('has it as its code: %s was not read, and cannot be said to pass', async (_, files, code) => {
+    const run = await analyzeProject(await repository(files));
+    expect(run.coverage.code).toEqual(code);
+    const verdict = evaluateGate({ opportunities: [], coverage: run.coverage });
+    expect(verdict.verdict).toBe('fail');
+    expect(verdict.reasons.join()).toContain('source file');
+  });
+
+  it('is read like any other where its language is', async () => {
+    const run = await analyzeProject(await repository({ 'scripts/report.py': 'import json\n\nprint(json.dumps({}))\n', 'README.md': '# report\n' }));
+    expect(run.coverage.code).toEqual({ files: 1, read: 1, unread: {} });
+    expect(run.coverage.productLines).toBeGreaterThan(0);
+    expect(evaluateGate({ opportunities: [], coverage: run.coverage }).verdict).toBe('pass');
+  });
+
+  it('is not what a script beside its source is: those say nothing of what was not read of the product', async () => {
+    const run = await analyzeProject(await repository({ 'src/app.ts': 'export const a = 1;\n', 'scripts/clean.pl': 'print "clean";\n' }));
+    expect(run.coverage.code).toEqual({ files: 1, read: 1, unread: {} });
+  });
+});
+
 describe('a repository with no code at all', () => {
   it('says the rules that read code did not run, and passes its gate: there is no source it left unread', async () => {
     const run = await analyzeProject(await repository({ 'README.md': '# notes\n', 'docs/guide.md': '# guide\n', 'deploy/values.yaml': 'replicas: 2\n' }));

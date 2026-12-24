@@ -41,8 +41,11 @@ production. Finishing what exists comes before adding what does not.
 
 ## Primitives with sensible defaults, never single-case solutions
 
-When one case needs fixing, build the mechanism the case is an instance of,
-and give it defaults that are right without configuration. One concept does
+Widen what the product can do before adding a case to it. When one case needs
+fixing, build the mechanism the case is an instance of, ask of what else it
+holds (every language, every surface, every project), and give it defaults
+that are right without configuration: whoever uses it meets something clear
+that works, with nothing to set up first. One concept does
 one job everywhere: one pipeline, one meaning of a number, one gate, one rate
 limit, one way a page learns that data changed. A special case added beside
 an existing mechanism is a sign the mechanism is the thing to fix. A guard
@@ -50,8 +53,8 @@ an existing mechanism is a sign the mechanism is the thing to fix. A guard
 
 ## Working with others
 
-Recurrsive is built by a lead, the Master, and collaborators (today one,
-Codio). The owner designates the Master: one lead agent/session, independent of model,
+Recurrsive is built by a lead, the Master, and collaborators (today
+Codio and Rekio). The owner designates the Master: one lead agent/session, independent of model,
 vendor or coding environment. The Master reviews every change, merges,
 deploys and verifies. The role transfers only by explicit hand-off. AGENTS.md
 says how work is claimed, how a contribution is reviewed and how it lands.

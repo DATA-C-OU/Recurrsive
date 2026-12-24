@@ -436,6 +436,9 @@ export const dependencyRules: Rule[] = [
  */
 const SITE_FILE = /^\/(?:robots\.txt|sitemap[\w-]*\.xml|favicon\.ico|(?:site\.)?manifest\.(?:json|webmanifest)|\.well-known\/.+)$|\/(?:swagger(?:-ui)?|redoc|api-docs|openapi)(?:\.(?:json|ya?ml))?(?:\/[^{:]*)?(?:\/?[:*{][^/]*)?$/i;
 
+/** Whether a route is part of a site and no operation of its API: a file of the above, or the page an API's documentation is read on (`GET /docs`, FastAPI's own place for it and what others take after it). */
+const servesTheSite = (route: Pick<EndpointFact, 'method' | 'path'>): boolean => SITE_FILE.test(route.path) || (route.method === 'GET' && /\/docs\/?$/i.test(route.path));
+
 /** A path that is only the root: a router's or a controller's own, mounted elsewhere, so it does not say which route it is. */
 const UNPLACED = /^\/$/;
 
@@ -709,7 +712,7 @@ export const docsRules: Rule[] = [
     category: 'documentation',
     severity: 'low',
     precision: 0.85,
-    basis: 'Names read via process.env, os.environ or Go\'s os.Getenv (through the project\'s own function too, and those a field\'s tag or a flag names) in product code, compared with what the people who configure the project read: the keys of the .env example files of the package the code is in (or of one above it), and every document and deployment configuration that names the variable. One entry per variable, at the first place it is read. A variable the repository sets itself (an assignment in shipped code, the environment it gives a process it starts, the env block of a Next.js configuration, a bundler\'s define, the ENV of the image a Dockerfile builds) is nobody\'s to provide, and one the program\'s own help lists beside its flag is written down there. Variables a runtime, a shell, an operating system or a service manager sets are ignored',
+    basis: 'Names read via process.env, os.environ or Go\'s os.Getenv (through the project\'s own function too, and those a field\'s tag or a flag names) in product code, compared with what the people who configure the project read: the .env example files of the package the code is in (or of one above it), by the variables they give and those their comments explain, and every document, example of a configuration and deployment configuration that names the variable. One entry per variable, at the first place it is read. A variable the repository sets itself (an assignment in shipped code, the environment it gives a process it starts, the env block of a Next.js configuration, a bundler\'s define, the ENV of the image a Dockerfile builds) is nobody\'s to provide, and one the program\'s own help lists beside its flag is written down there. Variables a runtime, a shell, an operating system or a service manager sets are ignored',
     rationale: 'Configuration that is written down nowhere is discovered at runtime, usually as a production incident or a broken local setup.',
     fix: 'Add each variable to the env example, or to the document that lists the configuration, with what it does and whether it is required.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.1 },
@@ -717,17 +720,18 @@ export const docsRules: Rule[] = [
       const reads = providedFromOutside(facts, ix);
       if (reads.length === 0) return [];
       // Named in a document or in a deployment's configuration, wherever in the repository: the project's own account of its configuration
-      const referenced = new Set(facts.docs.filter((d) => d.kind === 'env_reference').flatMap((d) => d.keys ?? []));
       const packageDir = packageByPath(facts);
-      const examples = facts.docs.filter((d) => d.kind === 'env_example').map((d) => ({ ...d, dir: packageDir(d.path) }));
+      const exampleAt = new Set(facts.docs.filter((d) => d.kind === 'env_example').map((d) => d.path));
+      const examples = facts.docs.filter((d) => exampleAt.has(d.path)).map((d) => ({ ...d, dir: packageDir(d.path) }));
+      const referenced = new Set(facts.docs.filter((d) => d.kind === 'env_reference' && !exampleAt.has(d.path)).flatMap((d) => d.keys ?? []));
       return [...firstReadByPackage(reads, packageDir)].sort(([x], [y]) => inTextOrder(x, y)).flatMap(([dir, variables]) => {
-        // An example speaks for the package it is in and for the packages under it
+        // An example speaks for the package it is in and for the packages under it, by the variables it gives and those its comments explain
         const covering = examples.filter((example) => example.dir === '' || dir === example.dir || dir.startsWith(`${example.dir}/`));
         const inExamples = new Set(covering.flatMap((example) => example.keys ?? []));
         // What a field's tag names may be the end of what the program reads: a longer name that ends so is the variable's
         const isWritten = (name: string, read: EnvVarFact): boolean => [inExamples, referenced].some((names) => names.has(name) || (read.endsWith === true && [...names].some((n) => n.endsWith(`_${name}`))));
         const missing = [...variables].filter(([name, read]) => !isWritten(name, read)).map(([name]) => name).sort();
-        return notWrittenDown(dir, missing, variables, covering.map((example) => example.path));
+        return notWrittenDown(dir, missing, variables, covering.filter((example) => example.kind === 'env_example').map((example) => example.path));
       });
     },
   },
@@ -1039,9 +1043,9 @@ export const apiRules: Rule[] = [
     },
     check: (facts, ix) => {
       // A server a tool wrote from the description answers it: nothing is said of its routes, and they are the ones described
-      const routes = [...facts.endpoints.filter((e) => ix.isProduct(e.loc.file)), ...facts.generatedEndpoints ?? []].filter((e) => !SITE_FILE.test(e.path));
-      // A route registered for every method answers any operation on its path; it is not itself an operation to document
-      const code = routes.filter((e) => e.method !== 'ALL');
+      const routes = [...facts.endpoints.filter((e) => ix.isProduct(e.loc.file)), ...facts.generatedEndpoints ?? []];
+      // A route registered for every method, and one of the site's own, answers what a description says of its path; neither is an operation to document
+      const code = routes.filter((e) => e.method !== 'ALL' && !servesTheSite(e));
       const routesByPath = byAddress(routes);
       const isRoute = (o: { method: string; norm: string }): boolean => routesByPath.matching(o.norm).some((e) => answers(e, o.method));
       // Each document is compared only when it describes this code: at least one of its operations is a route here
