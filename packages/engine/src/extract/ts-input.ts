@@ -10,7 +10,7 @@
 import ts from 'typescript';
 import type { HttpFramework, SymbolFact } from '@recurrsive/core';
 import { calleeRef } from './ts-calls.js';
-import { isBodyRead, readsRequestBody } from './ts-routes.js';
+import { REQUEST, isBodyRead, readsRequestBody } from './ts-routes.js';
 import { isFormatReaderPackage, isRuntimeModule, packageNameOf } from './frameworks.js';
 import { EITHER_OPERATORS, FLAG_OPERATORS, bindingNames, declarationOf, moduleOf, rootIdentifier, unwrap } from './ts-syntax.js';
 
@@ -215,8 +215,8 @@ class BodyNames {
   }
 }
 
-/** The request's body as a handler's code has it. */
-const requestBody = (code: ts.Node, framework: HttpFramework): BodyNames => new BodyNames(code, (node) => isBodyRead(node, framework));
+/** The request's body as a handler's code has it: what it reads, and the parameters it is given it in. */
+const requestBody = (code: ts.Node, framework: HttpFramework, given: readonly string[] = []): BodyNames => new BodyNames(code, (node) => isBodyRead(node, framework), given);
 
 /**
  * Whether code takes something from the request's body: it reads the body,
@@ -300,9 +300,9 @@ export interface HandedTo {
  * `receive({ secret, body })`): a function of the project that checks what
  * it is handed there checks the body, one call from the handler.
  */
-export function handsBodyTo(code: ts.Node, framework: HttpFramework): HandedTo[] {
+export function handsBodyTo(code: ts.Node, framework: HttpFramework, given: readonly string[] = []): HandedTo[] {
   if (!readsRequestBody(code, framework)) return [];
-  const body = requestBody(code, framework);
+  const body = requestBody(code, framework, given);
   const handed: HandedTo[] = [];
   const visit = (n: ts.Node): void => {
     if (handed.length >= MAX_HANDED || ts.isTypeNode(n)) return;
@@ -326,9 +326,12 @@ export function handsBodyTo(code: ts.Node, framework: HttpFramework): HandedTo[]
   return handed.slice(0, MAX_HANDED);
 }
 
+/** A part of the request read by a name the code is given: `req[part]`, which may be the body. */
+const isPartAsTold = (n: ts.Node): boolean => ts.isElementAccessExpression(n) && ts.isIdentifier(n.expression) && REQUEST.has(n.expression.text) && ts.isIdentifier(unwrap(n.argumentExpression));
+
 /** What a function does with the body of a request, when it takes something from one: read for every function, since what answers a route is often written in another file than registers it. */
 export function takesBodyOf(fn: ts.Node, framework: HttpFramework): Pick<SymbolFact, 'takesBody'> {
-  if (!takesFromBody(fn, framework)) return {};
+  if (!takesFromBody(fn, framework)) return checks(fn, new BodyNames(fn, isPartAsTold)) ? { takesBody: { checked: true, asTold: true } } : {};
   const checked = checksInput(fn) || checksWhatItReads(fn, framework);
   const handedTo = checked ? [] : handsBodyTo(fn, framework);
   return { takesBody: { checked, ...(handedTo.length > 0 ? { handedTo } : {}) } };

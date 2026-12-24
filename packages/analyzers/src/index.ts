@@ -45,6 +45,10 @@ export {
   type CodeRead,
 } from './rules/index.js';
 
+// ─── What a request passes through before its handler, asked in three answers ──
+
+export { bodyCheckedFirst, passes, type Answer } from './rules/passes.js';
+
 // ─── Factory ──────────────────────────────────────────────────────────────────
 
 export { createDefaultAnalyzers } from './create-defaults.js';

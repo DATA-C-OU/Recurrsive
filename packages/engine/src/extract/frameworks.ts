@@ -9,7 +9,7 @@ import { builtinModules } from 'node:module';
 const FRAMEWORK_PACKAGES: Readonly<Record<string, string>> = {
   next: 'next', react: 'react', 'react-native': 'react-native', vue: 'vue', svelte: 'svelte', 'solid-js': 'solid',
   '@angular/core': 'angular', nuxt: 'nuxt', nitropack: 'nitro', nitro: 'nitro', astro: 'astro', remix: 'remix', '@remix-run/node': 'remix', '@remix-run/react': 'remix', '@remix-run/dev': 'remix', '@react-router/dev': 'react-router',
-  fastify: 'fastify', express: 'express', hono: 'hono', koa: 'koa', '@koa/router': 'koa', 'koa-router': 'koa', '@nestjs/core': 'nestjs', '@nestjs/common': 'nestjs',
+  fastify: 'fastify', 'fastify-plugin': 'fastify', express: 'express', hono: 'hono', koa: 'koa', '@koa/router': 'koa', 'koa-router': 'koa', '@nestjs/core': 'nestjs', '@nestjs/common': 'nestjs',
   '@sveltejs/kit': 'sveltekit', '@solidjs/start': 'solid-start',
   django: 'django', flask: 'flask', fastapi: 'fastapi', tornado: 'tornado', falcon: 'falcon', pyramid: 'pyramid',
   'github.com/gin-gonic/gin': 'gin', 'github.com/labstack/echo': 'echo', 'github.com/go-chi/chi': 'chi', 'github.com/gofiber/fiber': 'fiber', 'github.com/gorilla/mux': 'gorilla-mux', 'github.com/julienschmidt/httprouter': 'httprouter',

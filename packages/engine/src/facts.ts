@@ -33,6 +33,7 @@ import { answerByClass } from './extract/class-routes.js';
 import { GivenNames } from './extract/given-names.js';
 import { readHandlers } from './extract/handlers.js';
 import { placeMounted } from './extract/mounted-routes.js';
+import { joinPasses } from './extract/passes.js';
 import { placedRoutes } from './extract/placed-routes.js';
 import { PythonModules } from './extract/python-modules.js';
 import { aliasTarget, namesFor, extractApiSpecs, extractPathAliasMappings, aliasPrefixes, extractCi, extractContainers, extractDocs, extractEnvReferences, extractEnvironmentSetByContainers, extractJsxRuntimes, extractLockedPackages, extractMigrations, extractPackages } from './extract/project.js';
@@ -494,8 +495,12 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   answerByClass(all, given);
   // What answers a route is read where it is written
   readHandlers(all, given);
-  // A router's routes are registered in one place, and given their address in another
   const inProduct = new Set(entries.filter((e) => e.role === 'source').map((e) => e.path));
+  // What a request passes through before what answers it is put on the route, or anywhere above it
+  joinPasses(all, given, (file) => inProduct.has(file));
+  // Of a route in a file a tool wrote only its address is asked
+  for (const e of rest.endpoints) delete e.passes;
+  // A router's routes are registered in one place, and given their address in another
   placeMounted(all, given, (file) => inProduct.has(file));
   placeMounted({ endpoints: rest.endpoints, routers: [...all.routers, ...rest.routers], mounts: all.mounts, addressTexts: all.addressTexts }, given, (file) => inProduct.has(file));
   handPathParts(all);

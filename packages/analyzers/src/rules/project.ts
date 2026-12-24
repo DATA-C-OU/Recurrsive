@@ -5,9 +5,10 @@
 
 import { posix } from 'node:path';
 import { addUnder, appendAll, inVersionRanges, isProgrammingLanguage, largest, plural, routeName, versionBefore, inTextOrder } from '@recurrsive/core';
-import type { AdvisoryFact, EndpointFact, EnvVarFact, FileFact, PackageFact, ProjectFacts, Severity } from '@recurrsive/core';
+import type { AdvisoryFact, EndpointFact, EnvVarFact, FactLocation, FileFact, PackageFact, ProjectFacts, Severity } from '@recurrsive/core';
 import type { FactIndex, NotAssessed, RepositoryFacts, Rule, RuleHit } from './framework.js';
 import { answers, byLanguage, dependencyLoc, fileLoc, IMPORTING_LANGUAGES, perFile, SERVER_FRAMEWORKS, unreadFiles, wholeFile } from './framework.js';
+import { bodyCheckedFirst, checksWhereHanded, type Answer } from './passes.js';
 import semver from 'semver';
 
 const IMPLICIT_RUNTIME_DEPS = new Set([
@@ -892,21 +893,25 @@ export const uxRules: Rule[] = [
 
 const WRITES = ['POST', 'PUT', 'PATCH'];
 
-/**
- * Whether a function of the project that a handler hands the body to checks
- * what it is handed there: the call followed as the call graph follows any
- * (a function of the file, one it imports, a method), one call from the
- * handler and no further. A body handed in as a property of an object is
- * checked when the function's checks are made through that property.
- */
+/** Whether a function of the project that a handler hands the body to checks what it is handed there, one call from the handler and no further. */
 function checkedOneCallOn(e: EndpointFact, ix: FactIndex): boolean {
-  if (!e.bodyHandedTo || e.bodyHandedTo.length === 0) return false;
   const file = (e.handlerLoc ?? e.loc).file;
-  const from = e.handler?.startsWith(`${file}#`) ? e.handler.slice(file.length + 1) : '<module>';
-  return e.bodyHandedTo.some((handed) => ix.callGraph.resolve(file, from, handed.to).some((reached) => {
-    const checked = ix.symbol(reached)?.checksHanded?.find((c) => c.parameter === handed.argument);
-    return checked !== undefined && (handed.property === undefined || checked.properties?.includes(handed.property) === true);
-  }));
+  return checksWhereHanded(e.bodyHandedTo, file, e.handler?.startsWith(`${file}#`) ? e.handler.slice(file.length + 1) : '<module>', ix);
+}
+
+/** The writes whose handler takes the body and does not check it, where something a request passes first may (`unknown`) or nothing does (`no`). */
+function writesLeftToCheck(facts: ProjectFacts, ix: FactIndex, checkedFirst: Answer): Array<EndpointFact & { answeredAt: FactLocation }> {
+  return facts.endpoints.flatMap((e) => {
+    const answeredAt = e.handlerLoc ?? e.loc;
+    if (!WRITES.some((method) => answers(e, method)) || e.hasValidation || e.readsBody !== 'present' || !ix.isProduct(answeredAt.file)) return [];
+    return checkedOneCallOn(e, ix) || bodyCheckedFirst(e, ix) !== checkedFirst ? [] : [{ ...e, answeredAt }];
+  });
+}
+
+/** The files with writes whose bodies something nobody read may check: nothing is said of them. */
+function writesNotKnown(facts: ProjectFacts, ix: FactIndex): NotAssessed | undefined {
+  const files = [...new Set(writesLeftToCheck(facts, ix, 'unknown').map((e) => e.answeredAt.file))].sort();
+  return files.length > 0 ? { files, reason: 'something a request passes before the handler could not be read (a package Recurrsive does not know, a router nothing here mounts, or what is decided when the code runs), so whether it checks the body is not known' } : undefined;
 }
 
 /**
@@ -917,10 +922,7 @@ function checkedOneCallOn(e: EndpointFact, ix: FactIndex): boolean {
  */
 function uncheckedWrites(facts: ProjectFacts, ix: FactIndex): Array<EndpointFact & { alsoAt: number }> {
   const byHandler = new Map<string, EndpointFact & { alsoAt: number }>();
-  for (const e of facts.endpoints) {
-    const loc = e.handlerLoc ?? e.loc;
-    if (!WRITES.some((method) => answers(e, method)) || e.hasValidation || e.readsBody !== 'present' || !ix.isProduct(loc.file)) continue;
-    if (checkedOneCallOn(e, ix)) continue;
+  for (const { answeredAt: loc, ...e } of writesLeftToCheck(facts, ix, 'no')) {
     // By the function that answers, where the code names one; or by where a view of another module is
     const key = e.handlerLoc ? `${loc.file}:${loc.line}` : e.handler?.startsWith(`${loc.file}#`) ? e.handler : e.id;
     const seen = byHandler.get(key);
@@ -970,7 +972,8 @@ export const apiRules: Rule[] = [
     category: 'security',
     severity: 'medium',
     precision: 0.55,
-    basis: 'Route that answers POST, PUT or PATCH (registered for one of them, or for every method) whose handler takes something from the request body (asking whether a field is there, or is a value the code names, takes nothing), with no schema option, no validation middleware, and nothing in the handler that says what the body, or what it took from it, may be: a parse/validate call, a function named for checking handed one of them, a test of its kind (typeof, instanceof, Array.isArray, a typed getter), a yes-or-no question about it (isEmail); a conversion that refuses nothing (parseInt, String) is not a check. A check in a function of the project the handler hands the body to counts, one call from the handler (TypeScript and JavaScript); further than that, and in a library, validation is not traced. A handler is read and reported where it is written, in the file that registers its route or in another: a function, a method of a class or of an object a module keeps, or a function in the hands of one that wraps it; one the code does not lead to is not read. A route named by its file\'s place (Next.js, Nuxt, Astro, Remix, React Router, SvelteKit, SolidStart) is read with the whole of its module, and a handler the module passes on from another where that one writes it. Python: the handler takes values from the body (JSON, a form, uploaded files, or bytes it parses; bytes only passed on or signed are not read) and neither its signature (a model, Form, File or UploadFile parameter) nor its code (a schema\'s validate or load, a model made of it whose refusal is caught, a decorator that names a schema or a validation, a form or a serializer asked whether it is valid, a function named for checking or for a yes or no (is_zipfile), isinstance or compare_digest, on the body or on what it takes from it) refuses a body that does not fit. A handler several routes lead to is reported once. Django: a view is read where it is written, whichever module registers its route; the create and update handlers of the framework\'s own classes check the body against the form or the serializer the class declares',
+    basis: 'Route that answers POST, PUT or PATCH (registered for one of them, or for every method) whose handler takes something from the request body (asking whether a field is there, or is a value the code names, takes nothing), with no schema option, nothing a request passes before the handler that checks the body, and nothing in the handler that says what the body, or what it took from it, may be: a parse/validate call, a function named for checking handed one of them, a test of its kind (typeof, instanceof, Array.isArray, a typed getter), a yes-or-no question about it (isEmail); a conversion that refuses nothing (parseInt, String) is not a check. A check in a function of the project the handler hands the body to counts, one call from the handler (TypeScript and JavaScript); further than that, and in a library, validation is not traced. What a request passes first is read as the framework runs it (TypeScript and JavaScript): the route\'s own middleware and hooks, those of its router and of every router and application it is mounted on that are registered before it, under a path that is its own, a plugin\'s and its parents\' hooks in Fastify, and in NestJS the pipes, guards and interceptors of the application, the controller, the method and the parameter, where a ValidationPipe checks a body declared as a class and lets one declared as an interface or a type through. A function of the project counts for what its code does with the body, a package\'s for what the package is for; a name says nothing. Where one of them cannot be read, the route is not reported and its file is said not to have been judged. A handler is read and reported where it is written, in the file that registers its route or in another: a function, a method of a class or of an object a module keeps, or a function in the hands of one that wraps it; one the code does not lead to is not read. A route named by its file\'s place (Next.js, Nuxt, Astro, Remix, React Router, SvelteKit, SolidStart) is read with the whole of its module, and a handler the module passes on from another where that one writes it. Python: the handler takes values from the body (JSON, a form, uploaded files, or bytes it parses; bytes only passed on or signed are not read) and neither its signature (a model, Form, File or UploadFile parameter) nor its code (a schema\'s validate or load, a model made of it whose refusal is caught, a decorator that names a schema or a validation, a form or a serializer asked whether it is valid, a function named for checking or for a yes or no (is_zipfile), isinstance or compare_digest, on the body or on what it takes from it) refuses a body that does not fit. A handler several routes lead to is reported once. Django: a view is read where it is written, whichever module registers its route; the create and update handlers of the framework\'s own classes check the body against the form or the serializer the class declares',
+    notAssessed: writesNotKnown,
     rationale: 'Unvalidated bodies reach business logic and the database with unexpected types and fields (mass assignment, type confusion, crashes).',
     fix: 'Declare a request schema on the route (Fastify `schema`, zod/valibot middleware, Nest DTO + ValidationPipe, pydantic model) and reject unknown fields.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },

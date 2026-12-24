@@ -110,10 +110,10 @@ export class GivenNames {
     return this.findMember(file, name.slice(0, dot), this.objects, deep - 1).flatMap((o) => this.findMember(o.file, `${o.of}${name.slice(dot)}`, declared, deep - 1));
   }
 
-  /** What the module a file loads in place gives (`require('./users')`). */
-  inModule<T>(file: string, specifier: string, declared: Declared<T>): readonly T[] {
+  /** What the module a file loads in place gives (`require('./users')`), or a member of it (`require('./users').router`). */
+  inModule<T>(file: string, specifier: string, declared: Declared<T>, member = '*'): readonly T[] {
     const target = this.loaded.get(`${file}\0${specifier}`);
-    return target === undefined ? [] : this.given(target, '*', declared, new Set());
+    return target === undefined ? [] : this.given(target, member, declared, new Set());
   }
 
   /** What a module gives under a name, through what it passes on from others. */

@@ -78,6 +78,13 @@ export function armOf(n: ts.Node): string | undefined {
   return undefined;
 }
 
+/** The name an expression starts from, where it is written: `validators` in `validators.cat`, `validate` in `validate(schema)`. */
+export function rootNameOf(e: ts.Expression): ts.Identifier | undefined {
+  let at = unwrap(e);
+  while (ts.isPropertyAccessExpression(at) || ts.isCallExpression(at)) at = unwrap(at.expression);
+  return ts.isIdentifier(at) ? at : undefined;
+}
+
 /** A function written where it is handed over. */
 export const isCallback = (n: ts.Node | undefined): n is ts.ArrowFunction | ts.FunctionExpression => n !== undefined && (ts.isArrowFunction(n) || ts.isFunctionExpression(n));
 

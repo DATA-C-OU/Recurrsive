@@ -4,10 +4,12 @@
 
 import ts from 'typescript';
 import { stableId } from '@recurrsive/core';
-import type { FactLocation } from '@recurrsive/core';
+import type { PassedFact } from '@recurrsive/core';
 import { MAX_ROUTES } from '../reading.js';
+import { checkedParameters, checksInput, handsBodyTo } from './ts-input.js';
 import { objectProps, propName } from './ts-options.js';
-import { constantOf, declarationOf, moduleOf, unwrap } from './ts-syntax.js';
+import { isConditional, stepsOf, type StepReader } from './ts-passed.js';
+import { bindingNames, constantOf, declarationOf, isCallback, keptAs, moduleOf, stringValue, unwrap } from './ts-syntax.js';
 import type { FileFacts } from './file-facts.js';
 
 const NEST_ROUTE = /^(Get|Post|Put|Patch|Delete|Head|Options|All)$/;
@@ -66,11 +68,67 @@ function nestVersion(node: ts.HasDecorators): string | undefined {
   return undefined;
 }
 
-/** Whether a controller or a method sends what it is given through a pipe: `@UsePipes(new ValidationPipe())`. */
-const usesPipes = (node: ts.HasDecorators): boolean => (ts.getDecorators(node) ?? []).some((d) => {
-  const said = nestDecorator(d);
-  return said?.name === 'UsePipes' && said.arg !== undefined;
+/** What runs around a handler, in the order NestJS runs them, with the method of each that does. */
+const RUNS = { Guards: 'canActivate', Interceptors: 'intercept', Pipes: 'transform' } as const;
+type Runs = (typeof RUNS)[keyof typeof RUNS];
+
+/**
+ * The steps made of what NestJS is given to run: a class, an object of one,
+ * or what a function gives (`AuthGuard('jwt')`), each by the method that
+ * runs (`TrimPipe.transform`).
+ */
+function classSteps(given: readonly ts.Expression[], method: Runs | 'use', reader: StepReader): PassedFact[] {
+  return given.flatMap((one): PassedFact[] => {
+    const e = unwrap(ts.isSpreadElement(one) ? one.expression : one);
+    if (ts.isArrayLiteralExpression(e)) return classSteps(e.elements, method, reader);
+    const kept = ts.isIdentifier(e) ? constantOf(e) : undefined;
+    if (kept && ts.isNewExpression(unwrap(kept))) return classSteps([kept], method, reader);
+    // Middleware may be a function too, and is then read as any other's
+    if (method === 'use' && !ts.isIdentifier(e)) return stepsOf([e], reader);
+    const [step] = stepsOf([e], reader);
+    if (!step) return [];
+    const { given: _madeWith, ...written } = step;
+    return [{ ...written, name: ts.isCallExpression(e) ? step.name : `${step.name.replace(/\(\)$/, '')}.${method}` }];
+  });
+}
+
+/**
+ * What a controller or a method makes a request pass through
+ * (`@UseGuards(AuthGuard('jwt'))`, `@UsePipes(new ValidationPipe())`), and
+ * the decorators of its own that may (`@Auth('admin')`, made with
+ * `applyDecorators`), which another file says.
+ */
+const decoratedSteps = (node: ts.HasDecorators, reader: StepReader): PassedFact[] => (ts.getDecorators(node) ?? []).flatMap((d): PassedFact[] => {
+  const kind = nestDecorator(d)?.name.match(/^Use(Guards|Interceptors|Pipes)$/)?.[1] as keyof typeof RUNS | undefined;
+  if (kind) return ts.isCallExpression(d.expression) ? classSteps(d.expression.arguments, RUNS[kind], reader) : [];
+  const own = ts.isCallExpression(d.expression) ? d.expression.expression : d.expression;
+  const binding = ts.isIdentifier(own) ? declarationOf(own) : undefined;
+  const from = binding && moduleOf(binding);
+  return binding && !from?.startsWith('@nestjs/') ? [{ name: `@${(own as ts.Identifier).text}`, loc: reader.loc(d) }] : [];
 });
+
+/** Types nothing is known of when the code runs, but for their kind: a pipe has nothing to check a value declared as one against. */
+const SAYS_NOTHING: ReadonlySet<string> = new Set(['any', 'unknown', 'object', 'Object', 'string', 'String', 'number', 'Number', 'boolean', 'Boolean', 'Array', 'Record', 'Partial', 'Pick', 'Omit', 'Buffer', 'never', 'void']);
+
+/** Whether a declared type is a shape by how it is written: a list, a union, one written in place, a type of the language, or a name imported as a type alone, which is gone when the code runs. */
+function isShape(type: ts.TypeNode | undefined): boolean {
+  if (!type || !ts.isTypeReferenceNode(type)) return true;
+  let root = type.typeName;
+  while (ts.isQualifiedName(root)) root = root.left;
+  if (SAYS_NOTHING.has(root.text)) return true;
+  const binding = declarationOf(root);
+  if (!binding) return false;
+  return (ts.isImportSpecifier(binding) && (binding.isTypeOnly || binding.parent.parent.isTypeOnly)) || (ts.isImportClause(binding) && binding.isTypeOnly) || (ts.isNamespaceImport(binding) && binding.parent.isTypeOnly);
+}
+
+/** What a method takes of the request's body: at which of its parameters, declared as what, and through which pipes of the parameter's own (`@Body('age', ParseIntPipe) age: number`). */
+function bodyTaken(m: ts.MethodDeclaration): Array<{ parameter: ts.ParameterDeclaration; at: number; pipes: readonly ts.Expression[] }> {
+  return m.parameters.flatMap((parameter, at) => (ts.getDecorators(parameter) ?? []).flatMap((d) => {
+    if (nestDecorator(d)?.name !== 'Body' || !ts.isCallExpression(d.expression)) return [];
+    // `@Body('name', …pipes)` takes one value of the body; `@Body(…pipes)` the whole of it
+    return [{ parameter, at, pipes: d.expression.arguments.filter((a) => stringValue(a) === undefined && !ts.isObjectLiteralExpression(unwrap(a))) }];
+  }));
+}
 
 /** A controller as its methods' routes need it: the class, the name its routes are grouped under, and the paths it is mounted at. */
 interface Controller {
@@ -79,30 +137,37 @@ interface Controller {
   prefixes: string[];
 }
 
-/** What a method says of every route it declares: its handler, whether what it is given is checked, whether it reads a body, its version, whether it is hidden. */
-function methodSays(sf: ts.SourceFile, path: string, { cls }: Controller, m: ts.MethodDeclaration) {
-  const params = m.parameters.map((p) => ({ text: p.getText(sf), decorators: (ts.getDecorators(p) ?? []).map((pd) => pd.getText(sf)) }));
-  const given = params.flatMap((p, at) => (p.decorators.some((pd) => /^@(Body|Query|Param|Headers)\b/.test(pd)) ? [at] : []));
+/** What a method says of every route it declares: its handler, what a request passes through before it, whether it reads a body and checks it, its version, whether it is hidden. */
+function methodSays(sf: ts.SourceFile, path: string, { cls }: Controller, m: ts.MethodDeclaration, reader: StepReader) {
+  const given = m.parameters.flatMap((p, at) => ((ts.getDecorators(p) ?? []).some((pd) => /^@(Body|Query|Param|Headers)\b/.test(pd.getText(sf))) ? [at] : []));
   const version = nestVersion(m) ?? nestVersion(cls);
+  const body = bodyTaken(m);
+  // The method's own code may say what a body may be: a schema's check, or a check of what it was handed
+  const checked = checksInput(m) || checkedParameters(m).some((c) => body.some((b) => b.at === c.parameter));
+  const names = body.flatMap(({ parameter }) => bindingNames(parameter.name));
+  const handed = body.length > 0 && !checked ? handsBodyTo(m, 'nestjs', names) : [];
+  const passed = [...decoratedSteps(cls, reader), ...decoratedSteps(m, reader), ...body.flatMap((b) => classSteps(b.pipes, RUNS.Pipes, reader).map((step) => ({ ...step, parameter: b.at })))];
   return {
     handler: `${path}#${cls.name?.text ?? 'Controller'}.${propName(m.name) ?? ''}`,
     ...(saysExcluded(cls) || saysExcluded(m) ? { hidden: true as const } : {}),
     ...(version ? { version } : {}),
-    // A pipe on the parameter, on the method or on the controller is what checks what the route is given
-    hasValidation: usesPipes(cls) || usesPipes(m) || params.some((p) => p.decorators.some((pd) => /Body|Query|Param/.test(pd)) && /Pipe|Dto/.test(p.text)),
+    hasValidation: checked,
+    passes: [passed],
+    ...(body.length > 0 ? { bodyParameters: body.map(({ parameter, at }) => ({ at, type: parameter.type?.getText(sf) ?? 'any', ...(isShape(parameter.type) ? { declares: 'shape' as const } : {}) })) } : {}),
+    ...(handed.length > 0 ? { bodyHandedTo: handed } : {}),
     ...(given.length > 0 ? { inputParameters: given } : {}),
-    readsBody: params.some((p) => p.decorators.some((pd) => /^@Body\b/.test(pd))) ? 'present' as const : 'absent' as const,
+    readsBody: body.length > 0 ? 'present' as const : 'absent' as const,
   };
 }
 
 /** The routes one method of a controller declares: each of its route decorators, under each of the controller's paths. */
-function methodRoutes(sf: ts.SourceFile, path: string, loc: (n: ts.Node) => FactLocation, out: FileFacts, ctrl: Controller, m: ts.MethodDeclaration): void {
+function methodRoutes(sf: ts.SourceFile, path: string, reader: StepReader, out: FileFacts, ctrl: Controller, m: ts.MethodDeclaration): void {
   const routes = (ts.getDecorators(m) ?? []).flatMap((d) => {
     const said = nestDecorator(d);
     return said && NEST_ROUTE.test(said.name) ? [said] : [];
   });
   if (routes.length === 0) return;
-  const says = methodSays(sf, path, ctrl, m);
+  const says = methodSays(sf, path, ctrl, m, reader);
   for (const info of routes) {
     const method = info.name.toUpperCase();
     const owns = nestPaths(info.arg) ?? [];
@@ -113,7 +178,7 @@ function methodRoutes(sf: ts.SourceFile, path: string, loc: (n: ts.Node) => Fact
         const route = `/${[prefix, own].filter(Boolean).join('/')}`.replace(/\/+/g, '/');
         // Two versions of one path are two routes: the version is part of which route it is
         const id = says.version ? stableId('endpoint', path, method, route, says.version) : stableId('endpoint', path, method, route);
-        out.endpoints.push({ id, method, path: route, framework: 'nestjs', router: ctrl.router, loc: loc(m), ...says });
+        out.endpoints.push({ id, method, path: route, framework: 'nestjs', router: ctrl.router, loc: reader.loc(m), ...says });
       }
     }
   }
@@ -126,14 +191,138 @@ function methodRoutes(sf: ts.SourceFile, path: string, loc: (n: ts.Node) => Fact
  * here (a value of another file) is left out of its routes' paths, as a
  * router's mount path is; a method's own makes the route unreadable.
  */
-export function extractNest(sf: ts.SourceFile, path: string, loc: (n: ts.Node) => FactLocation, out: FileFacts): void {
+export function extractNest(sf: ts.SourceFile, path: string, reader: StepReader, out: FileFacts): void {
   for (const st of sf.statements) {
     if (!ts.isClassDeclaration(st)) continue;
     const said = ts.getDecorators(st)?.map((d) => nestDecorator(d)).find((d) => d?.name === 'Controller');
     if (!said) continue;
-    const ctrl: Controller = { cls: st, router: `${st.name?.text ?? 'Controller'}@${loc(st).line}`, prefixes: nestPaths(said.arg) ?? [''] };
+    const ctrl: Controller = { cls: st, router: `${st.name?.text ?? 'Controller'}@${reader.loc(st).line}`, prefixes: nestPaths(said.arg) ?? [''] };
     for (const m of st.members) {
-      if (ts.isMethodDeclaration(m)) methodRoutes(sf, path, loc, out, ctrl, m);
+      if (ts.isMethodDeclaration(m)) methodRoutes(sf, path, reader, out, ctrl, m);
     }
   }
+}
+
+/** What NestJS gives a file under a name, by its import: `APP_PIPE` of `@nestjs/core`, whatever the file calls it. */
+function fromNest(name: ts.Expression): string | undefined {
+  const x = unwrap(name);
+  const binding = ts.isIdentifier(x) ? declarationOf(x) : undefined;
+  return binding && ts.isImportSpecifier(binding) && moduleOf(binding)?.startsWith('@nestjs/') ? (binding.propertyName ?? binding.name).text : undefined;
+}
+
+/** What makes an application answer requests, called on it. */
+const STARTS: ReadonlySet<string> = new Set(['listen', 'listenAsync', 'init', 'getHttpAdapter', 'getHttpServer', 'startAllMicroservices']);
+
+/**
+ * Whether an application made here answers requests, as far as the file
+ * shows: it is started, or given to whoever called. One only looked at (to
+ * write the description of the API, to seed a database) answers none.
+ */
+function answersRequests(made: ts.CallExpression): boolean {
+  let at: ts.Node = made;
+  while (ts.isAwaitExpression(at.parent) || ts.isParenthesizedExpression(at.parent) || ts.isAsExpression(at.parent)) at = at.parent;
+  const kept = at.parent;
+  if (!ts.isVariableDeclaration(kept) || !ts.isIdentifier(kept.name)) return true;
+  const name = kept.name;
+  let answers = false;
+  const visit = (n: ts.Node): void => {
+    if (answers) return;
+    if (ts.isIdentifier(n) && n !== name && n.text === name.text && declarationOf(n) === kept) {
+      const use = n.parent;
+      answers = ts.isPropertyAccessExpression(use) ? STARTS.has(use.name.text) : !ts.isCallExpression(use);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(made.getSourceFile());
+  return answers;
+}
+
+/** The properties a provider is written with: `provide`, what it uses, `inject`, `scope`, and room for more. */
+const MOST_OF_A_PROVIDER = 8;
+
+/** What a provider's factory gives, where it is written: what it returns, or nothing when that is not made there. */
+function givenByFactory(factory: ts.Expression | undefined): ts.Expression[] {
+  const fn = factory && unwrap(factory);
+  if (!fn || !isCallback(fn)) return [];
+  if (!ts.isBlock(fn.body)) return [fn.body];
+  return fn.body.statements.flatMap((st) => (ts.isReturnStatement(st) && st.expression ? [st.expression] : []));
+}
+
+/**
+ * What a file says of a whole NestJS application: that it makes one, which
+ * answers with the controllers its modules load, and what every request
+ * passes through (`app.useGlobalPipes(…)`, `app.use(…)`, a provider of
+ * `APP_GUARD` in any module, a module's `consumer.apply(…)`); and what a
+ * decorator of the project's own is made of. Asked of each node of the file.
+ */
+export function nestApplication(node: ts.Node, reader: StepReader, out: Pick<FileFacts, 'routers' | 'runsFirst' | 'keptSteps'>): void {
+  const everywhere = (steps: readonly PassedFact[]): void => { for (const step of steps) out.runsFirst.push({ step: isConditional(node) ? { ...step, maybe: true } : step }); };
+  if (ts.isObjectLiteralExpression(node) && node.properties.length <= MOST_OF_A_PROVIDER) {
+    const provider = objectProps(node);
+    const provided = provider.get('provide');
+    const kind = provided && fromNest(provided)?.match(/^APP_(GUARD|INTERCEPTOR|PIPE)$/)?.[1];
+    if (!kind) return;
+    const method = kind === 'GUARD' ? RUNS.Guards : kind === 'PIPE' ? RUNS.Pipes : RUNS.Interceptors;
+    const one = provider.get('useClass') ?? provider.get('useValue') ?? provider.get('useExisting');
+    const steps = classSteps(one ? [one] : givenByFactory(provider.get('useFactory')), method, reader);
+    everywhere(steps.length > 0 ? steps : [{ name: '', loc: reader.loc(node) }]);
+    return;
+  }
+  if (!ts.isCallExpression(node)) return;
+  if (ts.isIdentifier(node.expression) && fromNest(node.expression) === 'applyDecorators') {
+    const maker = madeInside(node);
+    const steps = node.arguments.flatMap((a) => {
+      const said = unwrap(a);
+      const kind = ts.isCallExpression(said) ? fromNest(said.expression)?.match(/^Use(Guards|Interceptors|Pipes)$/)?.[1] as keyof typeof RUNS | undefined : undefined;
+      return kind && ts.isCallExpression(said) ? classSteps(said.arguments, RUNS[kind], reader) : [];
+    });
+    if (maker !== undefined && steps.length > 0) out.keptSteps.push({ name: maker, steps, loc: reader.loc(node) });
+    return;
+  }
+  // Handed to a function for what it does to the application, it may be made to run anything first
+  if (node.arguments[0] && isApplication(node.arguments[0]) && (ts.isExpressionStatement(node.parent) || ts.isAwaitExpression(node.parent))) {
+    for (const step of stepsOf([node], reader)) out.runsFirst.push({ setsUp: true, step });
+  }
+  if (!ts.isPropertyAccessExpression(node.expression)) return;
+  const { name, expression: on } = node.expression;
+  const kind = name.text.match(/^useGlobal(Guards|Interceptors|Pipes)$/)?.[1] as keyof typeof RUNS | undefined;
+  if (kind) everywhere(classSteps(node.arguments, RUNS[kind], reader));
+  else if (name.text === 'create' && fromNest(on) === 'NestFactory') {
+    if (answersRequests(node)) out.routers.push({ router: `NestFactory@${reader.loc(node).line}`, known: [], loadsRoutes: true, loc: reader.loc(node) });
+  } else if (name.text === 'use' && isApplication(on)) everywhere(stepsOf(node.arguments, reader).map((step) => (stringValue(node.arguments[0]) === undefined ? step : { ...step, maybe: true })));
+  else if (name.text === 'forRoutes') {
+    // `consumer.apply(Logger).exclude(…).forRoutes('cats', CatsController)`: for which routes is NestJS's to say, unless it is all
+    let from: ts.Expression = on;
+    let excluded = false;
+    while (ts.isCallExpression(from) && ts.isPropertyAccessExpression(from.expression) && from.expression.name.text !== 'apply') {
+      excluded ||= from.expression.name.text === 'exclude';
+      from = from.expression.expression;
+    }
+    if (!ts.isCallExpression(from) || !ts.isPropertyAccessExpression(from.expression)) return;
+    const forAll = !excluded && node.arguments.some((a) => /^\/?(\*|\{\*\w+\}|\(\.\*\))$/.test(stringValue(a) ?? ''));
+    everywhere(classSteps(from.arguments, 'use', reader).map((step) => (forAll ? step : { ...step, maybe: true as const })));
+  }
+}
+
+/** The function a call is what it gives, by its name: the decorator `applyDecorators` makes. */
+function madeInside(call: ts.CallExpression): string | undefined {
+  for (let at: ts.Node | undefined = call.parent; at; at = at.parent) {
+    if (ts.isFunctionDeclaration(at)) return at.name?.text;
+    if (isCallback(at) || ts.isVariableDeclaration(at)) {
+      const [name] = ts.isVariableDeclaration(at) && ts.isIdentifier(at.name) ? [at.name.text] : keptAs(at);
+      if (name !== undefined) return name;
+    }
+  }
+  return undefined;
+}
+
+/** Whether a name is a NestJS application: what `NestFactory.create` gave, or a parameter declared as one. */
+function isApplication(e: ts.Expression): boolean {
+  const x = unwrap(e);
+  const binding = ts.isIdentifier(x) ? declarationOf(x) : undefined;
+  if (!binding) return false;
+  if (ts.isParameter(binding)) return /^Nest\w*Application|^INestApplication/.test(binding.type?.getText() ?? '');
+  let made = ts.isVariableDeclaration(binding) ? binding.initializer : undefined;
+  while (made && (ts.isAwaitExpression(made) || ts.isParenthesizedExpression(made))) made = made.expression;
+  return made !== undefined && ts.isCallExpression(made) && ts.isPropertyAccessExpression(made.expression) && fromNest(made.expression.expression) === 'NestFactory';
 }

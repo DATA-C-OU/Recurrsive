@@ -1,18 +1,35 @@
 /**
  * What a TypeScript or JavaScript file mounts where: `app.use('/api',
  * users)` (Express, Koa, Hono), `app.route('/api', users)` (Hono),
- * `app.register(plugin, { prefix: '/v1' })` (Fastify); and the names that
- * lead another file to each of its routers. ./mounted-routes.ts joins them.
+ * `app.register(plugin, { prefix: '/v1' })` (Fastify); what runs before a
+ * router's routes (`app.use('/cats', validate(Cat))`,
+ * `app.addHook('preValidation', check)`); and the names that lead another
+ * file to each of its routers. ./mounted-routes.ts and ./passes.ts join
+ * them.
  */
 
 import ts from 'typescript';
-import type { FactLocation, HttpFramework, RouterFact, RouterMountFact } from '@recurrsive/core';
-import { routerFramework, routerOf } from './ts-routes.js';
+import type { FactLocation, HttpFramework, KeptStepsFact, PassedFact, RouterFact, RouterMountFact, RunsFirstFact } from '@recurrsive/core';
+import { calleeRef } from './ts-calls.js';
+import { isConditional, stepsOf, type StepReader } from './ts-passed.js';
+import { ROUTE_HOOKS, ROUTER_RECEIVER, hookSteps } from './ts-route-calls.js';
+import { answersByItself, madeInPlace, routerFramework, routerOf } from './ts-routes.js';
 import { constantOf, declarationOf, isModuleItself, keptAs, moduleOf, stringValue, unwrap } from './ts-syntax.js';
 
 interface MountFacts {
   routers: RouterFact[];
   mounts: RouterMountFact[];
+  runsFirst: RunsFirstFact[];
+  keptSteps: KeptStepsFact[];
+}
+
+/** The function a plugin is made of, when `fastify-plugin` makes it: what it is handed is then the instance it is registered on, not one of its own. */
+function madeAsPlugin(fn: ts.Node): ts.CallExpression | undefined {
+  const made = fn.parent as ts.Node | undefined;
+  if (!made || !ts.isCallExpression(made) || made.arguments[0] !== fn) return undefined;
+  const maker = unwrap(made.expression);
+  const binding = ts.isIdentifier(maker) ? declarationOf(maker) : undefined;
+  return binding && moduleOf(binding) === 'fastify-plugin' ? made : undefined;
 }
 
 /** What a mounted router is written as, past what only asks it for its middleware (`users.routes()` in Koa). */
@@ -31,18 +48,40 @@ function placedByKoaMount(e: ts.Expression): { at?: ts.Expression; router: ts.Ex
   return second && first ? { at: first, router: second } : first && { router: first };
 }
 
-/** The module loaded in place by `require('./users')` or `import('./users')`. */
-function loadedInPlace(e: ts.Expression): string | undefined {
-  if (!ts.isCallExpression(e) || e.arguments.length !== 1) return undefined;
-  const loads = e.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(e.expression) && e.expression.text === 'require');
-  return loads ? stringValue(e.arguments[0]) : undefined;
+/** The module loaded in place by `require('./users')` or `import('./users')`, and what of it is taken (`require('./users').router`). */
+function loadedInPlace(e: ts.Expression): Pick<RouterMountFact, 'router' | 'loads' | 'member'> | undefined {
+  const members: string[] = [];
+  let at = e;
+  while (ts.isPropertyAccessExpression(at)) {
+    members.unshift(at.name.text);
+    at = unwrap(at.expression);
+  }
+  if (!ts.isCallExpression(at) || at.arguments.length !== 1) return undefined;
+  const loads = at.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(at.expression) && at.expression.text === 'require');
+  const router = loads ? stringValue(at.arguments[0]) : undefined;
+  return router === undefined ? undefined : { router, loads: true, ...(members.length > 0 ? { member: members.join('.') } : {}) };
 }
 
 /** The names a function is reached by: its own, the variable's that keeps it, or those of the module that gives it. */
 function namesOfFunction(fn: ts.Node): string[] {
   if ((ts.isFunctionDeclaration(fn) || ts.isFunctionExpression(fn)) && fn.name) return isDefault(fn) ? [fn.name.text, 'default'] : [fn.name.text, ...(ts.isFunctionExpression(fn) ? keptAs(fn) : [])];
   if (ts.isFunctionDeclaration(fn)) return isDefault(fn) ? ['default'] : [];
-  return keptAs(fn);
+  return keptAs(madeAsPlugin(fn) ?? fn);
+}
+
+/** The calls that make a plugin of a function with `fastify-plugin`: where it is written, or where it is handed over by its name. */
+function pluginsMadeOf(fn: ts.Node): ts.CallExpression[] {
+  const there = madeAsPlugin(fn);
+  if (there) return [there];
+  const names = new Set(namesOfFunction(fn));
+  const made: ts.CallExpression[] = [];
+  const visit = (n: ts.Node): void => {
+    const by = ts.isIdentifier(n) && names.has(n.text) ? madeAsPlugin(n) : undefined;
+    if (by) made.push(by);
+    ts.forEachChild(n, visit);
+  };
+  if (names.size > 0) visit(fn.getSourceFile());
+  return made;
 }
 
 const isDefault = (fn: ts.FunctionDeclaration | ts.FunctionExpression): boolean => ts.isFunctionDeclaration(fn) && fn.modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword) === true;
@@ -61,24 +100,75 @@ export class MountRecorder {
   private readonly seen = new Set<string>();
   private readonly module: string | undefined;
 
-  constructor(sf: ts.SourceFile, private readonly out: MountFacts, private readonly loc: (node: ts.Node) => FactLocation) {
+  constructor(sf: ts.SourceFile, private readonly out: MountFacts, private readonly loc: (node: ts.Node) => FactLocation, private readonly steps: StepReader) {
     this.module = moduleIs(sf);
   }
 
   /** Something is registered on a router: another file reaches it by these names. */
   registeredOn(receiver: ts.Expression): void {
     const { router } = routerOf(receiver);
+    const chain = madeInPlace(receiver);
+    if (chain && router !== undefined) {
+      if (this.seen.has(router)) return;
+      this.seen.add(router);
+      this.out.routers.push({ router, known: this.names(keptAs(chain)), ...(answersByItself(receiver) ? {} : { needsMount: true as const }), loc: this.loc(chain) });
+      return;
+    }
     let root = unwrap(receiver);
     while (ts.isCallExpression(root) || ts.isPropertyAccessExpression(root)) root = unwrap(root.expression);
     const binding = ts.isIdentifier(root) ? declarationOf(root) : undefined;
     if (router === undefined || !binding || this.seen.has(router)) return;
     this.seen.add(router);
+    // One another file makes is that file's, by the name it is imported under
+    if (moduleOf(binding) !== undefined && !ts.isCallExpression(unwrap(receiver))) return;
     let known: string[] = [];
     if (ts.isVariableDeclaration(binding) && ts.isIdentifier(binding.name)) known = [binding.name.text];
     // Handed to a function, it is what the function is mounted as
     else if (ts.isParameter(binding)) known = binding.parent.parameters[0] === binding ? namesOfFunction(binding.parent) : [];
-    if (this.module !== undefined && known.includes(this.module)) known.push('*');
-    this.out.routers.push({ router, known, loc: this.loc(binding) });
+    const plugins = ts.isParameter(binding) ? pluginsMadeOf(binding.parent) : [];
+    this.derived(binding, router);
+    this.out.routers.push({
+      router, known: this.names([...known, ...plugins.flatMap(keptAs)]), ...(answersByItself(receiver) ? {} : { needsMount: true as const }),
+      ...(plugins.length > 0 ? { isParents: true as const } : {}), loc: this.loc(binding),
+    });
+  }
+
+  /** The names that lead to what is kept under some: the module's own among them, when it gives what one of them keeps. */
+  private names(known: readonly string[]): string[] {
+    return [...new Set([...known, ...(this.module !== undefined && known.includes(this.module) ? ['*'] : [])])];
+  }
+
+  /** One made of another (Hono's `app.basePath('/v1')`) answers under it, past what runs first there. */
+  private derived(binding: ts.Node, router: string): void {
+    const made = ts.isVariableDeclaration(binding) && binding.initializer ? unwrap(binding.initializer) : undefined;
+    if (!made || !ts.isCallExpression(made) || !ts.isPropertyAccessExpression(made.expression) || made.expression.name.text !== 'basePath' || routerFramework(made) !== 'hono') return;
+    const on = made.expression.expression;
+    const [first] = made.arguments;
+    const onto = madeInPlace(made) ? undefined : routerOf(on).router;
+    if (!first || onto === undefined) return;
+    const prefix = stringValue(first) ?? this.text(first);
+    this.out.mounts.push({ router, onto, ...(prefix !== undefined ? { prefix } : {}), loc: this.loc(made) });
+    this.registeredOn(on);
+  }
+
+  /** A router handed to a function that registers on it (`addRoutes(app)`, `require('./routes')(app)`). */
+  handed(call: ts.CallExpression): void {
+    const [first] = call.arguments;
+    const router = first && unwrap(first);
+    if (!router || !ts.isIdentifier(router)) return;
+    const binding = declarationOf(router);
+    const isRouter = routerFramework(router) !== undefined || (binding !== undefined && ts.isParameter(binding) && ROUTER_RECEIVER.test(router.text));
+    const onto = isRouter ? routerOf(router).router : undefined;
+    if (onto === undefined) return;
+    const callee = unwrap(call.expression);
+    const loaded = loadedInPlace(callee);
+    const name = loaded === undefined ? calleeRef(callee) : undefined;
+    const to = loaded ?? (name === undefined || name.startsWith('.') || name === 'require' ? undefined : { router: name });
+    if (!to) return;
+    this.out.mounts.push({ ...to, onto, prefix: '', whole: true, loc: this.loc(call) });
+    // Called for what it does to the router, a function of a package's may put anything before what follows
+    if (ts.isExpressionStatement(call.parent) || ts.isAwaitExpression(call.parent)) this.runsFirst(onto, call, stepsOf([call], this.steps), { inOrder: true, setsUp: true });
+    this.registeredOn(router);
   }
 
   /** A call that may mount something: what, on what, and under which prefix. */
@@ -90,17 +180,43 @@ export class MountRecorder {
     if (method === 'register' && framework === 'fastify') {
       const prefix = this.prefixOption(second);
       this.mount(call, onto, first, prefix);
+      // A plugin of a package's adds what hooks it likes
+      if (!ts.isFunctionLike(unwrap(first))) this.runsFirst(onto, call, stepsOf([first], this.steps), { setsUp: true });
     } else if (method === 'use' || (method === 'route' && framework === 'hono' && second)) {
       const at = stringValue(first) ?? this.text(first);
       // What is not a path is middleware, or a router mounted where its parent is
       const isPath = at !== undefined || (call.arguments.length > 1 && !ts.isIdentifier(unwrap(first)) && !ts.isCallExpression(unwrap(first)) && !ts.isFunctionLike(unwrap(first)));
-      for (const mounted of call.arguments.slice(isPath ? 1 : 0)) {
+      const given = call.arguments.slice(isPath ? 1 : 0);
+      for (const mounted of given) {
         const placed = placedByKoaMount(mounted);
         if (placed) this.mount(call, onto, placed.router, placed.at === undefined ? '' : stringValue(placed.at) ?? this.text(placed.at));
         else this.mount(call, onto, mounted, isPath ? at : '');
       }
+      if (method === 'use') this.runsFirst(onto, call, stepsOf(given, this.steps), { inOrder: true }, isPath ? this.pathsOf(first, framework) : undefined);
+    } else if (method === 'addHook' && framework === 'fastify' && second && ROUTE_HOOKS.some((hook) => hook === stringValue(first))) {
+      this.runsFirst(onto, call, hookSteps(stringValue(first)!, [second], this.steps), {});
+    } else if (method === 'decorate' && framework === 'fastify' && second && stringValue(first) !== undefined) {
+      const steps = stepsOf([second], { loc: this.loc, inPlace: (fn, step) => this.steps.inPlace(fn, step, false) });
+      if (steps.length > 0) this.out.keptSteps.push({ name: stringValue(first)!, onServer: true, steps, loc: this.loc(call) });
     } else return;
     this.registeredOn(on);
+  }
+
+  /** What is given to run before the routes of a router: under which paths, and whether only for what is registered after it. */
+  private runsFirst(onto: string, call: ts.CallExpression, steps: readonly PassedFact[], how: Pick<RunsFirstFact, 'inOrder' | 'setsUp'>, paths?: Array<string | undefined>): void {
+    const written = paths?.filter((path) => path !== undefined);
+    // Under a path the code makes, or in one arm of a condition, it may run for a route or not
+    const maybe = isConditional(call) || written?.length !== paths?.length;
+    for (const step of steps) this.out.runsFirst.push({ onto, ...(written && !maybe ? { paths: written } : {}), ...how, step: maybe ? Object.assign(step, { maybe: true as const }) : step });
+  }
+
+  /** The paths something runs for, ending in `*` where what follows is theirs too: always, but in Hono, which says it. Undefined for one the code makes. */
+  private pathsOf(first: ts.Expression, framework: HttpFramework): Array<string | undefined> {
+    const x = unwrap(first);
+    return (ts.isArrayLiteralExpression(x) ? [...x.elements] : [x]).map((e) => {
+      const path = stringValue(e) ?? this.text(e);
+      return path === undefined || framework === 'hono' || /\*\w*$/.test(path) ? path : `${path.replace(/\/$/, '')}/*`;
+    });
   }
 
   /** The text a name of the file's is a constant for. */
@@ -129,12 +245,16 @@ export class MountRecorder {
   }
 
   /** How what is mounted is found: by its key when the file makes it, by its name or its module when another does. */
-  private namedAs(x: ts.Expression): Pick<RouterMountFact, 'router' | 'loads'> | undefined {
+  private namedAs(x: ts.Expression): Pick<RouterMountFact, 'router' | 'loads' | 'member'> | undefined {
     const loaded = loadedInPlace(x);
-    if (loaded !== undefined) return { router: loaded, loads: true };
+    if (loaded !== undefined) return loaded;
     if (ts.isArrowFunction(x) || ts.isFunctionExpression(x)) {
       const handed = x.parameters[0];
       return handed && ts.isIdentifier(handed.name) ? { router: `${handed.name.text}@${this.loc(handed).line}` } : undefined;
+    }
+    if (madeInPlace(x)) {
+      this.registeredOn(x);
+      return { router: routerOf(x).router! };
     }
     let root: ts.Expression = x;
     while (ts.isPropertyAccessExpression(root)) root = unwrap(root.expression);

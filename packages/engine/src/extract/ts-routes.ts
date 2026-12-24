@@ -44,7 +44,7 @@ const MAX_NAMES_FOLLOWED = 8;
  * made `app`). Undefined when nothing shows it: a parameter, a name
  * imported from another file of the project, a global.
  */
-function makerModule(e: ts.Expression, followed = 0): string | undefined {
+export function makerModule(e: ts.Expression, followed = 0): string | undefined {
   if (followed > MAX_NAMES_FOLLOWED) return undefined;
   const value = unwrap(e);
   const root = ts.isIdentifier(value) ? value : madeBy(value);
@@ -70,6 +70,33 @@ export function routerFramework(receiver: ts.Expression): HttpFramework | undefi
   const spec = makerModule(receiver);
   const framework = spec === undefined ? undefined : frameworkOfPackage(packageNameOf(spec));
   return ROUTING.find((f) => f === framework);
+}
+
+/** Whether what a framework's router is made by makes one to be mounted (`express.Router()`, `new Router()`), not an application. */
+const MADE_TO_MOUNT = /(^|\.)Router$/;
+
+/**
+ * Whether a router answers requests by itself, as an application does; one
+ * that is made to be mounted, or handed to a function, answers only where
+ * something mounts it. What nothing shows the making of is taken to need it.
+ */
+export function answersByItself(receiver: ts.Expression, followed = 0): boolean {
+  const value = unwrap(receiver);
+  if (followed > MAX_NAMES_FOLLOWED) return false;
+  if (ts.isIdentifier(value)) {
+    const binding = declarationOf(value);
+    return binding !== undefined && ts.isVariableDeclaration(binding) && binding.initializer !== undefined && answersByItself(binding.initializer, followed + 1);
+  }
+  if (routerFramework(value) === undefined) return false;
+  let made = value;
+  for (;;) {
+    if ((ts.isCallExpression(made) || ts.isNewExpression(made)) && MADE_TO_MOUNT.test(made.expression.getText())) return false;
+    if (ts.isCallExpression(made) || ts.isNewExpression(made) || ts.isPropertyAccessExpression(made)) made = unwrap(made.expression);
+    else break;
+  }
+  // What is chained on a variable's value is called on what made that
+  const binding = ts.isIdentifier(made) ? declarationOf(made) : undefined;
+  return !binding || moduleOf(binding) !== undefined || answersByItself(made, followed + 1);
 }
 
 /**
@@ -101,13 +128,51 @@ export function routedPath(receiver: ts.Expression): { path: string; router: ts.
   }
 }
 
+/** The names a framework's package gives what makes a router or an application by, beside its default export: `Router`, `fastify`. */
+const MAKES_ROUTERS = /^(\w*Router|[Ff]astify)$/;
+
+/** Whether a call or a `new` makes a router of what a framework's package gives (`express()`, `new Hono()`, `express.Router()`), and not anything else of the package's (`express.json()`). */
+function makesRouter(e: ts.Expression): e is ts.CallExpression | ts.NewExpression {
+  if (!ts.isCallExpression(e) && !ts.isNewExpression(e)) return false;
+  const maker = unwrap(e.expression);
+  if (ts.isPropertyAccessExpression(maker)) return ts.isIdentifier(unwrap(maker.expression)) && MAKES_ROUTERS.test(maker.name.text) && routerFramework(e) !== undefined;
+  const binding = ts.isIdentifier(maker) ? declarationOf(maker) : undefined;
+  if (!binding || moduleOf(binding) === undefined || routerFramework(e) === undefined) return false;
+  const given = ts.isImportSpecifier(binding) || ts.isBindingElement(binding) ? (binding.propertyName ?? binding.name).getText() : 'default';
+  return ts.isNewExpression(e) || given === 'default' || MAKES_ROUTERS.test(given);
+}
+
+/** The whole of the chain a router is made in, for any part of it: `new Hono().use(check).post('/cats', add)`. Undefined for one that is called by a name. */
+export function madeInPlace(e: ts.Expression): ts.Expression | undefined {
+  let made = unwrap(e);
+  while (!makesRouter(made)) {
+    if (!ts.isCallExpression(made) && !ts.isPropertyAccessExpression(made)) return undefined;
+    made = unwrap(made.expression);
+  }
+  let chain: ts.Expression = made;
+  for (let above = chain.parent; ; above = chain.parent) {
+    const goesOn = ((ts.isCallExpression(above) || ts.isPropertyAccessExpression(above)) && above.expression === chain)
+      || ts.isParenthesizedExpression(above) || ts.isAsExpression(above) || ts.isSatisfiesExpression(above) || ts.isNonNullExpression(above);
+    if (!goesOn) return chain;
+    chain = above as ts.Expression;
+  }
+}
+
 /**
  * What a route is registered on, told apart from anything else the file calls
  * by the same name: the name with the line of its binding (`app` of one
- * plugin is not `app` of the next). Undefined when it is not a name.
+ * plugin is not `app` of the next), or, for a router made where it is used,
+ * the name its chain is kept under or that of its maker. Undefined when it is
+ * neither.
  */
 export function routerOf(receiver: ts.Expression): { router?: string } {
   const node = unwrap(receiver);
+  const chain = madeInPlace(node);
+  if (chain) {
+    const kept = ts.isVariableDeclaration(chain.parent) && ts.isIdentifier(chain.parent.name) ? chain.parent : undefined;
+    const at = chain.getSourceFile().getLineAndCharacterOfPosition((kept ?? chain).getStart()).line + 1;
+    return { router: `${kept ? kept.name.getText() : /[\w$]+/.exec(chain.getText().replace(/^\(*(new\s+)?/, ''))?.[0] ?? 'router'}@${at}` };
+  }
   const path = ts.isPropertyAccessExpression(node) ? node.getText() : undefined;
   let root: ts.Expression = node;
   while (ts.isPropertyAccessExpression(root) || ts.isCallExpression(root)) root = unwrap(root.expression);
@@ -118,7 +183,7 @@ export function routerOf(receiver: ts.Expression): { router?: string } {
 }
 
 /** What a handler calls the request it is given, and what it calls the context that holds it. */
-const REQUEST = new Set(['req', 'request']);
+export const REQUEST: ReadonlySet<string> = new Set(['req', 'request']);
 const CONTEXT = new Set(['ctx', 'c', 'context']);
 /** Frameworks whose context's own `body` is the response (Koa's `ctx.body = …`, Hono's `c.body(…)`): the request's is `ctx.request.body`, `c.req.json()`. */
 const CONTEXT_BODY_IS_RESPONSE: ReadonlySet<HttpFramework> = new Set(['koa', 'hono']);

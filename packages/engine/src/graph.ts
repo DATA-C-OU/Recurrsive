@@ -6,7 +6,7 @@
  * diffed instead of wiped.
  */
 
-import type { Entity, EntityType, ProjectFacts, Relationship, RelationType } from '@recurrsive/core';
+import type { EndpointFact, Entity, EntityType, ProjectFacts, Relationship, RelationType } from '@recurrsive/core';
 import { ecosystemOf, stableId, routeName } from '@recurrsive/core';
 
 export interface GraphData {
@@ -128,7 +128,8 @@ class GraphBuilder {
   private endpoints(): void {
     for (const e of this.facts.endpoints) {
       const id = this.entity('endpoint', `${e.method} ${e.path} @ ${e.loc.file}:${e.loc.line}`, routeName(e), {
-        method: e.method, path: e.path, framework: e.framework, has_validation: e.hasValidation, reads_body: e.readsBody,
+        method: e.method, path: e.path, framework: e.framework, reads_body: e.readsBody,
+        ...(e.hasValidation ? { has_validation: true } : {}), ...passedNames(e),
         ...(e.version ? { version: e.version } : {}),
       }, { source_location: { file: e.loc.file, start_line: e.loc.line } });
       const fileId = this.fileIds.get(e.loc.file);
@@ -173,6 +174,13 @@ class GraphBuilder {
       this.relate('contains', this.repo, id);
     }
   }
+}
+
+/** What a request passes through on every way to a route, by name, in order; nothing of what has none, or may not run there. */
+function passedNames(e: EndpointFact): { passes_through?: string[] } {
+  const [first, ...others] = (e.passes ?? []).map((way) => way.flatMap((step) => (step.name !== '' && !step.maybe ? [step.name] : [])));
+  const names = [...new Set((first ?? []).filter((name) => others.every((way) => way.includes(name))))];
+  return names.length > 0 ? { passes_through: names } : {};
 }
 
 /** The knowledge graph of a project's facts. Deterministic: the same facts give the same graph. */
