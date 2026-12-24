@@ -24,6 +24,12 @@ describe('reconcileOpportunities', () => {
     expect(r.opportunities[0]).toMatchObject({ status: 'accepted', decision_reason: 'do it this sprint', created_at: T0 });
   });
 
+  it('an analysis settles what was decided: there is no decision to undo after it, whatever became of the opportunity', () => {
+    const decided = (id: string, status: OpportunityStatus): Opportunity => ({ ...opp(id, 2, status), before_decision: { at: T0, status: 'proposed' } });
+    const r = reconcileOpportunities([decided('fixed', 'accepted'), decided('stays', 'accepted'), decided('no', 'rejected')], [opp('stays', 2)], T1);
+    expect(r.opportunities.map((o) => [o.id, o.status, o.before_decision])).toEqual([['stays', 'accepted', undefined], ['fixed', 'validated', undefined], ['no', 'rejected', undefined]]);
+  });
+
   it('validates implemented opportunities whose rule no longer fires', () => {
     const r = reconcileOpportunities([opp('a', 4, 'implemented')], [], T1);
     expect(r.opportunities[0]).toMatchObject({ status: 'validated', validated_at: T1, resolution: 'verified' });

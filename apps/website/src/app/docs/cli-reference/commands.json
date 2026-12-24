@@ -112,16 +112,20 @@
      "Print the prompt that hands an opportunity to a coding agent, and nothing else"
     ],
     [
-     "--accept <id>",
-     "Accept an opportunity"
+     "--accept <id...>",
+     "Accept opportunities"
     ],
     [
-     "--reject <id>",
-     "Reject an opportunity"
+     "--reject <id...>",
+     "Reject opportunities"
     ],
     [
-     "--reopen <id>",
-     "Reopen an opportunity that was rejected or archived: it is open again, and judged by the gate"
+     "--reopen <id...>",
+     "Reopen opportunities that were rejected or archived: they are open again, and judged by the gate"
+    ],
+    [
+     "--undo <id...>",
+     "Undo the latest decision on opportunities: they are again as they were before it (until the next analysis)"
     ],
     [
      "--reason <reason>",

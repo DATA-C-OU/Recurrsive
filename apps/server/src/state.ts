@@ -10,7 +10,7 @@
 
 import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
-import { OpportunityManager } from '@recurrsive/opportunities';
+import { InvalidTransitionError, NothingToUndoError, OpportunityManager, OpportunityNotFoundError } from '@recurrsive/opportunities';
 import { llmFromEnvironment, reasonOverAnalysis, type ReasoningInput } from '@recurrsive/reasoning';
 import type { BriefSource, ReasoningRecord } from '@recurrsive/reasoning';
 import { describeCoverage, reconcileScopeOf, healthIndex, healthOfPoints, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, storedCoverage, type AnalysisCoverage, type ProductionSignals, type SuppressedLocation } from '@recurrsive/engine';
@@ -164,6 +164,15 @@ export interface FailedRun extends AnalysisRun {
 
 /** A single record in the analysis history. */
 export type AnalysisHistoryEntry = SuccessfulRun | FailedRun;
+
+/** Why a decision could not be made, or undone, on an opportunity. */
+export type OpportunityRefusal = OpportunityNotFoundError | InvalidTransitionError | NothingToUndoError;
+
+/** What came of a change asked of several opportunities. */
+export interface Changed {
+  changed: Opportunity[];
+  refused: OpportunityRefusal[];
+}
 
 /** Cached results from the most recent analysis run. */
 export interface AnalysisCache {
@@ -795,10 +804,6 @@ export class ServerState {
    *
    * @returns The analysis cache or null if no analysis has been run.
    */
-  /**
-   * Record a decision on an opportunity and persist it, so it survives
-   * restarts and carries over to the next analysis.
-   */
   /** What was analyzed: the git URL, or the local path. */
   getRepository(): string {
     this.assertInitialized();
@@ -810,23 +815,58 @@ export class ServerState {
     return this.projectId;
   }
 
+  /** Record a decision on one opportunity; what is refused is thrown. */
   async updateOpportunityStatus(id: string, status: OpportunityStatus, reason?: string, falsePositive?: boolean): Promise<Opportunity> {
+    const { changed: [updated], refused: [no] } = await this.decide([id], status, reason, falsePositive);
+    if (no) throw no;
+    return updated!;
+  }
+
+  /** Record one decision on several opportunities. Those it cannot be made on are refused with why; the others are decided. */
+  decide(ids: readonly string[], status: OpportunityStatus, reason?: string, falsePositive?: boolean): Promise<Changed> {
+    return this.changeOpportunities(ids, (manager, id) => manager.updateStatus(id, status, reason, falsePositive === undefined ? {} : { falsePositive }), () => (reason ? { reason } : {}));
+  }
+
+  /** Undo the latest decision on each: it is again as it was before it. */
+  undoDecisions(ids: readonly string[]): Promise<Changed> {
+    // Told with when the decision was made: what follows a decision (an issue it opened) knows which one is gone
+    return this.changeOpportunities(ids, (manager, id) => manager.undo(id), (before) => ({ undone: before?.before_decision?.at }));
+  }
+
+  /**
+   * Change opportunities and persist them at once, so that they survive
+   * restarts and carry over to the next analysis; then tell of each.
+   */
+  private async changeOpportunities(
+    ids: readonly string[],
+    change: (manager: OpportunityManager, id: string) => Opportunity,
+    told: (before: Opportunity | undefined) => Record<string, unknown>,
+  ): Promise<Changed> {
     this.assertInitialized();
-    const previousStatus = this.opportunityManager!.get(id)?.status;
-    const updated = this.opportunityManager!.updateStatus(id, status, reason, falsePositive === undefined ? {} : { falsePositive });
-    this.broadcast({
-      type: 'opportunity:updated',
-      timestamp: nowISO(),
-      data: { id, title: updated.title, severity: updated.severity, from: previousStatus, to: status, ...(reason ? { reason } : {}) },
-    });
-    if (this.analysisCache) {
+    const manager = this.opportunityManager!;
+    const changed = new Map<string, Opportunity>();
+    const refused: OpportunityRefusal[] = [];
+    const events: Array<Record<string, unknown>> = [];
+    for (const id of new Set(ids)) {
+      const before = manager.get(id);
+      try {
+        const after = change(manager, id);
+        changed.set(id, after);
+        events.push({ id, title: after.title, severity: after.severity, from: before?.status, to: after.status, ...told(before) });
+      } catch (err) {
+        if (!(err instanceof OpportunityNotFoundError || err instanceof InvalidTransitionError || err instanceof NothingToUndoError)) throw err;
+        refused.push(err);
+      }
+    }
+    if (this.analysisCache && changed.size > 0) {
       this.analysisCache = {
         ...this.analysisCache,
-        opportunities: this.analysisCache.opportunities.map((o) => (o.id === id ? updated : o)),
+        opportunities: this.analysisCache.opportunities.map((o) => changed.get(o.id) ?? o),
       };
       await store.set('analysis_cache', this.projectPath!, this.analysisCache);
     }
-    return updated;
+    for (const data of events) this.broadcast({ type: 'opportunity:updated', timestamp: nowISO(), data });
+    return { changed: [...changed.values()], refused };
   }
 
   getAnalysisCache(): AnalysisCache | null {

@@ -104,7 +104,8 @@ async function issueOnStatus(e: WSEvent): Promise<void> {
   const context = await contextOf(e);
   const id = e.data['id'];
   if (!context?.cache || typeof id !== 'string') return;
-  await onStatusChange(context.record, () => context.state.getOpportunities().get(id), context.cache.commit);
+  const undone = e.data['undone'];
+  await onStatusChange(context.record, () => context.state.getOpportunities().get(id), context.cache.commit, typeof undone === 'string' ? undone : undefined);
 }
 
 /** A tracked project's issue, kept true when an analysis records an outcome. */

@@ -70,6 +70,7 @@ recurrsive opportunities --detail <id>          # the code of each case, confide
 recurrsive opportunities --prompt <id>          # hand it to your coding agent
 recurrsive opportunities --accept <id> --reason "this sprint"
 recurrsive opportunities --reject <id> --false-positive --reason "generated code"
+recurrsive opportunities --undo <id>            # take the latest decision back
 recurrsive report --format html > report.html   # the report of the latest analysis, to share`}</Code>
         <p>
           Each opportunity states the rule&apos;s precision and its basis, the effort formula, and either a quantified impact or the data

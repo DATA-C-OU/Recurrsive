@@ -113,7 +113,7 @@ describe('Header', () => {
     render(<Header title="Test" />, { wrapper: ProjectsProvider });
     fireEvent.click(screen.getByRole('button', { name: /account menu/i }));
     const items = screen.getAllByRole('menuitem');
-    expect(items).toHaveLength(2);
+    expect(items.map((i) => i.textContent)).toEqual(['Your account', 'Keyboard shortcuts', 'Sign out']);
     expect(document.activeElement).toBe(items[0]);
     expect(screen.getByRole('menuitem', { name: 'Your account' })).toHaveAttribute('href', '/account');
   });

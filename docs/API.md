@@ -344,6 +344,17 @@ stops being reported with neither is archived with `resolution:
 "no_longer_detected"`. `false_positive` goes with
 `rejected` only: `true` lowers the rule's confidence for the project at the
 next analysis.
+`POST /api/v1/opportunities/decisions` with `{ ids, status, reason?,
+false_positive? }` records one decision on up to 200 at once, and
+`POST /api/v1/opportunities/decisions/undo` with `{ ids }` takes the latest
+decision on each back: it is again as it was before it, its earlier reason
+included, and an issue that decision opened is closed. Both answer `{ changed,
+refused }`: the opportunities as they are now, and `{ id, message }` for each
+that could not be, which holds back none of the others. An opportunity that
+can be undone carries `before_decision` (what it was, and when it was
+decided); an analysis settles it, and there is nothing to undo after one. The
+audit trail has an entry for each opportunity, and keeps an undone decision
+beside its undoing.
 
 Suppressions: a location accepted on purpose is written in the repository, as
 a comment `recurrsive-ignore <rule-id>[,…] -- <reason>` on its line or the line
@@ -512,7 +523,9 @@ error? }`. A failed step never fails the analysis.
 
 Real-time events: a WebSocket at `/ws` streams `analysis:started`,
 `analysis:progress`, `analysis:finding`, `analysis:complete`, `analysis:error`,
-`opportunity:updated` and `opportunity:issue` (an opportunity's issue was
+`opportunity:updated` (its status changed: `from`, `to`, the `reason` when one
+was given, and `undone`, when the decision was made, if one was taken back)
+and `opportunity:issue` (an opportunity's issue was
 opened, closed or reopened), each as `{ type, timestamp, data, project: { id,
 name } }`. The first message is `{ type: "connected" }`. The stream is one-way:
 what a client sends is not read.

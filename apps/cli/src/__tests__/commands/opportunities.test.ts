@@ -406,13 +406,12 @@ describe('registerOpportunitiesCommand', () => {
       setOpportunities(opp);
 
       const { runAction } = createFakeProgram();
-      await runAction({ accept: 'opp-001' });
+      await runAction({ accept: ['opp-001'] });
 
       expect(mockManagerInstance.updateStatus).toHaveBeenCalledWith(
         'opp-001',
         'accepted',
         expect.any(String),
-        {},
       );
       expect(mockManagerInstance.save).toHaveBeenCalled();
       expect(success).toHaveBeenCalledWith(
@@ -425,7 +424,7 @@ describe('registerOpportunitiesCommand', () => {
       setOpportunities(opp);
 
       const { runAction } = createFakeProgram();
-      await runAction({ reject: 'opp-001', reason: 'Not needed' });
+      await runAction({ reject: ['opp-001'], reason: 'Not needed' });
 
       expect(mockManagerInstance.updateStatus).toHaveBeenCalledWith(
         'opp-001',
@@ -445,7 +444,7 @@ describe('registerOpportunitiesCommand', () => {
       });
 
       const { runAction } = createFakeProgram();
-      await runAction({ accept: 'bad-id' });
+      await runAction({ accept: ['bad-id'] });
 
       expect(termError).toHaveBeenCalledWith(
         expect.stringContaining('Opportunity not found'),

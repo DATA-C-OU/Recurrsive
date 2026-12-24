@@ -236,6 +236,8 @@ export interface Opportunity {
   decision_reason?: string;
   /** On a rejection: true when rejected as a false positive, false when real but not worth doing. */
   false_positive?: boolean;
+  /** What its latest decision replaced, while that can still be undone (until the next analysis). */
+  before_decision?: { at: string; status: OpportunityStatus };
   /** How re-analysis closed it; absent when a person closed it. */
   resolution?: 'verified' | 'no_longer_detected' | 'suppressed';
   /** What re-analysis measured after the change. */
@@ -298,4 +300,23 @@ export function updateOpportunityStatus(
       ...(status === 'rejected' && falsePositive !== undefined ? { false_positive: falsePositive } : {}),
     },
   });
+}
+
+/** What came of a change asked of several: each as it is now (without its cases), and those refused with why. */
+export interface Changed {
+  changed: Opportunity[];
+  refused: Array<{ id: string; message: string }>;
+}
+
+/** `POST /api/v1/opportunities/decisions` — one decision on several opportunities. */
+export function decideOpportunities(ids: readonly string[], status: OpportunityStatus, reason?: string, falsePositive?: boolean): Promise<Changed> {
+  return apiFetch<Changed>('/api/v1/opportunities/decisions', {
+    method: 'POST',
+    body: { ids, status, ...(reason ? { reason } : {}), ...(status === 'rejected' && falsePositive !== undefined ? { false_positive: falsePositive } : {}) },
+  });
+}
+
+/** `POST /api/v1/opportunities/decisions/undo` — each as it was before its latest decision. */
+export function undoDecisions(ids: readonly string[]): Promise<Changed> {
+  return apiFetch<Changed>('/api/v1/opportunities/decisions/undo', { method: 'POST', body: { ids } });
 }

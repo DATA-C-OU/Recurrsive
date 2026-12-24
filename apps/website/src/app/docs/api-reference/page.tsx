@@ -93,7 +93,7 @@ curl -s $SERVER/api/v1/opportunities -H "x-api-key: $API_KEY"   # your own key: 
             ['analysis.complete', 'An analysis finished (counts, duration)'],
             ['analysis.failed', 'An analysis failed (error message)'],
             ['opportunity.created', 'An analysis found opportunities that were not there before (one event per run)'],
-            ['opportunity.updated', "Someone changed an opportunity's status (from, to, reason)"],
+            ['opportunity.updated', "Someone changed an opportunity's status (from, to, reason), or took the change back (undone)"],
             ['outcome.validated', 'Re-analysis confirmed a tracked fix'],
             ['outcome.regressed', 'A validated fix came back'],
             ['report.generated', 'A scheduled report produced its files (download URLs)'],

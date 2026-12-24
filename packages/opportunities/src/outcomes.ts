@@ -388,7 +388,8 @@ class Reconciliation {
 /** Merge the previous run's decisions into the current run and verify outcomes. */
 export function reconcileOpportunities(previous: readonly Opportunity[], current: readonly Opportunity[], now: string, scope: ReconcileScope = {}): ReconcileResult {
   const reconciliation = new Reconciliation(now, scope);
-  const prev = new Map(previous.map((o) => [o.id, o]));
+  // A decision is undone before an analysis judges it, not after
+  const prev = new Map(previous.map(({ before_decision: _undone, ...o }): [string, Opportunity] => [o.id, o]));
   const steps: Step[] = [];
   for (const cur of current) {
     const old = prev.get(cur.id);

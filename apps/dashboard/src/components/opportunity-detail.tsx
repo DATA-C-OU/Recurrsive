@@ -11,11 +11,12 @@
 
 'use client';
 
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Bot } from 'lucide-react';
 import { Cases, Reading, someClosed } from '@/components/cases';
 import { placeName } from '@/components/code-block';
+import { keyShown, moveKey, moveLabel, RejectForm, sayDecided, takeBack } from '@/components/decide';
 import { EvidenceCommits } from '@/components/evidence-commits';
 import { FixWith } from '@/components/fix-with';
 import { Opens, Rows, RowSummary } from '@/components/opens';
@@ -23,6 +24,7 @@ import {
   CLOSED_STATUSES,
   STATUS_MOVES,
   getAnalysisHistory,
+  getOpportunity,
   updateOpportunityStatus,
   type AnalysisRun,
   type FindingReading,
@@ -38,11 +40,11 @@ import { useLiveApi } from '@/hooks/useApi';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { DASH, formatDateTime, formatHours, formatPercent, humanize, plural } from '@/lib/format';
+import { useShortcuts } from '@/lib/shortcuts';
 import { kindLabel } from '@/lib/opportunity-kinds';
 import { SeverityBadge } from './category-badge';
 import { Inline } from './inline';
 import { buttonClass } from '@/components/button-class';
-import { inputClass } from './page';
 import { useProjectHref } from '@/lib/projects-context';
 
 /** Split the engine's assumptions into the effort one, the confidence one, and the rest. */
@@ -150,17 +152,6 @@ function Listed({ items }: { items: readonly string[] }) {
   );
 }
 
-/** What a person sees for each move, by where it starts: going back is said as going back. */
-function moveLabel(from: OpportunityStatus, to: OpportunityStatus): string {
-  if (to === 'proposed') return from === 'accepted' ? 'Back to proposed' : 'Reopen';
-  if (to === 'accepted') return from === 'proposed' ? 'Accept' : 'Back to accepted';
-  if (to === 'in_progress') return from === 'implemented' ? 'Back to in progress' : 'Start work';
-  if (to === 'implemented') return 'Mark fixed';
-  if (to === 'rejected') return 'Reject…';
-  if (to === 'archived') return 'Archive';
-  return humanize(to);
-}
-
 /** The move each status leads to: the one the button stands out for. */
 const NEXT_MOVE: Partial<Record<OpportunityStatus, OpportunityStatus>> = { proposed: 'accepted', in_progress: 'implemented' };
 
@@ -217,29 +208,38 @@ function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onC
   const canDecide = hasRole(user?.role, 'analyst') && onChanged !== undefined;
   const moves = STATUS_MOVES[opportunity.status];
   const [rejecting, setRejecting] = useState(false);
-  const [falsePositive, setFalsePositive] = useState<boolean | null>(null);
-  const [reason, setReason] = useState('');
   const [saving, setSaving] = useState<OpportunityStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const from = opportunity.status;
+  const before = opportunity.before_decision;
 
-  async function move(to: OpportunityStatus, why?: { falsePositive: boolean; reason: string }) {
-    if (!onChanged) return;
-    setSaving(to);
+  /** Read it again, with its cases, and hand it to the page. */
+  const readAgain = async () => onChanged?.(await getOpportunity(opportunity.id));
+
+  async function save(status: OpportunityStatus, act: () => Promise<void>) {
+    setSaving(status);
     setError(null);
     try {
-      onChanged(await updateOpportunityStatus(opportunity.id, to, why?.reason.trim() || undefined, why ? why.falsePositive : undefined));
+      await act();
     } catch (err) {
       setError(errorMessage(err));
     } finally {
       setSaving(null);
     }
   }
+  const move = (to: OpportunityStatus, why?: { falsePositive: boolean; reason: string }) => save(to, async () => {
+    onChanged?.(await updateOpportunityStatus(opportunity.id, to, why?.reason.trim() || undefined, why?.falsePositive));
+    sayDecided(to, [opportunity], 0, () => void readAgain());
+  });
+  const undo = (to: OpportunityStatus) => save(to, () => takeBack([opportunity.id], () => void readAgain()));
+  const press = (to: OpportunityStatus) => (to === 'rejected' ? setRejecting((v) => !v) : void move(to));
 
-  function submitRejection(e: FormEvent) {
-    e.preventDefault();
-    if (falsePositive === null) return;
-    void move('rejected', { falsePositive, reason });
-  }
+  // Undone, it goes back by itself: the button that would only take it there is not needed beside it
+  const offered = moves.filter((to) => to !== before?.status || moveKey(from, to) !== undefined);
+  useShortcuts('open', 'This opportunity', canDecide && saving === null ? offered.flatMap((to) => {
+    const key = moveKey(from, to);
+    return key ? [{ key, says: moveLabel(from, to), run: () => press(to) }] : [];
+  }) : []);
 
   return (
     <section aria-label="Decision" className="rounded-lg border border-edge bg-raised p-4">
@@ -255,57 +255,34 @@ function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onC
           ({opportunity.issue.state}) in the repository&apos;s tracker. Recurrsive keeps it to the decision and to what the next analysis verifies.
         </p>
       )}
-      {canDecide && moves.length > 0 && (
+      {canDecide && (offered.length > 0 || before) && (
         <div className="mt-3 flex flex-wrap gap-2">
-          {moves.map((to) => (
+          {offered.map((to) => (
             <button
               key={to}
               type="button"
               disabled={saving !== null}
               aria-expanded={to === 'rejected' ? rejecting : undefined}
-              onClick={() => (to === 'rejected' ? setRejecting((v) => !v) : void move(to))}
-              className={buttonClass(NEXT_MOVE[opportunity.status] === to ? 'primary' : to === 'rejected' ? 'danger' : 'secondary', 'sm')}
+              {...keyShown(moveKey(from, to))}
+              onClick={() => press(to)}
+              className={buttonClass(NEXT_MOVE[from] === to ? 'primary' : to === 'rejected' ? 'danger' : 'secondary', 'sm')}
             >
-              {saving === to ? 'Saving…' : moveLabel(opportunity.status, to)}
+              {saving === to ? 'Saving…' : moveLabel(from, to)}
             </button>
           ))}
+          {before && (
+            <button type="button" disabled={saving !== null} onClick={() => void undo(before.status)} className={buttonClass('secondary', 'sm')} title={`Back to ${STATUS_NAME[before.status].toLowerCase()}, as it was before the latest decision`}>
+              Undo
+            </button>
+          )}
         </div>
       )}
       {canDecide && rejecting && (
-        <form onSubmit={submitRejection} className="mt-3 space-y-3 rounded-lg border border-line bg-canvas/60 p-3">
-          <fieldset className="space-y-1.5 text-sm">
-            <legend className="mb-1 text-xs text-muted">Why reject it?</legend>
-            <label className="flex items-start gap-2 text-ink">
-              <input type="radio" name="why" checked={falsePositive === true} onChange={() => setFalsePositive(true)} className="mt-1" />
-              <span>
-                The finding is wrong here (false positive)
-                <span className="block text-xs text-muted">Lowers this rule&apos;s confidence for the project.</span>
-              </span>
-            </label>
-            <label className="flex items-start gap-2 text-ink">
-              <input type="radio" name="why" checked={falsePositive === false} onChange={() => setFalsePositive(false)} className="mt-1" />
-              <span>
-                It is real, but not worth doing
-                <span className="block text-xs text-muted">The rule&apos;s confidence is unchanged.</span>
-              </span>
-            </label>
-          </fieldset>
-          <label className="block text-xs text-muted">
-            <span className="mb-1 block">Reason (optional)</span>
-            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={2000} placeholder="e.g. generated code; checked by hand" className={inputClass} />
-          </label>
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="submit" disabled={falsePositive === null || saving !== null} className={buttonClass('danger', 'sm')}>
-              {saving === 'rejected' ? 'Saving…' : 'Reject'}
-            </button>
-            <button type="button" onClick={() => setRejecting(false)} className={buttonClass('secondary', 'sm')}>
-              Cancel
-            </button>
-          </div>
+        <RejectForm saving={saving === 'rejected'} onCancel={() => setRejecting(false)} onReject={(falsePositive, reason) => void move('rejected', { falsePositive, reason })}>
           <p className="text-xs text-muted">
             To accept one location on purpose instead, put <code>recurrsive-ignore &lt;rule&gt; -- &lt;reason&gt;</code> on its line.
           </p>
-        </form>
+        </RejectForm>
       )}
       {!canDecide && moves.length > 0 && user && (
         <p className="mt-2 text-xs text-muted">Analysts and admins record decisions on opportunities.</p>

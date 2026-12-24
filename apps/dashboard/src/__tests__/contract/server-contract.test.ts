@@ -188,6 +188,11 @@ describe('the dashboard\'s API client against the real server', () => {
     const opportunities = await call('getOpportunities', { limit: 50 });
     await call('getOpportunity', target.id);
     await call('getOpportunity', opportunities.data[0]!.id);
+    // Decided and taken back: what the two answer is what the list shows
+    const open = opportunities.data.find((o) => o.status === 'proposed')!;
+    const { changed } = await call('decideOpportunities', [open.id], 'rejected', 'the contract', false);
+    expect(changed).toMatchObject([{ id: open.id, status: 'rejected', before_decision: { status: 'proposed' } }]);
+    expect((await call('undoDecisions', [open.id])).changed).toMatchObject([{ id: open.id, status: 'proposed' }]);
     await call('getGate');
     await call('getInbox');
     await call('getHealthScore');

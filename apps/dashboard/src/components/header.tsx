@@ -3,11 +3,12 @@
 import { useState, useEffect, useRef, useCallback, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Search, LogOut, UserRound, ChevronRight } from "lucide-react";
+import { Keyboard, Search, LogOut, UserRound, ChevronRight } from "lucide-react";
 import { useLiveStatus } from "@/lib/live";
 import { LiveIndicator } from "./LiveIndicator";
 import { useAuth } from "@/lib/auth-context";
 import CommandPalette from "./command-palette";
+import { useOpenShortcuts } from "@/components/shortcuts-help";
 import { ThemeMenu } from "./theme-choice";
 import { useProjects } from "@/lib/projects-context";
 import { timeAgo } from "@/lib/format";
@@ -95,6 +96,7 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
   const { current } = useProjects();
   const inProject = Boolean(current);
   const shortcut = useShortcutKey();
+  const openShortcuts = useOpenShortcuts();
 
   // Every page names its tab: two tabs, or a page in the history, are told apart by what they are
   useEffect(() => {
@@ -239,6 +241,18 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
                     Your account
                   </Link>
                   <ThemeMenu className={MENU_ITEM} />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowUserMenu(false);
+                      openShortcuts();
+                    }}
+                    className={MENU_ITEM}
+                    role="menuitem"
+                  >
+                    <Keyboard className="h-4 w-4" aria-hidden="true" />
+                    Keyboard shortcuts
+                  </button>
                   <button
                     type="button"
                     onClick={handleLogout}

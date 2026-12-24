@@ -14,6 +14,7 @@ vi.hoisted(() => {
 });
 
 import { createServer } from '../index.js';
+import { onServerEvent, type WSEvent } from '../events/bus.js';
 import { projects } from '../project-states.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
@@ -24,6 +25,7 @@ let app: FastifyInstance;
 let git: GitServer;
 let projectId = '';
 const admin = { authorization: `Bearer ${(await signIn('admin', 'decide-admin')).token}` };
+const viewer = { authorization: `Bearer ${(await signIn('viewer', 'decide-viewer')).token}` };
 
 type Opp = { id: string; status: string; tags: string[]; false_positive?: boolean; confidence: number };
 
@@ -43,6 +45,7 @@ const patch = (id: string, payload: Record<string, unknown>) =>
 beforeAll(async () => {
   git = await startGitServer({
     'src/token.ts': 'export const resetToken = Math.random().toString(36);\n',
+    'src/run.ts': 'export function run(code: string) { return eval(code); }\n',
     'package.json': JSON.stringify({ name: 'decided-app', private: true }),
   });
   app = await createServer({ logger: false, rateLimitMax: 0 });
@@ -83,6 +86,46 @@ describe('decisions', () => {
     expect((await list('open')).some((x) => x.id === o.id)).toBe(false);
     expect((await list('closed')).find((x) => x.id === o.id)).toMatchObject({ status: 'rejected' });
     expect((await app.inject({ method: 'GET', url: `/api/v1/opportunities?status=finished&project=${projectId}`, headers: admin })).statusCode).toBe(400);
+  });
+
+  it('one decision is recorded on several at once, each told and audited as its own; undone, each is as it was', async () => {
+    const list = async () => (await app.inject({ method: 'GET', url: `/api/v1/opportunities?limit=200&project=${projectId}`, headers: admin })).json().data as Array<Opp & { updated_at: string; decision_reason?: string }>;
+    const post = (path: string, payload: Record<string, unknown>, headers = admin) => app.inject({ method: 'POST', url: `/api/v1/opportunities/decisions${path}?project=${projectId}`, headers, payload });
+    const before = await list();
+    const open = before.filter((o) => o.status === 'proposed').map((o) => o.id);
+    const closed = before.find((o) => o.status === 'rejected')!.id;
+    expect(open.length).toBeGreaterThan(1);
+
+    const heard: WSEvent[] = [];
+    const stop = onServerEvent((e) => heard.push(e));
+    const res = await post('', { ids: [...open, closed, 'no-such-one', open[0]], status: 'accepted', reason: 'this sprint' });
+    stop();
+    expect(res.statusCode, res.body).toBe(200);
+    const { changed, refused } = res.json().data as { changed: Array<Opp & { ranking: unknown }>; refused: Array<{ id: string; message: string }> };
+    expect(changed.map((o) => [o.id, o.status])).toEqual(open.map((id) => [id, 'accepted']));
+    expect(changed[0]!.ranking).toBeDefined();
+    expect(refused.map((r) => r.id)).toEqual([closed, 'no-such-one']);
+    expect(refused[0]!.message).toContain('Allowed transitions: proposed');
+    expect(heard.filter((e) => e.type === 'opportunity:updated').map((e) => e.data['id'])).toEqual(open);
+
+    // The trail has an event for each, by its id
+    await vi.waitFor(async () => {
+      const events = (await app.inject({ method: 'GET', url: '/api/v1/audit?kind=changes&limit=100', headers: admin })).json().data as Array<{ url: string; resourceId?: string }>;
+      expect(events.filter((e) => e.url.includes('/opportunities/decisions')).map((e) => e.resourceId).sort()).toEqual([...open].sort());
+    });
+
+    expect((await post('', { ids: open, status: 'validated' })).statusCode).toBe(400);
+    expect((await post('', { ids: [], status: 'accepted' })).statusCode).toBe(400);
+    expect((await post('', { ids: open, status: 'accepted' }, viewer)).statusCode).toBe(403);
+    expect((await post('/undo', { ids: open }, viewer)).statusCode).toBe(403);
+
+    // Kept with the project: undone after a restart too
+    await projects.closeAll();
+    const undone = await post('/undo', { ids: open });
+    expect(undone.json().data.refused).toEqual([]);
+    const then = ({ updated_at: _at, ...o }: Opp & { updated_at: string }) => o;
+    expect((await list()).map(then)).toEqual(before.map(then));
+    expect((await post('/undo', { ids: open })).json().data.refused).toHaveLength(open.length);
   });
 
   it('a false-positive rejection lowers the rule\'s confidence at the next analysis', async () => {
