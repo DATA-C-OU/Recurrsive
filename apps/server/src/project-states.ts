@@ -24,7 +24,7 @@ import { rename, rm } from 'node:fs/promises';
 import { assertFetchable, cloneRepository, removeClone, repositoryHeads, RepositoryTooLargeError } from './checkout.js';
 import { projectFactCachePath, projectGraphPath, ServerState, type AnalysisCache } from './state.js';
 import { deleteProductionSource } from './production.js';
-import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject, gitUrlProblem, isValidBranch, type ProjectRecord } from './project-records.js';
+import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject, gitUrlProblem, isValidBranch, projectOfRepository, type ProjectRecord } from './project-records.js';
 import { checkLocalPath } from './security/paths.js';
 import { limit } from './config/limits.js';
 import { getAnalysisSettings } from './analysis-settings.js';
@@ -112,7 +112,9 @@ function checkedRepository(request: AnalysisRequest): RequestedRepository {
 /** Where an analysis runs and what it is called. A local path must be under an allowed root (403); a git URL is cloned when its turn comes. */
 async function targetOf(repository: RequestedRepository): Promise<AnalysisTarget> {
   if ('gitUrl' in repository) {
-    const { gitUrl, branch } = repository;
+    const { branch } = repository;
+    // The same repository is the same project however its address is written: it is analyzed under the address the project has
+    const gitUrl = (await projectOfRepository(repository.gitUrl, branch))?.repository ?? repository.gitUrl;
     return { gitUrl, branch, analysedPath: analysedPathOf(gitUrl, branch), name: projectNameOf(gitUrl) };
   }
   const check = await checkLocalPath(repository.path);

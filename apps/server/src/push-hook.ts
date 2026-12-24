@@ -17,7 +17,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { nowISO } from '@recurrsive/core';
 import { store } from './store.js';
 import { decryptSecret, encryptSecret } from './secret-box.js';
-import type { ProjectRecord } from './project-records.js';
+import { canonicalRepository, type ProjectRecord } from './project-records.js';
 
 const CONFIG_TABLE = 'push_hook';
 const CONFIG_ID = 'github';
@@ -95,32 +95,6 @@ export async function verifySignature(raw: string, signature: string | undefined
   const expected = Buffer.from(`sha256=${createHmac('sha256', secret).update(raw).digest('hex')}`);
   const given = Buffer.from(signature);
   return given.length === expected.length && timingSafeEqual(given, expected) ? 'ok' : 'bad';
-}
-
-/**
- * A repository URL in one comparable form: host and path, lower case, no
- * scheme, credentials, ".git" or trailing slash ("git@github.com:Org/App.git"
- * and "https://github.com/org/app" are the same).
- */
-export function canonicalRepository(url: string): string | null {
-  const trimmed = url.trim();
-  const scp = /^[\w.-]+@([^:/]+):(.+)$/.exec(trimmed);
-  let host: string;
-  let path: string;
-  if (scp) {
-    host = scp[1]!;
-    path = scp[2]!;
-  } else {
-    try {
-      const parsed = new URL(trimmed);
-      host = parsed.hostname;
-      path = parsed.pathname;
-    } catch {
-      return null;
-    }
-  }
-  const clean = path.replace(/^\/+/, '').replace(/\/+$/, '').replace(/\.git$/i, '');
-  return clean ? `${host.toLowerCase()}/${clean.toLowerCase()}` : null;
 }
 
 /** The projects of the repository a push names (any branch). */

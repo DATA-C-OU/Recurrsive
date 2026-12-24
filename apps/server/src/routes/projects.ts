@@ -39,7 +39,7 @@ async function takenBy(project: ProjectRecord, body: Partial<Project>): Promise<
   const others = (await store.all<ProjectRecord>('projects')).filter((p) => p.id !== project.id);
   const repository = body.repository ?? project.repository;
   const branch = body.branch !== undefined ? body.branch || null : project.branch ?? null;
-  const same = others.find((p) => analysedPathOfProject(p) === analysedPathOf(repository, branch ?? undefined));
+  const same = others.find((p) => isProjectOf(p, repository, branch));
   if (same) {
     return { status: 409, body: { error: 'Conflict', message: `This repository${branch ? ` on ${branch}` : ''} is already the project "${same.name}".`, code: 'PROJECT_EXISTS', project: { id: same.id, slug: same.slug } } };
   }
@@ -62,7 +62,7 @@ async function takenBy(project: ProjectRecord, body: Partial<Project>): Promise<
  */
 
 import type { FastifyInstance } from 'fastify';
-import { analysedPathOf, analysedPathOfProject, findProject, hasEmbeddedCredentials, isGitUrl, shown, isValidBranch, newProjectRecord, repositoryProblem, slugify, uniqueSlug, type ProjectRecord } from '../project-records.js';
+import { findProject, hasEmbeddedCredentials, isGitUrl, isProjectOf, shown, isValidBranch, newProjectRecord, repositoryProblem, slugify, uniqueSlug, type ProjectRecord } from '../project-records.js';
 import { nowISO, inTextOrder } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
@@ -172,7 +172,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       if (branch && (!isGitUrl(repository) || !isValidBranch(branch))) {
         return reply.status(400).send({ error: 'Bad Request', message: isGitUrl(repository) ? `"${branch}" is not a branch name.` : 'A branch applies to git URLs only.' });
       }
-      const same = all.find((p) => analysedPathOfProject(p) === analysedPathOf(repository, branch));
+      const same = all.find((p) => isProjectOf(p, repository, branch));
       if (same) {
         return reply.status(409).send({ error: 'Conflict', message: `This repository${branch ? ` on ${branch}` : ''} is already the project "${same.name}".`, code: 'PROJECT_EXISTS', project: { id: same.id, slug: same.slug } });
       }
