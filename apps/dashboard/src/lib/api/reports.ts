@@ -7,6 +7,7 @@
 import { withProject } from '../project-selection';
 import { apiFetch, apiFetchPage, apiSend, query, seg, type Page } from './client';
 import type { Coverage } from './health';
+import type { OpportunityStatus } from './opportunities';
 
 // ─── Timeline ────────────────────────────────────────────────────────────────
 
@@ -89,16 +90,21 @@ export async function getTimelineEvents(limit = 50, offset = 0): Promise<Page<Ti
 // ─── Search ──────────────────────────────────────────────────────────────────
 
 export interface SearchResult {
-  type: 'finding' | 'opportunity' | 'entity' | string;
+  type: 'finding' | 'opportunity' | 'entity';
   id: string;
   name: string;
+  /** What holds what was searched for: the name, or the text or place that does when the name has none of it. */
   match: string;
-  score: number;
+  place: string | null;
+  severity?: string;
+  status?: OpportunityStatus;
+  /** Of an entity: `file`, `function`, … */
+  entity_type?: string;
 }
 
-/** `GET /api/v1/search` — findings, opportunities and graph entities. */
-export async function searchAll(q: string, scope?: string): Promise<SearchResult[]> {
-  return (await apiFetchPage<SearchResult>(`/api/v1/search${query({ q, scope })}`)).data;
+/** `GET /api/v1/search` — opportunities, findings and entities, the closest first; at most `limit` of each. */
+export async function searchAll(q: string, options: { scope?: string | undefined; limit?: number } = {}): Promise<SearchResult[]> {
+  return (await apiFetchPage<SearchResult>(`/api/v1/search${query({ q, ...options })}`)).data;
 }
 
 // ─── Report downloads ────────────────────────────────────────────────────────

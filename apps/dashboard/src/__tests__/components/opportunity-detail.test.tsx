@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { WithShortcuts } from '../../components/shortcuts-help';
+import { WithActions } from '../../components/with-actions';
 import OpportunityDetail, { impactLabel, splitAssumptions } from '../../components/opportunity-detail';
 import { fetchMock, jsonResponse, makeOpportunity } from '../fixtures';
 import type { Role } from '../../lib/auth-context';
@@ -384,7 +384,7 @@ describe('OpportunityDetail', () => {
   it('decides by key what its buttons do, and only what they do', async () => {
     const onChanged = vi.fn();
     answerDecision(jsonResponse({ data: makeOpportunity({ status: 'accepted' }) }));
-    render(<WithShortcuts><OpportunityDetail opportunity={makeOpportunity()} onChanged={onChanged} /></WithShortcuts>);
+    render(<WithActions><OpportunityDetail opportunity={makeOpportunity()} onChanged={onChanged} /></WithActions>);
     fireEvent.keyDown(document.body, { key: 'f' }); // not from here: it is not being worked on
     expect(fetchMock.mock.calls.some(([, i]) => i?.method === 'PATCH')).toBe(false);
     fireEvent.keyDown(document.body, { key: 'r' });

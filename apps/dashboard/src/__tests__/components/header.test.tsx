@@ -1,11 +1,12 @@
 /**
  * The page header: title, the project breadcrumb and switcher on a project's
- * pages, project-scoped search, the account menu and the command palette.
+ * pages, and the account menu.
  */
 
 import { ProjectsProvider } from '@/lib/projects-context';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { WithActions } from '../../components/with-actions';
 import Header, { switchProjectPath } from '../../components/header';
 import { goTo, nav } from '../navigation';
 import { PROJECT, answerProjects } from '../project-page';
@@ -48,18 +49,6 @@ describe('Header', () => {
     render(<Header title="Test" />, { wrapper: ProjectsProvider });
     expect(screen.queryByText(/AI Assist/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/AI assistant/i)).not.toBeInTheDocument();
-  });
-
-  it("searches the project's system map on Enter, on a project's pages only", async () => {
-    render(<Header title="Projects" />, { wrapper: ProjectsProvider });
-    expect(screen.queryByLabelText("Search this project's system map")).not.toBeInTheDocument();
-
-    goTo(`/projects/${PROJECT.slug}/findings`);
-    render(<Header title="Findings" />, { wrapper: ProjectsProvider });
-    const input = await screen.findByLabelText("Search this project's system map");
-    fireEvent.change(input, { target: { value: 'lockfile' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
-    expect(nav.push).toHaveBeenCalledWith(`/projects/${PROJECT.slug}/system-map?tab=search&q=lockfile`);
   });
 
   it("names the project in a breadcrumb, and switches to the same page of another project", async () => {
@@ -135,27 +124,14 @@ describe('Header', () => {
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/login?logout_error=store%20unavailable'));
   });
 
-  it('opens the command palette with Ctrl+K and closes it with Escape', async () => {
-    goTo(`/projects/${PROJECT.slug}`);
-    render(<Header title="Test" />, { wrapper: ProjectsProvider });
-    await screen.findByRole('navigation', { name: 'Breadcrumb' });
-    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
-    expect(screen.getByRole('dialog', { name: 'Go to page' })).toBeInTheDocument();
-    const input = screen.getByRole('combobox', { name: 'Search pages' });
-    expect(document.activeElement).toBe(input);
-    fireEvent.change(input, { target: { value: 'opport' } });
-    expect(screen.getByRole('option', { name: 'Opportunities' })).toHaveAttribute('aria-selected', 'true');
-    fireEvent.keyDown(input, { key: 'Escape' });
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-
-  it('navigates to the active palette option on Enter', () => {
-    render(<Header title="Test" />, { wrapper: ProjectsProvider });
-    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
-    const input = screen.getByRole('combobox', { name: 'Search pages' });
-    fireEvent.change(input, { target: { value: 'rules' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
-    expect(nav.push).toHaveBeenCalledWith('/rules');
+  it('opens the palette, and the list of keys, from the header', () => {
+    render(<WithActions><Header title="Test" /></WithActions>, { wrapper: ProjectsProvider });
+    fireEvent.click(screen.getByRole('button', { name: /^Search or go to…/ }));
+    expect(screen.getByRole('dialog', { name: 'Search or go to' })).toBeInTheDocument();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: /account menu/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Keyboard shortcuts' }));
+    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument();
   });
 
   it('says when updates are paused (here: no connection) and what to do', () => {

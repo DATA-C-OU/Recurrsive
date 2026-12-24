@@ -6,11 +6,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SaidBar } from '../../components/said';
-import { WithShortcuts } from '../../components/shortcuts-help';
+import { WithActions } from '../../components/with-actions';
 import { say } from '../../lib/said';
 import { goTo } from '../navigation';
 
-const bar = () => render(<WithShortcuts><SaidBar /></WithShortcuts>);
+const bar = () => render(<WithActions><SaidBar /></WithActions>);
 
 describe('SaidBar', () => {
   beforeEach(() => {
@@ -57,10 +57,10 @@ describe('SaidBar', () => {
     const { rerender } = bar();
     act(() => say({ text: 'Accepted: one.', undo: vi.fn() }));
     goTo('/projects/one');
-    rerender(<WithShortcuts><SaidBar /></WithShortcuts>);
+    rerender(<WithActions><SaidBar /></WithActions>);
     expect(screen.getByTestId('said')).toBeInTheDocument();
     goTo('/projects/two');
-    rerender(<WithShortcuts><SaidBar /></WithShortcuts>);
+    rerender(<WithActions><SaidBar /></WithActions>);
     expect(screen.queryByTestId('said')).not.toBeInTheDocument();
   });
 });

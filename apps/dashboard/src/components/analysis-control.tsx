@@ -38,6 +38,9 @@ export function isGitUrl(repository: string): boolean {
   return /^(https?:\/\/|git@|ssh:\/\/)/.test(repository);
 }
 
+/** Ask for an analysis of a project: cloned from its address, or read where it is on the API server. */
+export const analyzeProject = (repository: string, branch?: string | null) => triggerAnalysis(isGitUrl(repository) ? { gitUrl: repository, ...(branch ? { branch } : {}) } : { path: repository });
+
 /** Poll a project's analysis status (the project shown, or `project`) while a run is in progress. */
 export function useAnalysisStatus(project?: string) {
   const status = useLiveApi(() => getAnalysisStatus(project), [project]);
@@ -168,7 +171,7 @@ export function AnalyzeButton({
     setStarting(true);
     setError(null);
     try {
-      await triggerAnalysis(isGitUrl(repository) ? { gitUrl: repository, ...(branch ? { branch } : {}) } : { path: repository });
+      await analyzeProject(repository, branch);
       reloadProjects(); // a first analysis registers its project
       onStarted();
     } catch (err) {

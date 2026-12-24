@@ -15,7 +15,7 @@ import { usePathname } from 'next/navigation';
 import { buttonClass } from '@/components/button-class';
 import { errorMessage } from '@/lib/api/client';
 import { projectRefOf } from '@/lib/project-selection';
-import { useShortcuts } from '@/lib/shortcuts';
+import { useActions } from '@/lib/actions';
 import { onSaid, say, whatWasSaid } from '@/lib/said';
 
 /** How long it stays when nobody is at it. */
@@ -65,7 +65,7 @@ export function SaidBar() {
       setUndoing(false);
     }
   }
-  useShortcuts('page', 'Latest decision', takeBack ? [{ key: 'u', says: 'Undo it', run: () => void undo() }] : []);
+  useActions('page', 'Latest decision', takeBack ? [{ key: 'u', says: 'Undo it', run: () => void undo() }] : []);
 
   return (
     // The region is there before it says anything: a screen reader reads what changes in it

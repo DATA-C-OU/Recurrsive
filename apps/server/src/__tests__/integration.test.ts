@@ -531,10 +531,7 @@ describe('Flow: Search (query → filter → verify)', async () => {
       expect(result).toHaveProperty('id');
       expect(result).toHaveProperty('name');
       expect(result).toHaveProperty('match');
-      expect(result).toHaveProperty('score');
-      expect(typeof result.score).toBe('number');
-      expect(result.score).toBeGreaterThan(0);
-      expect(result.score).toBeLessThanOrEqual(1);
+      expect(result).toHaveProperty('place');
       expect(['finding', 'opportunity', 'entity']).toContain(result.type);
     }
   });

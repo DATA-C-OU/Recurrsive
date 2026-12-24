@@ -15,7 +15,7 @@ import { AuthGuard } from '@/components/auth-guard';
 import { ProjectsProvider } from '@/lib/projects-context';
 import { LiveProvider } from '@/lib/live';
 import { SaidBar } from '@/components/said';
-import { WithShortcuts } from '@/components/shortcuts-help';
+import { WithActions } from '@/components/with-actions';
 import { useTheme } from '@/components/theme-choice';
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -26,10 +26,10 @@ export function Providers({ children }: { children: ReactNode }) {
       <AuthGuard>
         <LiveProvider>
           <ProjectsProvider>
-            <WithShortcuts>
+            <WithActions>
               {children}
               <SaidBar />
-            </WithShortcuts>
+            </WithActions>
           </ProjectsProvider>
         </LiveProvider>
       </AuthGuard>

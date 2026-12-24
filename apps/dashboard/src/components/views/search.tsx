@@ -8,18 +8,12 @@ import { buttonClass } from "@/components/button-class";
 import { Page, inputClass } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { useLiveApi } from "@/hooks/useApi";
-import { searchAll, type SearchResult } from "@/lib/api";
+import { resultPath, ResultRow } from "@/components/search-result";
+import { searchAll } from "@/lib/api";
 import { humanize } from "@/lib/format";
 import { useProjectHref } from "@/lib/projects-context";
 
 const SCOPES = ["", "findings", "opportunities", "entities"] as const;
-
-function hrefFor(r: SearchResult, href: (sub?: string) => string): string {
-  const id = encodeURIComponent(r.id);
-  if (r.type === "finding") return href(`/findings/${id}`);
-  if (r.type === "opportunity") return href(`/opportunities/${id}`);
-  return href(`/system-map/${id}`);
-}
 
 export default function SearchPage() {
   const router = useRouter();
@@ -29,7 +23,7 @@ export default function SearchPage() {
   const q = params.get("q") ?? "";
   const scope = params.get("scope") ?? "";
   const [input, setInput] = useState(q);
-  const results = useLiveApi(() => searchAll(q, scope || undefined), [q, scope], { enabled: q.trim().length > 0 });
+  const results = useLiveApi(() => searchAll(q, { scope: scope || undefined }), [q, scope], { enabled: q.trim().length > 0 });
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -82,18 +76,11 @@ export default function SearchPage() {
           empty={<EmptyState title={`No results for “${q}”`} description="Nothing in the latest analysis matches. Try a shorter term, or search everything." />}
         >
           {(list) => (
-            <ul className="space-y-2" aria-label="Search results">
+            <ul className="card divide-y divide-line overflow-hidden" aria-label="Search results">
               {list.map((r) => (
                 <li key={`${r.type}-${r.id}`}>
-                  <Link
-                    href={hrefFor(r, href)}
-                    className="block rounded-xl border border-line bg-fill p-3 hover:bg-fill"
-                  >
-                    <p className="text-sm font-medium text-ink">{r.name}</p>
-                    <p className="text-xs text-muted">
-                      {humanize(r.type)}
-                      {r.match && r.match !== r.name ? ` · ${r.match}` : ""}
-                    </p>
+                  <Link href={href(resultPath(r))} className="flex px-4 py-2.5 hover:bg-raised">
+                    <ResultRow result={r} />
                   </Link>
                 </li>
               ))}

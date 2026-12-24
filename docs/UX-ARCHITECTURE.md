@@ -29,7 +29,8 @@ The workspace and project are different scopes. They must never be silently merg
 - Mobile navigation is a drawer, closed by default, operable by touch and keyboard, and dismissible with Escape.
 - Account menu exposes the current person's identity and role; role labels do not use severity or health colors.
 - Live connection status is shown only when it needs attention. It describes this browser's event connection, not the health of the server.
-- Search and command navigation are distinct. A search field searches the current project; the command palette navigates to pages. Keyboard shortcuts must not intercept typing.
+- One place finds anything and does anything: the palette, from the header on every page, Ctrl K (⌘K) or `/`. It offers first what can be done on the page that is open, then pages and projects, and what is typed is searched for in the project: its opportunities, findings and code, a file or an id asked for by name first. What was known at once stays where it is while the server answers. The page of all results (System map, Search) is where it leads for the rest.
+- What can be done on a page is said once (`useActions`): its button does it, the palette offers it, and its single key, when it is done often, does it. Something added to a page is added there, not to the palette. What is done over and over (moving through a list) is its key's alone. A key never intercepts typing.
 
 The shared shell must not be reimplemented by individual routes.
 
@@ -218,6 +219,11 @@ These are recurring design primitives, not independent page decorations.
 | `Stat` | Label, value, optional hint, optional link; absent data is not represented as a fabricated zero |
 | `buttonClass` | Primary, secondary and destructive hierarchy; consistent size, disabled and focus states |
 | `inputClass` | Shared field border/surface, readable placeholder, label supplied by caller and visible focus |
+| `Dialog` | What stands over a page until it is closed: Escape or a press outside closes it, the focus stays in it and goes back |
+| `useActions` | What can be done on the page, for the palette, the keys and their list |
+| `say` | What was done, once, at the foot of the page, with Undo when there is a way back |
+| `ResultRow` | What a search found: what it is, its name, its place and how it stands, the same in the palette and on the page of results |
+| `Kbd` | A key as it is on the keyboard |
 | `DataView` | One predictable loading, error, empty and data state contract |
 | `LoadingState` | Communicates what is loading without fake progress |
 | `ErrorState` | Names what failed and offers retry only when retry is possible |

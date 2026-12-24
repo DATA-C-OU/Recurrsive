@@ -23,7 +23,7 @@ import { keyShown, moveKey, RejectForm, sayDecided } from "@/components/decide";
 import { useAuth } from "@/lib/auth-context";
 import { dataChanged } from "@/lib/data-changed";
 import { hasRole } from "@/lib/navigation";
-import { useShortcuts } from "@/lib/shortcuts";
+import { useActions } from "@/lib/actions";
 import { Callout } from '@/components/callout';
 import { formatHours, humanize, plural } from "@/lib/format";
 
@@ -90,9 +90,9 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
     router.replace(queryHref({ selected: to.id }), { scroll: false });
     list.current?.querySelector(`[data-id="${CSS.escape(to.id)}"]`)?.scrollIntoView({ block: "nearest" });
   };
-  useShortcuts("page", "The list", stacked || !selected ? [] : [
-    { key: "j", says: "Next opportunity", run: () => go(1) },
-    { key: "k", says: "Previous opportunity", run: () => go(-1) },
+  useActions("page", "The list", stacked || !selected ? [] : [
+    { key: "j", says: "Next opportunity", repeats: true, run: () => go(1) },
+    { key: "k", says: "Previous opportunity", repeats: true, run: () => go(-1) },
     { key: "o", says: "Open it on its own page", run: () => router.push(href(`/opportunities/${encodeURIComponent(selected.id)}`)) },
     ...(canDecide ? [{ key: "x", says: "Select it, to decide on several at once", run: () => toggle(selected.id) }] : []),
   ]);
@@ -101,7 +101,7 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
     <div className="grid gap-6 xl:grid-cols-[400px_1fr]">
       <div className="space-y-3">
         <div className="card space-y-3 p-4">
-          <label className="flex items-center gap-2 rounded-lg border border-field bg-input px-3 py-2 focus-within:border-brand">
+          <label className="field-frame flex items-center gap-2 rounded-lg border border-field bg-input px-3 py-2 focus-within:ring-1 focus-within:ring-brand">
             <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
             <span className="sr-only">Search opportunities</span>
             <input
@@ -109,7 +109,7 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search opportunities…"
-              className="flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-disabled"
+              className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-muted"
             />
           </label>
           <div className="grid grid-cols-3 gap-2">
@@ -179,8 +179,10 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
         )}
       </div>
 
-      {/* Beside the list and in sight wherever the list is scrolled to; another one starts at its top */}
-      <div key={selected?.id} className={clsx("card min-w-0 p-5 xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6.5rem)] xl:self-start xl:overflow-y-auto xl:[--stick:0rem]", stacked && "hidden")}>
+      {/* Beside the list and in sight wherever the list is scrolled to; another one starts at its top. Where there is no
+          room beside it there is none: hidden, its keys would decide on an opportunity nobody sees */}
+      {!stacked && (
+      <div key={selected?.id} className="card min-w-0 p-5 xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6.5rem)] xl:self-start xl:overflow-y-auto xl:[--stick:0rem]">
         {selected ? (
           <>
             {leftFilter && (
@@ -201,6 +203,7 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
           <p className="text-sm text-muted">Select an opportunity to see its details.</p>
         )}
       </div>
+      )}
     </div>
   );
 }
@@ -291,7 +294,7 @@ function DecideOnSeveral({ chosen, onClear, onChanged }: { chosen: readonly Oppo
     }
   }
   const press = (to: OpportunityStatus, on: readonly Opportunity[]) => (to === "rejected" ? setRejecting((v) => !v) : void decide(to, on));
-  useShortcuts("selected", `${chosen.length} selected`, saving ? [] : [
+  useActions("selected", `${chosen.length} selected`, saving ? [] : [
     ...offered.flatMap(({ to, on }) => {
       const key = moveKey(on[0]!.status, to);
       return key ? [{ key, says: `${names[to]} ${plural(on.length, "opportunity", "opportunities")}`.replace("… ", " "), run: () => press(to, on) }] : [];

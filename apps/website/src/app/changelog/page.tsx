@@ -53,6 +53,7 @@ const releases = [
       'What to do now, on every surface: each opportunity once, in the first section it fits (came back, fails the gate, needs a decision, accepted, waiting for an analysis), the one to do next with its code and why it comes first; the Overview, recurrsive next, the API and MCP give the same answer',
       'The code is on the page: an opportunity shows the lines of each place it points at, how to fix it, the decision, then what it rests on, and hands itself to your coding agent with a prompt you can read first',
       'Decide by keyboard, on several at once, and take it back: every decision can be undone until the next analysis, from the page, the CLI, the API and MCP, and an issue it opened is closed',
+      'One place to find anything and do anything, on every page: what can be done there, every page and project, and the project’s opportunities, findings and code by name, text, file or id',
       'MCP prompt fix_opportunity: the loop an agent works an opportunity in, edit by edit, until the change passes',
       'Removed: simulations, forecasting, multi-agent debate, marketplace, plugins, multi-tenancy, data masking, GraphQL and the Apache AGE backend, which returned invented data or did nothing',
     ],

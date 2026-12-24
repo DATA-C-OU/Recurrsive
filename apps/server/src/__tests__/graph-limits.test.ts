@@ -232,7 +232,7 @@ describe('the graph as a file', () => {
 });
 
 describe('a search', () => {
-  type Found = { data: Array<{ id: string; name: string; type: string; score?: number }>; total: number };
+  type Found = { data: Array<{ id: string; name: string; type: string; match?: string; place?: string | null; severity?: string; status?: string }>; total: number };
   const get = async (url: string): Promise<Found> => {
     const res = await app.inject({ method: 'GET', url: `${url}&project=${project}`, headers: admin });
     expect(res.statusCode, res.body).toBe(200);
@@ -253,7 +253,7 @@ describe('a search', () => {
   it('is the same search for the whole analysis: every entity is looked at, not the first of each type', async () => {
     // f1599 is the last of 640 imported functions
     const all = await get('/api/v1/search?q=f1599');
-    expect(all.data).toContainEqual({ type: 'entity', id: id(1599), name: 'f1599', match: 'f1599', score: 0.9 });
+    expect(all.data).toContainEqual(expect.objectContaining({ type: 'entity', id: id(1599), name: 'f1599', match: 'f1599', entity_type: 'function' }));
     const entities = await get('/api/v1/search?q=Rates&scope=entities');
     expect(entities.data.map((e) => e.name)).toContain('fetchRates');
     expect(entities.data.every((e) => e.type === 'entity')).toBe(true);
@@ -262,5 +262,31 @@ describe('a search', () => {
     expect(findings.data.length).toBeGreaterThan(0);
     expect(findings.data.every((r) => r.type === 'finding')).toBe(true);
     expect((await get('/api/v1/search?q=zzzz-nothing-has-this')).data).toEqual([]);
+  });
+
+  it('says where each is and how it stands, gives so many of each kind, and finds one by its file or by its id', async () => {
+    const [opportunity] = (await get('/api/v1/opportunities?limit=1')).data;
+    const { data } = await get('/api/v1/search?q=src/server.ts&limit=2');
+    for (const type of ['opportunity', 'finding', 'entity']) {
+      const some = data.filter((r) => r.type === type);
+      expect(some.length, type).toBeGreaterThan(0);
+      expect(some.length, type).toBeLessThanOrEqual(2);
+      expect(some.every((r) => r.place), type).toBe(true);
+    }
+    // The file itself is what was asked for: before what only mentions it
+    expect(data[0]).toMatchObject({ type: 'entity', place: expect.stringContaining('src/server.ts') });
+    // What the CLI prints, or the first part of it
+    for (const part of [opportunity!.id, opportunity!.id.slice(0, 8)]) {
+      expect((await get(`/api/v1/search?q=${part}`)).data[0]).toMatchObject({ type: 'opportunity', id: opportunity!.id, status: 'proposed', severity: expect.any(String) });
+    }
+    // Closed, it is still found, after the open ones that match as well
+    const all = (await get('/api/v1/search?q=e&scope=opportunities')).data;
+    const first = all[0]!;
+    const decide = (status: string) => app.inject({ method: 'PATCH', url: `/api/v1/opportunities/${first.id}?project=${project}`, headers: admin, payload: { status } });
+    expect((await decide('rejected')).statusCode).toBe(200);
+    const after = (await get('/api/v1/search?q=e&scope=opportunities')).data;
+    expect(after).toHaveLength(all.length);
+    expect(after.findIndex((r) => r.id === first.id)).toBeGreaterThan(0);
+    expect((await decide('proposed')).statusCode).toBe(200);
   });
 });

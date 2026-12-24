@@ -21,3 +21,6 @@ export function useMediaQuery(query: string): boolean {
 
 /** Below Tailwind's `xl`, where a list and its detail no longer sit side by side. */
 export const STACKED = "(max-width: 1279.98px)";
+
+/** Below Tailwind's `sm`: a phone. */
+export const PHONE = "(max-width: 639.98px)";
