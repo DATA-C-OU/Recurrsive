@@ -1,4 +1,7 @@
 import { Github, Bug, MessageCircle, ShieldAlert } from 'lucide-react';
+import { pageMetadata } from '@/lib/pages';
+
+export const metadata = pageMetadata('/contact');
 
 const REPO = 'https://github.com/DATA-C-OU/Recurrsive';
 

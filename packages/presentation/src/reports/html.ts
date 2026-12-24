@@ -18,7 +18,7 @@ import {
   LOCATIONS_SHOWN, priorityLine, problemStatements, projectLine, verdictWords,
 } from './wording.js';
 import type { ReportSection } from './sections.js';
-import { REPORT_THEME } from './theme.js';
+import { REPORT_MARK, REPORT_THEME } from './theme.js';
 
 function esc(value: unknown): string {
   return String(value ?? '')
@@ -222,6 +222,7 @@ export function renderHtml(report: AnalysisReport, sections?: readonly ReportSec
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>${esc(report.title)}</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(REPORT_MARK)}">
 <style>${CSS}</style>
 </head>
 <body>

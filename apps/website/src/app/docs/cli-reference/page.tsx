@@ -1,11 +1,8 @@
-import type { Metadata } from 'next';
 import { Code, DocPage, Section, Table } from '@/components/DocPage';
 import reference from './commands.json';
+import { pageMetadata } from '@/lib/pages';
 
-export const metadata: Metadata = {
-  title: 'CLI reference · Docs',
-  description: 'Every recurrsive command, option and subcommand, generated from the CLI itself.',
-};
+export const metadata = pageMetadata('/docs/cli-reference');
 
 interface CommandDoc {
   name: string;
@@ -23,7 +20,7 @@ export default function CliReferencePage() {
   const local = all.filter((c) => c.scope === 'local');
   const server = all.filter((c) => c.scope !== 'local');
   const render = (c: CommandDoc) => (
-    <Section key={c.name} id={c.name.split('|')[0]} title={c.name.replace('|', ' · ')}>
+    <Section key={c.name} level={3} id={c.name.split('|')[0]} title={c.name.replace('|', ' · ')}>
       <p>{c.description}</p>
       <Code>{`recurrsive ${c.usage}`}</Code>
       {c.options.length > 0 && <Table head={['Option', 'Meaning']} rows={c.options.map(([flag, desc]) => [<code key="f">{flag}</code>, desc])} />}
@@ -32,7 +29,7 @@ export default function CliReferencePage() {
   );
   return (
     <DocPage
-      badge="CLI reference"
+      path="/docs/cli-reference"
       title="recurrsive"
       intro={
         <p>
@@ -47,10 +44,14 @@ export default function CliReferencePage() {
         <p>Given before the command: <code>recurrsive --project web analytics summary</code>.</p>
         <Table head={['Option', 'Meaning']} rows={globalOptions.map(([flag, desc]) => [<code key="f">{flag}</code>, desc])} />
       </Section>
-      <h2 style={{ fontSize: '1.2rem', color: 'var(--rc-text-primary)' }}>Local</h2>
-      {local.map(render)}
-      <h2 style={{ fontSize: '1.2rem', color: 'var(--rc-text-primary)' }}>Server</h2>
-      {server.map(render)}
+      <Section title="On a repository">
+        <p>These read a directory of your machine, and what the last analysis of it left there.</p>
+        {local.map(render)}
+      </Section>
+      <Section title="On a server">
+        <p>These read and change what a Recurrsive server holds, as you.</p>
+        {server.map(render)}
+      </Section>
     </DocPage>
   );
 }

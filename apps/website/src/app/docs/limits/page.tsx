@@ -1,12 +1,9 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { DocPage, Section } from '@/components/DocPage';
 import { JUDGED, RULES } from '@/lib/results';
+import { pageMetadata } from '@/lib/pages';
 
-export const metadata: Metadata = {
-  title: 'What it does not do yet · Docs',
-  description: 'What Recurrsive has not measured, what it does not read, and what an analysis says when it could not judge.',
-};
+export const metadata = pageMetadata('/docs/limits');
 
 /** The rules that read code, and those of them that read Go. */
 const READ_CODE = RULES.filter((r) => r.languages !== null);
@@ -14,7 +11,7 @@ const READ_GO = READ_CODE.filter((r) => r.languages?.includes('Go'));
 
 export default function LimitsPage() {
   return (
-    <DocPage badge="Limits" title="What it does not do yet" intro={<p>Read this before you rely on it. Each point is something we know and have not closed, not something we left out.</p>}>
+    <DocPage path="/docs/limits" title="What it does not do yet" intro={<p>Read this before you rely on it. Each point is something we know and have not closed, not something we left out.</p>}>
       <Section title="Nobody but its makers uses it yet">
         <p>
           It has been run on dozens of public repositories, by the people who built it. No outside team uses it, so nothing here says what it does

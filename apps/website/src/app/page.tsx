@@ -1,9 +1,9 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { Change, Facts, Inline, PlaceShown, Printed } from '@/components/Result';
 import { Code, Table } from '@/components/DocPage';
 import { ANALYZERS, counted, dated, EXAMPLE, JUDGED, MADE, PROJECTS, RULES } from '@/lib/results';
+import { pageMetadata } from '@/lib/pages';
 import { INSTALL, SITE_URL } from '@/lib/site';
 
 const DESCRIPTION =
@@ -12,12 +12,12 @@ const DESCRIPTION =
 
 const TITLE = 'What to fix first in your code, and a check that the fix landed';
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata('/', {
   title: { absolute: `Recurrsive: ${TITLE[0]!.toLowerCase()}${TITLE.slice(1)}` },
   description: DESCRIPTION,
   openGraph: { title: 'Recurrsive', description: DESCRIPTION, type: 'website', url: SITE_URL },
   twitter: { card: 'summary_large_image', title: 'Recurrsive', description: DESCRIPTION },
-};
+});
 
 const FIRST = EXAMPLE.opportunities[0]!;
 const OPEN = EXAMPLE.opportunities.length;
@@ -76,21 +76,21 @@ export default function HomePage() {
           <ol className="steps">
             <li>
               <div>
-                <h3>1. Ask what to do now</h3>
+                <h3>Ask what to do now</h3>
                 <p>One thing, with its code, why it comes first and how to decide it. The rank is a formula with its numbers in it: the severity of what a fix removes, times how sure the rule is, for each hour of work.</p>
               </div>
               <Printed command="recurrsive next">{EXAMPLE.next}</Printed>
             </li>
             <li>
               <div>
-                <h3>2. Fix it, or hand it to your coding agent</h3>
+                <h3>Fix it, or hand it to your coding agent</h3>
                 <p>From its page an opportunity opens Claude Code or Cursor with the places, the fix and the closing check filled in; any other agent takes the same text from the clipboard. Nothing is sent until you send it. Over MCP, an agent asks whether each edit helped.</p>
               </div>
               <Change file={EXAMPLE.fixed.file} lines={EXAMPLE.fixed.diff} />
             </li>
             <li>
               <div>
-                <h3>3. Check the change before it lands</h3>
+                <h3>Check the change before it lands</h3>
                 <p>What a change introduces, fixes and suppresses, against its base: before a push, on a pull request with the GitHub Action, or between an agent&apos;s edits. The next analysis then records the fix as verified, and reopens it if it comes back.</p>
               </div>
               <Printed command="recurrsive change">{EXAMPLE.fixed.says}</Printed>

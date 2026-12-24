@@ -1,15 +1,12 @@
-import type { Metadata } from 'next';
 import { Code, DocPage, Section, Table } from '@/components/DocPage';
+import { pageMetadata } from '@/lib/pages';
 
-export const metadata: Metadata = {
-  title: 'Deployment · Docs',
-  description: 'Run the Recurrsive server, dashboard and website with Docker Compose or EasyPanel, securely.',
-};
+export const metadata = pageMetadata('/docs/deployment');
 
 export default function DeploymentPage() {
   return (
     <DocPage
-      badge="Deployment"
+      path="/docs/deployment"
       title="Self-hosting"
       intro={
         <p>

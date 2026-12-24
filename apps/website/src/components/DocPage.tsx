@@ -1,36 +1,86 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { contentsOf } from '@/lib/markdown';
+import { DOC_GROUPS, DOCS, markdownPath, type PagePath } from '@/lib/pages';
 
-/** Shared layout for documentation pages: hero, readable column, section headings. */
-export function DocPage({ badge, title, intro, children }: { badge: string; title: string; intro: ReactNode; children: ReactNode }) {
+/** The documentation's pages by part, the one being read marked. */
+function DocNav({ current }: { current: PagePath }) {
+  return DOC_GROUPS.map((group) => (
+    <div key={group}>
+      <p className="doc-nav-title">{group}</p>
+      <ul>
+        {DOCS.filter((p) => p.group === group).map((p) => (
+          <li key={p.path}><Link href={p.path} aria-current={p.path === current ? 'page' : undefined}>{p.title}</Link></li>
+        ))}
+      </ul>
+    </div>
+  ));
+}
+
+/**
+ * The part being read is marked in the page's contents, by the browser and by
+ * no script; one that does not follow it marks none. It stands here and not in
+ * globals.css because the parser of the build does not know the selector yet
+ * and warns of it at every build.
+ */
+const READING = '.doc-contents ul{scroll-target-group:auto}.doc-contents a:target-current{border-color:var(--rc-brand);color:var(--rc-text-primary)}';
+
+/**
+ * A page of the documentation. Beside what it says stand the other pages and
+ * the parts of this one, which are read from the sections it is made of; the
+ * page before and the page after close it. Everything that only leads
+ * somewhere is a `nav`, so the page as Markdown (lib/markdown.ts) has what it
+ * says and none of what surrounds it.
+ */
+export function DocPage({ path, title, intro, children }: { path: PagePath; title: string; intro: ReactNode; children: ReactNode }) {
+  const contents = contentsOf(children);
+  const at = DOCS.findIndex((p) => p.path === path);
+  const before = DOCS[at - 1];
+  const after = DOCS[at + 1];
+  const parts = (
+    <ul>
+      {contents.map((c) => <li key={c.id} className={c.level > 2 ? 'doc-contents-sub' : undefined}><a href={`#${c.id}`}>{c.title}</a></li>)}
+    </ul>
+  );
   return (
-    <div>
-      <section className="section-sm" style={{ paddingBottom: 'var(--rc-space-8)' }}>
-        <div className="container" style={{ maxWidth: 860 }}>
-          <p style={{ marginBottom: 'var(--rc-space-4)' }}>
-            <Link href="/docs" style={{ color: 'var(--rc-text-secondary)', textDecoration: 'underline' }}>Docs</Link>
-            <span style={{ color: 'var(--rc-text-tertiary)' }}> / </span>
-            <span className="badge badge-accent">{badge}</span>
-          </p>
-          <h1 style={{ marginBottom: 'var(--rc-space-4)' }}>
-            {title}
-          </h1>
-          <div style={{ fontSize: 'clamp(1rem, 2vw, 1.15rem)', color: 'var(--rc-text-secondary)', lineHeight: 1.7 }}>{intro}</div>
-        </div>
-      </section>
-      <section className="section" style={{ paddingTop: 0 }}>
-        <div className="container doc-body" style={{ maxWidth: 860, display: 'grid', gap: 'var(--rc-space-8)', lineHeight: 1.75, color: 'var(--rc-text-secondary)' }}>
-          {children}
-        </div>
-      </section>
+    <div className="container doc">
+      <nav className="doc-nav" aria-label="Documentation"><DocNav current={path} /></nav>
+      <article className="doc-page">
+        <nav className="doc-menus" aria-label="Documentation and this page">
+          <details name="doc-menu"><summary>Documentation</summary><div className="doc-nav-sheet"><DocNav current={path} /></div></details>
+          {contents.length > 1 && <details name="doc-menu"><summary>On this page</summary><div className="doc-nav-sheet doc-contents-list">{parts}</div></details>}
+        </nav>
+        <header className="doc-head">
+          <h1>{title}</h1>
+          <div className="doc-intro">{intro}</div>
+          <nav aria-label="This page for an assistant"><a href={markdownPath(path)}>This page as Markdown, for an assistant</a></nav>
+        </header>
+        <div className="doc-body">{children}</div>
+        <nav className="doc-around" aria-label="Before and after this page">
+          {before && <Link href={before.path}><span>Before</span>{before.title}</Link>}
+          {after && <Link href={after.path} className="doc-after"><span>Next</span>{after.title}</Link>}
+        </nav>
+      </article>
+      {contents.length > 1 && (
+        <nav className="doc-contents doc-contents-list" aria-labelledby="on-this-page">
+          <style>{READING}</style>
+          <p id="on-this-page" className="doc-nav-title">On this page</p>
+          {parts}
+        </nav>
+      )}
     </div>
   );
 }
 
-export function Section({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
+/** What a title is called in an address. */
+const slug = (title: string): string => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/** A part of a page, which has its own address and stands in the page's contents. A part of a part is one level down. */
+export function Section({ id, title, level = 2, children }: { id?: string; title: string; level?: 2 | 3; children: ReactNode }) {
+  const Heading = `h${level}` as const;
   return (
-    <section id={id} style={{ display: 'grid', gap: 'var(--rc-space-4)' }}>
-      <h2 style={{ fontSize: '1.5rem', color: 'var(--rc-text-primary)' }}>{title}</h2>
+    <section id={id ?? slug(title)} className="doc-section">
+      <Heading>{title}</Heading>
       {children}
     </section>
   );

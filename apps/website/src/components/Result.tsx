@@ -7,7 +7,10 @@
 import { Fragment, type ReactNode } from 'react';
 import { percent, type Piece, type Place, type ShownOpportunity } from '@/lib/results';
 
-const Colored = ({ pieces }: { pieces: readonly Piece[] }) => (pieces.length === 0 ? ' ' : pieces.map((p, i) => (p.kind ? <span key={i} className={`code-${p.kind}`}>{p.text}</span> : p.text)));
+/** Each line of code ends as a line does, so what is copied, or read without the styles, keeps its lines. */
+const END = '\n';
+
+const Colored = ({ pieces }: { pieces: readonly Piece[] }) => pieces.map((p, i) => (p.kind ? <span key={i} className={`code-${p.kind}`}>{p.text}</span> : p.text));
 
 /** Text as the rules write it: what stands between backticks is code. */
 export function Inline({ text }: { text: string }) {
@@ -28,19 +31,20 @@ export function PlaceShown({ place }: { place: Place }) {
         {place.url ? <a href={place.url} target="_blank" rel="noopener noreferrer">{place.name}</a> : <span>{place.name}{place.about?.kind === 'missing' ? ' · missing' : ''}</span>}
       </figcaption>
       {place.lines && (
-        <div className="lines" role="region" aria-label={`Code at ${place.name}`} tabIndex={0}>
+        <pre className="lines" role="region" aria-label={`Code at ${place.name}`} tabIndex={0}>
           <code>
             {place.lines.map((l) => (
               <Fragment key={l.n}>
-                {place.gap && l.n === place.gap.to + 1 && <span className="lines-gap">lines {place.gap.from}–{place.gap.to} not shown</span>}
+                {place.gap && l.n === place.gap.to + 1 && <span className="lines-gap">lines {place.gap.from}–{place.gap.to} not shown{END}</span>}
                 <span className={points(l.n) ? 'line line-marked' : 'line'}>
                   <span className="line-n" aria-hidden="true">{l.n}</span>
                   <span className="line-text"><Colored pieces={l.pieces} /></span>
+                  {END}
                 </span>
               </Fragment>
             ))}
           </code>
-        </div>
+        </pre>
       )}
     </figure>
   );
@@ -64,17 +68,18 @@ export function Change({ file, lines }: { file: string; lines: ReadonlyArray<{ n
   return (
     <figure className="place">
       <figcaption><span>{file}</span></figcaption>
-      <div className="lines" role="region" aria-label={`The change to ${file}`} tabIndex={0}>
+      <pre className="lines" role="region" aria-label={`The change to ${file}`} tabIndex={0}>
         <code>
           {lines.map((l) => (
             <span key={`${l.kind}${l.n}`} className={`line line-${l.kind}`}>
               <span className="line-n" aria-hidden="true">{l.n}</span>
               <span className="line-sign">{l.kind === 'before' ? '−' : '+'}</span>
               <span className="line-text"><Colored pieces={l.pieces} /></span>
+              {END}
             </span>
           ))}
         </code>
-      </div>
+      </pre>
     </figure>
   );
 }

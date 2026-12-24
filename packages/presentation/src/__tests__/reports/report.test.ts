@@ -322,7 +322,9 @@ describe('the HTML report', () => {
     const page = generateReport(hostileInput, 'html');
     expect(page).not.toContain('<script>alert');
     expect(page).not.toContain('<img src=x');
-    expect(page).not.toMatch(/<(script|link|iframe|img)\b/i);
+    expect(page).not.toMatch(/<(script|iframe|img)\b/i);
+    // The one link is the icon of the tab, which is written into the page
+    expect([...page.matchAll(/<link\b[^>]*>/gi)].map(([link]) => link.replace(/,[^"]*"/, ',…"'))).toEqual(['<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,…">']);
     expect(page).not.toMatch(/\b(src|href)="(https?:)?\/\//);
     expect(page).not.toContain('@import');
     // Ten locations, then how many more

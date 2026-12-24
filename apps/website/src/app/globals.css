@@ -472,6 +472,240 @@ a.card:hover {
   background: var(--rc-text-tertiary);
 }
 
+/* ── Documentation ────────────────────────────────────────────────────────── */
+
+/* The other pages, the page, and its parts: side by side where there is room, and one press away above the page where there is not */
+.doc {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr) 12rem;
+  gap: var(--rc-space-10);
+  padding-block: var(--rc-space-12) var(--rc-space-16);
+}
+.doc-nav,
+.doc-contents {
+  position: sticky;
+  top: calc(var(--rc-nav-height) + var(--rc-space-8));
+  align-self: start;
+  max-height: calc(100vh - var(--rc-nav-height) - var(--rc-space-12));
+  overflow-y: auto;
+  /* Room for the ring of a focused link, which the scrolling edge would cut */
+  padding: 3px;
+}
+.doc-nav,
+.doc-nav-sheet {
+  display: grid;
+  gap: var(--rc-space-6);
+}
+.doc-nav-title {
+  margin-bottom: var(--rc-space-2);
+  color: var(--rc-text-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.doc-nav ul,
+.doc-nav-sheet ul,
+.doc-contents ul {
+  list-style: none;
+}
+.doc-nav a,
+.doc-nav-sheet a,
+.doc-contents a {
+  display: block;
+  padding: 4px var(--rc-space-3);
+  border-left: 2px solid var(--rc-border-subtle);
+  color: var(--rc-text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.doc-nav a:hover,
+.doc-nav-sheet a:hover,
+.doc-contents a:hover {
+  border-color: var(--rc-border);
+  color: var(--rc-text-primary);
+}
+.doc-nav a[aria-current],
+.doc-nav-sheet a[aria-current] {
+  border-color: var(--rc-brand);
+  color: var(--rc-text-primary);
+  font-weight: 600;
+}
+.doc-contents-list a {
+  font-size: 0.85rem;
+}
+.doc-contents-sub a {
+  padding-left: var(--rc-space-6);
+}
+.doc-menus {
+  display: none;
+}
+.doc-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--rc-space-10);
+  max-width: 800px;
+}
+.doc-head {
+  display: grid;
+  gap: var(--rc-space-4);
+}
+.doc-head h1 {
+  font-size: clamp(1.9rem, 4vw, 2.6rem);
+  overflow-wrap: anywhere;
+}
+.doc-intro {
+  color: var(--rc-text-secondary);
+  font-size: 1.08rem;
+  line-height: 1.7;
+}
+.doc-head nav a {
+  color: var(--rc-text-secondary);
+  font-size: 0.88rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.doc-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--rc-space-10);
+  color: var(--rc-text-secondary);
+  line-height: 1.75;
+}
+.doc-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--rc-space-4);
+}
+.doc-section > h2,
+.doc-section > h3 {
+  color: var(--rc-text-primary);
+}
+.doc-section > h2 {
+  font-size: 1.5rem;
+}
+.doc-section > h3 {
+  padding-top: var(--rc-space-4);
+  font-size: 1.15rem;
+}
+.doc-around {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--rc-space-4);
+  padding-top: var(--rc-space-6);
+  border-top: 1px solid var(--rc-border-subtle);
+}
+.doc-around a {
+  display: grid;
+  gap: 2px;
+  padding: var(--rc-space-4);
+  border: 1px solid var(--rc-border);
+  border-radius: var(--rc-radius-md);
+  color: var(--rc-text-primary);
+  font-weight: 600;
+}
+.doc-around a:hover {
+  border-color: var(--rc-brand);
+}
+.doc-around span {
+  color: var(--rc-text-secondary);
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+.doc-after {
+  grid-column: -2;
+  text-align: right;
+}
+@media (max-width: 1200px) {
+  .doc {
+    grid-template-columns: 11rem minmax(0, 1fr);
+  }
+  .doc-contents {
+    display: none;
+  }
+  .doc-menus {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: var(--rc-space-2);
+  }
+  /* Closed, the two stand side by side; the open one takes the width */
+  .doc-menus details[open] {
+    grid-column: 1 / -1;
+  }
+  .doc-menus details:first-child {
+    display: none;
+  }
+  .doc-menus details {
+    border: 1px solid var(--rc-border);
+    border-radius: var(--rc-radius-md);
+  }
+  .doc-menus summary {
+    padding: var(--rc-space-3) var(--rc-space-4);
+    color: var(--rc-text-primary);
+    font-size: 0.92rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .doc-menus .doc-nav-sheet {
+    max-height: 60vh;
+    overflow-y: auto;
+    padding: var(--rc-space-2) var(--rc-space-4) var(--rc-space-4);
+  }
+}
+@media (max-width: 860px) {
+  .doc {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: var(--rc-space-6);
+  }
+  .doc-nav {
+    display: none;
+  }
+  .doc-menus details:first-child {
+    display: block;
+  }
+}
+/* The index: the pages of each part */
+.doc-index {
+  max-width: 1040px;
+  padding-block: var(--rc-space-16);
+}
+.doc-group .card:only-child {
+  grid-column: 1 / -1;
+}
+.doc-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--rc-space-4);
+  margin-bottom: var(--rc-space-10);
+}
+.doc-group h2 {
+  font-size: 1.15rem;
+}
+.doc-group > p a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.doc-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--rc-space-3);
+  padding: var(--rc-space-4) var(--rc-space-6);
+}
+.doc-card svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--rc-brand);
+}
+.doc-card h3 {
+  margin-bottom: 2px;
+  font-size: 1.02rem;
+}
+.doc-card p {
+  color: var(--rc-text-secondary);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
 /* Links inside documentation text are underlined so they are distinguishable without color (WCAG 1.4.1). */
 .doc-body a {
   text-decoration: underline;
@@ -768,6 +1002,11 @@ a.card:hover {
   display: grid;
   gap: var(--rc-space-12);
   list-style: none;
+  counter-reset: step;
+}
+.steps h3::before {
+  counter-increment: step;
+  content: counter(step) '. ';
 }
 .steps > li {
   display: grid;
@@ -865,16 +1104,6 @@ a.card:hover {
 }
 [id] {
   scroll-margin-top: calc(var(--rc-nav-height) + var(--rc-space-4));
-}
-.jump {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--rc-space-2) var(--rc-space-4);
-  list-style: none;
-}
-.jump span {
-  color: var(--rc-text-tertiary);
-  font-size: 0.85rem;
 }
 .checks {
   display: grid;

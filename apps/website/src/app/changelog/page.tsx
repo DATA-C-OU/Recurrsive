@@ -1,4 +1,3 @@
-import type { Metadata } from 'next';
 import {
   History,
   Tag,
@@ -9,12 +8,9 @@ import {
   Code,
   Globe,
 } from 'lucide-react';
+import { pageMetadata } from '@/lib/pages';
 
-export const metadata: Metadata = {
-  title: 'Changelog',
-  description:
-    'What changed in Recurrsive. Nothing has been released yet.',
-};
+export const metadata = pageMetadata('/changelog');
 
 const releases = [
   {
@@ -55,6 +51,7 @@ const releases = [
       'Decide by keyboard, on several at once, and take it back: every decision can be undone until the next analysis, from the page, the CLI, the API and MCP, and an issue it opened is closed',
       'One place to find anything and do anything, on every page: what can be done there, every page and project, and the project’s opportunities, findings and code by name, text, file or id',
       'This website shows the product: a real result with its code, a fix followed to its check, every rule with how sure it is and why, and what it does not do yet, all written by runs of the product',
+      'Every page of this website is also Markdown, for an assistant: at its address with .md after it, listed in /llms.txt; the documentation has its own navigation',
       'MCP prompt fix_opportunity: the loop an agent works an opportunity in, edit by edit, until the change passes',
       'Removed: simulations, forecasting, multi-agent debate, marketplace, plugins, multi-tenancy, data masking, GraphQL and the Apache AGE backend, which returned invented data or did nothing',
     ],

@@ -23,7 +23,6 @@ export const CONTENT_SECURITY_POLICY = [
   "frame-ancestors 'none'",
 ].join('; ');
 
-/** Every page of the site: a path without a file extension, outside Next's own assets. */
 /** The header every response carries when the build recorded its commit. */
 export const BUILD_COMMIT_HEADER = 'x-recurrsive-commit';
 
@@ -33,10 +32,14 @@ export function buildCommit(env: Readonly<Record<string, string | undefined>> = 
   return /^[0-9a-f]{7,40}$/.test(commit) ? commit : null;
 }
 
+/** Every page of the site: a path without a file extension, outside Next's own assets. */
 export const PAGES = '/((?!_next/)[^.]*)';
 
 /** What a page is served with: shared caches may keep it (as Next says of a prerendered page); nothing in between may change it. */
 export const PAGE_CACHE_CONTROL = 's-maxage=31536000, no-transform';
+
+/** The files of the site that are pages of their own, as the report the product writes is. */
+export const HTML_FILES = '/(.*)\\.html';
 
 const nextConfig: NextConfig = {
   output: 'standalone',
@@ -47,6 +50,18 @@ const nextConfig: NextConfig = {
   async redirects() {
     // One address for the site: `www.` goes to the apex, path and query kept
     return [{ source: '/:path*', has: [{ type: 'host', value: `www.${SITE_HOST}` }], destination: `${SITE_URL}/:path*`, permanent: true }];
+  },
+  async rewrites() {
+    return {
+      beforeFiles: [
+        // Every page is Markdown too (app/markdown): at its own address with `.md` after it, or for whoever asks for text/markdown there
+        { source: '/index.md', destination: '/markdown' },
+        { source: '/:path((?!_next/).*)\\.md', destination: '/markdown/:path' },
+        { source: '/:path((?!_next/|markdown)[^.]*)', has: [{ type: 'header', key: 'accept', value: '.*text/markdown.*' }], destination: '/markdown/:path' },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
   },
   async headers() {
     const commit = buildCommit();
@@ -68,7 +83,14 @@ const nextConfig: NextConfig = {
         // A CDN that adds its own script to pages (Cloudflare's analytics beacon) leaves these alone, so the site
         // keeps loading nothing from another origin. The caching is Next's own for a prerendered page.
         source: PAGES,
-        headers: [{ key: 'Cache-Control', value: PAGE_CACHE_CONTROL }],
+        // The Markdown answered there says it was asked for (Next writes its own `Vary` on the page itself): a cache never
+        // gives it to a browser.
+        headers: [{ key: 'Cache-Control', value: PAGE_CACHE_CONTROL }, { key: 'Vary', value: 'Accept' }],
+      },
+      {
+        // As Next serves a file of `public/`, and left alone by whatever stands in front, as every page is
+        source: HTML_FILES,
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=0, no-transform' }],
       },
       {
         // Once reached over https, a browser comes back over https for a year. Sent only when the proxy in front

@@ -5,17 +5,29 @@ App Router, statically rendered.
 
 ## Pages
 
+`src/lib/pages.ts` lists them once: a page's name and sentence, the
+documentation's navigation, the sitemap, the footer and `/llms.txt` are read
+from it.
+
 | Path | What |
 |---|---|
-| `/` | What it does, how it works, what it does not do yet |
-| `/product` | The surfaces (CLI, server, dashboard, MCP) and the loop from finding to verified fix |
-| `/docs` | Getting started, CLI reference (generated from the CLI), API reference, deployment, how it works |
+| `/` | A real opportunity with its code, followed to a fix and its check |
+| `/example` | Everything one analysis of a public training project found |
+| `/product` | What an opportunity holds, how a decision becomes a verified fix, and every way in |
+| `/docs` | Getting started; the rules, the CLI and the API; deployment and your data; how it works and what it does not do yet |
 | `/changelog` | What changed |
 | `/contact` | Issues, questions, security reports and contributions on GitHub |
 
-Every claim on the site is checked by tests (`src/__tests__`): counts come from
-the analyzer catalog, the CLI reference must match the registered commands,
-and a guard rejects claims about features that do not exist.
+Every page is also Markdown, made from the elements it is drawn from
+(`src/lib/markdown.ts`): at its address with `.md` after it, or for a request
+that accepts `text/markdown`. `/llms.txt` lists them, `/llms-full.txt` is all
+of them.
+
+What the site says of the product comes from runs of the product: the results
+and the rules (`src/data/`, written by `scripts/results.mjs`), the pictures
+(`scripts/screens.mjs`) and the CLI reference (`scripts/cli-reference.mjs`).
+Tests (`src/__tests__`) hold them to the product, find every word of a page in
+its Markdown, follow every link, and reject claims about what does not exist.
 
 ## Scripts
 
@@ -24,6 +36,9 @@ and a guard rejects claims about features that do not exist.
 | `dev` / `build` / `start` | Next.js |
 | `test` | Vitest |
 | `typecheck`, `lint` | Type-check, ESLint |
+| `node scripts/results.mjs` | Runs the product on the example projects and writes what it said, after a change to a rule |
+| `node scripts/screens.mjs` | Photographs the dashboard in both themes |
+| `node scripts/cli-reference.mjs` | Writes the CLI reference from the CLI's own help |
 
 ## License
 
