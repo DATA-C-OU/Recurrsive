@@ -89,6 +89,15 @@ they remain in the git history.
   what is gone. The same answer from `recurrsive next`, `GET /api/v1/inbox`
   and MCP's `what_next` and `get_inbox`. The numbers over time are on Health,
   History and Findings.
+- A project's analysis is where the reader is. Every page of a project says
+  how far its analysis is (only the Overview did, and "Analyze it now" from any
+  page answered "the Overview says how far it is"), and the analysis is offered
+  wherever a page says to run one: the notice that another version analyzed
+  the project, and a page with nothing to show yet. Before the first analysis,
+  each page that shows what one found says so once with the button: Health
+  and History said it three times, Findings twice around idle filters,
+  Opportunities said "no opportunities", Reports sent the reader to another
+  page, and the sidebar counted "0" open opportunities.
 - A project's events read by what happened. Analyses that found the same
   (findings, open opportunities, health), with no other event between them,
   are one event that says how many and since when, on the History page, in

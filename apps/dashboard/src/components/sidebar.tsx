@@ -29,11 +29,12 @@ export default function Sidebar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const isPublic = PUBLIC_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
-  // Inside a project: its pages (while it loads too), and once it is known to exist the count of its
-  // open opportunities (closed ones need no work). An address naming no project shows the workspace.
+  // Inside a project: its pages (while it loads too), and once it is known to have been analyzed the count of
+  // its open opportunities (closed ones need no work): before its first analysis there is none to count, and
+  // "0" would read as nothing to do. An address naming no project shows the workspace.
   const { currentRef, current } = useProjects();
   const projectRef = current === null ? null : (current?.slug ?? currentRef);
-  const countRef = current?.slug ?? null;
+  const countRef = current?.lastAnalysis ? current.slug : null;
   const opportunityTotal = useLiveApi(
     () => getOpportunities({ status: 'open', limit: 1, project: countRef ?? '' }),
     [countRef],

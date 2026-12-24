@@ -3,7 +3,7 @@
 import { plural } from '@/lib/format';
 import { useState } from "react";
 import { Page, Section, Stat } from "@/components/page";
-import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
+import { DataView, EmptyState, isEmptyList, NoAnalysisState } from "@/components/data-state";
 import { Paged } from "@/components/pager";
 import { useLiveApi } from "@/hooks/useApi";
 import { compareWithBaseline, getAnalysisHistory, type AnalysisRun } from "@/lib/api";
@@ -90,7 +90,7 @@ export default function ComparisonsPage() {
         state={runs}
         loadingLabel="Loading analysis runs…"
         isEmpty={isEmptyList}
-        empty={<EmptyState title="No analyses yet" description="Run an analysis from the Projects page." />}
+        empty={<NoAnalysisState what="a comparison" />}
       >
         {(list) => (
           <>

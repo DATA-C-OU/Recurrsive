@@ -12,15 +12,15 @@ import { useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import { FolderX } from 'lucide-react';
-import { analyzeProject } from '@/components/analysis-control';
+import { analyzeProject, ProjectAnalysisProvider, useProjectAnalysis } from '@/components/analysis-control';
 import { Page } from '@/components/page';
-import { EmptyState, ErrorState, LoadingState } from '@/components/data-state';
+import { EmptyState, ErrorState, LoadingState, NoAnalysisState } from '@/components/data-state';
 import { useActions } from '@/lib/actions';
 import type { Project } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { dataChanged } from '@/lib/data-changed';
-import { hasRole } from '@/lib/navigation';
+import { hasRole, projectPageAt, showsAnAnalysis } from '@/lib/navigation';
 import { say } from '@/lib/said';
 import { findProject, useProjects } from '@/lib/projects-context';
 import { getProjectScope, setProjectScope, subscribeToProjectScope } from '@/lib/project-selection';
@@ -28,11 +28,13 @@ import { getProjectScope, setProjectScope, subscribeToProjectScope } from '@/lib
 /** What can be done with a project on each of its pages. */
 function ProjectActions({ project }: { project: Project }) {
   const { user } = useAuth();
+  const analysis = useProjectAnalysis();
   async function analyze() {
     try {
       await analyzeProject(project.id);
       dataChanged();
-      say({ text: 'An analysis was asked for: the Overview says how far it is.' });
+      analysis?.reload();
+      say({ text: 'An analysis was asked for: this page says how far it is.' });
     } catch (err) {
       say({ text: `Not analyzed: ${errorMessage(err)}` });
     }
@@ -90,8 +92,18 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
   if (project === undefined || scope !== scopeRef) return <LoadingState label="Loading project…" />;
   return (
     <div key={project.id} className="contents">
-      <ProjectActions project={project} />
-      {children}
+      {/* One reading of the project's analysis for all its pages: each says how far it is, and offers it where it says to analyze */}
+      <ProjectAnalysisProvider>
+        <ProjectActions project={project} />
+        {/* Before the first analysis, a page that shows what one found says so once, with the way to run it, and
+            nothing of the page runs: not its parts each saying so around filters with nothing to filter, nor
+            its requests for what is not there */}
+        {!project.lastAnalysis && showsAnAnalysis(pathname) ? (
+          <Page title={projectPageAt(pathname)?.label ?? project.name}>
+            <NoAnalysisState />
+          </Page>
+        ) : children}
+      </ProjectAnalysisProvider>
     </div>
   );
 }

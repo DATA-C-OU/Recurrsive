@@ -4,7 +4,9 @@
  * the server, the dashboard and the website started from their builds as
  * production runs them (production mode, its configuration checks, secrets
  * made for this run), set up as a person sets them up (first-run setup with
- * the setup token, an analysis of the engine's sample app), then every page
+ * the setup token, an analysis of the engine's sample app, and a second
+ * project that is never analyzed: what a person sees before the first
+ * analysis is swept too), then every page
  * of both, and the page the server describes its API on, swept by scripts/ui-sweep.mjs at each width: WCAG 2.1 A and AA,
  * sideways scroll, console errors, failed requests, titles shared by two
  * pages. CI runs it on every pull request; color contrast and layout are seen
@@ -39,17 +41,22 @@ function sweep(env) {
 
 let exit = 0;
 let stack;
+let notAnalyzed = '';
 try {
   stack = await startStack({
     first: Number(process.env.UI_CHECK_PORT ?? 3810),
-    // The sample app, where the server may analyze it
+    // The sample app, where the server may analyze it, and a copy that stays as it was added
     prepare: (work) => {
       const path = join(work, 'sample-app');
       cpSync(join(ROOT, 'packages/engine/src/__tests__/fixtures/sample-app'), path, { recursive: true });
+      notAnalyzed = join(work, 'not-analyzed');
+      cpSync(path, notAnalyzed, { recursive: true });
       return { path };
     },
   });
   const { urls, account } = stack;
+  // A project before its first analysis: every page of it is what a new project's first visitor sees
+  await stack.call('POST', '/api/v1/projects', { name: 'Not analyzed', repository: notAnalyzed });
   const passed = Object.fromEntries(['SWEEP_VIEWS', 'SWEEP_EXECUTABLE'].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])));
   console.log(`\nThe dashboard, signed in as the admin first-run setup made:`);
   const dashboard = await sweep({ ...passed, SWEEP_URL: urls.dashboard, SWEEP_USER: account.username, SWEEP_PASSWORD: account.password, SWEEP_OUT: join(OUT, 'dashboard') });

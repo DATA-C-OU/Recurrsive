@@ -14,11 +14,11 @@ import { Page, Stat } from '@/components/page';
 import { Inline } from '@/components/inline';
 import { InboxView } from '@/components/inbox';
 import { Opens, Rows } from '@/components/opens';
-import { AnalysisStatusBar, AnalyzeButton, useAnalysisStatus } from '@/components/analysis-control';
+import { AnalyzeButton, useProjectAnalysis } from '@/components/analysis-control';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { CommitLink } from '@/components/evidence-commits';
-import { useCurrentProject, useProjectHref, useProjects } from '@/lib/projects-context';
+import { useCurrentProject, useProjectHref } from '@/lib/projects-context';
 import { DataView, EmptyState } from '@/components/data-state';
 import { Callout, Tag } from '@/components/callout';
 import { CoverageNotice } from '@/components/coverage-notice';
@@ -252,10 +252,11 @@ export default function OverviewPage() {
   const project = useCurrentProject();
   const { user } = useAuth();
   const canAnalyze = hasRole(user?.role, 'analyst');
-  const status = useAnalysisStatus();
-  const { reload: reloadProjects } = useProjects();
+  // The project's analysis is read once for all its pages, and said above each of them
+  const analysis = useProjectAnalysis();
+  const busy = analysis?.busy ?? false;
   // Reload when a run completes, so a new analysis appears without a page reload
-  const runs = useLiveApi(() => getAnalysisHistory(), [status.data?.completedAt]);
+  const runs = useLiveApi(() => getAnalysisHistory(), [analysis?.status?.completedAt]);
 
   return (
     <Page
@@ -263,20 +264,10 @@ export default function OverviewPage() {
       subtitle={`${project.repository}${project.branch ? ` · branch ${project.branch}` : ''}`}
       actions={
         canAnalyze ? (
-          <AnalyzeButton
-            project={project.id}
-            disabled={status.busy}
-            onStarted={() => {
-              status.reload();
-              reloadProjects();
-            }}
-            variant={project.lastAnalysis ? 'secondary' : 'primary'}
-            size="sm"
-          />
+          <AnalyzeButton project={project.id} variant={project.lastAnalysis ? 'secondary' : 'primary'} size="sm" />
         ) : undefined
       }
     >
-      <AnalysisStatusBar status={status.data} />
       <DataView
         state={runs}
         loadingLabel="Loading analysis history…"
@@ -286,7 +277,7 @@ export default function OverviewPage() {
             icon={<Rocket className="h-6 w-6" aria-hidden="true" />}
             title="Not analyzed yet"
             description={
-              status.busy
+              busy
                 ? 'Its first analysis has been asked for. This page shows what it found once it has run.'
                 : canAnalyze ? 'Analyze it (above) to see its findings, opportunities and health here.' : 'An analyst or admin runs its first analysis; this page then shows what it found.'
             }

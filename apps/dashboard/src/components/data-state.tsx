@@ -13,9 +13,12 @@ import Link from 'next/link';
 import { Inbox, Loader2, RefreshCw } from 'lucide-react';
 import type { ApiState } from '@/hooks/useApi';
 import { ApiError, errorMessage } from '@/lib/api/client';
+import { AnalyzeButton, useProjectAnalysis } from '@/components/analysis-control';
 import { buttonClass } from '@/components/button-class';
 import { Callout } from '@/components/callout';
-import { useProjectHref } from '@/lib/projects-context';
+import { useAuth } from '@/lib/auth-context';
+import { hasRole } from '@/lib/navigation';
+import { useProjectHere, useProjectHref } from '@/lib/projects-context';
 
 export function LoadingState({ label = 'Loading…', compact = false }: { label?: string; compact?: boolean }) {
   return (
@@ -116,12 +119,23 @@ export function isNotAnalyzedError(err: unknown): boolean {
   return err instanceof ApiError && err.status === 404 && err.code === 'NO_ANALYSIS';
 }
 
-export function NoAnalysisState({ what = 'this view' }: { what?: string }) {
+/** What every page that shows an analysis says before there is one. */
+const FROM_AN_ANALYSIS = 'This page shows what an analysis of the project found.';
+
+/**
+ * A view that has no analysis to show yet. On a project's page, whoever may analyze is offered it there, on the
+ * page they came to; while the first analysis runs or waits, it says so; anyone else is told who runs it.
+ */
+export function NoAnalysisState({ what }: { what?: string }) {
   const href = useProjectHref();
+  const current = useProjectHere();
+  const analysis = useProjectAnalysis();
+  const from = what ? `Data for ${what} comes from an analysis of this project.` : FROM_AN_ANALYSIS;
+  if (current && analysis) return <NotAnalyzedHere project={current.id} busy={analysis.busy} failed={analysis.status?.phase === 'error'} from={from} />;
   return (
     <EmptyState
       title="Not analyzed yet"
-      description={`Data for ${what} comes from an analysis of this project. Analyze it from its Overview.`}
+      description={`${from} Analyze it from its Overview.`}
       action={
         <Link
           href={href()}
@@ -132,6 +146,25 @@ export function NoAnalysisState({ what = 'this view' }: { what?: string }) {
       }
     />
   );
+}
+
+/** The same, on a page of the project: what this reader can do about it. */
+function NotAnalyzedHere({ project, busy, failed, from }: { project: string; busy: boolean; failed: boolean; from: string }) {
+  const { user } = useAuth();
+  if (busy) return <EmptyState title="Not analyzed yet" description={`${from} Its first analysis has been asked for: it appears here once it has run.`} />;
+  const may = hasRole(user?.role, 'analyst');
+  // An analysis that failed is not "never analyzed": the notice above the page says what failed
+  if (failed) {
+    return (
+      <EmptyState
+        title="No successful analysis yet"
+        description={`${from} The last one failed, and why is said above.${may ? '' : ' An analyst or admin runs the next.'}`}
+        {...(may ? { action: <AnalyzeButton project={project} variant="primary">Analyze again</AnalyzeButton> } : {})}
+      />
+    );
+  }
+  if (may) return <EmptyState title="Not analyzed yet" description={from} action={<AnalyzeButton project={project} variant="primary" />} />;
+  return <EmptyState title="Not analyzed yet" description={`${from} An analyst or admin runs its first analysis.`} />;
 }
 
 /**

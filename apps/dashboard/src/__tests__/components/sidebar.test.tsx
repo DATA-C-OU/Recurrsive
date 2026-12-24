@@ -135,6 +135,14 @@ describe('Sidebar on a project page', () => {
     expect(fetchMock.mock.calls.some(([u]) => String(u).startsWith('/api/v1/opportunities'))).toBe(false);
   });
 
+  it('counts nothing for a project that was never analyzed: "0" would read as nothing to do', async () => {
+    fetchMock.mockImplementation((url: string) => Promise.resolve(answerProjects(String(url), [{ ...PROJECT, lastAnalysis: null, healthScore: null }]) ?? jsonResponse({ data: [], total: 0, limit: 1, offset: 0 })));
+    render(<Sidebar />, { wrapper: ProjectsProvider });
+    expect(await screen.findByText(PROJECT.name)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/open opportunit/)).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([u]) => String(u).startsWith('/api/v1/opportunities'))).toBe(false);
+  });
+
   it('shows no badge when the count cannot be loaded', async () => {
     fetchMock.mockImplementation((url: string) => Promise.resolve(answerProjects(String(url)) ?? jsonResponse({ error: 'Internal', message: 'boom' }, 500)));
     render(<Sidebar />, { wrapper: ProjectsProvider });

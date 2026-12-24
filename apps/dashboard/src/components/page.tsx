@@ -16,6 +16,7 @@ import { useAuth } from '@/lib/auth-context';
 import { hasRole, requiredRole } from '@/lib/navigation';
 import { buttonClass } from '@/components/button-class';
 import { EngineChangedNotice } from '@/components/coverage-notice';
+import { ProjectAnalysisBar } from '@/components/analysis-control';
 
 /**
  * Inside a tab of another page (History's Timeline, Health's Runs…), a view's
@@ -79,6 +80,7 @@ export function Page({
       <Header title={title} subtitle={subtitle} actions={actions} />
       <div className="flex-1 p-6 max-sm:p-4">
         <div className={clsx('mx-auto w-full max-w-[var(--rc-content-max)] space-y-6', className)}>
+          <ProjectAnalysisBar />
           <EngineChangedNotice />
           {children}
         </div>
