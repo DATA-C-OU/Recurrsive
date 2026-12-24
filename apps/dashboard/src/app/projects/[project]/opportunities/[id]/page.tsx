@@ -19,7 +19,7 @@ export default function OpportunityPage() {
 
   return (
     <Page
-      title="Opportunity"
+      title={opportunity.data?.title ?? "Opportunity"}
       actions={
         <Link href={href("/opportunities")} className="inline-flex items-center gap-1.5 text-sm text-link">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -29,13 +29,12 @@ export default function OpportunityPage() {
     >
       <DataView state={opportunity} loadingLabel="Loading opportunity…">
         {(o) => (
-          <div className="card max-w-5xl p-6">
-            <OpportunityDetail
-              // A decision's answer, until the page reads the opportunity again; its issue is only ever read with it
-              opportunity={updated?.id === o.id && updated.updated_at >= o.updated_at ? { ...updated, issue: o.issue } : o}
-              onChanged={setUpdated}
-            />
-          </div>
+          <OpportunityDetail
+            titled
+            // A decision's answer, until the page reads the opportunity again; its issue is only ever read with it
+            opportunity={updated?.id === o.id && updated.updated_at >= o.updated_at ? { ...updated, issue: o.issue } : o}
+            onChanged={setUpdated}
+          />
         )}
       </DataView>
     </Page>

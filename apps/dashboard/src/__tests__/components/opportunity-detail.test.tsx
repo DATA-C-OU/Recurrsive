@@ -47,13 +47,13 @@ describe('OpportunityDetail', () => {
 
   it('shows the problem as its statements: one paragraph for one, a list for several', () => {
     const { unmount } = render(<OpportunityDetail opportunity={makeOpportunity({ problem: 'src/a.ts has 1,700 lines.' })} />);
-    const one = screen.getByRole('heading', { name: 'Problem' }).parentElement!;
+    const one = screen.getByRole('heading', { name: 'What is wrong, and where' }).closest('section')!;
     expect(within(one).getByText('src/a.ts has 1,700 lines.').tagName).toBe('P');
     expect(within(one).getAllByRole('list').map((list) => list.getAttribute('aria-label'))).toEqual(['Where it was found']);
     unmount();
 
     render(<OpportunityDetail opportunity={makeOpportunity({ problem: '`a` is exported from src/a.ts, and no product code uses it.\n`b` and `c` are exported from src/b.ts, and no product code uses them.\n…and 3 more.' })} />);
-    const several = screen.getByRole('heading', { name: 'Problem' }).parentElement!;
+    const several = screen.getByRole('heading', { name: 'What is wrong, and where' }).closest('section')!;
     // A name written in backticks is code: shown as code, the backticks not shown
     const [statements, places] = within(several).getAllByRole('list');
     expect(within(statements!).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
@@ -70,17 +70,47 @@ describe('OpportunityDetail', () => {
       problem: 'A backtick alone (`) stays as written.',
       recommendation: 'Delete it, or suppress it with `recurrsive-ignore <rule-id> -- <reason>`. **Not bold**, <b>not a tag</b>.',
     })} />);
-    const recommendation = screen.getByRole('heading', { name: 'Recommendation' }).parentElement!;
+    const recommendation = screen.getByRole('heading', { name: 'How to fix it' }).closest('section')!;
     expect(recommendation.querySelector('code')?.textContent).toBe('recurrsive-ignore <rule-id> -- <reason>');
     expect(recommendation.textContent).toContain('**Not bold**, <b>not a tag</b>.');
     expect(recommendation.querySelector('b')).toBeNull();
     expect(screen.getByText('A backtick alone (`) stays as written.').querySelector('code')).toBeNull();
   });
 
+  it('is read top to bottom: what is wrong, how to fix it, the decision, then what it rests on, closed until opened', () => {
+    render(<OpportunityDetail opportunity={makeOpportunity()} onChanged={vi.fn()} />);
+    const article = screen.getByRole('article', { name: 'Dependencies without a lockfile' });
+    const [wrong, fix, rests] = ['What is wrong, and where', 'How to fix it', 'What it rests on'].map((name) => within(article).getByRole('heading', { name, level: 3 }));
+    const decision = within(article).getByRole('region', { name: 'Decision' });
+    const order = [wrong!, fix!, decision, rests!];
+    for (const [i, el] of order.slice(1).entries()) expect(order[i]!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Why it matters is said at its head; the rest is one line each, with what it comes to
+    expect(screen.getByTestId('why-it-matters')).toHaveTextContent('Without a lockfile every install resolves versions anew.');
+    const rows = [...rests!.closest('section')!.querySelectorAll('details')];
+    expect(rows.every((row) => !row.open)).toBe(true);
+    expect(rows.map((row) => row.querySelector('summary')!.textContent)).toEqual([
+      'Priority Rank 1 of 4 open', 'Effort 0.6 h, size XS', 'Confidence 95%', 'Impact Not quantified', 'How a fix is verified By the next analysis', 'Risk of the change Medium', 'Rule dependency.missing-lockfile',
+    ]);
+  });
+
+  it('is titled by its page when it is the page, its parts one level up', () => {
+    render(<OpportunityDetail titled opportunity={makeOpportunity()} />);
+    expect(screen.queryByRole('heading', { name: 'Dependencies without a lockfile' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'How to fix it', level: 2 })).toBeInTheDocument();
+  });
+
+  it('its rank leads to the formula that made it', async () => {
+    render(<OpportunityDetail opportunity={makeOpportunity()} />);
+    expect(screen.getByRole('link', { name: 'Rank 1 of 4' })).toHaveAttribute('href', '#priority');
+    window.location.hash = '#priority';
+    await waitFor(() => expect(screen.getByTestId('priority-formula').closest('details')).toHaveAttribute('open'));
+    window.location.hash = '';
+  });
+
   it('says the impact is not quantified and lists the missing data', () => {
     render(<OpportunityDetail opportunity={makeOpportunity()} />);
     const block = screen.getByTestId('impact-not-quantified');
-    expect(within(block).getByText('Impact not quantified')).toBeInTheDocument();
+    expect(block.querySelector('summary')).toHaveTextContent('Impact Not quantified');
     expect(within(block).getByText('Dependency latency and error rates from APM or traces')).toBeInTheDocument();
     expect(screen.queryByTestId('impact-quantified')).not.toBeInTheDocument();
   });
@@ -116,7 +146,7 @@ describe('OpportunityDetail', () => {
     expect(block).toHaveTextContent('Output tokens saved: 1000–4000 tokens per day');
     expect(block).toHaveTextContent('calls/day × (p95 − cap)');
     expect(within(block).getByText('Call volume from the last 7 days of traces')).toBeInTheDocument();
-    expect(screen.queryByText('Impact not quantified')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('impact-not-quantified')).not.toBeInTheDocument();
   });
 
   it('shows effort hours with the effort assumption and confidence with its basis', () => {
@@ -290,13 +320,14 @@ describe('OpportunityDetail', () => {
     expect(buttons('rejected')).toEqual(['Reopen']);
     expect(buttons('validated')).toEqual([]);
     render(<OpportunityDetail opportunity={makeOpportunity({ status: 'validated' })} onChanged={vi.fn()} />);
-    expect(screen.getByTestId('status-guidance')).toHaveTextContent(/^Fix verified\. Re-analysis found the rule no longer fires where it did/);
+    expect(screen.getByTestId('status')).toHaveTextContent(/^Fix verified$/);
+    expect(screen.getByTestId('status-guidance')).toHaveTextContent(/^Re-analysis found the rule no longer fires where it did/);
   });
 
-  it('says, where the decision is made, that a fix is verified only for an opportunity someone decided to work on', () => {
+  it('says, where the decision is made, what deciding does and that a fix nobody accepted first is verified too', () => {
     render(<OpportunityDetail opportunity={makeOpportunity({ status: 'proposed' })} onChanged={vi.fn()} />);
     expect(screen.getByTestId('status-guidance')).toHaveTextContent(
-      'Not decided yet. Accept it before you fix it: the next analysis then checks the fix and records it as verified. Fixed without a decision, it is shown as no longer detected, not as a verified fix.',
+      'Accept it to take it on, or reject it with the reason. Fixed before anyone decides, the next analysis verifies it too, if every file it was found in has changed.',
     );
   });
 
@@ -316,7 +347,7 @@ describe('OpportunityDetail', () => {
     const fromHistory = (status: OpportunityStatus) => makeOpportunity({ status, validation: { steps: [], success_criteria: [], verified_by: 'history' } });
     const { unmount } = render(<OpportunityDetail opportunity={fromHistory('implemented')} onChanged={vi.fn()} />);
     expect(screen.getByTestId('status-guidance')).toHaveTextContent(
-      'Marked fixed. Its rule reads the git history, so an analysis verifies the fix once the history it counted has changed: the validation plan below says what has to change, and when that can be. Until then each analysis finds it again, which is not a regression.',
+      'Its rule reads the git history, so an analysis verifies the fix once the history it counted has changed: "How a fix is verified", below, says what has to change, and when that can be. Until then each analysis finds it again, which is not a regression.',
     );
     expect(screen.getByTestId('status-guidance')).not.toHaveTextContent('The next analysis verifies it');
     unmount();
@@ -367,7 +398,7 @@ describe('OpportunityDetail', () => {
     authState.user = { userId: 'u2', username: 'vic', role: 'viewer' };
     render(<OpportunityDetail opportunity={makeOpportunity()} onChanged={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument();
-    expect(screen.getByTestId('status-guidance')).toHaveTextContent(/^Not decided yet\./);
+    expect(screen.getByTestId('status')).toHaveTextContent('Not decided yet');
     expect(screen.getByText('Analysts and admins record decisions on opportunities.')).toBeInTheDocument();
   });
 });
@@ -393,7 +424,7 @@ describe('helpers', () => {
       authState.user = { userId: 'u1', username: 'ada', role: 'admin' };
       serveRun({ requested: false, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0 });
       render(<OpportunityDetail opportunity={makeOpportunity()} />);
-      expect(await screen.findByTestId('explanation-missing')).toHaveTextContent('No explanation yet. The latest analysis did not ask the model for explanations.');
+      expect(await screen.findByTestId('explanation-missing')).toHaveTextContent('The latest analysis did not ask the model for explanations.');
       expect(screen.getByRole('link', { name: 'Workspace settings' })).toHaveAttribute('href', '/settings');
       expect(String(fetchMock.mock.calls[0]![0])).toMatch(/^\/api\/v1\/analysis\/history/);
     });

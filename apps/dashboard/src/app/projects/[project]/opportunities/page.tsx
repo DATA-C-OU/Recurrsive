@@ -12,10 +12,11 @@ import { Page } from "@/components/page";
 import { DataView, EmptyState } from "@/components/data-state";
 import OpportunityDetail, { impactLabel } from "@/components/opportunity-detail";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
+import { OpportunityStatusBadge } from "@/components/opportunity-status-badge";
 import { useLiveApi } from "@/hooks/useApi";
 import { CLOSED_STATUSES, getOpportunities, getOpportunity, type Opportunity, type OpportunityWithCases } from "@/lib/api";
 import { Callout } from '@/components/callout';
-import { formatHours, formatPercent, humanize } from "@/lib/format";
+import { formatHours, humanize } from "@/lib/format";
 
 const PAGE_SIZE = 200;
 const SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"];
@@ -99,43 +100,29 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
             <EmptyState title="No opportunities match these filters" description="Clear the search, or choose All in a filter." />
           )
         ) : (
-          <ul className="space-y-2" aria-label="Opportunities">
+          <ul className="card divide-y divide-line overflow-hidden" aria-label="Opportunities">
             {filtered.map((o) => {
-              const active = selected?.id === o.id;
+              const active = selected?.id === o.id && !stacked;
+              const decided = o.status !== "proposed";
               return (
                 <li key={o.id}>
                   <Link
                     href={stacked ? href(`/opportunities/${encodeURIComponent(o.id)}`) : queryHref({ selected: o.id })}
                     scroll={stacked}
-                    aria-current={active && !stacked ? "true" : undefined}
-                    className={clsx(
-                      "block w-full rounded-xl border p-3.5 text-left transition-colors",
-                      active && !stacked ? "border-brand bg-brand/6" : "border-line bg-surface hover:border-edge hover:bg-raised",
-                    )}
+                    aria-current={active ? "true" : undefined}
+                    className={clsx("block border-l-2 py-2.5 pl-3.5 pr-4", active ? "border-brand bg-brand/6" : "border-transparent hover:bg-raised")}
                   >
-                    <p className="line-clamp-2 text-sm font-medium text-ink">{o.title}</p>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span className="flex items-start justify-between gap-3">
+                      <span className="line-clamp-2 text-sm font-medium text-ink">{o.title}</span>
+                      {o.ranking.rank !== null && <span className="shrink-0 text-xs leading-5 tabular-nums text-muted"><span className="sr-only">Rank </span><span aria-hidden="true">#</span>{o.ranking.rank}</span>}
+                    </span>
+                    <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
                       <SeverityBadge severity={o.severity} />
                       <CategoryBadge category={o.category} />
-                      <span className="text-xs text-muted">{humanize(o.status)}</span>
-                      {o.ranking.rank !== null && (
-                        <span className="text-xs tabular-nums text-muted">· rank {o.ranking.rank} of {o.ranking.of}</span>
-                      )}
-                    </div>
-                    <dl className="mt-2 grid grid-cols-3 gap-2 text-xs text-muted">
-                      <div>
-                        <dt className="sr-only">Effort</dt>
-                        <dd>Effort {o.effort.estimated_hours !== undefined ? formatHours(o.effort.estimated_hours) : "n/a"}</dd>
-                      </div>
-                      <div>
-                        <dt className="sr-only">Confidence</dt>
-                        <dd>Confidence {formatPercent(o.confidence)}</dd>
-                      </div>
-                      <div className="truncate">
-                        <dt className="sr-only">Impact</dt>
-                        <dd className="truncate">{impactLabel(o)}</dd>
-                      </div>
-                    </dl>
+                      {o.effort.estimated_hours !== undefined && <span className="tabular-nums">{formatHours(o.effort.estimated_hours)}</span>}
+                      {decided && <OpportunityStatusBadge status={o.status} />}
+                      {o.expected_impact.quantification?.status === "quantified" && <span className="basis-full">{impactLabel(o)}</span>}
+                    </span>
                   </Link>
                 </li>
               );
@@ -144,7 +131,8 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
         )}
       </div>
 
-      <div className={clsx("card min-w-0 p-5", stacked && "hidden")}>
+      {/* Beside the list and in sight wherever the list is scrolled to; another one starts at its top */}
+      <div key={selected?.id} className={clsx("card min-w-0 p-5 xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6.5rem)] xl:self-start xl:overflow-y-auto xl:[--stick:0rem]", stacked && "hidden")}>
         {selected ? (
           <>
             {leftFilter && (
@@ -153,7 +141,6 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
               </Callout>
             )}
             <OpenOpportunity
-              key={selected.id}
               opportunity={selected}
               onChanged={(updated) => {
                 setOverrides((prev) => ({ ...prev, [updated.id]: updated }));
@@ -220,7 +207,7 @@ export default function OpportunitiesPage() {
   return (
     <Page
       title="Opportunities"
-      subtitle="Improvements derived from rule findings, with stated impact, effort and confidence"
+      subtitle="Everything the rules found worth doing, the most risk removed per hour of work first"
     >
       <DataView
         state={opportunities}

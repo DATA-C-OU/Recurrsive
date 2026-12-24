@@ -9,12 +9,12 @@
  * the code of its first place, why it comes first and the one button.
  */
 
-import { useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, ChevronRight } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 import { SeverityBadge } from '@/components/category-badge';
 import { CodeBlock } from '@/components/code-block';
+import { useFew } from '@/components/few';
 import { Inline } from '@/components/inline';
 import { OpportunityStatusBadge } from '@/components/opportunity-status-badge';
 import { useLiveApi } from '@/hooks/useApi';
@@ -90,10 +90,9 @@ function Row({ item }: { item: InboxItem }) {
 }
 
 function SectionOf({ section, next }: { section: InboxSection; next: InboxItem | null }) {
-  const [all, setAll] = useState(false);
   const opened = section.items.find((i) => i.id === next?.id);
   const rest = section.items.filter((i) => i !== opened);
-  const shown = all ? rest : rest.slice(0, SHOWN);
+  const { shown, more } = useFew(rest, SHOWN);
   const heading = `inbox-${section.key}`;
   return (
     <section className="card overflow-hidden" aria-labelledby={heading}>
@@ -109,11 +108,7 @@ function SectionOf({ section, next }: { section: InboxSection; next: InboxItem |
           {shown.map((item) => <Row key={item.id} item={item} />)}
         </ul>
       )}
-      {rest.length > shown.length && (
-        <div className="border-t border-line px-5 py-2.5">
-          <button type="button" onClick={() => setAll(true)} className="text-sm text-link">Show {plural(rest.length - shown.length, 'more', 'more')}</button>
-        </div>
-      )}
+      {more && <div className="border-t border-line px-5 py-2.5">{more}</div>}
     </section>
   );
 }

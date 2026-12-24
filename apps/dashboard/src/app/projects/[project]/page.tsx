@@ -13,7 +13,7 @@ import { Rocket } from 'lucide-react';
 import { Page, Stat } from '@/components/page';
 import { Inline } from '@/components/inline';
 import { InboxView } from '@/components/inbox';
-import { Opens } from '@/components/opens';
+import { Opens, Rows } from '@/components/opens';
 import { AnalysisStatusBar, AnalyzeButton, useAnalysisStatus } from '@/components/analysis-control';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
@@ -103,7 +103,7 @@ function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) 
   const b = brief.data;
   if (!b) {
     return outcome?.brief?.status === 'failed' ? (
-      <p className="text-sm text-warning" role="status">The brief of this analysis was not written: {outcome.brief.error}.</p>
+      <p className="px-3 py-2 text-sm text-warning" role="status">The brief of this analysis was not written: {outcome.brief.error}.</p>
     ) : null;
   }
   const item = (i: BriefItem) => (
@@ -193,9 +193,11 @@ function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) 
             : 'Since the analysis before: no fix verified, and none came back.'}
         </p>
       )}
-      <BriefSection outcome={lastRun.explanations} />
-      <GateRules />
-      <AboutAnalysis lastRun={lastRun} />
+      <Rows>
+        <BriefSection outcome={lastRun.explanations} />
+        <GateRules />
+        <AboutAnalysis lastRun={lastRun} />
+      </Rows>
     </>
   );
 }

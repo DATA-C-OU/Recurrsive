@@ -17,12 +17,12 @@ import { isClosed } from './status.js';
 export const INBOX_SECTIONS = {
   came_back: { title: 'Came back', says: 'Verified as fixed before, and found again.' },
   fails_gate: { title: 'Fails the gate', says: 'What stands between the project and passing.' },
-  to_decide: { title: 'Needs a decision', says: 'Accept it before you fix it, or reject it with the reason.' },
+  to_decide: { title: 'Needs a decision', says: 'Accept it to take it on, or reject it with the reason.' },
   to_fix: { title: 'Accepted', says: 'Decided. The analysis after the fix verifies it.' },
   to_verify: { title: 'Waiting for an analysis', says: 'Marked fixed. The next analysis says whether it is.' },
   to_know: { title: 'For information', says: 'Nothing to do about it now: it waits on something outside the project, or only tells you.' },
   verified: { title: 'Fixed', says: 'Verified by the latest analysis.' },
-  gone: { title: 'Gone, not counted as fixed', says: 'The latest analysis no longer finds it, and nothing shows that somebody fixed it. Accepted before it is fixed, a fix is verified.' },
+  gone: { title: 'Gone, not counted as fixed', says: 'The latest analysis no longer finds it, and nothing shows that somebody fixed it.' },
 } as const;
 
 export type InboxSectionKey = keyof typeof INBOX_SECTIONS;
@@ -119,9 +119,9 @@ function whyThere(o: Opportunity, section: InboxSectionKey, ranking: Ranking, hi
     case 'to_verify': return o.implemented_at ? `Marked fixed on ${o.implemented_at.slice(0, 10)}.` : 'Marked fixed.';
     case 'verified': return o.actual_impact?.summary ?? 'Verified by re-analysis.';
     case 'gone': return o.decision_reason ?? 'No longer detected.';
-    // Being worked on and found in fewer places: that first, it is the news
-    case 'to_fix': return o.actual_impact ? `${o.actual_impact.summary} ${rank}` : rank;
-    case 'to_decide': return rank;
+    case 'to_fix': return `${o.status === 'in_progress' ? 'Being worked on' : 'Accepted'}, not fixed yet. ${o.actual_impact ? `${o.actual_impact.summary} ` : ''}${rank}`;
+    // What ranks above it may be decided on already: that nobody decided on this one is why it stands here
+    case 'to_decide': return `Nobody has decided on it yet. ${rank}`;
     case 'to_know': return 'Of severity "info": it counts for nothing in the ranking and the health index.';
   }
 }
