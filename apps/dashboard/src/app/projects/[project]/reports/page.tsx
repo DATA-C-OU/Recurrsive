@@ -4,7 +4,7 @@ import { plural } from '@/lib/format';
 import { Download } from "lucide-react";
 import { buttonClass } from "@/components/button-class";
 import { Page, Section } from "@/components/page";
-import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
+import { DataView, isEmptyList, NoAnalysisState } from "@/components/data-state";
 import { useLiveApi } from "@/hooks/useApi";
 import { getAnalysisHistory, REPORT_FORMATS, reportUrl } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -26,7 +26,7 @@ export default function ReportsPage() {
         state={runs}
         loadingLabel="Checking for analyses…"
         isEmpty={isEmptyList}
-        empty={<EmptyState title="No analysis to report on" description="Run an analysis from the Projects page first." />}
+        empty={<NoAnalysisState what="a report" />}
       >
         {(list) => {
           const { lastSuccess, failedSince } = latestRuns(list);
@@ -34,7 +34,7 @@ export default function ReportsPage() {
           <>
           {failedSince[0] && <FailedRunBanner failed={failedSince[0]} lastSuccess={lastSuccess} />}
           {!lastSuccess ? (
-            <EmptyState title="No successful analysis to report on" description="Reports describe a successful analysis. Run one from the Projects page." />
+            <NoAnalysisState what="a report" />
           ) : (
           <Section
             title="Latest successful analysis"

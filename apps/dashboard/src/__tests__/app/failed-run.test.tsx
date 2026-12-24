@@ -61,8 +61,9 @@ describe('a failed latest analysis', () => {
     renderProjectPage(<OverviewPage />);
     expect(await screen.findByTestId('analysis-waiting')).toHaveTextContent('Waiting for its turn to be analyzed, behind litellm. 2 analyses run before it; one analysis runs at a time.');
     expect(await screen.findByText('Its first analysis has been asked for. This page shows what it found once it has run.')).toBeInTheDocument();
-    expect(screen.queryByText(/Analyze it \(above\)/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Analyze' })).toBeDisabled();
+    // Nothing to press for what was already asked
+    expect(screen.queryByText(/An analysis reads the repository/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Analyze' })).toBeNull();
   });
 
   it('Reports describe the last successful run and download for the project in the address', async () => {

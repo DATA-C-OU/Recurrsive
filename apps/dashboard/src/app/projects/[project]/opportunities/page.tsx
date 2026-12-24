@@ -379,7 +379,7 @@ export default function OpportunitiesPage() {
         empty={
           <EmptyState
             title="No opportunities"
-            description="The latest analysis produced no opportunities, or no analysis has run yet."
+            description="The latest analysis produced no opportunities."
           />
         }
       >

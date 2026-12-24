@@ -14,7 +14,10 @@
  */
 
 import Link from 'next/link';
+import { AnalyzeButton, useProjectAnalysis } from '@/components/analysis-control';
 import { Callout } from '@/components/callout';
+import { useAuth } from '@/lib/auth-context';
+import { hasRole } from '@/lib/navigation';
 import type { Coverage } from '@/lib/api';
 import { humanize, plural } from '@/lib/format';
 import { useProjectHref, useProjects } from '@/lib/projects-context';
@@ -113,13 +116,26 @@ export const OTHER_ENGINE = 'by a different version of Recurrsive';
  * the server runs, on every page of the project: what is listed is what that
  * version reported, so a finding a rule no longer makes is still there, and
  * one it makes now is not. Nothing when the analysis was made by this one.
+ * Whoever may analyze is offered it here, on whichever page they read this;
+ * while that analysis runs or waits, the notice says so instead.
  */
 export function EngineChangedNotice() {
   const { current } = useProjects();
+  const { user } = useAuth();
+  const analysis = useProjectAnalysis();
   if (!current?.engineChanged) return null;
+  const busy = analysis?.busy ?? false;
   return (
-    <Callout tone="info" role="status" data-testid="engine-changed" title="This project was analyzed by a different version of Recurrsive.">
-      What is shown is what that version found: analyze it again to see what this one finds.
+    <Callout
+      tone="info"
+      role="status"
+      data-testid="engine-changed"
+      title="This project was analyzed by a different version of Recurrsive."
+      action={analysis && !busy && hasRole(user?.role, 'analyst') ? <AnalyzeButton project={current.id} size="sm">Analyze again</AnalyzeButton> : undefined}
+    >
+      {busy
+        ? 'What is shown is still what that version found: this one is analyzing it now.'
+        : 'What is shown is what that version found: analyze it again to see what this one finds.'}
     </Callout>
   );
 }

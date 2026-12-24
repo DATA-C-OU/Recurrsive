@@ -86,6 +86,11 @@ export function useCurrentProject(): Project {
   return current;
 }
 
+/** The project of the page being shown, when there is one: null or undefined off a project's pages and wherever no projects are held. */
+export function useProjectHere(): Project | null | undefined {
+  return useContext(ProjectsContext)?.current;
+}
+
 /** The address of a commit of the current project on its repository's host; undefined when that is not known, and off a project's pages. */
 export function useCommitHref(): (id: string) => string | undefined {
   const base = useContext(ProjectsContext)?.current?.commitsUrl;

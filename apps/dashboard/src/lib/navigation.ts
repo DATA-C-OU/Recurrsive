@@ -37,6 +37,8 @@ export interface NavItem {
   readonly keywords?: readonly string[];
   /** Other pages that belong to this item (it shows as current on them). */
   readonly also?: readonly string[];
+  /** A project's page that has something of its own before the first analysis (how to start, the metrics source, the settings); every other shows what an analysis found. */
+  readonly beforeAnalysis?: true;
 }
 
 export interface NavSection {
@@ -82,15 +84,15 @@ export const WORKSPACE_NAV: readonly NavSection[] = [
 
 /** One project's pages, relative to `/projects/<slug>`. */
 export const PROJECT_NAV: readonly NavItem[] = [
-  { href: '', label: 'Overview', icon: LayoutDashboard, keywords: ['summary', 'health score'] },
+  { href: '', label: 'Overview', icon: LayoutDashboard, keywords: ['summary', 'health score'], beforeAnalysis: true },
   { href: '/opportunities', label: 'Opportunities', icon: Lightbulb, keywords: ['recommendations', 'decisions'] },
   { href: '/findings', label: 'Findings', icon: ShieldAlert, keywords: ['issues', 'suppressed'] },
   { href: '/health', label: 'Health', icon: HeartPulse, keywords: ['score', 'dimensions', 'analytics', 'runs'] },
   { href: '/history', label: 'History', icon: Clock, keywords: ['timeline', 'comparisons', 'snapshots', 'outcomes'] },
   { href: '/system-map', label: 'System map', icon: Network, keywords: ['graph', 'entities', 'search'] },
-  { href: '/production', label: 'Production', icon: Activity, keywords: ['metrics', 'prometheus', 'alerts', 'ai spend'] },
+  { href: '/production', label: 'Production', icon: Activity, keywords: ['metrics', 'prometheus', 'alerts', 'ai spend'], beforeAnalysis: true },
   { href: '/reports', label: 'Reports', icon: FileText, keywords: ['export', 'sarif', 'download'] },
-  { href: '/settings', label: 'Project settings', icon: Settings, keywords: ['repository', 'branch', 'delete'] },
+  { href: '/settings', label: 'Project settings', icon: Settings, keywords: ['repository', 'branch', 'delete'], beforeAnalysis: true },
 ];
 
 /**
@@ -162,6 +164,22 @@ export function requiredRole(pathname: string): Role | undefined {
     }
   }
   return undefined;
+}
+
+/**
+ * Whether a page of a project shows what an analysis found, by its address: before the project's first analysis
+ * such a page has nothing of its own, and says so once. False off a project's pages and on those that stand
+ * without one.
+ */
+export function showsAnAnalysis(pathname: string): boolean {
+  const item = projectPageAt(pathname);
+  return item !== undefined && !item.beforeAnalysis;
+}
+
+/** The page of a project an address is of (its Opportunities, for one opportunity's own page); undefined off a project's pages. */
+export function projectPageAt(pathname: string): NavItem | undefined {
+  const sub = /^\/projects\/[^/]+(\/[^/]+)?/.exec(pathname);
+  return sub ? PROJECT_NAV.find((i) => i.href === (sub[1] ?? '')) : undefined;
 }
 
 /** Whether a nav item is the current page. A project's Overview (`/projects/<slug>`) matches itself only. */
