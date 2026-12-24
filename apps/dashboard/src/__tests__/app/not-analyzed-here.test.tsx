@@ -84,3 +84,17 @@ describe('a page of a project that was never analyzed', () => {
     expect(screen.queryByText('This page shows what an analysis of the project found.')).toBeNull();
   });
 });
+
+describe('the Overview of a project that was never analyzed', () => {
+  it('says what an analysis does and offers the first one there, once', async () => {
+    const { default: Overview } = await import('../../app/projects/[project]/page');
+    renderProjectPage(<Overview />);
+    expect(await screen.findByText('An analysis reads the repository and changes nothing in it. What to do first, the findings behind it and the health index then stand here.')).toBeInTheDocument();
+    // One button on the screen, in the place that says what it is for
+    expect(screen.getAllByRole('button', { name: 'Analyze' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
+    expect(await screen.findByTestId('analysis-waiting')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Its first analysis has been asked for. This page shows what it found once it has run.')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Analyze' })).toBeNull();
+  });
+});

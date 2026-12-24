@@ -263,7 +263,8 @@ export default function OverviewPage() {
       title="Overview"
       subtitle={`${project.repository}${project.branch ? ` · branch ${project.branch}` : ''}`}
       actions={
-        canAnalyze ? (
+        // Once it has been analyzed, or tried: before that the page itself offers the first analysis, once
+        canAnalyze && (runs.data?.length ?? 0) > 0 ? (
           <AnalyzeButton project={project.id} variant={project.lastAnalysis ? 'secondary' : 'primary'} size="sm" />
         ) : undefined
       }
@@ -279,8 +280,9 @@ export default function OverviewPage() {
             description={
               busy
                 ? 'Its first analysis has been asked for. This page shows what it found once it has run.'
-                : canAnalyze ? 'Analyze it (above) to see its findings, opportunities and health here.' : 'An analyst or admin runs its first analysis; this page then shows what it found.'
+                : `An analysis reads the repository and changes nothing in it. What to do first, the findings behind it and the health index then stand here.${canAnalyze ? '' : ' An analyst or admin runs the first one.'}`
             }
+            {...(canAnalyze && !busy ? { action: <AnalyzeButton project={project.id} variant="primary" /> } : {})}
           />
         }
       >
