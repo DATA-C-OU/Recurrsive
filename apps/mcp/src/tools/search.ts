@@ -21,8 +21,12 @@ interface SearchHit {
   type: string;
   id: string;
   name: string;
+  /** What holds the query: the name, or the text or file that does when the name has none of it. */
   match: string;
-  score: number;
+  place: string | null;
+  severity?: string;
+  status?: string;
+  entity_type?: string;
 }
 
 /**
@@ -34,19 +38,22 @@ export function registerSearchTools(server: McpServer): void {
   defineTool(
     server,
     'search_codebase',
-    'Search the Recurrsive server\'s latest analysis by keyword: finding titles and descriptions, opportunity titles ' +
-    'and problems, and knowledge-graph entity names. Name matches rank above description matches. Searches the ' +
-    'project RECURRSIVE_PROJECT names (or the server\'s only project); a project not analyzed yet has nothing to search.',
+    'Search the Recurrsive server\'s latest analysis: opportunities and findings by title, text, file or id (the whole ' +
+    'id or its first part), and files, functions and other entities by name or path. Each comes with its place, and its ' +
+    'severity, decision or kind. A name or a path that is the query comes first, then names that hold it, then what ' +
+    'only a text or a file mentions. Searches the project RECURRSIVE_PROJECT names (or the server\'s only project); a ' +
+    'project not analyzed yet has nothing to search.',
     {
-      query: z.string().min(1).describe('Keyword or phrase (case-insensitive substring match)'),
+      query: z.string().min(1).max(200).describe('What to look for: a word, several (any of them matches), a file such as src/auth.ts, or an id'),
       scope: z
         .enum(['all', 'findings', 'opportunities', 'entities'])
         .optional()
         .describe('Limit the search to one kind of result (default: all)'),
+      limit: z.number().int().min(1).max(50).optional().describe('Results of each kind, at most (default 10)'),
     },
-    async ({ query, scope }) => {
+    async ({ query, scope, limit }) => {
       try {
-        const params = new URLSearchParams({ q: query });
+        const params = new URLSearchParams({ q: query, limit: String(limit ?? 10) });
         if (scope) params.set('scope', scope);
         const { data, meta } = await apiGetEnvelope<SearchHit[]>(`/api/v1/search?${params.toString()}`);
         return jsonResult({

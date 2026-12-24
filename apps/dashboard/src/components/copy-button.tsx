@@ -14,7 +14,7 @@ import { Check, Copy, X } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 
 /** Put text on the clipboard; whether it is there. */
-async function copyText(text: string): Promise<boolean> {
+export async function copyText(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard) {
       await navigator.clipboard.writeText(text);

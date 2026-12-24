@@ -271,9 +271,12 @@ closest come first, in the same order on every run: a name or a path that is
 the query (`src/auth.ts`), a path that ends with it (`lib/auth.ts`), then the
 names holding more of its terms, a name that begins with it, the shorter name;
 any other match in a path or a description comes after every match in a name. It is the one search of the product: `GET /api/v1/search?q=…`
-(`scope`: `findings`, `opportunities`, `entities` or `all`) applies the same
-rule to the titles and texts of findings and opportunities and returns the 50
-closest entities, and the CLI (`search`, `graph --search`) and MCP
+(`scope`: `findings`, `opportunities`, `entities` or `all`; `limit`, how many
+of each, 50 at most) applies the same rule to findings and opportunities too:
+their titles, their texts and the files they are in, or an id, whole or its
+first part. Each result has its `type`, `id`, `name`, `place`, what holds the
+query (`match`), and its `severity`, its `status` (an opportunity's; a closed
+one comes just after its equals) or its `entity_type`. The CLI (`search`, `graph --search`) and MCP
 (`search_graph`, `query_graph`) call the same function on a local graph.
 `GET /api/v1/graph/entities/:id/neighbors?depth=1..3` (default 1) gives the
 entities within that many hops, each once with its distance (`hops`), nearest

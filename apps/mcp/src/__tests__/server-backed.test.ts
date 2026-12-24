@@ -446,7 +446,9 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     const opp = (await opportunities()).find((o) => o.id !== fixedId)!;
     const query = opp.title.slice(0, 20);
     const all = await toolJson('search_codebase', { query });
-    expect(all.results.some((r: { id: string; type: string }) => r.id === opp.id && r.type === 'opportunity')).toBe(true);
+    expect(all.results.find((r: { id: string; type: string }) => r.id === opp.id && r.type === 'opportunity')).toMatchObject({ status: opp.status, severity: opp.severity, place: expect.any(String) });
+    // By the id a person was given, or the first part of it
+    expect((await toolJson('search_codebase', { query: opp.id.slice(0, 8), limit: 1 })).results[0]).toMatchObject({ id: opp.id });
     const scoped = await toolJson('search_codebase', { query, scope: 'findings' });
     expect(scoped.results.every((r: { type: string }) => r.type === 'finding')).toBe(true);
   });

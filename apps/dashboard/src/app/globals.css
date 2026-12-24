@@ -115,6 +115,14 @@ body {
   border-radius: 6px;
 }
 
+/* A field drawn by what is around it: that is what shows it has the focus, not a second box inside */
+.field-frame > input:focus-visible {
+  outline: none;
+}
+.field-frame:has(> input:focus-visible) {
+  border-color: var(--rc-brand);
+}
+
 /* ── What a page shows while it is read ──────────────────── */
 @keyframes shimmer {
   from {

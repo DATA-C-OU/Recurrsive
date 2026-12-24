@@ -14,6 +14,8 @@
  * workspace pages are visited for every role the account may see; project
  * pages for each project (SWEEP_PROJECTS: slugs, comma-separated; default all),
  * with the first opportunity, finding and system-map entity each lists links to.
+ * What opens over a page (the palette, the account's menu, a decision's form)
+ * is read open as well, in the first project (`OPENED`).
  *
  * A public site (the website) is swept the same way without an account:
  * SWEEP_PAGES lists its paths (comma-separated), or is `sitemap` for the
@@ -105,13 +107,33 @@ async function linksMatching(page, pattern) {
   return [...new Set(hrefs.filter((h) => pattern.test(h)))];
 }
 
-/** What one page says and how it behaves in one view. */
-async function visit(page, path, view, errors, failed) {
+/** What a person opens on a page, which no address shows: each on a project's page, by the name it is reported under. */
+const OPENED = [
+  { on: '/opportunities', what: 'the palette open', open: (page) => page.getByRole('button', { name: 'Search or go to…' }).click() },
+  { on: '/opportunities', what: 'the palette searching', open: async (page) => {
+    await page.keyboard.press('Control+k');
+    await page.getByRole('combobox', { name: /go to a page/ }).fill('server');
+    await page.getByRole('group', { name: 'Code' }).waitFor();
+  } },
+  { on: '/opportunities', what: 'the keys listed', open: (page) => page.keyboard.press('?') },
+  { on: '/opportunities', what: 'the account menu open', open: (page) => page.getByRole('button', { name: /account menu/ }).click() },
+  { on: '/opportunities', what: 'several selected, to be rejected', open: async (page) => {
+    await page.getByRole('checkbox', { name: 'Select all' }).check();
+    await page.getByRole('group', { name: 'Decide on the selected opportunities' }).getByRole('button', { name: /^Reject/ }).click();
+  } },
+];
+
+/** What one page says and how it behaves in one view, as it is or with something opened on it. */
+async function visit(page, path, view, errors, failed, opened) {
   errors.length = 0;
   failed.length = 0;
   const response = await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle', timeout: 60_000 });
   // Pages that load in steps settle on their content, not on the first paint
   await page.waitForTimeout(400);
+  if (opened) {
+    await opened.open(page);
+    await page.waitForTimeout(200);
+  }
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   const title = await page.title();
   const h1 = (await page.locator('h1').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
@@ -123,10 +145,11 @@ async function visit(page, path, view, errors, failed) {
   });
   const theme = await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
   if (theme !== view.theme) errors.push(`drawn in ${theme} where ${view.theme} was chosen`);
-  const shot = shotName(path, view.name);
-  await page.screenshot({ path: join(OUT, 'shots', shot), fullPage: true });
+  const shot = shotName(opened ? `${path} ${opened.what}` : path, view.name);
+  // What is open stands in the window, not on the length of the page
+  await page.screenshot({ path: join(OUT, 'shots', shot), fullPage: !opened });
   return {
-    path, view: view.name, status: response?.status() ?? null, title, h1, overflow, axe,
+    path, ...(opened ? { opened: opened.what } : {}), view: view.name, status: response?.status() ?? null, title, h1, overflow, axe,
     // A console error that only reports a refused request the page expects says nothing more than the request
     consoleErrors: errors.filter((e) => !(EXPECTED.length && failed.some((f) => EXPECTED.some((x) => x.test(f))) && /status of 4\d\d/.test(e))),
     failedRequests: failed.filter((f) => !EXPECTED.some((x) => x.test(f))),
@@ -171,6 +194,7 @@ try {
         if (first) pages.push(await visit(page, first, view, errors, failed));
       }
     }
+    if (projects[0]) for (const opened of OPENED) pages.push(await visit(page, `${projects[0]}${opened.on}`, view, errors, failed, opened));
     // Leave no session behind: the dashboard's own sign-out revokes it on the server
     await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST' }));
     await context.close();
@@ -199,7 +223,7 @@ for (const p of problems) {
     ...p.consoleErrors.map((e) => `console: ${e}`),
     ...p.failedRequests.map((r) => `request: ${r}`),
   ];
-  console.log(`${p.path} @${p.view}\n  ${said.join('\n  ')}`);
+  console.log(`${p.path}${p.opened ? ` with ${p.opened}` : ''} @${p.view}\n  ${said.join('\n  ')}`);
 }
 console.log(`${pages.length} page views, ${problems.length} with a problem; report and screenshots in ${OUT}`);
 if (exit === 0 && problems.length > 0) exit = 1;

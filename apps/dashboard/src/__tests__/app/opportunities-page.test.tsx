@@ -8,7 +8,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { act, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import OpportunitiesPage from '../../app/projects/[project]/opportunities/page';
 import { SaidBar } from '../../components/said';
-import { WithShortcuts } from '../../components/shortcuts-help';
+import { WithActions } from '../../components/with-actions';
 import { say } from '../../lib/said';
 import { answerProjects, renderProjectPage } from '../project-page';
 import type { Role } from '../../lib/auth-context';
@@ -107,10 +107,13 @@ describe('Opportunities page', () => {
     try {
       const a = opp('11111111-1111-5111-8111-111111111111', 'First one', 'proposed');
       serve([a]);
-      renderProjectPage(<OpportunitiesPage />, '/opportunities');
+      renderProjectPage(<WithActions><OpportunitiesPage /></WithActions>, '/opportunities');
       const list = await screen.findByRole('list', { name: 'Opportunities' });
       expect(within(list).getByText('First one').closest('a')!.getAttribute('href')).toBe(`/projects/werhythm-production/opportunities/${a.id}`);
-      expect(screen.getByRole('article', { name: 'First one' }).closest('.card')).toHaveClass('hidden');
+      // None is open beside the list, so no key decides on one: it would be one nobody sees
+      expect(screen.queryByRole('article')).not.toBeInTheDocument();
+      fireEvent.keyDown(document.body, { key: 'a' });
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
     } finally {
       window.matchMedia = wide;
     }
@@ -149,7 +152,7 @@ describe('Opportunities page', () => {
         if (id) return Promise.resolve(jsonResponse({ data: { ...held.get(id)!, cases: [], case_count: 0, code_note: null, fix: null, issue: null } }));
         return Promise.resolve(answerProjects(url) ?? jsonResponse({ data: [...held.values()], total: held.size, limit: 200, offset: 0, has_more: false }));
       });
-      renderProjectPage(<WithShortcuts><OpportunitiesPage /><SaidBar /></WithShortcuts>, '/opportunities');
+      renderProjectPage(<WithActions><OpportunitiesPage /><SaidBar /></WithActions>, '/opportunities');
       return screen.findByRole('list', { name: 'Opportunities' });
     }
     const press = (key: string) => fireEvent.keyDown(document.body, { key });
@@ -215,7 +218,7 @@ describe('Opportunities page', () => {
       press('a');
       expect(asked).toEqual([]);
       press('?');
-      expect(within(screen.getByRole('dialog')).getAllByRole('term').map((t) => t.textContent)).toEqual(['Next opportunity', 'Previous opportunity', 'Open it on its own page', 'List these keys']);
+      expect(within(screen.getByRole('dialog')).getAllByRole('term').map((t) => t.textContent)).toEqual(['Next opportunity', 'Previous opportunity', 'Open it on its own page', 'Search, go to a page, or do something (or Ctrl K)', 'List the keyboard shortcuts']);
     });
   });
 });

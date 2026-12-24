@@ -126,7 +126,7 @@ Server-backed (role needed on the server):
 | `get_gate` | Whether the project passes its gate as it stands, with the decisions recorded on the server: the verdict, what fails it and what warns, and the rules in force at its latest analysis | viewer |
 | `get_timeline` | One snapshot per completed analysis on record (health, findings, open opportunities, dimension scores, outcomes), the months one by one (where each ended, what was verified, how long fixes took) and the newest events | viewer |
 | `compare_analysis_runs` | Net change between two recorded runs and the outcomes recorded in between | viewer |
-| `search_codebase` | Keyword search over the latest analysis's findings, opportunities and graph entities | viewer |
+| `search_codebase` | Search the latest analysis: opportunities, findings, files, functions and other entities, by name, text, file or id, each with its place and how it stands | viewer |
 | `export_report` | The server's report as Markdown, JSON or SARIF 2.1.0 | viewer |
 | `start_batch_analysis` | Analyze up to 10 projects one after another: each a project on the server (slug or ID), a git URL or a server directory | analyst |
 | `get_batch_status` | A batch's status and, per entry, the project, its status and how many findings and opportunities its analysis found | viewer |

@@ -1,14 +1,14 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback, useSyncExternalStore, type ReactNode } from "react";
+import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Keyboard, Search, LogOut, UserRound, ChevronRight } from "lucide-react";
 import { useLiveStatus } from "@/lib/live";
 import { LiveIndicator } from "./LiveIndicator";
 import { useAuth } from "@/lib/auth-context";
-import CommandPalette from "./command-palette";
-import { useOpenShortcuts } from "@/components/shortcuts-help";
+import { useHeldKey, useOpen } from "@/components/with-actions";
+import { Kbd } from "@/components/kbd";
 import { ThemeMenu } from "./theme-choice";
 import { useProjects } from "@/lib/projects-context";
 import { timeAgo } from "@/lib/format";
@@ -70,33 +70,19 @@ export function documentTitle(title: string, project?: string): string {
   return [title, project, "Recurrsive"].filter(Boolean).join(" · ");
 }
 
-const noSubscription = () => () => {};
-
-/** The key that opens the "Go to" palette with K, as the person's own keyboard labels it (Ctrl until the browser says). */
-function useShortcutKey(): string {
-  return useSyncExternalStore(
-    noSubscription,
-    () => (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl"),
-    () => "Ctrl",
-  );
-}
-
 /** A row of the account's menu. */
 const MENU_ITEM = "flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm text-muted hover:bg-fill hover:text-ink focus:bg-fill focus:text-ink focus:outline-none";
 
 export default function Header({ title, subtitle, actions }: HeaderProps) {
   const router = useRouter();
-  const [searchQuery, setSearchQuery] = useState("");
   const [showUserMenu, setShowUserMenu] = useState(false);
-  const [showCommandPalette, setShowCommandPalette] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const status = useLiveStatus();
   const { user, logout } = useAuth();
   const { current } = useProjects();
-  const inProject = Boolean(current);
-  const shortcut = useShortcutKey();
-  const openShortcuts = useOpenShortcuts();
+  const held = useHeldKey();
+  const open = useOpen();
 
   // Every page names its tab: two tabs, or a page in the history, are told apart by what they are
   useEffect(() => {
@@ -112,26 +98,6 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [showUserMenu]);
-
-  // ⌘K / Ctrl+K toggles the command palette.
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setShowCommandPalette((prev) => !prev);
-      }
-    }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, []);
-
-  const closePalette = useCallback(() => setShowCommandPalette(false), []);
-
-  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" && searchQuery.trim() && current) {
-      router.push(`/projects/${encodeURIComponent(current.slug)}/system-map?tab=search&q=${encodeURIComponent(searchQuery.trim())}`);
-    }
-  };
 
   const handleLogout = async () => {
     setShowUserMenu(false);
@@ -173,29 +139,17 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
       <div className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas px-6 max-lg:pl-16 max-sm:pr-3">
         <div className="min-w-0 flex-1"><ProjectBreadcrumb /></div>
         <div className="flex shrink-0 items-center gap-2">
-          <div className="hidden h-9 items-center gap-2 rounded-lg border border-edge bg-input px-2.5 transition-colors focus-within:border-brand md:flex">
-            {inProject && (<>
-              <Search className="h-4 w-4 text-faint" aria-hidden="true" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={handleSearchKeyDown}
-                placeholder="Search this project…"
-                aria-label="Search this project's system map"
-                className="w-44 bg-transparent text-sm text-ink outline-none placeholder:text-faint"
-              />
-            </>)}
-            <button
-              type="button"
-              onClick={() => setShowCommandPalette(true)}
-              className="hidden items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-muted hover:bg-fill hover:text-ink lg:inline-flex"
-              aria-keyshortcuts="Control+K Meta+K"
-            >
-              Go to
-              <kbd className="font-sans text-faint">{shortcut} K</kbd>
-            </button>
-          </div>
+          {/* One way to find and to go: it looks like the field it opens. On a phone the glass alone */}
+          <button
+            type="button"
+            onClick={() => open("palette")}
+            aria-keyshortcuts="Control+K Meta+K /"
+            className="flex h-9 items-center gap-2 rounded-lg border border-edge bg-input px-2.5 text-sm text-muted hover:border-field hover:text-ink max-md:h-11 max-md:w-11 max-md:justify-center max-md:border-transparent max-md:bg-transparent"
+          >
+            <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="w-44 text-left max-md:sr-only">Search or go to…</span>
+            <span className="max-md:hidden"><Kbd>{held} K</Kbd></span>
+          </button>
 
           <LiveIndicator status={status} />
 
@@ -245,7 +199,7 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
                     type="button"
                     onClick={() => {
                       setShowUserMenu(false);
-                      openShortcuts();
+                      open("keys");
                     }}
                     className={MENU_ITEM}
                     role="menuitem"
@@ -278,7 +232,6 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
         </div>
       </header>
 
-      <CommandPalette open={showCommandPalette} onClose={closePalette} />
     </>
   );
 }

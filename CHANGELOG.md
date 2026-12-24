@@ -52,6 +52,18 @@ they remain in the git history.
   each place, what is wrong there, how to fix it, how to work and how to check
   the fix with `check_change` or `recurrsive change`. The same text from
   `recurrsive opportunities --prompt <id>` and the API's `fix`.
+- One place to find anything and do anything. Ctrl K, `/` or the header opens
+  it on every page, a phone's too: what can be done on the page that is open
+  (accept this opportunity, hand it to an agent, analyze the project), every
+  page and project, and what a search finds in the project's opportunities,
+  findings and code. It opened pages only, and searching was a second field
+  that found by name on Enter.
+- A search says where each result is, its severity and where its decision
+  stands, and finds by file and by id as well (`GET /api/v1/search`, MCP's
+  `search_codebase`, which take a `limit` for each kind). The file asked for
+  comes first. `score`, two fixed numbers that measured nothing, is gone.
+- In a window too narrow to show an opportunity beside the list, the keys no
+  longer decide on one: it was hidden, and they still acted on it.
 - Decide by keyboard, on several at once, and take it back. In the list `j`
   and `k` move, `a`, `r`, `e`, `s` and `f` make the decision their button
   makes, `x` or a tick selects several to decide on at once, and `?` lists

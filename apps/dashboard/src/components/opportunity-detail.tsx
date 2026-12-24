@@ -40,7 +40,7 @@ import { useLiveApi } from '@/hooks/useApi';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { DASH, formatDateTime, formatHours, formatPercent, humanize, plural } from '@/lib/format';
-import { useShortcuts } from '@/lib/shortcuts';
+import { useActions } from '@/lib/actions';
 import { kindLabel } from '@/lib/opportunity-kinds';
 import { SeverityBadge } from './category-badge';
 import { Inline } from './inline';
@@ -236,7 +236,7 @@ function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onC
 
   // Undone, it goes back by itself: the button that would only take it there is not needed beside it
   const offered = moves.filter((to) => to !== before?.status || moveKey(from, to) !== undefined);
-  useShortcuts('open', 'This opportunity', canDecide && saving === null ? offered.flatMap((to) => {
+  useActions('open', 'This opportunity', canDecide && saving === null ? offered.flatMap((to) => {
     const key = moveKey(from, to);
     return key ? [{ key, says: moveLabel(from, to), run: () => press(to) }] : [];
   }) : []);
