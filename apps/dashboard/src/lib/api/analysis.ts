@@ -70,6 +70,10 @@ export interface PlaceWithCode extends SourceLocation {
   url?: string;
   /** What it is about when it is not lines of a file: the whole of one, one the project does not have, or the project itself. */
   about?: { kind: 'file'; lines: number } | { kind: 'missing' } | { kind: 'project' };
+  /** The lines pointed at, when they are not one stretch: places that stand together are shown as one. */
+  marks?: Array<{ from: number; to: number }>;
+  /** How many places this one shows, when more than one. */
+  places?: number;
 }
 
 /** Rule metadata the engine attaches to every finding. */

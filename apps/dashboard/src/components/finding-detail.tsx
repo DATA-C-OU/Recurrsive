@@ -13,6 +13,7 @@ import { useProjectHref } from "@/lib/projects-context";
 import { Inline } from './inline';
 import { Section } from "@/components/page";
 import { Places } from "@/components/cases";
+import { placeCount } from "@/components/code-block";
 import { EvidenceCommits } from "@/components/evidence-commits";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import type { FindingWithCode } from "@/lib/api";
@@ -54,7 +55,7 @@ export default function FindingDetail({ finding: f }: { finding: FindingWithCode
         <p className="whitespace-pre-line text-sm text-ink"><Inline text={f.description} /></p>
       </Section>
 
-      <Section title={f.locations.length > 1 ? `Where (${f.locations.length} places)` : 'Where'} description={f.code_note ? <Inline text={f.code_note} /> : undefined}>
+      <Section title={placeCount(f.locations) > 1 ? `Where (${placeCount(f.locations)} places)` : 'Where'} description={f.code_note ? <Inline text={f.code_note} /> : undefined}>
         {f.locations.length === 0
           ? <p className="text-sm text-muted">It is about the project as a whole, not a place in its code.</p>
           : <Places places={f.locations} />}

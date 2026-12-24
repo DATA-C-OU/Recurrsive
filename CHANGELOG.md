@@ -52,6 +52,11 @@ they remain in the git history.
   each place, what is wrong there, how to fix it, how to work and how to check
   the fix with `check_change` or `recurrsive change`. The same text from
   `recurrsive opportunities --prompt <id>` and the API's `fix`.
+- Places of one finding that stand together are shown as one, with the code
+  around all of them and each line it points at marked: `src/a.ts:32–34`, or
+  `src/a.ts:12, 15–17`. Three neighboring lines were three nearly identical
+  excerpts. The same on every surface: the dashboard, the CLI, the reports,
+  the API, the prompt for an agent and MCP. SARIF keeps every location.
 - One place to find anything and do anything. Ctrl K, `/` or the header opens
   it on every page, a phone's too: what can be done on the page that is open
   (accept this opportunity, hand it to an agent, analyze the project), every

@@ -10,7 +10,7 @@
  * @packageDocumentation
  */
 
-import { appendAll, evidenceLines, inlinePieces, OPPORTUNITY_KINDS, placeName, placeShown, plural, type PlaceWithCode } from '@recurrsive/core';
+import { appendAll, evidenceLines, inlinePieces, OPPORTUNITY_KINDS, placeCount, placeName, placeShown, plural, pointsAt, type PlaceWithCode } from '@recurrsive/core';
 import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
@@ -143,8 +143,7 @@ function placeHtml(place: PlaceWithCode): string {
   const linked = place.url ? `<a href="${esc(place.url)}">${name}</a>` : name;
   if (!place.code) return `<p>${linked}${note ? ` (${esc(note)})` : ''}</p>`;
   const { lines, gap } = place.code;
-  const [from, to] = [place.start_line ?? 0, Math.max(place.start_line ?? 0, place.end_line ?? 0)];
-  const rows = lines.map((l) => `${gap && l.n === gap.to + 1 ? `<span class="gap">lines ${gap.from}–${gap.to} not shown</span>` : ''}<span${l.n >= from && l.n <= to ? ' class="marked"' : ''}><i>${l.n}</i>${esc(l.text)}\n</span>`);
+  const rows = lines.map((l) => `${gap && l.n === gap.to + 1 ? `<span class="gap">lines ${gap.from}–${gap.to} not shown</span>` : ''}<span${pointsAt(place, l.n) ? ' class="marked"' : ''}><i>${l.n}</i>${esc(l.text)}\n</span>`);
   return `<p>${linked}</p><pre class="code" tabindex="0" role="region" aria-label="Code at ${esc(placeName(place))}">${rows.join('')}</pre>`;
 }
 
@@ -171,7 +170,7 @@ function opportunity(o: ReportOpportunity): string {
     ...(o.cases.length > 0 ? casesHtml(o) : problemHtml(o.problem)),
     `<p><span class="label">Recommendation:</span> ${inline(o.recommendation)}</p>`,
   ];
-  if (o.locations.length > o.cases.reduce((n, c) => n + c.locations.length, 0)) {
+  if (o.locations.length > o.cases.reduce((n, c) => n + placeCount(c.locations), 0)) {
     parts.push(`<p class="label">Where (${esc(plural(o.locations.length, 'location'))})</p><ul>${o.locations.slice(0, LOCATIONS_SHOWN).map((l) => `<li><code>${esc(placeName(l))}</code></li>`).join('')}${o.locations.length > LOCATIONS_SHOWN ? `<li>and ${o.locations.length - LOCATIONS_SHOWN} more</li>` : ''}</ul>`);
   }
   const [summary, ...detail] = impactLines(o);

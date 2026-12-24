@@ -10,7 +10,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { CodeBlock, placeName } from '@/components/code-block';
+import { CodeBlock, placeCount, placeName } from '@/components/code-block';
 import { DebateNote } from '@/components/debate-note';
 import { Tag } from '@/components/callout';
 import { EvidenceCommits } from '@/components/evidence-commits';
@@ -78,7 +78,7 @@ export function Places({ places, readingOf, all = false }: { places: readonly Pl
         </Rows>
       )}
       {rows.more}
-      {places.length > listed.length && <p className="text-xs text-muted">and {plural(places.length - listed.length, 'more place')}</p>}
+      {places.length > listed.length && <p className="text-xs text-muted">and {plural(placeCount(places.slice(MOST_PLACES)), 'more place')}</p>}
     </div>
   );
 }
@@ -118,7 +118,7 @@ export function Cases({ cases, count, note, readings, all = false }: { cases: re
             const [first] = c.locations;
             const statement = <Inline text={c.statement} />;
             return (
-              <Opens key={c.finding_id} summary={first ? <PlaceLine place={first} more={c.locations.length - 1} otherwise={statement} /> : statement}>{body(c)}</Opens>
+              <Opens key={c.finding_id} summary={first ? <PlaceLine place={first} more={placeCount(c.locations) - 1} otherwise={statement} /> : statement}>{body(c)}</Opens>
             );
           })}
         </Rows>

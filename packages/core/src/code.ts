@@ -14,17 +14,39 @@ import { largest } from './utils/lists.js';
 import { plural } from './utils/text.js';
 import { redactSecrets } from './utils/secrets.js';
 
+/** Lines of a file, from one to another. */
+export interface Lines {
+  from: number;
+  to: number;
+}
+
 /** A place in the code: a file, and the lines when the place has any. */
 export interface CodePlace {
   file: string;
   start_line?: number | null | undefined;
   end_line?: number | null | undefined;
+  /** The lines it points at between the two, when they are not all of them. */
+  marks?: readonly Lines[] | undefined;
 }
 
-/** A place as a person reads it: `src/a.ts`, `src/a.ts:12`, `src/a.ts:12–14`. */
-export function placeName({ file, start_line, end_line }: CodePlace): string {
-  if (start_line == null) return file;
-  return end_line != null && end_line > start_line ? `${file}:${start_line}–${end_line}` : `${file}:${start_line}`;
+/** The lines a place points at; none when it names no line. */
+function linesOf({ start_line: from, end_line: to, marks }: CodePlace): readonly Lines[] {
+  return marks ?? (from == null ? [] : [{ from, to: Math.max(from, to ?? from) }]);
+}
+
+/** Whether a place points at a line, among the lines shown around it. */
+export const pointsAt = (place: CodePlace, line: number): boolean => linesOf(place).some(({ from, to }) => line >= from && line <= to);
+
+/** Stretches of lines named one by one, at most; more are named by the first and the last line. */
+const STRETCHES_NAMED = 4;
+
+/** A place as a person reads it: `src/a.ts`, `src/a.ts:12`, `src/a.ts:12–14`, `src/a.ts:12, 15–17`. */
+export function placeName(place: CodePlace): string {
+  const lines = linesOf(place);
+  const [first, last] = [lines[0], lines.at(-1)];
+  if (!first || !last) return place.file;
+  const named = lines.length <= STRETCHES_NAMED ? lines : [{ from: first.from, to: last.to }];
+  return `${place.file}:${named.map(({ from, to }) => (to > from ? `${from}–${to}` : `${from}`)).join(', ')}`;
 }
 
 /** Characters of code quoted in a statement, at most. */
@@ -172,7 +194,7 @@ export function renderExcerpt(e: CodeExcerpt): string {
 // ── The lines kept with an analysis ───────────────────────────────────────
 
 /** Lines kept for one place, at most: enough to see what it says; the file is one step away. */
-const KEPT_SIZE: ExcerptSize = { max: 30 };
+const KEPT_SIZE = { max: 30 } as const satisfies ExcerptSize;
 
 /** Characters of code kept with one analysis, at most: about two thousand places. */
 const MAX_KEPT_CHARS = 2_000_000;
@@ -274,7 +296,15 @@ export function codeAt(kept: KeptCode | null | undefined, place: CodePlace): Cod
 export type PlaceAbout = { kind: 'file'; lines: number } | { kind: 'missing' } | { kind: 'project' };
 
 /** A place with the code kept for it, its address on the repository's host and what it is about, each when there is one. */
-export type PlaceWithCode = SourceLocation & { code?: CodeExcerpt; url?: string; about?: PlaceAbout };
+export type PlaceWithCode = SourceLocation & {
+  code?: CodeExcerpt;
+  url?: string;
+  about?: PlaceAbout;
+  /** The lines pointed at, when they are not one stretch: places of a result that stand together are shown as one. */
+  marks?: Lines[];
+  /** How many places of the result this one shows, when more than one. */
+  places?: number;
+};
 
 /** A place as a person reads it, with what is to be said of it beside its name. */
 export function placeShown(place: Pick<PlaceWithCode, 'about'> & CodePlace): { name: string; note?: string } {
@@ -290,6 +320,9 @@ export function placeShown(place: Pick<PlaceWithCode, 'about'> & CodePlace): { n
   }
 }
 
+/** How many places of a result these show: neighbors shown as one are counted each. */
+export const placeCount = (places: readonly PlaceWithCode[]): number => places.reduce((n, p) => n + (p.places ?? 1), 0);
+
 /** Where the code of an analysis' results is: the lines kept with it, and the repository and commit it was read from. */
 export interface CodeSource {
   kept: KeptCode | null | undefined;
@@ -301,8 +334,43 @@ export interface CodeSource {
 /** Places of one result that are shown with their code, at most; those past them with their address alone. */
 const MOST_WITH_CODE = 100;
 
-/** A result's places as every surface shows them: each with its address, the first of them with their code. */
-export function placesWithCode(places: readonly SourceLocation[], { kept, repository, commit }: CodeSource, most = MOST_WITH_CODE): PlaceWithCode[] {
+/**
+ * The places of a result that follow each other closely enough in a file for
+ * the code around one to be the code around the next, together: shown one by
+ * one they are the same lines over and over. The first keeps its line, so what
+ * is said of a place by its line still finds it.
+ */
+function together(places: readonly SourceLocation[], kept: KeptCode | null | undefined): Array<{ place: PlaceWithCode; of: readonly SourceLocation[] }> {
+  const out: Array<{ place: PlaceWithCode; of: SourceLocation[] }> = [];
+  for (const next of places) {
+    const last = out.at(-1);
+    const stretch = linesOf(next)[0];
+    const before = last ? linesOf(last.place) : [];
+    const [first, end] = [before[0], before.at(-1)];
+    const near = last && stretch && first && end && last.place.file === next.file && stretch.from >= first.from
+      && stretch.from <= end.to + 2 * CONTEXT + 1 && Math.max(end.to, stretch.to) - first.from + 1 + 2 * CONTEXT <= KEPT_SIZE.max
+      && !aboutOf(next, kept) && !aboutOf(last.place, kept);
+    if (!near) {
+      out.push({ place: next, of: [next] });
+      continue;
+    }
+    last.of.push(next);
+    // Lines that touch are one stretch
+    const marks = stretch.from <= end.to + 1 ? [...before.slice(0, -1), { from: end.from, to: Math.max(end.to, stretch.to) }] : [...before, stretch];
+    const { end_column: _of, marks: _before, ...rest } = last.place;
+    last.place = { ...rest, end_line: marks.at(-1)!.to, ...(marks.length > 1 ? { marks } : {}), places: last.of.length };
+  }
+  return out;
+}
+
+/** A result's places as every surface shows them: neighbors together, each with its address, the first of them with their code. */
+export function placesWithCode(places: readonly SourceLocation[], source: CodeSource, most = MOST_WITH_CODE): PlaceWithCode[] {
+  // Where only some of a group's lines were kept (the room ran out), each is shown with what it has
+  const shown = together(places, source.kept).flatMap(({ place, of }) => (of.length > 1 && !codeAt(source.kept, place) && of.some((p) => codeAt(source.kept, p)) ? of : [place]));
+  return addressed(shown, source, most);
+}
+
+function addressed(places: readonly PlaceWithCode[], { kept, repository, commit }: CodeSource, most: number): PlaceWithCode[] {
   const host = repository ? hostedRepository(repository) : null;
   return places.map((place, i) => {
     const code = i < most ? codeAt(kept, place) : null;

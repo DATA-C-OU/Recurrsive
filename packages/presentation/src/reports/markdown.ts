@@ -8,7 +8,7 @@
  * @packageDocumentation
  */
 
-import { appendAll, OPPORTUNITY_KINDS, placeName, plural } from '@recurrsive/core';
+import { appendAll, OPPORTUNITY_KINDS, placeCount, placeName, plural } from '@recurrsive/core';
 import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
 import { caseLines } from '../cases.js';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
@@ -123,7 +123,7 @@ function opportunity(o: ReportOpportunity): string[] {
     ...(o.cases.length > 0 ? [`**What is wrong**${o.case_count > o.cases.length ? ` (${o.cases.length} of ${o.case_count})` : ''}`, '', ...caseLines(o)] : [...labelledStatements('Problem', o.problem), '']),
     `**Recommendation:** ${o.recommendation}`,
     '',
-    ...(o.locations.length > o.cases.reduce((n, c) => n + c.locations.length, 0) ? whereLines(o) : []),
+    ...(o.locations.length > o.cases.reduce((n, c) => n + placeCount(c.locations), 0) ? whereLines(o) : []),
     `**Impact:** ${summary}`, ...detail, '',
     `**Effort:** ${effortLine(o)}`, '',
     ...block('**Evidence:**', o.cases.length > 0 ? [] : o.evidence.flatMap((e) => [`- _${e.type}_: ${e.description}`, ...(e.commits ?? []).map((c) => `  - \`${c}\``)])),

@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  codeAt, commitUrl, excerptOf, gitHubSlug, hostedRepository, inCode, inlinePieces, keepCode, KeptCodeSchema, placeName, placeShown, placesWithCode, sourceUrl, whyNoCode, type CodePlace,
+  codeAt, commitUrl, excerptOf, gitHubSlug, hostedRepository, inCode, inlinePieces, keepCode, KeptCodeSchema, placeCount, placeName, placeShown, placesWithCode, pointsAt, sourceUrl, whyNoCode, type CodePlace,
 } from '../index.js';
 
 /** A file of `n` lines, each saying its number. */
@@ -90,6 +90,45 @@ describe('the code kept with an analysis', () => {
     const lines = ['\u001b[31mred\u0007', 'if (admin) { \u202e} \u2066// check\u2069', 'a\tb', 'x'.repeat(500)];
     const code = excerptOf(lines, 1)!;
     expect(code.lines.map((l) => l.text)).toEqual(['<U+001B>[31mred<U+0007>', 'if (admin) { <U+202E>} <U+2066>// check<U+2069>', 'a\tb', `${'x'.repeat(199)}…`]);
+  });
+});
+
+describe('places that stand together', () => {
+  const at = (start_line: number, end_line?: number, name = 'a.ts') => ({ file: name, start_line, ...(end_line ? { end_line } : {}), start_column: 5 });
+  const shown = async (places: ReturnType<typeof at>[], room?: number) => placesWithCode(places, { kept: await keepCode(places, linesOf, room), repository: 'https://github.com/o/r', commit: 'abc' });
+
+  it('are one place: lines that follow each other one stretch, others each named, with one excerpt and one address', async () => {
+    const [three, ...none] = await shown([at(8), at(9), at(10)]);
+    expect(none).toEqual([]);
+    expect(three).toMatchObject({ start_line: 8, end_line: 10, start_column: 5, places: 3, url: 'https://github.com/o/r/blob/abc/a.ts#L8-L10' });
+    expect(three).not.toHaveProperty('marks');
+    expect(placeName(three!)).toBe('a.ts:8–10');
+    expect(numbers(three!.code!)).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13]);
+
+    const [apart] = await shown([at(4), at(8, 9), at(12), at(12)]);
+    expect(apart).toMatchObject({ start_line: 4, end_line: 12, marks: [{ from: 4, to: 4 }, { from: 8, to: 9 }, { from: 12, to: 12 }], places: 4 });
+    expect(placeName(apart!)).toBe('a.ts:4, 8–9, 12');
+    expect([3, 4, 5, 8, 9, 10, 12].filter((n) => pointsAt(apart!, n))).toEqual([4, 8, 9, 12]);
+    expect(placeCount([apart!, three!, { file: 'b.ts' }])).toBe(8);
+  });
+
+  it('stay apart in another file, out of order, where the code between would not be shown, and past what one place shows', async () => {
+    expect((await shown([at(3), at(3, undefined, 'b.ts'), at(4)])).map(placeName)).toEqual(['a.ts:3', 'b.ts:3', 'a.ts:4']);
+    expect((await shown([at(9), at(8)])).map(placeName)).toEqual(['a.ts:9', 'a.ts:8']);
+    expect((await shown([at(3), at(10), at(18)])).map(placeName)).toEqual(['a.ts:3, 10', 'a.ts:18']);
+    const long = await shown(Array.from({ length: 12 }, (_, i) => at(100 + i * 5, undefined, 'long.ts')));
+    expect(long.map((p) => p.places)).toEqual([5, 5, 2]);
+    expect(long.every((p) => p.code!.lines.length <= 30)).toBe(true);
+    // Many stretches are named by the first line and the last
+    expect(placeName(long[0]!)).toBe('long.ts:100–120');
+    // The whole of a long file is about the file, not its first lines
+    expect((await shown([at(1, 500, 'long.ts'), at(3, undefined, 'long.ts')])).map((p) => p.about?.kind)).toEqual(['file', undefined]);
+  });
+
+  it('are shown one by one when there was room for the lines of some alone', async () => {
+    const places = await shown([at(5), at(12)], 60);
+    expect(places.map(placeName)).toEqual(['a.ts:5', 'a.ts:12']);
+    expect(places.map((p) => p.code !== undefined)).toEqual([true, false]);
   });
 });
 
