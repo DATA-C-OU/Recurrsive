@@ -107,7 +107,8 @@ Numbers over time, the dimensions of the health index and the findings by severi
 - Filters expose their active values, result count and reset action. Search scope is explicit.
 - The list distinguishes open, closed, rejected, archived and other server-defined states.
 - Decision updates show the actor, time, reason and server-confirmed next state.
-- Detail content must include evidence, source locations, confidence basis, rank inputs, effort assumptions, quantified or explicitly unquantified impact, model explanation if present, decision history and later verification outcome.
+- An opportunity reads top to bottom, on its own page, beside the list and in the CLI: why it matters, what is wrong with the code of each place (the first open, each other a line that opens, or all at once), how to fix it, the decision with what was decided and measured so far, then what it rests on, one line each that opens: rank inputs, effort assumptions, confidence basis, quantified or explicitly unquantified impact, how a fix is verified, the risk of the change, the model's reading, labeled as one, and the rule.
+- Where there is room the decision stands beside the code and stays in sight while it is read; the opportunity open beside the list stays in sight wherever the list is scrolled to.
 - A marked-fixed status is not a verified outcome. Only a later comparable analysis can validate according to the tracked rule.
 
 **Primary action:** record a valid human decision, inspect evidence, or open the exact work item. Do not make automatic acceptance the default.

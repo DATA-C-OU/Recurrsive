@@ -75,7 +75,7 @@ describe('inboxOf', () => {
     expect(own!.next).toBe('Fix it, then analyze again: the analysis verifies the fix.');
     const [grave] = sections[1]!.items;
     expect(grave).toMatchObject({ places: 2, first_place: 'src/grave.ts:7', effort_hours: 1, next: 'Decide: accept it, or reject it with the reason.' });
-    expect(grave!.why).toMatch(/^Rank 1 of 3: /);
+    expect(grave!.why).toMatch(/^Nobody has decided on it yet\. Rank 1 of 3: /);
   });
 
   it('what is for information is never what to do next; accepted, it is work like any other', () => {
@@ -102,6 +102,13 @@ describe('inboxOf', () => {
       failing: [], since: SINCE, kept: { files: {}, absent: ['SECURITY.md'] },
     }).sections[0]!.items;
     expect(policy!.first_place).toBe('SECURITY.md (missing)');
+  });
+
+  it('what comes first says why even when something decided on ranks above it', () => {
+    const inbox = inboxOf({ opportunities: [opp('grave', 'implemented', { severity: 'critical' }), opp('small'), opp('started', 'in_progress', { severity: 'low' })], failing: [], since: SINCE });
+    expect(inbox.next).toMatchObject({ id: 'small', ranking: { rank: 2 } });
+    expect(inbox.next!.why).toMatch(/^Nobody has decided on it yet\. Rank 2 of 3: /);
+    expect(inbox.sections.find((s) => s.key === 'to_fix')!.items[0]!.why).toMatch(/^Being worked on, not fixed yet\. Rank 3 of 3: /);
   });
 
   it('is empty when there is nothing', () => {

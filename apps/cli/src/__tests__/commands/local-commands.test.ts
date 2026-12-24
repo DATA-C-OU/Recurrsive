@@ -104,10 +104,8 @@ describe('commands on real analyze output', () => {
     // One opportunity: the problem's severity and the fix's risk are told apart
     const id = /│ (\w{8})\s*$/m.exec(listed)![1]!;
     const detail = (await run(dir, 'opportunities', '--detail', id)).output;
-    expect(detail).toMatch(/Kind: {7}(risk|debt|improvement)\n/);
-    expect(detail).toMatch(/Severity: {3}(CRITICAL|HIGH|MEDIUM|LOW)/);
-    expect(detail).toMatch(/Fix risk: {3}(low|medium|high)/);
-    expect(detail).toContain('Risk of the Fix');
+    expect(detail).toMatch(/^ {2}(critical|high|medium|low) · [a-z_]+ · (risk|debt|improvement) · /im);
+    expect(detail).toMatch(/^ {2}Fix risk {5}(low|medium|high)\. /m);
     expect(detail).not.toMatch(/^\s*(Type|Risk):/m);
     expect(detail).not.toContain('Risk Assessment');
   }, 60_000);
@@ -217,12 +215,19 @@ describe('commands on real analyze output', () => {
     const opps = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
     const opp = opps.find((o) => o.expected_impact.quantification?.status === 'not_quantified')!;
     const { output } = await run(dir, 'opportunities', '--detail', opp.id.slice(0, 8));
-    expect(output).toContain('Quantified: no');
     // what would quantify it, or that nothing would
-    expect(output).toMatch(/Missing data:|no runtime data measures this effect/);
-    expect(output).toContain(`basis: ${opp.reasoning.reasoning_trace}`);
+    expect(output).toMatch(/Impact {7}not quantified(; it needs |: no runtime data measures this effect)/);
+    expect(output).toContain(`Confidence   ${opp.reasoning.reasoning_trace}`);
     expect(output).toContain(`~${opp.effort.estimated_hours}h`);
     expect(output).toMatch(/Effort = .*rule estimate, not measured/);
+  });
+
+  it('opportunity detail reads as its page does: what is wrong, how to fix it, the decision, what it rests on', async () => {
+    const [opp] = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
+    const { output } = await run(dir, 'opportunities', '--detail', opp!.id.slice(0, 8));
+    const at = [opp!.expected_impact.summary, 'What Is Wrong, and Where', 'How to Fix It', `--accept ${opp!.id.slice(0, 8)}`, 'What It Rests On', 'How a Fix Is Verified'].map((part) => output.indexOf(part));
+    expect(at.every((i) => i >= 0), output).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
   });
 
   it('opportunity detail shows what is wrong case by case, with the code of each place and the lines it points at marked', async () => {

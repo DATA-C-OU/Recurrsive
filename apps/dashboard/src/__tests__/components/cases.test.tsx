@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import OpportunityDetail from '../../components/opportunity-detail';
 import { CodeBlock, placeName } from '../../components/code-block';
 import { Places } from '../../components/cases';
@@ -100,15 +100,21 @@ describe('the cases of an opportunity', () => {
     locations: [place({ file: `src/${i}.ts`, start_line: 8 })],
   });
 
-  it('shows the first with their code and the others as rows that open, and says how many there are', () => {
+  it('shows the first with its code and the others as a line each that opens, one by one or all, and says how many there are', () => {
     render(<OpportunityDetail opportunity={{ ...makeOpportunity(), cases: [1, 2, 3, 4, 5].map(caseOf), case_count: 120, code_note: null }} />);
     expect(screen.getByRole('heading', { name: 'What is wrong, and where (120)' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Problem' })).toBeNull();
     const cases = screen.getByTestId('cases');
     const rows = [...cases.querySelectorAll('details')];
-    expect(rows.map((row) => row.querySelector('summary')!.textContent)).toEqual(['Case 4 uses eval.', 'Case 5 uses eval.']);
+    // A line is the place and what is written there; the statement and the code around it are inside
+    expect(rows.map((row) => row.querySelector('summary')!.textContent)).toEqual([2, 3, 4, 5].map((i) => `src/${i}.ts:8await pool.query('select ' + name);`));
     expect(rows.every((row) => !row.open)).toBe(true);
-    expect(within(rows[0]!).getByRole('region', { name: 'Code at src/4.ts:8', hidden: true })).toBeInTheDocument();
+    expect(rows[0]).toHaveTextContent('Case 2 uses eval.');
+    expect(within(rows[0]!).getByRole('region', { name: 'Code at src/2.ts:8', hidden: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open every place' }));
+    expect(cases.querySelectorAll('details')).toHaveLength(0);
+    expect(within(cases).getAllByRole('region')).toHaveLength(5);
+    fireEvent.click(screen.getByRole('button', { name: 'Open the first alone' }));
+    expect(cases.querySelectorAll('details')).toHaveLength(4);
     expect(screen.getByText(/The 5 most severe of 120 findings/)).toBeInTheDocument();
   });
 
@@ -144,9 +150,16 @@ describe('the cases of an opportunity', () => {
     expect(screen.getByText('4.ts:8')).toBeVisible();
   });
 
-  it('a finding of hundreds of places lists the first hundred and says how many more there are', () => {
+  it('a case with no line of code says on its row what is wrong there', () => {
+    render(<OpportunityDetail opportunity={{ ...makeOpportunity(), cases: [caseOf(1), { ...caseOf(2), locations: [bare] }], case_count: 2, code_note: null }} />);
+    expect(screen.getByTestId('cases').querySelector('summary')).toHaveTextContent(/^src\/routes\/search\.ts:8\s*Case 2 uses eval\.$/);
+  });
+
+  it('a finding of hundreds of places lists a few, then the first hundred, and says how many more there are', () => {
     const { container } = render(<Places places={Array.from({ length: 278 }, (_, i) => ({ ...(i < 100 ? place() : bare), file: `src/${i}.ts` }))} />);
-    expect(container.querySelectorAll('details')).toHaveLength(97);
+    expect(container.querySelectorAll('details')).toHaveLength(6);
+    fireEvent.click(screen.getByRole('button', { name: 'Show 93 more' }));
+    expect(container.querySelectorAll('details')).toHaveLength(99);
     expect(screen.getByText('and 178 more places')).toBeInTheDocument();
   });
 });

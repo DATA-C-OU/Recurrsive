@@ -58,7 +58,7 @@ describe('Opportunities page', () => {
     renderProjectPage(<OpportunitiesPage />, '/opportunities');
     expect(await screen.findByRole('region', { name: 'Code at package.json:1' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
-    expect(await screen.findByText('Accepted.')).toBeInTheDocument();
+    expect(await screen.findByText('Accepted', { selector: '[data-testid="status"]' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Code at package.json:1' })).toBeInTheDocument();
   });
 

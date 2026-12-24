@@ -4,8 +4,8 @@
  * @module Opens
  *
  * What most people do not need at once, said by its name and opened by
- * whoever does: a row of its own (`Opens`), or a line under what it is a
- * detail of (`More`).
+ * whoever does: a row of its own (`Opens`, several of them in `Rows`), or a
+ * line under what it is a detail of (`More`).
  */
 
 import { useEffect, useRef, type ReactNode } from 'react';
@@ -18,7 +18,7 @@ function Turn({ className }: { className?: string }) {
 }
 
 /** One row that opens. A link to its `id` opens it. */
-export function Opens({ id, summary, className, children, ...rest }: { id?: string; summary: ReactNode; className?: string; children: ReactNode; 'data-testid'?: string }) {
+export function Opens({ id, summary, open = false, className, children, ...rest }: { id?: string; summary: ReactNode; /** Open when the page is. */ open?: boolean; className?: string; children: ReactNode; 'data-testid'?: string }) {
   const row = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (!id) return;
@@ -30,13 +30,32 @@ export function Opens({ id, summary, className, children, ...rest }: { id?: stri
     return () => window.removeEventListener('hashchange', openIfAsked);
   }, [id]);
   return (
-    <details ref={row} id={id} className={clsx('group scroll-mt-20 rounded-lg border border-edge bg-surface', className)} {...rest}>
+    <details ref={row} id={id} open={open} className={clsx('group scroll-mt-20 rounded-lg border border-edge bg-surface', className)} {...rest}>
       <summary className="flex cursor-pointer list-none items-start gap-2 rounded-lg px-3 py-2 text-sm text-ink hover:bg-raised [&::-webkit-details-marker]:hidden">
         <Turn className="mt-0.5 h-4 w-4 text-muted" />
         <span className="min-w-0 flex-1 break-words">{summary}</span>
       </summary>
       <div className="space-y-3 border-t border-edge p-3">{children}</div>
     </details>
+  );
+}
+
+/** Rows that open, one under the other in one frame. */
+export function Rows({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div className={clsx('divide-y divide-line overflow-hidden rounded-lg border border-edge bg-surface [&>details]:rounded-none [&>details]:border-x-0 [&>details]:border-b-0 [&>details:first-child]:border-t-0', className)}>
+      {children}
+    </div>
+  );
+}
+
+/** What a row is about and what it comes to, on one line: "Effort: 7 h". */
+export function RowSummary({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <span className="flex flex-wrap gap-x-4">
+      <span className="w-40 shrink-0 text-muted">{name}</span>{' '}
+      <span className="min-w-0 flex-1 basis-48">{children}</span>
+    </span>
   );
 }
 

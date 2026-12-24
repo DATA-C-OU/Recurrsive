@@ -87,67 +87,24 @@ async function saveOpportunities(
   await manager.save(filePath);
 }
 
-/** The head of an opportunity's detail: what it is, how sure, how much work, where it ranks. */
+/** What it is, at a glance: how grave, of what kind, where it stands and ranks, what it takes; and why it matters. */
 function printSummary(opp: Opportunity, ranking?: Ranking): void {
+  const hours = opp.effort.estimated_hours;
   console.log('');
   console.log(bold(`  ${opp.title}`));
-  console.log(`  ${dim(opp.id)}`);
-  console.log('');
-  console.log(`  ${bold('Kind:')}       ${OPPORTUNITY_KINDS[opp.type].one}`);
-  console.log(`  ${bold('Category:')}   ${opp.category}`);
-  console.log(`  ${bold('Severity:')}   ${severityColor(opp.severity)}`);
-  console.log(`  ${bold('Status:')}     ${formatStatus(opp.status)}`);
-  const confidenceBasis = opp.reasoning?.reasoning_trace;
-  console.log(
-    `  ${bold('Confidence:')} ${Math.round(opp.confidence * 100)}%` +
-      (confidenceBasis ? dim(` — basis: ${confidenceBasis}`) : ''),
-  );
-  const hours = opp.effort.estimated_hours;
-  console.log(`  ${bold('Effort:')}     ${opp.effort.t_shirt.toUpperCase()}${hours !== undefined ? ` (~${hours}h)` : ''}`);
-  const effortAssumption = (opp.assumptions ?? []).find((a) => a.startsWith('Effort'));
-  if (effortAssumption) console.log(dim(`              ${effortAssumption}`));
-  // The fix's risk, said as the fix's: the severity above is the problem's
-  console.log(`  ${bold('Fix risk:')}   ${opp.risk.level}`);
-  if (ranking) printRanking(ranking);
-  console.log('');
+  console.log(`  ${severityColor(opp.severity)} · ${opp.category} · ${OPPORTUNITY_KINDS[opp.type].one} · ${formatStatus(opp.status)}  ${dim(opp.id)}`);
+  console.log(`  ${[
+    ranking ? (ranking.rank === null ? 'not ranked (decided)' : `rank ${ranking.rank} of ${ranking.of} open`) : '',
+    hours !== undefined ? `~${hours}h of effort` : '',
+    `${Math.round(opp.confidence * 100)}% confidence`,
+  ].filter(Boolean).join(' · ')}`);
+  console.log(`\n  ${withCode(opp.expected_impact.summary)}`);
 }
 
-/** Where an opportunity stands among the open ones, with the formula that put it there. */
-function printRanking(ranking: Ranking): void {
-  if (ranking.rank === null) {
-    console.log(`  ${bold('Priority:')}   not ranked (decided)`);
-    return;
-  }
-  console.log(`  ${bold('Priority:')}   rank ${ranking.rank} of ${ranking.of} open`);
-  console.log(dim(`              ${priorityFormula(ranking)}`));
-}
-
-/** What fixing it is expected to change: the quantified range when there is one, or what is missing to state it. */
-function printImpact(impact: Opportunity['expected_impact']): void {
-  header('Expected Impact');
-  console.log(`  ${impact.summary}`);
-  const q = impact.quantification;
-  console.log('');
-  if (q?.status === 'quantified') {
-    console.log(`  ${bold('Quantified:')} ${q.low}–${q.high} ${q.unit}${q.period ? ` per ${q.period}` : ''} (${q.metric})`);
-    console.log(`  ${bold('Formula:')}    ${q.formula}`);
-    for (const a of q.assumptions) console.log(`  ${dim('•')} ${a}`);
-  } else {
-    const missing = q?.status === 'not_quantified' ? q.missing_data : [];
-    console.log(`  ${bold('Quantified:')} ${yellow('no')}${missing.length > 0 ? '' : ', no runtime data measures this effect'}`);
-    if (missing.length > 0) console.log(`  ${bold('Missing data:')} ${missing.join('; ')}`);
-  }
-  if (impact.metrics.length > 0) {
-    console.log('');
-    for (const metric of impact.metrics) {
-      const sign = metric.direction === 'decrease' ? '' : '+';
-      const change = metric.change_percent ? ` (${sign}${metric.change_percent}%)` : '';
-      console.log(`  • ${metric.name}: ${metric.current_value ?? '?'} → ${metric.expected_value ?? '?'}${change}`);
-    }
-  }
-  if (impact.affected_services.length > 0) {
-    console.log(`\n  ${bold('Affected services:')} ${impact.affected_services.join(', ')}`);
-  }
+/** The quantified range when there is one, or what is missing to state it. */
+function impactText({ quantification: q }: Opportunity['expected_impact']): string {
+  if (q?.status === 'quantified') return `${q.metric}: ${q.low}–${q.high} ${q.unit}${q.period ? ` per ${q.period}` : ''}. ${q.formula}${q.assumptions.length > 0 ? `. Assumes: ${q.assumptions.join('; ')}` : ''}`;
+  return q?.missing_data.length ? `not quantified; it needs ${q.missing_data.join('; ')}` : 'not quantified: no runtime data measures this effect';
 }
 
 /** What it was found on, for an opportunity the latest analysis found nothing of: the first evidence items with their source, and the first locations. */
@@ -167,29 +124,47 @@ function printEvidence(opp: Opportunity): void {
   }
 }
 
-/** What acting on it risks, and how it is checked afterwards. */
-function printRiskAndValidation(opp: Opportunity): void {
-  // The fix's risk, said as the fix's: the severity above is the problem's
-  header('Risk of the Fix');
-  console.log(`  ${bold('Level:')} ${opp.risk.level}`);
-  console.log(`  ${opp.risk.description}`);
-  if (opp.risk.mitigations.length > 0) {
-    console.log(`\n  ${bold('Mitigations:')}`);
-    for (const m of opp.risk.mitigations) console.log(`    • ${m}`);
+/** What was decided, or how to decide it. */
+function printDecision(opp: Opportunity): void {
+  const id = opp.id.slice(0, 8);
+  if (opp.status !== 'proposed') {
+    if (!opp.decision_reason) return;
+    header('Decision');
+    console.log(`  ${opp.decision_reason}`);
+    return;
   }
+  header('Decide');
+  if (opp.decision_reason) console.log(`  ${opp.decision_reason}\n`);
+  console.log(`  ${cyan(`recurrsive opportunities --accept ${id}`)}`);
+  console.log(`  ${cyan(`recurrsive opportunities --reject ${id} --reason "<why>"`)}`);
+}
 
-  header('Validation Plan');
-  for (const s of opp.validation.steps) console.log(`  ${dim('•')} [${s.type}] ${s.description}`);
+/** What the numbers rest on, a line each: the formula of its rank, how the effort and the confidence were made, the impact, the fix's own risk. */
+function printBasis(opp: Opportunity, ranking?: Ranking): void {
+  header('What It Rests On');
+  const row = (name: string, text: string): void => console.log(`  ${bold(name.padEnd(12))} ${text}`);
+  if (ranking && ranking.rank !== null) row('Priority', priorityFormula(ranking));
+  const effort = (opp.assumptions ?? []).find((a) => a.startsWith('Effort'));
+  row('Effort', effort ?? `size ${opp.effort.t_shirt.toUpperCase()}`);
+  if (opp.reasoning?.reasoning_trace) row('Confidence', opp.reasoning.reasoning_trace);
+  row('Impact', impactText(opp.expected_impact));
+  // The fix's risk, said as the fix's: the severity above is the problem's
+  row('Fix risk', `${opp.risk.level}. ${[opp.risk.description, ...opp.risk.mitigations].filter(Boolean).join(' ')}`);
+  row('Rule', opp.reasoning.proposer.replace(/^rule:/, ''));
+
+  header('How a Fix Is Verified');
+  for (const s of opp.validation.steps) console.log(`  ${dim('•')} ${s.description}`);
   if (opp.validation.success_criteria.length > 0) {
     console.log(`\n  ${bold('Success criteria:')}`);
-    for (const c of opp.validation.success_criteria) console.log(`    ✓ ${c}`);
+    for (const c of opp.validation.success_criteria) console.log(`    • ${c}`);
   }
 }
 
 /**
- * An opportunity in full: what it is and where it ranks, the problem and the
- * recommendation, the expected impact, the evidence, the risk and how the fix
- * is checked, the decision recorded on it and the model's reading when there is one.
+ * An opportunity in full, in the order its page in the dashboard has: what is
+ * wrong with the code of each place, how to fix it, the decision, then what
+ * it rests on, how the fix is verified and the model's reading when there is
+ * one.
  */
 function printDetail(opp: Opportunity, cases: OpportunityCases, ranking?: Ranking): void {
   printSummary(opp, ranking);
@@ -197,22 +172,16 @@ function printDetail(opp: Opportunity, cases: OpportunityCases, ranking?: Rankin
   if (cases.cases.length > 0) {
     printCases(cases);
   } else {
-    header('Problem');
+    header('What Is Wrong');
     for (const statement of problemStatements(opp.problem)) console.log(`  ${withCode(statement)}`);
+    printEvidence(opp);
   }
 
-  header('Recommendation');
+  header('How to Fix It');
   console.log(`  ${withCode(opp.recommendation)}`);
 
-  printImpact(opp.expected_impact);
-  if (cases.cases.length === 0) printEvidence(opp);
-  printRiskAndValidation(opp);
-
-  if (opp.decision_reason) {
-    header('Decision');
-    console.log(`  ${opp.decision_reason}`);
-  }
-
+  printDecision(opp);
+  printBasis(opp, ranking);
   if (opp.explanation) printExplanation(opp);
 
   console.log('');
@@ -226,7 +195,7 @@ function printDetail(opp: Opportunity, cases: OpportunityCases, ranking?: Rankin
 function printExplanation(opp: Opportunity): void {
   const e = opp.explanation;
   if (!e) return;
-  header('Explanation');
+  header('The Model\'s Reading');
   console.log(dim(`  ${EXPLANATION_ATTRIBUTION} (${e.model}, ${e.generated_at.slice(0, 10)})`));
   console.log('');
   console.log(`  ${e.summary}`);

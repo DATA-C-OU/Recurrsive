@@ -46,6 +46,15 @@ they remain in the git history.
   for information and is never the next thing to do. It ranked above real work
   before, by being cheap. The model is told the weights, so its readings are
   written again at the next analysis that asks for them.
+- An opportunity reads top to bottom: why it matters, the code of each place,
+  how to fix it, the decision, then what it all rests on, one line each that
+  opens. Of many places the first is open and each other is a line with the
+  code it points at; one press opens every place. The decision stays in sight
+  beside the code, and the opportunity open beside the list stays in sight
+  wherever the list is scrolled to. `recurrsive opportunities --detail` has the
+  same order, and says how to decide it.
+- The page said a fix nobody accepted first is not counted as verified. It is,
+  when every file it was found in changed; the page says so now.
 - A priority is one number. Beside it stood a "score" between 0 and 1 made
   from it, which `recurrsive analyze` and `health --json` printed as the
   priority: it is gone from every surface and from the API's `ranking`.
