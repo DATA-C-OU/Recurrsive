@@ -131,7 +131,7 @@ export async function registerPushHookRoutes(app: FastifyInstance): Promise<void
       // Queued: the delivery is answered now, the analyses run when their turn comes, and the delivery
       // says how they ended (a restart before then closes it as interrupted, at the next boot)
       return answer(202, 'queued', `Analysis of ${toQueue.map((p) => p.name).join(', ')} queued.`, () => {
-        const outcomes = toQueue.map((project) => projects.start({ gitUrl: project.repository, branch: project.branch ?? null, trigger: 'push' })
+        const outcomes = toQueue.map((project) => projects.start({ project: project.id, trigger: 'push' })
           .then(async (started) => {
             await started.done;
             const status = started.state.getAnalysisStatus();

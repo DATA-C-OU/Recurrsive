@@ -23,7 +23,7 @@ import { store } from '../store.js';
 import { projects } from '../project-states.js';
 import { inBackground } from '../background.js';
 import { INSTANCE } from '../instance.js';
-import { findProject, isGitUrl, type ProjectRecord } from '../project-records.js';
+import { findProject, type ProjectRecord } from '../project-records.js';
 import { CronError, nextRun, parseCron } from '../cron.js';
 import { dispatchWebhookEvent } from './webhooks.js';
 
@@ -118,8 +118,7 @@ async function completeRun(schedule: ScheduledReport, record: ProjectRecord, run
   try {
     let state = await projects.stateOf(record);
     if (schedule.reanalyze) {
-      const { repository } = record;
-      const started = await projects.start({ ...(isGitUrl(repository) ? { gitUrl: repository, branch: record.branch ?? null } : { path: repository }), trigger: 'schedule' });
+      const started = await projects.start({ project: record.id, trigger: 'schedule' });
       await started.done;
       const status = started.state.getAnalysisStatus();
       if (status.phase === 'error') throw new Error(`Re-analysis failed: ${status.error ?? 'unknown error'}`);

@@ -52,8 +52,11 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
   /**
    * POST /api/v1/analyze
    *
-   * Analyze a git URL (cloned with the host's stored token when it has one)
-   * or an allowed local path. Answers 202 with the project it belongs to:
+   * Analyze a project this server has, named as every route names one
+   * (`?project=<id or slug>`; a server with one project needs no name), at the
+   * address and branch it has. Or a git URL (cloned with the host's stored
+   * token when it has one) or an allowed local path, which becomes a project
+   * when it is not one yet. Answers 202 with the project it belongs to:
    * once the analysis has started, or, while another runs or waits, once it
    * has its place in the line (`status.waiting.ahead` analyses run before
    * it). Progress comes over WebSocket and
@@ -62,7 +65,9 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
    * it is refused (403) while the analysis setting `enable_reasoning` is off,
    * unless an admin asks; `false` is always accepted.
    */
-  app.post<{ Body: AnalyzeBody }>('/api/v1/analyze', {
+  app.post<{ Body: AnalyzeBody | undefined }>('/api/v1/analyze', {
+    // A request that only names its project sends no body: it is read as one that says nothing more
+    preValidation: async (request) => { request.body ??= {}; },
     preHandler: [authMiddleware],
     schema: {
       // Unknown fields are refused, not ignored: a misspelled option (includeReasoning) must not silently do nothing
@@ -78,10 +83,13 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
       },
     },
   }, async (request, reply) => {
-    const { path, gitUrl, branch, analyzers, include_reasoning } = request.body;
+    const { path, gitUrl, branch, analyzers, include_reasoning } = request.body ?? {};
+    // A branch is part of an address: a project, or a directory, is analyzed as it is
+    if (branch && !gitUrl) return reply.status(400).send({ error: 'Bad Request', message: '"branch" goes with "gitUrl": a project is analyzed on the branch it has, and a path as it is.' });
     const refusal = await reasoningRequestRefusal(include_reasoning, (request as typeof request & { user: AuthUser }).user.role);
     if (refusal) return reply.status(403).send({ error: 'Forbidden', message: refusal, code: 'REASONING_OFF' });
     const asked = await projects.ask({
+      ...(request.projectSelector ? { project: request.projectSelector } : {}),
       ...(gitUrl ? { gitUrl } : {}), ...(gitUrl && branch ? { branch } : {}), ...(path ? { path } : {}),
       ...(analyzers ? { analyzers } : {}), ...(include_reasoning !== undefined ? { includeReasoning: include_reasoning } : {}),
       trigger: 'manual',

@@ -134,7 +134,9 @@ docker compose -f docker/docker-compose.yml up --build -d
           its own pages (<code>/projects/&lt;name&gt;/…</code>), and the breadcrumb switches to the same page of another project. To verify fixes without anyone clicking
           <em> Analyze</em>, turn on <em>Settings → Re-analyze on push</em> and add the GitHub webhook it describes (a push to
           the branch a project tracks re-analyzes it), or give the project a schedule (<em>Project settings → New schedule for this project</em>): it
-          re-analyzes the project before writing its report. CLI
+          re-analyzes the project before writing its report. A script or a deploy step asks by the project&apos;s name and waits for
+          the end: <code>recurrsive projects analyze &lt;id or slug&gt; --wait</code> (exit code 1 when the analysis fails); a coding
+          agent asks with the <code>start_analysis</code> tool. CLI
           server commands take <code>--project &lt;id or slug&gt;</code> (or <code>RECURRSIVE_PROJECT</code>).
         </p>
         <p>

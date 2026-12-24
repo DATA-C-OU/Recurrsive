@@ -122,11 +122,23 @@ describe('the time axis', () => {
     expect(days).toEqual(['Wed Dec 09 2026', 'Thu Dec 10 2026', 'Fri Dec 11 2026', 'Sat Dec 12 2026']);
     // a long range is thinned to at most six
     expect(dayTicks([at('2026-01-01T00:00:00'), at('2026-12-01T00:00:00')])!.length).toBeLessThanOrEqual(6);
-    // under two days the ticks are times of day
+    // within one day the ticks are times of day
     expect(dayTicks([at('2026-12-12T01:00:00'), at('2026-12-12T09:00:00')])).toBeUndefined();
   });
 
-  it('under two days it ticks at the analyses, never writing a time twice', () => {
+  it('writes days, not times of day, as soon as the analyses are of more than one day', () => {
+    const at = (s: string) => new Date(s).getTime();
+    // Seen in production: two analyses 46 hours apart read "13:48" then "11:49", as if time ran backwards
+    const apart = [at('2026-12-21T13:48:00'), at('2026-12-23T11:49:00')];
+    expect(timeTicks(apart)).toBeUndefined();
+    expect(dayTicks(apart)!.map((t) => new Date(t).toDateString())).toEqual(['Tue Dec 22 2026', 'Wed Dec 23 2026']);
+    // twenty minutes across midnight: the tick is where the day begins
+    const midnight = [at('2026-12-23T23:50:00'), at('2026-12-24T00:10:00')];
+    expect(timeTicks(midnight)).toBeUndefined();
+    expect(dayTicks(midnight)).toEqual([at('2026-12-24T00:00:00')]);
+  });
+
+  it('within one day it ticks at the analyses, never writing a time twice', () => {
     const at = (s: string) => new Date(s).getTime();
     // three analyses in one minute are one time on the axis
     expect(timeTicks([at('2026-12-24T20:02:05'), at('2026-12-24T20:02:31'), at('2026-12-24T20:02:58')])).toEqual([at('2026-12-24T20:02:05')]);
@@ -139,9 +151,21 @@ describe('the time axis', () => {
     expect(thinned).toHaveLength(6);
     expect([thinned[0], thinned.at(-1)]).toEqual([many[0], many.at(-1)]);
     expect(new Set(thinned.map((t) => formatTime(t))).size).toBe(6);
-    // over two days the days are the ticks, and with no analysis there are none
+    // across days the days are the ticks, and with no analysis there are none
     expect(timeTicks([at('2026-12-08T10:00:00'), at('2026-12-12T05:29:00')])).toBeUndefined();
     expect(timeTicks([])).toBeUndefined();
+  });
+
+  it('a line that ends where it began says how far it went: its two ends alone would say nothing happened', () => {
+    const day = (n: number, score: number): HealthPoint => ({ timestamp: `2026-12-${String(n).padStart(2, '0')}T09:00:00`, score });
+    const { unmount } = render(<HealthChart compact title="Security" data={[day(17, 100), day(20, 96), day(21, 98), day(23, 100)]} />);
+    expect(screen.getByText('from 100 by way of 96 to')).toBeInTheDocument();
+    expect(screen.getByText('100 → 96 →')).toBeInTheDocument();
+    unmount();
+    // one that ends elsewhere joins its two ends
+    render(<HealthChart compact title="Reliability" data={[day(17, 83), day(20, 70), day(23, 92)]} />);
+    expect(screen.getByText('from 83 to')).toBeInTheDocument();
+    expect(screen.getByText('83 →')).toBeInTheDocument();
   });
 
   it('says one day once, not as a range from itself to itself', () => {

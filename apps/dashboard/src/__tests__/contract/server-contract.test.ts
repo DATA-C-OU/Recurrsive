@@ -169,8 +169,10 @@ describe('the dashboard\'s API client against the real server', () => {
     for (const status of ['accepted', 'in_progress', 'implemented'] as const) await call('updateOpportunityStatus', target.id, status, 'replacing Math.random() tokens');
     const server = join(dir, 'src/server.ts');
     await writeFile(server, (await readFile(server, 'utf8')).replace('export const token = Math.random().toString(36);', 'export const token = crypto.randomUUID();'));
+    // The second is asked for as the Analyze button asks: by the project, which the server analyzes where it is
     setProjectScope(null);
-    await api.triggerAnalysis({ path: dir });
+    const again = await api.triggerAnalysis({ project: started.project.id });
+    expect(again.project).toEqual(started.project);
     await analysisDone();
     setProjectScope(slug);
 

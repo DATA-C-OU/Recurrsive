@@ -100,11 +100,7 @@ async function updateEntry(batchId: string, index: number, change: (entry: Batch
  */
 async function analyzeEntry(batchId: string, index: number, target: string): Promise<Pick<BatchProject, 'findings_count' | 'opportunities_count'>> {
   const record = await findProject(target);
-  const repository = record?.repository ?? target;
-  const started = await projects.start({
-    ...(isGitUrl(repository) ? { gitUrl: repository, branch: record?.branch ?? null } : { path: repository }),
-    trigger: 'batch',
-  });
+  const started = await projects.start({ ...(record ? { project: record.id } : isGitUrl(target) ? { gitUrl: target } : { path: target }), trigger: 'batch' });
   const { id, slug, name } = started.project;
   await updateEntry(batchId, index, (entry) => { entry.project = { id, slug, name }; });
   await started.done;

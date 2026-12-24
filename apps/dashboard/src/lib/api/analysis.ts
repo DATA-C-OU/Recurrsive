@@ -286,10 +286,12 @@ export function compareWithBaseline(baselineRunId?: string): Promise<RunComparis
 }
 
 /**
- * `POST /api/v1/analyze` — start an analysis of a server-side path or a git URL.
+ * `POST /api/v1/analyze` — start an analysis: of a project the server has, named by its id or slug and analyzed
+ * at the address it has, or of a git URL or server-side path, which becomes a project when it is not one yet.
  * Answers 202 with a body that is not enveloped.
  */
-export function triggerAnalysis(target: { path: string } | { gitUrl: string; branch?: string }): Promise<AnalyzeStarted> {
+export function triggerAnalysis(target: { project: string } | { path: string } | { gitUrl: string; branch?: string }): Promise<AnalyzeStarted> {
+  if ('project' in target) return apiFetchBody<AnalyzeStarted>(`/api/v1/analyze${query({ project: target.project })}`, { method: 'POST', body: {} });
   return apiFetchBody<AnalyzeStarted>('/api/v1/analyze', { method: 'POST', body: target });
 }
 

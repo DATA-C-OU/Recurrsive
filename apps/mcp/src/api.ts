@@ -237,8 +237,9 @@ export async function apiDelete<T>(path: string): Promise<T> {
 
 /** What to say when the server has nothing analyzed yet. */
 const RUN_AN_ANALYSIS =
-  'Run an analysis on the server first: add the project in the dashboard and click Analyze (or POST /api/v1/analyze), ' +
-  'then try again. The analyze_project tool analyses in this MCP process only and does not change the server.';
+  'Run an analysis on the server first: start_analysis asks for one of the project RECURRSIVE_PROJECT names (or the ' +
+  'dashboard\'s Analyze button does), then try again once get_analysis_status says it is complete. The analyze_project ' +
+  'tool analyzes in this MCP process only and does not change the server.';
 
 /**
  * Explain an API failure in one paragraph: what failed, what the server said

@@ -287,7 +287,7 @@
     "method": "POST",
     "path": "/api/v1/analyze",
     "role": "analyst",
-    "says": "Analyze a repository by its address, or a directory this server is allowed to read. Answers 202 with the project, and its place in line when it waits. Refused while that project is being analyzed or the line is full.",
+    "says": "Analyze a project this server has again, named with `?project=` (or its only one, with nothing said), at the address and branch it has; or a repository by its address, or a directory this server is allowed to read, which becomes a project. Answers 202 with the project, and its place in line when it waits. Refused while that project is being analyzed or the line is full.",
     "query": [],
     "body": [
      {

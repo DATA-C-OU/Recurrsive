@@ -24,7 +24,7 @@ import { rename, rm } from 'node:fs/promises';
 import { assertFetchable, cloneRepository, removeClone, repositoryHeads, RepositoryTooLargeError } from './checkout.js';
 import { projectFactCachePath, projectGraphPath, ServerState, type AnalysisCache } from './state.js';
 import { deleteProductionSource } from './production.js';
-import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject, gitUrlProblem, isValidBranch, projectOfRepository, type ProjectRecord } from './project-records.js';
+import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject, gitUrlProblem, isGitUrl, isValidBranch, projectOfRepository, type ProjectRecord } from './project-records.js';
 import { checkLocalPath } from './security/paths.js';
 import { limit } from './config/limits.js';
 import { getAnalysisSettings } from './analysis-settings.js';
@@ -44,6 +44,8 @@ const KEPT_BY_PATH = ['analysis_cache', 'analysis_code', 'analysis_history', 'ou
 export type AnalysisTrigger = 'manual' | 'batch' | 'schedule' | 'push';
 
 export interface AnalysisRequest {
+  /** The project to analyze again, by id or slug, at the address and branch it has: what a request says when it gives no address. */
+  project?: string;
   gitUrl?: string;
   /** For a git URL: the branch to analyze (default: the repository's default branch). */
   branch?: string | null;
@@ -105,8 +107,13 @@ function checkedRepository(request: AnalysisRequest): RequestedRepository {
     if (branch && !isValidBranch(branch)) throw new HttpError(400, `"${branch}" is not a branch name.`);
     return { gitUrl: request.gitUrl, branch };
   }
-  if (!request.path) throw new HttpError(400, 'Give either "gitUrl" (a git repository URL) or "path" (an allowed local directory).');
+  if (!request.path) throw new HttpError(400, 'Say what to analyze: "gitUrl" (a git repository URL), "path" (an allowed local directory), or ?project=<id or slug> for a project this server has.');
   return { path: request.path };
+}
+
+/** A project's repository as a request would give it: its address and branch, or where it is on this server. */
+function addressOf(project: Pick<ProjectRecord, 'repository' | 'branch'>): RequestedRepository {
+  return isGitUrl(project.repository) ? { gitUrl: project.repository, branch: project.branch ?? null } : { path: project.repository };
 }
 
 /** Where an analysis runs and what it is called. A local path must be under an allowed root (403); a git URL is cloned when its turn comes. */
@@ -145,6 +152,8 @@ export class ProjectStates {
   private readonly line: string[] = [];
   /** The analyzed path of what has the turn. */
   private turnOf: string | null = null;
+  /** Whether the analysis that has the turn says so in its project's status yet: until it does, the project still waits. */
+  private begun = false;
   private tail: Promise<void> = Promise.resolve();
 
   /** The analysis running now, if any. */
@@ -172,9 +181,14 @@ export class ProjectStates {
     });
   }
 
-  /** How many analyses run before this project's, when one of it waits for its turn; null when none does. */
+  /**
+   * How many analyses run before this project's, when one of it waits for its turn; null when none does.
+   * One whose turn has come and whose status does not say so yet is next (0): from the request to the end,
+   * a project's status never reads as the analysis before this one.
+   */
   aheadOf(record: Pick<ProjectRecord, 'repository' | 'branch'>): number | null {
-    return this.placeOf(analysedPathOfProject(record));
+    const analysedPath = analysedPathOfProject(record);
+    return this.placeOf(analysedPath) ?? (this.turnOf === analysedPath && !this.begun ? 0 : null);
   }
 
   private placeOf(analysedPath: string): number | null {
@@ -183,7 +197,7 @@ export class ProjectStates {
   }
 
   /** The project a request names and its state; without a name, the server's only project (none while it has none). */
-  async selected(selector: string | undefined): Promise<{ record: ProjectRecord | null; state: ServerState }> {
+  async selected(selector: string | undefined, to: 'read' | 'analyze' = 'read'): Promise<{ record: ProjectRecord | null; state: ServerState }> {
     if (selector) {
       const record = await findProject(selector);
       if (!record) throw new HttpError(404, `No project with id or slug "${selector}".`, 'UNKNOWN_PROJECT');
@@ -196,7 +210,7 @@ export class ProjectStates {
     const named = `${slugs.slice(0, 10).join(', ')}${slugs.length > 10 ? ', …' : ''}`;
     throw new HttpError(
       400,
-      `This server has ${all.length} projects (${named}): name the one to read with ?project=<slug>.`,
+      `This server has ${all.length} projects (${named}): name the one to ${to} with ?project=<slug>.`,
       'PROJECT_REQUIRED',
     );
   }
@@ -260,7 +274,7 @@ export class ProjectStates {
    */
   async ask(request: AnalysisRequest): Promise<AskedAnalysis> {
     this.assertTaking();
-    const target = await targetOf(checkedRepository(request));
+    const target = await this.requested(request);
     if (!this.turnHeld && this.line.length === 0) return { started: await this.run(request, target, this.turnFor(target.analysedPath)) };
     if (this.turnOf === target.analysedPath && this.running) {
       throw new HttpError(409, `${this.running.name} is being analyzed now; its results follow when it finishes.`, 'ANALYSIS_RUNNING');
@@ -287,6 +301,24 @@ export class ProjectStates {
   }
 
   /**
+   * What a request asks to analyze. The address it gives; or the project it names, at the address and branch
+   * that project has; or, with neither, the server's only project, as every route reads it. A project named
+   * beside an address that is not its own is refused: one of the two was not meant.
+   *
+   * @throws {HttpError} 400 (nothing to analyze, PROJECT_REQUIRED, PROJECT_MISMATCH), 403 (path not allowed), 404 UNKNOWN_PROJECT.
+   */
+  private async requested(request: AnalysisRequest): Promise<AnalysisTarget> {
+    const addressed = Boolean(request.gitUrl || request.path);
+    const named = request.project !== undefined || !addressed ? (await this.selected(request.project, 'analyze')).record : null;
+    if (named && !addressed) return targetOf(addressOf(named));
+    const target = await targetOf(checkedRepository(request));
+    if (named && analysedPathOfProject(named) !== target.analysedPath) {
+      throw new HttpError(400, `?project=${request.project} is the project "${named.name}", and the address given is not its repository: say what to analyze one way.`, 'PROJECT_MISMATCH');
+    }
+    return target;
+  }
+
+  /**
    * Start an analysis and wait for its turn: what a batch, a schedule and a
    * push do, up to RECURRSIVE_MAX_QUEUED_ANALYSES waiting (429 beyond). A
    * person's request goes through `ask`, which answers before the turn.
@@ -295,16 +327,19 @@ export class ProjectStates {
    */
   async start(request: AnalysisRequest): Promise<StartedAnalysis> {
     this.assertTaking();
-    const target = await targetOf(checkedRepository(request));
+    const target = await this.requested(request);
     return this.run(request, target, this.turnFor(target.analysedPath));
   }
 
   /** An analysis from its turn on: the record of what runs, the clone, the project, and the run in the background. */
   private async run(request: AnalysisRequest, target: AnalysisTarget, turn: Promise<() => void>): Promise<StartedAnalysis> {
     const release = await turn;
+    // Said with nothing awaited since the turn was taken: at no moment does the server read as running and queuing nothing
+    this.running = { projectId: '', name: target.name, trigger: request.trigger };
     const startedAt = nowISO();
     let includeReasoning = false;
     let cloned: string | null = null;
+    let begunState: ServerState | null = null;
     try {
       // What waited its turn while the server began to close does not start
       this.assertTaking();
@@ -313,14 +348,13 @@ export class ProjectStates {
       includeReasoning = request.includeReasoning ?? (await getAnalysisSettings()).enable_reasoning ?? false;
       const { analysedPath, name, branch } = target;
       await store.set<RunningAnalysis>(RUNNING_ANALYSES, analysedPath, { analysedPath, name, trigger: request.trigger, startedAt, includeReasoning, instance: INSTANCE });
-      if (target.gitUrl) {
-        this.running = { projectId: '', name, trigger: request.trigger };
-        cloned = await cloneFor(target.gitUrl, branch);
-      }
+      // A project the server has says that its analysis began before its repository is fetched: a clone can take minutes
+      const known = (await store.all<ProjectRecord>('projects')).find((p) => analysedPathOfProject(p) === analysedPath);
+      if (known) begunState = await this.begin(known, analysedPath, request.trigger, target.gitUrl ? 'Fetching the repository…' : undefined);
+      if (target.gitUrl) cloned = await cloneFor(target.gitUrl, branch);
       const project = await ensureProjectRecord({ repository: target.gitUrl ?? analysedPath, branch, analysedPath, name: branch ? `${name} (${branch})` : name });
-      this.running = { projectId: project.id, name: project.name, trigger: request.trigger };
-      const state = this.touch(analysedPath) ?? (await this.openState(analysedPath, project.name, project.repository));
-      state.markAnalysisStarting();
+      begunState ??= await this.begin(project, analysedPath, request.trigger);
+      const state = begunState;
       logger.info(`Analysis of ${project.name} started (${request.trigger})`);
 
       const clone = cloned;
@@ -330,9 +364,20 @@ export class ProjectStates {
     } catch (err) {
       // Recorded while it still has the turn: the next analysis of the same project starts from a status that is not this one's
       await this.recordNotStarted(target, startedAt, includeReasoning, err);
+      // What began and was not recorded as a failed run (the server is stopping) does not stay "starting"
+      if (begunState && begunState.getAnalysisStatus().phase !== 'error') begunState.markAnalysisError(err instanceof Error ? err.message : String(err));
       await this.ended(target.analysedPath, cloned, release);
       throw err;
     }
+  }
+
+  /** A project's analysis begins: it is the one running, and its status says so from here on. */
+  private async begin(project: ProjectRecord, analysedPath: string, trigger: AnalysisTrigger, message?: string): Promise<ServerState> {
+    this.running = { projectId: project.id, name: project.name, trigger };
+    const state = this.touch(analysedPath) ?? (await this.openState(analysedPath, project.name, project.repository));
+    state.markAnalysisStarting(message);
+    this.begun = true;
+    return state;
   }
 
   /**
@@ -370,9 +415,11 @@ export class ProjectStates {
     this.line.splice(this.line.indexOf(analysedPath), 1);
     this.turnHeld = true;
     this.turnOf = analysedPath;
+    this.begun = false;
     return () => {
       this.turnHeld = false;
       this.turnOf = null;
+      this.begun = false;
       next();
     };
   }

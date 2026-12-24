@@ -488,6 +488,10 @@
      "Show project details"
     ],
     [
+     "analyze [id]",
+     "Ask the server to analyze a project again, at the repository and branch it has (the project --project names, or the only one, when no id is given)"
+    ],
+    [
      "report <id>",
      "Print or save the report of a project's latest analysis on the server"
     ],

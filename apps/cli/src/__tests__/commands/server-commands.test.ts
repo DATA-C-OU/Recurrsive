@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { startFakeApi, type FakeApi } from '../helpers/fake-api.js';
 import { runCli } from '../helpers/run-cli.js';
 
-const ENV_KEYS = ['RECURRSIVE_API_URL', 'RECURRSIVE_API_KEY', 'RECURRSIVE_API_TOKEN', 'RECURRSIVE_CONFIG_DIR'];
+const ENV_KEYS = ['RECURRSIVE_API_URL', 'RECURRSIVE_API_KEY', 'RECURRSIVE_API_TOKEN', 'RECURRSIVE_CONFIG_DIR', 'RECURRSIVE_PROJECT'];
 let saved: Record<string, string | undefined>;
 let api: FakeApi;
 let home: string;
@@ -94,6 +94,70 @@ describe('projects', () => {
     expect(exitCode).toBe(1);
     expect(output).toContain('Not found (HTTP 404): Project not found');
   });
+
+  // The server's status of an analysis, as GET /api/v1/analysis/status gives it
+  const status = (phase: string, more: Record<string, unknown> = {}) =>
+    ({ phase, progress: phase === 'complete' ? 100 : 0, message: '', startedAt: '2026-12-24T20:00:00.000Z', completedAt: null, error: null, waiting: null, ...more });
+  const named = { id: project.id, name: project.name, slug: project.slug };
+
+  it('analyze asks POST /api/v1/analyze for the project it names, and says how to wait for it', async () => {
+    api.on('POST /api/v1/analyze', { status: 202, body: { message: 'Analysis started', project: named, status: status('collecting', { message: 'Starting analysis…' }) } });
+    const { output, exitCode } = await run('projects', 'analyze', 'sample');
+    expect(exitCode).toBe(0);
+    expect(last()).toMatchObject({ method: 'POST', path: '/api/v1/analyze', query: 'project=sample', body: {} });
+    expect(output).toContain('sample: analysis started');
+    expect(output).toContain('recurrsive projects analyze sample --wait');
+  });
+
+  it('analyze without an id leaves the project to --project, or to the server that has one', async () => {
+    api.on('POST /api/v1/analyze', { status: 202, body: { message: 'Analysis queued: it is next.', project: named, status: status('complete', { waiting: { ahead: 0 } }) } });
+    await run('projects', 'analyze');
+    expect(last()).toMatchObject({ method: 'POST', path: '/api/v1/analyze', query: '' });
+    const scoped = await run('--project', 'sample', 'projects', 'analyze');
+    expect(last()).toMatchObject({ method: 'POST', path: '/api/v1/analyze', query: 'project=sample' });
+    expect(scoped.output).toContain('sample: analysis queued: it is next.');
+  });
+
+  it('analyze --wait follows the analysis from its place in the line to its end, saying each step once', async () => {
+    // The status of the analysis before it reads complete: while this one waits, that is not its end
+    api.on('POST /api/v1/analyze', { status: 202, body: { message: 'Analysis queued: 1 analysis runs before it.', project: named, status: status('complete', { waiting: { ahead: 1 } }) } });
+    const steps = [status('collecting', { message: 'Fetching the repository…' }), status('collecting', { message: 'Fetching the repository…' }), status('complete', { message: '12 opportunities' })];
+    api.on('GET /api/v1/analysis/status', () => ({ body: { data: steps.shift() ?? status('complete') } }));
+    api.on('GET /api/v1/analysis/history', { body: { data: [{ status: 'success', findingCount: 34, opportunityCount: 12, healthScore: 62, commit: '0123456789abcdef' }, { status: 'success', findingCount: 40, opportunityCount: 14, healthScore: 58 }], total: 2 } });
+    const { output, exitCode } = await run('projects', 'analyze', 'sample', '--wait');
+    expect(exitCode).toBe(0);
+    expect(api.requests.filter((r) => r.path === '/api/v1/analysis/status').every((r) => r.query === `project=${project.id}`)).toBe(true);
+    expect(last()).toMatchObject({ method: 'GET', path: '/api/v1/analysis/history', query: `project=${project.id}` });
+    expect(output).toContain('waits its turn (1 analysis runs before it)');
+    expect(output.match(/collecting: Fetching the repository… \(0%\)/g)).toHaveLength(1);
+    expect(output).toContain('Analysis complete: 34 findings, 12 open opportunities, health 62 (commit 0123456)');
+    expect(output).toContain('recurrsive projects report sample');
+  }, 20_000);
+
+  it('analyze --wait waits for the analysis already running, and exits 1 when it fails', async () => {
+    api.on('POST /api/v1/analyze', { status: 409, body: { error: 'Conflict', message: 'sample is being analyzed now; its results follow when it finishes.', code: 'ANALYSIS_RUNNING' } });
+    const steps = [status('analyzing', { progress: 60, message: 'Running rules' }), status('error', { message: 'Analysis failed: out of memory', error: 'out of memory' })];
+    api.on('GET /api/v1/analysis/status', () => ({ body: { data: steps.shift() ?? status('error', { error: 'out of memory' }) } }));
+    const { output, exitCode } = await run('projects', 'analyze', 'sample', '--wait');
+    expect(exitCode).toBe(1);
+    expect(output).toContain('sample is being analyzed now; its results follow when it finishes. Waiting for that analysis, started 2026-12-24T20:00:00.000Z.');
+    expect(output).toContain('analyzing: Running rules (60%)');
+    expect(output).toContain('The analysis failed: out of memory');
+
+    // Without --wait the refusal is the answer
+    const refused = await run('projects', 'analyze', 'sample');
+    expect(refused.exitCode).toBe(1);
+    expect(refused.output).toContain('sample is being analyzed now');
+  }, 20_000);
+
+  it('analyze --wait --json prints the project and how its analysis ended, and nothing else', async () => {
+    api.on('POST /api/v1/analyze', { status: 202, body: { message: 'Analysis started', project: named, status: status('collecting') } });
+    api.on('GET /api/v1/analysis/status', { body: { data: status('complete', { completedAt: '2026-12-24T20:00:09.000Z' }) } });
+    const { output, exitCode } = await run('projects', 'analyze', 'sample', '--wait', '--json');
+    expect(exitCode).toBe(0);
+    // What it found could not be read (no such route here): the analysis completed all the same
+    expect(JSON.parse(output)).toEqual({ project: named, status: expect.objectContaining({ phase: 'complete', completedAt: '2026-12-24T20:00:09.000Z' }) });
+  }, 20_000);
 });
 
 

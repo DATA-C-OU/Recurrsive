@@ -264,8 +264,7 @@ export default function OverviewPage() {
       actions={
         canAnalyze ? (
           <AnalyzeButton
-            repository={project.repository}
-            branch={project.branch ?? null}
+            project={project.id}
             disabled={status.busy}
             onStarted={() => {
               status.reload();
