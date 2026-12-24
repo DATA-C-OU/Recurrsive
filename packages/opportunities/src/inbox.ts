@@ -110,18 +110,20 @@ function nextOf(o: Opportunity, action: InboxAction | null): string {
 /** Why an opportunity stands in its section. */
 function whyThere(o: Opportunity, section: InboxSectionKey, ranking: Ranking, hit: GateHit | undefined): string {
   const rank = `Rank ${ranking.rank} of ${ranking.of}: ${ranking.formula}.`;
+  // What an analysis last saw its count do: fewer since it was taken on, or more than before
+  const measured = o.actual_impact ? `${o.actual_impact.summary} ` : '';
   switch (section) {
     case 'came_back': return o.decision_reason ?? `Found again on ${o.came_back_at!.slice(0, 10)}, after it was verified as fixed.`;
     case 'fails_gate': {
       const whose = hit!.stated_by === 'rule' ? ` for ${hit!.rule ?? 'its rule'}` : hit!.stated_by === 'category' ? ` for ${o.category}` : '';
-      return `The gate fails at "${hit!.threshold}" or above${whose}. ${rank}`;
+      return `The gate fails at "${hit!.threshold}" or above${whose}. ${measured}${rank}`;
     }
     case 'to_verify': return o.implemented_at ? `Marked fixed on ${o.implemented_at.slice(0, 10)}.` : 'Marked fixed.';
     case 'verified': return o.actual_impact?.summary ?? 'Verified by re-analysis.';
     case 'gone': return o.decision_reason ?? 'No longer detected.';
-    case 'to_fix': return `${o.status === 'in_progress' ? 'Being worked on' : 'Accepted'}, not fixed yet. ${o.actual_impact ? `${o.actual_impact.summary} ` : ''}${rank}`;
+    case 'to_fix': return `${o.status === 'in_progress' ? 'Being worked on' : 'Accepted'}, not fixed yet. ${measured}${rank}`;
     // What ranks above it may be decided on already: that nobody decided on this one is why it stands here
-    case 'to_decide': return `Nobody has decided on it yet. ${rank}`;
+    case 'to_decide': return `Nobody has decided on it yet. ${measured}${rank}`;
     case 'to_know': return 'Of severity "info": it counts for nothing in the ranking and the health index.';
   }
 }

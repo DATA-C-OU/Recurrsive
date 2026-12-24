@@ -111,6 +111,18 @@ describe('inboxOf', () => {
     expect(inbox.sections.find((s) => s.key === 'to_fix')!.items[0]!.why).toMatch(/^Being worked on, not fixed yet\. Rank 3 of 3: /);
   });
 
+  it('an open opportunity says what the latest analysis saw its count do, wherever it stands', () => {
+    // Found with more places than before: the analysis says so on the opportunity, and the inbox with it
+    const before = [opp('grew'), opp('fails', 'accepted')];
+    const more = (o: Opportunity): Opportunity => ({ ...o, locations: [...o.locations, { file: 'src/new.ts', start_line: 3, start_column: 1 }] });
+    const { opportunities, outcomes } = reconcileOpportunities(before, before.map(more), AFTER, { sameEngine: true });
+    expect(outcomes.map((o) => o.kind)).toEqual(['grown', 'grown']);
+    const inbox = inboxOf({ opportunities, failing: [hit('fails')], since: SINCE });
+    const why = (id: string): string => inbox.sections.flatMap((s) => s.items).find((i) => i.id === id)!.why;
+    expect(why('grew')).toMatch(/^Nobody has decided on it yet\. Grew on 2026-12-20: 2 → 3 occurrences\. Rank \d of 2: /);
+    expect(why('fails')).toMatch(/^The gate fails at "high" or above\. Grew on 2026-12-20: 2 → 3 occurrences\. Rank \d of 2: /);
+  });
+
   it('is empty when there is nothing', () => {
     expect(inboxOf({ opportunities: [], failing: [], since: SINCE })).toEqual({ sections: [], next: null, open: 0 });
   });

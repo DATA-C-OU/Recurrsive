@@ -448,7 +448,7 @@
   },
   {
    "name": "get_timeline",
-   "says": "Get the Recurrsive server's timeline of the project RECURRSIVE_PROJECT names (or of its only project): one snapshot per completed analysis on record (run number, health score, findings, open opportunities, score per dimension and the outcomes the run recorded; recent runs are all kept, of older ones the last of each week), the months (health and open opportunities at the end of each, fixes verified and regressions in it, median days from first report to verified fix) and the newest events (analyses, failures, fixes verified, progress, regressions, findings no longer detected). Everything comes from what the runs recorded; nothing is estimated.",
+   "says": "Get the Recurrsive server's timeline of the project RECURRSIVE_PROJECT names (or of its only project): one snapshot per completed analysis on record (run number, health score, findings, open opportunities, score per dimension and the outcomes the run recorded; recent runs are all kept, of older ones the last of each week), the months (health and open opportunities at the end of each, fixes verified and regressions in it, median days from first report to verified fix) and the newest events (analyses, failures, fixes verified, progress, opportunities with more occurrences, regressions, findings no longer detected, counts that moved with no change to the code). Everything comes from what the runs recorded; nothing is estimated.",
    "where": "server",
    "role": "viewer",
    "does": "reads",
@@ -475,7 +475,7 @@
   },
   {
    "name": "compare_analysis_runs",
-   "says": "Compare two completed analyses recorded on the Recurrsive server's timeline (of the project RECURRSIVE_PROJECT names, or its only project): the net change in health score, findings, open opportunities and each dimension's score, and the outcomes recorded in between (fixes verified, progress, regressions). Runs are numbered from 1 (the oldest on record) as in get_timeline; by default the latest run is compared with the one before it.",
+   "says": "Compare two completed analyses recorded on the Recurrsive server's timeline (of the project RECURRSIVE_PROJECT names, or its only project): the net change in health score, findings, open opportunities and each dimension's score, and the outcomes recorded in between (fixes verified, progress, opportunities with more occurrences, regressions, counts that moved with no change to the code). Runs are numbered from 1 (the oldest on record) as in get_timeline; by default the latest run is compared with the one before it.",
    "where": "server",
    "role": "viewer",
    "does": "reads",
@@ -628,7 +628,7 @@
     },
     {
      "name": "events",
-     "takes": "list of 1 or more, each analysis.complete, analysis.failed, opportunity.created, opportunity.updated, outcome.validated, outcome.regressed or report.generated",
+     "takes": "list of 1 or more, each analysis.complete, analysis.failed, opportunity.created, opportunity.updated, outcome.validated, outcome.regressed, outcome.grown or report.generated",
      "required": true,
      "says": "Events to subscribe to"
     },

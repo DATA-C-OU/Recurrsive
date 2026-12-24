@@ -48,8 +48,12 @@ export interface ProjectHealthRow {
 export interface RunChanges {
   validated: number;
   progress: number;
+  /** Open opportunities with more occurrences than at the analysis before (absent from a server before it recorded them). */
+  grown?: number;
   regressed: number;
   no_longer_detected: number;
+  /** Counts that moved with no change to the code to show for it (absent from a server before it recorded them). */
+  recounted?: number;
 }
 
 /** One completed analysis on the timeline. */
@@ -143,6 +147,7 @@ export const WEBHOOK_EVENTS = [
   'opportunity.updated',
   'outcome.validated',
   'outcome.regressed',
+  'outcome.grown',
   'report.generated',
 ] as const;
 

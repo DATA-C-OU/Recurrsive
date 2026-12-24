@@ -90,7 +90,7 @@ export interface Rule {
   enabled: boolean;
 }
 
-export type OutcomeKind = 'validated' | 'progress' | 'regressed' | 'resolved_untracked' | 'suppressed' | 'new';
+export type OutcomeKind = 'validated' | 'progress' | 'grown' | 'recounted' | 'regressed' | 'resolved_untracked' | 'suppressed' | 'new';
 
 /** A verified change between two analyses for one opportunity. */
 export interface Outcome {
@@ -102,6 +102,8 @@ export interface Outcome {
   after: number;
   /** Of the occurrences that left, how many a suppression in the repository took out (absent when none). */
   suppressed?: number;
+  /** Of a count that shows no change to the code (`recounted`): why it moved. The counts in words say it. */
+  cause?: 'rule_changed' | 'engine_changed' | 'suppressed' | 'not_judged' | 'code_unchanged';
   /** The counts in words, as the server says them: "11 → 0 occurrences (10 fixed, 1 suppressed in the repository)". */
   counts: string;
   at: string;

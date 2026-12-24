@@ -28,7 +28,8 @@ export interface EvolutionSnapshot {
   /** Its health is on the latest analysis's scale (false: scored before the size of the code was counted; absent from a server before it was reported). */
   same_scale?: boolean;
   /** Outcomes this run observed. */
-  changes: { validated: number; progress: number; regressed: number; no_longer_detected: number };
+  /** `grown` and `recounted` are absent from a server before it recorded them. */
+  changes: { validated: number; progress: number; grown?: number; regressed: number; no_longer_detected: number; recounted?: number };
 }
 
 export interface TrendSeries {
@@ -37,7 +38,7 @@ export interface TrendSeries {
   data_points: Array<{ timestamp: string; value: number; complete: boolean | null; same_scale?: boolean }>;
 }
 
-export type TimelineEventType = 'analysis' | 'analysis_failed' | 'fix_verified' | 'progress' | 'regression' | 'no_longer_detected';
+export type TimelineEventType = 'analysis' | 'analysis_failed' | 'fix_verified' | 'progress' | 'grew' | 'regression' | 'no_longer_detected' | 'recounted';
 
 export interface TimelineEvent {
   id: string;

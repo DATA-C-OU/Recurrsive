@@ -35,7 +35,7 @@ function runSummary(snapshot: TimelineSnapshot, run: number) {
 
 /** What each kind of event counts as between two runs; analyses and their failures count as none. */
 const OUTCOME_OF_EVENT = new Map<string, keyof RunChanges>([
-  ['fix_verified', 'validated'], ['progress', 'progress'], ['regression', 'regressed'], ['no_longer_detected', 'no_longer_detected'],
+  ['fix_verified', 'validated'], ['progress', 'progress'], ['grew', 'grown'], ['regression', 'regressed'], ['no_longer_detected', 'no_longer_detected'], ['recounted', 'recounted'],
 ]);
 
 /**
@@ -45,7 +45,7 @@ const OUTCOME_OF_EVENT = new Map<string, keyof RunChanges>([
 export function compareRuns({ snapshots, events }: Pick<Timeline, 'snapshots' | 'events'>, baselineRun: number, targetRun: number) {
   const baseline = snapshots[baselineRun - 1]!;
   const target = snapshots[targetRun - 1]!;
-  const outcomes: RunChanges = { validated: 0, progress: 0, regressed: 0, no_longer_detected: 0 };
+  const outcomes: Required<RunChanges> = { validated: 0, progress: 0, grown: 0, regressed: 0, no_longer_detected: 0, recounted: 0 };
   // From the events and not the runs between: of older runs one a week is kept, and what another verified counts all the same
   for (const e of events) {
     const counted = OUTCOME_OF_EVENT.get(e.type);
@@ -94,8 +94,8 @@ export function registerTimelineTools(server: McpServer): void {
     'Get the Recurrsive server\'s timeline of the project RECURRSIVE_PROJECT names (or of its only project): one snapshot per completed ' +
     'analysis on record (run number, health score, findings, open opportunities, score per dimension and the outcomes the run ' +
     'recorded; recent runs are all kept, of older ones the last of each week), the months (health and open opportunities at the end ' +
-    'of each, fixes verified and regressions in it, median days from first report to verified fix) and the newest events (analyses, failures, fixes verified, progress, regressions, findings no longer ' +
-    'detected). Everything comes from what the runs recorded; nothing is estimated.',
+    'of each, fixes verified and regressions in it, median days from first report to verified fix) and the newest events (analyses, failures, fixes verified, progress, opportunities with more occurrences, regressions, findings no longer ' +
+    'detected, counts that moved with no change to the code). Everything comes from what the runs recorded; nothing is estimated.',
     {
       last_runs: z.number().int().min(1).max(200).optional().describe('How many of the most recent runs to return (default 20)'),
       months: z.number().int().min(0).max(240).optional().describe('How many of the most recent months to return (default 12)'),
@@ -129,7 +129,7 @@ export function registerTimelineTools(server: McpServer): void {
     onServer('viewer'),
     'Compare two completed analyses recorded on the Recurrsive server\'s timeline (of the project RECURRSIVE_PROJECT names, or its only project): the net ' +
     'change in health score, findings, open opportunities and each dimension\'s score, and the outcomes recorded in ' +
-    'between (fixes verified, progress, regressions). Runs are numbered from 1 (the oldest on record) as in get_timeline; by ' +
+    'between (fixes verified, progress, opportunities with more occurrences, regressions, counts that moved with no change to the code). Runs are numbered from 1 (the oldest on record) as in get_timeline; by ' +
     'default the latest run is compared with the one before it.',
     {
       baseline_run: z.number().int().min(1).optional().describe('Run number to compare from (default: the run before target_run)'),

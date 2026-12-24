@@ -33,6 +33,7 @@ import { normalizeHost } from '../git-credentials.js';
 import { dashboardBaseUrl } from '../sso/saml.js';
 import type { ProjectRecord } from '../project-records.js';
 import { emit } from '../events/bus.js';
+import { outcomeCounts, type Outcome } from '@recurrsive/opportunities';
 
 const logger = createLogger({ context: { component: 'server:issues' } });
 
@@ -468,21 +469,32 @@ export function onStatusChange(project: ProjectRecord, current: () => Opportunit
   });
 }
 
-/** What an analysis recorded of a tracked opportunity: progress commented, a verified fix closed, a regression reopened. */
-export function onOutcome(project: ProjectRecord, outcome: { opportunityId: string; kind: string; before: number; after: number; suppressed?: number }, commit: string | undefined): Promise<void> {
+/** An outcome as an issue is told of it. */
+type Recorded = Pick<Outcome, 'opportunityId' | 'kind' | 'before' | 'after' | 'suppressed' | 'cause'>;
+
+/**
+ * What an analysis recorded of a tracked opportunity: a verified fix closed, a regression reopened, and every
+ * count that moved commented (progress, more occurrences, or a count that shows no change to the code, with why).
+ */
+export function onOutcome(project: ProjectRecord, outcome: Recorded, commit: string | undefined): Promise<void> {
   return inTurn(project.id, () => outcomeNow(project, outcome, commit));
 }
 
-async function outcomeNow(project: ProjectRecord, outcome: { opportunityId: string; kind: string; before: number; after: number; suppressed?: number }, commit: string | undefined): Promise<void> {
+async function outcomeNow(project: ProjectRecord, outcome: Recorded, commit: string | undefined): Promise<void> {
   const tracking = await trackingOf(project.id);
   const link = tracking ? await linkOf(project.id, outcome.opportunityId) : null;
   if (!tracking || !link) return;
   const at = commit ? ` (analysis of ${commit.slice(0, 10)})` : '';
-  const counts = `${outcome.before} → ${outcome.after} ${outcome.after === 1 ? 'occurrence' : 'occurrences'}${outcome.suppressed ? `, ${outcome.suppressed} of them suppressed in the code` : ''}`;
+  // The counts as every surface says them: what was fixed is told apart from what a suppression took out
+  const counts = outcomeCounts(outcome);
   try {
     const repo = tracking.repository;
     if (outcome.kind === 'progress') {
       await comment(repo, link.number, `Progress${at}: ${counts}.`);
+    } else if (outcome.kind === 'grown') {
+      await comment(repo, link.number, `More occurrences${at}: ${counts}.`);
+    } else if (outcome.kind === 'recounted') {
+      await comment(repo, link.number, `Counted differently${at}: ${counts}. This shows no change to the code.`);
     } else if (outcome.kind === 'validated' && link.state === 'open') {
       await comment(repo, link.number, `Verified${at}: ${counts}. The rule no longer finds it.`);
       await saveLink(project, outcome.opportunityId, await setState(repo, link, 'closed', 'completed'));

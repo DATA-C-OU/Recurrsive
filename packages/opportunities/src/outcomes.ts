@@ -11,7 +11,14 @@
  *   code of every file it was found in changed (or the file is gone): the
  *   person who fixes the first thing the analysis showed, and analyzes
  *   again, has fixed it;
- * - one that still fires keeps its status and records the progress made;
+ * - one that still fires keeps its status, and a count that moved is always
+ *   accounted for: fewer occurrences are progress when it was being worked
+ *   on, or when the code of every file that has fewer changed (a part fixed
+ *   before anyone accepted it is a part fixed); more occurrences under the
+ *   same rule and engine are said as more; and a count that moved with no
+ *   change of the code to show for it (the rule or the engine changed, the
+ *   places were suppressed, their file was not judged this time, or they
+ *   left code nobody touched) is said as counted differently, with why;
  * - a `validated` opportunity that fires again is reopened as a regression;
  * - an outcome compares two analyses made by the same rule. Where the rule
  *   changed in between (what it says it detects is not what it said), the
@@ -46,13 +53,47 @@ import { rankOpportunities } from './ranking.js';
 
 /**
  * - validated: the rule stopped firing after a tracked change (accepted → implemented), or after the code it was found in changed
- * - progress: fewer occurrences than before a tracked change
+ * - progress: fewer occurrences than before, after a tracked change or a change to the code of every file that has fewer
+ * - grown: more occurrences than before, found by the same rule and the same engine
+ * - recounted: the count moved and that shows no change to the code; `cause` says why
  * - regressed: a validated opportunity fires again
  * - resolved_untracked: stopped firing with neither a tracked change nor a change to the code it was found in, under a rule that changed in between, or because its rule is gone (archived as no longer detected; not counted as a fix)
  * - suppressed: every location that left was suppressed in the repository (closed; not counted as a fix)
  * - new: first seen (or detected again after being no longer detected)
  */
-export type OutcomeKind = 'validated' | 'progress' | 'regressed' | 'resolved_untracked' | 'suppressed' | 'new';
+export type OutcomeKind = 'validated' | 'progress' | 'grown' | 'recounted' | 'regressed' | 'resolved_untracked' | 'suppressed' | 'new';
+
+/**
+ * Why a count moved without showing a change to the code:
+ * - rule_changed: the rule states something else than it did when the analysis before was made
+ * - engine_changed: another version of Recurrsive made the analysis before
+ * - suppressed: every occurrence that left was suppressed in the repository
+ * - not_judged: its rule could not judge, this time, a file it was found in
+ * - code_unchanged: the occurrences left code that is as it was (a change elsewhere, or time for a rule that reads the history)
+ */
+export type RecountCause = 'rule_changed' | 'engine_changed' | 'suppressed' | 'not_judged' | 'code_unchanged';
+
+/** Each cause in words, as it follows the counts. */
+const CAUSE_SAYS: Readonly<Record<RecountCause, string>> = {
+  rule_changed: 'the rule that finds it has changed since the analysis before',
+  engine_changed: 'another version of Recurrsive made the analysis before',
+  suppressed: 'what left was suppressed in the repository',
+  not_judged: 'its rule could not judge every file it was found in this time',
+  code_unchanged: 'the code it left is as it was (a change elsewhere, or time passing)',
+};
+
+/** Each kind as the line of what changed counts it, in the order it says them. */
+const KIND_SAYS: Readonly<Record<OutcomeKind, string>> = {
+  validated: 'validated (fixed, confirmed by this run)',
+  progress: 'with fewer occurrences',
+  grown: 'with more occurrences',
+  regressed: 'regressed',
+  resolved_untracked: 'no longer detected (not counted as a fix)',
+  suppressed: 'suppressed in the repository',
+  recounted: 'counted differently (not a change to the code)',
+  new: 'new',
+};
+const OUTCOME_KINDS = Object.keys(KIND_SAYS).filter((kind): kind is OutcomeKind => kind in KIND_SAYS);
 
 /** What the analysis checked, so an absence is read correctly. */
 export interface ReconcileScope {
@@ -105,6 +146,8 @@ export interface Outcome {
   after: number;
   /** Of the locations that left the count, how many left by a suppression written in the repository, not by a fix. Absent when none did. */
   suppressed?: number;
+  /** Of a count that shows no change to the code: why it moved. */
+  cause?: RecountCause;
   /** Of a verified fix: when the opportunity was first reported. */
   since?: string;
   at: string;
@@ -116,32 +159,49 @@ export interface Outcome {
  * brackets is said only when a suppression took locations out, so a count
  * that fell is never read as that many fixes. What left with neither a
  * tracked change nor a change to its code is "no longer detected", never
- * "fixed".
+ * "fixed". A count that shows no change to the code says why it moved:
+ * "7 → 4 occurrences: the rule that finds it has changed since the analysis
+ * before".
  */
-export function outcomeCounts(outcome: Pick<Outcome, 'kind' | 'before' | 'after' | 'suppressed'>): string {
+export function outcomeCounts(outcome: Pick<Outcome, 'kind' | 'before' | 'after' | 'suppressed' | 'cause'>): string {
   const counts = `${outcome.before} → ${plural(outcome.after, 'occurrence')}`;
+  const why = outcome.cause ? `: ${CAUSE_SAYS[outcome.cause]}` : '';
   const hidden = outcome.suppressed ?? 0;
-  if (hidden === 0) return counts;
+  // What a suppression alone took out is said by its cause
+  if (hidden === 0 || outcome.cause === 'suppressed') return counts + why;
   const rest = Math.max(0, outcome.before - outcome.after - hidden);
-  return `${counts} (${rest} ${outcome.kind === 'resolved_untracked' ? 'no longer detected' : 'fixed'}, ${hidden} suppressed in the repository)`;
+  const credited = outcome.kind === 'validated' || outcome.kind === 'progress';
+  return `${counts} (${rest} ${credited ? 'fixed' : 'no longer detected'}, ${hidden} suppressed in the repository)${why}`;
 }
 
 /**
  * What changed since the analysis before, in one line, as every surface that compares two analyses says it:
- * "1 validated (fixed, confirmed by this run), 2 new". "no change" when nothing did.
+ * "1 validated (fixed, confirmed by this run), 2 new". "no change" when nothing did: no opportunity came or
+ * left, and none that a person has not closed is counted otherwise than before.
  */
 export function describeOutcomes(outcomes: ReadonlyArray<Pick<Outcome, 'kind'>>): string {
   const count = (kind: OutcomeKind): number => outcomes.filter((o) => o.kind === kind).length;
-  const parts = ([
-    ['validated', 'validated (fixed, confirmed by this run)'],
-    ['progress', 'with fewer occurrences'],
-    ['regressed', 'regressed'],
-    ['resolved_untracked', 'no longer detected (not counted as a fix)'],
-    ['suppressed', 'suppressed in the repository'],
-    ['new', 'new'],
-  ] as const).filter(([kind]) => count(kind) > 0).map(([kind, label]) => `${count(kind)} ${label}`);
+  const parts = OUTCOME_KINDS.filter((kind) => count(kind) > 0).map((kind) => `${count(kind)} ${KIND_SAYS[kind]}`);
   return parts.length > 0 ? parts.join(', ') : 'no change';
 }
+
+/** Outcomes named one by one before the rest is counted. */
+const OUTCOMES_NAMED = 10;
+
+/**
+ * Each outcome in a line, in the order the summary counts them: what happened, to which opportunity, and its
+ * counts. "with more occurrences: Credentials committed to the repository (2 in 2 files): 1 → 2 occurrences".
+ * The first ten are named and the rest counted, so an analysis that moved every count still says it briefly.
+ */
+export function outcomeLines(outcomes: readonly Outcome[], titleOf: (opportunityId: string) => string | undefined): string[] {
+  const inOrder = OUTCOME_KINDS.flatMap((kind) => outcomes.filter((o) => o.kind === kind));
+  const lines = inOrder.slice(0, OUTCOMES_NAMED).map((o) => `${KIND_SAYS[o.kind]}: ${titleOf(o.opportunityId) ?? o.ruleId}: ${outcomeCounts(o)}`);
+  return inOrder.length > OUTCOMES_NAMED ? [...lines, `and ${inOrder.length - OUTCOMES_NAMED} more`] : lines;
+}
+
+/** Whether a value read from outside (an event, a stored row) names a kind of outcome, or a cause of a recount. */
+export const isOutcomeKind = (value: unknown): value is OutcomeKind => typeof value === 'string' && Object.hasOwn(KIND_SAYS, value);
+export const isRecountCause = (value: unknown): value is RecountCause => typeof value === 'string' && Object.hasOwn(CAUSE_SAYS, value);
 
 export interface ReconcileResult {
   opportunities: Opportunity[];
@@ -162,6 +222,17 @@ function filesNamed(files: readonly string[]): string {
 
 function occurrences(o: Opportunity): number {
   return o.locations.length;
+}
+
+/** The files an opportunity has fewer places in than it had: where what left the count was. */
+function filesWithFewer(old: Opportunity, cur: Opportunity): string[] {
+  const perFile = (o: Opportunity): Map<string, number> => {
+    const counts = new Map<string, number>();
+    for (const l of o.locations) counts.set(l.file, (counts.get(l.file) ?? 0) + 1);
+    return counts;
+  };
+  const now = perFile(cur);
+  return [...perFile(old)].filter(([file, before]) => (now.get(file) ?? 0) < before).map(([file]) => file).sort();
 }
 
 function impact(summary: string, before: number, after: number): Impact {
@@ -208,8 +279,11 @@ class Reconciliation {
     return old.rule_basis !== undefined && now !== undefined && old.rule_basis !== now;
   }
 
-  private outcome(o: Opportunity, kind: OutcomeKind, before: number, after: number, hidden = 0): Outcome {
-    return { opportunityId: o.id, ruleId: ruleOf(o), kind, before, after, ...(hidden > 0 ? { suppressed: hidden } : {}), ...(kind === 'validated' ? { since: o.created_at } : {}), at: this.now };
+  private outcome(o: Opportunity, kind: OutcomeKind, before: number, after: number, hidden = 0, cause?: RecountCause): Outcome {
+    return {
+      opportunityId: o.id, ruleId: ruleOf(o), kind, before, after,
+      ...(hidden > 0 ? { suppressed: hidden } : {}), ...(cause ? { cause } : {}), ...(kind === 'validated' ? { since: o.created_at } : {}), at: this.now,
+    };
   }
 
   /** An opportunity the previous run did not have. */
@@ -233,7 +307,7 @@ class Reconciliation {
     // A person's decision stands while the rule still fires
     if (old.status === 'archived' || old.status === 'rejected') return { opportunity: withImpactOf(old, carried) };
     if (old.status === 'validated') return this.ruleChanged(old, cur) ? this.foundByChangedRule(carried) : this.regressed(carried);
-    return this.progress(old, carried, this.ruleChanged(old, cur)) ?? { opportunity: withImpactOf(old, carried) };
+    return this.countMoved(old, carried) ?? { opportunity: withImpactOf(old, carried) };
   }
 
   /** It had stopped firing (or been suppressed) without a person's decision and fires again: open it again. */
@@ -270,35 +344,61 @@ class Reconciliation {
     };
   }
 
-  /** Being worked on, and fewer than before by more than the suppressions account for: some were fixed. Nothing when not, or when the rule changed. */
-  private progress(old: Opportunity, carried: Opportunity, ruleChanged: boolean): Step | undefined {
+  /**
+   * It fires as before and is counted otherwise: every such count is accounted for, as progress, as more, or
+   * as a count that shows no change to the code, with why. Nothing when the count is what it was.
+   */
+  private countMoved(old: Opportunity, carried: Opportunity): Step | undefined {
     const before = occurrences(old);
     const after = occurrences(carried);
+    if (after === before) return undefined;
+    const tracked = WORKED_ON.has(old.status);
+    // Two counts are a before and an after of the code under one rule and, for what nobody tracked or what grew, one engine
+    if (this.ruleChanged(old, carried)) return this.recounted(old, carried, 'rule_changed');
+    if (this.scope.sameEngine === false && (!tracked || after > before)) return this.recounted(old, carried, 'engine_changed');
+    if (after > before) return this.grown(carried, before, after);
+    if (this.leftUnjudged(old)) return this.recounted(old, carried, 'not_judged');
+    // What left the count by a suppression is not a fix; what left beside it may be
     const hidden = this.suppressedOf(ruleOf(carried), before - after);
-    if (ruleChanged || !WORKED_ON.has(old.status) || after + hidden >= before || this.leftUnjudged(old)) return undefined;
+    if (after + hidden >= before) return this.recounted(old, carried, 'suppressed', hidden);
+    // Nobody had accepted it: a part of it is fixed when the code of every file that has fewer changed
+    if (!tracked && !this.codeChanged(old, filesWithFewer(old, carried))) return this.recounted(old, carried, 'code_unchanged', hidden);
     const outcome = this.outcome(carried, 'progress', before, after, hidden);
-    return { opportunity: { ...carried, actual_impact: impact(`Progress: ${outcomeCounts(outcome)}.`, before, after) }, outcome };
+    return { opportunity: { ...carried, actual_impact: impact(`Progress on ${this.day}: ${outcomeCounts(outcome)}.`, before, after) }, outcome };
+  }
+
+  /** More of it than before, by the same rule and engine: the opportunity says so until its count moves again. */
+  private grown(carried: Opportunity, before: number, after: number): Step {
+    const outcome = this.outcome(carried, 'grown', before, after);
+    return { opportunity: { ...carried, actual_impact: impact(`Grew on ${this.day}: ${outcomeCounts(outcome)}.`, before, after) }, outcome };
+  }
+
+  /** Its count moved and that shows no change to the code: said with why, and nothing else about it changes. */
+  private recounted(old: Opportunity, carried: Opportunity, cause: RecountCause, hidden = 0): Step {
+    return { opportunity: withImpactOf(old, carried), outcome: this.outcome(carried, 'recounted', occurrences(old), occurrences(carried), hidden, cause) };
   }
 
   /**
-   * Whether the code of every file an opportunity was found in is no longer what it was: changed, written where
-   * it was missing, or the file gone. Then the files, to name them. Nothing when it does not record its files,
-   * when this analysis does not say what its files hold, when another version of the engine made the analysis
-   * before, when its rule's findings leave with time, or when one of its files is as it was.
-   * A file a tool now writes, or that is now copied in, was not fixed: no rule reports there any more.
+   * Whether the code of every file an opportunity was found in (or of `those` of them) is no longer what it
+   * was: changed, written where it was missing, or the file gone. Then the files, to name them. Nothing when it
+   * does not record its files, when this analysis does not say what its files hold, when another version of the
+   * engine made the analysis before, when its rule's findings leave with time, or when one of the files is as it
+   * was. A file a tool now writes, or that is now copied in, was not fixed: no rule reports there any more.
    */
-  private codeChanged(old: Opportunity): string[] | undefined {
+  private codeChanged(old: Opportunity, those?: readonly string[]): string[] | undefined {
     const now = this.scope.files;
     if (!now || !old.found_in || this.scope.sameEngine === false || this.scope.leaveWithTime?.has(ruleOf(old))) return undefined;
-    const files = Object.keys(old.found_in).sort();
+    const files = those ?? Object.keys(old.found_in).sort();
     const changed = (file: string): boolean => {
       const before = old.found_in![file];
+      // Not one of the files it records: nothing says what it held
+      if (before === undefined) return false;
       const current = now.get(file);
       // gone, when it was there (one a rule located where it was missing has not changed by still missing)
       if (current === undefined) return before !== '';
       return current.ours && current.hash !== before;
     };
-    return files.length > 0 && files.every(changed) ? files : undefined;
+    return files.length > 0 && files.every(changed) ? [...files] : undefined;
   }
 
   /** Whether one of its locations is in a file its rule could not judge this time: what left there was not fixed. */

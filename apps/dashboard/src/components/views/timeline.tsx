@@ -15,8 +15,10 @@ const EVENT_STYLE: Record<TimelineEventType, { label: string; dot: string }> = {
   analysis_failed: { label: "Analysis failed", dot: "bg-danger" },
   fix_verified: { label: "Fix verified", dot: "bg-success" },
   progress: { label: "Progress", dot: "bg-brand-secondary" },
+  grew: { label: "More occurrences", dot: "bg-severity-medium" },
   regression: { label: "Regression", dot: "bg-severity-high" },
   no_longer_detected: { label: "No longer detected (not counted as a fix)", dot: "bg-disabled" },
+  recounted: { label: "Counted differently (not a change to the code)", dot: "bg-disabled" },
 };
 
 const MONTHS_SHOWN = 12;
@@ -44,6 +46,7 @@ function Months({ months }: { months: readonly TimelineMonth[] }) {
             <th scope="col" className="px-4 py-3 font-medium">Open at its end</th>
             <th scope="col" className="px-4 py-3 font-medium">Fixes verified</th>
             <th scope="col" className="px-4 py-3 font-medium">Came back</th>
+            <th scope="col" className="px-4 py-3 font-medium">Grew</th>
             <th scope="col" className="px-4 py-3 font-medium">Time to a verified fix</th>
           </tr>
         </thead>
@@ -58,6 +61,7 @@ function Months({ months }: { months: readonly TimelineMonth[] }) {
               <td className="px-4 py-3 tabular-nums text-ink">{m.opportunity_count ?? <span className="text-muted">No analysis</span>}</td>
               <td className="px-4 py-3 tabular-nums text-ink">{m.changes.validated}</td>
               <td className="px-4 py-3 tabular-nums text-ink">{m.changes.regressed}</td>
+              <td className="px-4 py-3 tabular-nums text-ink">{m.changes.grown ?? 0}</td>
               <td className="whitespace-nowrap px-4 py-3 tabular-nums text-ink">
                 {m.days_to_fix === null ? <span className="text-muted">None measured</span> : m.days_to_fix < 1 ? "Under a day" : plural(Math.round(m.days_to_fix), "day")}
               </td>
@@ -79,7 +83,7 @@ export default function TimelinePage() {
     <Page title="Timeline" subtitle="This project over time: the scores its analyses recorded and the outcomes they verified">
       <Section
         title="Month by month"
-        description="Where each month's last analysis left the project, and what was verified in it. The time to a verified fix is the median, from an opportunity's first report to the analysis that found it gone."
+        description="Where each month's last analysis left the project, and what was verified in it. Grew counts the times an open opportunity had more occurrences than at the analysis before. The time to a verified fix is the median, from an opportunity's first report to the analysis that found it gone."
       >
         <DataView
           state={months}

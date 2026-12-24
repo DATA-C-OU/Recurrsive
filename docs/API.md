@@ -383,6 +383,20 @@ in `suppressed` (how many a suppression took out) and in `counts`, the one
 sentence every surface shows: "11 → 0 occurrences (10 fixed, 1 suppressed in
 the repository)". `GET /api/v1/outcomes` serves `counts` with every outcome.
 
+Every count that moves between two analyses is an outcome, so "no change"
+means none did. An opportunity that still fires with fewer occurrences is
+`progress` when it had been accepted, or when the code of every file that has
+fewer changed. One that still fires with more, found by the same rule and the
+same version of Recurrsive, is `grown`: the timeline has it as an event, a
+tracked issue is told, the webhook `outcome.grown` is sent and, for a critical
+or high one, Slack. A count that moved with no change to the code to show for
+it is `recounted`, with its `cause`: `rule_changed`, `engine_changed` (another
+version of Recurrsive made the analysis before), `suppressed`, `not_judged`
+(its rule could not judge every file this time) or `code_unchanged` (the
+places left code nobody touched: a change elsewhere, or time for a rule that
+reads the history). `counts` says the cause in words. An opportunity a person
+closed (rejected, archived) is theirs: its count is not followed.
+
 Users: `POST /api/v1/invites` (admin) answers with the invitation link's token
 once; the server keeps only its hash, so a lost link is replaced by a new
 invitation.
@@ -427,9 +441,10 @@ then brings the tracker to the record and answers how many issues it
 `changed`, or the `error` that stopped it. From then on one rule keeps each
 issue to its opportunity: accepted or in progress, the issue is opened (once)
 or reopened; rejected or archived, it is closed as not planned with the
-decision's reason; an analysis that records progress comments with the counts,
-one that verifies the fix comments with the evidence and closes it as
-completed, a regression comments and reopens it. A security or privacy
+decision's reason; an analysis that records a count that moved (progress, more
+occurrences, or a count that shows no change to the code, with why) comments
+with the counts, one that verifies the fix comments with the evidence and
+closes it as completed, a regression comments and reopens it. A security or privacy
 opportunity is never opened as an issue on a public repository, where anyone
 could read it before the fix: the visibility is read again at the moment such
 an issue would be opened, and the opportunity is counted as `withheld`. A call

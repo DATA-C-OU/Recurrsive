@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Opportunity, OpportunityStatus } from '@recurrsive/core';
 import { calibratedPrecision } from '@recurrsive/core';
-import { judgeRun, outcomeCounts, reconcileOpportunities, ruleFeedback, settleRun } from '../outcomes.js';
+import { describeOutcomes, judgeRun, outcomeCounts, outcomeLines, reconcileOpportunities, ruleFeedback, settleRun } from '../outcomes.js';
 
 const T0 = '2026-11-01T00:00:00.000Z';
 const T1 = '2026-11-27T00:00:00.000Z';
@@ -105,7 +105,11 @@ describe('reconcileOpportunities', () => {
       const r = reconcileOpportunities([by(opp('a', 5, 'in_progress'), OLD)], [by(opp('a', 2), NEW)], T1);
       expect(r.opportunities[0]).toMatchObject({ status: 'in_progress', rule_basis: NEW });
       expect(r.opportunities[0]!.actual_impact).toBeUndefined();
-      expect(r.outcomes).toEqual([]);
+      // The count moved, and it is said why that shows nothing of the code
+      expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'recounted', before: 5, after: 2, cause: 'rule_changed', at: T1 }]);
+      expect(outcomeCounts(r.outcomes[0]!)).toBe('5 → 2 occurrences: the rule that finds it has changed since the analysis before');
+      // And one that rose under a changed rule is not the code getting worse
+      expect(reconcileOpportunities([by(opp('a', 2), OLD)], [by(opp('a', 5), NEW)], T1).outcomes.map((o) => [o.kind, o.cause])).toEqual([['recounted', 'rule_changed']]);
     });
 
     it('a rule whose earlier basis is not known is taken as unchanged: what was stored before the basis was kept compares as it did', () => {
@@ -125,6 +129,101 @@ describe('reconcileOpportunities', () => {
 
   it('reports genuinely new opportunities', () => {
     expect(reconcileOpportunities([], [opp('a', 1)], T1).outcomes[0]!.kind).toBe('new');
+  });
+});
+
+describe('a count that moves on an opportunity that still fires is always accounted for', () => {
+  /** An opportunity that records what the files it was found in held (`src/0.ts`, `src/1.ts`…: content `h0`, `h1`…). */
+  const found = (id: string, occurrences: number, status: OpportunityStatus = 'proposed'): Opportunity => {
+    const o = opp(id, occurrences, status);
+    return { ...o, found_in: Object.fromEntries(o.locations.map((l, i) => [l.file, `h${i}`])) };
+  };
+  const files = (held: Record<string, string>) => new Map(Object.entries(held).map(([path, hash]) => [path, { hash, ours: true }]));
+  const kinds = (r: { outcomes: ReadonlyArray<{ kind: string; cause?: string }> }) => r.outcomes.map((o) => (o.cause ? `${o.kind}: ${o.cause}` : o.kind));
+  /** An opportunity that keeps what its rule said it detects. */
+  const by = (id: string, occurrences: number, basis = 'what it detected'): Opportunity => ({ ...opp(id, occurrences), rule_basis: basis });
+
+  it('more of it, by the same rule and engine, is said as more: whoever decided on it or not', () => {
+    for (const status of ['proposed', 'accepted', 'in_progress', 'implemented'] as const) {
+      const r = reconcileOpportunities([opp('a', 2, status)], [opp('a', 5)], T1, { sameEngine: true });
+      expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'grown', before: 2, after: 5, at: T1 }]);
+      expect(r.opportunities[0]).toMatchObject({ status, actual_impact: { summary: 'Grew on 2026-11-27: 2 → 5 occurrences.' } });
+      expect(r.opportunities[0]!.actual_impact!.metrics[0]).toMatchObject({ current_value: 5, change_percent: 150, direction: 'increase' });
+      expect(describeOutcomes(r.outcomes)).toBe('1 with more occurrences');
+    }
+  });
+
+  it('more of it found by another version of the engine is not the code getting worse', () => {
+    for (const status of ['proposed', 'accepted'] as const) {
+      const r = reconcileOpportunities([opp('a', 2, status)], [opp('a', 5)], T1, { sameEngine: false });
+      expect(kinds(r)).toEqual(['recounted: engine_changed']);
+      expect(r.opportunities[0]!.actual_impact).toBeUndefined();
+      expect(outcomeCounts(r.outcomes[0]!)).toBe('2 → 5 occurrences: another version of Recurrsive made the analysis before');
+      expect(describeOutcomes(r.outcomes)).toBe('1 counted differently (not a change to the code)');
+    }
+  });
+
+  it('a part of it fixed before anyone accepted it is progress, when the code of every file that has fewer changed', () => {
+    // src/1.ts and src/2.ts no longer have it: one was changed, the other is gone
+    const r = reconcileOpportunities([found('a', 3)], [opp('a', 1)], T1, { files: files({ 'src/0.ts': 'h0', 'src/1.ts': 'changed' }), sameEngine: true });
+    expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'progress', before: 3, after: 1, at: T1 }]);
+    expect(r.opportunities[0]).toMatchObject({ status: 'proposed', actual_impact: { summary: 'Progress on 2026-11-27: 3 → 1 occurrence.' } });
+    // one of the two files is as it was: nothing shows that somebody fixed what left it
+    const untouched = reconcileOpportunities([found('a', 3)], [opp('a', 1)], T1, { files: files({ 'src/0.ts': 'h0', 'src/1.ts': 'changed', 'src/2.ts': 'h2' }), sameEngine: true });
+    expect(kinds(untouched)).toEqual(['recounted: code_unchanged']);
+    expect(outcomeCounts(untouched.outcomes[0]!)).toBe('3 → 1 occurrence: the code it left is as it was (a change elsewhere, or time passing)');
+    expect(untouched.opportunities[0]!.actual_impact).toBeUndefined();
+  });
+
+  it('fewer of what nobody accepted is not progress where nothing shows the code changed', () => {
+    const changed = { files: files({ 'src/0.ts': 'h0', 'src/1.ts': 'changed', 'src/2.ts': 'changed' }) };
+    // its rule counts commits in a window: time takes its findings away
+    expect(kinds(reconcileOpportunities([found('a', 3)], [opp('a', 1)], T1, { ...changed, leaveWithTime: new Set(['a']) }))).toEqual(['recounted: code_unchanged']);
+    // another version of the engine made the analysis before
+    expect(kinds(reconcileOpportunities([found('a', 3)], [opp('a', 1)], T1, { ...changed, sameEngine: false }))).toEqual(['recounted: engine_changed']);
+    // it does not record its files, or the analysis does not say what its files hold
+    expect(kinds(reconcileOpportunities([opp('a', 3)], [opp('a', 1)], T1, changed))).toEqual(['recounted: code_unchanged']);
+    expect(kinds(reconcileOpportunities([found('a', 3)], [opp('a', 1)], T1))).toEqual(['recounted: code_unchanged']);
+    // one that was accepted is credited as before: the work on it was tracked
+    expect(kinds(reconcileOpportunities([found('a', 3, 'accepted')], [opp('a', 1)], T1, { sameEngine: false }))).toEqual(['progress']);
+  });
+
+  it('what left by a suppression beside a part that left untouched code says both', () => {
+    const r = reconcileOpportunities([found('a', 4)], [opp('a', 1)], T1, { files: files({ 'src/0.ts': 'h0', 'src/1.ts': 'h1', 'src/2.ts': 'h2', 'src/3.ts': 'h3' }), suppressed: { before: {}, after: { a: 1 } } });
+    expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'recounted', before: 4, after: 1, suppressed: 1, cause: 'code_unchanged', at: T1 }]);
+    expect(outcomeCounts(r.outcomes[0]!)).toBe('4 → 1 occurrence (2 no longer detected, 1 suppressed in the repository): the code it left is as it was (a change elsewhere, or time passing)');
+  });
+
+  it('an opportunity a person closed is theirs: its count is not followed', () => {
+    for (const status of ['rejected', 'archived'] as const) {
+      const r = reconcileOpportunities([opp('a', 2, status, 'not worth doing')], [opp('a', 5)], T1);
+      expect(r.outcomes).toEqual([]);
+      expect(r.opportunities[0]).toMatchObject({ status, decision_reason: 'not worth doing' });
+    }
+  });
+
+  it('each outcome is named with its opportunity and its counts, the first ten of them', () => {
+    const r = reconcileOpportunities([opp('more', 1), opp('fixed', 2, 'implemented'), by('ruled', 5)], [opp('more', 3), by('ruled', 2, 'what it detects now'), opp('first', 1)], T1);
+    const title = (id: string): string | undefined => (id === 'more' ? 'Credentials committed to the repository' : undefined);
+    expect(outcomeLines(r.outcomes, title)).toEqual([
+      'validated (fixed, confirmed by this run): fixed: 2 → 0 occurrences',
+      'with more occurrences: Credentials committed to the repository: 1 → 3 occurrences',
+      'counted differently (not a change to the code): ruled: 5 → 2 occurrences: the rule that finds it has changed since the analysis before',
+      'new: first: 0 → 1 occurrence',
+    ]);
+    const many = reconcileOpportunities(Array.from({ length: 13 }, (_, i) => opp(`o${i}`, 1)), Array.from({ length: 13 }, (_, i) => opp(`o${i}`, 2)), T1);
+    expect(outcomeLines(many.outcomes, () => undefined)).toHaveLength(11);
+    expect(outcomeLines(many.outcomes, () => undefined).at(-1)).toBe('and 3 more');
+    expect(outcomeLines([], title)).toEqual([]);
+  });
+
+  it('"no change" is said only when no count moved', () => {
+    expect(describeOutcomes(reconcileOpportunities([opp('a', 3), opp('b', 2, 'accepted')], [opp('a', 3), opp('b', 2)], T1).outcomes)).toBe('no change');
+    const all = reconcileOpportunities(
+      [opp('fixed', 2, 'implemented'), opp('fewer', 4, 'accepted'), opp('more', 1), opp('gone', 1), opp('again', 1, 'validated')],
+      [opp('fewer', 2), opp('more', 3), opp('again', 1), opp('first', 1)], T1,
+    );
+    expect(describeOutcomes(all.outcomes)).toBe('1 validated (fixed, confirmed by this run), 1 with fewer occurrences, 1 with more occurrences, 1 regressed, 1 no longer detected (not counted as a fix), 1 new');
   });
 });
 
@@ -265,8 +364,10 @@ describe('reconcileOpportunities: what the analysis did not check', () => {
     expect(r.opportunities.find((o) => o.id === 'a')).toMatchObject({ status: 'implemented' });
     // b: none of its files is among those, so its absence is verified
     expect(r.outcomes).toEqual([{ opportunityId: 'b', ruleId: 'b', kind: 'validated', before: 2, after: 0, since: T0, at: T1 }]);
-    // fewer, with a location in a file that could not be judged: no progress is claimed
-    expect(reconcileOpportunities([opp('a', 4, 'in_progress')], [opp('a', 1)], T1, { notAssessed }).outcomes).toEqual([]);
+    // fewer, with a location in a file that could not be judged: no progress is claimed, and the count says why it moved
+    expect(reconcileOpportunities([opp('a', 4, 'in_progress')], [opp('a', 1)], T1, { notAssessed }).outcomes).toEqual([
+      { opportunityId: 'a', ruleId: 'a', kind: 'recounted', before: 4, after: 1, cause: 'not_judged', at: T1 },
+    ]);
   });
 
   it('every location suppressed in the repository closes it as suppressed, never as a fix', () => {
@@ -281,7 +382,9 @@ describe('reconcileOpportunities: what the analysis did not check', () => {
 
   it('locations suppressed since the last run are not progress; a real fix next to them is', () => {
     const suppressedOnly = reconcileOpportunities([opp('a', 5, 'in_progress')], [opp('a', 3)], T1, { suppressed: { before: {}, after: { a: 2 } } });
-    expect(suppressedOnly.outcomes).toEqual([]);
+    expect(suppressedOnly.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'recounted', before: 5, after: 3, suppressed: 2, cause: 'suppressed', at: T1 }]);
+    expect(outcomeCounts(suppressedOnly.outcomes[0]!)).toBe('5 → 3 occurrences: what left was suppressed in the repository');
+    expect(suppressedOnly.opportunities[0]!.actual_impact).toBeUndefined();
     const fixedToo = reconcileOpportunities([opp('a', 5, 'in_progress')], [opp('a', 2)], T1, { suppressed: { before: {}, after: { a: 2 } } });
     expect(fixedToo.outcomes[0]!.kind).toBe('progress');
     // a suppression that was already there does not hide progress
@@ -315,12 +418,14 @@ describe('fixes next to a suppression', () => {
   it('progress says how many were fixed and how many suppressed', () => {
     const r = reconcileOpportunities([opp('a', 5, 'in_progress')], [opp('a', 2)], T1, { suppressed: { before: {}, after: { a: 2 } } });
     expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'progress', before: 5, after: 2, suppressed: 2, at: T1 }]);
-    expect(r.opportunities[0]!.actual_impact?.summary).toBe('Progress: 5 → 2 occurrences (1 fixed, 2 suppressed in the repository).');
+    expect(r.opportunities[0]!.actual_impact?.summary).toBe('Progress on 2026-11-27: 5 → 2 occurrences (1 fixed, 2 suppressed in the repository).');
   });
 
   it('more suppressions than locations that left hide no more than left', () => {
     // 4 → 3 while 2 were suppressed: one of the suppressed is a location found since; nothing was fixed
-    expect(reconcileOpportunities([opp('a', 4, 'accepted')], [opp('a', 3)], T1, { suppressed: { before: {}, after: { a: 2 } } }).outcomes).toEqual([]);
+    expect(reconcileOpportunities([opp('a', 4, 'accepted')], [opp('a', 3)], T1, { suppressed: { before: {}, after: { a: 2 } } }).outcomes).toEqual([
+      { opportunityId: 'a', ruleId: 'a', kind: 'recounted', before: 4, after: 3, suppressed: 1, cause: 'suppressed', at: T1 },
+    ]);
     // an opportunity with no locations of its own (a project-level finding) that stops firing was not "suppressed"
     const r = reconcileOpportunities([opp('a', 0, 'accepted')], [], T1, { suppressed: { before: {}, after: { a: 1 } } });
     expect(r.outcomes[0]).toMatchObject({ kind: 'validated', before: 0, after: 0 });

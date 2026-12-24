@@ -585,7 +585,7 @@ describe ('Webhook endpoints', () => {
     const body = JSON.parse(res.payload);
     expect(body).toHaveProperty('data');
     expect(Array.isArray(body.data)).toBe(true);
-    expect(body.data.length).toBe(7);
+    expect(body.data.length).toBe(8);
     const eventNames = body.data.map((e: { event: string }) => e.event);
     expect(eventNames).toContain('analysis.complete');
     expect(eventNames).toContain('analysis.failed');
@@ -593,6 +593,7 @@ describe ('Webhook endpoints', () => {
     expect(eventNames).toContain('opportunity.updated');
     expect(eventNames).toContain('outcome.validated');
     expect(eventNames).toContain('outcome.regressed');
+    expect(eventNames).toContain('outcome.grown');
   });
 
   it ('DELETE /api/v1/webhooks/:id returns 404 for unknown ID', async () => {

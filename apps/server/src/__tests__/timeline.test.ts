@@ -54,7 +54,7 @@ describe('buildTimeline', () => {
       failed('f', '2026-11-04T10:00:00.000Z', '2026-11-04T10:00:01.000Z', 'Could not clone'),
     ], outcomes, (id) => (id === 'o1' ? 'Insecure tokens' : undefined));
     expect(t.snapshots.map((s) => s.id)).toEqual(['a', 'b']);
-    expect(t.snapshots[1]!.changes).toEqual({ validated: 1, progress: 0, regressed: 0, no_longer_detected: 1 });
+    expect(t.snapshots[1]!.changes).toEqual({ validated: 1, progress: 0, grown: 0, regressed: 0, no_longer_detected: 1, recounted: 0 });
     expect(t.events.map((e) => e.type)).toEqual(['analysis_failed', 'regression', 'analysis', 'fix_verified', 'no_longer_detected', 'analysis']);
     expect(t.events.find((e) => e.type === 'fix_verified')!.title).toBe('Fix verified: Insecure tokens');
     expect(t.events.find((e) => e.type === 'no_longer_detected')!.title).toBe('No longer detected: ai.y');
@@ -96,7 +96,7 @@ describe('buildTimeline', () => {
       { opportunityId: 'back', ruleId: 'ai.w', kind: 'regressed', before: 0, after: 1, at: '2026-12-01T00:00:00.000Z' },
       { opportunityId: 'n', ruleId: 'ai.w', kind: 'new', before: 0, after: 1, at: '2027-01-01T00:00:00.000Z' }, // no verification
     ], () => undefined);
-    const none = { validated: 0, progress: 0, regressed: 0, no_longer_detected: 0 };
+    const none = { validated: 0, progress: 0, grown: 0, regressed: 0, no_longer_detected: 0, recounted: 0 };
     const quiet = { overall_health: null, opportunity_count: null, complete: null, same_scale: true, days_to_fix: null, engine_changed: false };
     expect(t.months).toEqual([
       { ...quiet, month: '2026-12', changes: { ...none, regressed: 1 } },
