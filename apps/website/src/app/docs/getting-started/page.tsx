@@ -100,7 +100,7 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
         </p>
         <p>
           With <code>base</code>, the job judges what the pull request does rather than the repository as it stands: the base and the
-          head are analyzed by the same rules, the job&apos;s summary lists the findings the change introduces, fixes and suppresses,
+          head are analyzed by the same rules, the job&apos;s summary shows each finding the change introduces with its code and its fix, lists those it fixes and suppresses,
           and <code>gate: true</code> fails it only on a finding the change introduces at or above the failing threshold, so older
           findings do not block it. The same answer comes from <code>recurrsive change</code> before a push and from MCP&apos;s{' '}
           <code>check_change</code> for a coding agent between two edits.

@@ -19,12 +19,14 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
-import { SeveritySchema, type Severity } from '@recurrsive/core';
-import { analyzeChange, changeLine, changeMarkdown, headDescription, notJudgedLine, userFactCacheFile, withFailOn, type ChangeReport, type FindingChange, type SideAnalysis } from '@recurrsive/engine';
+import { namesOf, SeveritySchema, type Severity } from '@recurrsive/core';
+import { changeMarkdown } from '@recurrsive/presentation';
+import { analyzeChange, changeLine, headDescription, notJudgedLine, userFactCacheFile, withFailOn, type ChangeReport, type FindingChange, type SideAnalysis } from '@recurrsive/engine';
 import { gateOf, loadConfig } from '../config/loader.js';
 import { outputDirOf } from '../local/analysis-output.js';
 import { projectDirProblem } from '../local/project-dir.js';
 import { selectAnalyzers } from './analyze.js';
+import { printCaseBody } from '../output/cases.js';
 import { banner, bold, dim, error, green, header, info, red, warning, withCode, yellow } from '../output/terminal.js';
 
 const SEVERITIES: readonly Severity[] = SeveritySchema.options;
@@ -55,16 +57,36 @@ function fileCache(outputDir: string) {
     },
     write: async (key: string, value: SideAnalysis): Promise<void> => {
       await mkdir(dir, { recursive: true });
+      // Its own to forget: what is kept here is no part of the repository, nor of what a change does
+      await writeFile(join(dir, '.gitignore'), '*\n', 'utf-8');
       await writeFile(path(key), JSON.stringify(value), 'utf-8');
     },
   };
 }
 
-function printList(title: string, list: readonly FindingChange[], mark: (c: FindingChange) => string = () => ''): void {
+function printList(title: string, list: readonly FindingChange[]): void {
   if (list.length === 0) return;
   header(`${title} (${list.length})`);
-  for (const c of list) console.log(`  ${mark(c)}${withCode(changeLine(c))}`);
+  for (const c of list) console.log(`  ${withCode(changeLine(c))}`);
   console.log('');
+}
+
+/** What a change introduces: each with what is wrong, the code there and how to fix it, as far as it is said in full. */
+function printIntroduced(list: readonly FindingChange[]): void {
+  if (list.length === 0) return;
+  header(`Introduced (${list.length})`);
+  for (const c of list) {
+    const gate = c.gate === 'fail' ? red('fails the gate · ') : c.gate === 'warn' ? yellow('warns · ') : '';
+    console.log(`  ${gate}${withCode(changeLine(c))}`);
+    if (!c.detail) continue;
+    if (c.detail.known_as.length > 0) console.log(dim(`     also called ${namesOf(c.detail.known_as)}`));
+    console.log(`\n     ${withCode(c.detail.statement)}`);
+    if (c.detail.code_note) console.log(dim(`     ${c.detail.code_note}`));
+    if (c.before > 0 && c.detail.on_written_lines) console.log(dim('     The places this change wrote:'));
+    printCaseBody(c.detail);
+    if (c.detail.fix) console.log(`\n     ${bold('Fix:')} ${withCode(c.detail.fix)}`);
+    console.log('');
+  }
 }
 
 function printReport(report: ChangeReport): void {
@@ -72,7 +94,7 @@ function printReport(report: ChangeReport): void {
   info(dim(`Judged against ${report.base.ref} (${report.base.commit.slice(0, 10)}), at ${at}.`));
   info(dim(report.rules));
   console.log('');
-  printList('Introduced', report.introduced, (c) => (c.gate === 'fail' ? red('fails the gate · ') : c.gate === 'warn' ? yellow('warns · ') : ''));
+  printIntroduced(report.introduced);
   printList('Fixed', report.fixed);
   printList('Suppressed in the code (a decision, not a fix)', report.suppressed);
   printList('No longer judged (not counted as fixed)', report.noLongerAssessed);

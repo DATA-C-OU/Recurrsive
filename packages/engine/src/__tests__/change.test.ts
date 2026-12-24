@@ -5,10 +5,10 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { analyzeChange, changeMarkdown, notJudgedLine, type SideAnalysis } from '../change.js';
+import { analyzeChange, headDescription, notJudgedLine, type SideAnalysis } from '../change.js';
 import { DEFAULT_GATE } from '../gate.js';
 import { analyzeProject } from '../pipeline.js';
 import { coverageReport } from '../coverage.js';
@@ -52,7 +52,7 @@ describe('what a change does', () => {
 
     expect(report.base).toEqual({ ref: 'HEAD', commit: git('rev-parse', 'HEAD') });
     expect(report.head.uncommitted).toEqual(['Dockerfile', 'src/config.ts', 'src/server-copy.ts']);
-    expect(changeMarkdown(report)).toContain(`at ${report.head.commit!.slice(0, 10)} with 3 uncommitted files (Dockerfile, src/config.ts, src/server-copy.ts)`);
+    expect(headDescription(report.head)).toBe(`${report.head.commit!.slice(0, 10)} with 3 uncommitted files (Dockerfile, src/config.ts, src/server-copy.ts)`);
     expect(report.fixed.map((c) => c.rule).sort()).toEqual(['security.container-runs-as-root', 'security.unpinned-base-image']);
     expect(report.fixed.every((c) => c.after === 0 && c.before === 1)).toBe(true);
     expect(report.noLongerAssessed.map((c) => c.locations[0]!.file).sort()).toEqual(['src/App.tsx', 'src/config.ts', 'src/llm.ts']);
@@ -116,6 +116,51 @@ describe('what a change does', () => {
     expect(analyses).toBe(1);
 
     await expect(analyzeChange(dir, { base: 'no-such-branch' })).rejects.toThrow('No commit "no-such-branch" in this repository.');
+  }, 120_000);
+
+  it('says what it introduces in full: what is wrong, the code on the lines the change wrote, and the fix', async () => {
+    const lines = (await readFile(join(dir, 'src/server.ts'), 'utf8')).split('\n');
+    const wrote = ["app.post('/cats', async (req, res) => {", "  const rows = await db.query(`SELECT * FROM cats WHERE name = '${req.body.name}'`);", '  res.json({ rows });', '});'];
+    await writeFile(join(dir, 'src/server.ts'), [...lines, ...wrote].join('\n'));
+    const at = lines.length + 2;
+    const sqlOf = async (options: Parameters<typeof analyzeChange>[1]) => (await analyzeChange(dir, options)).introduced.find((c) => c.rule === 'security.sql-built-from-input')!;
+
+    // The file held one such query before: the place shown is the one the change wrote
+    const sql = await sqlOf({ base: 'HEAD' });
+    expect(sql).toMatchObject({ before: 1, after: 2, detail: { on_written_lines: true, code_note: null, known_as: expect.arrayContaining([expect.objectContaining({ name: 'CWE-89' })]) } });
+    expect(sql.detail!.fix).toContain('bound parameters');
+    expect(sql.detail!.locations.map((l) => l.start_line)).toEqual([at]);
+    expect(sql.detail!.locations[0]!.code!.lines.find((l) => l.n === at)!.text).toBe(wrote[1]);
+
+    // On its host only where the commit is there, and never for a file the working tree changes on top of it
+    git('remote', 'add', 'origin', 'https://github.com/acme/cats.git');
+    git('commit', '--quiet', '-am', 'cats');
+    const head = git('rev-parse', 'HEAD');
+    expect((await sqlOf({ base: 'HEAD~1' })).detail!.locations[0]!.url).toBeUndefined();
+    git('update-ref', 'refs/remotes/origin/cats', head);
+    expect((await sqlOf({ base: 'HEAD~1' })).detail!.locations[0]!.url).toBe(`https://github.com/acme/cats/blob/${head}/src/server.ts#L${at}`);
+    await writeFile(join(dir, 'src/server.ts'), [...lines, ...wrote, '// more'].join('\n'));
+    expect((await sqlOf({ base: 'HEAD~1' })).detail!.locations[0]!.url).toBeUndefined();
+
+    // A repository that keeps no code with its results shows none here either, and says so
+    await mkdir(join(dir, '.recurrsive'), { recursive: true });
+    await writeFile(join(dir, '.recurrsive/config.json'), JSON.stringify({ output: { code: false } }));
+    const without = (await sqlOf({ base: 'HEAD~1' })).detail!;
+    expect(without.locations.every((l) => l.code === undefined)).toBe(true);
+    expect(without.code_note).toContain('output.code');
+  }, 240_000);
+
+  it('runs no program a repository names for its diffs', async () => {
+    const ran = join(root, 'ran');
+    git('config', 'diff.external', `sh -c 'touch ${ran}'`);
+    git('config', 'diff.evil.textconv', `sh -c 'touch ${ran}; cat "$0"'`);
+    await writeFile(join(dir, '.gitattributes'), '*.ts diff=evil\n');
+    await cp(join(dir, 'src/server.ts'), join(dir, 'src/server-copy.ts'));
+    await writeFile(join(dir, 'src/config.ts'), `${await readFile(join(dir, 'src/config.ts'), 'utf8')}\nexport const more = eval(process.argv[2]!);\n`);
+    const report = await analyzeChange(dir, { base: 'HEAD' });
+    // A file git does not track yet is written whole
+    expect(report.introduced.find((c) => c.rule === 'security.sql-built-from-input')!.detail!.on_written_lines).toBe(true);
+    await expect(readFile(ran)).rejects.toThrow('ENOENT');
   }, 120_000);
 
   it('judges what it introduces by the rules in force: a project that fails on critical only warns on high', async () => {

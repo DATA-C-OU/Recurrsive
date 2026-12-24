@@ -35,14 +35,19 @@ export interface OpportunityCases {
   code_note: string | null;
 }
 
+/** A finding as a person reads it: what is wrong, its places with the code of the first `withCode`, and what else it rests on. */
+export function caseOf(f: Finding, source: CodeSource, withCode?: number): OpportunityCase {
+  return { finding_id: f.id, statement: statementOf(f), severity: f.severity, locations: placesWithCode(f.locations, source, withCode), evidence: f.evidence.filter((e) => e.type !== 'code') };
+}
+
 /** An opportunity's cases in the analysis that made these findings. */
 export function casesOf(opportunity: Pick<Opportunity, 'tags' | 'reasoning'>, findings: readonly Finding[], source: CodeSource, { cases: most = 100, withCode = 100 }: CasesSize = {}): OpportunityCases {
   const group = findingsOfRule(findings, ruleOf(opportunity));
   let room = withCode;
   const cases = group.slice(0, most).map((f): OpportunityCase => {
-    const locations = placesWithCode(f.locations, source, room);
-    room = Math.max(0, room - locations.length);
-    return { finding_id: f.id, statement: statementOf(f), severity: f.severity, locations, evidence: f.evidence.filter((e) => e.type !== 'code') };
+    const one = caseOf(f, source, room);
+    room = Math.max(0, room - one.locations.length);
+    return one;
   });
   return { cases, case_count: group.length, code_note: whyNoCode(cases.flatMap((c) => c.locations), source.kept, withCode) };
 }

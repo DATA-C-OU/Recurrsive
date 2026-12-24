@@ -9,6 +9,9 @@
 // An opportunity's cases, with their code, as Markdown
 export { caseLines } from './cases.js';
 
+// What a change does, as Markdown
+export { changeMarkdown } from './change.js';
+
 // An opportunity handed to a coding agent
 export { FIX_CONDUCT, fixPrompt } from './fix-prompt.js';
 
