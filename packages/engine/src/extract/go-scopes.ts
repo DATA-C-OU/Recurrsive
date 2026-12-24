@@ -27,6 +27,9 @@ export interface Given {
   parameter?: { fn: SyntaxNode; at: number | undefined };
 }
 
+/** A variable, by all that its block declares it as; one of the file's top level, or of another file, by its name. */
+export type Variable = readonly Given[] | string;
+
 /** What a package gives when one of its functions is called, by the package's path and the function: what the files of a project cannot say. */
 const MAKES: ReadonlyMap<string, string> = new Map([
   ['net/http.NewServeMux', 'net/http.ServeMux'], ['net/http.NewRequest', 'net/http.Request'], ['net/http.NewRequestWithContext', 'net/http.Request'],
@@ -82,6 +85,8 @@ export class GoScopes {
   /** The methods the file declares, by `Type.name`. */
   readonly methods = new Map<string, SyntaxNode>();
   private readonly blocks = new Map<SyntaxNode, Map<string, Given[]>>();
+  /** The nearest block that declares anything, for each: itself, or one around it. */
+  private readonly declaring = new Map<SyntaxNode, SyntaxNode | undefined>();
   /** What names are given again after they are declared (`r = r.Subrouter()`): by the list of the block that declares one, or by the name of one of the file's top level. */
   private again: Map<readonly Given[] | string, Given[]> | undefined;
   /** Everything a name of a block is given, in the order it is written, by the list of the block that declares it. */
@@ -104,14 +109,33 @@ export class GoScopes {
     return this.binding(use.text, use)?.given;
   }
 
+  /** The variable a name is where it is used: two of one name in two blocks are two. */
+  variable(use: SyntaxNode): Variable {
+    return this.binding(use.text, use)?.declared ?? use.text;
+  }
+
   /** The declaration a name means where it is used, with the others its block has of it. */
   private binding(name: string, use: SyntaxNode): { given: Given; declared: readonly Given[] } | undefined {
-    for (let at = use.parent; at; at = at.parent) {
-      const declared = BLOCKS.has(at.type) ? this.declaredIn(at).get(name) : undefined;
+    for (let at = this.declaringAround(use); at; at = this.declaringAround(at)) {
+      const declared = this.declaredIn(at).get(name);
       const given = declared && lastBefore(declared, use);
       if (given) return { given, declared };
     }
     return undefined;
+  }
+
+  /** The nearest block around a node that declares anything: most declare nothing, and are passed over once for all who ask. */
+  private declaringAround(node: SyntaxNode): SyntaxNode | undefined {
+    const passed: SyntaxNode[] = [];
+    let at = node.parent;
+    for (; at; at = at.parent) {
+      if (!BLOCKS.has(at.type)) continue;
+      if (this.declaring.has(at)) { at = this.declaring.get(at) ?? null; break; }
+      passed.push(at);
+      if (this.declaredIn(at).size > 0) break;
+    }
+    for (const block of passed) this.declaring.set(block, at ?? undefined);
+    return at ?? undefined;
   }
 
   /**
@@ -281,6 +305,8 @@ export class GoScopes {
     const given = this.givenTo(name);
     if (given) return this.typeOfGiven(given, deep);
     const spec = this.top.get(name.text);
+    // Declared by another file of the package: said by its name, for whoever joins the files
+    if (!spec && !this.packages.has(name.text) && !BUILT_IN.has(name.text)) return name.text;
     if (spec?.type !== 'var_spec') return undefined;
     const declared = spec.childForFieldName('type');
     const value = this.valueAtTop(name.text);
@@ -377,6 +403,9 @@ export class GoScopes {
   }
 }
 
+/** The first parts of the standard library's paths. */
+export const STANDARD: ReadonlySet<string> = new Set(('archive bufio builtin bytes cmp compress container context crypto database debug embed encoding errors expvar flag fmt go hash html image index internal io iter log maps math mime net os path plugin reflect regexp runtime slices sort strconv strings structs sync syscall testing text time unicode unique unsafe weak C').split(' '));
+
 /** The functions the language gives every file. */
 export const BUILT_IN: ReadonlySet<string> = new Set([
   'append', 'cap', 'clear', 'close', 'complex', 'copy', 'delete', 'imag', 'len', 'make', 'max', 'min', 'new', 'panic', 'print', 'println', 'real', 'recover',
@@ -426,7 +455,10 @@ function inOtherArm(a: SyntaxNode, b: SyntaxNode): boolean {
     const above = at.parent;
     if (!isInside(b, above)) continue;
     if (above.type === 'if_statement') return above.childForFieldName('consequence') === at && isInside(b, above.childForFieldName('alternative') ?? undefined);
-    return /_switch_statement$|^select_statement$/.test(above.type) && /_case$/.test(at.type) && !isInside(b, at) && above.namedChildren.some((c) => /_case$/.test(c.type) && isInside(b, c));
+    if (!/_switch_statement$|^select_statement$/.test(above.type) || !/_case$/.test(at.type) || isInside(b, at)) return false;
+    let arm = b;
+    while (arm.parent && arm.parent !== above) arm = arm.parent;
+    return /_case$/.test(arm.type);
   }
   return false;
 }

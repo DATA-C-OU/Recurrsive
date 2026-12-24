@@ -3,7 +3,7 @@
  */
 
 import { posix } from 'node:path';
-import { listed, addUnder, COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, plural, repairsItsFiles, SCREEN_LINES, routeName, inTextOrder } from '@recurrsive/core';
+import { listed, addUnder, packageIsDirectory, COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, plural, repairsItsFiles, SCREEN_LINES, routeName, inTextOrder } from '@recurrsive/core';
 import type { FactLocation, PerformanceFact, ProjectFacts } from '@recurrsive/core';
 import type { FactIndex, Rule, RuleHit } from './framework.js';
 import { commitEvidence, fileLoc, listedCommits, perFile, quantile, wholeFile } from './framework.js';
@@ -474,8 +474,8 @@ export const architectureRules: Rule[] = [
       if (!history) return [];
       const source = (path: string): boolean => ix.isProduct(path) && ix.files.get(path)?.role === 'source';
       // A pair where one imports the other says so in the code already (through a barrel it does not: the dependency is not visible where the change is made)
-      // An import of Go names a directory: every file of it
-      const imported = (path: string): string => (ix.files.get(path)?.language === 'go' ? posix.dirname(path) : path);
+      // An import that names a directory names every file of it
+      const imported = (path: string): string => (packageIsDirectory(ix.files.get(path)?.language) ? posix.dirname(path) : path);
       const imports = new Set(facts.imports.flatMap((i) => (i.resolved ? [`${i.file}\0${imported(i.resolved)}`] : [])));
       const explicit = (a: string, b: string): boolean => imports.has(`${a}\0${imported(b)}`) || imports.has(`${b}\0${imported(a)}`);
       return history.coupling

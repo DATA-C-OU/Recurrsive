@@ -1,7 +1,7 @@
 /** How the statements of a Python function branch, for ./held.ts: where each part opens, what is known in it, and where it goes on to. */
 
 import { appendAll } from '@recurrsive/core';
-import type { Check } from './conditions.js';
+import type { Check, Known } from './conditions.js';
 import type { Leaves, Statements } from './held.js';
 import type { SyntaxNode } from './syntax-tree.js';
 
@@ -59,21 +59,11 @@ const standsAlone = (n: SyntaxNode): boolean => {
   return statement !== undefined && n.parent?.type !== statement && !(n.type === 'case_clause' && n.parent?.type === 'block' && n.parent.parent?.type === statement);
 };
 
-export interface Known {
-  /** What a condition says where it was true, or false. */
-  when(condition: SyntaxNode, is: boolean): ReadonlyArray<Check<SyntaxNode>>;
-  /** What checks say holds from here on. */
-  know(checks: ReadonlyArray<Check<SyntaxNode>>): void;
-  /** A round of a loop starts; and the loop is over, having gone through all it was given. */
-  roundStarts(loop: SyntaxNode): void;
-  roundEnds(loop: SyntaxNode): (() => void) | undefined;
-}
-
 export class PythonFlow {
   /** What is known where none of the branches read so far of each open `if` ran. */
   private readonly otherwise: Array<Array<Check<SyntaxNode>>> = [];
 
-  constructor(private readonly held: Statements, private readonly known: Known) {}
+  constructor(private readonly held: Statements, private readonly known: Known<SyntaxNode>) {}
 
   enter(n: SyntaxNode): void {
     if (standsAlone(n)) return;

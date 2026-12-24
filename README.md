@@ -140,13 +140,14 @@ at `GET /api/v1/rules`. Rules can be disabled per deployment.
 Vue, Svelte and Astro components, at its lines in the component's file. A
 component's markup and styles are not: the rules that read markup say of each
 component that they did not judge it. Each rule says which languages it reads.
-Go is the newest, and 10 of the 38 rules that read code check it: HTTP
-requests that may wait without end, dropped errors, certificates that are not
-checked, complex functions, hotspots, files that change together, code only
-one person changes, undocumented variables, duplicate routes and drift from
-an OpenAPI description. Those that follow request data, or read calls to
-language models, do not read Go yet, and an analysis of a Go project names
-them as no part of it. Source in another programming language
+Go is the newest, and 13 of the 38 rules that read code check it: request
+data written into SQL, given to a shell or choosing the address the server
+connects to, HTTP requests that may wait without end, dropped errors,
+certificates that are not checked, complex functions, hotspots, files that
+change together, code only one person changes, undocumented variables,
+duplicate routes and drift from an OpenAPI description. Those that read calls
+to language models do not read Go yet, and an analysis of a Go project names
+what is no part of it. Source in another programming language
 (Java, C#, Rust and the others GitHub knows by a file's extension) is
 recognized and not read: an analysis says
 how many source files the rules that read code did not read, those rules say

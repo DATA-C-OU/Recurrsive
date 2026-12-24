@@ -114,6 +114,22 @@ they remain in the git history.
   the 15 in the five nobody had looked at, 6 and then 10, before what they
   missed was read. What a handler's types and a model's class say counts: a
   number, listed words, a pattern, a method that checks the field.
+- The same for Go (net/http, Gin, Echo, Fiber, chi, gorilla/mux, HttpRouter;
+  the methods of a gRPC, Connect or GraphQL server): request data written
+  into SQL, by the types of database/sql, sqlx, pgx, GORM and the builders,
+  given to a shell, or choosing the address a server connects to. On 48
+  public projects the rules name 22 places, each read against the code: 19
+  are right and 3 debatable. Of 38 flaws in eight training projects nobody
+  had looked at, listed first, they found 19, and they say nothing of the 11
+  places those projects document as safe.
+- A text a database runs is SQL, whatever it looks like: `"select " +
+  columns`, `"vacuum " + name` and `"create database " + name` hold no whole
+  statement and were passed over, in every language. What only might be a
+  database's still has to look like SQL.
+- A Go function declared once for each build is followed in each of them; a
+  call led to the first alone, so what only one system's build does with
+  request data could be missed. A method of an interface is followed to
+  every type that has all it asks for, where it stopped at three.
 - "Work that holds the server's thread" follows Python as it follows
   TypeScript. It looked for an opened file or `time.sleep` written in an
   async function itself, and took a check of whether a file is there for one

@@ -11,7 +11,7 @@ import { asText, propertyOf } from './carried-values.js';
 import type { PythonCarried } from './python-carried.js';
 import { isText, keywordArguments, lastName, positional, strValue, unwrapped } from './python-syntax.js';
 import type { SyntaxNode } from './syntax-tree.js';
-import { holdsSql } from './sql-text.js';
+import { runsAsSql } from './sql-text.js';
 
 /** What a call names, by the full name of the module it comes from (`subprocess.run` for `run`, `sp.run`); undefined for what is called on a value. */
 export type FullName = (callee: SyntaxNode) => string | undefined;
@@ -160,15 +160,15 @@ export class KeptSql {
 
   /** A name is given a text, or has one added to it. */
   given(name: string, value: SyntaxNode, statement: SyntaxNode): void {
-    if (this.kept.has(name) ? this.carried.inText(value).length > 0 : holdsSql(this.written(value))) this.kept.set(name, statement);
+    if (this.kept.has(name) ? this.carried.inText(value).length > 0 : runsAsSql(this.written(value))) this.kept.set(name, statement);
   }
 
   /** The SQL an argument is, where it is built: written in place, kept under a name first, or handed to a function that makes the query of it (`execute(terminated("select …"))`). */
-  builtAs(text: SyntaxNode, call: SyntaxNode): SyntaxNode | undefined {
+  builtAs(text: SyntaxNode, call: SyntaxNode, isSql = runsAsSql): SyntaxNode | undefined {
     const x = unwrapped(text);
-    if (isAssembled(x) && holdsSql(this.written(x))) return call;
+    if (isAssembled(x) && isSql(this.written(x))) return call;
     if (x.type === 'call') {
-      for (const a of positional(x)) { const built = this.builtAs(a, a); if (built) return built; }
+      for (const a of positional(x)) { const built = this.builtAs(a, a, isSql); if (built) return built; }
       return undefined;
     }
     return x.type === 'identifier' && this.carried.inText(x).length > 0 ? this.kept.get(x.text) : undefined;

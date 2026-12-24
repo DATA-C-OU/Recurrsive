@@ -77,7 +77,9 @@ describe('how many rules the product says it has', () => {
     const named: Record<string, RegExp> = {
       'api.duplicate-route': /duplicate routes/, 'api.spec-drift': /drift from an OpenAPI description/, 'architecture.change-coupling': /files that change together|what the git history says of the code/,
       'architecture.complex-function': /complex functions/, 'architecture.hotspot': /hotspots|what the git history says of the code/, 'architecture.knowledge-concentration': /code only one person changes|what the git history says of the code/,
-      'docs.undocumented-env-vars': /undocumented variables/, 'reliability.http-call-without-timeout': /HTTP requests that may wait without end/, 'reliability.swallowed-error': /dropped errors/, 'security.tls-verification-disabled': /certificates that are not checked/,
+      'docs.undocumented-env-vars': /undocumented variables/, 'reliability.http-call-without-timeout': /HTTP requests that may wait without end/, 'reliability.swallowed-error': /dropped errors/,
+      'security.request-chooses-server-url': /choosing the address the server connects to/, 'security.shell-command-from-input': /given to a shell/, 'security.sql-built-from-input': /request data written into SQL/,
+      'security.tls-verification-disabled': /certificates that are not checked/,
     };
     expect(go).toEqual(Object.keys(named));
     for (const doc of ['README.md', join('apps', 'website', 'src', 'app', 'page.tsx')]) {

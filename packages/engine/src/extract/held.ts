@@ -50,8 +50,11 @@ export class Held<K> {
   /** No way leads to where the walk stands: every part of a statement before it left. */
   private unreached = false;
 
-  /** @param initially - What a name holds before the walk has given it anything: what a parameter is handed. Asked once for each name. */
-  constructor(private readonly initially: (name: K) => Values) {}
+  /**
+   * @param initially - What a name holds before the walk has given it anything: what a parameter is handed. Asked once for each name.
+   * @param outlives - Whether a name first given a value inside a function is one that is there after it (a file's own variable). Where a language can say, a function that returns in many places does not carry each of its own variables out of each.
+   */
+  constructor(private readonly initially: (name: K) => Values, private readonly outlives: (name: K) => boolean = () => true) {}
 
   of(name: K): Values {
     return this.now.get(name) ?? this.atFirst(name);
@@ -106,7 +109,7 @@ export class Held<K> {
       else {
         let to = this.forks.length - 1;
         while (to >= 0 && !this.forks[to]!.ends.has(leaves)) to -= 1;
-        if (to >= 0) this.forks[to]!.ways.push(this.given(this.forks.slice(to)));
+        if (to >= 0) this.forks[to]!.ways.push(this.given(this.forks.slice(to), leaves === 'returns' ? this.forks[to] : undefined));
       }
     }
     for (const [name, values] of fork.before) if (values === undefined) this.now.delete(name); else this.now.set(name, values);
@@ -114,10 +117,11 @@ export class Held<K> {
     this.unreached = false;
   }
 
-  /** What every name given a value since these statements' parts started holds now. */
-  private given(forks: ReadonlyArray<Fork<K>>): Way<K> {
+  /** What every name given a value since these statements' parts started holds now: out of a function, those that are there after it. */
+  private given(forks: ReadonlyArray<Fork<K>>, outOf?: Fork<K>): Way<K> {
     const way = new Map<K, Values>();
-    for (const fork of forks) for (const name of fork.before?.keys() ?? []) way.set(name, this.of(name));
+    const stays = (name: K): boolean => outOf?.before !== undefined && outOf.before.has(name) && outOf.before.get(name) === undefined && !this.outlives(name);
+    for (const fork of forks) for (const name of fork.before?.keys() ?? []) if (!stays(name)) way.set(name, this.of(name));
     return way;
   }
 
