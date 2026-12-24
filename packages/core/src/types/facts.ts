@@ -323,6 +323,12 @@ export interface ExportFact {
    * name here are one thing under two names (`export function Nav` and `export default Nav`): used if either is.
    */
   local?: string;
+  /**
+   * It is a constant whose value is text written in the code: the names of other files that text is made
+   * with too, as this file writes them (none when it is all here). Text kept in one file and used in
+   * another is as much the project's own as text written where it is used.
+   */
+  written?: string[];
 }
 
 export type HttpFramework = 'fastify' | 'express' | 'hono' | 'koa' | 'nextjs' | 'nuxt' | 'astro' | 'remix' | 'sveltekit' | 'solid-start' | 'nestjs' | 'flask' | 'fastapi' | 'django' | 'starlette' | 'aiohttp' | 'tornado' | 'falcon'
@@ -578,8 +584,10 @@ export type DangerousKind =
 
 export interface DangerousCallFact {
   kind: DangerousKind;
-  /** The risky argument is built from non-literal input. */
+  /** The risky argument is made while the program runs, not text written in the project. */
   dynamic: boolean;
+  /** Names of other files that are all that keeps the argument from being text written here: where each is such text ({@link ExportFact.written}), so is the argument. */
+  writtenIf?: string[];
   /**
    * An interpolated value is visibly derived from request/user input
    * (`req.*`, `body`, `params`, `query`, `input`, …). Interpolated code

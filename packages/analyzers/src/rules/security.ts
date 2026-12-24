@@ -148,7 +148,7 @@ export const securityRules: Rule[] = [
     category: 'security',
     severity: 'medium',
     precision: 0.6,
-    basis: 'AST: innerHTML/outerHTML assignment or dangerouslySetInnerHTML with a value that is not text written in the file (a literal, a template or constant made only of such)',
+    basis: 'AST: innerHTML/outerHTML assignment or dangerouslySetInnerHTML with a value that is not text written in the code (a literal, a template made only of such, or a constant that is one, in that file or another)',
     rationale: 'Unescaped HTML from data is the classic stored/reflected XSS vector: it runs script in your users\' sessions.',
     fix: 'Render text instead of HTML, or sanitize with a maintained sanitizer (DOMPurify) at the point of insertion.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },

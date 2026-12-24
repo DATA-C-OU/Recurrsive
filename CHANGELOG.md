@@ -44,6 +44,9 @@ they remain in the git history.
   longer has a column too many: the levels were removed from the index, their
   columns were not.
 - An impact no runtime data would quantify is said as that, on every surface.
+- Text a constant of another file holds is text written in the code: put into
+  a page, a shell or `eval`, it is no longer reported as built from dynamic
+  values (TypeScript and JavaScript). Found by Recurrsive on itself.
 - A credential redacted on one line is redacted wherever else in the file it
   stands, no preview of one shows more than a quarter of it, and a template's
   expression (`password = '${hash(input)}'`) is not taken for one.

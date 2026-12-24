@@ -108,11 +108,13 @@ function givenTo(binding: ts.Node, sf: ts.SourceFile): ts.Expression[] | undefin
  * Whether a command is all the program's own: text written in the file, the
  * program's own place, and what is made of the two; a variable that is only
  * ever given such, or a parameter every call of the file gives such.
+ *
+ * @param elsewhere - As in {@link isWrittenText}: takes the names other files give that it is made with.
  */
-export function isOwnText(e: ts.Expression, asked: ReadonlySet<ts.Node> = new Set()): boolean {
+export function isOwnText(e: ts.Expression, elsewhere?: Set<string>, asked: ReadonlySet<ts.Node> = new Set()): boolean {
   const x = unwrap(e);
-  if (isWrittenText(x) || OWN_PLACE.test(chainText(x) ?? x.getText())) return true;
-  const own = (part: ts.Expression): boolean => isOwnText(part, asked);
+  if (isWrittenText(x, elsewhere) || OWN_PLACE.test(chainText(x) ?? x.getText())) return true;
+  const own = (part: ts.Expression): boolean => isOwnText(part, elsewhere, asked);
   if (ts.isTemplateExpression(x)) return x.templateSpans.every((s) => own(s.expression));
   if (ts.isBinaryExpression(x)) return [ts.SyntaxKind.PlusToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(x.operatorToken.kind) && own(x.left) && own(x.right);
   if (ts.isConditionalExpression(x)) return own(x.whenTrue) && own(x.whenFalse);
@@ -122,7 +124,7 @@ export function isOwnText(e: ts.Expression, asked: ReadonlySet<ts.Node> = new Se
   // `command = `${command} --all``: what it held is asked of already
   if (binding && asked.has(binding)) return true;
   const given = binding && givenTo(binding, x.getSourceFile());
-  return given !== undefined && given.length > 0 && given.every((g) => isOwnText(g, new Set([...asked, binding!])));
+  return given !== undefined && given.length > 0 && given.every((g) => isOwnText(g, elsewhere, new Set([...asked, binding!])));
 }
 
 /** Names child_process is commonly kept under, for a file whose binding of it cannot be read. */
