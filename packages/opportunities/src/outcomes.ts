@@ -42,6 +42,7 @@
 
 import { plural } from '@recurrsive/core';
 import type { Impact, Opportunity, OpportunityStatus, RuleFeedback } from '@recurrsive/core';
+import { rankOpportunities } from './ranking.js';
 
 /**
  * - validated: the rule stopped firing after a tracked change (accepted → implemented), or after the code it was found in changed
@@ -399,6 +400,51 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
   // What is left of the previous run no longer fires
   for (const old of prev.values()) steps.push(reconciliation.noLongerFiring(old));
   return { opportunities: steps.map((s) => s.opportunity), outcomes: steps.flatMap((s) => (s.outcome ? [s.outcome] : [])) };
+}
+
+/** One opportunity as it was and as it is: whether someone decided on it in between. */
+const sameDecision = (a: Opportunity | undefined, b: Opportunity): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/** An analysis judged against the decisions it began from, and all it needs to be judged again. */
+export interface Judgment extends ReconcileResult {
+  /** The opportunities it was judged against. */
+  readonly against: readonly Opportunity[];
+  /** The same judgment against other decisions. */
+  readonly judge: (previous: readonly Opportunity[]) => ReconcileResult;
+}
+
+/** Judge a run against the decisions as they are now, keeping what judging it again needs. */
+export function judgeRun(previous: readonly Opportunity[], current: readonly Opportunity[], now: string, scope: ReconcileScope = {}): Judgment {
+  const judge = (before: readonly Opportunity[]): ReconcileResult => {
+    const { opportunities, outcomes } = reconcileOpportunities(before, current, now, scope);
+    return { opportunities: rankOpportunities(opportunities), outcomes };
+  };
+  return { ...judge(previous), against: previous, judge };
+}
+
+/**
+ * What a run leaves, by the decisions as they are when it ends. An analysis
+ * takes a while (a model's reading, minutes), and whoever decides meanwhile
+ * decides on what the run began from: what they decided is judged with the
+ * run, and never written over by it. Everything nobody touched stays as the
+ * run and its reading made it.
+ *
+ * @param judgment - The run judged when its reading began.
+ * @param read - Its opportunities with what the reading said of them.
+ * @param latest - The opportunities of the analysis before, as they are now.
+ */
+export function settleRun(judgment: Judgment, read: readonly Opportunity[], latest: readonly Opportunity[]): ReconcileResult {
+  const began = new Map(judgment.against.map((o) => [o.id, o]));
+  const decided = new Set(latest.filter((o) => !sameDecision(began.get(o.id), o)).map((o) => o.id));
+  if (decided.size === 0) return { opportunities: [...read], outcomes: judgment.outcomes };
+  const again = judgment.judge(latest);
+  const said = new Map(read.map((o) => [o.id, o]));
+  const opportunities = again.opportunities.map((o): Opportunity => {
+    const reading = said.get(o.id);
+    if (!reading) return o;
+    return decided.has(o.id) ? { ...o, ...(reading.explanation ? { explanation: reading.explanation } : {}) } : reading;
+  });
+  return { opportunities: rankOpportunities(opportunities), outcomes: again.outcomes };
 }
 
 /**

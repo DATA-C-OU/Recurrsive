@@ -16,6 +16,7 @@ vi.hoisted(() => {
 import { createServer } from '../index.js';
 import { onServerEvent, type WSEvent } from '../events/bus.js';
 import { projects } from '../project-states.js';
+import { store } from '../store.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
 import { waitWhile } from './helpers/eventually.js';
@@ -134,5 +135,29 @@ describe('decisions', () => {
     const after = await target();
     expect(after).toMatchObject({ id: before.id, status: 'rejected', false_positive: true });
     expect(after.confidence).toBeLessThan(before.confidence);
+  });
+
+  it('one made while the project is being analyzed again stands: the run judges it, and never writes over it', async () => {
+    const list = async () => (await app.inject({ method: 'GET', url: `/api/v1/opportunities?limit=200&project=${projectId}`, headers: admin })).json().data as Opp[];
+    const [first, second] = (await list()).filter((o) => o.status === 'proposed');
+    expect(first && second, 'two opportunities nobody decided on').toBeTruthy();
+    // As late in a run as anything is said of it before it ends: what it began from was read long before
+    const answers: Array<Promise<{ statusCode: number }>> = [];
+    const off = onServerEvent((e: WSEvent) => {
+      if (answers.length > 0 || e.type !== 'analysis:progress' || (e.data as { stage?: string }).stage !== 'opportunities') return;
+      answers.push(patch(first!.id, { status: 'accepted' }), patch(second!.id, { status: 'rejected', reason: 'known, and wanted' }));
+    });
+    try {
+      await analyze();
+    } finally {
+      off();
+    }
+    expect((await Promise.all(answers)).map((r) => r.statusCode)).toEqual([200, 200]);
+    const now = new Map((await list()).map((o) => [o.id, o]));
+    expect(now.get(first!.id)?.status).toBe('accepted');
+    expect(now.get(second!.id)).toMatchObject({ status: 'rejected', decision_reason: 'known, and wanted' });
+    // and is what a restart finds
+    const kept = (await store.all<{ opportunities: Opp[] }>('analysis_cache')).flatMap((c) => c.opportunities);
+    expect(kept.find((o) => o.id === first!.id)?.status).toBe('accepted');
   });
 });

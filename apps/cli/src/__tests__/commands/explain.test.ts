@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,6 +22,8 @@ const FIXTURE = resolve(__dirname, '../../../../../packages/engine/src/__tests__
 const ENV = ['RECURRSIVE_LLM_API_KEY', 'RECURRSIVE_LLM_PROVIDER', 'RECURRSIVE_LLM_MODEL', 'RECURRSIVE_LLM_BASE_URL'];
 let dir = '';
 let api: Server;
+/** Done once, when the model is next asked something: what happens elsewhere while it reads. */
+let meanwhile: (() => void) | undefined;
 /** What the provider was sent, by kind of request. */
 const asked = { explanations: [] as string[], challenges: [] as string[], briefs: [] as string[] };
 
@@ -54,6 +57,9 @@ beforeAll(async () => {
     req.on('end', () => {
       const body = JSON.parse(raw) as { system?: string; messages: Array<{ content: string }> };
       const input = body.messages[0]!.content;
+      const now = meanwhile;
+      meanwhile = undefined;
+      now?.();
       const system = String(body.system ?? '');
       const answer = system.startsWith('You brief') ? (asked.briefs.push(input), brief(input))
         : system.startsWith('You check readings') ? (asked.challenges.push(input), challenge(input))
@@ -150,5 +156,16 @@ describe('recurrsive analyze --explain', () => {
     expect(after.some((o) => o.explanation)).toBe(true);
     expect(plain.output).not.toContain('written by');
     expect((await read<AnalysisSummaryFile>('analysis.json')).explanations).toBeUndefined();
+  }, 120_000);
+
+  it('keeps a decision made in another terminal while the model reads: the run judges it, and does not write over it', async () => {
+    const id = (await read<Opportunity[]>('opportunities.json')).find((o) => o.status === 'proposed')!.id;
+    // Something for the model to read again
+    await writeFile(join(dir, 'src', 'another.ts'), 'export const sessionToken = Math.random().toString(36);\n');
+    meanwhile = () => { execFileSync(process.execPath, [resolve(__dirname, '../../../dist/bin.js'), 'opportunities', '--accept', id], { cwd: dir, encoding: 'utf8' }); };
+    const run = await runCli(dir, 'analyze', dir, '--explain');
+    expect(run.exitCode, run.output).toBe(0);
+    expect(meanwhile, 'the model was asked').toBeUndefined();
+    expect((await read<Opportunity[]>('opportunities.json')).find((o) => o.id === id)?.status).toBe('accepted');
   }, 120_000);
 });

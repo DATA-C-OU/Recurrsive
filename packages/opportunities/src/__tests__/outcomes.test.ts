@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Opportunity, OpportunityStatus } from '@recurrsive/core';
 import { calibratedPrecision } from '@recurrsive/core';
-import { outcomeCounts, reconcileOpportunities, ruleFeedback } from '../outcomes.js';
+import { judgeRun, outcomeCounts, reconcileOpportunities, ruleFeedback, settleRun } from '../outcomes.js';
 
 const T0 = '2026-11-01T00:00:00.000Z';
 const T1 = '2026-11-27T00:00:00.000Z';
@@ -361,5 +361,38 @@ describe('calibration', () => {
     expect(calibratedPrecision(0.6, { confirmed: 0, falsePositive: 0 })).toBe(0.6);
     expect(calibratedPrecision(0.6, { confirmed: 10, falsePositive: 0 })).toBe(0.8);
     expect(calibratedPrecision(0.6, { confirmed: 0, falsePositive: 10 })).toBe(0.3);
+  });
+});
+
+describe('a decision made while an analysis runs', () => {
+  const explanation = { summary: 'read' } as unknown as Opportunity['explanation'];
+  const read = (opportunities: readonly Opportunity[]): Opportunity[] => opportunities.map((o) => ({ ...o, explanation }));
+  const at = '2026-11-26T12:00:00.000Z';
+  const decide = (o: Opportunity, status: OpportunityStatus, reason?: string): Opportunity => ({ ...o, status, updated_at: at, before_decision: { at, status: o.status }, ...(reason ? { decision_reason: reason } : {}) });
+
+  it('is judged with the run it was made in: kept, and settled as any other', () => {
+    const before = [opp('kept', 2), opp('fixed', 3), opp('no', 2), opp('untouched', 2, 'accepted')];
+    const judged = judgeRun(before, [opp('kept', 2), opp('no', 2), opp('untouched', 1), opp('new', 1)], T1);
+    // The reading takes minutes; meanwhile one is accepted, one accepted and already fixed in the code, one rejected
+    const latest = [decide(before[0]!, 'accepted'), decide(before[1]!, 'accepted'), decide(before[2]!, 'rejected', 'wanted'), before[3]!];
+    const settled = settleRun(judged, read(judged.opportunities), latest);
+    const now = new Map(settled.opportunities.map((o) => [o.id, o]));
+    expect(now.get('kept')).toMatchObject({ status: 'accepted', explanation });
+    expect(now.get('kept')?.before_decision).toBeUndefined();
+    expect(now.get('no')).toMatchObject({ status: 'rejected', decision_reason: 'wanted', explanation });
+    // Judged before the decision it was "no longer detected"; someone had taken it on, so it is a fix
+    expect(judged.outcomes.find((o) => o.opportunityId === 'fixed')?.kind).toBe('resolved_untracked');
+    expect(now.get('fixed')?.status).toBe('validated');
+    expect(settled.outcomes.map((o) => [o.opportunityId, o.kind]).sort()).toEqual([['fixed', 'validated'], ['new', 'new'], ['untouched', 'progress']]);
+    expect(now.get('untouched')).toMatchObject({ status: 'accepted', explanation });
+    expect(now.get('new')?.explanation).toBe(explanation);
+  });
+
+  it('changes nothing when there was none: the run stands as it was read', () => {
+    const before = [opp('a', 2), opp('b', 2)];
+    const judged = judgeRun(before, [opp('a', 2), opp('b', 1)], T1);
+    const reading = read(judged.opportunities);
+    // The same opportunities, whether they are the very ones or read again from a file
+    for (const latest of [before, structuredClone(before)]) expect(settleRun(judged, reading, latest)).toEqual({ opportunities: reading, outcomes: judged.outcomes });
   });
 });

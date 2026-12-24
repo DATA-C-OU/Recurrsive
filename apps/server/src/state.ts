@@ -17,7 +17,7 @@ import { describeCoverage, reconcileScopeOf, healthIndex, healthOfPoints, scoreF
 import { analyzeInWorker } from './analysis-thread.js';
 import type { AnalysisResult, RunGraph, ServedRun as PipelineRun } from './analysis-messages.js';
 import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
-import { reconcileOpportunities, ruleFeedback, rankOpportunities, CLOSED_STATUSES } from '@recurrsive/opportunities';
+import { judgeRun, ruleFeedback, settleRun, CLOSED_STATUSES, type Outcome } from '@recurrsive/opportunities';
 import { addToLedger, keptRuns } from './run-history.js';
 import { getRuleConfig } from './rule-config.js';
 import { analysedPathOfProject, upsertProjectForAnalysis, type ProjectRecord } from './project-records.js';
@@ -281,6 +281,9 @@ export class ServerState {
   };
   private _analysisHistory: AnalysisHistoryEntry[] = [];
   private _analysisLock = false;
+
+  /** The latest write of the project's results, asked for and not yet done: the next waits for it. */
+  private saving: Promise<void> = Promise.resolve();
   /** The project record this state belongs to (null until registered). */
   private projectId: string | null = null;
 
@@ -463,9 +466,16 @@ export class ServerState {
         const lookup = { chosen: record?.lookupVulnerabilities ?? undefined, byDefault: defaults.lookup_vulnerabilities === true };
         const { run, graph } = await this.runPipeline(analyzers, previousCache?.opportunities ?? [], production.signals, lookup, defaults.keep_code !== false);
         await this.storeGraph(run, graph);
-        const outcomes = await this.recordOutcomes(run, previousCache);
-        const read = await this.readOpportunities(run, outcomes.opportunities, previousCache, reasoning);
-        const cache = this.cacheOf(run, read, outcomes.suppressedByRule, production.summary, started);
+        // Judged now, for the model to read what stands; and settled when the reading ends, by what was decided meanwhile
+        const { scope, suppressedByRule } = reconcileScopeOf(run, previousCache?.suppressions.byRule ?? {}, previousCache?.engineVersion);
+        const judged = judgeRun(this.latestOpportunities(previousCache), run.opportunities, nowISO(), scope);
+        const read = await this.readOpportunities(run, judged.opportunities, previousCache, reasoning);
+        // From here to the run being the project's, nothing waits: no decision can fall between the two
+        const settled = settleRun(judged, read.opportunities, this.latestOpportunities(previousCache));
+        const cache = this.cacheOf(run, { ...read, opportunities: settled.opportunities }, suppressedByRule, production.summary, started);
+        this.opportunityManager = new OpportunityManager(cache.opportunities);
+        this.analysisCache = cache;
+        await this.recordOutcomes(run, settled.outcomes);
         await this.storeRun(cache, run, started, reasoning, production.summary);
         this.announceComplete(cache, started.runId);
         return cache;
@@ -560,20 +570,18 @@ export class ServerState {
     this.lastFacts = run.facts;
   }
 
-  /**
-   * Verify outcomes against the previous run: decisions carry over, what was
-   * fixed is validated, regressions reopen. Only rules that ran were checked,
-   * and suppressed locations are not fixes. Each outcome goes to the ledger.
-   */
-  private async recordOutcomes(run: PipelineRun, previousCache: AnalysisCache | null | undefined): Promise<{ opportunities: Opportunity[]; suppressedByRule: Record<string, number> }> {
-    const { scope, suppressedByRule } = reconcileScopeOf(run, previousCache?.suppressions.byRule ?? {}, previousCache?.engineVersion);
-    const reconciled = reconcileOpportunities(previousCache?.opportunities ?? [], run.opportunities, nowISO(), scope);
-    const observed = reconciled.outcomes.filter((o) => o.kind !== 'new');
+  /** The project's opportunities as they are now, with every decision made on them: those of the analysis before until a run is done. */
+  private latestOpportunities(previousCache: AnalysisCache | null | undefined): readonly Opportunity[] {
+    return (this.analysisCache ?? previousCache)?.opportunities ?? [];
+  }
+
+  /** What the run verified (a fix, a fix that came back, what is no longer detected): each goes to the ledger, and is said. */
+  private async recordOutcomes(run: PipelineRun, outcomes: readonly Outcome[]): Promise<void> {
+    const observed = outcomes.filter((o) => o.kind !== 'new');
     await addToLedger(this.projectPath!, observed);
     for (const outcome of observed) {
       this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'outcome', ...outcome, ...(run.facts.commit ? { commit: run.facts.commit } : {}) } });
     }
-    return { opportunities: rankOpportunities(reconciled.opportunities), suppressedByRule };
   }
 
   /** The model's reading of the ranked opportunities and its brief, when asked for; what it wrote before is kept while it still holds. */
@@ -633,14 +641,26 @@ export class ServerState {
   }
 
   /**
-   * Keep the run: in memory, in the store (so it survives a restart), on the
-   * project's record and in its history. A run is said to be complete only
-   * after all of it is stored, so a reader never sees a half-saved one.
+   * The project's results as they are when their turn to be written comes,
+   * one write after the other: a run and the decisions made around it never
+   * leave an older state in the store than the one being served.
+   */
+  private saveResults(): Promise<void> {
+    const write = async (): Promise<void> => {
+      if (this.analysisCache && this.projectPath) await store.set('analysis_cache', this.projectPath, this.analysisCache);
+    };
+    // A write that failed is told to whoever asked for it, and does not stop the next
+    const mine = this.saving.then(write, write);
+    this.saving = mine;
+    return mine;
+  }
+
+  /**
+   * Keep the run: in the store (so it survives a restart), on the project's
+   * record and in its history. A run is said to be complete only after all
+   * of it is stored.
    */
   private async storeRun(cache: AnalysisCache, run: PipelineRun, started: RunStart, includeReasoning: boolean, production: ProductionRunSummary | undefined): Promise<void> {
-    this.opportunityManager = new OpportunityManager(cache.opportunities);
-    this.analysisCache = cache;
-
     // The project record for this repository; analyses started by URL or
     // path register one, so every analyzed repository appears in Projects.
     const project = await upsertProjectForAnalysis({
@@ -651,7 +671,7 @@ export class ServerState {
     });
     this.projectId = project.id;
     await saveKeptCode(this.projectPath!, started.runId, run.code);
-    await store.set('analysis_cache', this.projectPath!, cache);
+    await this.saveResults();
 
     const completedAt = nowISO();
     const health = scoreFindings(cache.findings, cache.coverage?.productLines);
@@ -863,7 +883,7 @@ export class ServerState {
         ...this.analysisCache,
         opportunities: this.analysisCache.opportunities.map((o) => changed.get(o.id) ?? o),
       };
-      await store.set('analysis_cache', this.projectPath!, this.analysisCache);
+      await this.saveResults();
     }
     for (const data of events) this.broadcast({ type: 'opportunity:updated', timestamp: nowISO(), data });
     return { changed: [...changed.values()], refused };
@@ -953,6 +973,8 @@ export class ServerState {
    * Dispose of the server state, releasing all resources.
    */
   async dispose(): Promise<void> {
+    // What was asked to be written is written; a write that failed was told to whoever asked for it
+    await this.saving.catch(() => undefined);
     if (this.graphClient) {
       await this.graphClient.dispose();
       this.graphClient = null;

@@ -18,6 +18,10 @@ they remain in the git history.
   and output.
 - 53 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
+- A decision made while a project is being analyzed stands. A run judges the
+  decisions as they are when it ends, not as they were when it began: before,
+  one recorded in between was answered as saved and then written over, on the
+  server and in the CLI (another terminal deciding during `analyze --explain`).
 - `data.object-reconstruction-drops-fields`: a typed object copy that enumerates fields from a same-type source but silently omits others; deliberately limited to local, statically provable type/source evidence.
 - The website is text an assistant reads: every page is Markdown at its own
   address with `.md` after it, or for whoever asks for `text/markdown`, made
