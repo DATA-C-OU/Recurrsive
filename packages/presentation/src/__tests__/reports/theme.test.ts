@@ -31,6 +31,8 @@ describe('the theme of a report', () => {
     expect(page).toContain(`<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(REPORT_MARK)}">`);
     const style = /<style>([\s\S]*?)<\/style>/.exec(page)![1]!.replace(/:root \{[^}]*\}/g, '');
     expect(style).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|oklch\(/i);
+    // What scrolls is reached by the keyboard, whatever the width of the letters where it is read
+    expect([...page.matchAll(/<(?:div class="scroll"|pre class="code")([^>]*)>/g)].filter(([, rest = '']) => !/tabindex="0" role="(?:region|group)" aria-label="[^"]+"/.test(rest))).toEqual([]);
     // the same number of cells under every table's head
     for (const [, head = '', body = ''] of page.matchAll(/<thead><tr>(.*?)<\/tr><\/thead><tbody>([\s\S]*?)<\/tbody>/g)) {
       const columns = head.split('<th ').length - 1;

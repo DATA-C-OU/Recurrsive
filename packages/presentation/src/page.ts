@@ -25,9 +25,14 @@ export function esc(value: unknown): string {
 /** Escaped text in which what stands between backticks is code. */
 export const inline = (text: string): string => inlinePieces(text).map((piece) => (piece.code ? `<code>${esc(piece.text)}</code>` : esc(piece.text))).join('');
 
-/** A table that scrolls where it is wider than the page. The cells are markup already. */
+/**
+ * A table that scrolls where it is wider than the page, by the keyboard too,
+ * and says what it holds. A group and not a region: a page can have a hundred
+ * of them, and a region is a place a screen reader lists. The cells are
+ * markup already.
+ */
 export function htmlTable(head: readonly string[], rows: readonly (readonly string[])[]): string {
-  return `<div class="scroll"><table><thead><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  return `<div class="scroll" tabindex="0" role="group" aria-label="${esc(head.join(', '))}"><table><thead><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 
 const CSS = `
