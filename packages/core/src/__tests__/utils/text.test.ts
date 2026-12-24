@@ -127,6 +127,8 @@ describe('every count a person reads', () => {
     { file: 'apps/server/src/events/dispatch.ts', text: "→ ${String(e.data['after'])} occurrences", why: 'labels a before → after pair, not one count' },
     { file: 'apps/dashboard/src/components/views/snapshots.tsx', text: 'of ${s.coverage.rules.total} rules', why: 'every rule the product has, 41' },
     { file: 'packages/reasoning/src/llm/anthropic-adapter.ts', text: 'cut off at ${options?.max_tokens', why: 'a token budget, thousands' },
+    { file: 'apps/website/src/app/docs/rules/page.tsx', text: '${RULES.length} rules', why: 'every rule the product has, 53' },
+    { file: 'apps/website/src/app/example/page.tsx', text: '${opportunities.length} opportunities', why: 'the example has several, or it is no example' },
     { file: 'apps/server/src/routes/graph.ts', text: 'at most ${(MAX_NEIGHBORS * 10)', why: 'a constant, 5,000' },
   ];
 

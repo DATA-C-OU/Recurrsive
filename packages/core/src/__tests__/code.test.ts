@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  codeAt, commitUrl, excerptOf, gitHubSlug, hostedRepository, inCode, inlinePieces, keepCode, KeptCodeSchema, placeCount, placeName, placeShown, placesWithCode, pointsAt, sourceUrl, whyNoCode, type CodePlace,
+  codeAt, commitUrl, excerptOf, gitHubSlug, hostedRepository, inCode, inlinePieces, keepCode, KeptCodeSchema, placeCount, placeName, placeNames, placeShown, placesWithCode, pointsAt, sourceUrl, whyNoCode, type CodePlace,
 } from '../index.js';
 
 /** A file of `n` lines, each saying its number. */
@@ -110,6 +110,12 @@ describe('places that stand together', () => {
     expect(placeName(apart!)).toBe('a.ts:4, 8–9, 12');
     expect([3, 4, 5, 8, 9, 10, 12].filter((n) => pointsAt(apart!, n))).toEqual([4, 8, 9, 12]);
     expect(placeCount([apart!, three!, { file: 'b.ts' }])).toBe(8);
+  });
+
+  it('are named together where only their names are given', () => {
+    const lines = [32, 33, 34, 40, 90].map((start_line) => ({ file: 'a.ts', start_line }));
+    expect(placeNames([...lines, { file: 'b.ts' }], 2)).toEqual({ names: ['a.ts:32–34, 40', 'a.ts:90'], more: 1 });
+    expect(placeNames([...lines, { file: 'b.ts' }], 1)).toEqual({ names: ['a.ts:32–34, 40'], more: 2 });
   });
 
   it('stay apart in another file, out of order, where the code between would not be shown, and past what one place shows', async () => {

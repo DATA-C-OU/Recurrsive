@@ -1,21 +1,16 @@
 import Link from 'next/link';
 import Image from 'next/image';
+import { DOCS } from '@/lib/pages';
 import { ThemeChoice } from './ThemeChoice';
 
 const FOOTER_LINKS = {
   Product: [
     { label: 'What it does', href: '/product' },
+    { label: 'A real result', href: '/example' },
     { label: 'Changelog', href: '/changelog' },
     { label: 'Contact', href: '/contact' },
   ],
-  Docs: [
-    { label: 'Getting started', href: '/docs/getting-started' },
-    { label: 'CLI reference', href: '/docs/cli-reference' },
-    { label: 'API reference', href: '/docs/api-reference' },
-    { label: 'Deployment', href: '/docs/deployment' },
-    { label: 'Your data', href: '/docs/your-data' },
-    { label: 'How it works', href: '/docs/architecture' },
-  ],
+  Docs: DOCS.map((p) => ({ label: p.title, href: p.path })),
   'Open source': [
     { label: 'GitHub', href: 'https://github.com/DATA-C-OU/Recurrsive' },
     { label: 'Apache 2.0 License', href: 'https://github.com/DATA-C-OU/Recurrsive/blob/main/LICENSE' },
@@ -32,7 +27,7 @@ export function Footer() {
               <Image src="/icon.svg" alt="" width={24} height={24} unoptimized />
               Recurrsive
             </Link>
-            <p className="site-footer-line">Know what to fix next, and check what a later analysis detects.</p>
+            <p className="site-footer-line">What to fix first in your code, and a check that the fix landed.</p>
           </div>
           {Object.entries(FOOTER_LINKS).map(([title, links]) => (
             <div key={title}>

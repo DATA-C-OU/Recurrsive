@@ -42,8 +42,10 @@ pnpm-debug.log*
 # Recurrsive output
 .recurrsive/
 
-# Database files (SQLite)
-data/
+# Database files (SQLite): where a server started from the root or from its
+# own directory keeps them. Not every directory called data: some is source.
+/data/
+/apps/*/data/
 *.db
 *.sqlite
 *.sqlite3

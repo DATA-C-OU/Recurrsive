@@ -49,7 +49,9 @@ function workspaceDir(path: string): string {
 /** Every path of the workspace outside the app that the app reads: its imports that leave its directory, and its run-time workspace packages. */
 function readsFromWorkspace(app: string): string[] {
   const out = new Set<string>();
-  for (const file of sources(join(ROOT, app))) {
+  // An app's scripts are run by a person in the repository, and are no part of its build
+  const scripts = join(ROOT, app, 'scripts');
+  for (const file of sources(join(ROOT, app)).filter((path) => !path.startsWith(scripts))) {
     for (const spec of importsOf(readFileSync(file, 'utf8'))) {
       const target = posix(relative(ROOT, resolve(dirname(file), spec)));
       if (!target.startsWith(`${app}/`) && !target.startsWith('..')) out.add(workspaceDir(target));

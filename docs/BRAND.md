@@ -11,7 +11,7 @@ This document defines how the existing Recurrsive software-analyzer product look
 
 **Positioning:** an evidence-led engineering workbench that helps software teams understand what to fix first, why it matters, and what a later analysis detects.
 
-**Primary line:** Know what to fix next, and check what the next analysis detects.
+**Primary line:** What to fix first in your code, and a check that the fix landed. (One line on every surface since 2026-12-24: the README and the CLI said this one, the website and the dashboard another. "Landed" means what the product verifies: its rule no longer finds it.)
 
 **Brand idea:** a continuous engineering feedback loop:
 

@@ -526,4 +526,382 @@ a.card:hover {
   .doc-table td:first-child {
     color: var(--rc-text-primary);
   }
+  .doc-table td.short:not(:first-child) {
+    display: grid;
+    grid-template-columns: 10rem minmax(0, 1fr);
+    align-items: baseline;
+    padding: 1px 0;
+  }
+}
+
+/* ── What the product shows ───────────────────────────────────────────────── */
+
+/* A place in the code, a change, or what a command printed: a bar that names it, and its lines */
+.place {
+  overflow: hidden;
+  border: 1px solid var(--rc-border);
+  border-radius: var(--rc-radius-lg);
+  background: var(--rc-code-bg);
+}
+.place figcaption {
+  padding: var(--rc-space-2) var(--rc-space-3);
+  color: var(--rc-text-primary);
+  font-family: var(--rc-font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.place figcaption a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lines,
+.printed {
+  overflow-x: auto;
+  padding: var(--rc-space-2) 0;
+  border-top: 1px solid var(--rc-border);
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+.lines > code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+}
+.printed {
+  padding: var(--rc-space-3);
+  color: var(--rc-text-secondary);
+  font-family: var(--rc-font-mono);
+  /* As a terminal does: a line too long goes on under itself */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.line {
+  display: flex;
+  border-left: 3px solid transparent;
+}
+.line-marked {
+  border-color: var(--rc-code-mark);
+  background: color-mix(in oklab, var(--rc-code-mark) 10%, transparent);
+}
+.line-before {
+  border-color: var(--rc-danger);
+  background: color-mix(in oklab, var(--rc-danger) 8%, transparent);
+}
+.line-after {
+  border-color: var(--rc-success);
+  background: color-mix(in oklab, var(--rc-success) 8%, transparent);
+}
+.line-n {
+  flex-shrink: 0;
+  min-width: 3.2em;
+  padding: 0 1em 0 0.6em;
+  color: var(--rc-text-tertiary);
+  text-align: right;
+  user-select: none;
+}
+.line-sign {
+  flex-shrink: 0;
+  width: 1.4em;
+}
+.line-text {
+  padding-right: var(--rc-space-4);
+  color: var(--rc-text-primary);
+  white-space: pre;
+}
+.lines-gap {
+  display: block;
+  padding: 2px var(--rc-space-3);
+  border-block: 1px dashed var(--rc-border);
+  color: var(--rc-text-secondary);
+  font-family: var(--rc-font-sans);
+}
+.code-keyword { color: var(--rc-code-keyword); }
+.code-string { color: var(--rc-code-string); }
+.code-number { color: var(--rc-code-number); }
+.code-comment { color: var(--rc-code-comment); }
+.code-name { color: var(--rc-code-name); }
+.inline-code {
+  padding: 1px 5px;
+  border-radius: var(--rc-radius-xs);
+  background: var(--rc-fill);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.severity {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.severity::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+.severity-critical { color: var(--rc-severity-critical); }
+.severity-high { color: var(--rc-severity-high); }
+.severity-medium { color: var(--rc-severity-medium); }
+.severity-low { color: var(--rc-severity-low); }
+.severity-info { color: var(--rc-severity-info); }
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--rc-space-4);
+  color: var(--rc-text-secondary);
+  font-size: 0.85rem;
+}
+.facts > span::first-letter {
+  text-transform: uppercase;
+}
+
+/* An opportunity as the product lays it out: what is wrong, how to fix it, why it stands where it does */
+.opportunity {
+  display: grid;
+  gap: var(--rc-space-4);
+  min-width: 0;
+}
+.opportunity > * {
+  min-width: 0;
+}
+.opportunity h2,
+.opportunity h3 {
+  font-size: 1.25rem;
+}
+.opportunity h4 {
+  margin-bottom: var(--rc-space-1);
+  font-size: 0.95rem;
+  letter-spacing: 0;
+}
+.opportunity p {
+  color: var(--rc-text-secondary);
+}
+.opportunity div > h3 {
+  margin-bottom: var(--rc-space-1);
+}
+.opportunity .stack > h3 {
+  margin-bottom: 0;
+}
+.opportunity .stack {
+  display: grid;
+  gap: var(--rc-space-3);
+}
+.opportunity .stack > * {
+  min-width: 0;
+}
+.framed {
+  padding: var(--rc-space-6);
+  border: 1px solid var(--rc-border);
+  border-radius: var(--rc-radius-xl);
+  background: var(--rc-bg-surface);
+  box-shadow: var(--rc-shadow-md);
+}
+.formula {
+  color: var(--rc-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── A page that explains ─────────────────────────────────────────────────── */
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  align-items: center;
+  gap: var(--rc-space-12);
+  padding-block: var(--rc-space-16);
+}
+.hero h1 {
+  font-size: clamp(2.1rem, 4vw, 3.1rem);
+}
+.hero-text {
+  display: grid;
+  gap: var(--rc-space-6);
+}
+.hero-text > p {
+  color: var(--rc-text-secondary);
+  font-size: 1.125rem;
+}
+.hero-text > .small,
+.small {
+  color: var(--rc-text-tertiary);
+  font-size: 0.875rem;
+}
+.small a,
+.prose a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rc-space-3);
+}
+
+.band {
+  padding: var(--rc-space-16) 0;
+}
+.band-quiet {
+  background: var(--rc-bg-sidebar);
+  border-block: 1px solid var(--rc-border-subtle);
+}
+.band-head {
+  display: grid;
+  gap: var(--rc-space-3);
+  max-width: 720px;
+  margin-bottom: var(--rc-space-8);
+}
+.band-head h2 {
+  font-size: clamp(1.6rem, 3vw, 2.1rem);
+}
+.prose,
+.band-head p {
+  color: var(--rc-text-secondary);
+  line-height: 1.7;
+}
+
+/* Steps one under another, each what is said beside what is shown */
+.steps {
+  display: grid;
+  gap: var(--rc-space-12);
+  list-style: none;
+}
+.steps > li {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  align-items: start;
+  gap: var(--rc-space-8);
+}
+.steps h3,
+.columns h3 {
+  margin-bottom: var(--rc-space-2);
+  font-size: 1.15rem;
+}
+.steps p,
+.columns p {
+  color: var(--rc-text-secondary);
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--rc-space-8);
+}
+.columns > * {
+  padding-top: var(--rc-space-4);
+  border-top: 2px solid var(--rc-border);
+}
+.columns a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.doc-table td a {
+  color: var(--rc-text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* A picture of the product, in the theme the page is drawn in */
+.shot {
+  overflow: hidden;
+  border: 1px solid var(--rc-border);
+  border-radius: var(--rc-radius-xl);
+  box-shadow: var(--rc-shadow-md);
+}
+.shot img {
+  width: 100%;
+  vertical-align: bottom;
+}
+
+@media (max-width: 960px) {
+  .hero,
+  .steps > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hero {
+    gap: var(--rc-space-8);
+    padding-block: var(--rc-space-8) var(--rc-space-12);
+  }
+  .band {
+    padding: var(--rc-space-12) 0;
+  }
+  .framed {
+    padding: var(--rc-space-4);
+  }
+}
+
+/* Something more, one press away */
+.more > summary {
+  width: fit-content;
+  padding: var(--rc-space-1) 0;
+  color: var(--rc-text-secondary);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.more > summary:hover {
+  color: var(--rc-text-primary);
+}
+.more[open] > summary {
+  margin-bottom: var(--rc-space-2);
+}
+
+/* An entry of the catalog of rules; what is linked to is not hidden by the bar at the top */
+.rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--rc-space-2);
+  padding-top: var(--rc-space-4);
+  border-top: 1px solid var(--rc-border-subtle);
+}
+.rule h3 {
+  color: var(--rc-text-primary);
+  font-size: 1.05rem;
+  letter-spacing: 0;
+}
+[id] {
+  scroll-margin-top: calc(var(--rc-nav-height) + var(--rc-space-4));
+}
+.jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rc-space-2) var(--rc-space-4);
+  list-style: none;
+}
+.jump span {
+  color: var(--rc-text-tertiary);
+  font-size: 0.85rem;
+}
+.checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: var(--rc-space-3) var(--rc-space-8);
+  padding-left: 1.2rem;
+  color: var(--rc-text-secondary);
+}
+
+/* A picture has the page's theme: light unless dark was chosen, or the device's where that was */
+.only-light {
+  display: block;
+}
+.only-dark {
+  display: none;
+}
+:root[data-theme='dark'] .only-dark {
+  display: block;
+}
+:root[data-theme='dark'] .only-light {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] .only-dark {
+    display: block;
+  }
+  :root[data-theme='system'] .only-light {
+    display: none;
+  }
 }

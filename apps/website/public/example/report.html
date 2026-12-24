@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Recurrsive report: owasp-nodejs-goat</title>
+<style>
+:root { color-scheme: light dark; --rc-bg-canvas: light-dark(oklch(0.984 0.002 265), oklch(0.17 0.012 262)); --rc-bg-surface: light-dark(oklch(1 0 0), oklch(0.215 0.016 262)); --rc-border-subtle: light-dark(oklch(0.925 0.004 265), oklch(0.29 0.016 262)); --rc-border: light-dark(oklch(0.88 0.006 265), oklch(0.35 0.018 262)); --rc-text-primary: light-dark(oklch(0.225 0.018 265), oklch(0.965 0.005 262)); --rc-text-secondary: light-dark(oklch(0.42 0.018 265), oklch(0.79 0.018 262)); --rc-text-tertiary: light-dark(oklch(0.495 0.018 265), oklch(0.715 0.02 262)); --rc-fill: light-dark(oklch(0.3 0.03 265 / 0.055), oklch(0.9 0.03 265 / 0.07)); --rc-brand: light-dark(oklch(0.49 0.2 285), oklch(0.74 0.135 290)); --rc-severity-critical: light-dark(oklch(0.47 0.19 20), oklch(0.74 0.14 18)); --rc-severity-high: light-dark(oklch(0.51 0.145 42), oklch(0.77 0.12 45)); --rc-severity-medium: light-dark(oklch(0.5 0.1 78), oklch(0.83 0.115 80)); --rc-severity-low: light-dark(oklch(0.48 0.13 250), oklch(0.78 0.095 253)); --rc-severity-info: light-dark(oklch(0.48 0.02 265), oklch(0.74 0.03 262)); --rc-code-bg: light-dark(oklch(0.988 0.002 265), oklch(0.185 0.014 262)); --rc-code-mark: light-dark(oklch(0.65 0.14 70), oklch(0.83 0.115 80)); }
+@media print { :root { color-scheme: light; } }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; background: var(--rc-bg-canvas); color: var(--rc-text-primary); line-height: 1.55; padding: 2.5rem 2rem; }
+main { max-width: 1000px; margin: 0 auto; }
+h1 { font-size: 1.6rem; line-height: 1.25; letter-spacing: -0.015em; }
+h2 { font-size: 1.2rem; margin: 2.5rem 0 0.9rem; }
+h3 { font-size: 1.05rem; margin-bottom: 0.4rem; }
+p, ul, ol { margin-bottom: 0.6rem; }
+p, li, h1, h3 { overflow-wrap: anywhere; } /* paths and names from the repository are long words */
+ul, ol { padding-left: 1.4rem; }
+code { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85em; background: var(--rc-fill); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.subtitle, .muted { color: var(--rc-text-secondary); font-size: 0.9rem; }
+.health { display: flex; align-items: center; gap: 2rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.health > div { flex: 1 1 18rem; min-width: 0; }
+.card { background: var(--rc-bg-surface); border: 1px solid var(--rc-border-subtle); border-radius: 10px; padding: 1.25rem; margin-bottom: 1rem; }
+.scroll { overflow-x: auto; margin-bottom: 1rem; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 0.5rem 0.8rem 0.5rem 0; text-align: left; border-bottom: 1px solid var(--rc-border-subtle); vertical-align: top; }
+th { color: var(--rc-text-secondary); font-size: 0.85rem; font-weight: 500; }
+.badge { font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+.badge::before { content: ''; display: inline-block; width: 0.5rem; height: 0.5rem; margin-right: 0.35rem; border-radius: 50%; background: currentColor; }
+.sev-critical { color: var(--rc-severity-critical); }
+.sev-high { color: var(--rc-severity-high); }
+.sev-medium { color: var(--rc-severity-medium); }
+.sev-low { color: var(--rc-severity-low); }
+.sev-info { color: var(--rc-severity-info); }
+.meta { color: var(--rc-text-secondary); font-size: 0.85rem; margin-bottom: 0.6rem; }
+.label { font-weight: 600; }
+.case { margin: 0 0 1rem; }
+a { color: var(--rc-brand); }
+.code { background: var(--rc-code-bg); border: 1px solid var(--rc-border); border-radius: 8px; padding: 0.5rem 0; margin-bottom: 0.8rem; overflow-x: auto; font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; line-height: 1.55; }
+.code span { display: block; width: max-content; min-width: 100%; padding-right: 1rem; border-left: 2px solid transparent; }
+.code .marked { border-left-color: var(--rc-code-mark); background: color-mix(in oklab, var(--rc-code-mark) 10%, transparent); }
+.code .gap { color: var(--rc-text-secondary); padding-left: 1rem; }
+.code i { display: inline-block; width: 3.5rem; padding-right: 0.9rem; text-align: right; font-style: normal; color: var(--rc-text-tertiary); user-select: none; }
+.by-model { border-left: 2px solid var(--rc-border); padding-left: 0.9rem; margin-top: 0.8rem; }
+.attribution { color: var(--rc-text-secondary); font-size: 0.85rem; }
+@media (max-width: 640px) { body { padding: 1.25rem 1rem; } h1 { font-size: 1.35rem; } }
+@media print { body { padding: 0; } .card, .code { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Recurrsive report: owasp-nodejs-goat</h1>
+<p class="subtitle">owasp-nodejs-goat · commit c5cb68a708 · analyzed 2026-12-24T10:12:41.682Z</p>
+<h2>Health</h2>
+<div class="health"><svg width="180" height="180" viewBox="0 0 200 200" role="img" aria-label="Health index 81 of 100">
+<circle cx="100" cy="100" r="80" fill="none" stroke="var(--rc-fill)" stroke-width="12"/>
+<circle cx="100" cy="100" r="80" fill="none" stroke="var(--rc-brand)" stroke-width="12" stroke-dasharray="502.65" stroke-dashoffset="95.50" stroke-linecap="round" transform="rotate(-90 100 100)"/>
+<text x="100" y="98" text-anchor="middle" fill="var(--rc-text-primary)" font-size="40" font-weight="bold">81</text>
+<text x="100" y="124" text-anchor="middle" fill="var(--rc-text-secondary)" font-size="15">/ 100</text>
+</svg><div><p class="label">Health index 81/100.</p><p>All 52 rules ran. 1 more rule was no part of this analysis (the lookup of known vulnerabilities was not asked for): dependency.known-vulnerability.</p><p class="muted">Health index: 100 × e^(−points / (200 × size)), where each finding adds severity points (critical 10, high 5, medium 2, low 0.5) and size is the product code in units of 20,000 lines, at least 1: a large project is judged by how dense its findings are, not how many. The weights are a choice, not a measurement: use it to compare a project with itself over time. A dimension&#039;s score is 100 × e^(−findings / (10 × size)): it counts that dimension&#039;s findings whatever their severity, so it is a number of its own, not a part of the index, and the two are not on one scale. This project has 1,837 lines of product code, so its size is 1.</p></div></div>
+<div class="scroll"><table><thead><tr><th scope="col">Dimension</th><th scope="col">Score</th><th scope="col">Findings</th><th scope="col">Rules run</th></tr></thead><tbody><tr><td>security</td><td>55</td><td>6</td><td>14 of 14</td></tr><tr><td>reliability</td><td>100</td><td>0</td><td>12 of 12</td></tr><tr><td>architecture</td><td>100</td><td>0</td><td>6 of 6</td></tr><tr><td>ai</td><td>100</td><td>0</td><td>2 of 2</td></tr><tr><td>operational</td><td>100</td><td>0</td><td>3 of 3</td></tr><tr><td>data</td><td>100</td><td>0</td><td>3 of 3</td></tr><tr><td>documentation</td><td>90</td><td>1</td><td>4 of 4</td></tr><tr><td>developer_experience</td><td>90</td><td>1</td><td>5 of 5</td></tr><tr><td>product</td><td>100</td><td>0</td><td>3 of 3</td></tr></tbody></table></div>
+<h2>Gate</h2>
+<p><span class="label">The gate fails: 3 open opportunities fail the gate (at or above &quot;high&quot;).</span> Fails on an open opportunity at &quot;high&quot; or above, warns at &quot;medium&quot; or above (the default rules).</p>
+
+<div class="scroll"><table><thead><tr><th scope="col">Verdict</th><th scope="col">Opportunity</th><th scope="col">Severity</th><th scope="col">Judged at</th></tr></thead><tbody><tr><td>fails</td><td>Dynamic code evaluation (3)</td><td>critical</td><td>&quot;high&quot;, the project&#039;s threshold</td></tr><tr><td>fails</td><td>Credentials committed to the repository (6 in 4 files)</td><td>critical</td><td>&quot;high&quot;, the project&#039;s threshold</td></tr><tr><td>fails</td><td>Server requests to a URL the request chose</td><td>high</td><td>&quot;high&quot;, the project&#039;s threshold</td></tr></tbody></table></div>
+<h2>Findings</h2><p><span class="label">8 findings</span>: critical 2 · high 4 · low 2</p>
+<div class="scroll"><table><thead><tr><th scope="col">Category</th><th scope="col">Findings</th></tr></thead><tbody><tr><td>developer_experience</td><td>1</td></tr><tr><td>documentation</td><td>1</td></tr><tr><td>security</td><td>6</td></tr></tbody></table></div>
+
+<h2>Open opportunities (5)</h2>
+<div class="scroll"><table><thead><tr><th scope="col">Rank</th><th scope="col">Opportunity</th><th scope="col">Severity</th><th scope="col">Priority</th><th scope="col">Where</th></tr></thead><tbody><tr><td>1</td><td><a href="#o-ffc71c2a-30bc-5538-aaeb-001970f639fb">Dynamic code evaluation (3)</a></td><td>critical</td><td>15.43</td><td>3 locations</td></tr><tr><td>2</td><td><a href="#o-338fe904-28b5-587e-907d-86d04f2c6e10">Credentials committed to the repository (6 in 4 files)</a></td><td>critical</td><td>8.36</td><td>6 locations</td></tr><tr><td>3</td><td><a href="#o-e92bbd9a-d9db-507b-ae29-edb3eab57036">Server requests to a URL the request chose</a></td><td>high</td><td>5.00</td><td>1 location</td></tr><tr><td>4</td><td><a href="#o-4524ed05-0a18-52fb-adca-304301ad8b4c">Runtime dependencies that nothing imports (4)</a></td><td>low</td><td>3.16</td><td>4 locations</td></tr><tr><td>5</td><td><a href="#o-c011d413-3c5c-5e92-8c59-7d4b3dfd5e5f">No security policy</a></td><td>low</td><td>0.93</td><td>1 location</td></tr></tbody></table></div>
+<article class="card" id="o-ffc71c2a-30bc-5538-aaeb-001970f639fb">
+<h3>1. Dynamic code evaluation (3)</h3>
+<p class="meta"><span class="badge sev-critical">critical</span> risk · security · confidence 90% · proposed · <code>ffc71c2a-30bc-5538-aaeb-001970f639fb</code></p>
+<p><span class="label">Priority:</span> Rank 1 of 5. Priority: severity 120 (3 locations) × confidence 90% ÷ 7 hours of effort = 15.43.</p>
+<p class="label">What is wrong</p>
+<div class="case"><p>3 dynamic evaluations in app/routes/contributions.js. Request data is in all of them.</p><p><code>app/routes/contributions.js:32–34</code></p><pre class="code" tabindex="0" role="region" aria-label="Code at app/routes/contributions.js:32–34"><span><i>29</i>
+</span><span><i>30</i>        /*jslint evil: true */
+</span><span><i>31</i>        // Insecure use of eval() to parse inputs
+</span><span class="marked"><i>32</i>        const preTax = eval(req.body.preTax);
+</span><span class="marked"><i>33</i>        const afterTax = eval(req.body.afterTax);
+</span><span class="marked"><i>34</i>        const roth = eval(req.body.roth);
+</span><span><i>35</i>
+</span><span><i>36</i>        /*
+</span><span><i>37</i>        //Fix for A1 -1 SSJS Injection attacks - uses alternate method to eval
+</span></pre></div>
+<p><span class="label">Recommendation:</span> Replace with explicit parsing (JSON.parse, a lookup table, or a sandboxed expression evaluator with a fixed grammar).</p>
+<p><span class="label">Impact:</span> Evaluating strings as code turns any influence over that string into remote code execution, and defeats CSP and static analysis.<br>Not quantified: no runtime data measures this effect.</p>
+<p><span class="label">Effort:</span> S · 7 hours · skills: application security</p>
+<p class="label">Done when</p><ul><li>security.dynamic-code-evaluation: 0 occurrences</li><li>Existing test suite passes</li></ul>
+</article>
+<article class="card" id="o-338fe904-28b5-587e-907d-86d04f2c6e10">
+<h3>2. Credentials committed to the repository (6 in 4 files)</h3>
+<p class="meta"><span class="badge sev-critical">critical</span> risk · security · confidence 65% · proposed · <code>338fe904-28b5-587e-907d-86d04f2c6e10</code></p>
+<p><span class="label">Priority:</span> Rank 2 of 5. Priority: severity 90 (6 locations) × confidence 65% ÷ 7 hours of effort = 8.36.</p>
+<p class="label">What is wrong (3 of 4)</p>
+<div class="case"><p>artifacts/cert/server.key contains a private key.</p><p><code>artifacts/cert/server.key:1</code></p><pre class="code" tabindex="0" role="region" aria-label="Code at artifacts/cert/server.key:1"><span class="marked"><i>1</i>-----BEGIN RSA PRIVATE KEY-----
+</span><span><i>2</i>[private key material redacted]
+</span><span><i>3</i>[private key material redacted]
+</span><span><i>4</i>[private key material redacted]
+</span></pre></div>
+<div class="case"><p>artifacts/db-reset.js assigns 3 literal values to password/secret-named variables (Admi… (9 chars), User… (9 chars), User… (9 chars)).</p><p><code>artifacts/db-reset.js:18</code></p><pre class="code" tabindex="0" role="region" aria-label="Code at artifacts/db-reset.js:18"><span><i>15</i>        &quot;userName&quot;: &quot;admin&quot;,
+</span><span><i>16</i>        &quot;firstName&quot;: &quot;Node Goat&quot;,
+</span><span><i>17</i>        &quot;lastName&quot;: &quot;Admin&quot;,
+</span><span class="marked"><i>18</i>        &quot;password&quot;: &quot;Ad… (9 chars)&quot;,
+</span><span><i>19</i>        //&quot;password&quot; : &quot;$2a$… (60 chars)&quot;, // Ad… (9 chars)
+</span><span><i>20</i>        &quot;isAdmin&quot;: true
+</span><span><i>21</i>    }, {
+</span></pre><p><code>artifacts/db-reset.js:27</code></p><pre class="code" tabindex="0" role="region" aria-label="Code at artifacts/db-reset.js:27"><span><i>24</i>        &quot;firstName&quot;: &quot;John&quot;,
+</span><span><i>25</i>        &quot;lastName&quot;: &quot;Doe&quot;,
+</span><span><i>26</i>        &quot;benefitStartDate&quot;: &quot;2030-01-10&quot;,
+</span><span class="marked"><i>27</i>        &quot;password&quot;: &quot;Us… (9 chars)&quot;
+</span><span><i>28</i>        // &quot;password&quot; : &quot;$2a$… (60 chars)&quot;,// Us… (9 chars)
+</span><span><i>29</i>    }, {
+</span><span><i>30</i>        &quot;_id&quot;: 3,
+</span></pre><p><code>artifacts/db-reset.js:35</code></p><pre class="code" tabindex="0" role="region" aria-label="Code at artifacts/db-reset.js:35"><span><i>32</i>        &quot;firstName&quot;: &quot;Will&quot;,
+</span><span><i>33</i>        &quot;lastName&quot;: &quot;Smith&quot;,
+</span><span><i>34</i>        &quot;benefitStartDate&quot;: &quot;2025-11-30&quot;,
+</span><span class="marked"><i>35</i>        &quot;password&quot;: &quot;Us… (9 chars)&quot;
+</span><span><i>36</i>        //&quot;password&quot; : &quot;$2a$… (60 chars)&quot;, // Us… (9 chars)
+</span><span><i>37</i>    }];
+</span><span><i>38</i>
+</span></pre></div>
+<div class="case"><p>config/env/development.js assigns 1 literal value to password/secret-named variables (v9dn… (26 chars)).</p><p><code>config/env/development.js:6</code></p><pre class="code" tabindex="0" role="region" aria-label="Code at config/env/development.js:6"><span><i>3</i>   zapHostName: &quot;192.168.56.20&quot;,
+</span><span><i>4</i>   zapPort: &quot;8080&quot;,
+</span><span><i>5</i>   // Required from Zap 2.4.1. This key is set in Zap Options -&gt; API _Api Key.
+</span><span class="marked"><i>6</i>   zapApiKey: &quot;v9dn… (26 chars)&quot;,
+</span><span><i>7</i>   // Required if debugging security regression tests.
+</span><span><i>8</i>   zapApiFeedbackSpeed: 5000, // Milliseconds.
+</span><span><i>9</i>   environmentalScripts: [
+</span></pre></div>
+<p><span class="label">Recommendation:</span> Rotate the credential now, then load it from a secret store or environment variable and add a secret scanner (e.g. gitleaks) to CI.</p>
+<p class="label">Where (6 locations)</p><ul><li><code>artifacts/cert/server.key:1</code></li><li><code>artifacts/db-reset.js:18</code></li><li><code>artifacts/db-reset.js:27</code></li><li><code>artifacts/db-reset.js:35</code></li><li><code>config/env/development.js:6</code></li><li><code>config/env/test.js:6</code></li></ul>
+<p><span class="label">Impact:</span> Anyone with read access to the repository or its history can use these credentials. Removing the line does not help: the secret stays in git history until it is rotated.<br>Not quantified: no runtime data measures this effect.</p>
+<p><span class="label">Effort:</span> S · 7 hours · skills: application security</p>
+<p class="label">Done when</p><ul><li>security.hardcoded-credential: 0 occurrences</li><li>Existing test suite passes</li></ul>
+</article>
+<article class="card" id="o-e92bbd9a-d9db-507b-ae29-edb3eab57036">
+<h3>3. Server requests to a URL the request chose</h3>
+<p class="meta"><span class="badge sev-high">high</span> risk · security · confidence 75% · proposed · <code>e92bbd9a-d9db-507b-ae29-edb3eab57036</code></p>
+<p><span class="label">Priority:</span> Rank 3 of 5. Priority: severity 10 (1 location) × confidence 75% ÷ 1.5 hours of effort = 5.00.</p>
+<p class="label">What is wrong</p>
+<div class="case"><p>1 server-side request in app/routes/research.js goes to a URL built from the request, with no check of its host.</p><p><code>app/routes/research.js:16–28</code></p><pre class="code" tabindex="0" role="region" aria-label="Code at app/routes/research.js:16–28"><span><i>13</i>
+</span><span><i>14</i>        if (req.query.symbol) {
+</span><span><i>15</i>            const url = req.query.url + req.query.symbol;
+</span><span class="marked"><i>16</i>            return needle.get(url, (error, newResponse, body) =&gt; {
+</span><span class="marked"><i>17</i>                if (!error &amp;&amp; newResponse.statusCode === 200) {
+</span><span class="marked"><i>18</i>                    res.writeHead(200, {
+</span><span class="marked"><i>19</i>                        &quot;Content-Type&quot;: &quot;text/html&quot;
+</span><span class="marked"><i>20</i>                    });
+</span><span class="marked"><i>21</i>                }
+</span><span class="marked"><i>22</i>                res.write(&quot;&lt;h1&gt;The following is the stock information you requested.&lt;/h1&gt;\n\n&quot;);
+</span><span class="marked"><i>23</i>                res.write(&quot;\n\n&quot;);
+</span><span class="marked"><i>24</i>                if (body) {
+</span><span class="marked"><i>25</i>                    res.write(body);
+</span><span class="marked"><i>26</i>                }
+</span><span class="marked"><i>27</i>                return res.end();
+</span><span class="marked"><i>28</i>            });
+</span><span><i>29</i>        }
+</span><span><i>30</i>
+</span><span><i>31</i>        return res.render(&quot;research&quot;, {
+</span></pre></div>
+<p><span class="label">Recommendation:</span> Resolve the host and refuse private, loopback and link-local addresses at connect time (not only by name), or allow only a configured list of hosts; never forward headers the request chose.</p>
+<p><span class="label">Impact:</span> Server-side request forgery: whoever sends the request picks where the server connects, from inside its network: cloud metadata endpoints (credentials), internal services and admin ports, with the server&#039;s own headers and credentials attached.<br>Not quantified: no runtime data measures this effect.</p>
+<p><span class="label">Effort:</span> XS · 1.5 hours · skills: application security</p>
+<p class="label">Done when</p><ul><li>security.request-chooses-server-url: 0 occurrences</li><li>Existing test suite passes</li></ul>
+</article>
+<article class="card" id="o-4524ed05-0a18-52fb-adca-304301ad8b4c">
+<h3>4. Runtime dependencies that nothing imports (4)</h3>
+<p class="meta"><span class="badge sev-low">low</span> debt · developer_experience · confidence 79% · proposed · <code>4524ed05-0a18-52fb-adca-304301ad8b4c</code></p>
+<p><span class="label">Priority:</span> Rank 4 of 5. Priority: severity 4 (4 locations) × confidence 79% ÷ 1 hour of effort = 3.16.</p>
+<p class="label">What is wrong</p>
+<div class="case"><p>package.json declares <code>csurf</code>, <code>dont-sniff-mimetype</code>, <code>forever</code>, <code>helmet</code> but no file in the package imports them.</p><p><code>package.json:11–12, 15–16</code></p><pre class="code" tabindex="0" role="region" aria-label="Code at package.json:11–12, 15–16"><span><i>8</i>    &quot;bcrypt-nodejs&quot;: &quot;0.0.3&quot;,
+</span><span><i>9</i>    &quot;body-parser&quot;: &quot;^1.15.1&quot;,
+</span><span><i>10</i>    &quot;consolidate&quot;: &quot;^0.14.1&quot;,
+</span><span class="marked"><i>11</i>    &quot;csurf&quot;: &quot;^1.8.3&quot;,
+</span><span class="marked"><i>12</i>    &quot;dont-sniff-mimetype&quot;: &quot;^1.0.0&quot;,
+</span><span><i>13</i>    &quot;express&quot;: &quot;^4.13.4&quot;,
+</span><span><i>14</i>    &quot;express-session&quot;: &quot;^1.13.0&quot;,
+</span><span class="marked"><i>15</i>    &quot;forever&quot;: &quot;^2.0.0&quot;,
+</span><span class="marked"><i>16</i>    &quot;helmet&quot;: &quot;^2.0.0&quot;,
+</span><span><i>17</i>    &quot;marked&quot;: &quot;0.3.5&quot;,
+</span><span><i>18</i>    &quot;mongodb&quot;: &quot;^2.1.18&quot;,
+</span><span><i>19</i>    &quot;needle&quot;: &quot;2.2.4&quot;,
+</span></pre></div>
+<p><span class="label">Recommendation:</span> Remove them (confirm with a clean install and test run), or move build-only tools to devDependencies.</p>
+<p><span class="label">Impact:</span> Unused dependencies add install time, image size and supply-chain exposure (every package can run install scripts) for no benefit.<br>Not quantified: no runtime data measures this effect.</p>
+<p><span class="label">Effort:</span> XS · 0.7 hours · skills: build &amp; CI</p>
+<p class="label">Done when</p><ul><li>dependency.unused-runtime-dependency: 0 occurrences</li><li>Existing test suite passes</li></ul>
+</article>
+<article class="card" id="o-c011d413-3c5c-5e92-8c59-7d4b3dfd5e5f">
+<h3>5. No security policy</h3>
+<p class="meta"><span class="badge sev-low">low</span> debt · documentation · confidence 93% · proposed · <code>c011d413-3c5c-5e92-8c59-7d4b3dfd5e5f</code></p>
+<p><span class="label">Priority:</span> Rank 5 of 5. Priority: severity 1 (1 location) × confidence 93% ÷ 1 hour of effort = 0.93.</p>
+<p class="label">What is wrong</p>
+<div class="case"><p>No SECURITY.md found.</p><p><code>SECURITY.md</code> (missing)</p></div>
+<p><span class="label">Recommendation:</span> Add SECURITY.md with how to report privately (e.g. GitHub private vulnerability reporting), supported versions and response times.</p>
+<p><span class="label">Impact:</span> Researchers who find a vulnerability have no private channel to report it, so reports arrive as public issues or not at all.<br>Not quantified: no runtime data measures this effect.</p>
+<p><span class="label">Effort:</span> XS · 1 hour · skills: technical writing</p>
+<p class="label">Done when</p><ul><li>docs.missing-security-policy: 0 occurrences</li><li>Existing test suite passes</li></ul>
+</article>
+</main>
+</body>
+</html>
