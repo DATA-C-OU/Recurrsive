@@ -252,22 +252,37 @@ export function constantOf(name: ts.Identifier): ts.Expression | undefined {
   return binding.parent.flags & ts.NodeFlags.Const ? binding.initializer : undefined;
 }
 
+/** What a name another file gives is called here: `SCRIPT`, `texts.SCRIPT`; undefined for a name of this file, or what is computed. */
+function givenByImport(x: ts.Expression): string | undefined {
+  let root: ts.Expression = x;
+  while (ts.isPropertyAccessExpression(root)) root = root.expression;
+  const binding = ts.isIdentifier(root) ? declarationOf(root) : undefined;
+  return binding && moduleOf(binding) !== undefined ? chainText(x) : undefined;
+}
+
 /**
- * Whether an expression is text written in the file itself: a literal, a
- * template or a concatenation of such, a choice between two of them, or a name
- * a `const` binds to one. Nothing computed while the program runs can be in it.
+ * Whether an expression is text written in the code: a literal, a template or
+ * a concatenation of such, a choice between two of them, one of them as JSON,
+ * or a name a `const` binds to one. Nothing computed while the program runs
+ * can be in it.
+ *
+ * @param elsewhere - Takes the names other files give that the text is made with. Without it, such a name is
+ *   not known to be text; with it, the answer holds where each of them is (`./written-texts.ts` asks the project).
  */
-export function isWrittenText(e: ts.Expression, depth = 0): boolean {
+export function isWrittenText(e: ts.Expression, elsewhere?: Set<string>, depth = 0): boolean {
   const x = unwrap(e);
+  const written = (part: ts.Expression): boolean => isWrittenText(part, elsewhere, depth);
   if (ts.isStringLiteral(x) || ts.isNoSubstitutionTemplateLiteral(x) || ts.isNumericLiteral(x)) return true;
-  if (ts.isTemplateExpression(x)) return x.templateSpans.every((s) => isWrittenText(s.expression, depth));
-  if (ts.isBinaryExpression(x) && x.operatorToken.kind === ts.SyntaxKind.PlusToken) return isWrittenText(x.left, depth) && isWrittenText(x.right, depth);
-  if (ts.isConditionalExpression(x)) return isWrittenText(x.whenTrue, depth) && isWrittenText(x.whenFalse, depth);
-  if (ts.isIdentifier(x) && depth < 4) {
-    const value = constantOf(x);
-    return !!value && isWrittenText(value, depth + 1);
-  }
-  return false;
+  if (ts.isTemplateExpression(x)) return x.templateSpans.every((s) => written(s.expression));
+  if (ts.isBinaryExpression(x) && x.operatorToken.kind === ts.SyntaxKind.PlusToken) return written(x.left) && written(x.right);
+  if (ts.isConditionalExpression(x)) return written(x.whenTrue) && written(x.whenFalse);
+  // The same text, written another way
+  if (ts.isCallExpression(x)) return x.arguments.length === 1 && /^(JSON\.stringify|String)$/.test(chainText(x.expression) ?? '') && written(x.arguments[0]!);
+  const value = ts.isIdentifier(x) && depth < 4 ? constantOf(x) : undefined;
+  if (value && isWrittenText(value, elsewhere, depth + 1)) return true;
+  const given = elsewhere && givenByImport(x);
+  if (given !== undefined) elsewhere?.add(given);
+  return given !== undefined;
 }
 
 /** The text of a string written without parts (`'x'`, a template with no substitution), or undefined. */

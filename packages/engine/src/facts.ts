@@ -33,6 +33,7 @@ import { answerByClass } from './extract/class-routes.js';
 import { GivenNames } from './extract/given-names.js';
 import { readHandlers } from './extract/handlers.js';
 import { placeMounted } from './extract/mounted-routes.js';
+import { joinWrittenTexts } from './extract/written-texts.js';
 import { placedRoutes } from './extract/placed-routes.js';
 import { PythonModules } from './extract/python-modules.js';
 import { aliasTarget, namesFor, extractApiSpecs, extractPathAliasMappings, aliasPrefixes, extractCi, extractContainers, extractDocs, extractEnvReferences, extractEnvironmentSetByContainers, extractJsxRuntimes, extractLockedPackages, extractMigrations, extractPackages } from './extract/project.js';
@@ -492,6 +493,8 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   const given = new GivenNames(all.imports, all.exports, [...all.objects, ...heldByTypes(all.symbols)], all.goFiles.map((f) => f.file));
   // A class answers by its methods, wherever it is declared
   answerByClass(all, given);
+  // Text kept in one file and put into a page, a shell or `eval` in another
+  joinWrittenTexts(all, given);
   // What answers a route is read where it is written
   readHandlers(all, given);
   // A router's routes are registered in one place, and given their address in another

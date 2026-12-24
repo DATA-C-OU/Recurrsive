@@ -8,7 +8,7 @@
 import { addUnder } from '@recurrsive/core';
 import ts from 'typescript';
 import type { ExportFact, ExportKind } from '@recurrsive/core';
-import { bindingNames, hasModifier } from './ts-syntax.js';
+import { bindingNames, hasModifier, isWrittenText } from './ts-syntax.js';
 
 /** Whether an identifier is read as a value: not a type, not a property's or declaration's name. */
 function isValueReference(id: ts.Identifier): boolean {
@@ -329,6 +329,15 @@ export function exportsOf(sf: ts.SourceFile, path: string): ExportFact[] {
       loc: { file: path, line: at.line + 1, column: at.character + 1 },
       usedLocally,
       ...(e.local ? { local: e.local } : {}),
+      ...textKept(local?.node ?? e.node),
     };
   });
+}
+
+/** Whether an export is a constant that is text written in the code, and the names other files give it is made with. */
+function textKept(node: ts.Node): Pick<ExportFact, 'written'> {
+  const value = ts.isExportAssignment(node) ? node.expression
+    : ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.parent.flags & ts.NodeFlags.Const ? node.initializer : undefined;
+  const elsewhere = new Set<string>();
+  return value && isWrittenText(value, elsewhere) ? { written: [...elsewhere].sort() } : {};
 }

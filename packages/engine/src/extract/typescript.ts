@@ -176,6 +176,14 @@ function isDynamicString(node: ts.Node | undefined): boolean {
   return !isLiteralish(node);
 }
 
+/** Whether the text a sink is handed is made as the program runs, and the names of other files that would settle that it is not. */
+function madeAsItRuns(text: ts.Expression | undefined, isWritten: (e: ts.Expression, elsewhere: Set<string>) => boolean = isWrittenText): Pick<DangerousCallFact, 'dynamic' | 'writtenIf'> {
+  const elsewhere = new Set<string>();
+  if (!text) return { dynamic: false };
+  if (!isWritten(text, elsewhere)) return { dynamic: true };
+  return elsewhere.size === 0 ? { dynamic: false } : { dynamic: true, writtenIf: [...elsewhere].sort() };
+}
+
 /** The text a string is written with, each value put into it standing as one word (`select ? from users`). */
 function templateText(node: ts.Node): string {
   if (ts.isTemplateExpression(node)) return node.head.text + node.templateSpans.map((s) => `?${s.literal.text}`).join('');
@@ -994,13 +1002,12 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   const dangerousCall = ({ call, callee }: CallSite): void => {
     const a0 = call.arguments[0];
     if (ts.isIdentifier(callee) && callee.text === 'eval') {
-      out.dangerous.push({ kind: 'eval', dynamic: isDynamicString(a0), ...inputIn(a0), snippet: snippet(call), loc: loc(call) });
+      out.dangerous.push({ kind: 'eval', ...madeAsItRuns(a0), ...inputIn(a0), snippet: snippet(call), loc: loc(call) });
     }
     const command = commandRun(call, sf);
     if (command) {
       const values = inputIn(command.parts);
-      const dynamic = !isOwnText(command.parts[0]!);
-      if (command.kind === 'child_process_exec' || values.carries) out.dangerous.push({ kind: command.kind, dynamic, ...values, snippet: snippet(call), loc: loc(call) });
+      if (command.kind === 'child_process_exec' || values.carries) out.dangerous.push({ kind: command.kind, ...madeAsItRuns(command.parts[0], isOwnText), ...values, snippet: snippet(call), loc: loc(call) });
     }
     queryCall(call);
   };
@@ -1091,7 +1098,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
       : ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : undefined;
     if (cls === 'Function') {
       const lastArg = node.arguments?.[node.arguments.length - 1];
-      out.dangerous.push({ kind: 'new_function', dynamic: isDynamicString(lastArg), ...inputIn(lastArg), snippet: snippet(node), loc: loc(node) });
+      out.dangerous.push({ kind: 'new_function', ...madeAsItRuns(lastArg), ...inputIn(lastArg), snippet: snippet(node), loc: loc(node) });
     }
     // A known client class imported from a known SDK module.
     const fromModule = cls ? providerForIdentifier(cls, importedFrom) : undefined;
@@ -1125,9 +1132,9 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   const unsafeWrite = (node: ts.Node): void => {
     // x.innerHTML = nonLiteral
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
-      && ts.isPropertyAccessExpression(node.left) && (node.left.name.text === 'innerHTML' || node.left.name.text === 'outerHTML')
-      && !isWrittenText(node.right)) {
-      out.dangerous.push({ kind: 'inner_html', dynamic: true, ...inputIn(node.right), snippet: snippet(node), loc: loc(node) });
+      && ts.isPropertyAccessExpression(node.left) && (node.left.name.text === 'innerHTML' || node.left.name.text === 'outerHTML')) {
+      const made = madeAsItRuns(node.right);
+      if (made.dynamic) out.dangerous.push({ kind: 'inner_html', ...made, ...inputIn(node.right), snippet: snippet(node), loc: loc(node) });
     }
     // rejectUnauthorized: false
     if (ts.isPropertyAssignment(node) && propName(node.name) === 'rejectUnauthorized' && node.initializer.kind === ts.SyntaxKind.FalseKeyword && !uncheckedByChoice(node, sf)) {
@@ -1238,10 +1245,10 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     }
     if (attrs.has('dangerouslySetInnerHTML')) {
       const html = attrs.get('dangerouslySetInnerHTML')?.initializer;
-      // `{{ __html: … }}`: text written in the file (a constant script, a literal) carries no data into the page
+      // `{{ __html: … }}`: text written in the code (a constant script, a literal) carries no data into the page
       const markup = html && ts.isJsxExpression(html) && html.expression ? objectProps(html.expression).get('__html') : undefined;
-      const dynamic = !markup || !isWrittenText(markup);
-      out.dangerous.push({ kind: 'dangerously_set_inner_html', dynamic, ...inputIn(dynamic ? html : undefined), snippet: snippet(node), loc: loc(node) });
+      const made = markup ? madeAsItRuns(markup) : { dynamic: true };
+      out.dangerous.push({ kind: 'dangerously_set_inner_html', ...made, ...inputIn(made.dynamic ? html : undefined), snippet: snippet(node), loc: loc(node) });
     }
     // Attributes spread in may carry what is looked for: nothing is said about the element
     if (spread) return;
