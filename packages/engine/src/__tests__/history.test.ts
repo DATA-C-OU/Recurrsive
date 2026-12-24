@@ -177,6 +177,54 @@ describe('what history says about fixes and people', () => {
     ]) expect(isFix(subject), subject).toBe(false);
   });
 
+  it('reads "fix" as a repair where the commit does it or is one, in the words people write', () => {
+    for (const subject of [
+      '🐛 Fix welcome page to show logged-in user (#1218)', // after an emoji, a tag, a number
+      '[sniffer-agent] Fix mixed flag issue',
+      '#2149 Fixed lint issue',
+      'add timezone to revenue chartData. Fix min/max date for 7day value', // a later clause
+      'Disable website select for saved report; fixes delete website routing',
+      'This fixes the limit for uploads',
+      'Change the loader to fix startup',
+      'Auto-fix linting issues',
+      'Re-fix potential focus issues and expand test coverage',
+      'lint fix', 'Lint fix.', 'minor fix', 'registration form fix', 'tmp fix', 'Proper fix.', 'FULL FIX', // what the commit is
+      'Minor fixes', 'Some style fixes.', 'auth fixes (#1228)', 'further fixes around project assignment in the seeds file',
+      'Added Persistent Authentication, IDOR vuln & some fixes',
+      'Small fix to realtime users count.',
+      'backported fix from 2.x for app.all() del method',
+      'A fix for the upload limit', 'Quick fix for #12',
+      'Closes the gap, fixes #431', 'fix PROJ-12 in the importer',
+      'Fixed headers.', 'Fixed grid lines on bar chart.', 'Fixed column name for pageviews.', // done, though the next word could be a thing that stays
+      'GWEI fixed - indentation issue persists', 'DB reset script fixed to avoid pasting it in the Mongo shell',
+      'The whole-product review, recorded; what it found said and not true, fixed',
+      'Started fixing HTTP client',
+      'Reapply "Fix scripts that use the old stats filename"',
+      'Fix OPTIONS responses to include the HEAD method', 'Fix buttons / dropdown values', 'Fix hint semantic on data export page', // the imperative, whatever is fixed
+    ]) expect(isFix(subject), subject).toBe(true);
+  });
+
+  it('does not read it as one where the commit speaks of a fix: a product that fixes things says the word all the time', () => {
+    for (const subject of [
+      'What a change introduces is shown with its code and its fix',
+      'The website shows the product: a real result, its fix and its check',
+      'A vulnerable package\'s finding says what is true of the fix it names',
+      'A plan says how a fix made from the history is verified',
+      'A fix made next to a suppression is a fix: count the two apart',
+      'Fixing what an analysis showed, and analyzing again, is a fix',
+      'An opportunity read top to bottom: the code, the fix, the decision',
+      'Record the analysis in production after the validation fix',
+      'ROADMAP: the contract\'s fixes and the history plans verified in production',
+      'trigger: rebuild with collector fix (is_source + absolute_path)',
+      'added secure fix feature for all standalone labs', 'Show the fix prompt beside the code', // a feature with the word in its name
+      'lint: add --fix flag to the script',
+      'Improve wording of Fix 1 for the challenge',
+      'fixed width for github example css', 'Use fixed-size buffers', 'Keep sidenav menu scrollable with fixed user footer', // what stays as it is
+      'Support configurable session salt rotation with fixed salts and monthly defaults',
+      'Make the public network a fixed default (#150)',
+    ]) expect(isFix(subject), subject).toBe(false);
+  });
+
   it('tells automated accounts from people by their address and name', () => {
     for (const email of [
       '49699333+dependabot[bot]@users.noreply.github.com', '29139614+renovate[bot]@users.noreply.github.com', 'bot@renovateapp.com', 'release-bot@example.com',
