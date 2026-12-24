@@ -10,10 +10,11 @@
 
 import { useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Copy, DatabaseBackup, KeyRound, Plus, Trash2 } from 'lucide-react';
+import { DatabaseBackup, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 import { OnThisPage, Page, Section, Stat, inputClass } from '@/components/page';
 import { ConfirmButton } from '@/components/confirm-button';
+import { CopyButton } from '@/components/copy-button';
 import { WorkspaceApiKeys } from '@/components/api-keys';
 import { DataView, isEmptyList } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
@@ -190,9 +191,7 @@ function PushHookPanel() {
                 <p className="font-medium">Secret generated. Copy it into GitHub now: it will not be shown again, and the previous one no longer works.</p>
                 <div className="mt-2 flex items-center gap-2">
                   <code className="wrap-anywhere text-text-primary">{secret}</code>
-                  <button type="button" onClick={() => void navigator.clipboard?.writeText(secret)} className={buttonClass('secondary', 'sm')} aria-label="Copy the secret">
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
+                  <CopyButton text={secret} name="the secret" />
                 </div>
               </div>
             )}

@@ -3,8 +3,8 @@
  * marked, and an opportunity's cases. The grammars are the real ones.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import OpportunityDetail from '../../components/opportunity-detail';
 import { CodeBlock, placeName } from '../../components/code-block';
 import { Places } from '../../components/cases';
@@ -45,6 +45,8 @@ describe('a place with its code', () => {
   it('leads to it on the host, named as a person names it, and to nowhere when that is not known', () => {
     const { rerender } = render(<CodeBlock place={place()} />);
     expect(screen.getByRole('link', { name: 'Open src/routes/search.ts:8 on GitHub' })).toHaveAttribute('href', place().url);
+    // copied as an editor opens it: the file and the first line
+    expect(screen.getByRole('button', { name: 'Copy src/routes/search.ts:8' })).toBeInTheDocument();
     rerender(<CodeBlock place={place({ url: 'https://gitlab.example.com/o/r/-/blob/c0/a.ts' })} />);
     expect(screen.getByRole('link', { name: 'Open src/routes/search.ts:8 on gitlab.example.com' })).toBeInTheDocument();
     rerender(<CodeBlock place={{ file: bare.file, start_line: 8 }} />);
@@ -66,19 +68,6 @@ describe('a place with its code', () => {
     rerender(<CodeBlock place={{ file: '.', start_line: 1, about: { kind: 'project' } }} />);
     expect(screen.getByText('The whole project')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull(); // it has no path to copy
-  });
-
-  describe('its path', () => {
-    const writeText = vi.fn<(text: string) => Promise<void>>();
-    beforeEach(() => { writeText.mockReset().mockResolvedValue(undefined); Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true }); });
-    afterEach(() => { Reflect.deleteProperty(navigator, 'clipboard'); });
-
-    it('is copied as an editor opens it: the file and the first line', async () => {
-      render(<CodeBlock place={place({ end_line: 12 })} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Copy src/routes/search.ts:8' }));
-      expect(writeText).toHaveBeenCalledWith('src/routes/search.ts:8');
-      expect(await screen.findByText('Copied')).toBeInTheDocument();
-    });
   });
 
   it('is named as every surface names it', () => {

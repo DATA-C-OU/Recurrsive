@@ -2,7 +2,8 @@
 
 import { useState, type FormEvent } from 'react';
 import clsx from 'clsx';
-import { Copy, KeyRound, Plus, Trash2, UserPlus } from 'lucide-react';
+import { KeyRound, Plus, Trash2, UserPlus } from 'lucide-react';
+import { CopyButton } from '@/components/copy-button';
 import { buttonClass } from '@/components/button-class';
 import { Page, Section, inputClass } from '@/components/page';
 import { ConfirmButton } from '@/components/confirm-button';
@@ -353,19 +354,9 @@ function InviteForm({ onCreated }: { onCreated: (invite: Invite) => void }) {
 
 function InvitesPanel() {
   const invites = useApi(() => getInvites(), []);
-  const [copied, setCopied] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The invite just created, with its link: shown this once (the server keeps only a hash of the token). */
   const [created, setCreated] = useState<Invite | null>(null);
-
-  async function copy(token: string) {
-    try {
-      await navigator.clipboard.writeText(inviteLink(token));
-      setCopied(token);
-    } catch {
-      setError('Could not copy to the clipboard; copy the link manually.');
-    }
-  }
 
   return (
     <div className="space-y-4">
@@ -373,7 +364,6 @@ function InvitesPanel() {
         <InviteForm
           onCreated={(invite) => {
             setCreated(invite);
-            setCopied(null);
             invites.reload();
           }}
         />
@@ -386,10 +376,7 @@ function InvitesPanel() {
             <p className="mt-2 wrap-anywhere text-xs text-text-secondary">
               <code>{inviteLink(created.token)}</code>
             </p>
-            <button type="button" onClick={() => copy(created.token!)} className={`${buttonClass('secondary', 'sm')} mt-2`}>
-              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-              {copied === created.token ? 'Copied' : 'Copy link'}
-            </button>
+            <div className="mt-2"><CopyButton text={inviteLink(created.token)} name="the invite link" label="Copy link" /></div>
           </div>
         )}
       </Section>

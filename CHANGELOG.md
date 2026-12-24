@@ -30,6 +30,9 @@ they remain in the git history.
 - A credential redacted on one line is redacted wherever else in the file it
   stands, no preview of one shows more than a quarter of it, and a template's
   expression (`password = '${hash(input)}'`) is not taken for one.
+- Copying says that it was done, everywhere there is something to copy (a
+  path, an API key, an invite link, the push secret), and works on a server
+  reached without HTTPS, where a browser gives pages no clipboard.
 - A rule for waits and retries that give up without saying so
   (`reliability.silent-wait`): a loop bounded by a count of tries that
   sleeps and can stop early, after which nothing says it ran out, in product

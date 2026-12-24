@@ -9,8 +9,9 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Check, Copy, ExternalLink } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import clsx from 'clsx';
+import { CopyButton } from '@/components/copy-button';
 import type { CodeExcerpt, PlaceWithCode } from '@/lib/api';
 import { codeLanguageOf } from '@/lib/code-language';
 import type { CodeKind, CodePiece } from '@/lib/highlight';
@@ -63,31 +64,14 @@ function useColors(code: CodeExcerpt, file: string): ReadonlyMap<number, CodePie
   return colors;
 }
 
-function CopyPlace({ name }: { name: string }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  const Icon = copied ? Check : Copy;
-  return (
-    <button
-      type="button"
-      onClick={() => void navigator.clipboard.writeText(name).then(() => setCopied(true), () => undefined)}
-      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-card-hover hover:text-text-primary"
-      aria-label={`Copy ${name}`}
-      title="Copy the path and line"
-    >
-      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-      <span className="sr-only" role="status">{copied ? 'Copied' : ''}</span>
-    </button>
-  );
-}
+/** What can be done with a place, at the end of its bar. */
+const ON_THE_BAR = 'inline-flex h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-md px-1.5 text-xs text-text-secondary hover:bg-card-hover hover:text-text-primary';
 
 function PlaceBar({ place }: { place: PlaceWithCode }) {
   const name = placeName(place);
   const note = place.about?.kind === 'file' ? plural(place.about.lines, 'line') : place.about?.kind === 'missing' ? 'missing' : null;
+  // What an editor opens: the first line, without the range
+  const opens = place.start_line === undefined || place.about ? place.file : `${place.file}:${place.start_line}`;
   const cut = name.lastIndexOf('/') + 1;
   return (
     <div className="flex items-center gap-1 py-1 pl-3 pr-1.5">
@@ -96,14 +80,13 @@ function PlaceBar({ place }: { place: PlaceWithCode }) {
         <span className="font-semibold text-text-primary">{name.slice(cut)}</span>
         {note && <span className="font-sans"> · {note}</span>}
       </code>
-      {/* What an editor opens: the first line, without the range */}
-      {place.about?.kind !== 'project' && <CopyPlace name={place.start_line === undefined || place.about ? place.file : `${place.file}:${place.start_line}`} />}
+      {place.about?.kind !== 'project' && <CopyButton text={opens} name={opens} className={ON_THE_BAR} />}
       {place.url && (
         <a
           href={place.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-text-secondary hover:bg-card-hover hover:text-text-primary"
+          className={ON_THE_BAR}
           aria-label={`Open ${name} on ${hostName(place.url)}`}
         >
           {hostName(place.url)}
