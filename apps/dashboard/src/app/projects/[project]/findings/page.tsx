@@ -6,6 +6,7 @@ import { ChevronRight } from "lucide-react";
 import { buttonClass } from "@/components/button-class";
 import { Page, Stat } from "@/components/page";
 import { Pager } from "@/components/pager";
+import { placeName } from "@/components/code-block";
 import { DataView, EmptyState } from "@/components/data-state";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import { useLiveApi } from "@/hooks/useApi";
@@ -174,7 +175,7 @@ function occurrencesOf(f: Finding): number {
 function firstPlace(f: Finding): { label: string; full: string } | undefined {
   const first = f.locations[0];
   if (!first) return undefined;
-  const at = first.start_line !== undefined ? `${first.file}:${first.start_line}` : first.file;
+  const at = placeName(first);
   const more = occurrencesOf(f) - 1;
   return { label: more > 0 ? `${at} and ${plural(more, "more place")}` : at, full: at };
 }
