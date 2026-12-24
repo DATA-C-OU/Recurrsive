@@ -363,6 +363,12 @@ function together(places: readonly SourceLocation[], kept: KeptCode | null | und
   return out;
 }
 
+/** Places named, neighbors together: the first `most` names, and how many places are left. */
+export function placeNames(places: readonly CodePlace[], most: number): { names: string[]; more: number } {
+  const all = together(places.map(({ file, start_line, end_line }) => ({ file, ...(start_line == null ? {} : { start_line }), ...(end_line == null ? {} : { end_line }) })), null).map(({ place }) => place);
+  return { names: all.slice(0, most).map(placeName), more: placeCount(all.slice(most)) };
+}
+
 /** A result's places as every surface shows them: neighbors together, each with its address, the first of them with their code. */
 export function placesWithCode(places: readonly SourceLocation[], source: CodeSource, most = MOST_WITH_CODE): PlaceWithCode[] {
   // Where only some of a group's lines were kept (the room ran out), each is shown with what it has

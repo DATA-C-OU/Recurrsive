@@ -25,7 +25,7 @@ import { gateOf, loadConfig } from '../config/loader.js';
 import { outputDirOf } from '../local/analysis-output.js';
 import { projectDirProblem } from '../local/project-dir.js';
 import { selectAnalyzers } from './analyze.js';
-import { banner, bold, dim, error, green, header, info, red, warning, yellow } from '../output/terminal.js';
+import { banner, bold, dim, error, green, header, info, red, warning, withCode, yellow } from '../output/terminal.js';
 
 const SEVERITIES: readonly Severity[] = SeveritySchema.options;
 
@@ -63,7 +63,7 @@ function fileCache(outputDir: string) {
 function printList(title: string, list: readonly FindingChange[], mark: (c: FindingChange) => string = () => ''): void {
   if (list.length === 0) return;
   header(`${title} (${list.length})`);
-  for (const c of list) console.log(`  ${mark(c)}${changeLine(c)}`);
+  for (const c of list) console.log(`  ${mark(c)}${withCode(changeLine(c))}`);
   console.log('');
 }
 

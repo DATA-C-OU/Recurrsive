@@ -1,0 +1,127 @@
+/**
+ * The product started from its builds as production runs it: the server in
+ * production mode with its configuration checks and secrets made for this
+ * run, set up as a person sets it up (first-run setup with the setup token),
+ * a first analysis, then the dashboard and, when asked for, the website.
+ * What needs the product running (the browser check, the pictures on the
+ * site) starts it with this. Nothing of it outlives `stop`.
+ */
+
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { createInterface } from 'node:readline';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+
+/** What a process prints when something failed in it: Next.js's own mark, or a structured log's error and fatal levels. */
+const SAYS_ERROR = /^\s*⨯|"level":(?:50|60)\b/;
+const secret = () => randomBytes(32).toString('hex');
+
+/**
+ * Start it on three ports from `first`.
+ *
+ * @param project - The repository of the first analysis: a directory (`path`), which `prepare` may make in the working directory it is given, or an address (`gitUrl`).
+ * @returns Its addresses, the admin made for this run, `call` for the API as that admin, what each process logged as an error, and `stop`.
+ */
+export async function startStack({ first = 3810, prepare, website = true }) {
+  const work = mkdtempSync(join(tmpdir(), 'recurrsive-stack-'));
+  const started = [];
+  const at = (port) => `http://127.0.0.1:${port}`;
+  const urls = { server: at(first), dashboard: at(first + 1), website: at(first + 2) };
+  const account = { username: 'ui-check', email: 'ui-check@example.test', password: secret() };
+
+  function start(name, command, args, options) {
+    const child = spawn(command, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    const log = [];
+    const errors = new Map();
+    for (const stream of [child.stdout, child.stderr]) {
+      stream.on('data', (chunk) => { log.push(String(chunk)); if (log.length > 200) log.shift(); });
+      createInterface({ input: stream }).on('line', (line) => { if (SAYS_ERROR.test(line)) errors.set(line.slice(0, 400), (errors.get(line.slice(0, 400)) ?? 0) + 1); });
+    }
+    started.push({ name, child, log, errors });
+  }
+
+  function stop() {
+    for (const { child } of started) {
+      try { process.kill(-child.pid, 'SIGTERM'); } catch { /* already gone */ }
+    }
+    rmSync(work, { recursive: true, force: true });
+  }
+
+  /** Wait until `url` answers (any status below 500), or say what the process printed. */
+  async function answering(name, url, ms = 120_000) {
+    const deadline = Date.now() + ms;
+    for (;;) {
+      try {
+        const response = await fetch(url, { redirect: 'manual' });
+        if (response.status < 500) return;
+      } catch { /* not listening yet */ }
+      const proc = started.find((s) => s.name === name);
+      if (proc?.child.exitCode !== null && proc?.child.exitCode !== undefined) throw new Error(`${name} exited (${proc.child.exitCode}):\n${proc.log.join('').slice(-3000)}`);
+      if (Date.now() > deadline) throw new Error(`${name} did not answer at ${url} within ${ms / 1000} s:\n${proc?.log.join('').slice(-3000) ?? ''}`);
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+
+  let token = null;
+  async function call(method, path, body) {
+    const response = await fetch(`${urls.server}${path}`, {
+      method,
+      headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const text = await response.text();
+    if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}: ${text.slice(0, 400)}`);
+    return text ? JSON.parse(text) : null;
+  }
+
+  try {
+    const project = prepare(work);
+    mkdirSync(join(work, 'data'), { recursive: true });
+    const setupToken = secret();
+    start('server', process.execPath, [join(ROOT, 'apps/server/dist/bin.js')], {
+      cwd: work,
+      env: {
+        PATH: process.env.PATH, HOME: process.env.HOME,
+        ...Object.fromEntries(['HTTPS_PROXY', 'NO_PROXY', 'NODE_EXTRA_CA_CERTS', 'GIT_SSL_CAINFO'].flatMap((n) => (process.env[n] ? [[n, process.env[n]]] : []))),
+        NODE_ENV: 'production', PORT: String(first), HOST: '127.0.0.1',
+        DATABASE_PATH: join(work, 'data/recurrsive.db'),
+        JWT_SECRET: secret(), SECRETS_ENCRYPTION_KEY: secret(), SETUP_TOKEN: setupToken,
+        CORS_ORIGIN: urls.dashboard, DASHBOARD_URL: urls.dashboard,
+        RECURRSIVE_ALLOWED_PATHS: work, RECURRSIVE_CLONE_DIR: join(work, 'clones'),
+      },
+    });
+    await answering('server', `${urls.server}/health`);
+
+    // As a person sets up a new server: the first admin, with the operator's setup token; then a first analysis
+    const setup = await call('POST', '/api/v1/setup', { ...account, setupToken });
+    token = setup.data?.token ?? setup.token;
+    if (!token) throw new Error('First-run setup answered without a session');
+    await call('POST', '/api/v1/analyze', project);
+    const deadline = Date.now() + 180_000;
+    for (;;) {
+      const status = (await call('GET', '/api/v1/analysis/status')).data;
+      if (status.phase === 'complete' && !status.running) break;
+      if (status.phase === 'error') throw new Error(`The first analysis failed: ${status.error}`);
+      if (Date.now() > deadline) throw new Error('The first analysis did not finish in 3 minutes');
+      await new Promise((r) => setTimeout(r, 1_000));
+    }
+
+    const next = (dir, port, env) => start(dir, 'pnpm', ['exec', 'next', 'start', '--port', String(port), '--hostname', '127.0.0.1'], {
+      cwd: join(ROOT, 'apps', dir),
+      env: { ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', ...env },
+    });
+    next('dashboard', first + 1, { INTERNAL_API_URL: urls.server, RECURRSIVE_WS_URL: `ws://127.0.0.1:${first}/ws` });
+    if (website) next('website', first + 2, {});
+    await answering('dashboard', `${urls.dashboard}/login`);
+    if (website) await answering('website', `${urls.website}/`);
+  } catch (err) {
+    stop();
+    throw err;
+  }
+  return { urls, account, call, processes: started, stop };
+}

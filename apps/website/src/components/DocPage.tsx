@@ -45,6 +45,9 @@ export function Code({ children, label }: { children: string; label?: string }) 
   );
 }
 
+/** Characters of a value that fits beside its column's name on a phone. */
+const SHORT = 20;
+
 /**
  * A table of the documentation. On a narrow screen each row becomes a block,
  * every value under its column's name (globals.css, `.doc-table`): three
@@ -52,6 +55,8 @@ export function Code({ children, label }: { children: string; label?: string }) 
  * are written out because a table laid out as blocks loses its own.
  */
 export function Table({ head, rows, label }: { head: string[]; rows: ReactNode[][]; label?: string }) {
+  // A column of short values stands beside its name on a narrow screen, and one of sentences under it
+  const short = head.map((_, j) => rows.every((r) => (typeof r[j] === 'string' && r[j].length <= SHORT) || typeof r[j] === 'number'));
   return (
     // A table wider than the screen scrolls; the keyboard reaches it, and a screen reader is told what it holds
     <div role="region" aria-label={label ?? head.join(', ')} tabIndex={0} style={{ overflowX: 'auto' }}>
@@ -64,7 +69,7 @@ export function Table({ head, rows, label }: { head: string[]; rows: ReactNode[]
         <tbody role="rowgroup">
           {rows.map((r, i) => (
             <tr key={i} role="row">
-              {r.map((cell, j) => <td key={j} role="cell" data-label={head[j]}>{cell}</td>)}
+              {r.map((cell, j) => <td key={j} role="cell" data-label={head[j]} className={short[j] ? 'short' : undefined}>{cell}</td>)}
             </tr>
           ))}
         </tbody>

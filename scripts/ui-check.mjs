@@ -22,67 +22,12 @@
  */
 
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { createInterface } from 'node:readline';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { ROOT, startStack } from './lib/stack.mjs';
 
-const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const FIRST = Number(process.env.UI_CHECK_PORT ?? 3810);
-const PORTS = { server: FIRST, dashboard: FIRST + 1, website: FIRST + 2 };
-const at = (port) => `http://127.0.0.1:${port}`;
 const OUT = process.env.UI_CHECK_OUT ?? mkdtempSync(join(tmpdir(), 'recurrsive-ui-check-'));
-const WORK = mkdtempSync(join(tmpdir(), 'recurrsive-ui-stack-'));
-const secret = () => randomBytes(32).toString('hex');
-const ACCOUNT = { username: 'ui-check', email: 'ui-check@example.test', password: secret() };
-
-/** What a process prints when something failed in it: Next.js's own mark, or a structured log's error and fatal levels. */
-const SAYS_ERROR = /^\s*⨯|"level":(?:50|60)\b/;
-const started = [];
-function start(name, command, args, options) {
-  const child = spawn(command, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
-  const log = [];
-  const errors = new Map();
-  for (const stream of [child.stdout, child.stderr]) {
-    stream.on('data', (chunk) => { log.push(String(chunk)); if (log.length > 200) log.shift(); });
-    createInterface({ input: stream }).on('line', (line) => { if (SAYS_ERROR.test(line)) errors.set(line.slice(0, 400), (errors.get(line.slice(0, 400)) ?? 0) + 1); });
-  }
-  started.push({ name, child, log, errors });
-  return child;
-}
-function stopAll() {
-  for (const { child } of started) {
-    try { process.kill(-child.pid, 'SIGTERM'); } catch { /* already gone */ }
-  }
-}
-
-/** Wait until `url` answers (any status below 500), or say what the process printed. */
-async function answering(name, url, ms = 120_000) {
-  const deadline = Date.now() + ms;
-  for (;;) {
-    try {
-      const response = await fetch(url, { redirect: 'manual' });
-      if (response.status < 500) return;
-    } catch { /* not listening yet */ }
-    const proc = started.find((s) => s.name === name);
-    if (proc?.child.exitCode !== null && proc?.child.exitCode !== undefined) throw new Error(`${name} exited (${proc.child.exitCode}):\n${proc.log.join('').slice(-3000)}`);
-    if (Date.now() > deadline) throw new Error(`${name} did not answer at ${url} within ${ms / 1000} s:\n${proc?.log.join('').slice(-3000) ?? ''}`);
-    await new Promise((r) => setTimeout(r, 500));
-  }
-}
-
-async function call(method, path, body, token) {
-  const response = await fetch(`${at(PORTS.server)}${path}`, {
-    method,
-    headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
-  const text = await response.text();
-  if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}: ${text.slice(0, 400)}`);
-  return text ? JSON.parse(text) : null;
-}
 
 /** Run the sweep on one site; its exit code. */
 function sweep(env) {
@@ -93,57 +38,26 @@ function sweep(env) {
 }
 
 let exit = 0;
+let stack;
 try {
-  // The sample app, where the server may analyze it
-  const app = join(WORK, 'sample-app');
-  cpSync(join(ROOT, 'packages/engine/src/__tests__/fixtures/sample-app'), app, { recursive: true });
-  mkdirSync(join(WORK, 'data'), { recursive: true });
-
-  const setupToken = secret();
-  start('server', process.execPath, [join(ROOT, 'apps/server/dist/bin.js')], {
-    cwd: WORK,
-    env: {
-      PATH: process.env.PATH, HOME: process.env.HOME,
-      NODE_ENV: 'production', PORT: String(PORTS.server), HOST: '127.0.0.1',
-      DATABASE_PATH: join(WORK, 'data/recurrsive.db'),
-      JWT_SECRET: secret(), SECRETS_ENCRYPTION_KEY: secret(), SETUP_TOKEN: setupToken,
-      CORS_ORIGIN: at(PORTS.dashboard), DASHBOARD_URL: at(PORTS.dashboard),
-      RECURRSIVE_ALLOWED_PATHS: WORK, RECURRSIVE_CLONE_DIR: join(WORK, 'clones'),
+  stack = await startStack({
+    first: Number(process.env.UI_CHECK_PORT ?? 3810),
+    // The sample app, where the server may analyze it
+    prepare: (work) => {
+      const path = join(work, 'sample-app');
+      cpSync(join(ROOT, 'packages/engine/src/__tests__/fixtures/sample-app'), path, { recursive: true });
+      return { path };
     },
   });
-  await answering('server', `${at(PORTS.server)}/health`);
-
-  // As a person sets up a new server: the first admin, with the operator's setup token; then a first analysis
-  const setup = await call('POST', '/api/v1/setup', { ...ACCOUNT, setupToken });
-  const token = setup.data?.token ?? setup.token;
-  if (!token) throw new Error('First-run setup answered without a session');
-  await call('POST', '/api/v1/analyze', { path: app }, token);
-  const deadline = Date.now() + 180_000;
-  for (;;) {
-    const status = (await call('GET', '/api/v1/analysis/status', null, token)).data;
-    if (status.phase === 'complete' && !status.running) break;
-    if (status.phase === 'error') throw new Error(`The sample app's analysis failed: ${status.error}`);
-    if (Date.now() > deadline) throw new Error('The sample app\'s analysis did not finish in 3 minutes');
-    await new Promise((r) => setTimeout(r, 1_000));
-  }
-
-  const next = (dir, port, env) => start(dir, 'pnpm', ['exec', 'next', 'start', '--port', String(port), '--hostname', '127.0.0.1'], {
-    cwd: join(ROOT, 'apps', dir),
-    env: { ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', ...env },
-  });
-  next('dashboard', PORTS.dashboard, { INTERNAL_API_URL: at(PORTS.server), RECURRSIVE_WS_URL: `ws://127.0.0.1:${PORTS.server}/ws` });
-  next('website', PORTS.website, {});
-  await answering('dashboard', `${at(PORTS.dashboard)}/login`);
-  await answering('website', `${at(PORTS.website)}/`);
-
+  const { urls, account } = stack;
   const passed = Object.fromEntries(['SWEEP_VIEWS', 'SWEEP_EXECUTABLE'].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])));
   console.log(`\nThe dashboard, signed in as the admin first-run setup made:`);
-  const dashboard = await sweep({ ...passed, SWEEP_URL: at(PORTS.dashboard), SWEEP_USER: ACCOUNT.username, SWEEP_PASSWORD: ACCOUNT.password, SWEEP_OUT: join(OUT, 'dashboard') });
+  const dashboard = await sweep({ ...passed, SWEEP_URL: urls.dashboard, SWEEP_USER: account.username, SWEEP_PASSWORD: account.password, SWEEP_OUT: join(OUT, 'dashboard') });
   console.log(`\nThe website, every page its sitemap lists:`);
-  const website = await sweep({ ...passed, SWEEP_URL: at(PORTS.website), SWEEP_PAGES: 'sitemap', SWEEP_OUT: join(OUT, 'website') });
+  const website = await sweep({ ...passed, SWEEP_URL: urls.website, SWEEP_PAGES: 'sitemap', SWEEP_OUT: join(OUT, 'website') });
   exit = Math.max(dashboard, website);
   // A page can look right while its server fails: what each process logged as an error is a problem too
-  for (const { name, errors } of started) {
+  for (const { name, errors } of stack.processes) {
     for (const [line, times] of errors) {
       console.error(`\n${name} logged an error${times > 1 ? ` ${times} times` : ''}: ${line}`);
       exit = Math.max(exit, 1);
@@ -153,8 +67,7 @@ try {
   console.error(`The check could not run: ${err instanceof Error ? err.message : String(err)}`);
   exit = 2;
 } finally {
-  stopAll();
-  rmSync(WORK, { recursive: true, force: true });
+  stack?.stop();
 }
 console.log(`Reports and screenshots: ${OUT}`);
 process.exit(exit);

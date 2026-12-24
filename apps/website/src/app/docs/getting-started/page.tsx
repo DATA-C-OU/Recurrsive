@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Code, DocPage, Section } from '@/components/DocPage';
+import { INSTALL } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: 'Getting started · Docs',
@@ -43,12 +44,7 @@ export default function GettingStartedPage() {
       intro={<p>Recurrsive runs on Node.js 22. You need git and pnpm. Analysis is local: nothing leaves your machine unless you configure a language model for explanations, pass a metrics URL (one read of your deployment's metrics) or ask for the lookup of known vulnerabilities (the names and versions in your lockfiles, sent to osv.dev).</p>}
     >
       <Section title="1. Build the CLI">
-        <Code label="Install">{`git clone https://github.com/DATA-C-OU/Recurrsive.git
-cd Recurrsive
-corepack enable
-pnpm install --frozen-lockfile
-pnpm build
-alias recurrsive="node $PWD/apps/cli/dist/bin.js"`}</Code>
+        <Code label="Install">{INSTALL}</Code>
       </Section>
 
       <Section title="2. Analyze a repository">

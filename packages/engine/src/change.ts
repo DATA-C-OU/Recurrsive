@@ -20,7 +20,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { VERSION, appendAll, plural, type Finding, type GateRulesInForce, type Severity, inTextOrder } from '@recurrsive/core';
+import { VERSION, appendAll, placeNames, plural, type Finding, type GateRulesInForce, type Severity, inTextOrder } from '@recurrsive/core';
 import { allRules } from '@recurrsive/analyzers';
 import { describeGateRules, gateLevelOf } from './gate.js';
 import { git } from './git.js';
@@ -302,9 +302,8 @@ export async function analyzeChange(root: string, options: ChangeOptions = {}): 
 
 /** Where a finding is, in a few places: `file:line`, the rest counted. */
 function placesText(c: FindingChange, shown = 3): string {
-  const at = c.locations.slice(0, shown).map((l) => (l.line !== undefined ? `${l.file}:${l.line}` : l.file));
-  const more = c.locations.length - at.length;
-  return `${at.join(', ')}${more > 0 ? ` and ${plural(more, 'more place')}` : ''}`;
+  const { names, more } = placeNames(c.locations.map((l) => ({ file: l.file, start_line: l.line })), shown);
+  return `${names.join(', ')}${more > 0 ? ` and ${plural(more, 'more place')}` : ''}`;
 }
 
 /** One finding as a change moved it, in a line. */

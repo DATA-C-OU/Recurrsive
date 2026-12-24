@@ -11,6 +11,7 @@ const REPOSITORY = 'https://github.com/DATA-C-OU/Recurrsive';
 /** The site's places, one press each: nothing is behind a menu that opens on hover. */
 const PLACES = [
   { label: 'Product', href: '/product' },
+  { label: 'Example', href: '/example' },
   { label: 'Docs', href: '/docs' },
   { label: 'Changelog', href: '/changelog' },
   { label: 'Contact', href: '/contact' },

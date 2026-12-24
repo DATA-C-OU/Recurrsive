@@ -17,20 +17,26 @@ describe('Landing page', () => {
   it('states the product promise in the hero', () => {
     const { container } = render(<HomePage />);
     const h1 = within(container).getAllByRole('heading', { level: 1 })[0]!;
-    expect(h1.textContent).toMatch(/Know what to fix next/);
-    expect(h1.textContent).toMatch(/check what the next analysis detects/);
+    expect(h1.textContent).toBe('What to fix first in your code, and a check that the fix landed');
   });
 
-  it('says what it costs: free and Apache-2.0 with nothing held back, the model provider measured, and no paid plan today', () => {
+  it('says what it costs: free with nothing held back, the model provider measured, and no paid plan today', () => {
     const { container } = render(<HomePage />);
-    const view = within(container);
-    expect(view.getByRole('heading', { level: 2, name: 'Open source, with nothing held back' })).toBeInTheDocument();
+    expect(within(container).getByRole('heading', { level: 2, name: 'Free, with nothing held back' })).toBeInTheDocument();
     const text = container.textContent ?? '';
-    expect(text).toContain('Nothing is held back for a paid plan.');
-    expect(text).toContain('SAML SSO and the audit trail included, are Apache-2.0');
-    expect(text).toContain('There is no hosted service and no support contract yet.');
+    expect(text).toContain('Every feature is open source under Apache-2.0: single sign-on and the audit trail too.');
+    expect(text).toContain('There is no paid plan, no hosted service and no support contract today');
     // no price for something that cannot be bought
     expect(text).not.toMatch(/\$\d+\s*(per|\/)\s*(contributor|seat|user|month)/i);
+  });
+
+  it('shows the product before it explains it: a real opportunity, its code and why it is first', () => {
+    const { container } = render(<HomePage />);
+    const shown = within(container).getByRole('article', { name: 'An opportunity as Recurrsive shows it' });
+    expect(shown).toHaveTextContent('Rank 1 of');
+    expect(within(shown).getByRole('region', { name: /^Code at / })).toBeInTheDocument();
+    const first = within(container).getAllByRole('link')[0]!;
+    expect(first).toHaveAttribute('href', '/example');
   });
 
   it('links to getting started and the source', () => {
@@ -42,22 +48,20 @@ describe('Landing page', () => {
 
   it('quotes the real rule and analyzer counts, and each analyzer’s real rule count', () => {
     const { container } = render(<HomePage />);
-    const text = container.textContent ?? '';
-    const rules = ANALYZER_DEFINITIONS.reduce((n, a) => n + a.rules.length, 0);
-    expect(text).toMatch(new RegExp(`(?<![0-9])${rules}\\s*evidence-based rules in ${ANALYZER_DEFINITIONS.length} analyzers`));
-    expect(text).toContain(`${rules} rules, each with its precision and basis`);
     const view = within(container);
-    const cards = view.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    const rules = ANALYZER_DEFINITIONS.reduce((n, a) => n + a.rules.length, 0);
+    expect(view.getByRole('heading', { level: 2, name: `${rules} rules in ${ANALYZER_DEFINITIONS.length} analyzers` })).toBeInTheDocument();
+    const rows = within(view.getByRole('region', { name: 'What each analyzer looks for' })).getAllByRole('row');
     for (const a of ANALYZER_DEFINITIONS) {
-      const label = a.name === 'AI Systems' ? 'AI systems' : a.name === 'API Contracts' ? 'API contracts' : a.name;
-      expect(cards, a.name).toContain(label);
-      const card = view.getByRole('heading', { level: 3, name: label }).parentElement!;
-      expect(card.textContent, a.name).toContain(`${a.rules.length} ${a.rules.length === 1 ? 'rule' : 'rules'}`);
+      const row = rows.find((r) => r.textContent?.startsWith(a.name));
+      expect(within(row!).getAllByRole('cell')[1], a.name).toHaveTextContent(String(a.rules.length));
+      expect(within(row!).getAllByRole('cell')[2]!.textContent, a.name).not.toBe('');
     }
   });
 
   it('says what it does not do yet', () => {
     const { container } = render(<HomePage />);
-    expect(within(container).getByRole('heading', { name: 'What it does not do yet' })).toBeInTheDocument();
+    expect(within(container).getByRole('link', { name: 'What it does not do yet' })).toHaveAttribute('href', '/docs/limits');
+    expect(container).toHaveTextContent('No team other than its makers uses it yet.');
   });
 });
