@@ -90,13 +90,13 @@ describe('recurrsive init', () => {
   });
 
   it('says when there is no code it can check, and which source files it will not read', async () => {
-    await put('go.mod', 'module example.com/svc\n\ngo 1.22\n');
-    await put('main.go', 'package main\n\nfunc main() {}\n');
+    await put('Cargo.toml', '[package]\nname = "svc"\nversion = "0.1.0"\n');
+    await put('src/main.rs', 'fn main() {}\n');
 
     const { output, exitCode } = await run(dir, 'init', dir);
     expect(exitCode).toBe(0);
-    expect(output).toContain('No code that Recurrsive reads was found here (it reads TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components): the rules that read code will not run, and an analysis will say so.');
-    expect(output).toContain('1 source file will not be read by the rules that read code (Go 1): Recurrsive reads TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components.');
+    expect(output).toContain('No code that Recurrsive reads was found here (it reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components): the rules that read code will not run, and an analysis will say so.');
+    expect(output).toContain('1 source file will not be read by the rules that read code (Rust 1): Recurrsive reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components.');
     expect(output).not.toMatch(/Code:/);
     // No package.json: the directory names the project
     const config = JSON.parse(await readFile(join(dir, '.recurrsive', 'config.json'), 'utf-8'));

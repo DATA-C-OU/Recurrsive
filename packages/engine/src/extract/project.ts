@@ -65,6 +65,16 @@ export function packageJsonDependencyLines(text: string): Record<string, number>
   return out;
 }
 
+/** The words a file's name says it is an example with, and the endings of files that hold something else. */
+const EXAMPLE_WORD = /^(example|sample|template|tmpl|dist|defaults?)$/i;
+const ENDS_OTHERWISE = /\.(?:[cm]?[jt]sx?|py|go|rb|md|mdx|json|ya?ml|toml|html?|png|svg|sh|sql|css)$/i;
+
+/** Whether a file is the example of an environment, by its name, whatever stands before or between: `.env.example`, `server.env.example`, `.env.local.sample`, `example.env`. */
+export function isEnvExample(base: string): boolean {
+  const parts = base.split(/[._-]/);
+  return parts.some((part) => /^env$/i.test(part)) && parts.some((part) => EXAMPLE_WORD.test(part)) && !ENDS_OTHERWISE.test(base);
+}
+
 /** What a line of a Python manifest or go.mod declares: the name at its start, when what follows is what a declaration puts after one. */
 const DECLARED_NAME = /^\s*(?:require\s+)?["']?([^\s"'[\]:=<>!~^,]+)["']?(?:\[[^\]]*\])?\s*(?:[:=<>!~^,"']|v\d|$)/;
 
@@ -323,6 +333,8 @@ class Manifests {
     const dir = dirOf(f.path);
     const deps: Record<string, string> = {};
     for (const m of f.content.matchAll(/^[ \t]*(?:require[ \t]+)?([a-z0-9.-]+\.[a-z]{2,}\/[^\s]+)[ \t]+(v[^\s]+)/gm)) deps[m[1]!] = m[2]!;
+    // A module replaced by one of the repository's own directories (`replace example.com/x => ../x`) comes from nowhere else: no lockfile pins it
+    for (const m of f.content.matchAll(/^[ \t]*(?:replace[ \t]+)?([a-z0-9.-]+\.[a-z]{2,}\/[^\s]+)(?:[ \t]+v[^\s]+)?[ \t]+=>[ \t]+\.{1,2}\//gm)) delete deps[m[1]!];
     const name = /^module\s+(\S+)/m.exec(f.content)?.[1];
     return {
       manifest: f.path, dir, ecosystem: 'go', ...(name ? { name } : {}), private: false,
@@ -444,7 +456,7 @@ export function extractDocs(files: InventoryEntry[]): DocFact[] {
     if (top && /^(changelog|history|changes)(\.[a-z]+)?$/i.test(base)) out.push({ kind: 'changelog', path: f.path });
     if (top && /^code[_-]of[_-]conduct(\.[a-z]+)?$/i.test(base)) out.push({ kind: 'code_of_conduct', path: f.path });
     if (base === 'CODEOWNERS') out.push({ kind: 'codeowners', path: f.path });
-    if (/^\.env\.(example|sample|template|dist|defaults)$/i.test(base) || base === 'env.example' || base === '.env.local.example') {
+    if (isEnvExample(base)) {
       const keys = [...(f.content ?? '').matchAll(/^[ \t]*(?:#[ \t]*)?(?:export[ \t]+)?([A-Z][A-Z0-9_]*)[ \t]*=/gm)].map((m) => m[1]!);
       out.push({ kind: 'env_example', path: f.path, keys: [...new Set(keys)] });
     }

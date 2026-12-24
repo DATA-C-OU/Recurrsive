@@ -1,13 +1,13 @@
 /**
- * A Python file's syntax tree as the extractor reads it: plain objects, read
- * once from the parser's tree.
+ * A file's syntax tree as a reader of its language reads it (Python, Go):
+ * plain objects, read once from the parser's tree.
  *
  * The parser's own nodes are made anew each time one is asked for (a node's
  * children, its type, its place), across the boundary to native code. The
  * extractor passes over a function several times (its routes, its calls,
  * what its code text is, what a loop awaits), so most of the time spent
- * reading a Python file was spent asking again: on a file of 56,000
- * statements, 0.35 s of 2.8 s was the parse. The tree is walked once, with
+ * reading a Python file was spent asking again: on one of 56,000 statements,
+ * 0.35 s of 2.8 s was the parse. The tree is walked once, with
  * the parser's cursor, into nodes that hold what the extractor reads; every
  * pass after that is over plain objects, and the parser's tree can be freed.
  *
@@ -22,7 +22,7 @@
  */
 
 /** A row and a column, counted from zero, as the parser counts them. */
-export interface PyPoint {
+export interface SyntaxPoint {
   row: number;
   column: number;
 }
@@ -36,7 +36,7 @@ class SourceText {
   }
 
   /** The row and column of an index into the text. */
-  pointAt(index: number): PyPoint {
+  pointAt(index: number): SyntaxPoint {
     let low = 0;
     let high = this.lineStarts.length - 1;
     while (low < high) {
@@ -48,22 +48,22 @@ class SourceText {
   }
 }
 
-const NO_CHILDREN: readonly PyNode[] = Object.freeze([]);
+const NO_CHILDREN: readonly SyntaxNode[] = Object.freeze([]);
 /** From this many children on, a node keeps its fields in a map: looking one up stays quick however long the list. */
 const MANY_CHILDREN = 16;
 
 /** A node of the tree: its type, its place, its children, and the children its grammar names by a field. */
-export class PyNode {
+export class SyntaxNode {
   // Most nodes are leaves (a name, a number, a sign): they share one empty list
-  namedChildren: readonly PyNode[] = NO_CHILDREN;
-  children: readonly PyNode[] = NO_CHILDREN;
-  private fields: Map<string, PyNode> | undefined;
+  namedChildren: readonly SyntaxNode[] = NO_CHILDREN;
+  children: readonly SyntaxNode[] = NO_CHILDREN;
+  private fields: Map<string, SyntaxNode> | undefined;
 
   constructor(
     readonly type: string,
     readonly startIndex: number,
     readonly endIndex: number,
-    readonly parent: PyNode | null,
+    readonly parent: SyntaxNode | null,
     /** The field of its parent this node is under (`body`, `left`, `function`), or null. */
     private readonly field: string | null,
     private readonly from: SourceText,
@@ -73,16 +73,16 @@ export class PyNode {
     return this.from.source.slice(this.startIndex, this.endIndex);
   }
 
-  get startPosition(): PyPoint {
+  get startPosition(): SyntaxPoint {
     return this.from.pointAt(this.startIndex);
   }
 
-  get endPosition(): PyPoint {
+  get endPosition(): SyntaxPoint {
     return this.from.pointAt(this.endIndex);
   }
 
   /** The first child the grammar gives this field, or null. */
-  childForFieldName(name: string): PyNode | null {
+  childForFieldName(name: string): SyntaxNode | null {
     if (this.children.length < MANY_CHILDREN) {
       for (const child of this.children) if (child.field === name) return child;
       return null;
@@ -94,8 +94,13 @@ export class PyNode {
     return this.fields.get(name) ?? null;
   }
 
+  /** Every child the grammar gives this field: the names of `a, b int`. */
+  childrenForFieldName(name: string): SyntaxNode[] {
+    return this.children.filter((child) => child.field === name);
+  }
+
   /** The node's children, once the walk has met them all; the named ones are the same list when all are named. */
-  hold(children: readonly PyNode[], named: readonly PyNode[]): void {
+  hold(children: readonly SyntaxNode[], named: readonly SyntaxNode[]): void {
     this.children = children;
     this.namedChildren = named.length === children.length ? children : named;
   }
@@ -118,8 +123,8 @@ export interface TreeCursor {
 
 /** The children met so far of every node the walk is still inside, one node's after another's. */
 class OpenNodes {
-  private readonly children: PyNode[] = [];
-  private readonly named: PyNode[] = [];
+  private readonly children: SyntaxNode[] = [];
+  private readonly named: SyntaxNode[] = [];
   /** Where each open node's children begin in the two lists. */
   private readonly from: number[] = [];
 
@@ -127,13 +132,13 @@ class OpenNodes {
     this.from.push(this.children.length, this.named.length);
   }
 
-  add(node: PyNode, named: boolean): void {
+  add(node: SyntaxNode, named: boolean): void {
     this.children.push(node);
     if (named) this.named.push(node);
   }
 
   /** The innermost open node has all its children: it takes them, in lists of exactly their length. */
-  close(node: PyNode): void {
+  close(node: SyntaxNode): void {
     const named = this.from.pop()!;
     const children = this.from.pop()!;
     node.hold(this.children.slice(children), this.named.slice(named));
@@ -154,7 +159,7 @@ class OpenNodes {
 export const MAX_TREE_DEPTH = 1000;
 
 /** The parser's tree, walked once into plain nodes. A tree deeper than {@link MAX_TREE_DEPTH} is refused. */
-export function plainTree(tree: { walk(): TreeCursor }, source: string): PyNode {
+export function plainTree(tree: { walk(): TreeCursor }, source: string): SyntaxNode {
   const cursor = tree.walk();
   const text = new SourceText(source);
   // A name is asked of the parser once for each type and field: the cursor makes a new string each time
@@ -164,7 +169,7 @@ export function plainTree(tree: { walk(): TreeCursor }, source: string): PyNode 
     const id = cursor.currentFieldId;
     return id === 0 ? null : (fieldNames[id] ??= cursor.currentFieldName);
   };
-  const here = (parent: PyNode | null): PyNode => new PyNode(typeNames[cursor.nodeTypeId] ??= cursor.nodeType, cursor.startIndex, cursor.endIndex, parent, parent && fieldHere(), text);
+  const here = (parent: SyntaxNode | null): SyntaxNode => new SyntaxNode(typeNames[cursor.nodeTypeId] ??= cursor.nodeType, cursor.startIndex, cursor.endIndex, parent, parent && fieldHere(), text);
   const root = here(null);
   if (!cursor.gotoFirstChild()) return root;
   const open = new OpenNodes();

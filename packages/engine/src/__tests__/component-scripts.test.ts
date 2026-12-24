@@ -209,6 +209,6 @@ describe('a module that says nothing of its side', () => {
 
 describe('what is read, as a sentence says it', () => {
   it('names a component for its script', () => {
-    expect(parsedLanguageNames()).toBe('TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components');
+    expect(parsedLanguageNames()).toBe('TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components');
   });
 });

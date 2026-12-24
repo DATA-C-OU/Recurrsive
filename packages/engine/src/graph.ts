@@ -7,7 +7,7 @@
  */
 
 import type { Entity, EntityType, ProjectFacts, Relationship, RelationType } from '@recurrsive/core';
-import { stableId, routeName } from '@recurrsive/core';
+import { ecosystemOf, stableId, routeName } from '@recurrsive/core';
 
 export interface GraphData {
   entities: Entity[];
@@ -112,7 +112,7 @@ class GraphBuilder {
   }
 
   private imports(): void {
-    const pythonFiles = new Set(this.facts.files.filter((f) => f.language === 'python').map((f) => f.path));
+    const languageOf = new Map(this.facts.files.map((f) => [f.path, f.language]));
     for (const imp of this.facts.imports) {
       const from = this.fileIds.get(imp.file);
       if (!from || imp.typeOnly) continue;
@@ -120,7 +120,7 @@ class GraphBuilder {
         const to = imp.resolved ? this.fileIds.get(imp.resolved) : undefined;
         if (to) this.relate('imports', from, to, { dynamic: imp.dynamic });
       } else if ((imp.kind === 'package' || imp.kind === 'workspace') && imp.packageName) {
-        this.relate('imports', from, this.dependency(pythonFiles.has(imp.file) ? 'pypi' : 'npm', imp.packageName));
+        this.relate('imports', from, this.dependency(ecosystemOf(languageOf.get(imp.file) ?? '') ?? 'npm', imp.packageName));
       }
     }
   }

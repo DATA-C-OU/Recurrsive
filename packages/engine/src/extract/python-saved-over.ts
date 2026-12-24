@@ -10,7 +10,7 @@ import type { FactLocation, SavedOverFact } from '@recurrsive/core';
 import { addUnder, appendAll } from '@recurrsive/core';
 import { PUTS_IN } from './python-names.js';
 import { keywordArguments, lastName, LISTS, parameterNames, positional, strValue, unwrapped } from './python-syntax.js';
-import type { PyNode } from './python-tree.js';
+import type { SyntaxNode } from './syntax-tree.js';
 import { answerOf, beginning, Gives, isBeginning, savedOver, TELLS_APART, type Place, type Said, type Unit } from './saved-over.js';
 
 /** Exceptions that say there is nothing there, and nothing else. */
@@ -32,11 +32,11 @@ const FUNCTIONS: ReadonlySet<string> = new Set(['function_definition', 'lambda']
 const LEAVES: ReadonlySet<string> = new Set(['return_statement', 'raise_statement', 'continue_statement', 'break_statement']);
 const EMPTY_CALLS: ReadonlySet<string> = new Set(['dict', 'list', 'set', 'tuple', 'OrderedDict', 'defaultdict', 'Counter', 'DataFrame']);
 
-const calleeOf = (call: PyNode): PyNode | null => call.childForFieldName('function');
-const statements = (block: PyNode | null | undefined): readonly PyNode[] => (block?.namedChildren ?? []).filter((c) => c.type !== 'comment');
+const calleeOf = (call: SyntaxNode): SyntaxNode | null => call.childForFieldName('function');
+const statements = (block: SyntaxNode | null | undefined): readonly SyntaxNode[] => (block?.namedChildren ?? []).filter((c) => c.type !== 'comment');
 
 /** Every node under these, functions written inside left to themselves. */
-function* inside(nodes: readonly PyNode[]): Iterable<PyNode> {
+function* inside(nodes: readonly SyntaxNode[]): Iterable<SyntaxNode> {
   const waiting = [...nodes].reverse();
   for (let n = waiting.pop(); n; n = waiting.pop()) {
     yield n;
@@ -46,14 +46,14 @@ function* inside(nodes: readonly PyNode[]): Iterable<PyNode> {
 }
 
 /** `self.x` as every method of the class knows it. */
-function keptName(n: PyNode): string | undefined {
+function keptName(n: SyntaxNode): string | undefined {
   if (n.type !== 'attribute') return undefined;
   const on = n.childForFieldName('object');
   return on?.type === 'identifier' && (on.text === 'self' || on.text === 'cls') ? `this.${n.childForFieldName('attribute')?.text ?? ''}` : undefined;
 }
 
 /** The names an expression is made of: its variables, what the object keeps, and the answers of the calls in it. */
-function namesIn(of: PyNode | null | undefined | ReadonlyArray<PyNode | null | undefined>): string[] {
+function namesIn(of: SyntaxNode | null | undefined | ReadonlyArray<SyntaxNode | null | undefined>): string[] {
   const names = new Set<string>();
   const waiting = [of].flat().filter((n) => n !== null && n !== undefined);
   for (let n = waiting.pop(); n; n = waiting.pop()) {
@@ -77,7 +77,7 @@ function namesIn(of: PyNode | null | undefined | ReadonlyArray<PyNode | null | u
 }
 
 /** The names a target gives a value to: `x`, `self.x`, and what an item is put into (`x[k] = v`). */
-function targets(target: PyNode | null | undefined): string[] {
+function targets(target: SyntaxNode | null | undefined): string[] {
   if (!target) return [];
   if (target.type === 'identifier') return [target.text];
   const kept = keptName(target);
@@ -86,17 +86,17 @@ function targets(target: PyNode | null | undefined): string[] {
   return LISTS.has(target.type) || target.type === 'as_pattern_target' ? target.namedChildren.flatMap(targets) : [];
 }
 
-const textOf = (n: PyNode): string => {
+const textOf = (n: SyntaxNode): string => {
   const x = unwrapped(n);
   // `str(path)` is the same file
   if (x.type === 'call' && calleeOf(x)?.text === 'str' && positional(x)[0]) return textOf(positional(x)[0]!);
   return keptName(x) ?? x.text;
 };
-const said = (n: PyNode): Said => ({ names: namesIn(n), text: textOf(n) });
-const file = (n: PyNode): Place => ({ kind: 'file', at: textOf(n), key: [] });
+const said = (n: SyntaxNode): Said => ({ names: namesIn(n), text: textOf(n) });
+const file = (n: SyntaxNode): Place => ({ kind: 'file', at: textOf(n), key: [] });
 
 /** A value there is nothing in: an empty list or record, one whose every field is empty or plain, or what the program names as its beginning. */
-function isEmpty(n: PyNode | null | undefined, depth = 0): boolean {
+function isEmpty(n: SyntaxNode | null | undefined, depth = 0): boolean {
   if (!n || depth > 4) return false;
   const x = unwrapped(n);
   if (x.type === 'list' || x.type === 'tuple' || x.type === 'set') return depth === 0 ? x.namedChildren.length === 0 : x.namedChildren.every((c) => isPlain(c, depth + 1));
@@ -112,23 +112,23 @@ function isEmpty(n: PyNode | null | undefined, depth = 0): boolean {
   return (x.type === 'identifier' || x.type === 'attribute') && isBeginning(x.text);
 }
 const PLAIN: ReadonlySet<string> = new Set(['string', 'integer', 'float', 'true', 'false', 'none']);
-const isPlain = (n: PyNode | null | undefined, depth: number): boolean => n !== null && n !== undefined && (PLAIN.has(n.type) || isEmpty(n, depth));
+const isPlain = (n: SyntaxNode | null | undefined, depth: number): boolean => n !== null && n !== undefined && (PLAIN.has(n.type) || isEmpty(n, depth));
 
 /** No code has more files open at once in one place than this. */
 const MOST_HANDLES = 32;
 
 /** A file held open under a name, from one place of the code to another. */
-interface Handle { name: string; place: Place; writes: boolean; at: number; within: readonly PyNode[] }
+interface Handle { name: string; place: Place; writes: boolean; at: number; within: readonly SyntaxNode[] }
 
 class FunctionReading {
   readonly unit: Unit;
-  private readonly body: readonly PyNode[];
+  private readonly body: readonly SyntaxNode[];
   private readonly handles: Handle[] = [];
   private readonly aliases = new Map<string, ReadonlySet<string>>();
   /** Where each variable was given a value, in order, and whether it was an empty one. */
   private readonly begun = new Map<string, Array<{ at: number; empty: boolean }>>();
 
-  constructor(private readonly fn: PyNode | undefined, body: readonly PyNode[], name: string, owner: string | undefined, private readonly loc: (n: PyNode) => FactLocation) {
+  constructor(private readonly fn: SyntaxNode | undefined, body: readonly SyntaxNode[], name: string, owner: string | undefined, private readonly loc: (n: SyntaxNode) => FactLocation) {
     this.body = body;
     const params = fn ? parameterNames(fn) : [];
     if (owner !== undefined && (params[0] === 'self' || params[0] === 'cls')) params.shift();
@@ -141,7 +141,7 @@ class FunctionReading {
     const returns = new Set<string>();
     const asked = new Set<string>();
     const empties = new Set<string>();
-    const tries: PyNode[] = [];
+    const tries: SyntaxNode[] = [];
     for (const n of all) {
       this.gives(n);
       if (n.type === 'assignment' && isEmpty(n.childForFieldName('right'))) for (const name of targets(n.childForFieldName('left'))) if (name.startsWith('this.') && n.childForFieldName('left')?.type !== 'subscript') empties.add(name);
@@ -161,7 +161,7 @@ class FunctionReading {
   }
 
   /** What a statement gives names, and what it holds open. */
-  private gives(n: PyNode): void {
+  private gives(n: SyntaxNode): void {
     const { gives } = this.unit;
     if (n.type === 'assignment' || n.type === 'augmented_assignment' || n.type === 'named_expression') {
       const left = n.childForFieldName('left') ?? n.childForFieldName('name');
@@ -191,7 +191,7 @@ class FunctionReading {
   }
 
   /** `with open(path) as f:`: the file, by the name it has in the body. */
-  private held(n: PyNode): void {
+  private held(n: SyntaxNode): void {
     const body = n.childForFieldName('body');
     if (!body) return;
     for (const item of n.namedChildren.find((c) => c.type === 'with_clause')?.namedChildren ?? []) {
@@ -207,7 +207,7 @@ class FunctionReading {
   }
 
   /** The file a call opens, and whether what was there is gone once it has. */
-  private opened(call: PyNode): Omit<Handle, 'name' | 'at' | 'within'> | undefined {
+  private opened(call: SyntaxNode): Omit<Handle, 'name' | 'at' | 'within'> | undefined {
     const callee = call.type === 'call' ? calleeOf(call) : undefined;
     if (!callee) return undefined;
     const args = positional(call);
@@ -222,7 +222,7 @@ class FunctionReading {
   }
 
   /** What a call reads without opening it first: the place, or undefined. */
-  private readBy(call: PyNode): Place | undefined {
+  private readBy(call: SyntaxNode): Place | undefined {
     const callee = calleeOf(call);
     if (!callee) return undefined;
     const args = positional(call);
@@ -236,7 +236,7 @@ class FunctionReading {
     return undefined;
   }
 
-  private call(call: PyNode): void {
+  private call(call: SyntaxNode): void {
     const { unit } = this;
     const callee = calleeOf(call);
     if (!callee) return;
@@ -260,7 +260,7 @@ class FunctionReading {
   }
 
   /** What a call writes to a file held open: everything handed to one that names it (`json.dump(data, f)`, `f.write(text)`, `writer.writerows(rows)`). */
-  private writtenTo(call: PyNode): void {
+  private writtenTo(call: SyntaxNode): void {
     const callee = calleeOf(call);
     const on = callee?.type === 'attribute' ? callee.childForFieldName('object') : undefined;
     const handed = (call.childForFieldName('arguments')?.namedChildren ?? []).map((a) => (a.type === 'keyword_argument' ? a.childForFieldName('value') : a));
@@ -274,7 +274,7 @@ class FunctionReading {
   }
 
   /** The file open for writing where a call is, under one of these names or under what one of them was made of (`csv.writer(f)`): the one opened last. */
-  private heldAs(named: ReadonlySet<string>, call: PyNode): Handle | undefined {
+  private heldAs(named: ReadonlySet<string>, call: SyntaxNode): Handle | undefined {
     // They are listed in the order they were opened: from the last one opened before the call, back
     let low = 0;
     let high = this.handles.length;
@@ -295,7 +295,7 @@ class FunctionReading {
   }
 
   /** A file written beside another and put in its place is written there. */
-  private moved(call: PyNode, writes: Unit['writes']): void {
+  private moved(call: SyntaxNode, writes: Unit['writes']): void {
     const callee = calleeOf(call);
     if (!callee) return;
     const args = positional(call);
@@ -308,7 +308,7 @@ class FunctionReading {
   }
 
   /** The names that must hold something for a node to run: `if data:` around it, `data and save(data)`. */
-  private runsWhen(n: PyNode): string[] {
+  private runsWhen(n: SyntaxNode): string[] {
     const names: string[] = [];
     for (let at = n; at.parent && at.parent !== this.fn; at = at.parent) {
       if (at.parent.type === 'if_statement' && at.parent.childForFieldName('consequence') === at) appendAll(names, holdsSomething(at.parent.childForFieldName('condition')));
@@ -317,7 +317,7 @@ class FunctionReading {
   }
 
   /** `if not data: return`: the names nothing is done without. */
-  private leavesWhenEmpty(n: PyNode): string[] {
+  private leavesWhenEmpty(n: SyntaxNode): string[] {
     const last = statements(n.childForFieldName('consequence')).at(-1);
     if (!last || !LEAVES.has(last.type)) return [];
     const condition = n.childForFieldName('condition');
@@ -325,7 +325,7 @@ class FunctionReading {
   }
 
   /** A `try`: each read in it, and what is held in its place when it fails. */
-  private tried(t: PyNode): void {
+  private tried(t: SyntaxNode): void {
     const body = t.childForFieldName('body');
     if (!body) return;
     const handler = t.namedChildren.find((c) => c.type === 'except_clause' && takesFailureForAbsence(c));
@@ -355,7 +355,7 @@ class FunctionReading {
     }
   }
 
-  private givenIn(blocks: readonly PyNode[]): Array<{ name: string; names: readonly string[]; empty: boolean }> {
+  private givenIn(blocks: readonly SyntaxNode[]): Array<{ name: string; names: readonly string[]; empty: boolean }> {
     const found: Array<{ name: string; names: readonly string[]; empty: boolean }> = [];
     for (const n of inside(blocks)) {
       if (n.type === 'for_statement') for (const name of targets(n.childForFieldName('left'))) found.push({ name, names: namesIn(n.childForFieldName('right')), empty: false });
@@ -377,16 +377,16 @@ class FunctionReading {
   }
 
   /** Whether a variable was given an empty value before a `try`, last. */
-  private beganEmpty(name: string, t: PyNode): boolean {
+  private beganEmpty(name: string, t: SyntaxNode): boolean {
     return (this.begun.get(name) ?? []).filter((g) => g.at < t.startIndex).at(-1)?.empty === true;
   }
 }
 
 /** Whether what `.get(key)` is asked of keeps things beyond the program: by its name, since a dictionary answers the same call. */
-const isStore = (on: PyNode): boolean => /redis|store|storage|\bkv\b|_kv\b|\bdb\b|_db\b|bucket|client|repo(sitory)?\b/i.test(on.text) && on.type !== 'call';
+const isStore = (on: SyntaxNode): boolean => /redis|store|storage|\bkv\b|_kv\b|\bdb\b|_db\b|bucket|client|repo(sitory)?\b/i.test(on.text) && on.type !== 'call';
 
 /** The innermost `try` whose body a node is in. */
-function nearestTry(n: PyNode): PyNode | undefined {
+function nearestTry(n: SyntaxNode): SyntaxNode | undefined {
   for (let at = n; at.parent; at = at.parent) {
     if (FUNCTIONS.has(at.type)) return undefined;
     if (at.parent.type === 'try_statement' && at.parent.childForFieldName('body') === at) return at.parent;
@@ -395,7 +395,7 @@ function nearestTry(n: PyNode): PyNode | undefined {
 }
 
 /** Whether an `except` answers a failure as it would an absence: it catches more than an absence, and neither asks which it was, keeps the old data aside, nor gives up. */
-function takesFailureForAbsence(clause: PyNode): boolean {
+function takesFailureForAbsence(clause: SyntaxNode): boolean {
   const body = clause.namedChildren.at(-1);
   if (!body || body.type !== 'block') return false;
   const caught = clause.namedChildren.filter((c) => c !== body && c.type !== 'comment').flatMap((c) => (c.type === 'as_pattern' ? c.namedChildren.slice(0, 1) : [c])).flatMap((c) => (c.type === 'tuple' ? c.namedChildren : [c]));
@@ -406,7 +406,7 @@ function takesFailureForAbsence(clause: PyNode): boolean {
 }
 
 /** `data`, `len(data)`, `data and more`: what a condition says is not empty. */
-function holdsSomething(condition: PyNode | null | undefined): string[] {
+function holdsSomething(condition: SyntaxNode | null | undefined): string[] {
   if (!condition) return [];
   const x = unwrapped(condition);
   if (x.type === 'identifier') return [x.text];
@@ -418,7 +418,7 @@ function holdsSomething(condition: PyNode | null | undefined): string[] {
 }
 
 /** `not data`, `len(data) == 0`, `data is None or …`: what a condition says is empty. */
-function emptyNames(x: PyNode): string[] {
+function emptyNames(x: SyntaxNode): string[] {
   if (x.type === 'not_operator') return holdsSomething(x.childForFieldName('argument'));
   if (x.type === 'boolean_operator') return x.childForFieldName('operator')?.type === 'or' ? x.namedChildren.flatMap((c) => emptyNames(unwrapped(c))) : [];
   if (x.type === 'comparison_operator' && (/^len\(.*==\s*0$/s.test(x.text) || /\bis None$/.test(x.text) || /==\s*(\[\]|\{\})$/.test(x.text))) return holdsSomething(x.namedChildren[0]);
@@ -426,7 +426,7 @@ function emptyNames(x: PyNode): string[] {
 }
 
 /** Whether a file has anything to follow: a call that may read, under an `except` that answers. Most files have none, and are read no further. */
-function hasFailedRead(root: PyNode): boolean {
+function hasFailedRead(root: SyntaxNode): boolean {
   const waiting = [root];
   for (let n = waiting.pop(); n; n = waiting.pop()) {
     if (n.type === 'try_statement' && n.namedChildren.some((c) => c.type === 'except_clause' && takesFailureForAbsence(c)) && READS.test(n.childForFieldName('body')?.text ?? '')) return true;
@@ -438,10 +438,10 @@ const READS = /\bopen\s*\(|\.read_\w+\(|\bload\s*\(|\.(get|hget|hgetall|read|get
 const WRITES = /\bopen\s*\(|\.(write_\w+|to_\w+|save|dump|set|hset|setex|put|write|set_item)\s*\(/;
 
 /** The reads of a Python file whose failure is taken for nothing there and saved over. */
-export function pythonSavedOver(root: PyNode, content: string, loc: (n: PyNode) => FactLocation): SavedOverFact[] {
+export function pythonSavedOver(root: SyntaxNode, content: string, loc: (n: SyntaxNode) => FactLocation): SavedOverFact[] {
   if (!/\bexcept\b/.test(content) || !WRITES.test(content) || !hasFailedRead(root)) return [];
   const units: Unit[] = [];
-  const visit = (n: PyNode, owner: string | undefined): void => {
+  const visit = (n: SyntaxNode, owner: string | undefined): void => {
     for (const c of n.namedChildren) {
       if (c.type === 'class_definition') {
         const name = c.childForFieldName('name')?.text;

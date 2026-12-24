@@ -172,6 +172,14 @@ export interface SymbolFact {
   extends?: string[];
   /** The class lists every value it can have (an `Enum`). */
   enumerates?: true;
+  /**
+   * What a function is to a route, by what it is handed and what it gives
+   * (Go): it answers requests, takes more than a router hands a handler, gives
+   * what answers (`handleUsers(store) http.Handler`), or wraps it.
+   */
+  answers?: 'requests' | 'requests_with_more' | 'gives' | 'wraps';
+  /** The methods an interface asks for (Go): a type that has them all is one. */
+  asksFor?: string[];
 }
 
 /** Which argument of a call: its position, its name where it is handed by name (Python's `run(query=q)`), or `self` for what a method is called on. */
@@ -249,6 +257,8 @@ export interface ImportFact {
   packageName?: string;
   /** Repository-relative target file when it exists: for a relative import, or one through a tsconfig/jsconfig path alias (`@/lib/x`, which then counts as relative). */
   resolved?: string;
+  /** Nothing is written for it: the two files are of one Go package, and this one uses `names` that the other declares. */
+  samePackage?: true;
   typeOnly: boolean;
   dynamic: boolean;
   /**
@@ -257,6 +267,7 @@ export interface ImportFact {
    * `b`. `['*']` when it takes the module whole (a namespace import,
    * `export *`, `require`, a dynamic import). Empty for an import made only
    * for its effect (`import './x'`). Absent where names are not read (Python).
+   * Of a Go package, what the file writes after its name (`store.Open`).
    */
   names?: string[];
   /**
@@ -306,7 +317,8 @@ export interface ExportFact {
   local?: string;
 }
 
-export type HttpFramework = 'fastify' | 'express' | 'hono' | 'koa' | 'nextjs' | 'nuxt' | 'astro' | 'remix' | 'sveltekit' | 'solid-start' | 'nestjs' | 'flask' | 'fastapi' | 'django' | 'starlette' | 'aiohttp' | 'tornado' | 'falcon' | 'unknown';
+export type HttpFramework = 'fastify' | 'express' | 'hono' | 'koa' | 'nextjs' | 'nuxt' | 'astro' | 'remix' | 'sveltekit' | 'solid-start' | 'nestjs' | 'flask' | 'fastapi' | 'django' | 'starlette' | 'aiohttp' | 'tornado' | 'falcon'
+  | 'net-http' | 'gin' | 'echo' | 'chi' | 'fiber' | 'gorilla-mux' | 'httprouter' | 'unknown';
 
 export interface EndpointFact {
   id: string;
@@ -322,6 +334,16 @@ export interface EndpointFact {
    * resolves like a call. Absent when the route names none.
    */
   handler?: string;
+  /**
+   * The names in what answers the route, the likeliest first, until which
+   * of them does is known ({@link SymbolFact.answers}): a handler is often in
+   * the hands of others that wrap it, written in another file
+   * (`auth(limit(s.create))`), or is what a function gives, which is named
+   * with `()` (`handleUsers()`; Go).
+   */
+  mayAnswer?: string[];
+  /** What answers may be a router a function of the project makes (`mux.Handle("/users/", users.Routes())`), and what then goes before its routes' paths, until that is known: it is mounted there, and this is no route (Go). */
+  mayMount?: Array<{ router: string; prefix: string }>;
   /** The class whose methods answer the route, one for each HTTP method, as the file names it (Tornado, Falcon, Flask's `as_view`, aiohttp's views), until its methods are known: another file may declare it. */
   handlerClass?: string;
   /** The handler's parameters that are request input themselves (`@Body() dto`, `@Query('sort') sort`), by position. */
@@ -343,9 +365,13 @@ export interface EndpointFact {
   /**
    * The arm of a condition the route is registered in (`if (debug) { … } else
    * { … }`), told from every other, when it is in one: of two arms one runs,
-   * so the same route in each is registered once.
+   * so the same route in each is registered once. For a router a whole
+   * program shares (Go's `http.DefaultServeMux`, one an object keeps), the
+   * function too: two that register the same route need not both run.
    */
   arm?: string;
+  /** What a request must be besides its method and path for the route to answer, as the code writes it (a host, a header, a query): the same path asked for otherwise is another route (Go). */
+  asksMore?: string;
   /** The other addresses it answers at, when its router is mounted at several; `path` is the first. */
   otherAddresses?: string[];
   /**
@@ -402,7 +428,7 @@ export type Presence = 'present' | 'absent' | 'unknown';
 
 export interface OutboundCallFact {
   id: string;
-  api: 'fetch' | 'axios' | 'got' | 'ky' | 'needle' | 'superagent' | 'request' | 'undici' | 'ofetch' | 'http' | 'requests' | 'httpx' | 'aiohttp' | 'urllib' | 'urllib3';
+  api: 'fetch' | 'axios' | 'got' | 'ky' | 'needle' | 'superagent' | 'request' | 'undici' | 'ofetch' | 'http' | 'requests' | 'httpx' | 'aiohttp' | 'urllib' | 'urllib3' | 'net/http';
   /** The function called is the project's own, under the platform's name (`import fetch from './fetch'`): what it adds is in it. */
   own?: true;
   /** URL or host literal when statically known. */
@@ -495,6 +521,14 @@ export interface EnvVarFact {
    * rather than reading it: whoever deploys the code does not have to provide it.
    */
   sets?: true;
+  /**
+   * The name is how the variable's ends: what fills the configuration may
+   * put more before it, somewhere this reading does not reach (a field's
+   * tag names `DB_HOST`, and the program reads `SHOP_DB_HOST`; Go).
+   */
+  endsWith?: true;
+  /** The program's own help names it: a flag of its command line says it may be set there (`EnvVars` of a flag, a field with a `long` name; Go). */
+  inHelp?: true;
 }
 
 export type SecretKind =
@@ -669,6 +703,8 @@ export interface RouterMountFact {
   prefix?: string;
   /** What the code makes the prefix of, where that is texts and names (`f"{settings.API}/users"`): the names are looked up in the project ({@link AddressTextFact}). */
   prefixParts?: Array<string | { name: string }>;
+  /** Functions it was handed to where it is mounted (`admin.Router(r)`): when one of them gives a router of its own, that is what is mounted, and not this (Go). */
+  unless?: string[];
   /** The prefix takes the place of the router's own (Flask's `register_blueprint(bp, url_prefix=…)`). */
   replaces?: true;
   loc: FactLocation;
@@ -999,6 +1035,8 @@ export interface ProjectFacts {
   /** Names exported from each TypeScript or JavaScript module's own code. */
   exports: ExportFact[];
   endpoints: EndpointFact[];
+  /** The routes that code written by a tool registers (a server generated from an API's description): the project answers them, and nothing is reported in them. */
+  generatedEndpoints?: EndpointFact[];
   /** Functions a server runs on requests beside its routes (TypeScript and JavaScript). */
   requestHooks: RequestHookFact[];
   outbound: OutboundCallFact[];
@@ -1043,8 +1081,9 @@ export interface ProjectFacts {
   jsxRuntimes?: Array<{ dir: string; source: string }>;
   /**
    * Packages the project names otherwise than by importing them by name: in
-   * a stylesheet, a tool's configuration, by a path into `node_modules`, or
-   * by a name a bundler's plugin gives to what a package holds.
+   * a stylesheet, a tool's configuration, code that loads a module whose
+   * name is worked out as it runs, by a path into `node_modules`, or by a
+   * name a bundler's plugin gives to what a package holds.
    */
   packagesNamed?: PackageNamedFact[];
   /** Findings accepted on purpose in the repository (comments and `.recurrsiveignore`). */

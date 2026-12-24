@@ -18,25 +18,19 @@ import type { AdvisorySource, AnalysisRun } from '../index.js';
 
 // Written in parts, as the other tests write one: a scanner that reads this file finds no key in it
 const KEY = ['AKIA', 'Q3EGUD7PSZT5XK4M'].join('');
-const GO = `package main
+const RUST = `use axum::{extract::Query, routing::get, Router};
+use std::process::Command;
 
-import (
-	"database/sql"
-	"net/http"
-	"os/exec"
-)
+const ACCESS_KEY: &str = "${KEY}";
 
-const accessKey = "${KEY}"
-
-func handler(db *sql.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		name := r.URL.Query().Get("name")
-		db.Query("SELECT * FROM users WHERE name = '" + name + "'")
-		exec.Command("sh", "-c", "echo "+name).Run()
-	}
+async fn users(Query(q): Query<Params>, pool: Pool) -> String {
+    sqlx::query(&format!("SELECT * FROM users WHERE name = '{}'", q.name)).execute(&pool).await.unwrap();
+    Command::new("sh").arg("-c").arg(format!("echo {}", q.name)).status().unwrap();
+    q.name
 }
 
-func main() { http.HandleFunc("/users", handler(nil)); http.ListenAndServe(":8080", nil) }
+#[tokio::main]
+async fn main() { axum::serve(listener().await, Router::new().route("/users", get(users))).await.unwrap(); }
 `;
 const JAVA = 'public class App {\n  public static void main(String[] a) throws Exception {\n    Runtime.getRuntime().exec("sh -c " + a[0]);\n  }\n}\n';
 
@@ -60,12 +54,12 @@ const READS_CODE = new Set(allRules().filter((rule) => needsOf(rule).includes('c
 describe('a project none of whose code is in a language that is read', () => {
   let run: AnalysisRun;
   beforeAll(async () => {
-    run = await analyzeProject(await repository({ 'cmd/main.go': GO, 'src/main/java/App.java': JAVA, 'go.mod': 'module example.com/svc\n\ngo 1.22\n', 'README.md': '# svc\n' }));
+    run = await analyzeProject(await repository({ 'src/main.rs': RUST, 'src/main/java/App.java': JAVA, 'Cargo.toml': '[package]\nname = "svc"\nversion = "0.1.0"\n', 'README.md': '# svc\n' }));
   });
 
   it('knows the files as the project\'s source, in their languages', () => {
-    expect(run.facts.languages).toEqual({ go: 1, java: 1 });
-    expect(run.facts.files.filter((f) => f.role === 'source').map((f) => f.path).sort()).toEqual(['cmd/main.go', 'src/main/java/App.java']);
+    expect(run.facts.languages).toEqual({ rust: 1, java: 1 });
+    expect(run.facts.files.filter((f) => f.role === 'source').map((f) => f.path).sort()).toEqual(['src/main.rs', 'src/main/java/App.java']);
     expect(run.facts.files.some((f) => f.parsed)).toBe(false);
   });
 
@@ -73,17 +67,17 @@ describe('a project none of whose code is in a language that is read', () => {
     const skipped = new Set(forCode(run).map((skip) => skip.ruleId));
     expect([...skipped].sort()).toEqual([...READS_CODE].sort());
     expect(new Set(forCode(run).map((skip) => skip.reason))).toEqual(new Set([
-      'none of the 2 source files was read (Go 1, Java 1; Recurrsive reads TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components)',
+      'none of the 2 source files was read (Java 1, Rust 1; Recurrsive reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components)',
     ]));
-    expect(run.coverage.code).toEqual({ files: 2, read: 0, unread: { go: 1, java: 1 } });
+    expect(run.coverage.code).toEqual({ files: 2, read: 0, unread: { java: 1, rust: 1 } });
     expect(run.coverage.complete).toBe(false);
     expect(run.coverage.rules.run).toBeLessThanOrEqual(run.coverage.rules.total - READS_CODE.size);
     // the sentence names a few rules and counts the rest: forty names say nothing more than the reason does
-    expect(describeCoverage(run.coverage)).toMatch(/^\d+ of \d+ rules ran; none of the 2 source files was read \(Go 1, Java 1; Recurrsive reads TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components\): [\w.-]+, [\w.-]+, [\w.-]+, [\w.-]+ and \d+ more[;.]/);
+    expect(describeCoverage(run.coverage)).toMatch(/^\d+ of \d+ rules ran; none of the 2 source files was read \(Java 1, Rust 1; Recurrsive reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components\): [\w.-]+, [\w.-]+, [\w.-]+, [\w.-]+ and \d+ more[;.]/);
   });
 
   it('still reads what is read whatever the language: a credential written in a file, the files\' size', () => {
-    expect(ruleOf(run, 'security.hardcoded-credential').flatMap((f) => f.locations.map((l) => l.file))).toEqual(['cmd/main.go']);
+    expect(ruleOf(run, 'security.hardcoded-credential').flatMap((f) => f.locations.map((l) => l.file))).toEqual(['src/main.rs']);
     expect(run.rulesRun).toEqual(expect.arrayContaining(['security.hardcoded-credential', 'docs.missing-readme', 'devex.no-tests', 'architecture.oversized-module']));
   });
 
@@ -95,14 +89,14 @@ describe('a project none of whose code is in a language that is read', () => {
   it('cannot be said to pass its gate, whatever is open', () => {
     const verdict = evaluateGate({ opportunities: [], coverage: run.coverage });
     expect(verdict.verdict).toBe('fail');
-    expect(verdict.reasons).toEqual(['None of the project\'s 2 source files was read (Go 1, Java 1; Recurrsive reads TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components), so it cannot be said to pass.']);
+    expect(verdict.reasons).toEqual(['None of the project\'s 2 source files was read (Java 1, Rust 1; Recurrsive reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components), so it cannot be said to pass.']);
   });
 });
 
 describe('a repository with no code at all', () => {
   it('says the rules that read code did not run, and passes its gate: there is no source it left unread', async () => {
     const run = await analyzeProject(await repository({ 'README.md': '# notes\n', 'docs/guide.md': '# guide\n', 'deploy/values.yaml': 'replicas: 2\n' }));
-    expect(new Set(forCode(run).map((skip) => skip.reason))).toEqual(new Set(['no code in a language Recurrsive reads was found (it reads TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components)']));
+    expect(new Set(forCode(run).map((skip) => skip.reason))).toEqual(new Set(['no code in a language Recurrsive reads was found (it reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components)']));
     expect(run.coverage.code).toEqual({ files: 0, read: 0, unread: {} });
     expect(evaluateGate({ opportunities: [], coverage: run.coverage }).verdict).toBe('pass');
   });
@@ -150,16 +144,16 @@ describe('a project of which some code is read and some is not', () => {
       // `onlyTheViewUsesIt` is imported by the Vue file alone, which is over the size code is read at (4 MB): no file that was read uses it
       'src/helper.ts': "export function helper(): string { return 'ok'; }\nexport function onlyTheViewUsesIt(): number { return 1; }\n",
       'web/App.vue': `<script setup lang="ts">\nimport { ref } from 'vue';\nimport { onlyTheViewUsesIt } from '../src/helper';\nconst html = ref(String(onlyTheViewUsesIt()));\n</script>\n<template><div v-html="html" @click="go"></div><img src="a.png">${'<p>row</p>\n'.repeat(400_000)}</template>\n`,
-      'svc/main.go': GO,
+      'svc/src/main.rs': RUST,
       'svc/App.java': JAVA,
       'tests/helper.test.ts': "import { helper } from '../src/helper';\ntest('helper', () => { expect(helper()).toBe('ok'); });\n",
     }), { vulnerabilities: source });
   });
 
   it('says how much of the source the rules that read code read, on every surface that says what was checked', () => {
-    expect(run.coverage.code).toEqual({ files: 5, read: 2, unread: { go: 1, java: 1, vue: 1 } });
+    expect(run.coverage.code).toEqual({ files: 5, read: 2, unread: { java: 1, rust: 1, vue: 1 } });
     expect(run.coverage.complete).toBe(false);
-    const said = '3 of 5 source files were not read by the rules that read code (Go 1, Java 1, Vue 1; Recurrsive reads TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components)';
+    const said = '3 of 5 source files were not read by the rules that read code (Java 1, Rust 1, Vue 1; Recurrsive reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components)';
     expect(unreadCode(run.coverage)).toBe(said);
     expect(describeCoverage(run.coverage)).toContain(said);
     // the one in a language that is read is named, with why it was not
@@ -188,10 +182,10 @@ describe('a project of which some code is read and some is not', () => {
     expect(forCode(run)).toEqual([{ ruleId: 'architecture.unused-export', needId: 'code.importers.npm', state: 'unavailable', reason: '1 file that can import what the rule reports was not read (Vue 1)' }]);
     // the dependency only the Vue file imports
     expect(ruleOf(run, 'dependency.unused-runtime-dependency')).toEqual([]);
-    // the route only the Go service registers
+    // the route only the Rust service registers
     expect(ruleOf(run, 'api.spec-drift')).toEqual([]);
     expect(run.coverage.notAssessed).toEqual([
-      { ruleId: 'api.spec-drift', files: ['openapi.yaml'], reason: 'routes may be registered in source files that were not read (Go 1, Java 1, Vue 1), so an operation they describe is not said to have no route' },
+      { ruleId: 'api.spec-drift', files: ['openapi.yaml'], reason: 'routes may be registered in source files that were not read (Java 1, Rust 1, Vue 1), so an operation they describe is not said to have no route' },
       { ruleId: 'dependency.unused-runtime-dependency', files: ['package.json'], reason: 'files of the package that may import its dependencies were not read (Vue 1)' },
     ]);
   });

@@ -27,7 +27,7 @@ import type {
   ProjectFacts,
   Severity,
 } from '@recurrsive/core';
-import { addUnder, HISTORY_DEFAULTS, listed, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks, inTextOrder } from '@recurrsive/core';
+import { addUnder, ecosystemOf, HISTORY_DEFAULTS, PROGRAMMING_LANGUAGES, listed, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks, inTextOrder } from '@recurrsive/core';
 import type { Judged, RuleFeedback } from '@recurrsive/core';
 import { CallGraph } from './call-graph.js';
 import { RequestData } from './request-data.js';
@@ -111,8 +111,11 @@ export function listedCommits(evidence: HistoryEvidence, noun = 'commit'): strin
 export type EvidenceNeedId = 'code' | `code.importers.${Ecosystem}` | 'code.routes' | 'git.history' | 'git.history.complete-window' | 'vulnerabilities.lookup';
 
 /** The facts that come from reading code: functions, calls, imports, routes and what else an extractor finds in a parsed file. */
-type CodeFactKey = 'symbols' | 'imports' | 'exports' | 'endpoints' | 'requestHooks' | 'outbound' | 'llmClients' | 'llmCalls' | 'envVars'
-  | 'dangerous' | 'errorHandling' | 'performance' | 'objectReconstructions' | 'savedOver' | 'calls' | 'handedOn' | 'objects' | 'routers' | 'mounts' | 'addressTexts' | 'accessibility';
+const CODE_FACTS = [
+  'symbols', 'imports', 'exports', 'endpoints', 'requestHooks', 'outbound', 'llmClients', 'llmCalls', 'envVars',
+  'dangerous', 'errorHandling', 'performance', 'objectReconstructions', 'savedOver', 'calls', 'handedOn', 'objects', 'routers', 'mounts', 'addressTexts', 'accessibility',
+] as const satisfies ReadonlyArray<keyof ProjectFacts>;
+type CodeFactKey = (typeof CODE_FACTS)[number];
 
 /**
  * What a rule that reads the repository, not its code, is given: its files
@@ -123,8 +126,8 @@ type CodeFactKey = 'symbols' | 'imports' | 'exports' | 'endpoints' | 'requestHoo
  */
 export type RepositoryFacts = Omit<ProjectFacts, CodeFactKey>;
 
-/** The readers of code: one reads TypeScript, JavaScript and the script of components, another Python. */
-export type CodeReader = 'js' | 'python';
+/** The readers of code: one reads TypeScript, JavaScript and the script of components, one Python, one Go. */
+export type CodeReader = 'js' | 'python' | 'go';
 
 /** What a rule declares of the evidence it reads. */
 interface RuleEvidence {
@@ -171,22 +174,21 @@ export function codeRead(facts: Pick<ProjectFacts, 'files'>): CodeRead {
   return code;
 }
 
+const importing = (ecosystem: Ecosystem): ReadonlySet<string> => new Set(Object.keys(PROGRAMMING_LANGUAGES).filter((language) => ecosystemOf(language) === ecosystem));
+
 /**
  * The languages whose code can import a package of each ecosystem, and with
  * it a module of the project written in a language of that ecosystem. Where
  * a file in one of them was not read, what no read file imports may be
  * imported there: a rule cannot say of it that nothing does.
  */
-export const IMPORTING_LANGUAGES: Record<Ecosystem, ReadonlySet<string>> = {
-  npm: new Set(['typescript', 'javascript', 'vue', 'svelte', 'astro']),
-  pypi: new Set(['python']),
-  go: new Set(['go']),
-};
+export const IMPORTING_LANGUAGES: Record<Ecosystem, ReadonlySet<string>> = { npm: importing('npm'), pypi: importing('pypi'), go: importing('go') };
 
 /** The languages each reader reads, and what they are called together. */
 const READ_BY: Readonly<Record<CodeReader, { names: readonly string[]; languages: ReadonlySet<string> }>> = {
   js: { names: ['TypeScript', 'JavaScript'], languages: IMPORTING_LANGUAGES.npm },
   python: { names: ['Python'], languages: IMPORTING_LANGUAGES.pypi },
+  go: { names: ['Go'], languages: IMPORTING_LANGUAGES.go },
 };
 
 /** The languages whose code a rule reads, by name; undefined for one that reads the repository, whatever its code is written in. */
@@ -198,6 +200,45 @@ const IMPORTERS_NEEDED: Partial<Record<EvidenceNeedId, Ecosystem>> = {
   'code.importers.pypi': 'pypi',
   'code.importers.go': 'go',
 } satisfies Record<`code.importers.${Ecosystem}`, Ecosystem>;
+
+type CodeFact = NonNullable<ProjectFacts[CodeFactKey]>[number];
+/** The file a fact of code was read in. */
+const readIn = (fact: CodeFact): string => ('file' in fact ? fact.file : 'loc' in fact ? fact.loc.file : fact.write.file);
+
+/**
+ * The facts as each rule is given them: of code, those in the languages it
+ * says it reads and no others, so that what a rule was not written for, and
+ * not measured on, it does not report. Rules that read the same languages
+ * share one view; in a project written in them alone it is the facts as
+ * they are.
+ */
+export class FactViews {
+  private readonly views = new Map<string, { facts: ProjectFacts; index: FactIndex }>();
+  /** The languages of the code that was read. */
+  private readonly read: ReadonlySet<string>;
+
+  constructor(private readonly facts: ProjectFacts) {
+    this.read = new Set(facts.files.filter((f) => f.parsed).map((f) => f.language));
+  }
+
+  of(rule: Pick<Rule, 'languages'>): { facts: ProjectFacts; index: FactIndex } {
+    const its = new Set((rule.languages ?? []).flatMap((reader) => [...READ_BY[reader].languages]));
+    const left = rule.languages === undefined ? [] : [...this.read].filter((language) => !its.has(language)).sort();
+    const key = left.join();
+    let view = this.views.get(key);
+    if (!view) {
+      const facts = left.length === 0 ? this.facts : this.without(new Set(left));
+      this.views.set(key, view = { facts, index: new FactIndex(facts) });
+    }
+    return view;
+  }
+
+  private without(languages: ReadonlySet<string>): ProjectFacts {
+    const others = new Set(this.facts.files.filter((f) => languages.has(f.language)).map((f) => f.path));
+    const kept = Object.fromEntries(CODE_FACTS.map((key) => [key, (this.facts[key] as CodeFact[] | undefined)?.filter((fact) => !others.has(readIn(fact)))]));
+    return { ...this.facts, ...kept };
+  }
+}
 
 /** The project's own files (not copied in, not written by a tool) in these languages whose code was not read. */
 export function unreadFiles(facts: Pick<ProjectFacts, 'files'>, languages: ReadonlySet<string>, dir?: string): FileFact[] {
@@ -858,7 +899,7 @@ export class RuleAnalyzer implements Analyzer {
     if (!ctx.facts) {
       throw new Error(`${this.id} analyzer requires extracted project facts (run the @recurrsive/engine pipeline first)`);
     }
-    const index = new FactIndex(ctx.facts);
+    const views = new FactViews(ctx.facts);
     const at = nowISO();
     const findings: Finding[] = [];
     const custom = ctx.config.custom ?? {};
@@ -879,7 +920,8 @@ export class RuleAnalyzer implements Analyzer {
         ctx.recordRuleExecution?.({ analyzerId: this.id, ruleId: rule.id, status: 'skipped', evidence });
         continue;
       }
-      const hits = rule.check(ctx.facts, index);
+      const { facts, index } = views.of(rule);
+      const hits = rule.check(facts, index);
       ctx.recordRuleExecution?.({ analyzerId: this.id, ruleId: rule.id, status: 'ran', evidence });
       const fb = feedback[rule.id];
       for (const hit of hits) {

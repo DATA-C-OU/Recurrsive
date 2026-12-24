@@ -5,7 +5,7 @@ import { WHOLE_HOST, isFree, isFromElsewhere, isPlainPattern } from './carried-v
 import { Said } from './conditions.js';
 import type { Check, Conditions } from './conditions.js';
 import { COMPREHENSIONS, isText, lastName, operandsOf, positional, strValue, unwrapped } from './python-syntax.js';
-import type { PyNode } from './python-tree.js';
+import type { SyntaxNode } from './syntax-tree.js';
 
 /** Methods that find a value to be made of plain characters: none of them can end the text it is written into. */
 const FINDS_PLAIN = new Set(['isdigit', 'isalnum', 'isalpha', 'isnumeric', 'isdecimal', 'isidentifier']);
@@ -13,30 +13,30 @@ const FINDS_PLAIN = new Set(['isdigit', 'isalnum', 'isalpha', 'isnumeric', 'isde
 const LISTS_AGAIN = new Set(['set', 'frozenset', 'list', 'tuple', 'dict', 'sorted']);
 
 /** Whether an expression is a set as it is written (`set(fields)`, `body.keys()`): only of one do `-` and `<=` ask what is in it. */
-function isSet(e: PyNode): boolean {
+function isSet(e: SyntaxNode): boolean {
   const x = unwrapped(e);
   return x.type === 'set' || x.type === 'set_comprehension' || (x.type === 'call' && /^(set|frozenset|keys)$/.test(lastName(x.childForFieldName('function')!) ?? ''));
 }
 
 /** What the conditions ask of the names of a file. */
 export interface Names {
-  of(e: PyNode): readonly CarriedValue[];
+  of(e: SyntaxNode): readonly CarriedValue[];
   /** What a name of the file's top level is given there. */
-  declaredAtTop(name: string): PyNode | undefined;
+  declaredAtTop(name: string): SyntaxNode | undefined;
   /** The text an expression is, written in place or kept under a name. */
-  textOf(e: PyNode): string | undefined;
+  textOf(e: SyntaxNode): string | undefined;
   /** The condition a name keeps (`known = sort in SORTS`). */
-  conditionOf(name: PyNode): PyNode | undefined;
+  conditionOf(name: SyntaxNode): SyntaxNode | undefined;
 }
 
-export class PythonConditions implements Conditions<PyNode> {
+export class PythonConditions implements Conditions<SyntaxNode> {
   constructor(private readonly names: Names) {}
 
-  text(node: PyNode): string {
+  text(node: SyntaxNode): string {
     return node.text;
   }
 
-  within(condition: PyNode): { node: PyNode; negated: boolean } | undefined {
+  within(condition: SyntaxNode): { node: SyntaxNode; negated: boolean } | undefined {
     const inner = condition.namedChildren[0];
     if (condition.type === 'parenthesized_expression') return inner && { node: inner, negated: false };
     if (condition.type === 'not_operator') return inner && { node: inner, negated: true };
@@ -44,7 +44,7 @@ export class PythonConditions implements Conditions<PyNode> {
     return kept && { node: kept, negated: false };
   }
 
-  joined(condition: PyNode): { left: PyNode; right: PyNode; both: boolean } | undefined {
+  joined(condition: SyntaxNode): { left: SyntaxNode; right: SyntaxNode; both: boolean } | undefined {
     if (condition.type !== 'boolean_operator') return undefined;
     const [left, right] = [condition.childForFieldName('left'), condition.childForFieldName('right')];
     return left && right ? { left, right, both: condition.childForFieldName('operator')?.type === 'and' } : undefined;
@@ -59,12 +59,12 @@ export class PythonConditions implements Conditions<PyNode> {
    * project's own goes there. `all(f in COLUMNS for f in fields)`, or nothing
    * left of `set(fields) - COLUMNS`, says it of every item.
    */
-  said(n: PyNode): ReadonlyArray<Check<PyNode>> {
+  said(n: SyntaxNode): ReadonlyArray<Check<SyntaxNode>> {
     const said = n.type === 'comparison_operator' ? this.byComparison(n) : n.type === 'call' ? this.byCall(n) : n.type === 'binary_operator' ? this.byDifference(n) : undefined;
     return said ? [said] : [];
   }
 
-  private byComparison(n: PyNode): Check<PyNode> | undefined {
+  private byComparison(n: SyntaxNode): Check<SyntaxNode> | undefined {
     const [value, other] = n.namedChildren;
     if (!value || !other || n.namedChildren.length !== 2) return undefined;
     for (const { type } of n.children) {
@@ -78,12 +78,12 @@ export class PythonConditions implements Conditions<PyNode> {
   }
 
   /** `if set(fields) - COLUMNS: raise`: what is left is what is not allowed. */
-  private byDifference(n: PyNode): Check<PyNode> | undefined {
+  private byDifference(n: SyntaxNode): Check<SyntaxNode> | undefined {
     const [value, list] = [n.childForFieldName('left'), n.childForFieldName('right')];
     return n.childForFieldName('operator')?.type === '-' && value && list && isSet(value) && this.isOwn(list, value) ? { value, limit: 'listed', items: true, negated: true } : undefined;
   }
 
-  private byCall(n: PyNode): Check<PyNode> | undefined {
+  private byCall(n: SyntaxNode): Check<SyntaxNode> | undefined {
     const callee = unwrapped(n.childForFieldName('function')!);
     const name = lastName(callee) ?? '';
     const [first, second] = positional(n);
@@ -100,7 +100,7 @@ export class PythonConditions implements Conditions<PyNode> {
     return name === 'fullmatch' || name === 'match' ? this.byPattern(object, name === 'fullmatch', first, second) : undefined;
   }
 
-  private byPattern(object: PyNode, whole: boolean, first: PyNode, second: PyNode | undefined): Check<PyNode> | undefined {
+  private byPattern(object: SyntaxNode, whole: boolean, first: SyntaxNode, second: SyntaxNode | undefined): Check<SyntaxNode> | undefined {
     if (object.text === 're') return second && isPlainPattern(this.names.textOf(first), whole) ? { value: second, limit: 'shaped' } : undefined;
     // `NAME = re.compile(r"^\w+$")`, then `NAME.match(name)`
     const made = object.type === 'identifier' ? this.names.declaredAtTop(object.text) : undefined;
@@ -108,10 +108,10 @@ export class PythonConditions implements Conditions<PyNode> {
     return pattern && isPlainPattern(this.names.textOf(pattern), whole) ? { value: first, limit: 'shaped' } : undefined;
   }
 
-  private readonly ofItem = new Said<PyNode>(this);
+  private readonly ofItem = new Said<SyntaxNode>(this);
 
   /** `all(f in COLUMNS for f in fields)`, `any(f not in COLUMNS for f in fields)`: what is asked of each is known of every item when all said so, or none said the opposite. */
-  private ofEach(over: PyNode, all: boolean): Check<PyNode> | undefined {
+  private ofEach(over: SyntaxNode, all: boolean): Check<SyntaxNode> | undefined {
     const loop = COMPREHENSIONS.has(over.type) ? over.namedChildren.find((c) => c.type === 'for_in_clause') : undefined;
     const item = loop?.childForFieldName('left');
     const list = loop?.childForFieldName('right');
@@ -127,12 +127,12 @@ export class PythonConditions implements Conditions<PyNode> {
    * gives (`model.all_keys()`). What was found in it is one of its items. One
    * that holds what the request sent beside it is not.
    */
-  private isOwn(list: PyNode, value: PyNode): boolean {
+  private isOwn(list: SyntaxNode, value: SyntaxNode): boolean {
     return isFromElsewhere(this.names.of(list).filter(isFree), this.names.of(value));
   }
 
   /** Whether what an address is asked to start with is one of the project's own, with all of its host and the `/` that ends it; of one kept elsewhere nobody here can say, and it is taken for a check. */
-  private isOwnAddress(e: PyNode, address: PyNode): boolean {
+  private isOwnAddress(e: SyntaxNode, address: SyntaxNode): boolean {
     const x = unwrapped(e);
     const asked = this.names.of(address);
     if (!isFromElsewhere(this.names.of(x).filter((v) => v.leads), asked)) return false;
@@ -144,7 +144,7 @@ export class PythonConditions implements Conditions<PyNode> {
   }
 
   /** A text as it is written, with a gap where a value is put into it. */
-  private withGaps(e: PyNode): string {
+  private withGaps(e: SyntaxNode): string {
     if (e.type === 'concatenated_string') return e.namedChildren.map((c) => this.withGaps(c)).join('');
     if (e.type !== 'string') return '\0';
     return e.namedChildren.map((c) => (c.type === 'string_content' ? c.text : c.type === 'interpolation' ? '\0' : '')).join('');
@@ -152,7 +152,7 @@ export class PythonConditions implements Conditions<PyNode> {
 }
 
 /** Where in what a name holds an expression stands (`body.sort`, `filters["name"]`, `order.lower()`): the name, and the path. */
-export function placeOf(e: PyNode, items = false): { name: PyNode; path: string } | undefined {
+export function placeOf(e: SyntaxNode, items = false): { name: SyntaxNode; path: string } | undefined {
   const names: string[] = items ? ['[]'] : [];
   let x = unwrapped(e);
   for (;;) {
@@ -173,13 +173,13 @@ export function placeOf(e: PyNode, items = false): { name: PyNode; path: string 
 }
 
 /** What a subscript reads, when it is written: a name, or a position. */
-export const keyOf = (key: PyNode | null): string | undefined => strValue(key) ?? (key?.type === 'integer' ? key.text : undefined);
+export const keyOf = (key: SyntaxNode | null): string | undefined => strValue(key) ?? (key?.type === 'integer' ? key.text : undefined);
 
 /** Methods of a text that give it written another way: a check of `sort.lower()` asks the same of `sort`, but for its case. */
 const SAME_TEXT = new Set(['strip', 'lstrip', 'rstrip', 'lower', 'upper', 'casefold', 'title', 'capitalize', 'decode', 'encode', 'keys']);
 
 /** What a call gives the text, or the items, of: `sort.lower()`, `set(fields)`; or a value of by its name: `body.get("sort")`. */
-function sameAs(call: PyNode): { of: PyNode; name?: string } | undefined {
+function sameAs(call: SyntaxNode): { of: SyntaxNode; name?: string } | undefined {
   const callee = unwrapped(call.childForFieldName('function')!);
   const [first] = positional(call);
   if (callee.type === 'identifier') return first && (LISTS_AGAIN.has(callee.text) || callee.text === 'str') ? { of: first } : undefined;

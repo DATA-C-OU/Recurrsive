@@ -18,7 +18,7 @@ import { dirname, join } from 'node:path';
 import { analyzeProject } from '../index.js';
 import type { AnalysisRun } from '../index.js';
 import { extractPython } from '../extract/python.js';
-import { MAX_TREE_DEPTH } from '../extract/python-tree.js';
+import { MAX_TREE_DEPTH } from '../extract/syntax-tree.js';
 
 const roots: string[] = [];
 afterAll(async () => { await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true }))); });

@@ -8,7 +8,7 @@ import type { FactLocation } from '@recurrsive/core';
 import { MAX_ROUTES } from '../reading.js';
 import { objectProps, propName } from './ts-options.js';
 import { constantOf, declarationOf, moduleOf, unwrap } from './ts-syntax.js';
-import type { TsFileFacts } from './typescript.js';
+import type { FileFacts } from './file-facts.js';
 
 const NEST_ROUTE = /^(Get|Post|Put|Patch|Delete|Head|Options|All)$/;
 
@@ -96,7 +96,7 @@ function methodSays(sf: ts.SourceFile, path: string, { cls }: Controller, m: ts.
 }
 
 /** The routes one method of a controller declares: each of its route decorators, under each of the controller's paths. */
-function methodRoutes(sf: ts.SourceFile, path: string, loc: (n: ts.Node) => FactLocation, out: TsFileFacts, ctrl: Controller, m: ts.MethodDeclaration): void {
+function methodRoutes(sf: ts.SourceFile, path: string, loc: (n: ts.Node) => FactLocation, out: FileFacts, ctrl: Controller, m: ts.MethodDeclaration): void {
   const routes = (ts.getDecorators(m) ?? []).flatMap((d) => {
     const said = nestDecorator(d);
     return said && NEST_ROUTE.test(said.name) ? [said] : [];
@@ -126,7 +126,7 @@ function methodRoutes(sf: ts.SourceFile, path: string, loc: (n: ts.Node) => Fact
  * here (a value of another file) is left out of its routes' paths, as a
  * router's mount path is; a method's own makes the route unreadable.
  */
-export function extractNest(sf: ts.SourceFile, path: string, loc: (n: ts.Node) => FactLocation, out: TsFileFacts): void {
+export function extractNest(sf: ts.SourceFile, path: string, loc: (n: ts.Node) => FactLocation, out: FileFacts): void {
   for (const st of sf.statements) {
     if (!ts.isClassDeclaration(st)) continue;
     const said = ts.getDecorators(st)?.map((d) => nestDecorator(d)).find((d) => d?.name === 'Controller');

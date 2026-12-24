@@ -3,7 +3,7 @@
 import { appendAll } from '@recurrsive/core';
 import type { Check } from './conditions.js';
 import type { Leaves, Statements } from './held.js';
-import type { PyNode } from './python-tree.js';
+import type { SyntaxNode } from './syntax-tree.js';
 
 /** Functions that never come back: Flask's and Django's own that raise, the interpreter's that end it, and names that say so. */
 const NEVER_RETURNS = /^((flask\.)?abort|(sys\.)?exit|quit|os\._exit|pytest\.fail)$|(^|\.)(raise|fail|abort|reject|bail|die)(_\w+)?$/;
@@ -16,10 +16,10 @@ const LEAVES: Readonly<Record<string, Leaves>> = { return_statement: 'returns', 
 const MOST_KNOWN = 32;
 
 /** The last statement of a block, past its comments. */
-const lastOf = (block: PyNode | null | undefined): PyNode | undefined => block?.namedChildren.filter((c) => c.type !== 'comment').pop();
+const lastOf = (block: SyntaxNode | null | undefined): SyntaxNode | undefined => block?.namedChildren.filter((c) => c.type !== 'comment').pop();
 
 /** Where the end of a block goes when what follows the block does not run. A branch in it that leaves has said so itself. */
-function leavesBy(block: PyNode | null | undefined): Leaves | undefined {
+function leavesBy(block: SyntaxNode | null | undefined): Leaves | undefined {
   const last = lastOf(block);
   if (!last) return undefined;
   if (last.type === 'with_statement') return leavesBy(last.childForFieldName('body'));
@@ -28,12 +28,12 @@ function leavesBy(block: PyNode | null | undefined): Leaves | undefined {
 }
 
 /** `with suppress(ValueError):`: what goes wrong in it ends it, and what follows runs. */
-const suppresses = (statement: PyNode): boolean => /\bsuppress\(/.test(statement.childForFieldName('body') ? statement.text.slice(0, statement.childForFieldName('body')!.startIndex - statement.startIndex) : '');
+const suppresses = (statement: SyntaxNode): boolean => /\bsuppress\(/.test(statement.childForFieldName('body') ? statement.text.slice(0, statement.childForFieldName('body')!.startIndex - statement.startIndex) : '');
 
 /** What a branch's block is to the statement it is a part of. */
 type Part = 'branch' | 'loop' | 'try' | 'try else' | 'with' | undefined;
 
-function partOf(block: PyNode, p: PyNode): Part {
+function partOf(block: SyntaxNode, p: SyntaxNode): Part {
   switch (p.type) {
     case 'if_statement':
     case 'elif_clause':
@@ -54,28 +54,28 @@ function partOf(block: PyNode, p: PyNode): Part {
 
 /** The statement each clause is a part of. In code that does not parse, one can stand by itself: it is then a part of nothing. */
 const STATEMENT_OF: Readonly<Record<string, string>> = { except_clause: 'try_statement', except_group_clause: 'try_statement', finally_clause: 'try_statement', case_clause: 'match_statement' };
-const standsAlone = (n: PyNode): boolean => {
+const standsAlone = (n: SyntaxNode): boolean => {
   const statement = STATEMENT_OF[n.type];
   return statement !== undefined && n.parent?.type !== statement && !(n.type === 'case_clause' && n.parent?.type === 'block' && n.parent.parent?.type === statement);
 };
 
 export interface Known {
   /** What a condition says where it was true, or false. */
-  when(condition: PyNode, is: boolean): ReadonlyArray<Check<PyNode>>;
+  when(condition: SyntaxNode, is: boolean): ReadonlyArray<Check<SyntaxNode>>;
   /** What checks say holds from here on. */
-  know(checks: ReadonlyArray<Check<PyNode>>): void;
+  know(checks: ReadonlyArray<Check<SyntaxNode>>): void;
   /** A round of a loop starts; and the loop is over, having gone through all it was given. */
-  roundStarts(loop: PyNode): void;
-  roundEnds(loop: PyNode): (() => void) | undefined;
+  roundStarts(loop: SyntaxNode): void;
+  roundEnds(loop: SyntaxNode): (() => void) | undefined;
 }
 
 export class PythonFlow {
   /** What is known where none of the branches read so far of each open `if` ran. */
-  private readonly otherwise: Array<Array<Check<PyNode>>> = [];
+  private readonly otherwise: Array<Array<Check<SyntaxNode>>> = [];
 
   constructor(private readonly held: Statements, private readonly known: Known) {}
 
-  enter(n: PyNode): void {
+  enter(n: SyntaxNode): void {
     if (standsAlone(n)) return;
     switch (n.type) {
       case 'function_definition':
@@ -104,7 +104,7 @@ export class PythonFlow {
     }
   }
 
-  leave(n: PyNode): void {
+  leave(n: SyntaxNode): void {
     if (standsAlone(n)) return;
     switch (n.type) {
       case 'function_definition':
@@ -138,7 +138,7 @@ export class PythonFlow {
     }
   }
 
-  private blockStarts(block: PyNode, p: PyNode): void {
+  private blockStarts(block: SyntaxNode, p: SyntaxNode): void {
     switch (partOf(block, p)) {
       case 'branch': {
         const none = this.otherwise[this.otherwise.length - 1]!;
@@ -171,7 +171,7 @@ export class PythonFlow {
     }
   }
 
-  private blockEnds(block: PyNode, p: PyNode): void {
+  private blockEnds(block: SyntaxNode, p: SyntaxNode): void {
     const part = partOf(block, p);
     if (part === undefined) return;
     this.held.partEnds(leavesBy(block));
@@ -191,7 +191,7 @@ export class PythonFlow {
   // ── Parts of an expression ───────────────────────────────────────────────
 
   /** What is known where a part of an expression is read: `a if known else b`, `known and a`, `[a for a in list if known]`. */
-  guards(n: PyNode, p: PyNode): ReadonlyArray<Check<PyNode>> {
+  guards(n: SyntaxNode, p: SyntaxNode): ReadonlyArray<Check<SyntaxNode>> {
     switch (p.type) {
       case 'conditional_expression': {
         const [whenTrue, condition, whenFalse] = p.namedChildren;
@@ -209,7 +209,7 @@ export class PythonFlow {
     }
   }
 
-  private guardStarts(n: PyNode, p: PyNode): void {
+  private guardStarts(n: SyntaxNode, p: SyntaxNode): void {
     const known = this.guards(n, p);
     if (known.length === 0) return;
     this.held.opens();
@@ -217,7 +217,7 @@ export class PythonFlow {
     this.known.know(known);
   }
 
-  private guardEnds(n: PyNode, p: PyNode): void {
+  private guardEnds(n: SyntaxNode, p: SyntaxNode): void {
     if (this.guards(n, p).length === 0) return;
     this.held.partEnds();
     this.held.orNone();
@@ -225,7 +225,7 @@ export class PythonFlow {
   }
 
   /** What reading a part of an expression gives, with what is known there. */
-  reading<T>(n: PyNode, read: () => T): T {
+  reading<T>(n: SyntaxNode, read: () => T): T {
     if (!n.parent) return read();
     this.guardStarts(n, n.parent);
     try { return read(); } finally { this.guardEnds(n, n.parent); }

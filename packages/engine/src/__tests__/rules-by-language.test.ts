@@ -109,6 +109,21 @@ const PYTHON: Record<string, string> = {
   ),
 };
 
+const GO: Record<string, string> = {
+  'go.mod': 'module example.com/shop\n\ngo 1.23\n',
+  '.env.example': 'KNOWN=1\n',
+  'openapi.yaml': PYTHON['openapi.yaml']!,
+  'main.go': lines(
+    'package main', '', 'import (', '\t"crypto/tls"', '\t"net/http"', '\t"os"', ')', '',
+    'var secret = os.Getenv("NEVER_WRITTEN_DOWN")', 'var transport = &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}', '',
+    'func main() {', '\tmux := http.NewServeMux()', '\tmux.HandleFunc("GET /items", items)', '\tmux.HandleFunc("GET /items", items)', '\tmux.HandleFunc("POST /orders", items)', '\thttp.ListenAndServe(":80", mux)', '}', '',
+    'func items(w http.ResponseWriter, r *http.Request) {', '\tres, err := http.Get("https://example.com/slow")', '\tif err != nil {', '\t}', '\tdefer res.Body.Close()', '}', '',
+    'func tangled(a, b int) int {',
+    ...times(12, (i) => `\tif a > ${i} {\n\t\tfor i${i} := 0; i${i} < b; i${i}++ {\n\t\t\tif i${i}%2 == 1 {\n\t\t\t\tif b > ${i} {\n\t\t\t\t\ta++\n\t\t\t\t} else {\n\t\t\t\t\tb++\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}`),
+    '\treturn a + b', '}',
+  ),
+};
+
 /** Rules that read the git history beside the code: what they find in each language is shown where a history is (`history.test.ts`). */
 const WITH_HISTORY = ['architecture.hotspot', 'architecture.change-coupling', 'architecture.knowledge-concentration'];
 const codeRules = allRules().filter((rule) => rule.reads !== 'repository');
@@ -131,6 +146,27 @@ describe('the languages each rule reads', () => {
     const run = await analyzed(await project(PYTHON));
     const found = foundIn(run);
     expect(claiming('python').filter((id) => !found.has(id))).toEqual([]);
+  });
+
+  it('are ones it finds something in: Go', async () => {
+    const run = await analyzed(await project(GO));
+    const found = foundIn(run);
+    expect(claiming('go').length).toBeGreaterThan(5);
+    expect(claiming('go').filter((id) => !found.has(id))).toEqual([]);
+  });
+
+  it('are the only ones it is given: what is read of another it never sees', async () => {
+    // A Go package's files use each other freely, which in a language where files import each other would be a cycle
+    const root = await project({
+      ...GO, 'web/first.ts': lines("import { two } from './second';", 'export const one = () => two();'), 'web/second.ts': lines("import { one } from './first';", 'export const two = () => one();'),
+      'a.go': lines('package main', '', 'func a() { b() }'), 'b.go': lines('package main', '', 'func b() { a() }'),
+    });
+    const run = await analyzed(root);
+    expect(run.facts.imports.filter((i) => i.samePackage).map((i) => [i.file, i.resolved])).toEqual([['a.go', 'b.go'], ['b.go', 'a.go']]);
+    const cycles = run.findings.filter((f) => f.metadata?.['rule_id'] === 'architecture.import-cycle');
+    expect(cycles.flatMap((f) => f.locations.map((l) => l.file)).sort()).toEqual(['web/first.ts', 'web/second.ts']);
+    const reading = (id: string): readonly CodeReader[] => codeRules.find((rule) => rule.id === id)?.languages ?? ['js', 'python', 'go'];
+    for (const f of run.findings.filter((x) => x.locations.some((l) => l.file.endsWith('.go')))) expect(reading(String(f.metadata?.['rule_id'])), String(f.metadata?.['rule_id'])).toContain('go');
   });
 });
 

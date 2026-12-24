@@ -9,7 +9,7 @@
 import type { SymbolFact } from '@recurrsive/core';
 import { ANSWERS, ASKS, ESCAPES, GIVES_NAMED, NUMBER_FORMAT } from './python-names.js';
 import { functionAround, lastName, namesOf, positional, strValue, unwrapped } from './python-syntax.js';
-import type { PyNode } from './python-tree.js';
+import type { SyntaxNode } from './syntax-tree.js';
 import { ownName, parametersOf } from './python-types.js';
 
 /** The value itself, not one of its parts. */
@@ -24,7 +24,7 @@ class Handed {
   private readonly names: Set<string>;
 
   /** @param own - What the function calls the object it is called on, when what that holds is not asked about. */
-  constructor(fn: PyNode, private readonly nodes: readonly PyNode[], own?: string) {
+  constructor(fn: SyntaxNode, private readonly nodes: readonly SyntaxNode[], own?: string) {
     this.names = new Set(parametersOf(fn).map((p) => p.name).filter((name) => name !== own));
     for (const p of fn.childForFieldName('parameters')?.namedChildren ?? []) if (/_splat_pattern$/.test(p.type)) this.names.add(p.namedChildren[0]?.text ?? '');
   }
@@ -39,14 +39,14 @@ class Handed {
     return false;
   }
 
-  private hold(target: PyNode | null | undefined): void {
+  private hold(target: SyntaxNode | null | undefined): void {
     if (!target) return;
     let at = unwrapped(target);
     while (at.type === 'attribute' || at.type === 'subscript' || at.type === 'call') at = unwrapped(at.childForFieldName({ attribute: 'object', subscript: 'value', call: 'function' }[at.type])!);
     for (const name of namesOf(at)) this.names.add(name);
   }
 
-  private read(n: PyNode): void {
+  private read(n: SyntaxNode): void {
     if (n.type === 'assignment' || n.type === 'augmented_assignment') { if (this.carries(n.childForFieldName('right'))) this.hold(n.childForFieldName('left')); }
     else if (n.type === 'for_statement' || n.type === 'for_in_clause') { if (this.carries(n.childForFieldName('right'))) this.hold(n.childForFieldName('left')); }
     else if (n.type === 'as_pattern') { if (this.carries(n.namedChildren[0])) this.hold(n.childForFieldName('alias')?.namedChildren[0]); }
@@ -55,7 +55,7 @@ class Handed {
   }
 
   /** What is handed to a call may be kept by what it is called on, and by whatever else it is handed. */
-  private called(call: PyNode): void {
+  private called(call: SyntaxNode): void {
     const callee = unwrapped(call.childForFieldName('function')!);
     if (this.onlyAsks(callee)) return;
     const args = argumentNodes(call);
@@ -66,13 +66,13 @@ class Handed {
     for (const a of args) this.hold(a.type === 'keyword_argument' ? a.childForFieldName('value') : a);
   }
 
-  private onlyAsks(callee: PyNode): boolean {
+  private onlyAsks(callee: SyntaxNode): boolean {
     const name = lastName(callee) ?? '';
     return ANSWERS.has(name) || ESCAPES.test(name) || (callee.type === 'attribute' && ASKS.has(name));
   }
 
   /** Whether any of what the function was handed is in what an expression gives. */
-  carries(e: PyNode | null | undefined): boolean {
+  carries(e: SyntaxNode | null | undefined): boolean {
     if (!e) return false;
     const x = unwrapped(e);
     switch (x.type) {
@@ -95,7 +95,7 @@ class Handed {
     }
   }
 
-  private callCarries(call: PyNode): boolean {
+  private callCarries(call: SyntaxNode): boolean {
     const callee = unwrapped(call.childForFieldName('function')!);
     if (this.onlyAsks(callee)) return false;
     const object = callee.type === 'attribute' ? callee.childForFieldName('object') : callee;
@@ -106,22 +106,22 @@ class Handed {
 }
 
 /** Every argument of a call, those handed over by name as they are written. */
-function argumentNodes(call: PyNode): readonly PyNode[] {
+function argumentNodes(call: SyntaxNode): readonly SyntaxNode[] {
   const args = call.childForFieldName('arguments');
   return args?.type === 'generator_expression' ? [args] : args?.namedChildren ?? [];
 }
 
-const valuesOf = (e: PyNode): PyNode[] => {
+const valuesOf = (e: SyntaxNode): SyntaxNode[] => {
   const x = unwrapped(e);
   if (x.type === 'conditional_expression') return [...valuesOf(x.namedChildren[0]!), ...valuesOf(x.namedChildren[2]!)];
   return x.type === 'none' ? [] : [x];
 };
 
-const isWrittenInParts = (x: PyNode): boolean => ['dictionary', 'tuple', 'list', 'expression_list'].includes(x.type);
+const isWrittenInParts = (x: SyntaxNode): boolean => ['dictionary', 'tuple', 'list', 'expression_list'].includes(x.type);
 
 /** What an object or a list written in place holds, by name or position; a part whose name is not written may be any. */
-function partsOf(x: PyNode): Map<string, PyNode | undefined> {
-  const parts = new Map<string, PyNode | undefined>();
+function partsOf(x: SyntaxNode): Map<string, SyntaxNode | undefined> {
+  const parts = new Map<string, SyntaxNode | undefined>();
   for (const [i, c] of x.namedChildren.entries()) {
     if (x.type !== 'dictionary') {
       if (c.type === 'list_splat') break;
@@ -136,10 +136,10 @@ function partsOf(x: PyNode): Map<string, PyNode | undefined> {
 }
 
 /** The parts of what a function returns that carry nothing it was handed, in every return: names, positions, or an empty name for the value itself; undefined when there are none. */
-export function ownTextOf(fn: PyNode): Pick<SymbolFact, 'ownText' | 'readsSelf'> | undefined {
+export function ownTextOf(fn: SyntaxNode): Pick<SymbolFact, 'ownText' | 'readsSelf'> | undefined {
   if (parametersOf(fn).length === 0 || functionAround(fn).type === 'function_definition') return undefined;
-  const nodes: PyNode[] = [];
-  const collect = (n: PyNode): void => {
+  const nodes: SyntaxNode[] = [];
+  const collect = (n: SyntaxNode): void => {
     if (n.type === 'function_definition' || n.type === 'class_definition') return;
     nodes.push(n);
     n.namedChildren.forEach(collect);
@@ -156,9 +156,9 @@ export function ownTextOf(fn: PyNode): Pick<SymbolFact, 'ownText' | 'readsSelf'>
   return beside && { ownText: beside, readsSelf: true };
 }
 
-const ownBeside = (handed: Handed, values: readonly PyNode[]): string[] | undefined => (ownIn(values, handed) && handed.follow() ? ownIn(values, handed) : undefined);
+const ownBeside = (handed: Handed, values: readonly SyntaxNode[]): string[] | undefined => (ownIn(values, handed) && handed.follow() ? ownIn(values, handed) : undefined);
 
-function ownIn(values: readonly PyNode[], handed: Handed): string[] | undefined {
+function ownIn(values: readonly SyntaxNode[], handed: Handed): string[] | undefined {
   if (!values.some(isWrittenInParts)) return values.some((v) => handed.carries(v)) ? undefined : [WHOLE];
   const own = new Map<string, boolean>();
   for (const value of values) {

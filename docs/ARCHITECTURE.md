@@ -88,9 +88,9 @@ stream (its lines and its hash), so a rule about a file's size sees the
 largest files and a recorded fix can tell that one changed.
 
 A file's language comes from one table (`core/src/languages.ts`): those
-whose code is parsed (TypeScript, JavaScript and Python, and the script of
+whose code is parsed (TypeScript, JavaScript, Python and Go, and the script of
 the three kinds of component: Vue, Svelte and Astro) and about thirty that
-are recognized by an extension only one of them uses (Go, Java, C#, Rust
+are recognized by an extension only one of them uses (Java, C#, Rust
 and others). A file in a recognized language is
 the project's source like any other: it has a role, a size and a history,
 and what is written in it as text is read. Its code is not, and each file's
@@ -204,6 +204,36 @@ without an error).
   wherever it is declared (`class-routes.ts`). A route says what it is
   registered on, and in which arm of a condition (`EndpointFact.arm`, in
   every language), so what two of them never both register is not twice.
+- `tree-parser.ts`, `syntax-tree.ts`: Python and Go are parsed with
+  tree-sitter, one way for both: a parser for each grammar, a bound on the
+  time one file may take, and the parser's tree walked once into plain nodes
+  that every pass reads. What a reader of any language gives is one shape
+  (`file-facts.ts`).
+- `go.ts` and beside it `go-scopes.ts` (what a name is where it is written,
+  and the type of an expression as far as the file says it), `go-names.ts`
+  (what a call calls, said with the type of what it is called on),
+  `go-routes.ts`, `go-http.ts` (whether a request may wait without end),
+  `go-env.ts` and `go-complexity.ts`. Go writes its types down, so most of
+  what a call is made on is known without leaving the file; what another file
+  declares is named, and looked up when the files are joined. In complexity
+  one break is not counted: a check that only hands an error on, which an
+  exception does by itself in the other languages.
+- `go-packages.ts`: a Go package is a directory. Its files use each other's
+  names with nothing written, and an import names a directory by the path of
+  the module it is in (`go.mod`). Each use is led to the file that declares
+  what is used, so an import is one of files, as in every language; one that
+  nothing is written for says so (`ImportFact.samePackage`). What a test
+  declares is the tests' own. What the project's own function around
+  `os.Getenv` is asked for is read here too.
+- `go-routes.ts`: the routes of net/http, Gin, Echo, chi, Fiber, gorilla/mux
+  and HttpRouter, by one table of what their types are and which argument
+  answers, and those of a router of a project's own that spells its verbs in
+  capitals. A router is followed through groups, mounts, the functions it is
+  handed to, the fields it is kept in and what a function gives back; what
+  the code puts before a path itself is not known, and the route keeps the
+  rest. A handler is often in the hands of others that wrap it: the names in
+  what answers are kept, and the first that is a function's of the project
+  answers (`handlers.ts`).
 - `given-names.ts`: what a name a file uses is where another declares it,
   through imports, re-exports, a module kept whole and the object a name
   holds: asked for routers, address texts, classes and handlers alike.
@@ -215,7 +245,7 @@ without an error).
 - `mounted-routes.ts`: where a route answers when its router is given an
   address somewhere else. The readers say what a file registers routes on
   and by which names others reach it (`ProjectFacts.routers`), and what it
-  mounts where (`mounts`; `ts-mounts.ts`, and `python-routes.ts` for
+  mounts where (`mounts`; `ts-mounts.ts`, `go-routes.ts`, and `python-routes.ts` for
   FastAPI's `include_router`, Flask's `register_blueprint`, Flask-RESTX's
   namespaces and Starlette's `mount`); a prefix kept under a name (`settings.API_V1`) is looked up
   among the texts the project keeps for addresses (`addressTexts`);
@@ -357,9 +387,9 @@ without an error).
   the stack lets them go differs between a first analysis and a second, a
   worker thread and the main one. None of those files is refused: the
   deepest written by hand has 58 levels, and a minified bundle 225. The
-  Python parser has two seconds for a file and eight more for each megabyte
-  (of 13,902 files of three real projects the nearest came to 2% of its
-  time), and is told to start over after a parse it did not finish; a tree
+  parser of Python and Go has two seconds for a file and eight more for each
+  megabyte (of 13,902 Python files of three real projects the nearest came to
+  2% of its time), and is told to start over after a parse it did not finish; a tree
   nested deeper than 1,000 levels is refused (the deepest of those files
   has 123), the same way every time, where recursion that ran out of stack
   read a file or not by how much of it the caller had used. A project is
@@ -686,6 +716,9 @@ with single-file components or MDX (their imports are not read), and
 wherever an import takes a module whole. Use only by tests is said, and is
 not use. A module imported only by a module that is itself never imported
 is reported once that one is gone, not before.
+A rule that reads code names the languages it reads, and is given the facts of
+code in those alone (`FactViews`): in a project of several languages it does
+not see, and cannot report, what it was not written for and not measured on.
 The call graph (`rules/call-graph.ts`) is the other reading of the whole
 project: each call a function writes, joined to the function it names, and
 searched from every route and request hook. A call is joined by what the code
@@ -695,6 +728,9 @@ class of what a method is called on and the classes that one is made from.
 In Python that class is known of an object a module keeps under a name
 (`ProjectFacts.objects`), of what a function gives (`SymbolFact.returns`) and
 of what a class holds in a field, wherever they are imported.
+In Go a name is any file's of the package, an import leads to all of them, a
+type's method is followed wherever the package declares it, and a method of
+an interface to the types that have all it asks for, when they are few.
 Where nothing says what it is called on it follows the method's name, when few
 functions of the project have it, and the edge says so (`guessed`). Request
 data is followed along both kinds, since what arrives there is checked on the

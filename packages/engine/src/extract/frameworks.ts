@@ -12,7 +12,11 @@ const FRAMEWORK_PACKAGES: Readonly<Record<string, string>> = {
   fastify: 'fastify', express: 'express', hono: 'hono', koa: 'koa', '@koa/router': 'koa', 'koa-router': 'koa', '@nestjs/core': 'nestjs', '@nestjs/common': 'nestjs',
   '@sveltejs/kit': 'sveltekit', '@solidjs/start': 'solid-start',
   django: 'django', flask: 'flask', fastapi: 'fastapi', tornado: 'tornado', falcon: 'falcon', pyramid: 'pyramid',
+  'github.com/gin-gonic/gin': 'gin', 'github.com/labstack/echo': 'echo', 'github.com/go-chi/chi': 'chi', 'github.com/gofiber/fiber': 'fiber', 'github.com/gorilla/mux': 'gorilla-mux', 'github.com/julienschmidt/httprouter': 'httprouter',
 };
+
+/** A Go module's major version, which is in its path and not in its name: `github.com/labstack/echo/v4`. */
+const GO_MAJOR = /\/v\d+$/;
 
 /**
  * Packages whose export makes a client that sends HTTP requests with a
@@ -69,5 +73,6 @@ export function isPackageName(name: string): boolean {
 
 /** The framework a package is, or undefined when it is none the analysis knows. */
 export function frameworkOfPackage(name: string): string | undefined {
-  return Object.hasOwn(FRAMEWORK_PACKAGES, name) ? FRAMEWORK_PACKAGES[name] : undefined;
+  const known = name.includes('.') ? name.replace(GO_MAJOR, '') : name;
+  return Object.hasOwn(FRAMEWORK_PACKAGES, known) ? FRAMEWORK_PACKAGES[known] : undefined;
 }

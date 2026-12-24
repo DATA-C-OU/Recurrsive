@@ -99,7 +99,11 @@ const FIXTURE_PATTERNS = [
   /(^|\/)(__fixtures__|fixtures?|__mocks__|testdata|__snapshots__|mocks?|stubs?|examples?\/fixtures)\//i,
   /\.snap$/i,
 ];
-const EXAMPLE_PATTERNS = [/(^|\/)(examples?|samples?|demos?)\//i];
+const EXAMPLE_PATTERNS = [
+  /(^|\/)(examples?|samples?|demos?)\//i,
+  // Go builds nothing in a directory whose name starts with a line: what is there is to be read (`_examples/`)
+  /(^|\/)_[^/]+\/(.+\/)?[^/]+\.go$/,
+];
 const GENERATED_PATTERNS = [
   /\.min\.(js|css)$/i,
   /\.generated\.[a-z]+$/i,
@@ -523,6 +527,12 @@ function withoutProductPackageName(path: string, productPackages: ReadonlySet<st
   return parts.join('/');
 }
 
+/** A function of Go handed the test it runs in: what tests are written with, wherever the file is. */
+const TAKES_A_GO_TEST = /\btesting\.(TB|[TBFM])\b/;
+
+/** A file of Go that is run by itself, or by a tool, and is no part of what the project builds: `//go:build ignore`. */
+const RUN_BY_ITSELF = /^\/\/(?:go:build|[ \t]*\+build)[ \t]+(?:ignore|mage|tools?)\b/m;
+
 const GENERATED_BANNER = /@generated|DO NOT EDIT|auto-?generated/i;
 /** How a comment starts a line in the languages read, and how a line inside a block comment goes on. */
 const COMMENT_LINE = /^\s*(\/\/|\/\*|\*|#|--|<!--|;|%)/;
@@ -556,16 +566,20 @@ function saysGenerated(head: string, language: Language): boolean {
   return false;
 }
 
-export function roleOf(path: string, language: Language, head = '', layout: RepositoryLayout = SINGLE_PACKAGE, shape?: FileShape): FileRole {
+/** How much of a file's start is read for a tool's banner. */
+const BANNER_BYTES = 400;
+
+/** @param text - What the file holds, or its start when it is not read whole. */
+export function roleOf(path: string, language: Language, text = '', layout: RepositoryLayout = SINGLE_PACKAGE, shape?: FileShape): FileRole {
   const { packageRoots } = layout;
   if (VENDORED_PATTERNS.some((p) => p.test(path))) return 'vendored';
-  if (layout.generated.has(path) || GENERATED_PATTERNS.some((p) => p.test(path)) || saysGenerated(head, language)
+  if (layout.generated.has(path) || GENERATED_PATTERNS.some((p) => p.test(path)) || saysGenerated(text.slice(0, BANNER_BYTES), language)
     || isMinified(language, shape)) {
     return 'generated';
   }
   if (FIXTURE_PATTERNS.some((p) => p.test(path))) return 'fixture';
   const named = withoutProductPackageName(path, layout.productPackages);
-  if (TEST_PATTERNS.some((p) => p.test(named))) return 'test';
+  if (TEST_PATTERNS.some((p) => p.test(named)) || (language === 'go' && TAKES_A_GO_TEST.test(text))) return 'test';
   if (EXAMPLE_PATTERNS.some((p) => p.test(path))) return 'example';
   if (LOCKFILE.test(path) || language === 'dockerfile' || /(^|\/)(Makefile|Procfile|Justfile|([Gg]runt|[Gg]ulp|[Jj]ake)file\.[cm]?[jt]s)$/.test(path)) return 'build';
   if (MIGRATION_PATTERNS.some((p) => p.test(path)) && (language === 'sql' || isProgrammingLanguage(language))) return 'migration';
@@ -574,6 +588,7 @@ export function roleOf(path: string, language: Language, head = '', layout: Repo
   if (isProgrammingLanguage(language) && /(^|\/)\.[^/]+\//.test(path)) return 'config';
   if (language === 'markdown' || /(^|\/)docs?\//i.test(path) && !isProgrammingLanguage(language)) return 'docs';
   if (isProgrammingLanguage(language) && (isScriptPath(path, packageRoots) || layout.runByHand.has(path))) return 'script';
+  if (language === 'go' && RUN_BY_ITSELF.test(text.slice(0, BANNER_BYTES))) return 'script';
   if (language === 'shell') return 'script';
   // What would be the project's source, and its own linter is told to skip, is not its code to maintain
   if (isProgrammingLanguage(language) || language === 'sql') return layout.notLinted.has(path) ? 'vendored' : 'source';
@@ -650,7 +665,7 @@ async function measure(absPath: string, language: Language): Promise<{ hash: str
   }
   const kind = first ? kindOf(first, language) : 'text';
   const text = kind === 'text';
-  return { hash: digest.digest('hex'), lines: !text || bytes === 0 ? 0 : newlines + 1, head: text ? (first?.subarray(0, 400).toString('utf8') ?? '') : '', kind };
+  return { hash: digest.digest('hex'), lines: !text || bytes === 0 ? 0 : newlines + 1, head: text ? (first?.subarray(0, BANNER_BYTES).toString('utf8') ?? '') : '', kind };
 }
 
 /**
@@ -696,7 +711,7 @@ export async function inventory(root: string, reading: Reading = new Reading()):
         if (kind === 'text') {
           content = buf.toString('utf8');
           lines = content.length === 0 ? 0 : content.split('\n').length;
-          head = content.slice(0, 400);
+          head = content;
         }
       } else if (!BINARY_EXT.has(ext) && isProgrammingLanguage(language)) {
         // Code too large to read is still measured: its size in lines and its hash are facts rules and the record of a fix read

@@ -1,10 +1,11 @@
 /**
  * The packages a project names otherwise than by importing them by name: in a
  * stylesheet (`@plugin "tailwind-scrollbar"`), in the configuration of a
- * tool (`plugins: ['prettier-plugin-x']`), by a path into `node_modules`, or
- * by a name a bundler's plugin gives to what a package holds
- * (`~icons/lucide/x`). Nothing imports such a package by its name, and the
- * project does not run or build without it.
+ * tool (`plugins: ['prettier-plugin-x']`), in code that loads a module whose
+ * name is worked out as it runs (./ts-loaded-names.ts), by a path into
+ * `node_modules`, or by a name a bundler's plugin gives to what a package
+ * holds (`~icons/lucide/x`). Nothing imports such a package by its name, and
+ * the project does not run or build without it.
  */
 
 import type { ImportFact, PackageFact, PackageNamedFact } from '@recurrsive/core';

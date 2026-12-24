@@ -13,14 +13,14 @@ import type { GraphNode, Reached } from './call-graph.js';
 export const reliabilityRules: Rule[] = [
   {
     id: 'reliability.http-call-without-timeout',
-    languages: ['js', 'python'],
+    languages: ['js', 'python', 'go'],
     title: 'Outbound HTTP calls without a timeout',
     category: 'reliability',
     severity: 'medium',
     precision: 0.85,
-    basis: 'AST: fetch/axios/requests/aiohttp/urllib call, through the function or a client made of the package (a requests session), whose options set no timeout or abort signal, and an httpx one whose default is turned off (one written as `undefined`, `null` or `None` is none; what a spread adds is read when it is written in the call, and a call whose options cannot all be read there is left; a call through the project\'s own `fetch` is left when that function sets one). Of low severity where a browser makes every such call of the file: by the place of the call (a component\'s script, a module that says it is the browser\'s or that only browser code loads, a package that builds a UI and answers no request), or because it is a fetch of a path with no host',
-    rationale: 'Python requests, urllib and axios wait indefinitely by default, aiohttp and Node\'s fetch for up to 5 minutes (undici\'s header and body timeouts), and a browser\'s fetch as long as the browser allows. On a server, one slow dependency then holds connections and workers and turns a partial outage into a full one; in a browser, the page waits with no error and the person cannot recover.',
-    fix: 'Pass a timeout (fetch: `signal: AbortSignal.timeout(ms)`; axios, requests, urllib: `timeout`; aiohttp: `ClientTimeout`) sized to the dependency, and handle the timeout path.',
+    basis: 'AST: fetch/axios/requests/aiohttp/urllib call, through the function or a client made of the package (a requests session), whose options set no timeout or abort signal, and an httpx one whose default is turned off (one written as `undefined`, `null` or `None` is none; what a spread adds is read when it is written in the call, and a call whose options cannot all be read there is left; a call through the project\'s own `fetch` is left when that function sets one). Of low severity where a browser makes every such call of the file: by the place of the call (a component\'s script, a module that says it is the browser\'s or that only browser code loads, a package that builds a UI and answers no request), or because it is a fetch of a path with no host. Go: a request of net/http through the package\'s own functions, or a client of the file made with no `Timeout` (nor a transport of its own that bounds the wait), unless its context has a deadline; one whose client or context comes from elsewhere is left',
+    rationale: 'Python requests, urllib and axios wait indefinitely by default, Go\'s default client too, aiohttp and Node\'s fetch for up to 5 minutes (undici\'s header and body timeouts), and a browser\'s fetch as long as the browser allows. On a server, one slow dependency then holds connections and workers and turns a partial outage into a full one; in a browser, the page waits with no error and the person cannot recover.',
+    fix: 'Pass a timeout (fetch: `signal: AbortSignal.timeout(ms)`; axios, requests, urllib: `timeout`; aiohttp: `ClientTimeout`; Go: an `http.Client` with a `Timeout`, or a request made with a context that has a deadline) sized to the dependency, and handle the timeout path.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
     quantifiableWith: ['Dependency latency and error rates from APM or traces'],
     check: (facts, ix) => perFile(
@@ -31,12 +31,12 @@ export const reliabilityRules: Rule[] = [
   },
   {
     id: 'reliability.swallowed-error',
-    languages: ['js', 'python'],
+    languages: ['js', 'python', 'go'],
     title: 'Errors silently swallowed',
     category: 'reliability',
     severity: 'medium',
     precision: 0.85,
-    basis: 'AST: empty catch block or `.catch(() => {})` with no explanatory comment; a best-effort cleanup (`rollback().catch(() => {})`) inside a catch that rethrows or uses its error, or inside finally, is not counted',
+    basis: 'AST: empty catch block or `.catch(() => {})` with no explanatory comment; a best-effort cleanup (`rollback().catch(() => {})`) inside a catch that rethrows or uses its error, or inside finally, is not counted. Go: an empty branch under `if err != nil`, or a panic stopped by `recover()` in a deferred function that does nothing else, with no comment; an error dropped by `_ =` is the code\'s own word and is not counted, nor is one turned into another answer (`return nil`)',
     rationale: 'Failures disappear without a log, metric or fallback, so incidents are invisible and debugging starts from nothing.',
     fix: 'Handle the error (retry/fallback), or at least log it with context; if ignoring is intended, say why in a comment.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.25 },
@@ -406,12 +406,12 @@ export const architectureRules: Rule[] = [
   },
   {
     id: 'architecture.complex-function',
-    languages: ['js', 'python'],
+    languages: ['js', 'python', 'go'],
     title: 'Functions too complex to change safely',
     category: 'architecture',
     severity: 'medium',
     precision: 0.9,
-    basis: `Cognitive complexity (Campbell, SonarSource 2017: breaks in the flow weighted by nesting, a run of one boolean operator counted once) ≥ ${COMPLEX} in a function longer than a screen (${plural(SCREEN_LINES, 'line')}), or ≥ ${COMPLEX_AT_ANY_LENGTH} at any length; computed from the AST, for every function, named or not (an inline route or tool handler is named for what it is handed to)`,
+    basis: `Cognitive complexity (Campbell, SonarSource 2017: breaks in the flow weighted by nesting, a run of one boolean operator counted once) ≥ ${COMPLEX} in a function longer than a screen (${plural(SCREEN_LINES, 'line')}), or ≥ ${COMPLEX_AT_ANY_LENGTH} at any length; computed from the AST, for every function, named or not (an inline route or tool handler is named for what it is handed to). In Go, a check that only hands an error on (\`if err != nil { return err }\`) is not counted: it is what an exception does by itself in the other languages`,
     rationale: 'Nested branches past this point are more than a reader holds in mind at once: defects and review misses concentrate in these functions, and changes to them break paths nobody tested.',
     fix: 'Split by responsibility (extract the branches into named functions or a lookup table) and add tests for the extracted paths first.',
     effort: { baseHours: 1, perOccurrenceHours: 3 },
@@ -423,7 +423,7 @@ export const architectureRules: Rule[] = [
   },
   {
     id: 'architecture.hotspot',
-    languages: ['js', 'python'],
+    languages: ['js', 'python', 'go'],
     needs: ['git.history'],
     title: 'Complex code that changes often (hotspots)',
     category: 'architecture',
@@ -459,13 +459,13 @@ export const architectureRules: Rule[] = [
   },
   {
     id: 'architecture.change-coupling',
-    languages: ['js', 'python'],
+    languages: ['js', 'python', 'go'],
     needs: ['git.history'],
     title: 'Files that always change together',
     category: 'architecture',
     severity: 'low',
     precision: 0.7,
-    basis: `Git history (change coupling: Gall, Hajek and Jazayeri 1998; Zimmermann et al. 2005): two product source files in different directories, neither importing the other directly, that changed in the same commits at least ${plural(HISTORY_DEFAULTS.minShared, 'time')} and in at least half of their commits (shared ÷ the average of each one's), counting commits of at most ${plural(HISTORY_DEFAULTS.maxChangeset, 'file')}, one of them at least in the last ${plural(HISTORY_DEFAULTS.recentDays, 'day')} of the window`,
+    basis: `Git history (change coupling: Gall, Hajek and Jazayeri 1998; Zimmermann et al. 2005): two product source files in different directories, neither importing the other directly (in Go, the other's package), that changed in the same commits at least ${plural(HISTORY_DEFAULTS.minShared, 'time')} and in at least half of their commits (shared ÷ the average of each one's), counting commits of at most ${plural(HISTORY_DEFAULTS.maxChangeset, 'file')}, one of them at least in the last ${plural(HISTORY_DEFAULTS.recentDays, 'day')} of the window`,
     rationale: 'A change to one needs a change to the other, and nothing in either file says so: the next person changes one and ships, and the other breaks or drifts.',
     fix: 'Make the dependency explicit: derive one from the other so there is one source of truth, or move what changes together into one module.',
     effort: { baseHours: 1, perOccurrenceHours: 2 },
@@ -474,8 +474,10 @@ export const architectureRules: Rule[] = [
       if (!history) return [];
       const source = (path: string): boolean => ix.isProduct(path) && ix.files.get(path)?.role === 'source';
       // A pair where one imports the other says so in the code already (through a barrel it does not: the dependency is not visible where the change is made)
-      const imports = new Set(facts.imports.filter((i) => i.resolved).map((i) => `${i.file}\0${i.resolved}`));
-      const explicit = (a: string, b: string): boolean => imports.has(`${a}\0${b}`) || imports.has(`${b}\0${a}`);
+      // An import of Go names a directory: every file of it
+      const imported = (path: string): string => (ix.files.get(path)?.language === 'go' ? posix.dirname(path) : path);
+      const imports = new Set(facts.imports.flatMap((i) => (i.resolved ? [`${i.file}\0${imported(i.resolved)}`] : [])));
+      const explicit = (a: string, b: string): boolean => imports.has(`${a}\0${imported(b)}`) || imports.has(`${b}\0${imported(a)}`);
       return history.coupling
         .filter((c) => c.degree >= STRONG_COUPLING && source(c.a) && source(c.b) && posix.dirname(c.a) !== posix.dirname(c.b) && !explicit(c.a, c.b))
         // Changed together, and still doing so: a pair last changed together months ago may no longer depend on each other
@@ -494,7 +496,7 @@ export const architectureRules: Rule[] = [
   },
   {
     id: 'architecture.knowledge-concentration',
-    languages: ['js', 'python'],
+    languages: ['js', 'python', 'go'],
     needs: ['git.history.complete-window'],
     title: 'Code only one person changes',
     category: 'developer_experience',

@@ -12,7 +12,7 @@ import { stableId } from '@recurrsive/core';
 import { regexAsPath } from './python-django.js';
 import { bodyUse, MENTIONS_REQUEST } from './python-input.js';
 import { armOf, chainOf, functionAround, keywordArguments, lastName, parameterNames, positional, pythonCodeText, strValue, unwrapped } from './python-syntax.js';
-import type { PyNode } from './python-tree.js';
+import type { SyntaxNode } from './syntax-tree.js';
 import { addRouteFor, ADD_ROUTE, AIOHTTP, CLASS_DECORATORS, EXPOSES, FRAMEWORKS, makerNamed, METHOD, MOUNTS, NAMED_FOR_CLASS, ON_APPLICATIONS_ROUTER, ON_CLASS, ON_FUNCTION, ON_ROUTER, ROUTER_NAME, ROUTING, type Makes, type Mounts, type Registers } from './python-route-tables.js';
 import { handedParameters, isPlain, type Declared } from './python-types.js';
 
@@ -23,17 +23,17 @@ export interface RoutesOf {
   declared: Declared;
   /** The module each name was imported from, as the walk learns them. */
   importedFrom: ReadonlyMap<string, string>;
-  loc: (node: PyNode) => FactLocation;
+  loc: (node: SyntaxNode) => FactLocation;
   out: { endpoints: EndpointFact[]; requestHooks: RequestHookFact[]; routers: RouterFact[]; mounts: RouterMountFact[]; addressTexts: AddressTextFact[]; frameworks: Set<string> };
 }
 
 /** Where a definition or a call stands: the class around it, and its qualified name. */
-export interface ClassAround { node: PyNode; name: string }
+export interface ClassAround { node: SyntaxNode; name: string }
 
 /** Whether a route or a router is made with `include_in_schema=False`: FastAPI leaves it out of the description it builds. */
-const saysNotInSchema = (call: PyNode): boolean => keywordArguments(call).get('include_in_schema')?.text === 'False';
+const saysNotInSchema = (call: SyntaxNode): boolean => keywordArguments(call).get('include_in_schema')?.text === 'False';
 /** Whether a route is, or says as Flask-RESTX's do that it has no documentation (`doc=False`). */
-const isLeftOut = (route: PyNode): boolean => saysNotInSchema(route) || keywordArguments(route).get('doc')?.text === 'False';
+const isLeftOut = (route: SyntaxNode): boolean => saysNotInSchema(route) || keywordArguments(route).get('doc')?.text === 'False';
 
 /** Classes made from one another are followed this many deep for what they keep. */
 const MOST_BASES = 5;
@@ -52,7 +52,7 @@ export class PythonRoutes {
   // ── What the file makes ──────────────────────────────────────────────────
 
   /** An application or a router (`users = APIRouter(prefix="/users")`, `self.app = FastAPI()`), and a text kept for addresses (`API_V1 = "/api/v1"`). */
-  assigned(n: PyNode, around: ClassAround | undefined, atTop: boolean): void {
+  assigned(n: SyntaxNode, around: ClassAround | undefined, atTop: boolean): void {
     const left = n.childForFieldName('left');
     const made = n.childForFieldName('right');
     if (!left || !made) return;
@@ -75,13 +75,13 @@ export class PythonRoutes {
   }
 
   /** A router made on another: it answers there from then on. */
-  private puts(name: string, on: PyNode, around: ClassAround | undefined, at: PyNode): void {
+  private puts(name: string, on: SyntaxNode, around: ClassAround | undefined, at: SyntaxNode): void {
     const onto = this.routerWritten(unwrapped(on), around, at);
     if (onto !== undefined) this.file.out.mounts.push({ router: this.routerNamed(name), onto: this.routerNamed(onto), prefix: '', loc: this.file.loc(at) });
   }
 
   /** How what a call calls makes a router, when it does: by its name, on a router where it is a method of one. */
-  private makes(callee: PyNode): Makes | undefined {
+  private makes(callee: SyntaxNode): Makes | undefined {
     const how = makerNamed(lastName(callee) ?? '');
     if (how?.onto !== 'object') return how;
     const on = callee.childForFieldName('object')?.text ?? '';
@@ -89,11 +89,11 @@ export class PythonRoutes {
   }
 
   /** The module the first name of a chain was imported from. */
-  private moduleOf(chain: PyNode): string {
+  private moduleOf(chain: SyntaxNode): string {
     return this.file.importedFrom.get(chainOf(chain)?.split('.', 1)[0] ?? '') ?? '';
   }
 
-  private keep(name: string, at: PyNode, written = '', hidden = false): void {
+  private keep(name: string, at: SyntaxNode, written = '', hidden = false): void {
     const loc = this.file.loc(at);
     const prefix = written.replace(/\/+$/, '');
     this.routers.set(name, { line: loc.line, prefix, hidden });
@@ -101,7 +101,7 @@ export class PythonRoutes {
   }
 
   /** A router's name in its file, where a node writes it: what an object keeps under `self` is its class's, and what a function is handed is that function's. */
-  private nameOf(written: string, around: ClassAround | undefined, at?: PyNode): string {
+  private nameOf(written: string, around: ClassAround | undefined, at?: SyntaxNode): string {
     if (written.startsWith('self.')) return around ? `${around.name}.${written.slice(5)}` : written;
     for (let fn = at && functionAround(at); fn?.parent; fn = functionAround(fn)) {
       if (fn.type !== 'function_definition') continue;
@@ -121,7 +121,7 @@ export class PythonRoutes {
   // ── Routes ───────────────────────────────────────────────────────────────
 
   /** The endpoints the decorators of a function or a class declare. */
-  decorated(definition: PyNode, decorated: PyNode, q: string, around: ClassAround | undefined): void {
+  decorated(definition: SyntaxNode, decorated: SyntaxNode, q: string, around: ClassAround | undefined): void {
     for (const d of decorated.namedChildren) {
       const call = d.type === 'decorator' ? d.namedChildren[0] : undefined;
       if (call?.type !== 'call') continue;
@@ -133,7 +133,7 @@ export class PythonRoutes {
   }
 
   /** What a decorator that takes a path declares: a class's route, a function's, or a view's of the class around it. */
-  private declares(definition: PyNode, call: PyNode, q: string, around: ClassAround | undefined): Declares | undefined {
+  private declares(definition: SyntaxNode, call: SyntaxNode, q: string, around: ClassAround | undefined): Declares | undefined {
     const callee = call.childForFieldName('function')?.text ?? '';
     if (definition.type === 'class_definition') {
       const [, on, verb] = ON_CLASS.exec(callee) ?? [];
@@ -153,7 +153,7 @@ export class PythonRoutes {
   }
 
   /** A call: a route it registers, or a router it gives an address. */
-  call(call: PyNode, around: ClassAround | undefined): void {
+  call(call: SyntaxNode, around: ClassAround | undefined): void {
     const callee = call.childForFieldName('function')!;
     const name = lastName(callee) ?? '';
     const on = callee.type === 'attribute' ? callee.childForFieldName('object')! : undefined;
@@ -168,7 +168,7 @@ export class PythonRoutes {
   }
 
   /** What a method of an application registers: by its name, and `add_route` by which of its arguments is the path. */
-  private onRouter(on: PyNode, name: string, call: PyNode): Registers | undefined {
+  private onRouter(on: SyntaxNode, name: string, call: SyntaxNode): Registers | undefined {
     if (name === 'add_route') {
       const first = strValue(positional(call)[0]);
       return first !== undefined && METHOD.test(first) ? addRouteFor(first) : ADD_ROUTE;
@@ -177,16 +177,16 @@ export class PythonRoutes {
   }
 
   /** What a routing module gives to make a route of (`Route("/x", x)`, `web.get("/x", x)`), told by the module it comes from. */
-  private listing(callee: PyNode, name: string): Registers | 'Mount' | undefined {
+  private listing(callee: SyntaxNode, name: string): Registers | 'Mount' | undefined {
     const module = this.moduleOf(callee);
     if (/^(starlette|fastapi)\b/.test(module)) return name === 'Mount' ? 'Mount' : ROUTING.get(name);
     return module === 'aiohttp' && /^web\.\w+$/.test(callee.text) ? AIOHTTP.get(name) : undefined;
   }
 
   /** The list of routes a route is written in: under which name it is kept, or, under none, by its line; and the prefix of what mounts it in place. */
-  private listAround(route: PyNode): { router?: string; prefix: string } {
+  private listAround(route: SyntaxNode): { router?: string; prefix: string } {
     let prefix = '';
-    let list: PyNode | undefined;
+    let list: SyntaxNode | undefined;
     for (let at = route.parent; at; at = at.parent) {
       if (at.type === 'function_definition' || at.type === 'class_definition') break;
       if (at.type === 'list') list = at;
@@ -200,7 +200,7 @@ export class PythonRoutes {
     return { ...(list ? { router: `@${this.file.loc(list).line}` } : {}), prefix };
   }
 
-  private registered(call: PyNode, how: Registers, within: { router?: string; prefix: string }, around: ClassAround | undefined): void {
+  private registered(call: SyntaxNode, how: Registers, within: { router?: string; prefix: string }, around: ClassAround | undefined): void {
     const args = positional(call);
     const kw = keywordArguments(call);
     const answers = args[how.handler] ?? kw.get(how.handlerNamed);
@@ -219,7 +219,7 @@ export class PythonRoutes {
   }
 
   /** Tornado's `(r"/orders/([0-9]+)", OrderHandler)`, one of a list of them. */
-  listed(tuple: PyNode): void {
+  listed(tuple: SyntaxNode): void {
     if (tuple.parent?.type !== 'list' || this.framework() !== 'tornado') return;
     const [first, second] = tuple.namedChildren;
     const pattern = strValue(first);
@@ -231,7 +231,7 @@ export class PythonRoutes {
   }
 
   /** What answers a route, as the call names it: a function, a method of the object's own, or a class by the methods it has. */
-  private handlerOf(e: PyNode, around: ClassAround | undefined): Answer {
+  private handlerOf(e: SyntaxNode, around: ClassAround | undefined): Answer {
     const x = unwrapped(e);
     if (x.type === 'call') {
       const made = x.childForFieldName('function')!;
@@ -283,7 +283,7 @@ export class PythonRoutes {
   }
 
   /** What a function does with the body of a request, when it takes something from one. */
-  takesBody(fn: PyNode): Pick<SymbolFact, 'takesBody'> {
+  takesBody(fn: SyntaxNode): Pick<SymbolFact, 'takesBody'> {
     const isFastApi = this.framework() === 'fastapi';
     const params = isFastApi ? fn.childForFieldName('parameters')?.text ?? '' : '';
     if (params === '' && !MENTIONS_REQUEST.test(fn.text)) return {};
@@ -309,7 +309,7 @@ export class PythonRoutes {
   private viewBase({ node, name }: ClassAround): string {
     const kept = new Map<string, string>();
     let base = '';
-    for (let cls: PyNode | undefined = node, deep = 0; cls && deep < MOST_BASES; deep++) {
+    for (let cls: SyntaxNode | undefined = node, deep = 0; cls && deep < MOST_BASES; deep++) {
       for (const [field, text] of textsKept(cls)) if (!kept.has(field)) kept.set(field, text);
       const made = cls.childForFieldName('superclasses')?.namedChildren[0];
       base = made ? chainOf(made) ?? '' : '';
@@ -327,7 +327,7 @@ export class PythonRoutes {
   // ── Addresses ────────────────────────────────────────────────────────────
 
   /** `app.include_router(users, prefix="/users")`, `app.register_blueprint(users, url_prefix="/users")`, `app.mount("/users", users)`, `api.init_app(app)`. */
-  private mounted(call: PyNode, how: Mounts, on: PyNode, around: ClassAround | undefined): void {
+  private mounted(call: SyntaxNode, how: Mounts, on: SyntaxNode, around: ClassAround | undefined): void {
     const args = positional(call);
     const kw = keywordArguments(call);
     const [written, onto] = [how.router, how.onto].map((at) => {
@@ -341,7 +341,7 @@ export class PythonRoutes {
   }
 
   /** `Mount("/admin", app=admin)`, `Mount("/users", routes=user_routes)`: in a list, or on its own. */
-  private mountedInList(call: PyNode, around: ClassAround | undefined): void {
+  private mountedInList(call: SyntaxNode, around: ClassAround | undefined): void {
     const args = positional(call);
     const kw = keywordArguments(call);
     const router = args[1] ?? kw.get('app') ?? kw.get('routes');
@@ -356,17 +356,17 @@ export class PythonRoutes {
     });
   }
 
-  private routerWritten(e: PyNode, around: ClassAround | undefined, at: PyNode): string | undefined {
+  private routerWritten(e: SyntaxNode, around: ClassAround | undefined, at: SyntaxNode): string | undefined {
     const name = chainOf(e);
     if (name === undefined || name.startsWith('.')) return undefined;
     return this.nameOf(name.replace(/^this\./, 'self.'), around, at);
   }
 }
 
-interface Answer { handler?: string; handlerClass?: string; fn?: PyNode }
+interface Answer { handler?: string; handlerClass?: string; fn?: SyntaxNode }
 interface Registered {
   /** What registers it, which is where it is. */
-  call: PyNode;
+  call: SyntaxNode;
   methods: readonly string[];
   route: string;
   router?: string | undefined;
@@ -374,7 +374,7 @@ interface Registered {
   pattern?: string | undefined;
   handler: Answer;
   /** What tells it from another of the same method and path. */
-  id: PyNode;
+  id: SyntaxNode;
   /** The framework the call is of, where the file's imports name none. */
   of?: HttpFramework | undefined;
 }
@@ -382,20 +382,20 @@ interface Registered {
 type Declares = Pick<Registered, 'methods' | 'router' | 'handler' | 'of'> & { base?: string };
 
 /** The methods `methods=` lists, GET when it lists none. */
-function methodsListed(call: PyNode): string[] {
+function methodsListed(call: SyntaxNode): string[] {
   const methods = keywordArguments(call).get('methods');
   return methods && methods.type !== 'none' ? [...methods.text.matchAll(/["']([A-Za-z]+)["']/g)].map((x) => x[1]!.toUpperCase()) : ['GET'];
 }
 
 /** A prefix as a mount keeps it: a text, or the texts and names it is made of. */
-function prefixAs(e: PyNode): Pick<RouterMountFact, 'prefix' | 'prefixParts'> {
+function prefixAs(e: SyntaxNode): Pick<RouterMountFact, 'prefix' | 'prefixParts'> {
   const parts = partsOf(e);
   if (!parts) return {};
   return parts.every((part) => typeof part === 'string') ? { prefix: parts.join('') } : { prefixParts: parts };
 }
 
 /** What a text is made of, in order: what is written, and the names whose texts are kept elsewhere; undefined when anything else is in it. */
-function partsOf(e: PyNode): Array<string | { name: string }> | undefined {
+function partsOf(e: SyntaxNode): Array<string | { name: string }> | undefined {
   const x = unwrapped(e);
   const text = strValue(x);
   if (text !== undefined) return [text];
@@ -411,7 +411,7 @@ function partsOf(e: PyNode): Array<string | { name: string }> | undefined {
 }
 
 /** Whether a statement stands in the body of a class itself, not in a method of it. */
-function isInBodyOf(statement: PyNode, cls: PyNode): boolean {
+function isInBodyOf(statement: SyntaxNode, cls: SyntaxNode): boolean {
   for (let at = statement.parent; at; at = at.parent) {
     if (at === cls) return true;
     if (at.type === 'function_definition' || at.type === 'class_definition') return false;
@@ -420,8 +420,8 @@ function isInBodyOf(statement: PyNode, cls: PyNode): boolean {
 }
 
 /** The methods of a class, by name. */
-function methodsOf(cls: PyNode): Map<string, PyNode> {
-  const methods = new Map<string, PyNode>();
+function methodsOf(cls: SyntaxNode): Map<string, SyntaxNode> {
+  const methods = new Map<string, SyntaxNode>();
   for (const st of cls.childForFieldName('body')?.namedChildren ?? []) {
     const d = st.type === 'decorated_definition' ? st.childForFieldName('definition') : st;
     const name = d?.type === 'function_definition' ? d.childForFieldName('name')?.text : undefined;
@@ -431,7 +431,7 @@ function methodsOf(cls: PyNode): Map<string, PyNode> {
 }
 
 /** The texts the body of a class keeps, by name. */
-function textsKept(cls: PyNode): Map<string, string> {
+function textsKept(cls: SyntaxNode): Map<string, string> {
   const kept = new Map<string, string>();
   for (const st of cls.childForFieldName('body')?.namedChildren ?? []) {
     const given = st.type === 'expression_statement' && st.namedChildren[0]?.type === 'assignment' ? st.namedChildren[0] : undefined;

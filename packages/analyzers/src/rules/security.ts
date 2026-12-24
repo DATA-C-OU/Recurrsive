@@ -160,14 +160,14 @@ export const securityRules: Rule[] = [
   },
   {
     id: 'security.tls-verification-disabled',
-    languages: ['js', 'python'],
+    languages: ['js', 'python', 'go'],
     title: 'TLS certificate verification disabled',
     category: 'security',
     severity: 'high',
     precision: 0.95,
-    basis: 'AST: rejectUnauthorized: false, NODE_TLS_REJECT_UNAUTHORIZED = "0", or verify=False',
+    basis: 'AST: rejectUnauthorized: false, NODE_TLS_REJECT_UNAUTHORIZED = "0", verify=False, or InsecureSkipVerify: true (Go); not where a setting asks for it (`if (options.insecure)`, `if c.skipVerify`): that is a choice of whoever runs it',
     rationale: 'Disabling verification allows anyone on the network path to impersonate the remote service and read or alter traffic, including credentials.',
-    fix: 'Remove the override; for private CAs, pass the CA certificate (ca / NODE_EXTRA_CA_CERTS / verify=path) instead.',
+    fix: 'Remove the override; for private CAs, pass the CA certificate (ca / NODE_EXTRA_CA_CERTS / verify=path / RootCAs) instead.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
     check: (facts, ix) => perFile(
       dangerous(['tls_verification_disabled'], () => true)(facts, (f) => ix.isProduct(f) || ix.role(f) === 'config'),

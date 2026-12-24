@@ -11,7 +11,10 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** A hash of every module under the directories, by name and content, and of the parser's version. */
+/** What the code is read with: another version of one may read a file another way. */
+const PARSERS = ['typescript', 'tree-sitter', 'tree-sitter-python', 'tree-sitter-go'];
+
+/** A hash of every module under the directories, by name and content, and of the parsers' versions. */
 function hashOfCode(dirs: readonly string[]): string {
   const hash = createHash('sha256');
   for (const dir of dirs) {
@@ -19,7 +22,8 @@ function hashOfCode(dirs: readonly string[]): string {
       if (/\.(js|ts)$/.test(name) && !name.endsWith('.d.ts') && !/(^|[\\/])__tests__[\\/]/.test(name)) hash.update(name).update(readFileSync(join(dir, name)));
     }
   }
-  hash.update(String((createRequire(import.meta.url)('typescript/package.json') as { version: string }).version));
+  const require = createRequire(import.meta.url);
+  for (const parser of PARSERS) hash.update(`${parser}@${(require(`${parser}/package.json`) as { version: string }).version}`);
   return hash.digest('hex').slice(0, 16);
 }
 

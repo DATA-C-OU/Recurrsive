@@ -9,7 +9,7 @@ import type { CallFact, CarriedValue, FactLocation, HandedOnFact, ImportFact, Sy
 import { callsWorthResolving } from './ts-calls.js';
 import { runsOnce } from './python-blocking.js';
 import { argumentsOf, chainOf, unwrapped } from './python-syntax.js';
-import type { PyNode } from './python-tree.js';
+import type { SyntaxNode } from './syntax-tree.js';
 
 /** What a file's calls are recorded into. */
 interface CallFacts {
@@ -26,16 +26,16 @@ const CALLS_ITS_ARGUMENT: ReadonlyMap<string, number> = new Map([
 /** A task queue's ways to call a function later with these arguments: `send_report.delay(user_id)`. */
 const CALLED_LATER = new Set(['delay', 'send', 'enqueue', 'si', 's']);
 
-interface Called { to: string; kind: 'call' | 'reference'; args: Array<{ at: number | string; value: PyNode }> }
+interface Called { to: string; kind: 'call' | 'reference'; args: Array<{ at: number | string; value: SyntaxNode }> }
 
 /** `self.format`, handed over: a method of the object's own. */
-const isOwnMember = (e: PyNode): boolean => e.childForFieldName('object')?.type === 'identifier' && chainOf(e)?.startsWith('this.') === true;
+const isOwnMember = (e: SyntaxNode): boolean => e.childForFieldName('object')?.type === 'identifier' && chainOf(e)?.startsWith('this.') === true;
 
 /** What a call names, as the call graph follows it. */
-type Named = (callee: PyNode) => string | undefined;
+type Named = (callee: SyntaxNode) => string | undefined;
 
 /** What a call calls: the function it names, and one it hands over to be called with arguments of its own. */
-function calledBy(call: PyNode, named: Named): Called[] {
+function calledBy(call: SyntaxNode, named: Named): Called[] {
   const callee = unwrapped(call.childForFieldName('function')!);
   const to = named(callee);
   const args = argumentsOf(call);
@@ -57,22 +57,22 @@ function calledBy(call: PyNode, named: Named): Called[] {
 export class PythonCallRecorder {
   private readonly seen = new Set<string>();
 
-  constructor(private readonly out: CallFacts, private readonly named: Named, private readonly loc: (node: PyNode) => FactLocation) {}
+  constructor(private readonly out: CallFacts, private readonly named: Named, private readonly loc: (node: SyntaxNode) => FactLocation) {}
 
   /** The functions that fill a function's parameters are called when it is. */
-  filledBy(name: string, functions: readonly PyNode[]): void {
+  filledBy(name: string, functions: readonly SyntaxNode[]): void {
     for (const fn of functions) this.edge(name, this.named(unwrapped(fn)), 'reference', fn);
   }
 
   /** A call: the edges it makes. Code at a module's top level runs once, at load, and is no caller. */
-  call(node: PyNode, from: string): void {
+  call(node: SyntaxNode, from: string): void {
     const once = runsOnce(node);
     for (const { to, kind } of calledBy(node, this.named)) this.edge(from, to, kind, node, once);
     // A function handed over by its name, to be called: `map(format_row, rows)`, `callback=self.done`
     for (const { value } of argumentsOf(node)) if (value.type === 'identifier' || (value.type === 'attribute' && isOwnMember(value))) this.edge(from, this.named(value), 'reference', node);
   }
 
-  private edge(from: string, to: string | undefined, kind: CallFact['kind'], node: PyNode, once = false): void {
+  private edge(from: string, to: string | undefined, kind: CallFact['kind'], node: SyntaxNode, once = false): void {
     if (to === undefined || from === '<module>') return;
     // The same call written where it runs each time is another one
     const key = `${from}\0${to}\0${kind}\0${once}`;
@@ -82,7 +82,7 @@ export class PythonCallRecorder {
   }
 
   /** What a call hands on of request input, or of what the function it is made in was itself handed (see ./ts-calls.ts). */
-  handsOn(node: PyNode, from: string, carried: { of(e: PyNode): readonly CarriedValue[] }, says: { guardsUrl(): boolean; sqlIn(e: PyNode): HandedOnFact['sql'] }): void {
+  handsOn(node: SyntaxNode, from: string, carried: { of(e: SyntaxNode): readonly CarriedValue[] }, says: { guardsUrl(): boolean; sqlIn(e: SyntaxNode): HandedOnFact['sql'] }): void {
     if (from === '<module>') return;
     for (const { to, kind, args } of calledBy(node, this.named)) {
       for (const { at, value } of args) {

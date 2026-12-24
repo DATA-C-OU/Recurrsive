@@ -110,7 +110,7 @@ describe('the first round of a debate looks up, by rule', () => {
     // Finding none is said: an absence is evidence too
     const none = context.answer({ kind: 'definition', term: 'nothingByThisName' }, { file: 'src/app.ts', line: 7 }, new ShownLines());
     expect(none.map((e) => [e.label, e.excerpt.lines.length])).toEqual([['No definition of nothingByThisName that src/app.ts:7 can reach (in its own file or a module it imports by name)', 0]]);
-    expect(none[0]!.note).toBe("Nothing named nothingByThisName is defined in the project's TypeScript, JavaScript or Python code: it comes from a dependency, the runtime, or nowhere.");
+    expect(none[0]!.note).toBe("Nothing named nothingByThisName is defined in the project's code that was read: it comes from a dependency, the runtime, or nowhere.");
   });
 
   it('gives the same evidence in the same order every time', () => {

@@ -7,7 +7,7 @@
 
 import type { EndpointFact, SymbolFact } from '@recurrsive/core';
 import { addUnder, stableId } from '@recurrsive/core';
-import type { GivenNames } from './given-names.js';
+import { Declared, type GivenNames } from './given-names.js';
 import { methodAnswered } from './python-route-tables.js';
 
 interface ClassRoutes {
@@ -26,14 +26,14 @@ const MOST_BASES = 5;
  */
 export function answerByClass(facts: ClassRoutes, names: GivenNames): void {
   if (!facts.endpoints.some((e) => e.handlerClass !== undefined)) return;
-  const classes = new Map<string, SymbolFact>();
+  const classes = new Declared<SymbolFact>();
   const methods = new Map<string, SymbolFact[]>();
   for (const s of facts.symbols) {
-    if (s.kind === 'class') classes.set(s.qualifiedName, s);
+    if (s.kind === 'class') classes.add(s.loc.file, s.qualifiedName.slice(s.loc.file.length + 1), s);
     else if (s.kind === 'method' && methodAnswered(s.name) !== undefined) addUnder(methods, s.qualifiedName.slice(0, -(s.name.length + 1)), s);
   }
-  const classNamed = (file: string, name: string): SymbolFact | undefined =>
-    names.find(file, name, (at, asked) => { const cls = classes.get(`${at}#${asked}`); return cls && [cls]; })[0];
+  // Of two of one name in a file, the last is the one the name means
+  const classNamed = (file: string, name: string): SymbolFact | undefined => names.find(file, name, classes).at(-1);
   /** The HTTP methods a class answers, its own and those it inherits, each with the method that does. */
   const answersOf = (cls: SymbolFact, deep: number): Map<string, SymbolFact> => {
     const answers = new Map((methods.get(cls.qualifiedName) ?? []).map((m) => [methodAnswered(m.name)!, m]));

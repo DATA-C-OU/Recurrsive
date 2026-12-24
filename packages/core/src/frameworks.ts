@@ -40,6 +40,13 @@ export const WEB_FRAMEWORKS: readonly WebFramework[] = [
   { id: 'aiohttp', name: 'aiohttp', routes: 'read' },
   { id: 'tornado', name: 'Tornado', routes: 'read' },
   { id: 'falcon', name: 'Falcon', routes: 'read' },
+  { id: 'net-http', name: 'net/http', routes: 'read' },
+  { id: 'gin', name: 'Gin', routes: 'read' },
+  { id: 'echo', name: 'Echo', routes: 'read' },
+  { id: 'chi', name: 'chi', routes: 'read' },
+  { id: 'fiber', name: 'Fiber', routes: 'read' },
+  { id: 'gorilla-mux', name: 'gorilla/mux', routes: 'read' },
+  { id: 'httprouter', name: 'HttpRouter', routes: 'read' },
   // Recognized; its routes are not read yet
   { id: 'pyramid', name: 'Pyramid', routes: 'not_read' },
 ];

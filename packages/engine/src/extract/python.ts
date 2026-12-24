@@ -2,14 +2,14 @@
  * Python fact extraction on the tree-sitter syntax tree.
  */
 
-import { createRequire } from 'node:module';
 import { posix } from 'node:path';
 import { stableId, appendAll } from '@recurrsive/core';
-import type { CarriedValue, DangerousCallFact, FactLocation, LlmProvider, Presence, SymbolFact } from '@recurrsive/core';
-import type { TsFileFacts } from './typescript.js';
+import type { CarriedValue, DangerousCallFact, EnvVarFact, FactLocation, LlmProvider, Presence, SymbolFact } from '@recurrsive/core';
+import { noFacts, type FileFacts } from './file-facts.js';
 import { assignsSecret, redact } from './secrets.js';
 import { awaitsParallelWork } from './python-loops.js';
-import { plainTree, type PyNode, type TreeCursor } from './python-tree.js';
+import type { SyntaxNode } from './syntax-tree.js';
+import { treeOf } from './tree-parser.js';
 import { chainOf, keywordArguments, positional, pythonCodeText, strValue, unwrapped } from './python-syntax.js';
 import { PythonCarried } from './python-carried.js';
 import { distinctValues } from './carried-values.js';
@@ -19,66 +19,18 @@ import { ownTextOf } from './python-own-text.js';
 import { PythonCallRecorder } from './python-calls.js';
 import { PythonRoutes, type ClassAround } from './python-routes.js';
 import { KeptSql, commandRun, evaluates, fullName, queryRun, requestSent, speaksToDatabase } from './python-sinks.js';
+import { withoutPassedOn } from './env-given.js';
 import type { CallReading } from './python-sinks.js';
 import { classIn, declaredTypes, dependencyOf, handedParameters, isPlain } from './python-types.js';
 import type { Declared } from './python-types.js';
 import { scanSecrets } from './secrets.js';
+import { asksForUnchecked, MOST_BEFORE, offersUnchecked } from './tls-choice.js';
 import { UrlGuards } from './url-guard.js';
 import { readDjango } from './python-django.js';
 import { pythonSavedOver } from './python-saved-over.js';
-import { OutOfTime, stretched } from '../reading.js';
 
-const require = createRequire(import.meta.url);
-
-/** A node of the file's tree, as the extractor reads it (./python-tree.ts). */
-type TSNode = PyNode;
-interface TSParser {
-  setLanguage(lang: unknown): void;
-  /** Nothing when the parser ran out of the time it was given. */
-  parse(input: string): { walk(): TreeCursor } | null;
-  setTimeoutMicros(micros: number): void;
-  /** Forgets a parse that was cut short: without it the next one resumes where that one stopped. */
-  reset(): void;
-}
-
-/**
- * How long the parser may take on one file: two seconds, and eight more for
- * each megabyte. Code parses at more than a megabyte a second; text made to
- * cost the parser does not (a file of nothing but line continuations takes
- * it 15 s at 80 KB and four minutes at 300 KB). A file that runs out is not
- * read, and is named with why.
- */
-const PARSE_MICROS = 2_000_000;
-const PARSE_MICROS_PER_CHARACTER = 8;
-
-/** The parser's tree of a file, or an error that says the parser ran out of time. */
-function parsed(content: string): { walk(): TreeCursor } {
-  const parser = getParser();
-  const own = PARSE_MICROS + content.length * PARSE_MICROS_PER_CHARACTER;
-  // A file the time ran out on is read once more with a longer watch, and the parser's is stretched as the reading's is
-  const budget = stretched(own);
-  parser.setTimeoutMicros(budget);
-  const tree = parser.parse(content);
-  if (tree) return tree;
-  parser.reset();
-  throw new OutOfTime(`the parser did not finish it in the ${Math.round(own / 1_000_000)} s a file of its size is given`);
-}
-
-let parser: TSParser | undefined;
-
-/** The parser forgets a parse it did not finish: without this the next file's parse resumes where that one stopped. */
-export function forgetPythonParse(): void {
-  parser?.reset();
-}
-
-function getParser(): TSParser {
-  if (!parser) {
-    const Parser = require('tree-sitter') as new () => TSParser;
-    parser = new Parser();
-    parser.setLanguage(require('tree-sitter-python'));
-  }
-  return parser;
-}
+/** A node of the file's tree, as the extractor reads it (./syntax-tree.ts). */
+type TSNode = SyntaxNode;
 
 const PY_PROVIDERS: Array<[RegExp, LlmProvider]> = [
   [/^openai(\.|$)/, 'openai'],
@@ -183,6 +135,39 @@ const GRAPHQL_RESOLVER = /(^|\.)(resolve_\w+|mutate|mutate_and_get_payload)$/;
 /** What makes a function one of Strawberry's or Ariadne's. */
 const GRAPHQL_DECORATOR = /^@(strawberry\.(field|mutation|subscription)|\w+\.field)\b/;
 
+/** The condition that decides whether a node runs where it is written, when what is above it is one, and whether it runs where that holds. */
+function decidedBy(at: TSNode, above: TSNode): { condition: TSNode; holds: boolean } | undefined {
+  const condition = above.type === 'if_statement' || above.type === 'elif_clause' ? above.childForFieldName('condition') : above.type === 'conditional_expression' ? above.namedChildren[1] : undefined;
+  if (!condition || condition === at) return undefined;
+  return { condition, holds: at === (above.type === 'conditional_expression' ? above.namedChildren[0] : above.childForFieldName('consequence')) };
+}
+
+/** Whether a statement ends its function where its condition holds: `if not insecure: return session`. */
+const returnsFrom = (st: TSNode): TSNode | undefined =>
+  (st.type === 'if_statement' && /^(return|raise)_statement$/.test(st.childForFieldName('consequence')?.namedChildren.at(-1)?.type ?? '') ? st.childForFieldName('condition') ?? undefined : undefined);
+
+/** Whether a setting asks for certificates not to be checked where this is written: on that side of a condition, past one that returns, or in a function that is the setting. */
+function uncheckedByChoice(n: TSNode): boolean {
+  for (let at = n; at.parent; at = at.parent) {
+    const above = at.parent;
+    const decided = decidedBy(at, above);
+    if (decided && asksForUnchecked(decided.condition.text, decided.holds)) return true;
+    if (at.type === 'function_definition' && offersUnchecked(at.childForFieldName('name')?.text ?? '')) return true;
+    if (above.type !== 'block' && above.type !== 'module') continue;
+    const here = above.namedChildren.indexOf(at);
+    const before = above.namedChildren.slice(Math.max(0, here - MOST_BEFORE), Math.max(0, here)).map(returnsFrom);
+    if (before.some((asked) => asked && asksForUnchecked(asked.text, false))) return true;
+  }
+  return false;
+}
+
+/** How a variable of the environment is named. */
+const IS_VARIABLE = /^[A-Z][A-Z0-9_]*$/;
+/** What a program calls an environment it reads, or makes for a process. */
+const IS_ENVIRONMENT = /(^|[._])env(iron(ment)?)?$/i;
+/** The process's own, inside one made of it: `**os.environ`, `os.environ.copy()`. */
+const OWN_ENVIRONMENT = /^(\*\*)?(os\.)?environ\b/;
+
 /** How much of a call is kept to show it. */
 const SNIPPET = 160;
 
@@ -242,12 +227,11 @@ function isMiddleware(method: TSNode, cls: TSNode): boolean {
  * counted as for TypeScript: breaks in the flow, weighted by nesting.
  */
 class PythonFile {
-  readonly out: TsFileFacts = {
-    symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
-    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], routers: [], mounts: [], addressTexts: [], accessibility: [], objectReconstructions: [], savedOver: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
-  };
+  readonly out: FileFacts = noFacts();
   /** A local name → the module it was imported from. */
   private readonly importedFrom = new Map<string, string>();
+  /** The variables the file gives its own environment a value it works out for. */
+  private readonly workedOut = new Set<EnvVarFact>();
   private readonly clients = new Map<string, { provider: LlmProvider; timeout: Presence }>();
   /** What each name an import gives stands for: `run` of `from subprocess import run` is `subprocess.run`. */
   private readonly origins = new Map<string, string>();
@@ -281,7 +265,7 @@ class PythonFile {
     this.urlGuards = new UrlGuards(content, () => ({ text: pythonCodeText(root), from: root.startIndex }));
   }
 
-  read(): TsFileFacts {
+  read(): FileFacts {
     const { root } = this;
     this.visit(root);
     this.calls.finish();
@@ -294,6 +278,7 @@ class PythonFile {
     Object.assign(this.out, readDjango(this.path, root));
     appendAll(this.out.savedOver, pythonSavedOver(root, this.content, (n) => this.loc(n)));
     appendAll(this.out.secrets, scanSecrets(this.path, this.content));
+    this.out.envVars = withoutPassedOn(this.out.envVars, this.workedOut);
     return this.out;
   }
 
@@ -367,6 +352,9 @@ class PythonFile {
         break;
       case 'call':
         this.call(n);
+        break;
+      case 'dictionary':
+        this.environmentMade(n);
         break;
       case 'subscript':
         this.subscript(n);
@@ -682,7 +670,31 @@ class PythonFile {
     });
   }
 
+  /** A variable the program gives its own environment, or that of a process it starts: `os.environ.setdefault("X", …)`, `env={**os.environ, "X": "1"}`. */
+  private sets(name: string | undefined, value: TSNode | null | undefined, at: TSNode, own = false): void {
+    // One it only passes on is still read from outside
+    if (name === undefined || !IS_VARIABLE.test(name) || value?.text.includes(name)) return;
+    const variable: EnvVarFact = { name, hasDefault: false, sets: true, loc: this.loc(at) };
+    this.out.envVars.push(variable);
+    if (own && strValue(value) === undefined) this.workedOut.add(variable);
+  }
+
+  /** The variables of an environment made in place: a dictionary that starts with the process's own, or is handed over as one. */
+  private environmentMade(n: TSNode): void {
+    const isDict = n.type === 'dictionary';
+    if (!isDict && !(n.type === 'call' && n.childForFieldName('function')?.text === 'dict')) return;
+    const parts = isDict ? n.namedChildren : n.childForFieldName('arguments')?.namedChildren ?? [];
+    const isEnvironment = parts.some((p) => OWN_ENVIRONMENT.test(p.text)) || (n.parent?.type === 'keyword_argument' && n.parent.childForFieldName('name')?.text === 'env');
+    if (!isEnvironment) return;
+    for (const p of parts) {
+      if (p.type === 'pair') this.sets(strValue(p.childForFieldName('key')), p.childForFieldName('value'), p);
+      if (p.type === 'keyword_argument') this.sets(p.childForFieldName('name')?.text, p.childForFieldName('value'), p);
+    }
+  }
+
   private envRead({ node, text, kw, args }: CallSite): void {
+    if (text === 'dict') this.environmentMade(node);
+    if (/^(os\.)?environ\.setdefault$|^os\.putenv$/.test(text)) return this.sets(strValue(args[0]), args[1], node);
     if (text !== 'os.getenv' && text !== 'os.environ.get' && text !== 'environ.get') return;
     const name = strValue(args[0]);
     if (name) this.out.envVars.push({ name, hasDefault: args.length > 1 || kw.has('default'), loc: this.loc(node) });
@@ -709,12 +721,17 @@ class PythonFile {
       else if (query.database && values.some((v) => v.itself && !v.through)) record('sql_handed', true, values);
       else if (query.piece && values.length > 0) record('sql_interpolation', true, values);
     }
-    if (/\.(get|post|put|patch|delete|request)$/.test(text) && kw.get('verify')?.text === 'False') record('tls_verification_disabled', false, []);
+    if (/\.(get|post|put|patch|delete|request)$/.test(text) && kw.get('verify')?.text === 'False' && !uncheckedByChoice(node)) record('tls_verification_disabled', false, []);
   }
 
   private subscript(n: TSNode): void {
-    if (!/^os\.environ$|^environ$/.test(n.childForFieldName('value')?.text ?? '')) return;
+    const of = n.childForFieldName('value')?.text ?? '';
     const name = strValue(n.childForFieldName('subscript'));
+    // `os.environ["X"] = …`, `env["X"] = …` of one made for a process
+    const given = n.parent?.type === 'assignment' && n.parent.childForFieldName('left') === n ? n.parent.childForFieldName('right') : undefined;
+    const isOwn = /^(os\.)?environ$/.test(of);
+    if (given && IS_ENVIRONMENT.test(of)) return this.sets(name, given, n, isOwn);
+    if (!isOwn) return;
     if (name) this.out.envVars.push({ name, hasDefault: false, loc: this.loc(n) });
   }
 
@@ -734,8 +751,8 @@ class PythonFile {
  *
  * @param followed - Whether calls are followed from it: the calls it makes, and what they hand on, are read only then.
  */
-export function extractPython(path: string, content: string, followed = true): TsFileFacts {
-  return new PythonFile(path, content, plainTree(parsed(content), content), followed).read();
+export function extractPython(path: string, content: string, followed = true): FileFacts {
+  return new PythonFile(path, content, treeOf('python', content), followed).read();
 }
 
 const PY_STDLIB = new Set(('abc argparse array ast asyncio base64 binascii bisect builtins bz2 calendar collections concurrent contextlib contextvars copy csv ctypes dataclasses datetime decimal difflib dis email enum errno fnmatch fractions functools gc getpass gettext glob gzip hashlib heapq hmac html http importlib inspect io ipaddress itertools json keyword logging lzma math mimetypes multiprocessing numbers operator os pathlib pickle platform pprint queue random re sched secrets select shlex shutil signal site socket sqlite3 ssl stat statistics string struct subprocess sys tempfile textwrap threading time timeit tkinter token tokenize traceback types typing unicodedata unittest urllib uuid warnings weakref xml zipfile zlib zoneinfo __future__').split(' '));

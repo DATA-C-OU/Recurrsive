@@ -51,7 +51,8 @@ describe('how many rules the product says it has', () => {
         wrong.push(`${doc}:${line}: says ${found[1]} ${kind}: ${text.slice(Math.max(0, at - 50), at + 60).replace(/\s+/g, ' ').trim()}`);
       };
       // "48 rules", "48 evidence-based rules", "7 of the 48 rules", and the website's figure beside its label
-      for (const m of text.matchAll(/\b(\d+)\s+(?:evidence-based\s+)?rules\b/g)) check(m, 'rules');
+      // (how many of them read code, and of those a language, is held below)
+      for (const m of text.matchAll(/\b(\d+)\s+(?:evidence-based\s+)?rules\b(?!\s+that\s+read\s+code)/g)) check(m, 'rules');
       for (const m of text.matchAll(/value: '(\d+)', label: 'evidence-based rules/g)) check(m, 'rules');
       // the pipeline drawn as a row of stages, each with its figure beneath: the one under "rules" follows the graph's "(SQLite)"
       for (const m of text.matchAll(/\(SQLite\)\s+\((\d+)\)/g)) check(m, 'rules');
@@ -61,6 +62,23 @@ describe('how many rules the product says it has', () => {
     // The check is of something: the documents do state the counts
     expect(said.rules).toBeGreaterThan(5);
     expect(said.analyzers).toBeGreaterThan(2);
+  });
+
+  it('the README and the website say of how many of the rules that read code Go is checked by, and name each', () => {
+    const readCode = allRules().filter((rule) => rule.languages !== undefined);
+    const go = readCode.filter((rule) => rule.languages!.includes('go')).map((rule) => rule.id).sort();
+    // What each is called where a person reads it: a rule that comes to read Go is one to name
+    const named: Record<string, RegExp> = {
+      'api.duplicate-route': /duplicate routes/, 'api.spec-drift': /drift from an OpenAPI description/, 'architecture.change-coupling': /files that change together|what the git history says of the code/,
+      'architecture.complex-function': /complex functions/, 'architecture.hotspot': /hotspots|what the git history says of the code/, 'architecture.knowledge-concentration': /code only one person changes|what the git history says of the code/,
+      'docs.undocumented-env-vars': /undocumented variables/, 'reliability.http-call-without-timeout': /HTTP requests that may wait without end/, 'reliability.swallowed-error': /dropped errors/, 'security.tls-verification-disabled': /certificates that are not checked/,
+    };
+    expect(go).toEqual(Object.keys(named));
+    for (const doc of ['README.md', join('apps', 'website', 'src', 'app', 'page.tsx')]) {
+      const text = readFileSync(join(ROOT, doc), 'utf8').replace(/\s+/g, ' ');
+      expect(text, doc).toContain(`${go.length} of the ${readCode.length} rules that read code check it`);
+      for (const [id, words] of Object.entries(named)) expect(text, `${doc}: ${id}`).toMatch(words);
+    }
   });
 
   it('the README and the website name the frameworks whose routes are read, and those whose are not, as the table has them', () => {
