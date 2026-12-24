@@ -13,7 +13,7 @@ import { CLOSED_STATUSES } from '@recurrsive/opportunities';
 import { projectState } from '../project-states.js';
 import type { ServerState } from '../state.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { sendInternalError } from '../middleware/error-handler.js';
+import { sendError } from '../middleware/error-handler.js';
 import * as Q from './query.js';
 
 // ---------------------------------------------------------------------------
@@ -179,7 +179,7 @@ export async function registerSearchRoutes(app: FastifyInstance): Promise<void> 
         });
       } catch (err) {
         // A graph that could not be searched is an error, never a shorter answer
-        return sendInternalError(request, reply, err, 'Failed to search');
+        return sendError(request, reply, err, 'Failed to search');
       }
     },
   );

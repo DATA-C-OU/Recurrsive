@@ -11,7 +11,8 @@
 
 import type { FastifyInstance } from 'fastify';
 import { store } from '../store.js';
-import { HttpError, projects } from '../project-states.js';
+import { projects } from '../project-states.js';
+import { HttpError } from '../http-error.js';
 import { inBackground } from '../background.js';
 import { INSTANCE } from '../instance.js';
 import { findProject, isGitUrl } from '../project-records.js';
@@ -205,12 +206,7 @@ export async function registerBatchRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(400).send({ error: 'Invalid request', message: `"${repeated}" is listed more than once.` });
     }
 
-    try {
-      projects.assertCanQueue();
-    } catch (err) {
-      if (err instanceof HttpError) return reply.status(err.statusCode).send({ error: 'Too Many Requests', message: err.message, code: err.code });
-      throw err;
-    }
+    projects.assertCanQueue();
 
     const batchId = generateBatchId();
     const batchRun: BatchRun = {

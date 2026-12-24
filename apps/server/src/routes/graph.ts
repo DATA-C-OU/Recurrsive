@@ -14,7 +14,7 @@ import { sendNoAnalysis } from './errors.js';
 import * as Q from './query.js';
 import { projectState } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { sendInternalError } from '../middleware/error-handler.js';
+import { sendError } from '../middleware/error-handler.js';
 
 // ---------------------------------------------------------------------------
 // Request types
@@ -84,7 +84,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
         },
       });
     } catch (err) {
-      return sendInternalError(request, reply, err, 'Failed to fetch graph stats');
+      return sendError(request, reply, err, 'Failed to fetch graph stats');
     }
   });
 
@@ -121,7 +121,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
           offset,
         });
       } catch (err) {
-        return sendInternalError(request, reply, err, 'Failed to list graph entities');
+        return sendError(request, reply, err, 'Failed to list graph entities');
       }
     },
   );
@@ -158,7 +158,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
 
         return reply.status(200).send({ data: { entity, connections: await graph.connections(id) } });
       } catch (err) {
-        return sendInternalError(request, reply, err, 'Failed to fetch entity by ID');
+        return sendError(request, reply, err, 'Failed to fetch entity by ID');
       }
     },
   );
@@ -203,7 +203,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
         }
         return reply.status(200).send({ data: await graph.connections(id, request.query), limit, offset });
       } catch (err) {
-        return sendInternalError(request, reply, err, 'Failed to fetch the connections of an entity');
+        return sendError(request, reply, err, 'Failed to fetch the connections of an entity');
       }
     },
   );
@@ -268,7 +268,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
           },
         });
       } catch (err) {
-        return sendInternalError(request, reply, err, 'Failed to fetch entity neighbors');
+        return sendError(request, reply, err, 'Failed to fetch entity neighbors');
       }
     },
   );
@@ -309,7 +309,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
           .header('Content-Disposition', `attachment; filename="${name}"`)
           .send(renderGraphExport(snapshot, format));
       } catch (err) {
-        return sendInternalError(request, reply, err, 'Failed to export the graph');
+        return sendError(request, reply, err, 'Failed to export the graph');
       }
     },
   );
@@ -360,7 +360,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
           query: q,
         });
       } catch (err) {
-        return sendInternalError(request, reply, err, 'Failed to search graph entities');
+        return sendError(request, reply, err, 'Failed to search graph entities');
       }
     },
   );

@@ -66,8 +66,8 @@ import { analysedPathOf, analysedPathOfProject, findProject, hasEmbeddedCredenti
 import { nowISO, inTextOrder } from '@recurrsive/core';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
-import { projects, HttpError } from '../project-states.js';
-import { sendInternalError } from '../middleware/error-handler.js';
+import { projects } from '../project-states.js';
+import { sendError } from '../middleware/error-handler.js';
 
 
 // ---------------------------------------------------------------------------
@@ -92,7 +92,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         total: list.length,
       });
     } catch (err) {
-      return sendInternalError(request, reply, err, 'Failed to list projects');
+      return sendError(request, reply, err, 'Failed to list projects');
     }
   });
 
@@ -122,7 +122,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         avgHealth: scored.length > 0 ? Math.round(scored.reduce((sum, p) => sum + p.healthScore, 0) / scored.length) : null,
       });
     } catch (err) {
-      return sendInternalError(request, reply, err, 'Failed to compare projects');
+      return sendError(request, reply, err, 'Failed to compare projects');
     }
   });
 
@@ -135,7 +135,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       }
       return reply.status(200).send({ data: shown(project) });
     } catch (err) {
-      return sendInternalError(request, reply, err, 'Failed to get project');
+      return sendError(request, reply, err, 'Failed to get project');
     }
   });
 
@@ -184,7 +184,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       await store.set('projects', project.id, project);
       return reply.status(201).send({ data: shown(project) });
     } catch (err) {
-      return sendInternalError(request, reply, err, 'Failed to create project');
+      return sendError(request, reply, err, 'Failed to create project');
     }
   });
 
@@ -242,7 +242,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       await store.set('projects', updated.id, updated);
       return reply.status(200).send({ data: shown(updated) });
     } catch (err) {
-      return sendInternalError(request, reply, err, 'Failed to update project');
+      return sendError(request, reply, err, 'Failed to update project');
     }
   });
 
@@ -257,8 +257,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       await projects.forget(record);
       return reply.status(204).send();
     } catch (err) {
-      if (err instanceof HttpError) return reply.status(err.statusCode).send({ error: 'Conflict', message: err.message, code: err.code });
-      return sendInternalError(request, reply, err, 'Failed to delete project');
+      return sendError(request, reply, err, 'Failed to delete project');
     }
   });
 }

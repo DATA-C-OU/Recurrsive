@@ -17,7 +17,7 @@ import { describeGateRules, describeGateVerdict, evaluateGate, storedCoverage } 
 import { sendNoAnalysis } from './errors.js';
 import { projectState } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { sendInternalError } from '../middleware/error-handler.js';
+import { sendError } from '../middleware/error-handler.js';
 
 /**
  * Register the gate route on the Fastify instance.
@@ -45,7 +45,7 @@ export async function registerGateRoutes(app: FastifyInstance): Promise<void> {
         },
       });
     } catch (err) {
-      return sendInternalError(request, reply, err, 'Failed to evaluate the gate');
+      return sendError(request, reply, err, 'Failed to evaluate the gate');
     }
   });
 }

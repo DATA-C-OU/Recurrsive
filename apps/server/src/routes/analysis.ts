@@ -6,11 +6,10 @@
  * @packageDocumentation
  */
 
-import { STATUS_CODES } from 'node:http';
 import type { FastifyInstance } from 'fastify';
 import { rankingOf } from '@recurrsive/opportunities';
 import { plural } from '@recurrsive/core';
-import { projects, projectState, HttpError } from '../project-states.js';
+import { projects, projectState } from '../project-states.js';
 import type { ProjectRecord } from '../project-records.js';
 import { authMiddleware, type AuthUser } from '../middleware/auth.js';
 import { reasoningRequestRefusal } from '../analysis-settings.js';
@@ -82,34 +81,22 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
     const { path, gitUrl, branch, analyzers, include_reasoning } = request.body;
     const refusal = await reasoningRequestRefusal(include_reasoning, (request as typeof request & { user: AuthUser }).user.role);
     if (refusal) return reply.status(403).send({ error: 'Forbidden', message: refusal, code: 'REASONING_OFF' });
-    try {
-      const asked = await projects.ask({
-        ...(gitUrl ? { gitUrl } : {}), ...(gitUrl && branch ? { branch } : {}), ...(path ? { path } : {}),
-        ...(analyzers ? { analyzers } : {}), ...(include_reasoning !== undefined ? { includeReasoning: include_reasoning } : {}),
-        trigger: 'manual',
-      });
-      const project = 'started' in asked ? asked.started.project : asked.waiting.project;
-      const state = 'started' in asked ? asked.started.state : await projects.stateOf(project);
-      return reply.status(202).send({
-        message: 'started' in asked ? 'Analysis started' : `Analysis queued: ${placeInLine(asked.waiting.ahead)}.`,
-        project: { id: project.id, name: project.name, slug: project.slug },
-        status: statusOf(state, project),
-        endpoints: {
-          status: `/api/v1/analysis/status?project=${project.id}`,
-          opportunities: `/api/v1/opportunities?project=${project.id}`,
-        },
-      });
-    } catch (err) {
-      if (err instanceof HttpError) {
-        return reply.status(err.statusCode).send({
-          // HTTP's name for the status (a server stopping: Service Unavailable), a clone that failed said as such
-          error: err.statusCode === 422 ? 'Clone failed' : (STATUS_CODES[err.statusCode] ?? 'Error'),
-          message: err.message,
-          ...(err.code ? { code: err.code } : {}),
-        });
-      }
-      throw err;
-    }
+    const asked = await projects.ask({
+      ...(gitUrl ? { gitUrl } : {}), ...(gitUrl && branch ? { branch } : {}), ...(path ? { path } : {}),
+      ...(analyzers ? { analyzers } : {}), ...(include_reasoning !== undefined ? { includeReasoning: include_reasoning } : {}),
+      trigger: 'manual',
+    });
+    const project = 'started' in asked ? asked.started.project : asked.waiting.project;
+    const state = 'started' in asked ? asked.started.state : await projects.stateOf(project);
+    return reply.status(202).send({
+      message: 'started' in asked ? 'Analysis started' : `Analysis queued: ${placeInLine(asked.waiting.ahead)}.`,
+      project: { id: project.id, name: project.name, slug: project.slug },
+      status: statusOf(state, project),
+      endpoints: {
+        status: `/api/v1/analysis/status?project=${project.id}`,
+        opportunities: `/api/v1/opportunities?project=${project.id}`,
+      },
+    });
   });
 
   /**

@@ -13,7 +13,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { authMiddleware } from '../middleware/auth.js';
-import { sendInternalError } from '../middleware/error-handler.js';
+import { sendError } from '../middleware/error-handler.js';
 import { BackupInProgressError, backupEveryHours, backupRoot, backupsKept, listBackups, takeBackup } from '../backup.js';
 
 export async function registerBackupRoutes(app: FastifyInstance): Promise<void> {
@@ -22,7 +22,7 @@ export async function registerBackupRoutes(app: FastifyInstance): Promise<void> 
       const backups = await listBackups();
       return reply.send({ data: backups, total: backups.length, directory: backupRoot(), keep: backupsKept(), every_hours: backupEveryHours() });
     } catch (err) {
-      return sendInternalError(request, reply, err, 'Failed to list the backups');
+      return sendError(request, reply, err, 'Failed to list the backups');
     }
   });
 
@@ -31,7 +31,7 @@ export async function registerBackupRoutes(app: FastifyInstance): Promise<void> 
       return reply.status(201).send({ data: await takeBackup() });
     } catch (err) {
       if (err instanceof BackupInProgressError) return reply.status(409).send({ error: 'Conflict', message: err.message, code: 'BACKUP_IN_PROGRESS' });
-      return sendInternalError(request, reply, err, 'Failed to take the backup');
+      return sendError(request, reply, err, 'Failed to take the backup');
     }
   });
 }

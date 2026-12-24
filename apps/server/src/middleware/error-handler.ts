@@ -9,8 +9,10 @@
  * @packageDocumentation
  */
 
+import { STATUS_CODES } from 'node:http';
 import type { FastifyInstance, FastifyError, FastifyRequest, FastifyReply } from 'fastify';
 import { createLogger } from '@recurrsive/core';
+import { HttpError } from '../http-error.js';
 import { redactRequestUrl } from './audit.js';
 
 const logger = createLogger({ context: { component: 'server:error-handler' } });
@@ -29,15 +31,27 @@ export interface ErrorResponse {
   code?: string;
 }
 
+/** HTTP's name for a status. */
+const nameOf = (status: number): string => STATUS_CODES[status] ?? 'Client Error';
+
+/** What the server refuses, or cannot do, in the words it was thrown with: they were written for whoever asked. */
+function sendKnown(request: FastifyRequest, reply: FastifyReply, { statusCode, message, code }: HttpError): FastifyReply {
+  const body: ErrorResponse = { error: nameOf(statusCode), message, statusCode, requestId: request.id, ...(code ? { code } : {}) };
+  return reply.status(statusCode).send(body);
+}
+
 /**
- * Answer 500 for a failure the server did not expect, as the global handler
- * does: the error's detail goes to the log with the request's id, and the
- * client is told what failed and which request to quote, never the error's
- * own text (a file path, a SQL statement, a provider's message, a stack).
- * Every route that catches an unexpected error answers through this; a guard
- * test refuses an error's message in a 5xx body anywhere else.
+ * Answer an error a route caught, as the global handler answers one it did
+ * not: an {@link HttpError} says what it was thrown to say (`name the project
+ * to read`), whatever the route was doing. Anything else is a failure the
+ * server did not expect, a 500: the error's detail goes to the log with the
+ * request's id, and the client is told what failed and which request to
+ * quote, never the error's own text (a file path, a SQL statement, a
+ * provider's message, a stack). Every route that catches answers through
+ * this; a guard test refuses an error's message in a 5xx body anywhere else.
  */
-export function sendInternalError(request: FastifyRequest, reply: FastifyReply, err: unknown, what: string): FastifyReply {
+export function sendError(request: FastifyRequest, reply: FastifyReply, err: unknown, what: string): FastifyReply {
+  if (err instanceof HttpError) return sendKnown(request, reply, err);
   logger.error(what, {
     requestId: request.id,
     method: request.method,
@@ -106,6 +120,7 @@ function validationProblem(error: FastifyError): { kind: 'unknown' | 'value'; me
 export function registerErrorHandler(app: FastifyInstance): void {
   app.setErrorHandler(
     (error: FastifyError, request: FastifyRequest, reply: FastifyReply) => {
+      if (error instanceof HttpError) return sendKnown(request, reply, error);
       const requestId = request.id;
 
       // Determine status code
@@ -116,11 +131,11 @@ export function registerErrorHandler(app: FastifyInstance): void {
       const problem = validationProblem(error);
       if (problem) {
         statusCode = 400;
-        errorType = problem.kind === 'unknown' ? 'Validation Error' : statusCodeName(400);
+        errorType = problem.kind === 'unknown' ? 'Validation Error' : nameOf(400);
         message = problem.message;
       } else if (statusCode >= 400 && statusCode < 500) {
         // Client errors — safe to expose message
-        errorType = statusCodeName(statusCode);
+        errorType = nameOf(statusCode);
         message = error.message;
       } else if (error.validation) {
         // Fastify schema validation error
@@ -151,7 +166,7 @@ export function registerErrorHandler(app: FastifyInstance): void {
         ...(statusCode < 500 && error.code && !error.code.startsWith('FST_') ? { code: error.code } : {}),
       };
 
-      reply.status(statusCode).send(response);
+      return reply.status(statusCode).send(response);
     },
   );
 
@@ -163,23 +178,4 @@ export function registerErrorHandler(app: FastifyInstance): void {
       statusCode: 404,
     });
   });
-}
-
-/**
- * Map a status code to its standard name.
- */
-function statusCodeName(code: number): string {
-  const names: Record<number, string> = {
-    400: 'Bad Request',
-    401: 'Unauthorized',
-    403: 'Forbidden',
-    404: 'Not Found',
-    405: 'Method Not Allowed',
-    408: 'Request Timeout',
-    409: 'Conflict',
-    413: 'Payload Too Large',
-    422: 'Unprocessable Entity',
-    429: 'Too Many Requests',
-  };
-  return names[code] ?? 'Client Error';
 }

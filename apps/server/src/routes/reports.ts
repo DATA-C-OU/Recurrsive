@@ -14,7 +14,7 @@ import { projectState } from '../project-states.js';
 import { generateReport, REPORT_FILE_TYPES, REPORT_FORMATS, type ReportFormat } from '@recurrsive/presentation';
 import { authMiddleware } from '../middleware/auth.js';
 import { reportInputOf } from '../report.js';
-import { sendInternalError } from '../middleware/error-handler.js';
+import { sendError } from '../middleware/error-handler.js';
 
 
 function formatOf(value: string): ReportFormat | null {
@@ -49,7 +49,7 @@ export async function registerReportRoutes(app: FastifyInstance): Promise<void> 
           .header('Content-Disposition', `attachment; filename="${name}"`)
           .send(report);
       } catch (err) {
-        return sendInternalError(request, reply, err, 'Failed to generate report');
+        return sendError(request, reply, err, 'Failed to generate report');
       }
     },
   );

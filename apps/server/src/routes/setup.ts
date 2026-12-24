@@ -17,7 +17,7 @@ import { createLogger } from '@recurrsive/core';
 import { issueSessionToken } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { createUser, countUsers } from '../middleware/users.js';
-import { sendInternalError } from '../middleware/error-handler.js';
+import { sendError } from '../middleware/error-handler.js';
 
 const logger = createLogger({ context: { component: 'server:routes:setup' } });
 
@@ -160,7 +160,7 @@ export async function registerSetupRoutes(app: FastifyInstance): Promise<void> {
     } catch (err) {
       // Release the claim so setup can be retried after a failure.
       await store.delete('system', 'setup');
-      return sendInternalError(request, reply, err, 'Setup failed; it can be tried again');
+      return sendError(request, reply, err, 'Setup failed; it can be tried again');
     }
   });
 }
