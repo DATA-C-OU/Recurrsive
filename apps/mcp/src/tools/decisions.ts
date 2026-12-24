@@ -18,9 +18,9 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { OpportunityCategorySchema, OpportunityStatusSchema, SeveritySchema } from '@recurrsive/core';
+import { OpportunityCategorySchema, OpportunityStatusSchema, placeName, placeShown, renderExcerpt, SeveritySchema } from '@recurrsive/core';
 import { apiGet, apiGetList, apiPatch, apiErrorResult } from '../api.js';
-import type { ServerOpportunity } from '../server-types.js';
+import type { ServerOpportunity, ServerOpportunityWithCases } from '../server-types.js';
 import { errorResult, jsonResult } from './result.js';
 import { defineTool } from './define.js';
 
@@ -38,7 +38,29 @@ function summary(o: ServerOpportunity) {
     category: o.category,
     status: o.status,
     places: o.locations.length,
-    first_place: first ? `${first.file}${first.start_line !== undefined ? `:${first.start_line}` : ''}` : null,
+    first_place: first ? placeName(first) : null,
+  };
+}
+
+/** Cases given of one opportunity, at most: what an agent works through before it asks again. */
+const CASES_GIVEN = 20;
+
+/**
+ * One opportunity in full, as an agent reads it: each case with its places
+ * and their code as numbered text. The places and evidence a case already
+ * says are not repeated; without cases (the latest analysis found nothing of
+ * it) they are all there is of where it was.
+ */
+function inFull({ cases, evidence, locations, ...o }: ServerOpportunityWithCases) {
+  if (cases.length === 0) return { ...o, evidence, locations };
+  return {
+    ...o,
+    cases: cases.slice(0, CASES_GIVEN).map((c) => ({
+      statement: c.statement,
+      severity: c.severity,
+      places: c.locations.map((l) => ({ at: placeShown(l).name, ...(placeShown(l).note ? { note: placeShown(l).note } : {}), ...(l.code ? { code: renderExcerpt(l.code) } : {}), ...(l.url ? { url: l.url } : {}) })),
+      ...(c.evidence.length > 0 ? { evidence: c.evidence } : {}),
+    })),
   };
 }
 
@@ -79,7 +101,7 @@ export function registerDecisionTools(server: McpServer): void {
     server,
     'get_server_opportunity',
     'Get one opportunity of the selected project on the Recurrsive server by its id (from list_server_opportunities): ' +
-    'its problem, evidence and locations, recommendation, effort, impact, validation plan, rank and priority, the ' +
+    'what is wrong case by case with the code at each place (the 20 most severe cases; case_count says how many there are), recommendation, effort, impact, validation plan, rank and priority, the ' +
     'decision recorded on it with its reason, and the issue it is tracked in when its project is tracked in its ' +
     'repository\'s issues.',
     {
@@ -87,7 +109,7 @@ export function registerDecisionTools(server: McpServer): void {
     },
     async ({ id }) => {
       try {
-        return jsonResult(await apiGet<ServerOpportunity>(`/api/v1/opportunities/${encodeURIComponent(id)}`));
+        return jsonResult(inFull(await apiGet<ServerOpportunityWithCases>(`/api/v1/opportunities/${encodeURIComponent(id)}`)));
       } catch (error) {
         return apiErrorResult(error, `get opportunity ${id}`);
       }

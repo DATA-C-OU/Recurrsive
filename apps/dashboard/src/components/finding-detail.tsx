@@ -8,29 +8,25 @@
  */
 
 import Link from "next/link";
-import { FileCode2 } from "lucide-react";
 import { useOpportunityByRule } from "@/hooks/useOpportunityByRule";
 import { useProjectHref } from "@/lib/projects-context";
 import { Inline } from './inline';
 import { Section } from "@/components/page";
+import { Places } from "@/components/cases";
 import { EvidenceCommits } from "@/components/evidence-commits";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
-import type { Finding } from "@/lib/api";
+import type { FindingWithCode } from "@/lib/api";
 import { formatDateTime, formatHours, formatPercent, plural } from "@/lib/format";
 
-function locationLabel(l: Finding["locations"][number]): string {
-  if (l.start_line === undefined) return l.file;
-  const end = l.end_line && l.end_line !== l.start_line ? `–${l.end_line}` : "";
-  return `${l.file}:${l.start_line}${end}`;
-}
-
-export default function FindingDetail({ finding: f }: { finding: Finding }) {
+export default function FindingDetail({ finding: f }: { finding: FindingWithCode }) {
   const m = f.metadata ?? {};
   const href = useProjectHref();
   const byRule = useOpportunityByRule();
   const opportunity = m.rule_id ? byRule?.get(m.rule_id) : undefined;
   const effort = m.effort;
   const occurrences = typeof m.occurrences === "number" ? m.occurrences : f.locations.length;
+  // The places in the code are shown with their code; what is left is what the finding rests on besides them
+  const evidence = f.evidence.filter((ev) => ev.type !== "code");
   const estimatedHours =
     effort && typeof effort.baseHours === "number" && typeof effort.perOccurrenceHours === "number"
       ? effort.baseHours + effort.perOccurrenceHours * occurrences
@@ -56,6 +52,12 @@ export default function FindingDetail({ finding: f }: { finding: Finding }) {
 
       <Section title="Description">
         <p className="whitespace-pre-line text-sm text-text-primary"><Inline text={f.description} /></p>
+      </Section>
+
+      <Section title={f.locations.length > 1 ? `Where (${f.locations.length} places)` : 'Where'} description={f.code_note ? <Inline text={f.code_note} /> : undefined}>
+        {f.locations.length === 0
+          ? <p className="text-sm text-text-secondary">It is about the project as a whole, not a place in its code.</p>
+          : <Places places={f.locations} />}
       </Section>
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -99,39 +101,18 @@ export default function FindingDetail({ finding: f }: { finding: Finding }) {
         </Section>
       )}
 
-      <Section title={`Locations (${f.locations.length})`}>
-        {f.locations.length === 0 ? (
-          <p className="text-sm text-text-secondary">No source locations recorded.</p>
-        ) : (
-          <ul className="space-y-1.5">
-            {f.locations.map((l, i) => (
-              <li key={`${l.file}-${l.start_line}-${i}`} className="flex items-center gap-2 text-sm">
-                <FileCode2 className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
-                <code className="text-text-primary wrap-anywhere">{locationLabel(l)}</code>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
-
-      <Section title={`Evidence (${f.evidence.length})`}>
-        {f.evidence.length === 0 ? (
-          <p className="text-sm text-text-secondary">No evidence recorded.</p>
-        ) : (
+      {evidence.length > 0 && (
+        <Section title={`Evidence (${evidence.length})`}>
           <ul className="space-y-2">
-            {f.evidence.map((ev) => (
-              <li key={ev.id} className="rounded-lg border border-white/10 bg-white/[0.03] p-3 text-sm">
+            {evidence.map((ev) => (
+              <li key={ev.id} className="rounded-lg border border-border-light p-3 text-sm">
                 <p className="text-text-primary">{ev.description}</p>
                 <EvidenceCommits evidence={ev} />
-                <p className="mt-1 text-xs text-text-secondary">
-                  {ev.type} · {ev.source} · detection confidence {formatPercent(ev.confidence)} · collected{" "}
-                  {formatDateTime(ev.collected_at)}
-                </p>
               </li>
             ))}
           </ul>
-        )}
-      </Section>
+        </Section>
+      )}
 
       <p className="text-sm text-text-secondary">
         {opportunity ? (

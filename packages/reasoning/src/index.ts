@@ -37,7 +37,6 @@ export {
   ungroundedFigures,
 } from './explain.js';
 export type { ExplainOptions, ExplainResult, EntityExplanation } from './explain.js';
-export { readSourceExcerpt } from './excerpt.js';
 export { codeContext, importedNames, ShownLines } from './context.js';
 export type { CodeContext, Evidence, LookupOrigin } from './context.js';
 export { debateVerdicts, debatable, withoutStaleDebates, citationProblem, DEFAULT_DEBATE_ROUNDS, DEFAULT_MAX_DEBATED } from './debate.js';

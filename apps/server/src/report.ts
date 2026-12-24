@@ -26,6 +26,7 @@ export async function reportInputOf(state: ServerState, options: { title?: strin
     },
     analyzedAt: cache.analyzedAt,
     findings: cache.findings,
+    code: (await state.codeSource()).kept ?? null,
     opportunities: state.getOpportunities().list(),
     coverage: cache.coverage ?? null,
     gate: cache.gate ?? null,

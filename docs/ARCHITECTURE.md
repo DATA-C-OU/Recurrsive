@@ -840,8 +840,47 @@ the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).
   a line each: the first five, then how many more (six findings are all
   stated: a line saying "and 1 more" would take the place of the statement
   it hides). Every surface shows the lines as a list.
+- `cases.ts`: an opportunity's cases (`casesOf`): each finding of its rule,
+  what is wrong there, its places with their code and what else it rests on.
+  Every surface shows an opportunity by them: the dashboard, the CLI's
+  `--detail`, the MCP tools and the reports.
 - `sarif.ts`: the single SARIF 2.1.0 exporter, validated against the OASIS
-  schema in tests.
+  schema in tests. A result carries the code kept at its place (`snippet`,
+  `contextRegion`), and a run the repository and commit it is of.
+
+### The code a result points at (`core/src/code.ts`, `engine/src/checkout.ts`)
+
+A result says where it is; whoever reads it wants to see what is there. The
+checkout is gone by then (a server removes its clone), so an analysis keeps
+the lines its results point at (`AnalysisRun.code`), and one set of functions
+says what every surface shows of a place:
+
+- **Reading.** `Checkout` and `readCheckoutLines` are the one reader of a
+  checkout's lines, for the code kept and for what the model is given:
+  regular files inside the checkout, never through a symbolic link, 8 MB at
+  most, and every line redacted (`redactSecretLines`). A credential
+  recognized on one line is redacted wherever else in the file it stands (a
+  comment that repeats the password beside its hash), unless it is also a
+  word.
+- **Keeping.** `keepCode` takes the places in the order of the ranking (the
+  first 20 of each opportunity, then the rest), three lines either side of
+  each, 30 at most for one place (a longer construct by its beginning and
+  its end), two million characters in all, and stores each line of a file
+  once however many places share it. On a repository of 3,683 files with
+  2,819 places it kept 1.8 MB in 1.9 s of an analysis of 60 s; on one of 955
+  files with three places, 1 KB. Whatever a line holds is seen: control
+  characters and those that reorder text are written as their code points.
+- **Showing.** `placeName` names a place, `codeAt` gives its lines, and
+  `sourceUrl` its address in the analyzed commit on GitHub, GitLab,
+  Bitbucket, Codeberg or an own install named after its software. A place
+  that is the whole of a long file is about the file and shows its size; a
+  file that is missing (the README a rule asks for) has neither code nor
+  address; `whyNoCode` says why there is none in the other cases.
+- **Choosing.** Kept by default. A repository's `output.code: false` or a
+  server's `keep_code: false` keeps none: either no is enough, since both
+  are about what may be stored. The server keeps the lines in a table of
+  their own beside the analysis (`kept-code.ts`), so lists never load them
+  and turning the setting off deletes them at once.
 
 ### The gate (`engine/src/gate.ts`, `engine/src/project-config.ts`)
 
@@ -999,8 +1038,8 @@ requests it answers, and `performance.blocking-work` found it reading every
 file with `readFileSync` there. Every line it reads is redacted first
 (`redactSecretLines` in `@recurrsive/core`): a token of a known format (the
 `SECRET_PATTERNS` the engine's secret scanner reports, one list for both) and
-a quoted value assigned to a secret's name become their first four characters
-and their length (`AKIA… (20 chars)`), and a private key keeps its header while
+a quoted value assigned to a secret's name become their length and first
+characters, four at most and never more than a quarter (`AKIA… (20 chars)`), and a private key keeps its header while
 each line of its material is replaced. A secret finding points at the secret's
 own line, so without this its excerpt would hand the credential to the
 provider; a debater cannot look it up either, since lookups search the

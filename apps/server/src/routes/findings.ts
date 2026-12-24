@@ -10,7 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import * as Q from './query.js';
 import { projectState } from '../project-states.js';
-import { createLogger, inListingOrder } from '@recurrsive/core';
+import { createLogger, inListingOrder, placesWithCode, whyNoCode } from '@recurrsive/core';
 import { CATEGORY_DIMENSION, HEALTH_DIMENSIONS } from '@recurrsive/engine';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendInternalError } from '../middleware/error-handler.js';
@@ -167,7 +167,8 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
   /**
    * GET /api/v1/findings/:id
    *
-   * Get a specific finding by its ID.
+   * Get a specific finding by its ID, its places with the code kept for them
+   * and their addresses on the repository's host.
    *
    * NOTE: This parametric route MUST be registered AFTER all static
    * sub-path routes (summary, page, categories) to prevent Fastify
@@ -193,7 +194,9 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
           });
         }
 
-        return reply.status(200).send({ data: finding });
+        const source = await state.codeSource();
+        const locations = placesWithCode(finding.locations, source);
+        return reply.status(200).send({ data: { ...finding, locations, code_note: whyNoCode(locations, source.kept) } });
       } catch (err) {
         return sendInternalError(request, reply, err, 'Failed to get finding');
       }

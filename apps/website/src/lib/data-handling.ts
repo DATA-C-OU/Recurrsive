@@ -106,9 +106,9 @@ export const KEPT: readonly Kept[] = [
   },
   {
     what: 'A project’s analyses',
-    holds: 'Findings with the lines they point at, opportunities and the decisions on them, what the model wrote, the last 100 runs and before them one a week for 10 years, the last 5,000 verified outcomes, the knowledge graph (the names of files, functions, routes and packages, and how they connect), and what was read of each file, so that the next analysis reads only what changed. Of the git history, counts and dates; never who the authors are.',
+    holds: 'Findings and the opportunities they make, with a few lines of code around each place they point at (at most 2 million characters of the latest analysis), the decisions on them, what the model wrote, the last 100 runs and before them one a week for 10 years, the last 5,000 verified outcomes, the knowledge graph (the names of files, functions, routes and packages, and how they connect), and what was read of each file, so that the next analysis reads only what changed. Of the git history, counts and dates; never who the authors are.',
     until: 'An admin deletes the project',
-    tables: ['projects', 'analysis_cache', 'analysis_history', 'outcomes', 'running_analyses', 'production_signals', 'issue_tracking', 'issue_links'],
+    tables: ['projects', 'analysis_cache', 'analysis_code', 'analysis_history', 'outcomes', 'running_analyses', 'production_signals', 'issue_tracking', 'issue_links'],
   },
   {
     what: 'Scheduled reports',

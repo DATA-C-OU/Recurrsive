@@ -25,12 +25,12 @@ import {
   OpportunityCategorySchema,
   SeveritySchema,
   OpportunityStatusSchema,
-  EntityTypeSchema, appendAll, OPPORTUNITY_KINDS, formatRunTime, plural } from '@recurrsive/core';
+  EntityTypeSchema, appendAll, OPPORTUNITY_KINDS, formatRunTime, placeName, plural } from '@recurrsive/core';
 import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, HEALTH_INDEX_EXPLANATION } from '../health.js';
 import { buildReport, labelledStatements, reasoningLines } from '@recurrsive/presentation';
 import { CATEGORY_DIMENSION, describeCoverage, describeHealthSize, evidenceGaps, namedRules, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
-import { CLOSED_STATUSES, describeOutcomes } from '@recurrsive/opportunities';
+import { casesOf, CLOSED_STATUSES, describeOutcomes, type CasesSize } from '@recurrsive/opportunities';
 import { noAnalysisResult } from './result.js';
 import type { ConnectionGroup } from '@recurrsive/graph';
 import { connectionCounts } from './connections.js';
@@ -121,17 +121,19 @@ function coverageLines(coverage: AnalysisCoverage): string[] {
   return lines;
 }
 
+/** Cases given of one opportunity, and places with their code across them: what an agent works through before it asks again. */
+const CASES_GIVEN: CasesSize = { cases: 20, withCode: 30 };
+
 /** An entity of the graph in a few lines: what it is, where it is, where it came from, and how many connections of each kind it has. */
 function entityLines(entity: Entity, connections: readonly ConnectionGroup[]): string[] {
   const loc = entity.source_location;
-  const lineRange = loc?.start_line ? `:${loc.start_line}${loc.end_line ? `-${loc.end_line}` : ''}` : '';
   return [
     `## ${entity.name}`,
     '',
     `- **Type:** ${entity.type}`,
     `- **Qualified Name:** ${entity.qualified_name}`,
     ...(entity.description ? [`- **Description:** ${entity.description}`] : []),
-    ...(loc?.file ? [`- **Location:** \`${loc.file}${lineRange}\``] : []),
+    ...(loc?.file ? [`- **Location:** \`${placeName({ ...loc, file: loc.file })}\``] : []),
     `- **Source:** ${entity.source}`,
     `- **Tags:** ${entity.tags.join(', ') || 'none'}`,
     ...(connections.length > 0 ? [`- **Connections:** ${connectionCounts(connections)}`] : []),
@@ -380,7 +382,7 @@ export function registerAnalyzeTools(server: McpServer): void {
 
     server,
     'get_opportunity_detail',
-    'Get the full detail of a specific opportunity including evidence, ' +
+    'Get the full detail of a specific opportunity: what is wrong case by case with the code at each place, ' +
     'impact assessment, validation plan, and rollback plan.',
     {
       id: z.string().describe('UUID of the opportunity to retrieve'),
@@ -402,8 +404,10 @@ export function registerAnalyzeTools(server: McpServer): void {
           };
         }
 
-        const failure = state.getAnalysisCache()?.explanations?.failures?.find((f) => f.opportunity_id === opp.id);
-        const detail = opportunityDetail(opp, state.getOpportunities().list(), failure?.error);
+        const cache = state.getAnalysisCache();
+        const failure = cache?.explanations?.failures?.find((f) => f.opportunity_id === opp.id);
+        const cases = casesOf(opp, cache?.findings ?? [], { kept: cache?.code }, CASES_GIVEN);
+        const detail = opportunityDetail(opp, state.getOpportunities().list(), cases, failure?.error);
 
         return {
           content: [{ type: 'text' as const, text: detail }],

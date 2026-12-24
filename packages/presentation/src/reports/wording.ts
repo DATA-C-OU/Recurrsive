@@ -59,12 +59,6 @@ export function priorityLine(o: ReportOpportunity): string {
   return `Rank ${r.rank} of ${r.of}. Priority: ${priorityFormula(r)}.`;
 }
 
-/** "src/a.ts:12–14" */
-export function locationText(l: ReportOpportunity['locations'][number]): string {
-  if (l.start_line === null) return l.file;
-  return l.end_line !== null && l.end_line !== l.start_line ? `${l.file}:${l.start_line}–${l.end_line}` : `${l.file}:${l.start_line}`;
-}
-
 /** The impact as the rules quantified it, or what would quantify it. */
 export function impactLines(o: ReportOpportunity): string[] {
   const q = o.impact.quantification;

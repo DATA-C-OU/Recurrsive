@@ -54,6 +54,15 @@
   --rc-severity-low: #8db8f4;
   --rc-severity-info: #9aaabd;
 
+  /* Code: few colors, quieter than the mark on the lines a result points at. */
+  --rc-code-bg: #0e1621;
+  --rc-code-mark: #efc274;
+  --rc-code-keyword: #b9aefc;
+  --rc-code-string: #8fd1a8;
+  --rc-code-number: #e8b98a;
+  --rc-code-comment: #8d9db1;
+  --rc-code-name: #8fc4ee;
+
   /* Fonts are self-hosted by each Next.js app. */
   --rc-font-sans: var(--font-inter, Inter), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --rc-font-mono: var(--font-jetbrains-mono, "SFMono-Regular"), ui-monospace, Menlo, Consolas, monospace;

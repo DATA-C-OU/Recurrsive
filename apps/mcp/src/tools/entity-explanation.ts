@@ -11,6 +11,7 @@
  */
 
 import type { Entity } from '@recurrsive/core';
+import { placeName } from '@recurrsive/core';
 import type { ConnectionGroup } from '@recurrsive/graph';
 import { connectionLines } from './connections.js';
 
@@ -90,13 +91,7 @@ export function formatEntityDetail(entity: Entity): string {
     lines.push(`- **Description:** ${entity.description}`);
   }
 
-  if (entity.source_location?.file) {
-    const loc = entity.source_location;
-    const lineRange = loc.start_line
-      ? `:${loc.start_line}${loc.end_line ? `-${loc.end_line}` : ''}`
-      : '';
-    lines.push(`- **Location:** \`${loc.file}${lineRange}\``);
-  }
+  if (entity.source_location?.file) lines.push(`- **Location:** \`${placeName({ ...entity.source_location, file: entity.source_location.file })}\``);
 
   lines.push(
     `- **Source:** ${entity.source}`,

@@ -18,7 +18,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { Entity, Finding } from '@recurrsive/core';
-import { EntityTypeSchema, OpportunityCategorySchema, RelationTypeSchema, SeveritySchema, inListingOrder, plural } from '@recurrsive/core';
+import { EntityTypeSchema, OpportunityCategorySchema, RelationTypeSchema, SeveritySchema, inListingOrder, placeName, plural } from '@recurrsive/core';
 import { CATEGORY_DIMENSION, HEALTH_DIMENSIONS } from '@recurrsive/engine';
 import type { ExtendedGraphClient } from '@recurrsive/graph';
 import { state } from '../state.js';
@@ -57,12 +57,7 @@ function formatFindingSummary(finding: Finding): string {
 
   if (finding.locations.length > 0) {
     lines.push('', '**Locations:**');
-    for (const loc of finding.locations) {
-      const lineRange = loc.start_line
-        ? `:${loc.start_line}${loc.end_line ? `-${loc.end_line}` : ''}`
-        : '';
-      lines.push(`- \`${loc.file}${lineRange}\``);
-    }
+    for (const loc of finding.locations) lines.push(`- \`${placeName(loc)}\``);
   }
 
   return lines.join('\n');
@@ -383,10 +378,7 @@ export function registerInspectTools(server: McpServer): void {
           if (entity.description) {
             lines.push(`- **Description:** ${entity.description}`);
           }
-          if (entity.source_location) {
-            const loc = entity.source_location;
-            lines.push(`- **Location:** ${loc.file}:${loc.start_line}-${loc.end_line}`);
-          }
+          if (entity.source_location?.file) lines.push(`- **Location:** ${placeName({ ...entity.source_location, file: entity.source_location.file })}`);
           lines.push('');
         }
 

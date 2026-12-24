@@ -24,7 +24,7 @@ import type {
   ProjectBrief,
   ProjectInfo,
 } from '@recurrsive/core';
-import { createLogger, nowISO } from '@recurrsive/core';
+import { createLogger, nowISO, type KeptCode } from '@recurrsive/core';
 import type { ReportInput } from '@recurrsive/presentation';
 
 const logger = createLogger({ context: { component: 'mcp:state' } });
@@ -66,6 +66,8 @@ export interface AnalysisCache {
   coverage: AnalysisCoverage;
   /** The gate rules in force for the project: its own, read from its configuration, or the defaults. */
   gate: GateRulesInForce;
+  /** The lines of code the results point at. */
+  code: KeptCode;
 }
 
 // ---------------------------------------------------------------------------
@@ -220,6 +222,7 @@ export class ServerState {
       ...(production ? { production } : {}),
       coverage: run.coverage,
       gate: run.gate,
+      code: run.code,
       ...(run.facts.commit ? { commit: run.facts.commit } : {}),
     };
     this.analysisCache = cache;
@@ -284,6 +287,7 @@ export class ServerState {
       project: { name: this.getProjectInfo().name, commit: cache.commit ?? null },
       analyzedAt: cache.analyzedAt,
       findings: cache.findings,
+      code: cache.code,
       opportunities: this.getOpportunities().list(),
       coverage: cache.coverage,
       gate: cache.gate,

@@ -24,7 +24,7 @@
  * kept on the project's record with why, and the work that caused it goes on.
  */
 
-import { createLogger, nowISO, plural, type Opportunity, inTextOrder } from '@recurrsive/core';
+import { createLogger, nowISO, placeName, plural, sourceUrl, type Opportunity, inTextOrder } from '@recurrsive/core';
 import { store } from '../store.js';
 import { decryptSecret, encryptSecret } from '../secret-box.js';
 import { safeFetch } from '../security/outbound.js';
@@ -272,10 +272,9 @@ function dashboardLink(project: ProjectRecord, opportunity: Opportunity): string
 /** The issue's body: the problem, where it is (linked at the analyzed commit), the recommended fix, and how it closes. */
 export function issueBody(project: ProjectRecord, repo: IssueRepository, opportunity: Opportunity, commit: string | undefined): string {
   const at = commit ?? 'HEAD';
-  const places = opportunity.locations.slice(0, 25).map((l) => {
-    const line = l.start_line !== undefined ? `#L${l.start_line}` : '';
-    return `- [\`${l.file}${l.start_line !== undefined ? `:${l.start_line}` : ''}\`](${repo.web}/${repo.owner}/${repo.name}/blob/${at}/${l.file.split('/').map(encodeURIComponent).join('/')}${line})`;
-  });
+  const page = { kind: 'github', web: `${repo.web}/${repo.owner}/${repo.name}` } as const;
+  // A file the project does not have (the README a rule says is missing) is named and not linked: its page would be empty
+  const places = opportunity.locations.slice(0, 25).map((l) => (opportunity.found_in?.[l.file] === '' ? `- \`${l.file}\`` : `- [\`${placeName(l)}\`](${sourceUrl(page, at, l)})`));
   const more = opportunity.locations.length - places.length;
   const link = dashboardLink(project, opportunity);
   return [

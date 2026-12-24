@@ -72,6 +72,7 @@ vi.mock('../../output/terminal.js', () => ({
   info: vi.fn(),
   bold: vi.fn((t: string) => t),
   cyan: vi.fn((t: string) => t),
+  withCode: vi.fn((t: string) => t),
   dim: vi.fn((t: string) => t),
   green: vi.fn((t: string) => t),
   yellow: vi.fn((t: string) => t),
@@ -130,6 +131,7 @@ function makeOpportunity(overrides: Record<string, unknown> = {}) {
     evidence: [],
     locations: [],
     validation: { steps: [], success_criteria: [] },
+    reasoning: { proposer: 'rule:architecture.test' },
     ...overrides,
   };
 }

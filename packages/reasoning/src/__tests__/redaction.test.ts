@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { extractFacts } from '@recurrsive/engine';
 import { REDACTED_KEY_MATERIAL } from '@recurrsive/core';
-import { Checkout, readSourceExcerpt } from '../excerpt.js';
+import { Checkout, sourceExcerpt } from '@recurrsive/engine';
 import { codeContext, ShownLines, type CodeContext, lookupFilesOf } from '../context.js';
 
 // An access key ID as AWS issues one (its documented example, ending in EXAMPLE, is no credential) and a private key,
@@ -64,15 +64,22 @@ function expectNoSecret(text: string): void {
   for (const m of MATERIAL) expect(text).not.toContain(m.slice(0, 16));
 }
 
+/** The code at a line, as the reasoning step reads it from the checkout. */
+async function excerptAt(file: string, line: number): Promise<string | null> {
+  const checkout = new Checkout(repo);
+  await checkout.load([file]);
+  return sourceExcerpt(checkout, file, line);
+}
+
 describe('what is read from the checkout for the model', () => {
   it('shows a key\'s first characters and its length at its location, never the key', async () => {
-    const excerpt = (await readSourceExcerpt(repo, 'src/storage.ts', 3))!;
+    const excerpt = (await excerptAt('src/storage.ts', 3))!;
     expect(excerpt).toContain("    3 | export const ACCESS_KEY_ID = 'AKIA… (20 chars)';");
     expectNoSecret(excerpt);
   });
 
   it('keeps a private key\'s header and drops its material, line by line, keeping the numbering', async () => {
-    const excerpt = (await readSourceExcerpt(repo, 'src/deploy.ts', 1))!;
+    const excerpt = (await excerptAt('src/deploy.ts', 1))!;
     expect(excerpt.split('\n')).toEqual([
       `    1 | export const DEPLOY_KEY = \`${BEGIN}`,
       `    2 | ${REDACTED_KEY_MATERIAL}`,

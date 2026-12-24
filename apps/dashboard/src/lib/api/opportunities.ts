@@ -8,7 +8,7 @@
  */
 
 import { apiFetch, apiFetchPage, query, seg, type Page } from './client';
-import type { Evidence, Severity, SourceLocation } from './analysis';
+import type { Evidence, PlaceWithCode, Severity, SourceLocation } from './analysis';
 import type { IssueLinkInfo } from './connections';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -179,6 +179,27 @@ export const STATUS_MOVES: Readonly<Record<OpportunityStatus, readonly Opportuni
   archived: ['proposed'],
 };
 
+/** One finding of an opportunity's rule: what is wrong there, the code, and what else it rests on. */
+export interface OpportunityCase {
+  finding_id: string;
+  statement: string;
+  severity: Severity;
+  locations: PlaceWithCode[];
+  /** What it rests on besides the places: the commits a rule counted. */
+  evidence: Evidence[];
+}
+
+/** What is wrong and where, in the latest analysis: given with one opportunity, never in a list of them. */
+export interface OpportunityCases {
+  /** The most severe first; none when the latest analysis found nothing of its rule. */
+  cases: OpportunityCase[];
+  case_count: number;
+  /** Why some places have no code; null when each has. */
+  code_note: string | null;
+}
+
+export interface OpportunityWithCases extends Opportunity, OpportunityCases {}
+
 export interface Opportunity {
   id: string;
   title: string;
@@ -254,8 +275,8 @@ export function getOpportunities(params: OpportunitiesQuery = {}): Promise<Page<
 }
 
 /** `GET /api/v1/opportunities/:id` */
-export function getOpportunity(id: string): Promise<Opportunity> {
-  return apiFetch<Opportunity>(`/api/v1/opportunities/${seg(id)}`);
+export function getOpportunity(id: string): Promise<OpportunityWithCases> {
+  return apiFetch<OpportunityWithCases>(`/api/v1/opportunities/${seg(id)}`);
 }
 
 /**
@@ -267,8 +288,8 @@ export function updateOpportunityStatus(
   status: OpportunityStatus,
   reason?: string,
   falsePositive?: boolean,
-): Promise<Opportunity> {
-  return apiFetch<Opportunity>(`/api/v1/opportunities/${seg(id)}`, {
+): Promise<OpportunityWithCases> {
+  return apiFetch<OpportunityWithCases>(`/api/v1/opportunities/${seg(id)}`, {
     method: 'PATCH',
     body: {
       status,

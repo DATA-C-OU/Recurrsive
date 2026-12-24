@@ -2,7 +2,15 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Checkout, MAX_EXCERPT_LINES, readSourceExcerpt, sourceExcerpt } from '../excerpt.js';
+import { MAX_EXCERPT_LINES } from '@recurrsive/core';
+import { Checkout, sourceExcerpt } from '../checkout.js';
+
+/** One place's excerpt, as the reasoning step reads it. */
+async function readSourceExcerpt(root: string, file: string, line: number, endLine?: number): Promise<string | null> {
+  const checkout = new Checkout(root);
+  await checkout.load([file]);
+  return sourceExcerpt(checkout, file, line, endLine);
+}
 
 let base = '';
 let repo = '';
@@ -21,7 +29,7 @@ beforeAll(async () => {
 
 afterAll(() => rm(base, { recursive: true, force: true }));
 
-describe('readSourceExcerpt', () => {
+describe('the code at a place, read from the checkout', () => {
   it('returns the numbered line a location points at, with three lines either side', async () => {
     expect((await readSourceExcerpt(repo, 'src/a.ts', 10))!.split('\n')).toEqual(['    7 | line 7', '    8 | line 8', '    9 | line 9', '   10 | line 10', '   11 | line 11', '   12 | line 12', '   13 | line 13']);
     expect((await readSourceExcerpt(repo, 'src/a.ts', 1))!.split('\n')).toEqual(['    1 | line 1', '    2 | line 2', '    3 | line 3', '    4 | line 4']);

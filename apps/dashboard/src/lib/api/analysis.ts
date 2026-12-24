@@ -58,6 +58,20 @@ export interface SourceLocation {
   commit?: string;
 }
 
+/** Lines of a file as they were in the analyzed commit, credentials redacted; `gap` says which of a long stretch are left out. */
+export interface CodeExcerpt {
+  lines: Array<{ n: number; text: string }>;
+  gap?: { from: number; to: number };
+}
+
+/** A place as a page shows it: with its code when it was kept, and its address on the repository's host when that is known. */
+export interface PlaceWithCode extends SourceLocation {
+  code?: CodeExcerpt;
+  url?: string;
+  /** What it is about when it is not lines of a file: the whole of one, one the project does not have, or the project itself. */
+  about?: { kind: 'file'; lines: number } | { kind: 'missing' } | { kind: 'project' };
+}
+
 /** Rule metadata the engine attaches to every finding. */
 export interface FindingMetadata {
   rule_id?: string;
@@ -86,6 +100,13 @@ export interface Finding {
   tags: string[];
   metadata?: FindingMetadata;
   created_at: string;
+}
+
+/** One finding, with the code at its places. */
+export interface FindingWithCode extends Finding {
+  locations: PlaceWithCode[];
+  /** Why some of its places have no code; null when each has. */
+  code_note: string | null;
 }
 
 export interface FindingsSummary {
@@ -266,8 +287,8 @@ export function getFindings(params: FindingsQuery = {}): Promise<Page<Finding>> 
 }
 
 /** `GET /api/v1/findings/:id` */
-export function getFinding(id: string): Promise<Finding> {
-  return apiFetch<Finding>(`/api/v1/findings/${seg(id)}`);
+export function getFinding(id: string): Promise<FindingWithCode> {
+  return apiFetch<FindingWithCode>(`/api/v1/findings/${seg(id)}`);
 }
 
 /** `GET /api/v1/findings/summary` */

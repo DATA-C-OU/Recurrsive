@@ -19,6 +19,17 @@ they remain in the git history.
 - 53 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
 - `data.object-reconstruction-drops-fields`: a typed object copy that enumerates fields from a same-type source but silently omits others; deliberately limited to local, statically provable type/source evidence.
+- The code is on the page. A finding and each case of an opportunity show the
+  lines they point at, as they were in the analyzed commit, marked and
+  colored, with the way to them on the repository's host; the model's reading
+  of a place and the commits a rule counted stand beside it. The same cases
+  are in the CLI's `opportunities --detail`, the MCP tools, the reports
+  (Markdown, HTML, JSON) and, as snippets, in SARIF. An analysis keeps those
+  lines for it, credentials redacted: `output.code: false` in a repository's
+  configuration keeps none, and an admin can turn it off for a server.
+- A credential redacted on one line is redacted wherever else in the file it
+  stands, no preview of one shows more than a quarter of it, and a template's
+  expression (`password = '${hash(input)}'`) is not taken for one.
 - A rule for waits and retries that give up without saying so
   (`reliability.silent-wait`): a loop bounded by a count of tries that
   sleeps and can stop early, after which nothing says it ran out, in product

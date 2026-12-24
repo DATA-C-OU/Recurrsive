@@ -49,18 +49,20 @@ describe('OpportunityDetail', () => {
     const { unmount } = render(<OpportunityDetail opportunity={makeOpportunity({ problem: 'src/a.ts has 1,700 lines.' })} />);
     const one = screen.getByRole('heading', { name: 'Problem' }).parentElement!;
     expect(within(one).getByText('src/a.ts has 1,700 lines.').tagName).toBe('P');
-    expect(within(one).queryByRole('list')).toBeNull();
+    expect(within(one).getAllByRole('list').map((list) => list.getAttribute('aria-label'))).toEqual(['Where it was found']);
     unmount();
 
     render(<OpportunityDetail opportunity={makeOpportunity({ problem: '`a` is exported from src/a.ts, and no product code uses it.\n`b` and `c` are exported from src/b.ts, and no product code uses them.\n…and 3 more.' })} />);
     const several = screen.getByRole('heading', { name: 'Problem' }).parentElement!;
     // A name written in backticks is code: shown as code, the backticks not shown
-    expect(within(several).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+    const [statements, places] = within(several).getAllByRole('list');
+    expect(within(statements!).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
       'a is exported from src/a.ts, and no product code uses it.',
       'b and c are exported from src/b.ts, and no product code uses them.',
       '…and 3 more.',
     ]);
-    expect([...several.querySelectorAll('code')].map((c) => c.textContent)).toEqual(['a', 'b', 'c']);
+    expect([...statements!.querySelectorAll('code')].map((c) => c.textContent)).toEqual(['a', 'b', 'c']);
+    expect(within(places!).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['package.json:1']);
   });
 
   it('shows names in backticks as code wherever the engine or the model wrote them, and reads no other markup', () => {
@@ -72,9 +74,7 @@ describe('OpportunityDetail', () => {
     expect(recommendation.querySelector('code')?.textContent).toBe('recurrsive-ignore <rule-id> -- <reason>');
     expect(recommendation.textContent).toContain('**Not bold**, <b>not a tag</b>.');
     expect(recommendation.querySelector('b')).toBeNull();
-    const problem = screen.getByRole('heading', { name: 'Problem' }).parentElement!;
-    expect(problem.textContent).toContain('A backtick alone (`) stays as written.');
-    expect(problem.querySelector('code')).toBeNull();
+    expect(screen.getByText('A backtick alone (`) stays as written.').querySelector('code')).toBeNull();
   });
 
   it('says the impact is not quantified and lists the missing data', () => {
@@ -169,8 +169,8 @@ describe('OpportunityDetail', () => {
     expect(screen.getByText('Monorepos keep one lockfile at the root')).toBeInTheDocument();
     const checked = screen.getByTestId('explanation-findings');
     expect(within(checked).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'Confirmedpackage.json:1Dependencies with ranges and no lockfile beside it.',
-      'Likely false positiveexamples/package.json:1An example never installed in CI.',
+      'package.json:1Confirmed Dependencies with ranges and no lockfile beside it.',
+      'examples/package.json:1Likely false positive An example never installed in CI.',
     ]);
     expect(screen.getByText(/Findings checked \(2 of 1 location/)).toBeInTheDocument();
     expect(screen.getByTestId('explanation-priority')).toHaveTextContent('Priority here: Medium and certain');

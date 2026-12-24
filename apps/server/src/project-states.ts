@@ -37,6 +37,9 @@ const logger = createLogger({ context: { component: 'server:projects' } });
 /** Project states kept open at once (each holds its results and an open SQLite graph). */
 const MAX_OPEN = 8;
 
+/** What the store keeps of a project's analyses, each under the path it is analyzed at: what goes when it is deleted, and follows it when it moves. */
+const KEPT_BY_PATH = ['analysis_cache', 'analysis_code', 'analysis_history', 'outcomes'] as const;
+
 /** An error with the HTTP status the route should answer with. */
 export class HttpError extends Error {
   constructor(public readonly statusCode: number, message: string, public readonly code?: string) {
@@ -427,9 +430,7 @@ export class ProjectStates {
       this.open.delete(analysedPath);
       await open.dispose();
     }
-    await store.delete('analysis_cache', analysedPath);
-    await store.delete('analysis_history', analysedPath);
-    await store.delete('outcomes', analysedPath);
+    for (const table of KEPT_BY_PATH) await store.delete(table, analysedPath);
     const graph = projectGraphPath(analysedPath);
     if (graph !== ':memory:') for (const suffix of ['', '-wal', '-shm']) await rm(graph + suffix, { force: true });
     // The facts its files gave go with it
@@ -489,7 +490,7 @@ export class ProjectStates {
       await open.dispose();
     }
     // Copies first, the record next, the old entries last: stopped anywhere, the project still reads whole
-    for (const table of ['analysis_cache', 'analysis_history', 'outcomes']) {
+    for (const table of KEPT_BY_PATH) {
       const kept = await store.get<unknown>(table, from);
       if (kept !== null) await store.set(table, to, kept);
     }
@@ -501,9 +502,7 @@ export class ProjectStates {
     const [factsFrom, factsTo] = [projectFactCachePath(from), projectFactCachePath(to)];
     if (factsFrom && factsTo) await rename(factsFrom, factsTo).catch(() => undefined); // none yet: the next analysis writes them
     await store.set('projects', moved.id, moved);
-    await store.delete('analysis_cache', from);
-    await store.delete('analysis_history', from);
-    await store.delete('outcomes', from);
+    for (const table of KEPT_BY_PATH) await store.delete(table, from);
     logger.info(`Project ${record.name} follows its repository to ${repository}`);
     return moved;
   }

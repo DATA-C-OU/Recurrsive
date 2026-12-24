@@ -5,6 +5,7 @@
  * {@link ProjectFacts}. Shared by the CLI, MCP server and API server.
  */
 
+export { Checkout, sourceExcerpt } from './checkout.js';
 export { extractFacts, isCheckedCode } from './facts.js';
 export { FileFactCache, userFactCacheFile } from './fact-cache.js';
 export { extractorVersion, engineVersion } from './code-version.js';
@@ -41,5 +42,5 @@ export {
 export type { MetricSeries, ParsedMetrics, ProductionAlert, ProductionSignals, ReadMetricsOptions } from './runtime.js';
 export { applySuppressions, extractInlineSuppressions, parseIgnoreFile, IGNORE_FILE } from './suppressions.js';
 export type { SuppressedLocation, SuppressionResult } from './suppressions.js';
-export { outputDirectoryOf, readStoredAnalysis } from './stored-analysis.js';
+export { outputDirectoryOf, readStoredAnalysis, readStoredCode, writeStoredCode } from './stored-analysis.js';
 export type { StoredAnalysis } from './stored-analysis.js';

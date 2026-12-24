@@ -11,6 +11,7 @@
 
 import type { GateVerdict, Opportunity } from '@recurrsive/core';
 import type { CoverageReport } from '@recurrsive/engine';
+import type { OpportunityCases } from '@recurrsive/opportunities';
 
 /** GET /api/v1/projects, /projects/:id (apps/server/src/project-records.ts). */
 export interface ProjectRecord {
@@ -183,3 +184,6 @@ export type ServerOpportunity = Opportunity & {
   ranking: { rank: number | null; of: number };
   issue?: ServerIssueLink | null;
 };
+
+/** GET /api/v1/opportunities/:id: with its cases in the latest analysis, and the code of each. */
+export type ServerOpportunityWithCases = ServerOpportunity & OpportunityCases;

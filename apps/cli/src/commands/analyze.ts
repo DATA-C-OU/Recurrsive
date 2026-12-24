@@ -36,6 +36,7 @@ import { formatDuration, SeveritySchema, plural } from '@recurrsive/core';
 import {
   analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, describeUnreadable, evaluateGate, healthIndex, healthOfPoints, productionEstimators,
   readProductionMetrics, readStoredAnalysis, reconcileScopeOf, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, userFactCacheFile, withFailOn,
+  writeStoredCode,
 } from '@recurrsive/engine';
 import { notAskedLines } from '../output/not-asked.js';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
@@ -318,6 +319,7 @@ async function persist(request: Request, opts: AnalyzeFlags, result: Result): Pr
 
   await writeFile(join(outputDir, 'findings.json'), JSON.stringify(findings, null, 2), 'utf-8');
   await new OpportunityManager(reasoned.opportunities).save(join(outputDir, 'opportunities.json'));
+  await writeStoredCode(outputDir, run.code);
   const summary = summaryOf(result, Boolean(opts.explain));
   await writeFile(join(outputDir, 'analysis.json'), JSON.stringify(summary, null, 2), 'utf-8');
   // One line per run, read by `recurrsive timeline`.
@@ -330,6 +332,7 @@ async function persist(request: Request, opts: AnalyzeFlags, result: Result): Pr
     project: { name: facts.name, commit: facts.commit ?? null },
     analyzedAt: run.startedAt,
     findings,
+    code: run.code,
     opportunities: reasoned.opportunities,
     coverage: run.coverage,
     gate: run.gate,

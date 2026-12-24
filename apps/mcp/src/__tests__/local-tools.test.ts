@@ -64,16 +64,19 @@ describe('local tools on a real analysis', () => {
     const detail = await callTool('get_opportunity_detail', { id });
     expect(detail.isError).toBe(false);
     expect(detail.text).toContain(`**ID:** ${id}`);
-    expect(detail.text).toContain('## Evidence');
+    expect(detail.text).toContain('## What is wrong, and where');
 
-    // A problem of several statements (one per finding) is a list, in the detail and in the list of opportunities
+    // Every finding is a case, with the code of its places; the list of opportunities states them
     const run = await analyzeProject(dir);
     const several = run.opportunities.find((o) => o.problem.includes('\n'))!;
     const bullets = several.problem.split('\n').map((s) => `- ${s}`).join('\n');
-    expect((await callTool('get_opportunity_detail', { id: several.id })).text).toContain(`## Problem\n\n${bullets}\n`);
+    const cases = (await callTool('get_opportunity_detail', { id: several.id })).text;
+    several.problem.split('\n').forEach((statement, i) => expect(cases).toContain(`\n${i + 1}. ${statement}\n`));
+    const { file, start_line: line } = several.locations[0]!;
+    expect(cases).toMatch(new RegExp(`\n\`${file.replace(/[.]/g, '\\.')}:${line}[^\n]*\`\n\n\`\`\`\n[^]*\n +${line} \\| `));
     expect((await callTool('get_opportunities', { top_n: run.opportunities.length })).text).toContain(`**Problem:**\n\n${bullets}\n`);
     const one = run.opportunities.find((o) => !o.problem.includes('\n'))!;
-    expect((await callTool('get_opportunity_detail', { id: one.id })).text).toContain(`## Problem\n\n${one.problem}\n`);
+    expect((await callTool('get_opportunity_detail', { id: one.id })).text).toContain(`\n1. ${one.problem}\n`);
   });
 
   it('list_findings, query_graph and search_graph read the run\'s findings and graph', async () => {

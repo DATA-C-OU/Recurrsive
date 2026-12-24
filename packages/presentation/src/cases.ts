@@ -1,0 +1,55 @@
+/**
+ * @module @recurrsive/presentation/cases
+ *
+ * An opportunity's cases as Markdown: what is wrong, where, and the code
+ * there. The reports and the MCP tools write them with this; the dashboard
+ * and the terminal draw the same cases.
+ *
+ * @packageDocumentation
+ */
+
+import { evidenceLines, inCode, placeShown, plural, renderExcerpt, type PlaceWithCode } from '@recurrsive/core';
+import type { OpportunityCase, OpportunityCases } from '@recurrsive/opportunities';
+
+/** Text between fences longer than any run of backticks in it: whatever a repository's code holds, the block ends where it ends. */
+export function fenced(text: string): string[] {
+  const longest = (text.match(/`{3,}/g) ?? []).reduce((most, run) => Math.max(most, run.length), 2);
+  const fence = '`'.repeat(longest + 1);
+  return [fence, text, fence];
+}
+
+/** A place's name, leading to it on the repository's host when its address is known, and what is to be said of it. */
+function placeLine(place: PlaceWithCode): string {
+  const { name, note } = placeShown(place);
+  const link = place.about?.kind === 'project' ? name : place.url ? `[\`${name}\`](${place.url})` : `\`${name}\``;
+  return note ? `${link} (${note})` : link;
+}
+
+/** Places of one case written out, at most; the others are counted. */
+const PLACES_SHOWN = 5;
+
+function oneCase(c: OpportunityCase, n: number): string[] {
+  const places = c.locations.slice(0, PLACES_SHOWN);
+  const more = c.locations.length - places.length;
+  return [
+    `${n}. ${c.statement}`,
+    '',
+    ...places.flatMap((place) => [placeLine(place), ...(place.code ? ['', ...fenced(renderExcerpt(place.code))] : []), '']),
+    ...(more > 0 ? [`and ${plural(more, 'more place')}`, ''] : []),
+    // What it rests on besides the code: the commits a rule counted
+    ...c.evidence.flatMap((e) => {
+      const [description = e.description, ...rest] = evidenceLines(e);
+      return [description, '', ...rest.map((line) => `- ${inCode(line, 200)}`), ...(rest.length > 0 ? [''] : [])];
+    }),
+  ];
+}
+
+/** Cases as Markdown lines, numbered, with how many more there are and why some have no code. */
+export function caseLines({ cases, case_count: count, code_note: note }: OpportunityCases): string[] {
+  const more = count - cases.length;
+  return [
+    ...(note ? [`_${note}_`, ''] : []),
+    ...cases.flatMap((c, i) => oneCase(c, i + 1)),
+    ...(more > 0 ? [`and ${more} more`, ''] : []),
+  ];
+}

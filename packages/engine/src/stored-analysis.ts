@@ -2,16 +2,16 @@
  * What a project's directory keeps of its latest analysis, for the next one
  * to compare with: the opportunities with the decisions made on them, the
  * locations each rule had suppressed, and the engine that made it. The CLI
- * writes it (`recurrsive analyze`); the CLI and the local MCP tools both
+ * writes it (`recurrsive analyze`), with the code its results point at; the CLI and the local MCP tools both
  * read it here, so a decision recorded in a directory is the directory's,
  * whichever of them analyzes it next.
  */
 
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { RecurrsiveConfigSchema, type Opportunity } from '@recurrsive/core';
+import { DEFAULT_OUTPUT_DIRECTORY, KeptCodeSchema, type KeptCode, type Opportunity } from '@recurrsive/core';
 import { OpportunityManager } from '@recurrsive/opportunities';
-import { projectConfigFileAt, readProjectConfigData } from './project-config.js';
+import { projectConfigOf } from './project-config.js';
 
 export interface StoredAnalysis {
   /** The opportunities as they were kept, each with its status and the reason of its decision. */
@@ -28,16 +28,7 @@ export interface StoredAnalysis {
  * says nothing, has no configuration, or has one that cannot be read.
  */
 export async function outputDirectoryOf(root: string): Promise<string> {
-  const file = projectConfigFileAt(root);
-  if (file) {
-    try {
-      const config = RecurrsiveConfigSchema.safeParse(await readProjectConfigData(join(root, file)));
-      if (config.success) return resolve(root, config.data.output.directory);
-    } catch {
-      // the gate says what is wrong with the file; the results are where they are by default
-    }
-  }
-  return resolve(root, '.recurrsive');
+  return resolve(root, (await projectConfigOf(root))?.output.directory ?? DEFAULT_OUTPUT_DIRECTORY);
 }
 
 async function readJson(path: string): Promise<unknown> {
@@ -46,6 +37,19 @@ async function readJson(path: string): Promise<unknown> {
   } catch {
     return null; // not there, or not what this version reads: nothing is kept
   }
+}
+
+const CODE_FILE = 'code.json';
+
+/** Keep the code an analysis' results point at in its output directory. */
+export async function writeStoredCode(outputDir: string, code: KeptCode): Promise<void> {
+  await writeFile(join(outputDir, CODE_FILE), JSON.stringify(code), 'utf-8');
+}
+
+/** The code kept with the directory's latest analysis; null when it keeps none, or none this version reads. */
+export async function readStoredCode(outputDir: string): Promise<KeptCode | null> {
+  const code = KeptCodeSchema.safeParse(await readJson(join(outputDir, CODE_FILE)));
+  return code.success ? code.data : null;
 }
 
 /** What the directory keeps of the analysis before; null when it keeps none (a first analysis, or files this version cannot read). */

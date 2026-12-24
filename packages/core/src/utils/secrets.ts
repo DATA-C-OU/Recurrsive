@@ -32,9 +32,9 @@ export const SECRET_PATTERNS: ReadonlyArray<readonly [SecretKind, RegExp]> = [
  */
 export const SECRET_NAME = /(passw(or)?d|passphrase|secret|secret[_-]?(access[_-]?)?key|api[_-]?key|(api|auth|access|refresh|bearer|session)[_-]?token|private[_-]?key|(signing|encryption|master)[_-]?key|client[_-]?secret)$/i;
 
-/** What may be shown of a secret: its first four characters and its length. */
+/** What may be shown of a secret: its first characters, four at most and never more than a quarter of it, and its length. */
 export function secretPreview(value: string): string {
-  return `${value.slice(0, 4)}… (${value.length} chars)`;
+  return `${value.slice(0, Math.min(4, Math.floor(value.length / 4)))}… (${value.length} chars)`;
 }
 
 const PRIVATE_KEY_BEGIN = /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----/;
@@ -57,6 +57,8 @@ const SECRET_ASSIGNMENT = /(?<![\w$.-])([A-Za-z_$][\w$.-]*)(["']?\s*(?::|=|:=|=>
  */
 const LINE_ASSIGNMENT = /^(\s*(?:export\s+)?)([A-Za-z_][\w.-]*)(\s*[=:]\s*)([^\s"'`#]{8,})(\s*(?:#.*)?)$/;
 const NOT_A_LITERAL = /[(){}<>,;$]|^(process\.env|os\.environ|import\.meta|env\.|ENV\[)/;
+/** A value that begins as a template's expression (`${hash(password)}`, `{{ .Values.password }}`, `%(password)s`): what is written is code, not a credential. */
+const EXPRESSION = /^(?:\$\{|\{\{|<%|%[({])/;
 /** The password in a connection string: `postgres://app:s3cr3t@db/app` (the scheme starts where no scheme character precedes it, which keeps the match linear). */
 const URL_PASSWORD = /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/[^\s:@/'"`]+:)([^\s@/'"`]+)@/gi;
 
@@ -67,10 +69,15 @@ const URL_PASSWORD = /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/[^\s:@/'"`]+:)([^\s
  * material after it on the line does not.
  */
 export function redactSecrets(line: string): string {
+  return redactLine(line, secretPreview);
+}
+
+/** A line with each credential in it given to `preview`, and what that answers in its place. */
+function redactLine(line: string, preview: (value: string) => string): string {
   let out = line;
   if (ANY_TOKEN.test(out)) {
     for (const [kind, re] of SECRET_PATTERNS) {
-      if (kind !== 'private_key') out = out.replace(re, (value) => secretPreview(value));
+      if (kind !== 'private_key') out = out.replace(re, (value) => preview(value));
     }
   }
   const begin = PRIVATE_KEY_BEGIN.exec(out);
@@ -84,15 +91,15 @@ export function redactSecrets(line: string): string {
   }
   if (/[:=]/.test(out)) {
     out = out.replace(SECRET_ASSIGNMENT, (whole, name: string, op: string, quote: string, value: string) =>
-      (SECRET_NAME.test(name) && !value.includes('…') ? `${name}${op}${quote}${secretPreview(value)}${quote}` : whole));
+      (SECRET_NAME.test(name) && !value.includes('…') && !EXPRESSION.test(value) ? `${name}${op}${quote}${preview(value)}${quote}` : whole));
     const line = LINE_ASSIGNMENT.exec(out);
     if (line && SECRET_NAME.test(line[2]!) && !NOT_A_LITERAL.test(line[4]!) && !line[4]!.includes('…')) {
-      out = `${line[1]}${line[2]}${line[3]}${secretPreview(line[4]!)}${line[5]}`;
+      out = `${line[1]}${line[2]}${line[3]}${preview(line[4]!)}${line[5]}`;
     }
   }
   if (out.includes('://')) {
     out = out.replace(URL_PASSWORD, (whole, head: string, password: string) =>
-      (/^[$<{%]/.test(password) || password.includes('…') ? whole : `${head}${secretPreview(password)}@`));
+      (/^[$<{%]/.test(password) || password.includes('…') ? whole : `${head}${preview(password)}@`));
   }
   return out;
 }
@@ -108,14 +115,36 @@ const MAX_KEY_LINE = 256;
 const KEY_TAIL = /^[\s"'`]*[A-Za-z0-9+/=]+[\s"'`,;+\\n]*$/;
 
 /**
+ * A credential that is not also a word: it holds a digit, or letters of both
+ * cases and something else. Only such a value is looked for in the rest of
+ * the file: a password that reads `password` is everywhere in one.
+ */
+const TELLING = /\d|(?=.*[a-z])(?=.*[A-Z]).*[^A-Za-z]/;
+/** Credentials of one file looked for in its other lines, at most. */
+const MOST_LOOKED_FOR = 100;
+
+/**
  * The lines of a file with every credential redacted ({@link redactSecrets}),
- * and the material of a private key, which spans the lines after its header,
+ * wherever else in the file it stands (`// the admin's is Sup3r-…` beside the
+ * hash of it), and the material of a private key, which spans the lines after its header,
  * replaced line by line up to its footer. As many lines as given, in the same
  * order, so line numbers still point where they did. Only lines that look
  * like key material are taken as such: a line that names the header in code
  * (a PEM parser) does not hide the code after it.
  */
 export function redactSecretLines(lines: readonly string[]): string[] {
+  const found = new Set<string>();
+  const once = redactedLines(lines, (value) => {
+    if (value.length >= 8 && found.size < MOST_LOOKED_FOR && TELLING.test(value)) found.add(value);
+    return secretPreview(value);
+  });
+  if (found.size === 0) return once;
+  // The longest first: one credential may be the beginning of another
+  const values = [...found].sort((a, b) => b.length - a.length);
+  return once.map((line) => values.reduce((shown, value) => (shown.includes(value) ? shown.replaceAll(value, () => secretPreview(value)) : shown), line));
+}
+
+function redactedLines(lines: readonly string[], preview: (value: string) => string): string[] {
   const out: string[] = [];
   let inKey = false;
   let material = false; // a full line of the key's material has been seen
@@ -124,7 +153,7 @@ export function redactSecretLines(lines: readonly string[]): string[] {
       const end = PRIVATE_KEY_END.exec(line);
       if (end) {
         inKey = false;
-        out.push(redactSecrets(`${line.slice(0, end.index).trim() ? REDACTED_KEY_MATERIAL : line.slice(0, end.index)}${line.slice(end.index)}`));
+        out.push(redactLine(`${line.slice(0, end.index).trim() ? REDACTED_KEY_MATERIAL : line.slice(0, end.index)}${line.slice(end.index)}`, preview));
         continue;
       }
       if (line.trim() === '') {
@@ -144,7 +173,7 @@ export function redactSecretLines(lines: readonly string[]): string[] {
       inKey = true;
       material = false;
     }
-    out.push(redactSecrets(line));
+    out.push(redactLine(line, preview));
   }
   return out;
 }

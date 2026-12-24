@@ -308,7 +308,7 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(result.projects[0]).toMatchObject({ repository: dir, language: 'typescript', healthScore: health.overall, engineChanged: false });
     expect(result.projects[0].lastAnalysis).toEqual(expect.any(String));
     expect(Object.keys(result.projects[0]).sort()).toEqual(
-      ['branch', 'createdAt', 'description', 'engineChanged', 'engineVersion', 'frameworks', 'healthScore', 'id', 'language', 'lastAnalysis', 'name', 'repository', 'slug', 'updatedAt'],
+      ['branch', 'commitsUrl', 'createdAt', 'description', 'engineChanged', 'engineVersion', 'frameworks', 'healthScore', 'id', 'language', 'lastAnalysis', 'name', 'repository', 'slug', 'updatedAt'],
     );
   });
 
@@ -344,6 +344,13 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(verified).toMatchObject({ id: fixedId, status: 'validated', resolution: 'verified', issue: null });
 
     const target = listed.opportunities[0];
+    // One in full: each case with its places and their code as numbered text, said once
+    const inFull = await toolJson('get_server_opportunity', { id: target.id });
+    expect(inFull.cases).toHaveLength(inFull.case_count);
+    expect(inFull.cases[0].places[0].at).toMatch(/:\d+/);
+    expect(inFull.cases[0].places[0].code).toMatch(/^ +\d+ \| /);
+    expect(inFull).not.toHaveProperty('locations');
+    expect(inFull).not.toHaveProperty('evidence');
     const accepted = await toolJson('decide_opportunity', { id: target.id, status: 'accepted', reason: 'taken on by the agent' });
     expect(accepted).toMatchObject({ id: target.id, status: 'accepted', decision_reason: 'taken on by the agent' });
     // A rejection says whether the finding is wrong here; a move the server does not allow is its refusal

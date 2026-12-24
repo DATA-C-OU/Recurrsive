@@ -14,6 +14,8 @@ export interface Project {
   repository: string;
   /** The branch analyzed (git URLs only); null = the repository's default branch. */
   branch?: string | null;
+  /** Where its commits are on its repository's host: a commit's id follows it. Null for a directory, or a host whose addresses are not known. */
+  commitsUrl: string | null;
   /** Dominant source language detected by the latest analysis. */
   language: string | null;
   /** Frameworks detected by the latest analysis. */

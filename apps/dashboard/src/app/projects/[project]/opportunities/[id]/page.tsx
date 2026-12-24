@@ -8,14 +8,14 @@ import { DataView } from "@/components/data-state";
 import OpportunityDetail from "@/components/opportunity-detail";
 import { useLiveApi } from "@/hooks/useApi";
 import { useRouteParam } from '@/hooks/useRouteParam';
-import { getOpportunity, type Opportunity } from "@/lib/api";
+import { getOpportunity, type OpportunityWithCases } from "@/lib/api";
 import { useProjectHref } from '@/lib/projects-context';
 
 export default function OpportunityPage() {
   const href = useProjectHref();
   const id = useRouteParam('id');
   const opportunity = useLiveApi(() => getOpportunity(id), [id]);
-  const [updated, setUpdated] = useState<Opportunity | null>(null);
+  const [updated, setUpdated] = useState<OpportunityWithCases | null>(null);
 
   return (
     <Page

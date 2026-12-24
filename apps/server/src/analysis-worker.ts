@@ -52,6 +52,7 @@ try {
     ...(request.lookup.chosen !== undefined ? { vulnerabilities: request.lookup.chosen } : {}),
     vulnerabilitiesByDefault: request.lookup.byDefault,
     advisorySource: throughServer,
+    keepCode: request.keepCode,
     ...(request.factCacheFile ? { factCacheFile: request.factCacheFile } : {}),
     onStage: (stage, detail) => send({ type: 'stage', stage, detail }),
   });

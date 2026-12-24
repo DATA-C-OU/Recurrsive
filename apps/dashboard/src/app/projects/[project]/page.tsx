@@ -13,6 +13,7 @@ import { Inline } from '@/components/inline';
 import { AnalysisStatusBar, AnalyzeButton, useAnalysisStatus } from '@/components/analysis-control';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
+import { CommitLink } from '@/components/evidence-commits';
 import { useCurrentProject, useProjectHref, useProjects } from '@/lib/projects-context';
 import { DataView, EmptyState, ErrorState } from '@/components/data-state';
 import ScoreGauge from '@/components/score-gauge';
@@ -212,16 +213,9 @@ function SinceLastAnalysis({ lastRun, first }: { lastRun: Run; first: boolean })
   );
 }
 
-/** A link to a commit on the host that serves the repository, when it is one whose addresses are known. */
-function commitHref(repository: string, sha: string): string | undefined {
-  const m = /^https:\/\/(github\.com|gitlab\.com)\/([^/]+\/[^/]+?)(\.git)?\/?$/.exec(repository);
-  return m ? `https://${m[1]}/${m[2]}/${m[1] === 'gitlab.com' ? '-/' : ''}commit/${sha}` : undefined;
-}
-
 type Run = { startedAt: string; durationMs: number; findingCount: number; opportunityCount: number; commit?: string; explanations?: ExplanationOutcome };
 
 function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) {
-  const project = useCurrentProject();
   const health = useLiveApi(() => getHealthScore(), []);
   const summary = useLiveApi(() => getFindingsSummary(), []);
   const opportunities = useLiveApi(() => getOpportunities({ status: 'open', limit: 5 }), []);
@@ -231,7 +225,6 @@ function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) 
   const gate = useLiveApi(() => getGate(), []);
   const g = gate.data;
   const blocking = new Set((g?.failing ?? []).map((h) => h.id));
-  const commitLink = lastRun.commit ? commitHref(project.repository, lastRun.commit) : undefined;
 
   return (
     <>
@@ -241,12 +234,7 @@ function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) 
           Analyzed {formatDateTime(lastRun.startedAt)}
           {lastRun.commit && (
             <>
-              {' '}at{' '}
-              {commitLink ? (
-                <a href={commitLink} target="_blank" rel="noopener noreferrer" className="font-mono text-link">{lastRun.commit.slice(0, 7)}</a>
-              ) : (
-                <code>{lastRun.commit.slice(0, 7)}</code>
-              )}
+              {' '}at <CommitLink id={lastRun.commit} />
             </>
           )}
         </span>

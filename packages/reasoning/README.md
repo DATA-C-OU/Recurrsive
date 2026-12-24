@@ -23,8 +23,8 @@ server and MCP ask about every open one, in rank order:
   rule found (a call with its arguments, a function, an import, a dependency's
   line, a file) with three lines either side, at most 60 lines each, a longer
   one as its beginning and end with the omitted lines named
-  (`readSourceExcerpt`, which reads only regular files inside the checkout and
-  never follows a symbolic link), the impact measured from runtime evidence
+  (read by the engine's `Checkout`: only regular files inside the checkout,
+  never through a symbolic link, credentials redacted), the impact measured from runtime evidence
   when there is one, the priority formula with its inputs, the effort estimate
   with its formula, and the risk of the change (never its rank, which moves
   with other opportunities).

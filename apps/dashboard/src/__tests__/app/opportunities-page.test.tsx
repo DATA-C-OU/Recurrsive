@@ -46,6 +46,22 @@ describe('Opportunities page', () => {
     expect(screen.getByText('3 of 3 opportunities')).toBeInTheDocument();
   });
 
+  it('reads the one that is open with its cases, which the list does not give, and keeps them when it is decided on', async () => {
+    const first = opp('11111111-1111-5111-8111-111111111111', 'Open one', 'proposed');
+    serve([first]);
+    const lists = fetchMock.getMockImplementation()!;
+    const cases = { cases: [{ finding_id: 'f1', statement: 'No lockfile beside it.', severity: 'medium', evidence: [], locations: [{ file: 'package.json', start_line: 1, code: { lines: [{ n: 1, text: '{' }] } }] }], case_count: 1, code_note: null };
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (!String(url).startsWith(`/api/v1/opportunities/${first.id}`)) return lists(url, init);
+      return Promise.resolve(jsonResponse({ data: { ...first, ...cases, ...(init?.method === 'PATCH' ? { status: 'accepted' } : {}) } }));
+    });
+    renderProjectPage(<OpportunitiesPage />, '/opportunities');
+    expect(await screen.findByRole('region', { name: 'Code at package.json:1' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    expect(await screen.findByText('Accepted.')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Code at package.json:1' })).toBeInTheDocument();
+  });
+
   it('after a decision the opportunity stays on screen, saying it left the list', async () => {
     const first = opp('11111111-1111-5111-8111-111111111111', 'Open one', 'proposed');
     serve([first, opp('44444444-4444-5444-8444-444444444444', 'Another open one', 'proposed')]);

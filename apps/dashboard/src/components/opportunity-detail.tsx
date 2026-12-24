@@ -15,8 +15,10 @@
 
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { Bot, CheckCircle2, CircleSlash, FileCode2 } from 'lucide-react';
+import { Bot, CheckCircle2, CircleSlash } from 'lucide-react';
 import clsx from 'clsx';
+import { Cases, Reading } from '@/components/cases';
+import { placeName } from '@/components/code-block';
 import { EvidenceCommits } from '@/components/evidence-commits';
 import {
   CLOSED_STATUSES,
@@ -24,10 +26,9 @@ import {
   getAnalysisHistory,
   updateOpportunityStatus,
   type AnalysisRun,
-  type Citation,
-  type FindingDebate,
-  type FindingVerdict,
+  type FindingReading,
   type Opportunity,
+  type OpportunityWithCases,
   type OpportunityExplanation,
   type Ranking,
   type OpportunityStatus,
@@ -95,7 +96,18 @@ function Statements({ text }: { text: string }) {
   );
 }
 
-export function ImpactBlock({ opportunity }: { opportunity: Opportunity }) {
+/** Where it was found, by name: for an opportunity whose places the latest analysis no longer reports, or does not show yet. */
+function FoundAt({ places }: { places: Opportunity['locations'] }) {
+  const shown = places.slice(0, 20);
+  return (
+    <ul className="mt-3 space-y-1 text-xs text-text-secondary" aria-label="Where it was found">
+      {shown.map((l, i) => <li key={`${placeName(l)}-${i}`}><code className="wrap-anywhere">{placeName(l)}</code></li>)}
+      {places.length > shown.length && <li>and {plural(places.length - shown.length, 'more place')}</li>}
+    </ul>
+  );
+}
+
+function ImpactBlock({ opportunity }: { opportunity: Opportunity }) {
   const impact = opportunity.expected_impact;
   const q = impact.quantification;
   return (
@@ -206,7 +218,7 @@ export function statusGuidance(o: Pick<Opportunity, 'status' | 'false_positive'>
  * The decision, at the top of the opportunity: one button for each move the server allows from its status,
  * the expected one standing out, and what the status means for the next analysis. Rejecting asks why first.
  */
-function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onChanged?: (o: Opportunity) => void }) {
+function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onChanged?: (o: OpportunityWithCases) => void }) {
   const { user } = useAuth();
   const canDecide = hasRole(user?.role, 'analyst') && onChanged !== undefined;
   const moves = STATUS_MOVES[opportunity.status];
@@ -357,91 +369,8 @@ function OutcomeBlock({ opportunity: o }: { opportunity: Opportunity }) {
   );
 }
 
-const VERDICT: Record<FindingVerdict, { label: string; className: string }> = {
-  confirmed: { label: 'Confirmed', className: 'border-state-success/30 bg-state-success/10 text-state-success' },
-  likely_false_positive: { label: 'Likely false positive', className: 'border-state-warning/30 bg-state-warning/10 text-state-warning' },
-  unclear: { label: 'Unclear', className: 'border-border bg-card text-text-secondary' },
-};
-
-/** What a debater relied on: each cited line and the words quoted from it. */
-function Cites({ cites }: { cites: Citation[] }) {
-  if (cites.length === 0) return null;
-  return (
-    <ul className="mt-0.5 space-y-0.5">
-      {cites.map((c) => (
-        <li key={`${c.at}|${c.quote}`} className="break-words">
-          <code className="text-text-primary">{c.at}</code> “{c.quote}”
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/**
- * How a verdict was debated against more of the repository: how it ended,
- * and each round's lookups, evidence, challenge and answer. A changed or
- * disputed verdict says that the summary and plan around it were written
- * from the first reading.
- */
-export function DebateNote({ debate: d }: { debate: FindingDebate }) {
-  const rounds = `${plural(d.rounds.length, 'round')} that added code the first reading had not seen`;
-  const ending = {
-    upheld: `Debated: upheld after ${rounds}.`,
-    changed: `Debated: changed from ${VERDICT[d.first.verdict].label.toLowerCase()} after ${rounds}. The summary and plan above were written from the first reading.`,
-    disputed: `Debated: disputed after ${rounds}; the first reading found it ${VERDICT[d.first.verdict].label.toLowerCase()}. The summary and plan above were written from it.`,
-    unresolved: `The debate could not finish${d.error ? ` (${d.error})` : ''}; the first reading stands.`,
-  }[d.outcome];
-  return (
-    <div className="mt-1 text-xs text-text-secondary" data-testid="debate">
-      <p className={d.outcome === 'changed' || d.outcome === 'disputed' ? 'text-amber-200' : undefined}>{ending}</p>
-      {d.outcome !== 'upheld' ? <p>First reading ({VERDICT[d.first.verdict].label.toLowerCase()}): <Inline text={d.first.reason} /></p> : null}
-      <details className="mt-1">
-        <summary className="cursor-pointer text-text-primary">How it was debated</summary>
-        <ol className="mt-1 list-decimal space-y-2 pl-5">
-          {d.rounds.map((r, i) => (
-            <li key={`round-${i + 1}`}>
-              <p>
-                Looked up {r.lookups.map((l) => (l.kind === 'definition' ? `the definition of ${l.term}` : `where “${l.term}” appears`)).join(', ')}.
-              </p>
-              <ul className="list-disc pl-4">
-                {r.evidence.map((e) => (
-                  <li key={e} className="break-words">{e}</li>
-                ))}
-              </ul>
-              {r.challenge ? (
-                <div className="mt-1">
-                  <p>
-                    <span className="font-medium text-text-primary">Challenge: </span>
-                    {r.challenge.stands
-                      ? `the verdict stands${r.challenge.ungrounded ? ' (another verdict was proposed without citing a line shown, so it did not count)' : ''}. `
-                      : `${VERDICT[r.challenge.verdict].label.toLowerCase()}. `}
-                    <Inline text={r.challenge.reason} />
-                  </p>
-                  <Cites cites={r.challenge.cites} />
-                </div>
-              ) : (
-                <p className="mt-1">The exchange failed.</p>
-              )}
-              {r.defense ? (
-                <div className="mt-1">
-                  <p>
-                    <span className="font-medium text-text-primary">Answer: </span>
-                    {r.defense.concedes ? (r.defense.ungrounded ? 'held without citing a line shown, which counts as conceding. ' : 'conceded. ') : 'held. '}
-                    <Inline text={r.defense.reason} />
-                  </p>
-                  <Cites cites={r.defense.cites} />
-                </div>
-              ) : null}
-            </li>
-          ))}
-        </ol>
-      </details>
-    </div>
-  );
-}
-
 /** The model's reading of this opportunity: what is wrong here, each finding it checked, its priority and effort here, a fix plan. */
-export function ExplanationBlock({ explanation: e, locations }: { explanation: OpportunityExplanation; locations: number }) {
+function ExplanationBlock({ explanation: e, locations, apart }: { explanation: OpportunityExplanation; locations: number; /** The readings of places this page shows no code of. */ apart: readonly FindingReading[] }) {
   return (
     <Block title="Explanation" className="border-purple-500/30 bg-purple-500/[0.06]">
       <p className="mb-2 flex flex-wrap items-center gap-2 text-xs text-purple-100" data-testid="explanation-label">
@@ -453,20 +382,18 @@ export function ExplanationBlock({ explanation: e, locations }: { explanation: O
       {e.findings.length > 0 && (
         <div className="mt-3">
           <p className="text-sm font-medium text-text-primary">
-            Findings checked ({e.findings.length} of {plural(locations, 'location')}, those whose code the model read)
+            {apart.length === e.findings.length ? 'Findings checked' : 'Findings checked beside their code'} ({e.findings.length} of {plural(locations, 'location')}, those whose code the model read)
           </p>
-          <ul className="mt-1 space-y-1.5" data-testid="explanation-findings">
-            {e.findings.map((f) => (
-              <li key={f.location} className="text-sm">
-                <span className={clsx('mr-2 inline-block rounded-full border px-2 py-0.5 text-xs', VERDICT[f.verdict].className)}>
-                  {VERDICT[f.verdict].label}
-                </span>
-                <code className="text-text-primary wrap-anywhere">{f.location}</code>
-                <span className="block text-text-secondary sm:ml-2 sm:inline"><Inline text={f.reason} /></span>
-                {f.debate ? <DebateNote debate={f.debate} /> : null}
-              </li>
-            ))}
-          </ul>
+          {apart.length > 0 && (
+            <ul className="mt-1 space-y-1.5" data-testid="explanation-findings">
+              {apart.map((f) => (
+                <li key={f.location}>
+                  <code className="text-sm text-text-primary wrap-anywhere">{f.location}</code>
+                  <Reading reading={f} />
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
       <p className="mt-3 text-sm text-text-primary" data-testid="explanation-priority">
@@ -502,7 +429,7 @@ export function ExplanationBlock({ explanation: e, locations }: { explanation: O
 }
 
 /** Where it ranks and what its priority is made of: the rule engine's formula with this opportunity's numbers. */
-export function PriorityBlock({ ranking: r }: { ranking: Ranking }) {
+function PriorityBlock({ ranking: r }: { ranking: Ranking }) {
   return (
     <Block title="Priority">
       <p className="text-lg font-semibold tabular-nums text-text-primary" data-testid="priority-rank">
@@ -551,55 +478,87 @@ function MissingExplanation({ opportunityId, isAdmin }: { opportunityId: string;
   );
 }
 
+/**
+ * What is wrong, and where: case by case with the code of each. Without
+ * cases (the latest analysis found nothing of it, or they are being read) as
+ * it was stated, with the places it was found at and the commits it counted.
+ */
+function WhatIsWrong({ opportunity: o }: { opportunity: Opportunity & Partial<OpportunityWithCases> }) {
+  const cases = o.cases ?? [];
+  if (cases.length > 0) {
+    const count = o.case_count ?? cases.length;
+    return (
+      <Block title={count > 1 ? `What is wrong, and where (${count})` : 'What is wrong, and where'}>
+        <Cases cases={cases} count={count} note={o.code_note ?? null} readings={o.explanation?.findings ?? []} />
+      </Block>
+    );
+  }
+  const counted = o.evidence.filter((ev) => ev.type !== 'code');
+  return (
+    <Block title="Problem">
+      <Statements text={o.problem} />
+      {o.locations.length > 0 && <FoundAt places={o.locations} />}
+      {counted.map((ev) => (
+        <div key={ev.id} className="mt-3 text-sm text-text-secondary">
+          <p>{ev.description}</p>
+          <EvidenceCommits evidence={ev} />
+        </div>
+      ))}
+    </Block>
+  );
+}
+
+/** What it is, at a glance: its severity, kind and rank, its title and its rule. */
+function Head({ opportunity: o }: { opportunity: Opportunity }) {
+  return (
+    <header>
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+        <SeverityBadge severity={o.severity} />
+        <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-text-secondary">{humanize(o.category)}</span>
+        <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-text-secondary">{kindLabel(o.type)}</span>
+        {o.ranking.rank !== null && (
+          <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 tabular-nums text-text-secondary">
+            Rank {o.ranking.rank} of {o.ranking.of}
+          </span>
+        )}
+      </div>
+      <h2 className="text-xl font-bold leading-snug text-text-primary">{o.title}</h2>
+      <p className="mt-1 text-xs text-text-secondary">
+        Rule {o.reasoning.proposer.replace(/^rule:/, '')} · updated {formatDateTime(o.updated_at)}
+      </p>
+    </header>
+  );
+}
+
 export default function OpportunityDetail({
   opportunity,
   onChanged,
-  showTitle = true,
 }: {
-  opportunity: Opportunity;
-  onChanged?: (o: Opportunity) => void;
-  showTitle?: boolean;
+  /** With its cases, once they are read: a list gives an opportunity without them. */
+  opportunity: Opportunity & Partial<OpportunityWithCases>;
+  onChanged?: (o: OpportunityWithCases) => void;
 }) {
   const { user } = useAuth();
   const href = useProjectHref();
   const o = opportunity;
   const { effort, confidence, other } = splitAssumptions(o.assumptions);
+  const beside = new Set((o.cases ?? []).flatMap((c) => c.locations.map((l) => `${l.file}:${l.start_line ?? ''}`)));
   const confidenceBasis = confidence ?? (o.reasoning.reasoning_trace ? `Detection basis: ${o.reasoning.reasoning_trace}` : undefined);
 
   return (
     <article className="space-y-4" aria-label={o.title}>
-      {showTitle && (
-        <header>
-          <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-            <SeverityBadge severity={o.severity} />
-            <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-text-secondary">{humanize(o.category)}</span>
-            <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-text-secondary">{kindLabel(o.type)}</span>
-            {o.ranking.rank !== null && (
-              <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 tabular-nums text-text-secondary">
-                Rank {o.ranking.rank} of {o.ranking.of}
-              </span>
-            )}
-          </div>
-          <h2 className="text-xl font-bold leading-snug text-text-primary">{o.title}</h2>
-          <p className="mt-1 text-xs text-text-secondary">
-            Rule {o.reasoning.proposer.replace(/^rule:/, '')} · updated {formatDateTime(o.updated_at)}
-          </p>
-        </header>
-      )}
+      <Head opportunity={o} />
 
       <DecisionBar key={`${o.id}-${o.status}`} opportunity={o} onChanged={onChanged} />
 
-      <div className="grid gap-4 md:grid-cols-2 [&>*]:min-w-0">
-        <Block title="Problem">
-          <Statements text={o.problem} />
-        </Block>
-        <Block title="Recommendation">
-          <p className="text-sm text-text-primary"><Inline text={o.recommendation} /></p>
-        </Block>
-      </div>
+      <WhatIsWrong opportunity={o} />
+
+      <Block title="Recommendation">
+        <p className="text-sm text-text-primary"><Inline text={o.recommendation} /></p>
+      </Block>
 
       {o.explanation ? (
-        <ExplanationBlock explanation={o.explanation} locations={o.locations.length} />
+        <ExplanationBlock explanation={o.explanation} locations={o.locations.length} apart={o.explanation.findings.filter((f) => !beside.has(f.location))} />
       ) : CLOSED_STATUSES.has(o.status) ? null : (
         <MissingExplanation opportunityId={o.id} isAdmin={hasRole(user?.role, 'admin')} />
       )}
@@ -681,32 +640,7 @@ export default function OpportunityDetail({
         </Block>
       )}
 
-      <Block title={`Evidence (${o.evidence.length})`}>
-        {o.locations.length === 0 && o.evidence.length === 0 ? (
-          <p className="text-sm text-text-secondary">No evidence recorded.</p>
-        ) : (
-          <ul className="space-y-1.5">
-            {o.evidence.map((ev) => (
-              <li key={ev.id} className="flex items-start gap-2 text-sm">
-                <FileCode2 className="mt-0.5 h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
-                <span className="min-w-0">
-                  <code className="text-text-primary wrap-anywhere">{ev.description}</code>
-                  {/* The rule's own evidence carries the opportunity's confidence, said once above; only what differs is said here */}
-                  {(ev.source !== o.reasoning.proposer || ev.confidence !== o.confidence) && (
-                    <span className="ml-2 text-xs text-text-secondary">
-                      {ev.source} · detection confidence {formatPercent(ev.confidence)}
-                    </span>
-                  )}
-                  <EvidenceCommits evidence={ev} />
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Block>
-
       <OutcomeBlock opportunity={o} />
-
 
       <p className="text-xs text-text-secondary">
         ID <code>{o.id}</code>
