@@ -16,7 +16,7 @@ import { projectState } from '../project-states.js';
 import type { SuccessfulRun } from '../state.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
-import { sendInternalError } from '../middleware/error-handler.js';
+import { sendError } from '../middleware/error-handler.js';
 
 const logger = createLogger({ context: { component: 'server:routes:health' } });
 
@@ -191,7 +191,7 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
 
       return reply.status(200).send({ data: metrics });
     } catch (err) {
-      return sendInternalError(request, reply, err, 'Failed to compute performance metrics');
+      return sendError(request, reply, err, 'Failed to compute performance metrics');
     }
   });
 

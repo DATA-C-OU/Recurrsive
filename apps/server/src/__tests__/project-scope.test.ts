@@ -270,6 +270,26 @@ describe('several projects on one server', () => {
     expect(await runs()).toEqual(before);
   });
 
+  it('says that a project is to be named on every route that reads one, never that something failed', async () => {
+    interface Operation { parameters?: Array<{ in: string; name: string; required?: boolean; schema?: { type?: string; enum?: string[] } }> }
+    const { paths } = (await get('/api/v1/openapi.json')).json() as { paths: Record<string, Record<string, Operation>> };
+    const answers: Array<{ path: string; status: number; code?: string; message?: string }> = [];
+    for (const [path, { get: read }] of Object.entries(paths)) {
+      if (!read) continue;
+      const query = (read.parameters ?? []).filter((p) => p.in === 'query' && p.required).map((p) => `${p.name}=${p.schema?.enum?.[0] ?? (p.schema?.type === 'integer' ? 1 : 'x')}`).join('&');
+      const res = await get(`${path.replace(/\{\w+\}/g, 'x')}${query ? `?${query}` : ''}`);
+      const said = res.headers['content-type']?.toString().startsWith('application/json') ? (res.json() as { code?: string; message?: string }) : {};
+      answers.push({ path, status: res.statusCode, ...(said.code ? { code: said.code } : {}), ...(said.message ? { message: said.message } : {}) });
+    }
+    expect(answers.filter((a) => a.status >= 500)).toEqual([]);
+    const asked = answers.filter((a) => a.code === 'PROJECT_REQUIRED');
+    expect(asked.map((a) => a.path)).toEqual(expect.arrayContaining(['/api/v1/search', '/api/v1/opportunities', '/api/v1/graph/entities']));
+    for (const { path, status, message } of asked) {
+      expect(status, path).toBe(400);
+      expect(message, path).toMatch(/^This server has \d+ projects \(.+\): name the one to read with \?project=<slug>\.$/);
+    }
+  });
+
   it('refuses duplicate repositories, taken slugs and credentials in URLs', async () => {
     const dup = await app.inject({ method: 'POST', url: '/api/v1/projects', headers: auth, payload: { name: 'again', repository: dirA } });
     expect(dup.statusCode).toBe(409);

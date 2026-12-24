@@ -2,7 +2,7 @@
  * A server error never hands its detail to the client: a 5xx reply body
  * carries no caught error's message (a file path, a SQL statement, a
  * provider's answer, a stack). A route that catches an unexpected error
- * answers through `sendInternalError`, which logs the detail under the
+ * answers through `sendError`, which logs the detail under the
  * request's id and tells the client that id.
  *
  * The guard reads every source file of the server from its syntax tree:
@@ -19,7 +19,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import Fastify from 'fastify';
 import ts from 'typescript';
-import { registerErrorHandler, sendInternalError } from '../middleware/error-handler.js';
+import { HttpError } from '../http-error.js';
+import { registerErrorHandler, sendError } from '../middleware/error-handler.js';
 
 const SRC = resolve(__dirname, '..');
 
@@ -129,7 +130,7 @@ describe('a 500 on a real Fastify instance', () => {
       try {
         throw new Error('SQLITE_CONSTRAINT: UNIQUE constraint failed: users.email at /srv/data/recurrsive.db');
       } catch (err) {
-        return sendInternalError(request, reply, err, 'Failed to create the invited user');
+        return sendError(request, reply, err, 'Failed to create the invited user');
       }
     });
     app.get<{ Params: { token: string } }>('/api/v1/invites/:token/validate', async () => {
@@ -160,6 +161,35 @@ describe('a 500 on a real Fastify instance', () => {
   });
 });
 
+describe('what the server throws to be read', () => {
+  it('is answered in its own words, the same whether the route caught it or not, and is no failure in the log', async () => {
+    const app = Fastify({ logger: false });
+    registerErrorHandler(app);
+    const stopping = (): never => { throw new HttpError(503, 'The server is stopping; ask again in a minute.', 'STOPPING'); };
+    app.get('/thrown', stopping);
+    app.get('/caught', async (request, reply) => {
+      try {
+        return stopping();
+      } catch (err) {
+        return sendError(request, reply, err, 'Failed to search');
+      }
+    });
+    await app.ready();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      for (const url of ['/thrown', '/caught']) {
+        const res = await app.inject({ method: 'GET', url });
+        expect(res.statusCode).toBe(503);
+        expect(res.json()).toEqual({ error: 'Service Unavailable', message: 'The server is stopping; ask again in a minute.', statusCode: 503, requestId: res.json().requestId, code: 'STOPPING' });
+      }
+      expect(log).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+      await app.close();
+    }
+  });
+});
+
 describe('server errors in replies', () => {
   it('no 5xx reply body carries a caught error\'s message (500: never; another 5xx: only an error class written to be read)', () => {
     const files = sources(SRC);
@@ -178,7 +208,7 @@ describe('server errors in replies', () => {
     // what is allowed: a narrowed configuration error on a 503, a client error, the helper
     expect(leaks('try { x(); } catch (err) { if (err instanceof ConfigError) return reply.status(503).send({ message: err.message }); throw err; }')).toBe(0);
     expect(leaks('try { x(); } catch (err) { return reply.status(400).send({ message: err.message }); }')).toBe(0);
-    expect(leaks('try { x(); } catch (err) { return sendInternalError(request, reply, err, "Failed to x"); }')).toBe(0);
+    expect(leaks('try { x(); } catch (err) { return sendError(request, reply, err, "Failed to x"); }')).toBe(0);
   });
 });
 

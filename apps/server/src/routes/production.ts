@@ -11,7 +11,8 @@
 
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { authMiddleware, type AuthUser } from '../middleware/auth.js';
-import { HttpError, projects } from '../project-states.js';
+import { projects } from '../project-states.js';
+import { HttpError } from '../http-error.js';
 import { findProject, type ProjectRecord } from '../project-records.js';
 import {
   deleteProductionSource, getProductionSource, latestProductionSignals, ProductionSourceError, readProduction, setProductionSource,

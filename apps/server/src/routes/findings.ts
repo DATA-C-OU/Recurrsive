@@ -13,7 +13,7 @@ import { projectState } from '../project-states.js';
 import { createLogger, inListingOrder, placesWithCode, whyNoCode } from '@recurrsive/core';
 import { CATEGORY_DIMENSION, HEALTH_DIMENSIONS } from '@recurrsive/engine';
 import { authMiddleware } from '../middleware/auth.js';
-import { sendInternalError } from '../middleware/error-handler.js';
+import { sendError } from '../middleware/error-handler.js';
 
 const logger = createLogger({ context: { component: 'server:routes:findings' } });
 
@@ -94,7 +94,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
           limit,
         });
       } catch (err) {
-        return sendInternalError(request, reply, err, 'Failed to list findings');
+        return sendError(request, reply, err, 'Failed to list findings');
       }
     },
   );
@@ -160,7 +160,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
         },
       });
     } catch (err) {
-      return sendInternalError(request, reply, err, 'Failed to generate findings summary');
+      return sendError(request, reply, err, 'Failed to generate findings summary');
     }
   });
 
@@ -198,7 +198,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
         const locations = placesWithCode(finding.locations, source);
         return reply.status(200).send({ data: { ...finding, locations, code_note: whyNoCode(locations, source.kept) } });
       } catch (err) {
-        return sendInternalError(request, reply, err, 'Failed to get finding');
+        return sendError(request, reply, err, 'Failed to get finding');
       }
     },
   );

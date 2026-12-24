@@ -20,7 +20,7 @@ import { buildReport, generateReport, REPORT_FILE_TYPES, REPORT_FORMATS, type Re
 import { reportInputOf } from '../report.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
-import { HttpError, projects } from '../project-states.js';
+import { projects } from '../project-states.js';
 import { inBackground } from '../background.js';
 import { INSTANCE } from '../instance.js';
 import { findProject, isGitUrl, type ProjectRecord } from '../project-records.js';
@@ -359,14 +359,7 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
     const project = await findProject(schedule.projectId);
     if (!project) return reply.status(404).send({ error: 'Not Found', message: 'The project of this schedule no longer exists.' });
     // A run that re-analyses is queued: refused while the queue is full
-    if (schedule.reanalyze) {
-      try {
-        projects.assertCanQueue();
-      } catch (err) {
-        if (err instanceof HttpError) return reply.status(err.statusCode).send({ error: 'Too Many Requests', message: err.message, code: err.code });
-        throw err;
-      }
-    }
+    if (schedule.reanalyze) projects.assertCanQueue();
     // A re-analysis can take minutes: answer with the run, which completes in the background
     const run = await createRun(schedule, project);
     const answer = { ...run, files: [] }; // as recorded now; the run object changes as it completes

@@ -31,6 +31,7 @@ import { getAnalysisSettings } from './analysis-settings.js';
 import { forgetProject } from './connections/issues.js';
 import { inBackground } from './background.js';
 import { INSTANCE } from './instance.js';
+import { HttpError } from './http-error.js';
 
 const logger = createLogger({ context: { component: 'server:projects' } });
 
@@ -39,14 +40,6 @@ const MAX_OPEN = 8;
 
 /** What the store keeps of a project's analyses, each under the path it is analyzed at: what goes when it is deleted, and follows it when it moves. */
 const KEPT_BY_PATH = ['analysis_cache', 'analysis_code', 'analysis_history', 'outcomes'] as const;
-
-/** An error with the HTTP status the route should answer with. */
-export class HttpError extends Error {
-  constructor(public readonly statusCode: number, message: string, public readonly code?: string) {
-    super(message);
-    this.name = 'HttpError';
-  }
-}
 
 export type AnalysisTrigger = 'manual' | 'batch' | 'schedule' | 'push';
 
