@@ -23,6 +23,8 @@ export interface StepReader {
   inPlace(fn: ts.ArrowFunction | ts.FunctionExpression, step: PassedFact, runs: boolean): void;
   /** What is left to be read of the steps of the whole file. */
   left: { inFile: number };
+  /** What is read runs once, to set the server up: a function written there (a callback for when it listens, a plugin) is nothing a request passes. */
+  once?: true;
 }
 
 /** What is read of the steps of one file, each time a list of them is given: what is past it is said not to have been read. */
@@ -126,6 +128,9 @@ export function stepsOf(given: readonly ts.Expression[], reader: StepReader): Pa
   return reading.steps;
 }
 
+/** The steps of what is called once to set a server up, which may put anything first: that itself, not what it is given. */
+export const setUpBy = (what: ts.Expression, reader: StepReader): PassedFact[] => stepsOf([what], { ...reader, once: true });
+
 /** One list of steps as it is read, with the lists it is made of. */
 class ListReading {
   readonly steps: PassedFact[] = [];
@@ -151,7 +156,7 @@ class ListReading {
     if (ts.isObjectLiteralExpression(e) || ts.isLiteralExpression(e) || ts.isTemplateExpression(e)) return;
     if (ts.isArrayLiteralExpression(e)) return this.read(e.elements, followed);
     if (isCallback(e)) {
-      if (handlesErrors(e)) return;
+      if (handlesErrors(e) || this.reader.once) return;
       const step: PassedFact = { name: '', loc: this.reader.loc(e) };
       this.reader.inPlace(e, step, true);
       this.steps.push(step);

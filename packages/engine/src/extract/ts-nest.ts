@@ -8,7 +8,7 @@ import type { KeptStepsFact, PassedFact } from '@recurrsive/core';
 import { MAX_ROUTES } from '../reading.js';
 import { checkedParameters, checksInput, handsBodyTo } from './ts-input.js';
 import { objectProps, propName } from './ts-options.js';
-import { isConditional, stepsOf, type StepReader } from './ts-passed.js';
+import { isConditional, setUpBy, stepsOf, type StepReader } from './ts-passed.js';
 import { bindingNames, constantOf, declarationOf, isCallback, keptAs, moduleOf, stringValue, unwrap } from './ts-syntax.js';
 import type { FileFacts } from './file-facts.js';
 
@@ -327,7 +327,7 @@ export function nestApplication(node: ts.Node, reader: StepReader, out: Applicat
     appendAll(out.keptSteps, composedDecorator(node, reader));
     return;
   }
-  if (isSetUp(node)) for (const step of stepsOf([node], reader)) out.runsFirst.push({ setsUp: true, step, loc: reader.loc(node) });
+  if (isSetUp(node)) for (const step of setUpBy(node, reader)) out.runsFirst.push({ setsUp: true, step, loc: reader.loc(node) });
   if (!ts.isPropertyAccessExpression(node.expression)) return;
   const { name, expression: on } = node.expression;
   if (name.text === 'create' && fromNest(on) === 'NestFactory') {

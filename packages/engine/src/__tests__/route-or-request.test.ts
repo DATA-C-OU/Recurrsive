@@ -82,6 +82,20 @@ describe('a router is known by the binding of what it is called on', () => {
     expect(frameworks(source)).toEqual(['koa', 'koa', 'express', 'express', 'hono', 'koa']);
   });
 
+  it('takes what a set-up function is given with the application for no hook: it runs when that calls it, often once', () => {
+    const handlers = (...source: string[]) => extractTypeScript('src/file.ts', source.join('\n')).requestHooks.map((h) => h.handler);
+    const callers = (...source: string[]) => extractTypeScript('src/file.ts', ["import { readCertificate } from './certificate'", ...source].join('\n')).calls.filter((c) => c.to === 'readCertificate').map((c) => c.from);
+    const given = [
+      ["import express from 'express'", "import { listen } from './listen'", 'export async function main() {', '  const app = express()', '  await listen(app, () => { readCertificate() })', '}'],
+      ["import { defineTool } from './define'", 'export function main(server) {', "  defineTool(server, 'list', async () => { readCertificate() })", '}'],
+      ["import Fastify from 'fastify'", "import fp from 'fastify-plugin'", 'export function main() {', '  const app = Fastify()', '  app.register(fp(async () => { readCertificate() }))', '}'],
+      ["import { NestFactory } from '@nestjs/core'", "import { SwaggerModule } from '@nestjs/swagger'", 'export async function main() {', '  const app = await NestFactory.create(AppModule)', "  SwaggerModule.setup('api', app, () => { readCertificate() })", '}'],
+    ];
+    for (const source of given) expect([handlers(...source), callers(...source)]).toEqual([[], ['main']]);
+    // Given to run on requests, it is one: to the application, or to a route before what answers
+    expect(handlers("import express from 'express'", 'const app = express()', 'app.use((req, res, next) => next())', "app.get('/cats', (req, res, next) => next(), list)")).toHaveLength(2);
+  });
+
   it('knows the framework however its package is loaded', () => {
     const source = [
       "import * as Express from 'express'",

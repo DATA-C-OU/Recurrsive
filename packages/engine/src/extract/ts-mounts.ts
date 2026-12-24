@@ -12,7 +12,7 @@ import ts from 'typescript';
 import { addUnder } from '@recurrsive/core';
 import type { HttpFramework, KeptStepsFact, PassedFact, RouterFact, RouterMountFact, RunsFirstFact } from '@recurrsive/core';
 import { calleeRef } from './ts-calls.js';
-import { isConditional, stepsOf, type StepReader } from './ts-passed.js';
+import { isConditional, setUpBy, stepsOf, type StepReader } from './ts-passed.js';
 import { ROUTE_HOOKS, ROUTER_RECEIVER, hookSteps, type RouteFile } from './ts-route-calls.js';
 import { answersByItself, madeInPlace, routerFramework, routerOf } from './ts-routes.js';
 import { constantOf, declarationOf, initialOf, parameterFor, isModuleItself, keptAs, moduleOf, returnedFrom, rootNameOf, stringValue, turnsAround, unwrap } from './ts-syntax.js';
@@ -228,7 +228,7 @@ export class MountRecorder {
     if (!to) return;
     this.out.mounts.push({ ...to, onto, prefix: '', whole: true, ...(argument !== undefined ? { argument } : {}), loc: this.placed(call) });
     // Called for what it does to the router, a function of a package's may put anything before what follows
-    if (ts.isExpressionStatement(call.parent) || ts.isAwaitExpression(call.parent)) this.runsFirst(onto, call, stepsOf([call], this.steps), { inOrder: true, setsUp: true });
+    if (ts.isExpressionStatement(call.parent) || ts.isAwaitExpression(call.parent)) this.runsFirst(onto, call, setUpBy(call, this.steps), { inOrder: true, setsUp: true });
     this.registeredOn(router);
   }
 
@@ -246,7 +246,7 @@ export class MountRecorder {
       const prefix = this.prefixOption(second);
       this.mount(call, onto, first, prefix);
       // A plugin of a package's adds what hooks it likes
-      if (!ts.isFunctionLike(unwrap(first))) this.runsFirst(onto, call, stepsOf([first], this.steps), { setsUp: true });
+      if (!ts.isFunctionLike(unwrap(first))) this.runsFirst(onto, call, setUpBy(first, this.steps), { setsUp: true });
     } else if (method === 'use' || (method === 'route' && framework === 'hono' && second)) {
       const at = stringValue(first) ?? this.text(first);
       // What is not a path is middleware, or a router mounted where its parent is
