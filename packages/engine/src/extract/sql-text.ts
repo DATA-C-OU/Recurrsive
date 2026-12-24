@@ -29,15 +29,37 @@ const COMMAND = new RegExp(`^(?:${[
   '(?:merge|replace)\\s+into|refresh\\s+materialized|comment\\s+on|load\\s+data|with\\s+(?:recursive\\s+)?\\S+\\s*(?:\\([^)]*\\)\\s*)?as',
 ].join('|')})(?![\\w-])`, 'i');
 
+/** A name as SQL writes one: plain, qualified, quoted, or a value written in. */
+const NAME = '(?:[\\w.]+|"[^"]*"|`[^`]*`|\\[[^\\]]*\\]|\\?)';
+/** What a condition compares with. */
+const COMPARES = '(?:=|<|>|!|\\b(?:like|ilike|in|is|between|not)\\b)';
+/**
+ * How a statement goes on after a text it was handed (`?` stands for it):
+ * `${base} where name = '${name}'`. Each clause with what SQL has after it,
+ * which a sentence has not: `where` and `and` with a comparison, `join` with
+ * what it joins on, `from` with a table and not with the words of a sentence.
+ */
+const CONTINUES = new RegExp(`^\\?\\s*(?:${[
+  `(?:where|and|or|having)\\s+(?:not\\s+)?\\(*\\s*${NAME}\\s*${COMPARES}`,
+  `(?:order|group)\\s+by\\s+${NAME}`,
+  '(?:limit|offset)\\s+(?:\\?|\\d)',
+  `(?:(?:inner|left|right|full|cross)\\s+)?(?:outer\\s+)?join\\s+${NAME}(?:\\s+(?:as\\s+)?\\w+)?\\s+(?:on\\s+\\(*\\s*${NAME}\\s*${COMPARES}|using\\s*\\()`,
+  'union(?:\\s+all)?\\s+select\\b', `returning\\s+(?:\\*|${NAME})`, `set\\s+${NAME}\\s*=`, 'values\\s*\\(', 'on\\s+conflict\\b',
+].join('|')})`, 'i');
+
 /**
  * Whether a text is SQL where something is known to run it as SQL: what a
  * database is given need not hold a whole statement to be one (`select ` and
- * the columns asked for, `vacuum ` and a table's name). Of a call nobody can
- * be sure of, {@link holdsSql} is asked.
+ * the columns asked for, `vacuum ` and a table's name), and may go on from
+ * one it was handed (`${base} where id = ${id}`). Of a call nobody can be
+ * sure of, {@link holdsSql} is asked.
  */
 export function runsAsSql(text: string): boolean {
   if (holdsSql(text)) return true;
   const statement = text.slice(BEFORE.exec(text)![0].length);
   const select = /^select(?![\w-])\s*/i.exec(statement);
-  return select ? !PROSE.test(statement.slice(select[0].length)) : COMMAND.test(statement);
+  if (select) return !PROSE.test(statement.slice(select[0].length));
+  if (COMMAND.test(statement)) return true;
+  const from = /^\?\s*from\s+/i.exec(statement);
+  return from ? !PROSE_TABLE.test(statement.slice(from[0].length)) && /^[\w."`[?]/.test(statement.slice(from[0].length)) : CONTINUES.test(statement);
 }

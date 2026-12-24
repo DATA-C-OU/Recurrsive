@@ -35,7 +35,7 @@ const FILES: Record<string, string[]> = {
     '});',
   ],
   'src/find.ts': ["import { readFileSync } from 'node:fs';", "import { run } from './db.js';", "const text = () => readFileSync('base.sql', 'utf8');", 'export function find(name: string) {', '  return run(text(), name);', '}'],
-  'src/db.ts': ["import { Pool } from 'pg';", 'export const pool = new Pool();', 'export function run(base: string, name: string) {', "  return pool.query(`select * from (${base}) c where name = '${name}'`);", '}'],
+  'src/db.ts': ["import { Pool } from 'pg';", 'export const pool = new Pool();', 'export function run(base: string, name: string) {', "  return pool.query(`${base} where name = '${name}'`);", '}'],
   'src/tools.ts': ["import { exec } from 'node:child_process';", 'export function convert(name: string) {', '  exec(`convert ${name} out.png`);', '}', 'export function tidy(dir: string) {', '  exec(`rm -rf ${dir}`);', '}'],
   'py/app.py': ['from flask import Flask, request', 'from py.store import find', '', 'app = Flask(__name__)', '', '@app.route("/dogs")', 'def dogs():', '    return find(request.args.get("name"))'],
   'py/store.py': ['import sqlite3', '', 'def find(name):', '    db = sqlite3.connect("x.db")', '    return db.execute(f"select * from dogs where name = \'{name}\'").fetchall()'],

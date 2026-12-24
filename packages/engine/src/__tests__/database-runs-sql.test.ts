@@ -52,7 +52,32 @@ describe('a text a database runs', () => {
 
   it('begins with a command, and not with a sentence', () => {
     for (const text of ['select ?', '(select ?', '-- the newest\nselect ?', 'with recent as (', 'with recursive tree(id) as (', 'insert into t', 'create or replace view v', 'alter ?', 'merge into t', 'refresh materialized view v']) expect(runsAsSql(text), text).toBe(true);
-    for (const text of ['Select the passages that answer ?', 'Create a summary of ?', 'Drop me a line', 'with love from ?', 'selection ?', 'set-top box', 'settings', '? where a = ?', '']) expect(runsAsSql(text), text).toBe(false);
+    for (const text of ['Select the passages that answer ?', 'Create a summary of ?', 'Drop me a line', 'with love from ?', 'selection ?', 'set-top box', 'settings', '']) expect(runsAsSql(text), text).toBe(false);
+  });
+
+  it('goes on from a text it was handed with a clause as SQL writes one, and not with the words of a sentence', () => {
+    for (const text of [
+      "? where name = '?'", '? WHERE u.id IN (?)', '? where not (a = ?', '? and created_at > ?', '? or "role" is null', '? having count(*) > 1'.replace('count(*)', 'n'), '? order by ?', '? ORDER BY u.name desc', '? group by team',
+      '? limit ?', '? LIMIT 10 OFFSET ?', '? offset 20', '? join orders o on o.user = u.id', '? left outer join `teams` using (id)', '? union all select id from t', '? returning *', '? returning id',
+      '? set name = ?', '? values (?, ?)', '? on conflict do nothing', '? from users where id = ?', '?from ? u',
+    ]) expect(runsAsSql(text), text).toBe(true);
+    for (const text of [
+      '? where are you', '? where the answer is', '? and ?', '? and more', '? or else', '? order now', '? limit', '? limit reached', '? join us', '? join the team on Monday', '? union', '? set', '? values',
+      '? from the team', '? from your friends', '? from', '?', '? is done', 'where a = ?',
+    ]) expect(runsAsSql(text), text).toBe(false);
+  });
+
+  it.each(["' where name = '", ' order by ', ' limit '])('is SQL when it goes on from what a function handed over: %s', (after) => {
+    const ts = reported(extractTypeScript('src/app.ts', lines(
+      "import express from 'express';", "import { pool, base } from './db';", 'const app = express();',
+      "app.get('/x', async (req, res) => {", `  res.json(await pool.query(base()${after.startsWith("'") ? ` + "${after.slice(1)}" + req.query.q + "'"` : ` + '${after}' + req.query.q`}));`, '});',
+    )));
+    expect(ts).toEqual([5]);
+    const py = reported(extractPython('app.py', lines(
+      'import sqlite3', 'from flask import Flask, request', 'from db import base', 'app = Flask(__name__)', 'cursor = sqlite3.connect("x").cursor()',
+      "@app.get('/x')", 'def x():', `    return cursor.execute(base() + "${after.replace(/^'/, '')}" + request.args["q"])`,
+    )));
+    expect(py).toEqual([8]);
   });
 
   it('is asked in time that grows with its length', () => {
