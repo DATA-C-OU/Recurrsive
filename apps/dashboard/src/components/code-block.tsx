@@ -17,12 +17,24 @@ import { codeLanguageOf } from '@/lib/code-language';
 import type { CodeKind, CodePiece } from '@/lib/highlight';
 import { plural } from '@/lib/format';
 
-/** A place as the product writes it everywhere: `src/a.ts`, `src/a.ts:12`, `src/a.ts:12–14`. */
-export function placeName({ file, start_line: from, end_line: to, about }: Pick<PlaceWithCode, 'file' | 'start_line' | 'end_line' | 'about'>): string {
-  if (about?.kind === 'project') return 'The whole project';
-  if (from === undefined || about) return file;
-  return to !== undefined && to > from ? `${file}:${from}–${to}` : `${file}:${from}`;
+/** The lines a place points at; none when it names no line. */
+const linesOf = ({ start_line: from, end_line: to, marks }: Pick<PlaceWithCode, 'start_line' | 'end_line' | 'marks'>) => marks ?? (from === undefined ? [] : [{ from, to: Math.max(from, to ?? from) }]);
+
+/** Stretches of lines named one by one, at most, as the server names them. */
+const STRETCHES_NAMED = 4;
+
+/** A place as the product writes it everywhere: `src/a.ts`, `src/a.ts:12`, `src/a.ts:12–14`, `src/a.ts:12, 15–17`. */
+export function placeName(place: Pick<PlaceWithCode, 'file' | 'start_line' | 'end_line' | 'about' | 'marks'>): string {
+  if (place.about?.kind === 'project') return 'The whole project';
+  const lines = linesOf(place);
+  const [first, last] = [lines[0], lines.at(-1)];
+  if (!first || !last || place.about) return place.file;
+  const named = lines.length <= STRETCHES_NAMED ? lines : [{ from: first.from, to: last.to }];
+  return `${place.file}:${named.map(({ from, to }) => (to > from ? `${from}–${to}` : `${from}`)).join(', ')}`;
 }
+
+/** How many places of a result these show: neighbors shown as one are counted each. */
+export const placeCount = (places: readonly PlaceWithCode[]): number => places.reduce((n, p) => n + (p.places ?? 1), 0);
 
 /** The site an address opens, as a person names it. */
 function hostName(url: string): string {
@@ -112,9 +124,8 @@ export function CodeBlock({ place }: { place: PlaceWithCode }) {
 
 function CodeLines({ place, code }: { place: PlaceWithCode; code: CodeExcerpt }) {
   const colors = useColors(code, place.file);
-  const from = place.start_line ?? 0;
-  const to = Math.max(from, place.end_line ?? from);
-  const tint = to - from < MOST_TINTED;
+  const pointed = linesOf(place);
+  const tint = pointed.reduce((n, { from, to }) => n + to - from + 1, 0) <= MOST_TINTED;
   const digits = String(code.lines.at(-1)?.n ?? 0).length;
   return (
     // A scrolling area is reached by the keyboard, and says what it holds
@@ -126,7 +137,7 @@ function CodeLines({ place, code }: { place: PlaceWithCode; code: CodeExcerpt })
     >
       <code className="block w-max min-w-full">
         {code.lines.map((l) => {
-          const marked = l.n >= from && l.n <= to;
+          const marked = pointed.some(({ from, to }) => l.n >= from && l.n <= to);
           return (
             <span key={l.n} className="block">
               {code.gap && l.n === code.gap.to + 1 && (
@@ -139,7 +150,7 @@ function CodeLines({ place, code }: { place: PlaceWithCode; code: CodeExcerpt })
                   {l.n}
                 </span>
                 <span className="whitespace-pre pr-4 text-ink">
-                  {l.n === from && <span className="sr-only">Line {l.n}: </span>}
+                  {pointed.some(({ from }) => from === l.n) && <span className="sr-only">Line {l.n}: </span>}
                   {(colors.get(l.n) ?? [{ text: l.text }]).map((piece, i) => (piece.kind ? <span key={i} className={COLOR[piece.kind]}>{piece.text}</span> : piece.text))}
                   {l.text === '' && ' '}
                 </span>

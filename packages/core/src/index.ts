@@ -131,7 +131,9 @@ export type { Judged, RuleFeedback } from './utils/calibration.js';
 // ─── The code a result points at ─────────────────────────────────────────────
 
 export {
+  placeCount,
   placeName,
+  pointsAt,
   placeLine,
   placeShown,
   inCode,
