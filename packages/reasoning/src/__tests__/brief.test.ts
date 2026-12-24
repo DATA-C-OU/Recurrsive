@@ -72,7 +72,7 @@ describe('what the brief is written from', () => {
     expect(open.map((o) => o.id)).toEqual([A, B]);
     expect(text).toContain('Health index (rule engine): 90 of 100; previous analysis 88.');
     expect(text).toContain('Total points: 19.5, from 6 findings.');
-    expect(text).toMatch(/#1 \[11111111\] security\.sql-injection \(3\): proposed; severity high; confidence 90%; priority score [0-9.]+; effort 4 hours \(S\); 3 occurrences; health points 15 \(index 98 without them\); impact not quantified/);
+    expect(text).toMatch(/#1 \[11111111\] security\.sql-injection \(3\): proposed; severity high; confidence 90%; priority 6\.75; effort 4 hours \(S\); 3 occurrences; health points 15 \(index 98 without them\); impact not quantified/);
     // What the brief is asked (what would move the index most) is computed by the engine, opportunity by opportunity:
     // 19.5 points give 91, 4.5 without the SQL findings give 98, 15.5 without the two timeouts give 93
     expect(healthOfPoints(19.5, undefined)).toBe(91);

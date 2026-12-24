@@ -178,7 +178,7 @@ export function briefInput(source: BriefSource): { open: Opportunity[]; ids: Map
       ? `findings checked by the model: ${(['confirmed', 'likely_false_positive', 'unclear'] as const).map((v) => `${e.findings.filter((f) => f.verdict === v).length} ${v.replace(/_/g, ' ')}`).join(', ')} (of ${e.findings.length} shown)`
       : 'findings not checked by the model';
     return [
-      `#${r.rank} [${shortOf.get(o.id)}] ${o.title}: ${o.status}; severity ${o.severity}; confidence ${Math.round(o.confidence * 100)}%; priority score ${r.score}; effort ${o.effort.estimated_hours !== undefined ? plural(o.effort.estimated_hours, 'hour') : '? hours'} (${o.effort.t_shirt.toUpperCase()}); ${plural(r.occurrences, 'occurrence')}; health points ${healthPoints(o)}; impact ${impact}`,
+      `#${r.rank} [${shortOf.get(o.id)}] ${o.title}: ${o.status}; severity ${o.severity}; confidence ${Math.round(o.confidence * 100)}%; priority ${r.priority.toFixed(2)}; effort ${o.effort.estimated_hours !== undefined ? plural(o.effort.estimated_hours, 'hour') : '? hours'} (${o.effort.t_shirt.toUpperCase()}); ${plural(r.occurrences, 'occurrence')}; health points ${healthPoints(o)}; impact ${impact}`,
       e ? `   Explanation: ${e.summary}` : '   Not explained.',
       `   ${checked}`,
     ].join('\n');

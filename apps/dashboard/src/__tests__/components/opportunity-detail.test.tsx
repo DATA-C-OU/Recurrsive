@@ -238,22 +238,21 @@ describe('OpportunityDetail', () => {
 
   it('shows where it ranks and its priority with the rule engine\'s numbers', () => {
     render(<OpportunityDetail opportunity={makeOpportunity()} />);
-    expect(screen.getByTestId('priority-rank')).toHaveTextContent('Rank 1 of 4 open score 0.25');
+    expect(screen.getByTestId('priority-rank')).toHaveTextContent('Rank 1 of 4 open');
     // The engine's sentence, as the API sends it: the same words as the CLI, the reports and MCP
     expect(screen.getByTestId('priority-formula')).toHaveTextContent('severity 3 (1 location) × confidence 95% ÷ 1 hour of effort = 2.85');
     expect(screen.getByText('Rank 1 of 4')).toBeInTheDocument();
   });
 
   it('a decided opportunity is not ranked, and says why', () => {
-    render(<OpportunityDetail opportunity={makeOpportunity({ status: 'rejected', ranking: { ...makeOpportunity().ranking, rank: null, priority: 0, score: 0 } })} />);
+    render(<OpportunityDetail opportunity={makeOpportunity({ status: 'rejected', ranking: { ...makeOpportunity().ranking, rank: null, priority: 0 } })} />);
     expect(screen.getByTestId('priority-rank')).toHaveTextContent('Not ranked (decided)');
     expect(screen.queryByTestId('priority-formula')).not.toBeInTheDocument();
   });
 
-  it('shows no invented score, ROI or risk number: the one score is the rule engine\'s priority, with its formula', () => {
+  it('shows no invented score, ROI or risk number: the one number is the rule engine\'s priority, with its formula', () => {
     const { container } = render(<OpportunityDetail opportunity={makeOpportunity()} />);
-    expect(container).not.toHaveTextContent(/ROI|risk score|business value/i);
-    expect(container.textContent!.match(/score/gi)).toHaveLength(2); // "score 0.25" and the formula's "the score is 1 − e^(−priority/10)"
+    expect(container).not.toHaveTextContent(/ROI|score|business value/i);
   });
 
   it('a rejection asks whether the finding is a false positive and sends the answer', async () => {

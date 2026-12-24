@@ -1,7 +1,7 @@
 /**
  * @module @recurrsive/opportunities/ranking
  *
- * Composite scoring and dependency-based grouping for opportunities.
+ * What to fix first: the one ranking formula, its inputs and its sentence.
  *
  * @packageDocumentation
  */
@@ -43,7 +43,6 @@ export function severityTotal(opp: Opportunity): number {
  * Priority of an opportunity: the single ranking formula used everywhere.
  *
  *   priority = Σ severity weight of its problems × confidence ÷ max(1, effort hours)
- *   score    = 1 − e^(−priority / 10)        (display value in [0, 1))
  *
  * How often code changes is not a factor here. It was tried as one (each
  * problem weighted 1 to 2 by its file's commits) and measured: it put missing
@@ -68,11 +67,6 @@ export function priority(opp: Opportunity): number {
   return (severityTotal(opp) * opp.confidence) / effortHours(opp);
 }
 
-/** Display score in [0, 1) derived from {@link priority}. */
-export function computeScore(opp: Opportunity): number {
-  return Math.round((1 - Math.exp(-priority(opp) / 10)) * 1000) / 1000;
-}
-
 /** What an opportunity's priority is made of: the inputs of {@link priority} as it used them, and the result. */
 export interface PriorityBreakdown {
   /** {@link severityTotal}: the severity weights of the problems it removes, summed. */
@@ -85,8 +79,6 @@ export interface PriorityBreakdown {
   effort_hours: number;
   /** {@link priority}, to two decimals (0 when closed). */
   priority: number;
-  /** {@link computeScore}, in [0, 1). */
-  score: number;
 }
 
 /** Where an opportunity ranks and why: its rank among the open ones (none when closed) and its priority's inputs. */
@@ -107,7 +99,6 @@ export function priorityBreakdown(opp: Opportunity): PriorityBreakdown {
     occurrences: Math.max(1, opp.locations.length),
     effort_hours: effortHours(opp),
     priority: Math.round(priority(opp) * 100) / 100,
-    score: computeScore(opp),
   };
 }
 
@@ -138,10 +129,10 @@ export function rankingOf(opportunities: readonly Opportunity[]): Map<string, Ra
 }
 
 /**
- * Rank an array of opportunities by their composite score (descending).
+ * Opportunities in rank order: the highest {@link priority} first.
  *
- * @param opportunities - Array of opportunities to rank
- * @returns A new array sorted by composite score (highest first)
+ * @param opportunities - The opportunities to rank
+ * @returns A new array
  */
 export function rankOpportunities(opportunities: readonly Opportunity[]): Opportunity[] {
   return [...opportunities].sort((a, b) => priority(b) - priority(a) || inTextOrder(a.id, b.id));

@@ -118,7 +118,7 @@ function printRanking(ranking: Ranking): void {
     console.log(`  ${bold('Priority:')}   not ranked (decided)`);
     return;
   }
-  console.log(`  ${bold('Priority:')}   rank ${ranking.rank} of ${ranking.of} open, score ${ranking.score.toFixed(2)}`);
+  console.log(`  ${bold('Priority:')}   rank ${ranking.rank} of ${ranking.of} open`);
   console.log(dim(`              ${priorityFormula(ranking)}`));
 }
 

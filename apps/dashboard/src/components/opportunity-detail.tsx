@@ -434,7 +434,6 @@ function PriorityBlock({ ranking: r }: { ranking: Ranking }) {
     <Block title="Priority">
       <p className="text-lg font-semibold tabular-nums text-ink" data-testid="priority-rank">
         {r.rank !== null ? `Rank ${r.rank} of ${r.of} open` : 'Not ranked (decided)'}
-        {r.rank !== null && <> <span className="ml-1 text-sm font-normal text-muted">score {r.score.toFixed(2)}</span></>}
       </p>
       {r.rank !== null ? (
         <p className="mt-1 text-sm tabular-nums text-muted" data-testid="priority-formula">
@@ -444,7 +443,7 @@ function PriorityBlock({ ranking: r }: { ranking: Ranking }) {
         <p className="mt-1 text-sm text-muted">Decided opportunities need no more work, so they rank below every open one.</p>
       )}
       <p className="mt-1 text-xs text-muted">
-        Open opportunities are ranked by this value, the risk a fix removes per hour of work: the severity weights of its locations (critical 40, high 10, medium 3, low 1) times the rule&apos;s confidence, divided by the effort. The score is 1 − e^(−priority/10).
+        Open opportunities are ranked by this value, the risk a fix removes per hour of work: the severity weights of its locations (critical 40, high 10, medium 3, low 1) times the rule&apos;s confidence, divided by the hours of effort.
       </p>
     </Block>
   );

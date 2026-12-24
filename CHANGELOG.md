@@ -46,6 +46,9 @@ they remain in the git history.
   for information and is never the next thing to do. It ranked above real work
   before, by being cheap. The model is told the weights, so its readings are
   written again at the next analysis that asks for them.
+- A priority is one number. Beside it stood a "score" between 0 and 1 made
+  from it, which `recurrsive analyze` and `health --json` printed as the
+  priority: it is gone from every surface and from the API's `ranking`.
 - Quieter pages. One button in the brand's color on a page, for the one thing
   to do next; a notice is an icon and readable text instead of a paragraph in
   the color of a warning; a category is a word, a severity a dot and a word;

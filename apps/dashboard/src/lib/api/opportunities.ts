@@ -135,8 +135,6 @@ export interface Ranking {
   /** Effort hours as the formula uses them (at least 1). */
   effort_hours: number;
   priority: number;
-  /** 1 − e^(−priority/10), in [0, 1). */
-  score: number;
   /** The priority in one sentence with its own numbers, as the engine states it on every surface. */
   formula: string;
 }

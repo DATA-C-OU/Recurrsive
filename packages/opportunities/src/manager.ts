@@ -18,7 +18,7 @@ import type {
   Impact,
 } from '@recurrsive/core';
 import { OpportunitySchema } from '@recurrsive/core';
-import { computeScore, rankOpportunities } from './ranking.js';
+import { rankOpportunities } from './ranking.js';
 import { CLOSED_STATUSES } from './status.js';
 
 // ---------------------------------------------------------------------------
@@ -306,16 +306,5 @@ export class OpportunityManager {
    */
   get count(): number {
     return this.store.size;
-  }
-
-  /**
-   * Get the composite score for a specific opportunity.
-   *
-   * @param id - Opportunity UUID
-   * @returns The composite score, or undefined if not found
-   */
-  getScore(id: string): number | undefined {
-    const opp = this.store.get(id);
-    return opp ? computeScore(opp) : undefined;
   }
 }

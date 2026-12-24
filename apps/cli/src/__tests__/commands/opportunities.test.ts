@@ -366,7 +366,7 @@ describe('registerOpportunitiesCommand', () => {
       );
       // where it ranks among the open ones, and the formula with its numbers
       const printed = consoleSpy.mock.calls.map((c: unknown[]) => String(c[0])).join('\n');
-      expect(printed).toMatch(/Priority: {3}rank 1 of 1 open, score \d\.\d\d/);
+      expect(printed).toMatch(/Priority: {3}rank 1 of 1 open/);
       expect(printed).toMatch(/severity [\d.]+ \(\d+ locations?\) × confidence \d+% ÷ [\d.]+ hours? of effort = [\d.]+/);
     });
 
