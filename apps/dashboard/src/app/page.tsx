@@ -132,7 +132,7 @@ function ProjectRow({
       {/* On a phone the actions take their own line under the project, which keeps the width for its name and address */}
       <div className="flex items-center gap-2 max-sm:w-full max-sm:pl-9">
         {canEdit && (
-          <AnalyzeButton repository={project.repository} branch={project.branch ?? null} disabled={analyzing || ahead !== null} onStarted={onAnalysisStarted} size="sm" />
+          <AnalyzeButton project={project.id} disabled={analyzing || ahead !== null} onStarted={onAnalysisStarted} size="sm" />
         )}
         <Link href={href} className={buttonClass('secondary', 'sm')} aria-label={`Open ${project.name}`}>
           Open

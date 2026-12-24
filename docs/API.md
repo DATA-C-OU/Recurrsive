@@ -78,7 +78,7 @@ reads that one, and a server with several answers
 `400 { code: 'PROJECT_REQUIRED' }` naming them (what a request reads never
 changes because another project was analyzed); an unknown project answers
 `404 { code: 'UNKNOWN_PROJECT' }`. `GET /api/v1/analysis/queue` is the
-workspace's: the analysis running now, whichever project, how many wait (`queued`), and the projects that wait, first in line first (`waiting: [{ projectId, name }]`). `POST /api/v1/analyze` (`{ gitUrl, branch? }` or `{ path }`, and optionally `analyzers` and `include_reasoning`; any other field is refused with `400` naming it) answers `202`
+workspace's: the analysis running now, whichever project, how many wait (`queued`), and the projects that wait, first in line first (`waiting: [{ projectId, name }]`). `POST /api/v1/analyze` says what to analyze one of three ways: a project the server has, named as every route names one (`?project=<id or slug>`, or nothing at all on a server with one project: no body is needed, and it is analyzed at the address and branch it has), or an address, `{ gitUrl, branch? }` or `{ path }`, which becomes a project when it is not one yet (a name beside an address that is not that project's is refused, `400 PROJECT_MISMATCH`). Optionally `analyzers` and `include_reasoning`; any other field is refused with `400` naming it. It answers `202`
 with the `project` it belongs to; one branch of a repository is its own project. A repository is one project however
 its address is written (with or without `.git`, a trailing slash, another letter case): asked for under another
 spelling, it is analyzed as the project it already is, and creating it again is `409 { code: 'PROJECT_EXISTS' }`

@@ -1,7 +1,7 @@
 # Recurrsive MCP Server
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server, over stdio, that gives an AI assistant
-(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 34 tools, 11 resources and 12 prompts.
+(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 36 tools, 11 resources and 12 prompts.
 
 It works in two ways, and each tool says which one it uses:
 
@@ -128,6 +128,8 @@ Server-backed (role needed on the server):
 | `compare_analysis_runs` | Net change between two recorded runs and the outcomes recorded in between | viewer |
 | `search_codebase` | Search the latest analysis: opportunities, findings, files, functions and other entities, by name, text, file or id, each with its place and how it stands | viewer |
 | `export_report` | The server's report as Markdown, JSON or SARIF 2.1.0 | viewer |
+| `start_analysis` | Analyze the project again, at the repository and branch it has (after a fix was pushed): it starts, or waits its turn | analyst |
+| `get_analysis_status` | How far the project's analysis is: waiting its turn, its phase and progress, or how it ended | viewer |
 | `start_batch_analysis` | Analyze up to 10 projects one after another: each a project on the server (slug or ID), a git URL or a server directory | analyst |
 | `get_batch_status` | A batch's status and, per entry, the project, its status and how many findings and opportunities its analysis found | viewer |
 | `list_webhooks` | Webhooks with events, state, whether deliveries are signed, and delivery counts (a secret is never returned) | admin |

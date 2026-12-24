@@ -89,6 +89,15 @@ they remain in the git history.
   what is gone. The same answer from `recurrsive next`, `GET /api/v1/inbox`
   and MCP's `what_next` and `get_inbox`. The numbers over time are on Health,
   History and Findings.
+- A project is analyzed again by naming it. `POST /api/v1/analyze` takes the
+  project as every route does (`?project=<id or slug>`, or nothing on a server
+  with one project) beside an address; `recurrsive projects analyze [id]
+  --wait` asks a server and waits for the end, with exit code 1 when the
+  analysis fails; MCP's `start_analysis` and `get_analysis_status` let an agent
+  ask for the analysis that verifies its fix. From the request to the end a
+  project's status is that analysis's: waiting its turn, fetching the
+  repository, each step, then how it ended. A queued analysis whose turn came
+  read as the one before it until its repository was fetched.
 - An opportunity of severity `info` (nothing can be done about it yet, such as
   a version that waits for another package's release) counts for nothing in
   the ranking, as it already did in the health index: it ranks last, is listed

@@ -576,6 +576,29 @@
    ]
   },
   {
+   "name": "start_analysis",
+   "says": "Ask the Recurrsive server to analyze again the project RECURRSIVE_PROJECT names (or its only project), at the repository and branch that project has: after a fix was pushed, so that the next read shows it verified. Answers at once: the analysis has started, or waits its turn behind others. get_analysis_status says how far it is; the other server tools read its results once it is complete. It changes nothing in the repository. Requires an analyst's or admin's API key. For a repository that is no project yet, or several at once, use start_batch_analysis.",
+   "where": "server",
+   "role": "analyst",
+   "does": "writes",
+   "takes": [
+    {
+     "name": "include_reasoning",
+     "takes": "true or false",
+     "required": false,
+     "says": "Whether the server's model explains the open opportunities (it costs; refused while the server's analysis setting is off, unless an admin asks). Left out, the server's setting decides."
+    }
+   ]
+  },
+  {
+   "name": "get_analysis_status",
+   "says": "Get from the Recurrsive server how far the analysis of the project RECURRSIVE_PROJECT names (or its only project) is: whether it waits its turn and how many analyses run before it (`waiting`), its phase (idle, the steps of a run, complete or error), progress and error, and what the server is analyzing now. From start_analysis on, this is that analysis's status: it is over when `waiting` is null and the phase is complete (read the results) or error (`error` says why).",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": []
+  },
+  {
    "name": "start_batch_analysis",
    "says": "Start a batch analysis on the Recurrsive server: up to 10 projects analyzed one after another. Each entry names a project on the server (its slug or ID), a git URL, or a directory on the server's own file system (under RECURRSIVE_ALLOWED_PATHS). A git URL or directory that is not a project yet becomes one, with its own results and history; the other server tools read the project RECURRSIVE_PROJECT names (needed once the server has several). Requires an analyst's or admin's API key. Returns the batch for get_batch_status.",
    "where": "server",

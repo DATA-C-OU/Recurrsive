@@ -35,7 +35,7 @@ const SERVER_TOOLS = [
   'get_timeline', 'compare_analysis_runs',
   'search_codebase', 'get_audit_events',
   'export_report',
-  'start_batch_analysis', 'get_batch_status',
+  'start_analysis', 'get_analysis_status', 'start_batch_analysis', 'get_batch_status',
   'list_webhooks', 'register_webhook', 'manage_webhook',
 ];
 
@@ -121,7 +121,7 @@ describe('MCP server', () => {
       expect(Boolean(tool._meta?.[ROLE]), tool.name).toBe(SERVER_TOOLS.includes(tool.name));
     }
     expect(Object.fromEntries(tools.filter((t) => nature(t) !== 'reads').map((t) => [t.name, nature(t)]))).toEqual({
-      decide_opportunities: 'writes', undo_decisions: 'writes', start_batch_analysis: 'writes', register_webhook: 'writes', manage_webhook: 'removes',
+      decide_opportunities: 'writes', undo_decisions: 'writes', start_analysis: 'writes', start_batch_analysis: 'writes', register_webhook: 'writes', manage_webhook: 'removes',
     });
   });
 

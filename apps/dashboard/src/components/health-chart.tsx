@@ -12,33 +12,36 @@ import {
 } from "recharts";
 import { formatDate, formatDateTime, formatTime, plural } from "@/lib/format";
 
-const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
-
 /** The earliest and the latest of the times, however many there are. */
 function span(times: readonly number[]): { min: number; max: number } {
   return times.reduce((s, t) => ({ min: Math.min(s.min, t), max: Math.max(s.max, t) }), { min: Infinity, max: -Infinity });
 }
 
-/** Axis label: the date, or the time of day when every point falls within two days. */
+/** Whether every one of the times falls on one day of the reader's calendar: a time of day then says when, and across days only a date does. */
+function oneDay(times: readonly number[]): boolean {
+  if (times.length === 0) return false;
+  const { min, max } = span(times);
+  const [a, b] = [new Date(min), new Date(max)];
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+/** Axis label: the time of day when every analysis is of one day, written as every other time on the page; the date otherwise. */
 function tickFormatter(data: HealthPoint[]): (value: string) => string {
   const times = data.map((p) => new Date(p.timestamp).getTime()).filter((t) => !Number.isNaN(t));
-  const { min, max } = span(times);
-  const short = times.length > 0 && max - min < TWO_DAYS_MS;
-  // The time of day as every other time on the page is written
-  return short ? (v) => formatTime(v) : (v) => formatDate(v);
+  return oneDay(times) ? (v) => formatTime(v) : (v) => formatDate(v);
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Over two days or more, one tick at the start of a day, at most `most` of
- * them, so no date is written twice; under two days, undefined (the ticks
- * are then times of day: `timeTicks`).
+ * Across days, one tick where a day begins, at most `most` of them, so no
+ * date is written twice and no time of day is read as of the wrong day (two
+ * analyses 46 hours apart read "13:48" then "11:49"). Within one day,
+ * undefined: the ticks are then times of day (`timeTicks`).
  */
 export function dayTicks(times: readonly number[], most = 6): number[] | undefined {
-  if (times.length === 0) return undefined;
+  if (times.length === 0 || oneDay(times)) return undefined;
   const { min, max } = span(times);
-  if (max - min < TWO_DAYS_MS) return undefined;
   const first = new Date(min);
   first.setHours(24, 0, 0, 0); // the first midnight after the first analysis
   const days = Math.floor((max - first.getTime()) / DAY_MS) + 1;
@@ -49,14 +52,12 @@ export function dayTicks(times: readonly number[], most = 6): number[] | undefin
 }
 
 /**
- * Under two days, where the axis writes the time of day: one tick at the first analysis of each time written,
- * at most `most` of them (the first and the last among them), so no time is written twice. Over two days,
+ * Within one day, where the axis writes the time of day: one tick at the first analysis of each time written,
+ * at most `most` of them (the first and the last among them), so no time is written twice. Across days,
  * undefined: the days are the ticks.
  */
 export function timeTicks(times: readonly number[], most = 6): number[] | undefined {
-  if (times.length === 0) return undefined;
-  const { min, max } = span(times);
-  if (max - min >= TWO_DAYS_MS) return undefined;
+  if (!oneDay(times)) return undefined;
   const written = new Set<string>();
   const first = [...times].sort((a, b) => a - b).filter((t) => {
     const label = formatTime(t);
@@ -116,9 +117,21 @@ function partialNote(data: HealthPoint[]): string {
   return note;
 }
 
+/**
+ * The score furthest from where the line began, when it ends where it began: the two numbers it joins would
+ * then say that nothing happened ("100 → 100") above a line that dipped. Null when it ends elsewhere or never moved.
+ */
+function furthest(data: HealthPoint[]): number | null {
+  const first = data[0]?.score;
+  if (first === undefined || data[data.length - 1]?.score !== first) return null;
+  const far = data.reduce((f, p) => (Math.abs(p.score - first) > Math.abs(f - first) ? p.score : f), first);
+  return far === first ? null : far;
+}
+
 /** Health score recorded at each completed analysis. */
 export default function HealthChart({ data, title = "Health score per analysis", compact = false }: HealthChartProps) {
   const latest = data[data.length - 1];
+  const turned = furthest(data);
   const timed = data.map((p) => ({ ...p, t: new Date(p.timestamp).getTime() })).filter((p) => !Number.isNaN(p.t));
   // One day is said once, not as a range from itself to itself
   const sameDay = formatDate(data[0]?.timestamp) === formatDate(latest?.timestamp);
@@ -138,8 +151,8 @@ export default function HealthChart({ data, title = "Health score per analysis",
           <p className="text-sm tabular-nums text-ink">
             {data.length > 1 && (
               <>
-                <span className="sr-only">{`from ${data[0]?.score} to `}</span>
-                <span aria-hidden="true" className="text-muted">{`${data[0]?.score} → `}</span>
+                <span className="sr-only">{`from ${data[0]?.score} ${turned === null ? '' : `by way of ${turned} `}to `}</span>
+                <span aria-hidden="true" className="text-muted">{`${data[0]?.score} → ${turned === null ? '' : `${turned} → `}`}</span>
               </>
             )}
             {latest?.score}
@@ -176,7 +189,8 @@ export default function HealthChart({ data, title = "Health score per analysis",
               />
               <YAxis domain={[0, 100]} {...(compact ? { ticks: [0, 50, 100] } : {})} tick={{ fill: "var(--rc-text-tertiary)", fontSize: 12 }} axisLine={false} tickLine={false} />
               <Tooltip content={ChartTooltip} cursor={{ stroke: "var(--rc-border-strong)" }} />
-              <Area type="monotone" dataKey="score" name="Health" stroke="var(--rc-brand)" strokeWidth={2} fill="var(--rc-brand-soft)" />
+              {/* Drawn when it is shown: a line that arrives by animation reads as no data until it has, and again at every refresh */}
+              <Area type="monotone" dataKey="score" name="Health" stroke="var(--rc-brand)" strokeWidth={2} fill="var(--rc-brand-soft)" isAnimationActive={false} />
             </AreaChart>
           </ResponsiveContainer>
         </div>

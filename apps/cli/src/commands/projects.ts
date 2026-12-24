@@ -8,6 +8,8 @@
  * - `GET /api/v1/projects/{id}`           — detail
  * - `GET /api/v1/projects/compare/health` — health scores side by side
  * - `GET /api/v1/reports/{format}`        — the report of a project's latest analysis
+ * - `POST /api/v1/analyze?project=…`      — analyze a project again (analyst role)
+ * - `GET /api/v1/analysis/status`         — how far that analysis is
  *
  * Health scores are the server's values; a project that has never been
  * analyzed is shown as "not analyzed" rather than with a score.
@@ -17,11 +19,13 @@
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { plural } from '@recurrsive/core';
 import { REPORT_FORMATS } from '@recurrsive/presentation';
 import type { Command } from 'commander';
-import { apiGet, apiGetEnvelope, apiGetText } from '../config.js';
+import { ApiError, apiGet, apiGetEnvelope, apiGetText, apiPost } from '../config.js';
 import { reportApiError } from '../api-errors.js';
+import { wholeNumber } from '../options.js';
 import { header, info, bold, cyan, dim, error, progressBar, success, table, yellow, warning } from '../output/terminal.js';
 
 /** Project as returned by the server. */
@@ -52,6 +56,135 @@ interface HealthRow {
   language: string | null;
   frameworks?: string[];
   lastAnalysis: string | null;
+}
+
+/** A project's analysis as `GET /api/v1/analysis/status` gives it. */
+interface AnalysisStatus {
+  phase: string;
+  progress: number;
+  message: string;
+  startedAt: string | null;
+  completedAt: string | null;
+  error: string | null;
+  /** Its analysis waits its turn: how many run before it. */
+  waiting: { ahead: number } | null;
+}
+
+/** What `POST /api/v1/analyze` answers. */
+interface Asked {
+  message: string;
+  project: { id: string; name: string; slug: string };
+  status: AnalysisStatus;
+}
+
+/** A run as `GET /api/v1/analysis/history` records it, newest first. */
+interface RecordedRun {
+  status: 'success' | 'error';
+  findingCount: number;
+  /** Open opportunities after the run. */
+  opportunityCount: number;
+  healthScore?: number;
+  /** The commit analyzed, when the project is a git repository. */
+  commit?: string;
+}
+
+const over = (s: AnalysisStatus): boolean => !s.waiting && (s.phase === 'complete' || s.phase === 'error' || s.phase === 'idle');
+
+/** Where an analysis is, in a line: "waits its turn (2 analyses run before it)", "parsing: Reading 120 files (40%)". */
+function whereItIs(s: AnalysisStatus): string {
+  if (s.waiting) return `waits its turn (${s.waiting.ahead === 0 ? 'it is next' : `${plural(s.waiting.ahead, 'analysis runs', 'analyses run')} before it`})`;
+  return `${s.phase}${s.message ? `: ${s.message}` : ''} (${s.progress}%)`;
+}
+
+/**
+ * Follow a project's analysis until it is over, saying each step once. From the request on, the server's
+ * status of a project is that analysis's: waiting its turn, then each phase, then how it ended.
+ *
+ * @param path - The status to read: the project's, named as the request named it.
+ * @returns The status that ended the wait, or null when `seconds` passed first.
+ */
+async function followed(path: string, from: AnalysisStatus, seconds: number, say: (line: string) => void): Promise<AnalysisStatus | null> {
+  const deadline = Date.now() + seconds * 1000;
+  let status = from;
+  let said = '';
+  while (!over(status)) {
+    const step = status.waiting ? whereItIs(status) : status.phase;
+    if (step !== said) {
+      say(whereItIs(status));
+      said = step;
+    }
+    if (Date.now() > deadline) return null;
+    await sleep(1000);
+    status = await apiGet<AnalysisStatus>(path);
+  }
+  return status;
+}
+
+/**
+ * Ask the server to analyze the project the request names. One that is being analyzed already is, for whoever
+ * waits, the analysis to wait for.
+ *
+ * @returns Where its analysis is, with the project as the server named it; undefined when it was refused (said, and the exit code set).
+ */
+async function askedToAnalyze(named: string, wait: boolean, say: (line: string) => void): Promise<{ project?: Asked['project']; status: AnalysisStatus } | undefined> {
+  try {
+    const asked = await apiPost<Asked>(`/api/v1/analyze${named}`);
+    say(`${asked.project.name}: ${asked.message.replace(/^Analysis /, 'analysis ')}`);
+    return { project: asked.project, status: asked.status };
+  } catch (err) {
+    if (!(wait && err instanceof ApiError && err.serverCode === 'ANALYSIS_RUNNING')) {
+      reportApiError('Could not start the analysis', err);
+      return undefined;
+    }
+    try {
+      const status = await apiGet<AnalysisStatus>(`/api/v1/analysis/status${named}`);
+      say(`${err.serverMessage} Waiting for that analysis${status.startedAt ? `, started ${status.startedAt}` : ''}.`);
+      return { status };
+    } catch (again) {
+      reportApiError('Could not read the analysis', again);
+      return undefined;
+    }
+  }
+}
+
+/**
+ * Wait for a project's analysis to end, and read the run it recorded.
+ *
+ * @param again - The command that waits for it again, said when the time is up.
+ * @returns How it ended; undefined when it was not followed to its end (said, and the exit code set).
+ */
+async function waitedFor(scope: string, from: AnalysisStatus, seconds: number, again: string, say: (line: string) => void): Promise<{ status: AnalysisStatus; run?: RecordedRun } | undefined> {
+  let status: AnalysisStatus | null;
+  try {
+    status = await followed(`/api/v1/analysis/status${scope}`, from, seconds, say);
+  } catch (err) {
+    reportApiError('Could not read the analysis', err);
+    return undefined;
+  }
+  if (status === null) {
+    error(`The analysis is not over after ${seconds}s. It goes on: \`${again}\` waits for it again.`);
+    process.exitCode = 1;
+    return undefined;
+  }
+  if (status.phase !== 'complete') return { status };
+  // What it found: the run it recorded. An analysis that completed is not failed by this read
+  const [run] = await apiGet<RecordedRun[]>(`/api/v1/analysis/history${scope}`).catch(() => []);
+  return { status, ...(run ? { run } : {}) };
+}
+
+/** How an analysis that was waited for ended: what it found; or why it failed, or that it stopped, and the command fails with it. */
+function concluded({ status, run }: { status: AnalysisStatus; run?: RecordedRun }, project: string | undefined, quiet: boolean): void {
+  if (status.phase !== 'complete') {
+    if (!quiet) error(status.phase === 'error' ? `The analysis failed: ${status.error ?? status.message}` : 'The analysis stopped before it finished (the server was restarted): ask for it again.');
+    process.exitCode = 1;
+    return;
+  }
+  if (quiet) return;
+  const found = run?.status === 'success'
+    ? `: ${plural(run.findingCount, 'finding')}, ${plural(run.opportunityCount, 'open opportunity', 'open opportunities')}${run.healthScore === undefined ? '' : `, health ${run.healthScore}`}${run.commit ? ` (commit ${run.commit.slice(0, 7)})` : ''}`
+    : '';
+  success(`Analysis complete${found}`);
+  info(`${dim('Read it with')} ${cyan(`recurrsive projects show ${project ?? '<id>'}`)} ${dim('or')} ${cyan(`recurrsive projects report ${project ?? '<id>'}`)}`);
 }
 
 function health(p: { healthScore: number | null }, width = 15): string {
@@ -124,6 +257,33 @@ export function registerProjectsCommand(program: Command): void {
       info(`${bold('Health:')}      ${health(p, 20)}`);
       info(`${bold('Last analysis:')} ${p.lastAnalysis ?? 'never'}`);
       if (p.engineChanged) warning('This project was analyzed by a different version of Recurrsive: what it shows is what that version found. Analyze it again to see what this one finds.');
+    });
+
+  // ── projects analyze ─────────────────────────────────────────────────
+  // After a fix was pushed: the server reads the project again, at the repository and branch it has
+  projects
+    .command('analyze [id]')
+    .description('Ask the server to analyze a project again, at the repository and branch it has (the project --project names, or the only one, when no id is given)')
+    .option('--wait', 'Wait until the analysis finishes: exit code 1 when it fails')
+    .option('--timeout <seconds>', 'Maximum time to wait with --wait', wholeNumber(), 600)
+    .option('--json', 'Output as JSON')
+    .action(async (id: string | undefined, opts: { wait?: boolean; timeout: number; json?: boolean }) => {
+      const named = id ? `?project=${encodeURIComponent(id)}` : '';
+      const again = `recurrsive projects analyze${id ? ` ${id}` : ''} --wait`;
+      const say = (line: string): void => {
+        if (!opts.json) info(dim(line));
+      };
+      const asked = await askedToAnalyze(named, opts.wait === true, say);
+      if (!asked) return;
+      const { project } = asked;
+      // The project as the server named it in its answer; before that, as the request named it
+      const scope = project ? `?project=${encodeURIComponent(project.id)}` : named;
+      const ended = opts.wait ? await waitedFor(scope, asked.status, opts.timeout, again, say) : { status: asked.status };
+      if (!ended) return;
+
+      if (opts.json) console.log(JSON.stringify({ ...(project ? { project } : {}), ...ended }, null, 2));
+      if (opts.wait) concluded(ended, project?.slug ?? id, opts.json === true);
+      else if (!opts.json) info(`${dim('Wait for it with')} ${cyan(again)}`);
     });
 
   // ── projects report ──────────────────────────────────────────────────

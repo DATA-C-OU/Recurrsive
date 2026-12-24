@@ -64,8 +64,8 @@ export default function AnalyticsPage() {
                       <Tooltip cursor={{ fill: "var(--rc-fill)" }} contentStyle={{ background: "var(--rc-bg-overlay)", border: "1px solid var(--rc-border)", borderRadius: 10, color: "var(--rc-text-primary)" }} />
                       {/* The mark carries the series; its name is text, in the color of text */}
                       <Legend wrapperStyle={{ fontSize: 12 }} formatter={(name: string) => <span className="text-muted">{name}</span>} />
-                      <Bar dataKey="Findings" fill="var(--rc-chart-2)" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="Open opportunities" fill="var(--rc-chart-1)" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="Findings" fill="var(--rc-chart-2)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                      <Bar dataKey="Open opportunities" fill="var(--rc-chart-1)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>

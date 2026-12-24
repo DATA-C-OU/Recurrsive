@@ -54,7 +54,7 @@ export const AREAS: readonly Area[] = [
   {
     id: 'analyses', name: 'Analyses', says: 'One analysis runs at a time and the others wait in line. A request is answered once its repository is cloned and its analysis runs, or, when others are before it, at once with its place in line.',
     operations: {
-      'POST /api/v1/analyze': 'Analyze a repository by its address, or a directory this server is allowed to read. Answers 202 with the project, and its place in line when it waits. Refused while that project is being analyzed or the line is full.',
+      'POST /api/v1/analyze': 'Analyze a project this server has again, named with `?project=` (or its only one, with nothing said), at the address and branch it has; or a repository by its address, or a directory this server is allowed to read, which becomes a project. Answers 202 with the project, and its place in line when it waits. Refused while that project is being analyzed or the line is full.',
       'GET /api/v1/analysis/status': 'Where the project’s analysis is: its phase, its progress, how many run before it, or why it failed.',
       'GET /api/v1/analysis/queue': 'What the server is analyzing now, and what waits, first in line first.',
       'GET /api/v1/analysis/history': 'The project’s analyses, newest first: the latest 100, and before those the last completed one of each week.',

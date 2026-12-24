@@ -208,6 +208,38 @@ describe('a person\'s request while another analysis runs', () => {
     expect(await statusOf(queued.json().project.id)).toMatchObject({ phase: 'error', waiting: null });
     expect(await exists(analysedPathOf(git.url))).toBe(false);
   }, 90_000);
+
+  it('from the request to its end, a project\'s status is that analysis\'s: never the one before it', async () => {
+    const turn = await holdTheTurn();
+    const queued = await ask({ gitUrl: git.url });
+    expect(queued.statusCode, queued.body).toBe(202);
+    const id = queued.json().project.id as string;
+    const before = await statusOf(id);
+    expect(before.waiting).toEqual({ ahead: 1 });
+
+    // Read as fast as a page or a script could, from the wait to the end
+    const seen = new Set<string>();
+    let reading = true;
+    const reader = (async () => {
+      while (reading) {
+        const s = await statusOf(id);
+        seen.add(s.waiting ? 'waits' : s.startedAt === before.startedAt ? 'the analysis before' : `${s.phase}: ${s.message}`);
+        await new Promise((r) => setImmediate(r));
+      }
+    })();
+    turn.let();
+    await expect(turn.running).rejects.toMatchObject({ statusCode: 422 });
+    await idle();
+    reading = false;
+    await reader;
+
+    // Its turn came, its repository was fetched, it ran: at no moment did the project read as done with the earlier analysis
+    expect([...seen]).not.toContain('the analysis before');
+    expect([...seen]).toContain('waits');
+    expect([...seen]).toContain('collecting: Fetching the repository…');
+    expect(await statusOf(id)).toMatchObject({ phase: 'complete', waiting: null });
+    expect((await historyOf(id))[0]).toMatchObject({ status: 'success' });
+  }, 90_000);
 });
 
 describe('the size of a cloned repository', () => {

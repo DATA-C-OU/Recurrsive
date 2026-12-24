@@ -51,7 +51,8 @@ curl -s $SERVER/api/v1/opportunities -H "x-api-key: $API_KEY"   # your own key: 
         <Code label="A first analysis over the API">{`curl -s -X POST $SERVER/api/v1/analyze -H "x-api-key: $API_KEY" -H 'content-type: application/json' \\
   -d '{"gitUrl":"https://github.com/OWASP/NodeGoat"}'      # → 202 { project: { slug: "nodegoat", … }, status }
 curl -s "$SERVER/api/v1/analysis/status?project=nodegoat" -H "x-api-key: $API_KEY"
-curl -s "$SERVER/api/v1/inbox?project=nodegoat" -H "x-api-key: $API_KEY"      # what to do now, and why`}</Code>
+curl -s "$SERVER/api/v1/inbox?project=nodegoat" -H "x-api-key: $API_KEY"      # what to do now, and why
+curl -s -X POST "$SERVER/api/v1/analyze?project=nodegoat" -H "x-api-key: $API_KEY"      # again, after a fix: by its name, at the address it has`}</Code>
       </Section>
 
       <Section title="Errors">

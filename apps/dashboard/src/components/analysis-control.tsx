@@ -33,13 +33,8 @@ export function placeInLine(ahead: number): string {
   return ahead === 0 ? 'It is next' : `${plural(ahead, 'analysis runs', 'analyses run')} before it`;
 }
 
-/** Whether a repository string is a git URL rather than a path on the API server. */
-export function isGitUrl(repository: string): boolean {
-  return /^(https?:\/\/|git@|ssh:\/\/)/.test(repository);
-}
-
-/** Ask for an analysis of a project: cloned from its address, or read where it is on the API server. */
-export const analyzeProject = (repository: string, branch?: string | null) => triggerAnalysis(isGitUrl(repository) ? { gitUrl: repository, ...(branch ? { branch } : {}) } : { path: repository });
+/** Ask for an analysis of a project: the server analyzes it at the address and branch it has. */
+export const analyzeProject = (project: string) => triggerAnalysis({ project });
 
 /** Poll a project's analysis status (the project shown, or `project`) while a run is in progress. */
 export function useAnalysisStatus(project?: string) {
@@ -147,16 +142,14 @@ export function AnalysisStatusBar({ status }: { status: AnalysisStatus | undefin
 }
 
 export function AnalyzeButton({
-  repository,
-  branch,
+  project,
   disabled,
   onStarted,
   size = 'md',
   variant = 'secondary',
 }: {
-  repository: string;
-  /** The project's branch, or null for the repository's default branch (required, so no caller forgets it). */
-  branch: string | null;
+  /** The project to analyze, by its id. */
+  project: string;
   disabled?: boolean;
   onStarted: () => void;
   size?: 'sm' | 'md';
@@ -171,8 +164,8 @@ export function AnalyzeButton({
     setStarting(true);
     setError(null);
     try {
-      await analyzeProject(repository, branch);
-      reloadProjects(); // a first analysis registers its project
+      await analyzeProject(project);
+      reloadProjects(); // an analysis fills in what it detects of the project
       onStarted();
     } catch (err) {
       setError(errorMessage(err));

@@ -357,11 +357,11 @@ export class ServerState {
    * launching the async `runAnalysis()` call, so that a second concurrent
    * request sees the running state and returns 409.
    */
-  markAnalysisStarting(): void {
+  markAnalysisStarting(message = 'Starting analysis…'): void {
     this._analysisStatus = {
       phase: 'collecting',
       progress: 0,
-      message: 'Starting analysis…',
+      message,
       startedAt: nowISO(),
       completedAt: null,
       error: null,

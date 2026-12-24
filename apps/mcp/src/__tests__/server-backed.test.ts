@@ -200,7 +200,7 @@ describe('before the server has analyzed anything', () => {
     expect(isError).toBe(true);
     expect(text).toContain(`The Recurrsive server at ${apiUrl} has no analysis yet (HTTP 404 NO_ANALYSIS)`);
     expect(text).toContain('Run an analysis on the server first');
-    expect(text).toContain('analyze_project tool analyses in this MCP process only');
+    expect(text).toContain('analyze_project tool analyzes in this MCP process only');
   });
 
   it('export_report and compare_analysis_runs say the same', async () => {
@@ -571,6 +571,29 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(unknown.isError).toBe(true);
     expect(unknown.text).toContain('Not found (HTTP 404: Batch run batch_999999 not found)');
   }, 60_000);
+
+  it('start_analysis asks the server for the project again, and get_analysis_status says how far it is', async () => {
+    const projects = (await app.inject({ method: 'GET', url: '/api/v1/projects', headers: adminAuth })).json().data as Array<{ id: string; slug: string; repository: string }>;
+    const project = projects.find((p) => p.repository === dir)!;
+    const runs = async (): Promise<number> => ((await app.inject({ method: 'GET', url: `/api/v1/analysis/history?project=${project.id}`, headers: adminAuth })).json().data as unknown[]).length;
+    const before = await runs();
+
+    const asked = await withEnv({ RECURRSIVE_PROJECT: project.slug }, () => toolJson('start_analysis', { include_reasoning: false }));
+    expect(asked).toMatchObject({ message: 'Analysis started', project: { id: project.id, slug: project.slug } });
+    let status: any;
+    for (let i = 0; i < 300; i++) {
+      status = await withEnv({ RECURRSIVE_PROJECT: project.slug }, () => toolJson('get_analysis_status'));
+      if (status.phase === 'complete' && !status.running) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    expect(status).toMatchObject({ phase: 'complete', project_id: project.id, waiting: null });
+    expect(await runs()).toBe(before + 1);
+
+    // A project the server does not have is said as every server tool says it
+    const unknown = await withEnv({ RECURRSIVE_PROJECT: 'no-such-project' }, () => callTool('start_analysis'));
+    expect(unknown.isError).toBe(true);
+    expect(unknown.text).toMatch(/no project "no-such-project".*Set RECURRSIVE_PROJECT/);
+  });
 
   it('with several projects, says to name one, and reads the one RECURRSIVE_PROJECT names', async () => {
     const analyzed = (await toolJson('list_projects')).projects[0];

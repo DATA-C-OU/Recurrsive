@@ -30,7 +30,7 @@ function ProjectActions({ project }: { project: Project }) {
   const { user } = useAuth();
   async function analyze() {
     try {
-      await analyzeProject(project.repository, project.branch);
+      await analyzeProject(project.id);
       dataChanged();
       say({ text: 'An analysis was asked for: the Overview says how far it is.' });
     } catch (err) {
