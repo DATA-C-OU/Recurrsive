@@ -201,6 +201,13 @@ describe('opportunities tracked as issues', () => {
     await analyze();
     expect(String(api.received.find((r) => r.method === 'POST' && r.path.endsWith('/comments'))?.body?.['body'])).toMatch(/^Regressed \(analysis of [0-9a-f]{10}\): 0 → 1 occurrence\. The rule finds it again\.$/);
     expect(api.received.find((r) => r.method === 'PATCH')?.body).toEqual({ state: 'open', state_reason: 'reopened' });
+
+    // More of it is written: the issue is told, with the counts, and stays as it is
+    await git.commit({ 'src/session.ts': 'export const sessionToken = Math.random().toString(36);\n' }, 'a session token');
+    api.received.length = 0;
+    await analyze();
+    expect(String(api.received.find((r) => r.method === 'POST' && r.path.endsWith('/comments'))?.body?.['body'])).toMatch(/^More occurrences \(analysis of [0-9a-f]{10}\): 1 → 2 occurrences\.$/);
+    expect(api.received.filter((r) => r.method === 'PATCH')).toEqual([]);
   }, 120_000);
 
   it('closes the issue as not planned when the opportunity is set aside, and keeps a failed call on the project with why', async () => {

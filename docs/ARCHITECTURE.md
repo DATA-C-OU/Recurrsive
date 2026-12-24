@@ -841,14 +841,22 @@ the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).
   by ID.
 - `outcomes.ts`: `reconcileOpportunities(previous, current)` carries decisions
   forward and classifies each previous opportunity as validated, progress,
-  regressed, resolved without being tracked, or new. It compares two analyses
+  grown, regressed, resolved without being tracked, recounted, or new. Every
+  count that moves is one of these, so "no change" means none did: of an
+  opportunity that still fires, fewer occurrences are progress when it was
+  being worked on, or when the code of every file that has fewer changed;
+  more, by the same rule and engine, are `grown`; and a count that moved with
+  no change to the code to show for it is `recounted`, with its cause (the
+  rule changed, another engine made the analysis before, a suppression, a
+  file its rule could not judge, or code that is as it was). It compares two analyses
   only where they were made by the same rule: every opportunity keeps what
   its rule said it detects (`rule_basis`, the rule's own words, never the
   confidence text a project's decisions calibrate), and the pipeline says
   the same for each rule that ran (`ruleBasis`). Where that changed between
   the runs, a validated opportunity that fires is reopened as found by the
   changed rule (never "regressed"), one being worked on that no longer fires
-  is not credited as a fix, and no progress is recorded. A change in how
+  is not credited as a fix, and a count that moved is recounted, neither
+  progress nor growth. A change in how
   facts are extracted that a rule's words do not state is not seen this way.
   An opportunity is validated when its rule stops reporting it after it was
   accepted, and also when nobody had accepted it and the code changed: each

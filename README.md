@@ -114,8 +114,9 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 53 rules 
    of work (Weighted Shortest Job First):
    `Σ weight(severity of each location) × confidence ÷ max(1, effort hours)`.
 5. **Outcomes.** Decisions (accepted, in progress, implemented, rejected) persist.
-   The next analysis marks each opportunity validated, progress, regressed, or
-   resolved without being tracked.
+   The next analysis marks each opportunity validated, progress, grown,
+   regressed, or resolved without being tracked, and says when a count moved
+   with no change to the code to show for it.
 
 ## What it checks
 

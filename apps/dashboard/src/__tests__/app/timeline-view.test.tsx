@@ -43,7 +43,7 @@ const rows = async () => within(await screen.findByRole('table')).getAllByRole('
 describe('the timeline, month by month', () => {
   it('says where each month ended, what was verified in it, and what makes one not like for like', async () => {
     months = [
-      month('2026-12', { changes: { validated: 3, progress: 0, regressed: 1, no_longer_detected: 4 }, days_to_fix: 2.8, engine_changed: true }),
+      month('2026-12', { changes: { validated: 3, progress: 0, grown: 2, regressed: 1, no_longer_detected: 4, recounted: 1 }, days_to_fix: 2.8, engine_changed: true }),
       month('2026-11', { overall_health: null, opportunity_count: null, complete: null }),
       month('2026-10', { overall_health: 55, complete: false, same_scale: false, days_to_fix: 0.4 }),
       month('2026-09', { days_to_fix: 1 }),
@@ -51,10 +51,11 @@ describe('the timeline, month by month', () => {
     events = 0;
     renderProjectPage(<TimelineView />, '/history');
     expect(await rows()).toEqual([
-      'December 2026Recurrsive itself changed this month: part of the difference may be its rules, not the code70' + '9' + '3' + '1' + '3 days',
-      'November 2026No analysisNo analysis00None measured',
-      "October 2026Not every rule ran in its last analysisHealth on the earlier scale, before the code's size was counted55900Under a day",
-      'September 202670900' + '1 day',
+      'December 2026Recurrsive itself changed this month: part of the difference may be its rules, not the code70' + '9' + '3' + '1' + '2' + '3 days',
+      // A month a server recorded before it counted what grew says none did
+      'November 2026No analysisNo analysis000None measured',
+      "October 2026Not every rule ran in its last analysisHealth on the earlier scale, before the code's size was counted559000Under a day",
+      'September 2026709000' + '1 day',
     ]);
   });
 

@@ -30,7 +30,7 @@ import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, HEALTH_INDEX_EXPLANATION } from '../health.js';
 import { buildReport, labelledStatements, reasoningLines } from '@recurrsive/presentation';
 import { CATEGORY_DIMENSION, describeCoverage, describeHealthSize, evidenceGaps, namedRules, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
-import { casesOf, CLOSED_STATUSES, describeOutcomes, type CasesSize } from '@recurrsive/opportunities';
+import { casesOf, CLOSED_STATUSES, describeOutcomes, outcomeLines, type CasesSize } from '@recurrsive/opportunities';
 import { noAnalysisResult } from './result.js';
 import type { ConnectionGroup } from '@recurrsive/graph';
 import { connectionCounts } from './connections.js';
@@ -194,7 +194,11 @@ function analysisSummary(path: string, cache: AnalysisCache): string {
     `**Opportunities:** ${report ? `${report.opportunities.open.length} open${closedCount > 0 ? ` (${closedCount} closed: validated, rejected or archived)` : ''}` : cache.opportunities.length}`,
     `**Analyzed at:** ${cache.analyzedAt}`,
     // What this analysis shows against the one before, and which one that was: the decisions kept in the directory are the directory's
-    ...(cache.since ? [`**Since ${cache.since.before === 'directory' ? 'the analysis recorded in the project\'s directory (`recurrsive analyze`)' : 'this session\'s analysis before'}:** ${describeOutcomes(cache.since.outcomes)}`] : []),
+    ...(cache.since ? [
+      `**Since ${cache.since.before === 'directory' ? 'the analysis recorded in the project\'s directory (`recurrsive analyze`)' : 'this session\'s analysis before'}:** ${describeOutcomes(cache.since.outcomes)}`,
+      // Which opportunity each is about: a count alone does not say what was fixed, what grew or what is new
+      ...outcomeLines(cache.since.outcomes, (id) => cache.opportunities.find((o) => o.id === id)?.title).map((line) => `- ${line}`),
+    ] : []),
     ...(cache.production ? ['', ...productionLines(cache.production)] : []),
     ...(cache.explanations ? ['', ...explanationLines(cache.explanations)] : []),
     ...(cache.brief ? ['', ...briefLines(cache.brief, cache.opportunities)] : []),

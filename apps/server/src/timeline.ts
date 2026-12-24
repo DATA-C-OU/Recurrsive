@@ -2,8 +2,9 @@
  * The project's timeline, built only from what was recorded: the analysis
  * history (each run's health score and findings per dimension, stored when
  * the run completed) and the outcomes ledger (fixes verified, progress,
- * regressions and findings no longer detected, appended during the run that
- * observed them). Nothing is estimated.
+ * opportunities that grew, regressions, findings no longer detected and
+ * counts that moved with no change to the code, appended during the run
+ * that observed them). Nothing is estimated.
  */
 
 import { coverageReport, dimensionScore, HEALTH_DIMENSIONS, sameHealthScale, storedCoverage, type CoverageReport } from '@recurrsive/engine';
@@ -14,12 +15,16 @@ import { formatRunTime, inTextOrder, plural } from '@recurrsive/core';
 export interface RunChanges {
   /** Tracked opportunities whose findings are gone: fixes verified by this run. */
   validated: number;
-  /** Tracked opportunities with fewer findings than before. */
+  /** Opportunities with fewer findings than before: tracked, or the code of every file that has fewer changed. */
   progress: number;
+  /** Open opportunities with more findings than before, by the same rule and engine. */
+  grown: number;
   /** Verified fixes whose findings came back. */
   regressed: number;
   /** Untracked opportunities whose findings are gone (not counted as fixes). */
   no_longer_detected: number;
+  /** Opportunities counted differently with no change to the code to show for it (the rule or the engine changed, a suppression, code nobody touched). */
+  recounted: number;
 }
 
 export interface TimelineSnapshot {
@@ -49,7 +54,7 @@ export interface TrendSeries {
   data_points: Array<{ timestamp: string; value: number; complete: boolean | null; same_scale: boolean }>;
 }
 
-export type TimelineEventType = 'analysis' | 'analysis_failed' | 'fix_verified' | 'progress' | 'regression' | 'no_longer_detected';
+export type TimelineEventType = 'analysis' | 'analysis_failed' | 'fix_verified' | 'progress' | 'grew' | 'regression' | 'no_longer_detected' | 'recounted';
 
 export interface TimelineEvent {
   id: string;
@@ -93,12 +98,14 @@ type Verified = Outcome & { kind: Exclude<Outcome['kind'], 'new'> };
 const OUTCOME_EVENT: Record<Verified['kind'], { type: TimelineEventType; title: string; change: keyof RunChanges }> = {
   validated: { type: 'fix_verified', title: 'Fix verified', change: 'validated' },
   progress: { type: 'progress', title: 'Progress', change: 'progress' },
+  grown: { type: 'grew', title: 'More occurrences', change: 'grown' },
+  recounted: { type: 'recounted', title: 'Counted differently', change: 'recounted' },
   regressed: { type: 'regression', title: 'Regression', change: 'regressed' },
   resolved_untracked: { type: 'no_longer_detected', title: 'No longer detected', change: 'no_longer_detected' },
   suppressed: { type: 'no_longer_detected', title: 'Suppressed in the repository', change: 'no_longer_detected' },
 };
 
-const noChanges = (): RunChanges => ({ validated: 0, progress: 0, regressed: 0, no_longer_detected: 0 });
+const noChanges = (): RunChanges => ({ validated: 0, progress: 0, grown: 0, regressed: 0, no_longer_detected: 0, recounted: 0 });
 
 /** Every month from the first to the last, both included. */
 function monthsBetween(first: string, last: string): string[] {
@@ -217,7 +224,7 @@ export function buildTimeline(
       id: `${observedBy.get(o) ?? o.at}:${o.opportunityId}:${o.kind}`, type: e.type, timestamp: o.at, title: `${e.title}: ${titleOf(o.opportunityId) ?? o.ruleId}`,
       // The counts as every surface says them: what was fixed is told apart from what a suppression took out
       description: `${outcomeCounts(o)}.`,
-      metadata: { opportunity_id: o.opportunityId, rule_id: o.ruleId, before: o.before, after: o.after, ...(o.suppressed ? { suppressed: o.suppressed } : {}) },
+      metadata: { opportunity_id: o.opportunityId, rule_id: o.ruleId, before: o.before, after: o.after, ...(o.suppressed ? { suppressed: o.suppressed } : {}), ...(o.cause ? { cause: o.cause } : {}) },
     });
   }
 

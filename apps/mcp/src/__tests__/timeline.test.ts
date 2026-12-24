@@ -44,10 +44,13 @@ describe('comparing two runs of the timeline', () => {
       event('analysis', '2026-12-03T10:00:00.000Z'),
       event('no_longer_detected', '2026-12-03T10:00:00.000Z'),
       event('regression', '2026-12-02T12:00:00.000Z'), // by a run no longer kept
+      event('grew', '2026-12-02T12:00:00.000Z'),
+      event('recounted', '2026-12-03T10:00:00.000Z'),
+      event('grew', '2026-12-01T10:00:00.000Z'), // the baseline's own
       event('fix_verified', '2026-12-02T12:00:00.000Z'),
       event('progress', '2026-12-01T10:00:00.000Z'), // the baseline's own
     ];
     const result = compareRuns({ snapshots: [run('1', 40, 90_000), run('3', 55, 95_000), run('5', 60, 95_000)], events }, 1, 2);
-    expect(result.outcomes_recorded_after_baseline).toEqual({ validated: 1, progress: 0, regressed: 1, no_longer_detected: 1 });
+    expect(result.outcomes_recorded_after_baseline).toEqual({ validated: 1, progress: 0, grown: 1, regressed: 1, no_longer_detected: 1, recounted: 1 });
   });
 });

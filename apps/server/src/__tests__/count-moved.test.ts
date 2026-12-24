@@ -1,0 +1,141 @@
+/**
+ * A count that moves between two analyses is always said, on the real server
+ * and engine: an open opportunity that gains a place is recorded as grown
+ * (the ledger, the timeline, the opportunity, the inbox, the webhook and, for
+ * a critical one, Slack), and a part of one fixed before anyone accepted it
+ * is progress. Only the network boundary (safeFetch) is replaced.
+ */
+
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import type { FastifyInstance } from 'fastify';
+
+const net = vi.hoisted(() => ({ calls: [] as Array<{ url: string; body: Record<string, unknown> }> }));
+
+vi.mock('../security/outbound.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../security/outbound.js')>();
+  return {
+    ...actual,
+    assertPublicUrl: async (raw: string) => new URL(raw),
+    safeFetch: async (url: string, init: RequestInit = {}) => {
+      net.calls.push({ url, body: JSON.parse(String(init.body)) as Record<string, unknown> });
+      return new Response('ok', { status: 200 });
+    },
+  };
+});
+
+const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
+const SLACK = 'https://hooks.slack.example/services/T0/B0/x';
+const CREDENTIALS = 'security.hardcoded-credential';
+const TOKENS = 'security.insecure-random-token';
+
+import { createServer } from '../index.js';
+import { flushEventDispatch } from '../events/dispatch.js';
+import { signIn } from './helpers/sign-in.js';
+import { eventually } from './helpers/eventually.js';
+
+let app: FastifyInstance;
+let dir = '';
+const auth = { authorization: `Bearer ${(await signIn('admin', 'count-admin')).token}` };
+
+async function analyze(): Promise<void> {
+  const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: auth, payload: { path: dir } });
+  expect(res.statusCode, res.body).toBe(202);
+  await eventually(async () => {
+    const s = (await app.inject({ method: 'GET', url: '/api/v1/analysis/status', headers: auth })).json().data;
+    if (s.phase === 'complete' && !s.running) return true;
+    if (s.phase === 'error') throw new Error(s.error);
+  }, 'the analysis to finish');
+  await flushEventDispatch();
+}
+
+const get = async (url: string) => {
+  const res = await app.inject({ method: 'GET', url, headers: auth });
+  expect(res.statusCode, res.body).toBe(200);
+  return res.json().data;
+};
+
+type Listed = { id: string; title: string; status: string; tags: string[]; locations: unknown[]; actual_impact?: { summary: string } };
+const opportunityOf = async (rule: string): Promise<Listed> => {
+  const data = await get('/api/v1/opportunities?limit=200');
+  return ((Array.isArray(data) ? data : data.opportunities) as Listed[]).find((o) => o.tags.includes(rule))!;
+};
+type Recorded = { kind: string; ruleId: string; before: number; after: number; counts: string };
+const outcomesOf = async (rule: string): Promise<Recorded[]> => ((await get('/api/v1/outcomes')) as Recorded[]).filter((o) => o.ruleId === rule);
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'recurrsive-count-'));
+  await cp(FIXTURE, dir, { recursive: true });
+  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env['SLACK_WEBHOOK_URL'] = SLACK;
+  app = await createServer({ logger: false, rateLimitMax: 0 });
+  await app.ready();
+});
+
+afterAll(async () => {
+  delete process.env['SLACK_WEBHOOK_URL'];
+  await app.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('a count that moves between two analyses', () => {
+  it('more places of an open opportunity are said everywhere a person or a system would look', async () => {
+    const reg = await app.inject({ method: 'POST', url: '/api/v1/webhooks', headers: auth, payload: { url: 'https://hooks.example.com/grown', events: ['outcome.grown'] } });
+    expect(reg.statusCode, reg.body).toBe(201);
+
+    await analyze();
+    const first = await opportunityOf(CREDENTIALS);
+    expect(first).toMatchObject({ status: 'proposed' });
+    expect(first.locations).toHaveLength(1);
+    expect(await opportunityOf(TOKENS)).toMatchObject({ status: 'proposed' });
+    net.calls.length = 0;
+
+    // Two files written since: another access key (written in parts: no account has it), and another guessable token
+    await writeFile(join(dir, 'src/backup.ts'), `export const backupKey = '${'AKIA'}${'Q3RM8ZT5WK2N'}${'LX7D'}';\n`);
+    await writeFile(join(dir, 'src/reset.ts'), 'export const resetToken = Math.random().toString(36);\n');
+    await analyze();
+
+    // The ledger, with the counts in the words every surface uses
+    expect(await outcomesOf(CREDENTIALS)).toEqual([expect.objectContaining({ kind: 'grown', before: 1, after: 2, counts: '1 → 2 occurrences' })]);
+    expect(await outcomesOf(TOKENS)).toEqual([expect.objectContaining({ kind: 'grown', before: 1, after: 2 })]);
+
+    // The opportunity says it, still undecided, and so does what to do next
+    const grown = await opportunityOf(CREDENTIALS);
+    expect(grown).toMatchObject({ id: first.id, status: 'proposed' });
+    expect(grown.actual_impact?.summary).toMatch(/^Grew on \d{4}-\d{2}-\d{2}: 1 → 2 occurrences\.$/);
+    const inbox = (await get('/api/v1/inbox')) as { sections: Array<{ items: Array<{ id: string; why: string }> }> };
+    expect(inbox.sections.flatMap((s) => s.items).find((i) => i.id === first.id)!.why).toMatch(/Grew on \d{4}-\d{2}-\d{2}: 1 → 2 occurrences\. /);
+
+    // The timeline: an event of its own, and counted in the run that saw it
+    const timeline = (await get('/api/v1/timeline')) as { snapshots: Array<{ changes: Record<string, number> }>; events: Array<{ type: string; title: string; description: string }> };
+    // (three grew: both new exports are also exports nothing uses)
+    expect(timeline.snapshots.at(-1)!.changes).toMatchObject({ grown: 3, progress: 0, regressed: 0, recounted: 0 });
+    expect(timeline.events.filter((e) => e.type === 'grew').map((e) => e.title)).toContain(`More occurrences: ${grown.title}`);
+    expect(timeline.events.find((e) => e.title === `More occurrences: ${grown.title}`)!.description).toBe('1 → 2 occurrences.');
+
+    // The webhook for each, and Slack for the critical one alone
+    const sent = net.calls.filter((c) => c.body['event'] === 'outcome.grown').map((c) => c.body['data'] as Record<string, unknown>);
+    expect(sent.map((d) => d['ruleId']).sort()).toEqual(['architecture.unused-export', CREDENTIALS, TOKENS]);
+    expect(sent.find((d) => d['ruleId'] === CREDENTIALS)).toMatchObject({ opportunityId: first.id, kind: 'grown', before: 1, after: 2 });
+    const said = net.calls.filter((c) => c.url === SLACK).map((c) => String(c.body['text']));
+    const urgent = said.filter((text) => text.includes('has more occurrences'));
+    expect(urgent).toHaveLength(1);
+    expect(urgent[0]).toContain(`Recurrsive: "${grown.title}" (critical) has more occurrences in `);
+    expect(urgent[0]).toMatch(/: 1 → 2\.$/);
+  });
+
+  it('a part fixed before anyone accepted it is progress, and the same count again is no change', async () => {
+    // The token written above is fixed; the one the project began with stays
+    await writeFile(join(dir, 'src/reset.ts'), "import { randomUUID } from 'node:crypto';\nexport const resetToken = randomUUID();\n");
+    await analyze();
+    const tokens = await outcomesOf(TOKENS);
+    expect(tokens[0]).toMatchObject({ kind: 'progress', before: 2, after: 1, counts: '2 → 1 occurrence' });
+    expect(await opportunityOf(TOKENS)).toMatchObject({ status: 'proposed', actual_impact: { summary: expect.stringMatching(/^Progress on \d{4}-\d{2}-\d{2}: 2 → 1 occurrence\.$/) } });
+
+    const recorded = ((await get('/api/v1/outcomes')) as Recorded[]).length;
+    await analyze();
+    expect(((await get('/api/v1/outcomes')) as Recorded[]).length).toBe(recorded);
+  });
+});

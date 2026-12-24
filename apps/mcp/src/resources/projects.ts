@@ -108,11 +108,11 @@ export function registerProjectResources(server: McpServer): void {
       const lines = ['# Timeline', '', `**Completed analyses:** ${timeline.snapshots.length}`, ''];
       if (timeline.snapshots.length > 0) {
         lines.push(
-          '| Run | Completed | Health | Findings | Open opportunities | Fixes verified | Regressions | No longer detected |',
-          '| --- | --- | --- | --- | --- | --- | --- | --- |',
+          '| Run | Completed | Health | Findings | Open opportunities | Fixes verified | Regressions | With more occurrences | No longer detected |',
+          '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
         );
         timeline.snapshots.forEach((s, i) => {
-          lines.push(`| ${i + 1} | ${cell(s.timestamp)} | ${s.overall_health}/100 | ${s.finding_count} | ${s.opportunity_count} | ${s.changes.validated} | ${s.changes.regressed} | ${s.changes.no_longer_detected} |`);
+          lines.push(`| ${i + 1} | ${cell(s.timestamp)} | ${s.overall_health}/100 | ${s.finding_count} | ${s.opportunity_count} | ${s.changes.validated} | ${s.changes.regressed} | ${s.changes.grown ?? 0} | ${s.changes.no_longer_detected} |`);
         });
       }
       const events = timeline.events.slice(0, 10);

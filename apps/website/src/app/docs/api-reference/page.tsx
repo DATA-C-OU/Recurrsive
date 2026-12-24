@@ -83,6 +83,7 @@ curl -s "$SERVER/api/v1/inbox?project=nodegoat" -H "x-api-key: $API_KEY"      # 
             ['opportunity.updated', "Someone changed an opportunity's status (from, to, reason), or took the change back (undone)"],
             ['outcome.validated', 'Re-analysis confirmed a tracked fix'],
             ['outcome.regressed', 'A validated fix came back'],
+            ['outcome.grown', 'An open opportunity has more occurrences than at the analysis before'],
             ['report.generated', 'A scheduled report produced its files (download URLs)'],
           ].map(([event, when]) => [<code key="e">{event}</code>, when])}
         />

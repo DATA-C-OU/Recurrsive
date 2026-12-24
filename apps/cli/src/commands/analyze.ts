@@ -41,7 +41,7 @@ import {
 import { notAskedLines } from '../output/not-asked.js';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { PipelineStage, ProductionSignals } from '@recurrsive/engine';
-import { CLOSED_STATUSES, OpportunityManager, describeOutcomes, judgeRun, priority, ruleFeedback, settleRun, type Judgment } from '@recurrsive/opportunities';
+import { CLOSED_STATUSES, OpportunityManager, describeOutcomes, judgeRun, outcomeLines, priority, ruleFeedback, settleRun, type Judgment } from '@recurrsive/opportunities';
 import type { Opportunity } from '@recurrsive/core';
 import { BRIEF_ATTRIBUTION, generateReport, reasoningLines, REPORT_FILE_TYPES, REPORT_FORMATS } from '@recurrsive/presentation';
 import { gateOf, loadConfig } from '../config/loader.js';
@@ -400,7 +400,12 @@ function printSummary(result: Result, gate: Gate, hadPreviousRun: boolean, verbo
   console.log(`  ${bold('Findings:')}       ${findings.length}`);
   console.log(`  ${bold('Opportunities:')}  ${open.length} open${closed > 0 ? dim(` (${closed} closed: validated, rejected or archived)`) : ''}`);
   printGate(gate, run);
-  if (hadPreviousRun) console.log(`  ${bold('Since last run:')} ${describeOutcomes(outcomes)}`);
+  if (hadPreviousRun) {
+    console.log(`  ${bold('Since last run:')} ${describeOutcomes(outcomes)}`);
+    // Which opportunity each is about: a count alone does not say what was fixed, what grew or what is new
+    const titles = new Map(reasoned.opportunities.map((o) => [o.id, o.title]));
+    for (const line of outcomeLines(outcomes, (id) => titles.get(id))) console.log(dim(`                  ${line}`));
+  }
   if (run.suppressions.applied.length > 0) {
     console.log(`  ${bold('Suppressed:')}     ${plural(run.suppressions.applied.length, 'location')}, by recurrsive-ignore comments or .recurrsiveignore ${dim('(listed in analysis.json)')}`);
     if (verbose) for (const a of run.suppressions.applied) console.log(dim(`    ${a.rule_id} at ${a.file}${a.line ? `:${a.line}` : ''}: ${a.reason}`));

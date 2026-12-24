@@ -42,9 +42,11 @@ export default function SnapshotsPage() {
                       const c = s.changes;
                       const outcomes = [
                         c.validated > 0 && `${c.validated} fix${c.validated === 1 ? "" : "es"} verified`,
-                        c.progress > 0 && `${c.progress} in progress`,
+                        c.progress > 0 && `${c.progress} with fewer occurrences`,
+                        (c.grown ?? 0) > 0 && `${c.grown} with more occurrences`,
                         c.regressed > 0 && `${c.regressed} regressed`,
                         c.no_longer_detected > 0 && `${c.no_longer_detected} no longer detected`,
+                        (c.recounted ?? 0) > 0 && `${c.recounted} counted differently`,
                       ].filter(Boolean);
                       const dims = s.maturity_scores.filter((m) => m.findings > 0);
                       return (
