@@ -79,7 +79,10 @@ reads that one, and a server with several answers
 changes because another project was analyzed); an unknown project answers
 `404 { code: 'UNKNOWN_PROJECT' }`. `GET /api/v1/analysis/queue` is the
 workspace's: the analysis running now, whichever project, how many wait (`queued`), and the projects that wait, first in line first (`waiting: [{ projectId, name }]`). `POST /api/v1/analyze` (`{ gitUrl, branch? }` or `{ path }`, and optionally `analyzers` and `include_reasoning`; any other field is refused with `400` naming it) answers `202`
-with the `project` it belongs to; one branch of a repository is its own project. One analysis runs at a time, and the
+with the `project` it belongs to; one branch of a repository is its own project. A repository is one project however
+its address is written (with or without `.git`, a trailing slash, another letter case): asked for under another
+spelling, it is analyzed as the project it already is, and creating it again is `409 { code: 'PROJECT_EXISTS' }`
+with that project. One analysis runs at a time, and the
 others wait in one line, in the order they were asked for. A request made while
 another analysis runs or waits is answered `202` at once with its place:
 `message` reads "Analysis queued: 2 analyses run before it." and
