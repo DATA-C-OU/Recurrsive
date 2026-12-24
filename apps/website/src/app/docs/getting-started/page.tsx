@@ -59,7 +59,7 @@ export default function GettingStartedPage() {
       <Section title="3. Read and decide">
         <Code label="Review">{`recurrsive next                                # what to do now, why, and its code
 recurrsive opportunities                       # ranked list
-recurrsive opportunities --detail <id>          # the code of each case, confidence, effort, validation plan
+recurrsive opportunities <id>                   # the code of each case, confidence, effort, validation plan
 recurrsive opportunities --prompt <id>          # hand it to your coding agent
 recurrsive opportunities --accept <id> --reason "this sprint"
 recurrsive opportunities --reject <id> --false-positive --reason "generated code"
@@ -148,7 +148,7 @@ docker compose -f docker/docker-compose.yml up --build -d
           The model&apos;s reading is the same step everywhere. On a server with <code>RECURRSIVE_LLM_API_KEY</code> set, analyses include it
           once an admin turns it on under <em>Settings</em>. Locally, ask for it:{' '}
           <code>RECURRSIVE_LLM_API_KEY=… recurrsive analyze . --explain</code> explains each open opportunity with a verdict on the
-          locations it read, debates those verdicts against more of the code and briefs the analysis; <code>recurrsive opportunities --detail &lt;id&gt;</code> and
+          locations it read, debates those verdicts against more of the code and briefs the analysis; <code>recurrsive opportunities &lt;id&gt;</code> and
           the report show it. It is asked again only for what changed, and an analysis without the flag asks no model.
         </p>
         <p>

@@ -15,7 +15,7 @@ import { isClosed } from './status.js';
 
 /** The sections, the first that fits an opportunity being the one it is in. */
 export const INBOX_SECTIONS = {
-  came_back: { title: 'Came back', says: 'Verified as fixed before, and found again.' },
+  came_back: { title: 'Came back', says: 'Closed before, and open again: a fix that did not hold, or more of what was rejected as a false positive.' },
   fails_gate: { title: 'Fails the gate', says: 'What stands between the project and passing.' },
   to_decide: { title: 'Needs a decision', says: 'Accept it to take it on, or reject it with the reason.' },
   to_fix: { title: 'Accepted', says: 'Decided. The analysis after the fix verifies it.' },

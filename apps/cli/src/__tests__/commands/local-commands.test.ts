@@ -180,6 +180,7 @@ describe('commands on real analyze output', () => {
   it('a command that could not do what was asked exits with 1', async () => {
     for (const args of [
       ['opportunities', '--detail', 'no-such-opportunity'],
+      ['opportunities', 'no-such-opportunity'],
       ['report', '--format', 'xml'],
       ['graph', '--export', join(root, 'graph.csv'), '--format', 'csv'],
       ['graph', '--format', 'graphml'],
@@ -209,6 +210,22 @@ describe('commands on real analyze output', () => {
       });
     }
     expect(silent).toEqual([]);
+  });
+
+  it('an opportunity is shown by its id alone, and an id beside a decision decides on nothing', async () => {
+    const [first, second] = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
+    const byId = await run(dir, 'opportunities', first!.id.slice(0, 8));
+    expect(byId.exitCode, byId.output).toBe(0);
+    expect(byId.output).toBe((await run(dir, 'opportunities', '--detail', first!.id.slice(0, 8))).output);
+    expect(byId.output).toContain(first!.title);
+    // The list points at it
+    expect((await run(dir, 'opportunities')).output).toContain('recurrsive opportunities <id>');
+    // An id after the reason was meant as one more to accept: nothing is decided, and the command to write is said
+    const [a, b] = [first!.id.slice(0, 8), second!.id.slice(0, 8)];
+    const mixed = await run(dir, 'opportunities', '--accept', a, '--reason', 'this sprint', b);
+    expect(mixed.exitCode).toBe(1);
+    expect(mixed.output).toContain(`To accept several, name them after the option: recurrsive opportunities --accept ${a} ${b}`);
+    expect((await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'))).find((o) => o.id === first!.id)!.status).toBe(first!.status);
   });
 
   it('opportunity detail shows the impact, effort and confidence basis', async () => {

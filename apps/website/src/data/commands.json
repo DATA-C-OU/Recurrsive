@@ -87,7 +87,7 @@
   },
   {
    "name": "opportunities|opps",
-   "usage": "opportunities [options]",
+   "usage": "opportunities [options] [id]",
    "scope": "local",
    "description": "View and manage opportunities",
    "options": [
@@ -105,7 +105,7 @@
     ],
     [
      "--detail <id>",
-     "Show full detail for an opportunity"
+     "The same as giving the id alone"
     ],
     [
      "--prompt <id>",

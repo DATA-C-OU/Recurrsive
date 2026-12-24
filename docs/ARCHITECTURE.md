@@ -979,9 +979,10 @@ Overview (`GET /api/v1/inbox`), `recurrsive next` and MCP (`what_next`,
   (`INBOX_SECTIONS`), and an opportunity is in the first that fits it, so it is
   never counted twice. Within a section the ranking orders; nothing here
   changes a rank.
-- `came_back_at` is on the opportunity itself: set when the analysis finds
-  again what it had verified as fixed, carried while nobody has decided, and
-  dropped by a decision. The words of a reason are never read for it.
+- `came_back_at` is on the opportunity itself: set when the analysis opens
+  again what was closed (it finds again what it had verified as fixed, or
+  finds more places of what was rejected as a false positive), carried while
+  nobody has decided, and dropped by a decision. The words of a reason are never read for it.
 - Severity `info` means there is nothing to do yet (a version that cannot be
   aligned until a package releases): such an opportunity is listed for
   information and is never the next thing to do. Accepted, it is work like any

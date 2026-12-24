@@ -26,7 +26,7 @@ const ITEMS_SHOWN = 10;
 function commandsFor(item: InboxItem): string[] {
   const id = item.id.slice(0, 8);
   if (item.action === 'decide') return [`recurrsive opportunities --accept ${id}`, `recurrsive opportunities --reject ${id} --reason "<why>"`];
-  return item.action === 'analyze' ? ['recurrsive analyze'] : [`recurrsive opportunities --detail ${id}`, `recurrsive opportunities --prompt ${id}   # for your coding agent`];
+  return item.action === 'analyze' ? ['recurrsive analyze'] : [`recurrsive opportunities ${id}`, `recurrsive opportunities --prompt ${id}   # for your coding agent`];
 }
 
 /** The one thing to do next: what is wrong, with the code of its first place, why it comes first, and what to run. */

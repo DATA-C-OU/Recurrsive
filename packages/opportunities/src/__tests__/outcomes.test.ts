@@ -194,12 +194,33 @@ describe('a count that moves on an opportunity that still fires is always accoun
     expect(outcomeCounts(r.outcomes[0]!)).toBe('4 → 1 occurrence (2 no longer detected, 1 suppressed in the repository): the code it left is as it was (a change elsewhere, or time passing)');
   });
 
-  it('an opportunity a person closed is theirs: its count is not followed', () => {
+  it('an opportunity a person set aside or archived is theirs, whatever is added to it: its count is not followed', () => {
     for (const status of ['rejected', 'archived'] as const) {
-      const r = reconcileOpportunities([opp('a', 2, status, 'not worth doing')], [opp('a', 5)], T1);
+      const closed = { ...opp('a', 2, status, 'not worth doing'), ...(status === 'rejected' ? { false_positive: false } : {}) };
+      const r = reconcileOpportunities([closed], [opp('a', 5)], T1);
       expect(r.outcomes).toEqual([]);
       expect(r.opportunities[0]).toMatchObject({ status, decision_reason: 'not worth doing' });
     }
+  });
+
+  it('a rejection as a false positive covers the places it was made about: with more of them it is open again', () => {
+    const wrong = (occurrences: number): Opportunity => ({ ...opp('a', occurrences, 'rejected', 'a constant table name'), false_positive: true });
+    const r = reconcileOpportunities([wrong(1)], [opp('a', 2)], T1, { sameEngine: true });
+    expect(r.outcomes).toEqual([{ opportunityId: 'a', ruleId: 'a', kind: 'grown', before: 1, after: 2, at: T1 }]);
+    expect(r.opportunities[0]).toMatchObject({ status: 'proposed', came_back_at: T1, actual_impact: { summary: 'Grew on 2026-11-27: 1 → 2 occurrences.' } });
+    expect(r.opportunities[0]!.false_positive).toBeUndefined();
+    expect(r.opportunities[0]!.decision_reason).toBe(
+      'Open again on 2026-11-27: found in 1 more place than when it was rejected as a false positive (1 → 2 occurrences). That judgment was of the places it had. '
+      + 'A place accepted on purpose is written in the repository (recurrsive-ignore) and stays accepted.');
+    // Rejected again, it stands with what it has now
+    const again = reconcileOpportunities([{ ...r.opportunities[0]!, status: 'rejected', false_positive: true }], [opp('a', 2)], '2026-11-28T00:00:00.000Z');
+    expect(again.outcomes).toEqual([]);
+    expect(again.opportunities[0]!.status).toBe('rejected');
+    // The same places, or fewer, leave the decision as it is
+    for (const now of [1, 3]) expect(reconcileOpportunities([wrong(3)], [opp('a', now)], T1).opportunities[0]).toMatchObject({ status: 'rejected', false_positive: true });
+    // More that another rule or another engine sees is not more in the code
+    expect(reconcileOpportunities([wrong(1)], [opp('a', 2)], T1, { sameEngine: false }).opportunities[0]!.status).toBe('rejected');
+    expect(reconcileOpportunities([{ ...wrong(1), rule_basis: 'what it detected' }], [{ ...opp('a', 2), rule_basis: 'what it detects now' }], T1).opportunities[0]!.status).toBe('rejected');
   });
 
   it('each outcome is named with its opportunity and its counts, the first ten of them', () => {

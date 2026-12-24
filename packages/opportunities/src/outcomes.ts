@@ -30,6 +30,11 @@
  *   change to the code they were found in (a change elsewhere, time passing
  *   for a rule that counts commits in a window) are reported as no longer
  *   detected and kept for history, never as fixed;
+ * - a person's decision stands while the rule still fires, for what it was
+ *   a decision about: one set aside as real but not worth doing, or
+ *   archived, is theirs whatever is added to it, and its count is not
+ *   followed; one rejected as a false positive was judged by the places it
+ *   had, so with more of them (same rule, same engine) it is open again;
  * - an opportunity whose rule did not run (turned off, its analyzer not
  *   selected or failed, or required evidence unavailable) was not checked:
  *   it is carried over unchanged, never counted as fixed or gone; the same
@@ -304,10 +309,35 @@ class Reconciliation {
       ...(old.came_back_at && old.status === 'proposed' ? { came_back_at: old.came_back_at } : {}),
     };
     if (closedByAnalysis(old)) return this.detectedAgain(carried);
-    // A person's decision stands while the rule still fires
-    if (old.status === 'archived' || old.status === 'rejected') return { opportunity: withImpactOf(old, carried) };
+    // A person's decision stands while the rule still fires, for what it was a decision about
+    if (old.status === 'archived' || old.status === 'rejected') return this.outgrown(old, carried) ?? { opportunity: withImpactOf(old, carried) };
     if (old.status === 'validated') return this.ruleChanged(old, cur) ? this.foundByChangedRule(carried) : this.regressed(carried);
     return this.countMoved(old, carried) ?? { opportunity: withImpactOf(old, carried) };
+  }
+
+  /**
+   * Rejected as a false positive, and found now in more places than it had: the judgment was of the places it
+   * had, so it is open again and says so. Nothing when it has no more than it had, when it was set aside as real
+   * but not worth doing or archived (a decision about all of it, whatever is added to it), or when the two counts
+   * are not a before and an after of the code (the rule changed, or another engine made the analysis before).
+   */
+  private outgrown(old: Opportunity, carried: Opportunity): Step | undefined {
+    const before = occurrences(old);
+    const after = occurrences(carried);
+    if (old.status !== 'rejected' || old.false_positive !== true || after <= before) return undefined;
+    if (this.ruleChanged(old, carried) || this.scope.sameEngine === false) return undefined;
+    const { false_positive: _judged, ...rest } = carried;
+    const outcome = this.outcome(carried, 'grown', before, after);
+    return {
+      opportunity: {
+        ...rest,
+        status: 'proposed',
+        came_back_at: this.now,
+        decision_reason: `Open again on ${this.day}: found in ${plural(after - before, 'more place')} than when it was rejected as a false positive (${outcomeCounts(outcome)}). That judgment was of the places it had. A place accepted on purpose is written in the repository (recurrsive-ignore) and stays accepted.`,
+        actual_impact: impact(`Grew on ${this.day}: ${outcomeCounts(outcome)}.`, before, after),
+      },
+      outcome,
+    };
   }
 
   /** It had stopped firing (or been suppressed) without a person's decision and fires again: open it again. */
