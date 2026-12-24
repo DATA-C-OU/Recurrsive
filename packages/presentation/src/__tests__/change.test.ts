@@ -48,6 +48,12 @@ describe('what a change does, in Markdown', () => {
     expect(changeMarkdown(report({ introduced: [one({ before: 1, after: 2, detail: { ...detail, on_written_lines: false, code_note: 'No code is kept.' } })] }))).toContain('(1 → 2)\n');
   });
 
+  it('says of a finding with other places how many of them the change moved', () => {
+    const text = changeMarkdown(report({ introduced: [one({ severity: 'critical', before: 0, after: 1, among: 3, detail }), one({ id: 'f2', before: 1, after: 2, among: 4 })] }));
+    expect(text).toContain('#### SQL built from request input (0 → 1 of its 3 places; the places this change wrote or leads to are below)');
+    expect(text).toContain('- high · SQL built from request input (1 → 2 of its 4 places) · `security.sql-built-from-input`');
+  });
+
   it('one that introduces nothing is its summary and what it was judged by', () => {
     expect(changeMarkdown(report())).toBe(`## What this change does\n\n✅ This change introduces no finding. It passes.\n\nJudged against main (aaaaaaaaaa), at bbbbbbbbbb. The rules.\n`);
   });

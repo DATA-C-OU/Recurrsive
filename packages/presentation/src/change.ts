@@ -9,7 +9,7 @@
  */
 
 import { appendAll, namesOf } from '@recurrsive/core';
-import { changeLine, headDescription, notJudgedLine, type ChangeReport, type FindingChange } from '@recurrsive/engine';
+import { changeLine, headDescription, movedText, notJudgedLine, type ChangeReport, type FindingChange } from '@recurrsive/engine';
 import { caseBody } from './cases.js';
 
 const GATE_MARK = { fail: '**fails the gate** · ', warn: 'warns · ' } as const;
@@ -17,7 +17,8 @@ const gateMark = (c: FindingChange): string => (c.gate ? GATE_MARK[c.gate] : '')
 
 /** An introduced finding in full: what is wrong, the code there, and how to fix it. */
 function inFull(c: FindingChange, detail: NonNullable<FindingChange['detail']>): string[] {
-  const grew = c.before > 0 ? ` (${c.before} → ${c.after}${detail.on_written_lines ? '; the places this change wrote or leads to are below' : ''})` : '';
+  const moved = movedText(c);
+  const grew = moved ? ` (${moved}${detail.on_written_lines ? '; the places this change wrote or leads to are below' : ''})` : '';
   return [
     `#### ${c.title}${grew}`, '',
     `${gateMark(c)}${c.severity} · \`${c.rule}\`${detail.known_as.length > 0 ? ` · also called ${namesOf(detail.known_as)}` : ''}`, '',

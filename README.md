@@ -324,7 +324,10 @@ the findings it introduces, fixes and suppresses, each introduced one judged
 by the gate: exit code 2 when the change introduces a finding the gate fails
 on, so a team with older findings can gate pull requests on what each one
 adds. Findings are matched by rule and key, not line, so code that moved is
-not new. A suppression written in the change is a decision, not a fix; a
+not new. What a change introduces is a new finding, more places of one, or a
+place made more severe (a new route that hands request data to a command that
+was already there): one measure says all three, how many places a finding has
+at each severity or above. A suppression written in the change is a decision, not a fix; a
 finding that leaves files its rule could not judge (a module in a package
 where nothing is known to start) is said apart and counted neither way; the
 rules that read the git history are not judged on a change. The base's

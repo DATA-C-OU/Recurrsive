@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import clsx from 'clsx';
 import { CopyButton } from '@/components/copy-button';
+import { SeverityBadge } from '@/components/category-badge';
 import type { CodeExcerpt, PlaceWithCode } from '@/lib/api';
 import { codeLanguageOf } from '@/lib/code-language';
 import type { CodeKind, CodePiece } from '@/lib/highlight';
@@ -92,6 +93,8 @@ function PlaceBar({ place }: { place: PlaceWithCode }) {
         <span className="font-semibold text-ink">{name.slice(cut)}</span>
         {note && <span className="font-sans"> · {note}</span>}
       </code>
+      {/* Its own severity, when it is not what it is listed under says: of three commands, the one request data reaches */}
+      {place.severity && <span className="shrink-0 px-1.5"><SeverityBadge severity={place.severity} /></span>}
       {place.about?.kind !== 'project' && <CopyButton text={opens} name={opens} className={ON_THE_BAR} />}
       {place.url && (
         <a

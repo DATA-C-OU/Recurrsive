@@ -51,6 +51,17 @@ describe('how a place is reached', () => {
   });
 });
 
+describe('how severe a place is', () => {
+  it('is said on the place when it says so, open or as a row, and not when it is as severe as what lists it', () => {
+    render(<Places places={[place({ severity: 'critical' }), place({ file: 'src/b.ts', severity: 'high' }), place({ file: 'src/c.ts' })]} />);
+    // The first is open, the others are rows: each says its own
+    expect(screen.getByText('Critical')).toBeInTheDocument();
+    // A row says it on its line and, as its name, again on the bar of what it opens
+    expect(screen.getAllByText('High')).toHaveLength(2);
+    expect(screen.getAllByText(/^(Critical|High|Medium|Low|Info)$/)).toHaveLength(3);
+  });
+});
+
 describe('a place with its code', () => {
   it('shows its lines with their numbers and marks what the result points at', async () => {
     render(<CodeBlock place={place()} />);

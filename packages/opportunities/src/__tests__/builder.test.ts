@@ -7,6 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Finding } from '@recurrsive/core';
 import { buildOpportunities } from '../builder.js';
+import { SEVERITY_WEIGHT } from '../ranking.js';
 
 const at = '2026-12-08T00:00:00.000Z';
 
@@ -37,6 +38,27 @@ describe('the problem an opportunity states', () => {
     expect(problemOf(7)).toEqual([...[1, 2, 3, 4, 5].map((n) => `src/file-${n}.ts has 1,${600 + n} lines.`), '…and 2 more.']);
     expect(problemOf(40).at(-1)).toBe('…and 35 more.');
     expect(problemOf(40)).toHaveLength(6);
+  });
+});
+
+describe('how severe each place of an opportunity is', () => {
+  const two = (n: number, severity: Finding['severity'], locations: Finding['locations']): Finding => ({ ...finding(n), severity, locations, metadata: { ...finding(n).metadata, occurrences: locations.length, problems: locations.length } });
+
+  it('is said by the place when it is not the opportunity\'s, and the ranking counts each at its own', () => {
+    const [o] = buildOpportunities([
+      two(1, 'low', [{ file: 'a.ts', start_line: 1 }, { file: 'a.ts', start_line: 9 }]),
+      two(2, 'critical', [{ file: 'b.ts', start_line: 1, severity: 'critical' }, { file: 'b.ts', start_line: 9, severity: 'high' }]),
+    ], { project: 'sample', now: at });
+    expect(o!.severity).toBe('critical');
+    // The most severe finding first; its places as it said them, the other's as severe as it is
+    expect(o!.locations.map((l) => [l.file, l.severity])).toEqual([['b.ts', 'critical'], ['b.ts', 'high'], ['a.ts', 'low'], ['a.ts', 'low']]);
+    expect(o!.severity_total).toBe(SEVERITY_WEIGHT.critical + SEVERITY_WEIGHT.high + 2 * SEVERITY_WEIGHT.low);
+  });
+
+  it('is the opportunity\'s for every place of findings as severe as it, which then say nothing', () => {
+    const [o] = buildOpportunities([two(1, 'low', [{ file: 'a.ts', start_line: 1 }]), two(2, 'low', [{ file: 'b.ts', start_line: 1 }])], { project: 'sample', now: at });
+    expect(o!.locations.every((l) => l.severity === undefined)).toBe(true);
+    expect(o!.severity_total).toBe(2 * SEVERITY_WEIGHT.low);
   });
 });
 

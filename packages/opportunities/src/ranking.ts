@@ -29,14 +29,14 @@ function effortHours(opp: Opportunity): number {
 }
 
 /**
- * The severity an opportunity removes: as built, each finding's
- * {@link SEVERITY_WEIGHT} times the problems it counts as (one per location,
- * or one for a finding whose locations are parts of one problem, such as an
- * import cycle), summed. An opportunity built without it counts its severity
- * once per location.
+ * The severity an opportunity removes: as built, the {@link SEVERITY_WEIGHT}
+ * of each problem at its own severity, summed. A finding counts one problem
+ * a location, at the location's severity; one whose locations are parts of
+ * one problem (an import cycle) counts that one, at its own. An opportunity
+ * built without it counts each location at its severity.
  */
 export function severityTotal(opp: Opportunity): number {
-  return opp.severity_total ?? SEVERITY_WEIGHT[opp.severity] * Math.max(1, opp.locations.length);
+  return opp.severity_total ?? Math.max(SEVERITY_WEIGHT[opp.severity], opp.locations.reduce((n, l) => n + SEVERITY_WEIGHT[l.severity ?? opp.severity], 0));
 }
 
 /**

@@ -75,6 +75,12 @@ describe('SARIF export', () => {
     expect(here).not.toHaveProperty('codeFlows');
   });
 
+  it('gives a place that says how severe it is its own level', () => {
+    const log = JSON.parse(exportToSarif([opp({ severity: 'high', locations: [{ file: 'src/a.ts', start_line: 2 }, { file: 'src/b.ts', start_line: 5, severity: 'medium' }] })]));
+    expect(validate(log)).toBe(true);
+    expect(log.runs[0].results.map((r: { level: string; properties: Record<string, string> }) => [r.level, r.properties['security-severity']])).toEqual([['error', '8.0'], ['warning', '5.5']]);
+  });
+
   it('emits a location-less result for project-level opportunities', () => {
     const log = JSON.parse(exportToSarif([opp({ locations: [] })]));
     expect(validate(log)).toBe(true);

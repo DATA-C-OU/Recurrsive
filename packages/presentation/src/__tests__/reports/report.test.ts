@@ -176,6 +176,18 @@ describe('the report of an analysis', () => {
     expect(hostilePage).not.toContain(evil);
   });
 
+  it('says how severe a place is beside its name when the place says so, in every format for a person', () => {
+    const from = input(run);
+    const target = buildReport(from).opportunities.open.find((o) => o.cases[0]?.locations[0]?.code && o.severity !== 'info')!;
+    const at = target.cases[0]!.locations[0]!;
+    // One place of that finding is less severe than the others
+    const findings = run.findings.map((f) => ({ ...f, locations: f.locations.map((l) => (l.file === at.file && l.start_line === at.start_line ? { ...l, severity: 'info' as const } : l)) }));
+    const md = generateReport({ ...from, findings }, 'markdown');
+    expect(md).toContain(`\`${placeName(at)}\` (info)\n`);
+    expect(generateReport({ ...from, findings }, 'html')).toContain(`<code>${html(placeName(at))}</code> (info)</p><pre class="code"`);
+    expect(generateReport(from, 'markdown')).not.toContain(`\`${placeName(at)}\` (`);
+  });
+
   it('shows the code of the first cases, the lines they point at marked, and leads to it on the host, in every format', () => {
     const from = input(run, { project: { name: 'sample-app', repository: 'https://github.com/o/sample-app.git', commit: '0123456789abcdef' } });
     const o = buildReport(from).opportunities.open.find((x) => x.cases[0]?.locations[0]?.code && !x.cases[0].locations[0].code.gap)!;

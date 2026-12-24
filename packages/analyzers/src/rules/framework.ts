@@ -29,6 +29,7 @@ import type {
 } from '@recurrsive/core';
 import { addUnder, ecosystemOf, knownName, HISTORY_DEFAULTS, PROGRAMMING_LANGUAGES, listed, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, isUnknownKind, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks, inTextOrder } from '@recurrsive/core';
 import type { Judged, RuleFeedback, WayStep } from '@recurrsive/core';
+import { SeveritySchema } from '@recurrsive/core';
 import { CallGraph } from './call-graph.js';
 import { RequestData } from './request-data.js';
 import { ExportUse } from './export-use.js';
@@ -38,9 +39,9 @@ export interface RuleHit {
   key: string;
   /** Specific message for this hit; the rule title is used for the headline. */
   message: string;
-  /** Where it is, and for each how it is reached, when that is not at the place itself. */
-  locations: Array<FactLocation & { way?: WayStep[] }>;
-  /** Overrides the rule severity for this hit. */
+  /** Where it is; for each how it is reached, when that is not at the place itself, and how severe it is there, when that is not the rule's severity. */
+  locations: Array<FactLocation & { way?: WayStep[]; severity?: Severity }>;
+  /** Overrides the rule severity for this hit. Left out, a hit is as severe as the most severe of its places. */
   severity?: Severity;
   /**
    * How many problems this hit is, for the ranking (default: one per
@@ -746,7 +747,7 @@ export function quantile(values: number[], q: number): number {
 }
 
 /** Group locations by file into one hit per file. */
-export function perFile<T extends { loc: FactLocation; way?: WayStep[] }>(
+export function perFile<T extends { loc: FactLocation; way?: WayStep[]; severity?: Severity }>(
   items: T[],
   message: (file: string, items: T[]) => string,
   extra?: (file: string, items: T[]) => Partial<RuleHit>,
@@ -756,7 +757,7 @@ export function perFile<T extends { loc: FactLocation; way?: WayStep[] }>(
   return [...byFile.entries()].map(([file, list]) => ({
     key: file,
     message: message(file, list),
-    locations: list.map((x) => (x.way ? { ...x.loc, way: x.way } : x.loc)),
+    locations: list.map((x) => (x.way || x.severity ? { ...x.loc, ...(x.way ? { way: x.way } : {}), ...(x.severity ? { severity: x.severity } : {}) } : x.loc)),
     ...(extra?.(file, list) ?? {}),
   }));
 }
@@ -794,6 +795,12 @@ export function precisionBasis(rule: Pick<Rule, 'judged'>): string {
 
 export function hitToFinding(analyzerId: string, rule: Rule, hit: RuleHit, collectedAt: string): Finding {
   const confidence = Math.max(0, Math.min(1, hit.confidence ?? rule.precision));
+  // As severe as the hit says, or else as the most severe of its places: one that does not say is as severe as the
+  // hit, or as the rule. Where they are not all as severe as the finding, each says its own.
+  const unsaid = hit.severity ?? rule.severity;
+  const ofPlaces = hit.locations.map((l) => l.severity ?? unsaid);
+  const severity = hit.severity ?? SeveritySchema.options.find((s) => ofPlaces.includes(s)) ?? rule.severity;
+  const apart = ofPlaces.some((s) => s !== severity);
   const evidence: Evidence[] = hit.locations.slice(0, MAX_EVIDENCE).map((l) => ({
     id: stableId('evidence', rule.id, hit.key, l.file, l.line, l.column),
     type: 'code',
@@ -822,15 +829,16 @@ export function hitToFinding(analyzerId: string, rule: Rule, hit: RuleHit, colle
     analyzer_id: analyzerId,
     title: rule.title,
     description: `${hit.message}\n\nWhy it matters: ${rule.rationale}`,
-    severity: hit.severity ?? rule.severity,
+    severity,
     category: rule.category,
     evidence,
-    locations: hit.locations.map((l) => ({
+    locations: hit.locations.map((l, i) => ({
       file: l.file,
       start_line: l.line,
       start_column: l.column,
       ...(l.endLine ? { end_line: l.endLine } : {}),
       ...(l.way ? { way: l.way } : {}),
+      ...(apart ? { severity: ofPlaces[i]! } : {}),
     })),
     suggested_fix: hit.fix ?? rule.fix,
     confidence,

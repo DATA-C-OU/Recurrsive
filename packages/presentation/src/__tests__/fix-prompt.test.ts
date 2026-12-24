@@ -63,6 +63,13 @@ describe('fixPrompt', () => {
     ].join('\n'));
   });
 
+  it('says which of a finding\'s places is the severe one, when they are not all as severe', () => {
+    const mixed = caseOf(1, 2);
+    mixed.locations[0]!.severity = 'critical';
+    mixed.locations[1]!.severity = 'high';
+    expect(fixPrompt(opportunity(), found([mixed]))).toContain('- src/routes/1.ts:10 (critical), src/routes/1.ts:11 (high): Query 1 is written with request data.');
+  });
+
   it('carries the plan and the doubts of the model, each said to be a model\'s', () => {
     const prompt = fixPrompt(opportunity(explained({
       steps: ['Bind the name.', 'Test it.'],

@@ -11,6 +11,7 @@
 
 import type { ReactNode } from 'react';
 import { CodeBlock, placeCount, placeName } from '@/components/code-block';
+import { SeverityBadge } from '@/components/category-badge';
 import { DebateNote } from '@/components/debate-note';
 import { Tag } from '@/components/callout';
 import { EvidenceCommits } from '@/components/evidence-commits';
@@ -47,6 +48,7 @@ function PlaceLine({ place, more = 0, otherwise }: { place: PlaceWithCode; more?
         {placeName(place)}
         {more > 0 && <span className="font-sans text-muted"> and {plural(more, 'more place')}</span>}
       </code>
+      {place.severity && <SeverityBadge severity={place.severity} />}
       {line
         ? <code className="min-w-0 flex-1 basis-56 truncate text-xs text-muted">{line}</code>
         : otherwise && <span className="min-w-0 flex-1 basis-56 truncate text-xs text-muted">{otherwise}</span>}

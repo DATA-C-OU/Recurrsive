@@ -163,10 +163,22 @@ describe('how a place is reached', () => {
     expect(place!.way).toEqual(way);
   });
 
-  it('keeps neighbors apart: each says how it is reached', async () => {
+  it('a place says how severe it is beside its name, and stands apart from a neighbor that is not', async () => {
+    const places = [{ file: 'a.ts', start_line: 8, severity: 'critical' as const }, { file: 'a.ts', start_line: 9, severity: 'high' as const }, { file: 'a.ts', start_line: 10, severity: 'high' as const }];
+    const shown = placesWithCode(places, { kept: await keepCode(places, linesOf) });
+    expect(shown.map((p) => [placeShown(p).name, placeShown(p).note])).toEqual([['a.ts:8', 'critical'], ['a.ts:9–10', 'high']]);
+    expect(placeShown({ file: 'long.ts', about: { kind: 'file', lines: 500 }, severity: 'high' })).toEqual({ name: 'long.ts', note: '500 lines, high' });
+    expect(placeShown({ file: 'a.ts', start_line: 8 })).toEqual({ name: 'a.ts:8' });
+  });
+
+  it('keeps neighbors apart when they are not reached the same way, and shows as one those that are', async () => {
     const next = { file: 'a.ts', start_line: 9 };
     const kept = await keepCode([reached, next], linesOf);
     expect(placesWithCode([reached, next], { kept }).map(placeName)).toEqual(['a.ts:8', 'a.ts:9']);
+    // Two calls a request reaches by the same steps, on one line and the next: one place, its way said once
+    const [both, ...others] = placesWithCode([reached, { ...next, way }], { kept });
+    expect(others).toEqual([]);
+    expect(both).toMatchObject({ start_line: 8, end_line: 9, places: 2, way: [{ says: 'GET /cats' }, { says: 'find()' }] });
   });
 });
 

@@ -119,7 +119,7 @@ function placeHtml(place: PlaceWithCode): string {
   if (!place.code) return `<p>${linked}${note ? ` (${esc(note)})` : ''}</p>`;
   const { lines, gap } = place.code;
   const rows = lines.map((l) => `${gap && l.n === gap.to + 1 ? `<span class="gap">lines ${gap.from}–${gap.to} not shown</span>` : ''}<span${pointsAt(place, l.n) ? ' class="marked"' : ''}><i>${l.n}</i>${esc(l.text)}\n</span>`);
-  return `<p>${linked}</p><pre class="code" tabindex="0" role="region" aria-label="Code at ${esc(placeName(place))}">${rows.join('')}</pre>`;
+  return `<p>${linked}${note ? ` (${esc(note)})` : ''}</p><pre class="code" tabindex="0" role="region" aria-label="Code at ${esc(placeName(place))}">${rows.join('')}</pre>`;
 }
 
 /** What is wrong, case by case, with the code of each. */

@@ -15,7 +15,7 @@
  */
 
 import { addUnder, holdsTypes, isItem, leftAfterReading, plural, routeName, stepAt } from '@recurrsive/core';
-import type { ArgumentPlace, CarriedValue, DangerousCallFact, EndpointFact, FactLocation, HandedOnFact, OutboundCallFact, ProjectFacts, WayStep } from '@recurrsive/core';
+import type { ArgumentPlace, CarriedValue, DangerousCallFact, EndpointFact, FactLocation, HandedOnFact, OutboundCallFact, ProjectFacts, Severity, WayStep } from '@recurrsive/core';
 import { ClassFields } from './class-fields.js';
 import type { OfClass } from './class-fields.js';
 import type { FactIndex } from './framework.js';
@@ -130,11 +130,14 @@ export class RequestData {
     return calls.flatMap((d) => reached(d, this.inText(d), () => this.chainToText(d)));
   }
 
-  /** Every one of the calls, each with whether its text holds request data and how that gets there: for what is reported either way and weighs more where it does. */
-  marked(calls: readonly DangerousCallFact[]): Array<Marked<DangerousCallFact>> {
+  /**
+   * Every one of the calls, each with whether its text holds request data and how that gets there: for what is
+   * reported either way and is as severe as `where` when it does.
+   */
+  marked(calls: readonly DangerousCallFact[], where: Severity): Array<Marked<DangerousCallFact>> {
     return calls.map((d) => {
       const [it] = this.reachesText([d]);
-      return { ...(it ?? d), reached: it !== undefined };
+      return it ? { ...it, reached: true, severity: where } : { ...d, reached: false };
     });
   }
 
@@ -507,7 +510,7 @@ export class RequestData {
 export type Reached<T> = T & { way?: WayStep[] };
 
 /** The same for something reported whether or not request data reaches it. */
-export type Marked<T> = Reached<T> & { reached: boolean };
+export type Marked<T> = Reached<T> & { reached: boolean; severity?: Severity };
 
 /** How the request's data gets there, as a sentence of a finding: the first way found, and how many more there are. */
 export function saysHow(reached: ReadonlyArray<{ way?: WayStep[] }>): string {

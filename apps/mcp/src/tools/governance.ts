@@ -71,7 +71,7 @@ export function registerGovernanceTools(server: McpServer): void {
     server,
     'check_change',
     onThisMachine(),
-    'What the working tree\'s change does against its base, before it lands: the findings it introduces (each judged by the project\'s gate: ' +
+    'What the working tree\'s change does against its base, before it lands: the findings it introduces (a new one, more places of one, or a place made more severe, such as a new route into an old command; each judged by the project\'s gate: ' +
     'fails or warns, with the code at the places the change wrote or leads a request to, and how to fix it), fixes and suppresses, as `recurrsive change` says it. Ask it after editing code to learn whether the edit fixed ' +
     'what it meant to and introduced nothing the gate fails on; the verdict is "pass" or "fail". The base is a branch, tag or commit ' +
     '(default: where HEAD leaves the default branch); rules that read the git history are not judged on a change. A finding its rule ' +

@@ -157,11 +157,14 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
     const lead = group[0]!;
     const m = meta(lead);
     const severity = lead.severity;
-    const locations = group.flatMap((f) => f.locations);
-    // The ranking's cost of delay: each finding with its own severity, times the problems it counts as
+    // A place is as severe as what lists it unless it says otherwise: under the opportunity, one of a less severe finding says so
+    const locations = group.flatMap((f) => (f.severity === severity ? f.locations : f.locations.map((l) => (l.severity ? l : { ...l, severity: f.severity }))));
+    // The ranking's cost of delay: each problem at its own severity. A finding counts one problem a place, at the
+    // place's severity; one whose places are parts of one problem (a cycle) counts that one, at its own.
     const severityTotal = Math.round(group.reduce((sum, f) => {
       const problems = Number((f.metadata as { problems?: number } | undefined)?.problems) || f.locations.length || 1;
-      return sum + SEVERITY_WEIGHT[f.severity] * problems;
+      const each = problems === f.locations.length;
+      return sum + (each ? f.locations.reduce((n, l) => n + SEVERITY_WEIGHT[l.severity ?? f.severity], 0) : SEVERITY_WEIGHT[f.severity] * problems);
     }, 0) * 10) / 10;
     const occurrences = group.reduce((n, f) => n + (Number((f.metadata as { occurrences?: number } | undefined)?.occurrences) || f.locations.length), 0);
     const files = new Set(locations.map((l) => l.file));
