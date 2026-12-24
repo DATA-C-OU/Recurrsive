@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { FactIndex, bodyCheckedFirst } from '@recurrsive/analyzers';
+import { viewsOf, bodyChecked } from '@recurrsive/analyzers';
 import { analyzeProject } from '../index.js';
 
 const roots: string[] = [];
@@ -26,8 +26,8 @@ async function read(files: Record<string, string>): Promise<{ routes: string[]; 
   }
   const { facts, findings } = await analyzeProject(root, { gitHistory: false });
   const said = { unknown: '?', absent: '-' } as const;
-  const ix = new FactIndex(facts);
-  const isChecked = (e: (typeof facts.endpoints)[number]): boolean => e.hasValidation || bodyCheckedFirst(e, ix) === 'yes';
+  const { index } = viewsOf(facts).of({});
+  const isChecked = (e: (typeof facts.endpoints)[number]): boolean => bodyChecked(e, index) === 'yes';
   return {
     routes: facts.endpoints.map((e) => `${e.method} ${e.path} ${e.handler ?? '-'} ${e.readsBody === 'present' ? (isChecked(e) ? 'checked' : 'unchecked') : said[e.readsBody]}`).sort(),
     reported: findings.filter((f) => f.metadata?.['rule_id'] === 'api.mutating-endpoint-without-validation').flatMap((f) => f.locations.map((l) => `${l.file}:${l.start_line}`)).sort(),

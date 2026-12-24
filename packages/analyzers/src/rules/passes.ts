@@ -6,13 +6,15 @@
  * missing speaks only of a route where the answer is no.
  *
  * A function of the project is read for what it does, whatever it is
- * called. A package's is known by the package: what it is for is in the
- * table below, and one that is not there is not known.
+ * called. A package's is known by the package (`package-purposes.ts`), and
+ * one that is not there is not known.
  */
 
-import { addUnder } from '@recurrsive/core';
-import type { EndpointFact, PassedFact, SymbolFact } from '@recurrsive/core';
-import type { FactIndex } from './framework.js';
+import type { EndpointFact, PassedFact, ProjectFacts, SymbolFact } from '@recurrsive/core';
+import { viewsOf } from './framework.js';
+import type { FactIndex, Rule } from './framework.js';
+import { purposeOf } from './package-purposes.js';
+import type { Purpose } from './package-purposes.js';
 
 /** An answer nobody guesses: `unknown` where the code does not say. */
 export type Answer = 'yes' | 'no' | 'unknown';
@@ -52,41 +54,6 @@ export function passes(e: EndpointFact, ask: (step: PassedFact) => Answer): Answ
   return everyOf(e.passes.map((way) => anyOf(way.map(asked))));
 }
 
-// ── What packages are for ────────────────────────────────────────────────
-
-/** Packages that check what a request sends, whole or by some of what they give. */
-const CHECKS_REQUESTS: ReadonlyMap<string, ReadonlySet<string> | 'all'> = new Map<string, ReadonlySet<string> | 'all'>([
-  ...[
-    'celebrate', 'express-validator', 'express-openapi-validator', 'openapi-validator-middleware', 'express-zod-safe', 'zod-express-middleware', 'express-zod-api', 'express-joi-validation',
-    'express-json-validator-middleware', 'express-jsonschema', 'express-validation', 'koa-body-validator', 'koa-oas3', 'koa-zod-router', 'nestjs-zod',
-    '@hono/zod-validator', '@hono/valibot-validator', '@hono/standard-validator', '@hono/typebox-validator', '@hono/arktype-validator', '@hono/effect-validator', '@hono/ajv-validator', '@hono/conform-validator', '@hono/typia-validator', 'hono-openapi',
-  ].map((name): [string, 'all'] => [name, 'all']),
-  ['hono', new Set(['validator'])],
-]);
-
-/** Packages whose middleware does something else than check a body: what they do is known, and it is not that. */
-const DOES_SOMETHING_ELSE: ReadonlySet<string> = new Set([
-  // The frameworks, and what reads a body without checking it
-  'express', 'koa', '@koa/router', 'koa-router', 'hono', '@hono/node-server', 'fastify', 'fastify-plugin', '@nestjs/core', '@nestjs/platform-express', '@nestjs/platform-fastify',
-  'body-parser', 'koa-bodyparser', '@koa/bodyparser', 'koa-body', '@fastify/formbody', '@fastify/multipart', 'multer', '@koa/multer', 'express-fileupload', 'busboy', 'connect-busboy', 'express-xml-bodyparser',
-  'express-async-errors', 'express-async-handler', 'express-async-router', 'koa-compose', 'koa-mount', 'koa-convert', 'express-unless', 'express-ws', 'koa-websocket', '@fastify/websocket', '@hono/node-ws', '@fastify/middie', '@fastify/express', '@fastify/sensible', '@fastify/awilix', '@fastify/env', '@fastify/redis', '@fastify/postgres', '@fastify/mongodb', '@fastify/mysql',
-  // Headers, compression, limits, files
-  'cors', '@koa/cors', '@fastify/cors', 'helmet', 'koa-helmet', '@fastify/helmet', 'hpp', 'nocache', 'compression', 'koa-compress', '@fastify/compress', '@fastify/etag', 'koa-etag', 'koa-conditional-get', '@fastify/caching', '@fastify/accepts',
-  'express-rate-limit', 'express-slow-down', 'rate-limiter-flexible', 'koa-ratelimit', '@fastify/rate-limit', 'hono-rate-limiter', '@nestjs/throttler', '@upstash/ratelimit', '@fastify/under-pressure', '@fastify/circuit-breaker', 'connect-timeout', 'timeout-abort-controller',
-  'serve-static', 'koa-static', 'koa-send', '@fastify/static', 'serve-favicon', 'koa-favicon', 'serve-index', 'connect-history-api-fallback', 'vite', 'webpack-dev-middleware', 'webpack-hot-middleware', 'connect-livereload',
-  'express-http-proxy', 'http-proxy-middleware', '@fastify/http-proxy', '@fastify/reply-from', 'koa-proxies', 'method-override', 'koa-sslify', 'express-sslify', 'express-force-ssl', 'express-enforces-ssl', 'express-useragent', 'request-ip', '@supercharge/request-ip',
-  // Who is asking, and what is kept of it
-  'cookie-parser', '@fastify/cookie', 'koa-cookie', 'express-session', 'cookie-session', 'koa-session', 'koa-generic-session', '@fastify/session', '@fastify/secure-session', 'connect-flash',
-  'passport', 'koa-passport', '@fastify/passport', '@nestjs/passport', '@nestjs/jwt', 'express-jwt', 'koa-jwt', '@fastify/jwt', '@fastify/auth', '@fastify/basic-auth', '@fastify/bearer-auth', '@fastify/oauth2', 'express-basic-auth', 'express-bearer-token', 'express-oauth2-jwt-bearer', 'express-openid-connect',
-  '@clerk/express', '@clerk/fastify', '@clerk/hono', '@hono/clerk-auth', '@hono/stytch-auth', '@clerk/nextjs', '@clerk/clerk-sdk-node', 'next-auth', '@auth/express', '@auth/core', '@hono/auth-js', '@hono/oidc-auth', 'better-auth', '@auth0/nextjs-auth0', '@workos-inc/authkit-nextjs', 'iron-session', 'supertokens-node', '@kinde-oss/kinde-node-express',
-  'csurf', 'csrf-csrf', 'csrf-sync', 'lusca', 'koa-csrf', '@fastify/csrf-protection', 'express-permissions', 'accesscontrol', '@casl/ability',
-  // Logs, traces, descriptions, pages
-  'morgan', 'koa-morgan', 'koa-logger', 'pino-http', 'koa-pino-logger', 'hono-pino', 'nestjs-pino', 'express-winston', 'koa-winston', 'express-pino-logger', 'response-time', 'koa-response-time', 'express-request-id', 'koa-requestid', '@fastify/request-context', 'express-http-context', 'cls-hooked', 'cls-rtracer', 'nestjs-cls',
-  '@sentry/node', '@sentry/nestjs', '@sentry/hono', '@hono/sentry', 'dd-trace', 'newrelic', 'prom-client', 'express-prom-bundle', 'fastify-metrics', '@hono/prometheus', 'express-status-monitor', '@opentelemetry/instrumentation-express', '@fastify/otel', '@hono/otel',
-  'swagger-ui-express', 'swagger-jsdoc', 'koa2-swagger-ui', '@fastify/swagger', '@fastify/swagger-ui', '@nestjs/swagger', '@hono/swagger-ui', '@scalar/express-api-reference', '@scalar/fastify-api-reference', '@scalar/nestjs-api-reference', '@scalar/hono-api-reference', 'redoc-express',
-  '@fastify/view', 'express-handlebars', 'express-ejs-layouts', 'koa-views', '@koa/ejs', 'i18next-http-middleware', 'i18n', 'koa-i18n', 'errorhandler', 'koa-onerror', 'koa-json-error', 'koa-json', '@godaddy/terminus',
-]);
-
 /** The parts of a request a check is told to read by a word (`zValidator('query', schema)`, `celebrate({ params })`), or is named for (`query('page')`), and those that hold the body. */
 const OTHER_PARTS: ReadonlySet<string> = new Set(['query', 'querystring', 'param', 'params', 'header', 'headers', 'cookie', 'cookies', 'signedCookies', 'response', 'path']);
 const BODY_PARTS: ReadonlySet<string> = new Set(['body', 'json', 'form', 'formData', 'payload', 'requestBody']);
@@ -117,13 +84,13 @@ function packageChecks(step: PassedFact, parameter: BodyParameter | undefined): 
     if (name === CHECKS_DECLARED) return parameter === undefined || parameter.declares === undefined ? 'unknown' : parameter.declares === 'class' ? 'yes' : 'no';
     return name === CHECKS_A_SCHEMA ? 'unknown' : 'no';
   }
-  const checks = CHECKS_REQUESTS.get(step.package!);
-  if (checks === 'all' || checks?.has(name)) return readsAnotherPart(step) ? 'no' : 'yes';
-  return DOES_SOMETHING_ELSE.has(step.package!) || step.package!.startsWith('node:') ? 'no' : 'unknown';
+  const purpose = purposeOf(step.package!, name);
+  if (purpose === undefined) return 'unknown';
+  return purpose === 'checks' && !readsAnotherPart(step) ? 'yes' : 'no';
 }
 
 /** Whether a function a request's body is handed to checks it there: the call followed as the call graph follows any, one call on. */
-export function checksWhereHanded(handedTo: EndpointFact['bodyHandedTo'], file: string, from: string, ix: FactIndex): boolean {
+function checksWhereHanded(handedTo: EndpointFact['bodyHandedTo'], file: string, from: string, ix: FactIndex): boolean {
   return (handedTo ?? []).some((handed) => ix.callGraph.resolve(file, from, handed.to).some((reached) => {
     const checked = ix.symbol(reached)?.checksHanded?.find((c) => c.parameter === handed.argument);
     return checked !== undefined && (handed.property === undefined || checked.properties?.includes(handed.property) === true);
@@ -140,24 +107,29 @@ function functionChecks(fn: SymbolFact, step: PassedFact, ix: FactIndex): Answer
   // It may leave the check to a function it calls, or give what a package makes (`(schema) => celebrate({ body: schema })`)
   const checking = ix.callGraph.callsOf(fn.qualifiedName).filter((edge) => ix.symbol(edge.to)?.takesBody?.checked === true);
   if (checking.length > 0) return checking.some((edge) => !edge.guessed) ? 'yes' : 'unknown';
-  return packagesCalled(ix, fn.qualifiedName).some((name) => CHECKS_REQUESTS.get(name) === 'all') ? 'yes' : 'no';
+  return purposesCalled(ix, fn.qualifiedName).has('checks') ? 'yes' : 'no';
 }
 
-/** The packages whose functions each function of a project calls, read once for a project. */
-const packagesOf = new WeakMap<FactIndex, Map<string, string[]>>();
-function packagesCalled(ix: FactIndex, fn: string): readonly string[] {
-  let called = packagesOf.get(ix);
+/** What the packages each function of a project calls are for, read once for a project. */
+const purposesOf = new WeakMap<FactIndex, Map<string, Set<Purpose>>>();
+function purposesCalled(ix: FactIndex, fn: string): ReadonlySet<Purpose> {
+  let called = purposesOf.get(ix);
   if (!called) {
-    packagesOf.set(ix, called = new Map());
-    const from = new Map<string, string>();
-    for (const imp of ix.facts.imports) if (imp.kind === 'package' && imp.packageName) for (const local of Object.keys(imp.bindings ?? {})) from.set(`${imp.file}\0${local}`, imp.packageName);
+    purposesOf.set(ix, called = new Map());
+    const from = new Map<string, { packageName: string; exported: string }>();
+    for (const imp of ix.facts.imports) if (imp.kind === 'package' && imp.packageName) for (const [local, exported] of Object.entries(imp.bindings ?? {})) from.set(`${imp.file}\0${local}`, { packageName: imp.packageName, exported });
     for (const call of ix.facts.calls) {
-      const name = from.get(`${call.loc.file}\0${call.to.split('.', 1)[0]}`);
-      if (name !== undefined) addUnder(called, `${call.loc.file}#${call.from}`, name);
+      const [root, ...members] = call.to.split('.');
+      const taken = from.get(`${call.loc.file}\0${root}`);
+      const purpose = taken && purposeOf(taken.packageName, [taken.exported, ...members].join('.'));
+      if (purpose === undefined) continue;
+      const key = `${call.loc.file}#${call.from}`;
+      called.set(key, (called.get(key) ?? new Set()).add(purpose));
     }
   }
-  return called.get(fn) ?? [];
+  return called.get(fn) ?? NOTHING;
 }
+const NOTHING: ReadonlySet<Purpose> = new Set();
 
 /** Whether something a request passes checks the body, or the one value of it a parameter is given. */
 function stepChecksBody(step: PassedFact, parameter: BodyParameter | undefined, ix: FactIndex): Answer {
@@ -171,7 +143,25 @@ function stepChecksBody(step: PassedFact, parameter: BodyParameter | undefined, 
 }
 
 /** Whether something a request passes before the handler checks its body, whichever way it comes: each value of it, where the handler is given several. */
-export function bodyCheckedFirst(e: EndpointFact, ix: FactIndex): Answer {
+function bodyCheckedFirst(e: EndpointFact, ix: FactIndex): Answer {
   const parameters = e.bodyParameters?.length ? e.bodyParameters : [undefined];
   return everyOf(parameters.map((parameter) => passes(e, (step) => stepChecksBody(step, parameter, ix))));
+}
+
+/** Whether a function of the project that a handler hands the body to checks what it is handed there, one call from the handler and no further. */
+function checkedOneCallOn(e: EndpointFact, ix: FactIndex): boolean {
+  const file = (e.handlerLoc ?? e.loc).file;
+  return checksWhereHanded(e.bodyHandedTo, file, e.handler?.startsWith(`${file}#`) ? e.handler.slice(file.length + 1) : '<module>', ix);
+}
+
+/** Whether anything checks the body a route takes: the route's own declaration, its handler, a function the handler hands it to, or what the request passes first. */
+export const bodyChecked = (e: EndpointFact, ix: FactIndex): Answer => (e.hasValidation || checkedOneCallOn(e, ix) ? 'yes' : bodyCheckedFirst(e, ix));
+
+/** The languages whose code says what checks a body. */
+export const BODY_CHECKS_READ: NonNullable<Rule['languages']> = ['js', 'python'];
+
+/** Whether something checks the body of each route that takes one, for the routes in the languages it is read in. */
+export function bodiesChecked(facts: ProjectFacts): ReadonlyMap<EndpointFact, Answer> {
+  const { facts: its, index } = viewsOf(facts).of({ languages: BODY_CHECKS_READ });
+  return new Map(its.endpoints.filter((e) => e.readsBody === 'present').map((e) => [e, bodyChecked(e, index)]));
 }

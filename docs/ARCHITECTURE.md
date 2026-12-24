@@ -330,6 +330,22 @@ without an error).
   unchecked input follows each as the call graph follows any call: when
   the function reached checks what it is handed there, the body is
   checked. One call from the handler, and no further.
+- What a request passes through before its handler (TypeScript and
+  JavaScript). A file says what it puts first and on what (`RunsFirstFact`:
+  `app.use(check)`, `addHook('preValidation', …)`, `useGlobalPipes(…)`,
+  `consumer.apply(…)`), and the joins that give a route its address through
+  the routers it is mounted on (`mounted-routes.ts`) say what is above it.
+  `extract/passes.ts` puts both on the route as `EndpointFact.passes`: one
+  list for each way a request can reach it, outermost first, in the order and
+  with the reach the framework gives each thing. A step names the function of
+  the project it runs (`runs`) or the package it is from (`package`); with
+  neither nobody could read it, and it stays, so that it is never taken for
+  absent. `analyzers/src/rules/passes.ts` asks a question of every step and
+  answers yes, no or not known for the route; what a package is for is said
+  once in `package-purposes.ts` (it checks the request, asks who is calling,
+  or neither), whatever the question. A rule that reports what is missing
+  speaks on a no, and names the files it could not judge. The graph's route
+  carries the same answer (`body_checked`).
 - Where request data ends up. A file says what
   its queries, commands and requests carry (`DangerousCallFact.carries`,
   `OutboundCallFact.targetCarries`), what its calls hand on

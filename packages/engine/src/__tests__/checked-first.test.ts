@@ -9,7 +9,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { FactIndex, bodyCheckedFirst } from '@recurrsive/analyzers';
+import { bodyChecked, viewsOf } from '@recurrsive/analyzers';
 import { analyzeProject } from '../index.js';
 
 const roots: string[] = [];
@@ -27,9 +27,9 @@ async function bodies(dependencies: string[], files: Record<string, string>): Pr
     await writeFile(join(root, path), content);
   }
   const { facts } = await analyzeProject(root, { gitHistory: false });
-  const ix = new FactIndex(facts);
+  const ix = viewsOf(facts).of({}).index;
   const says = { yes: '=', no: '!', unknown: '?' } as const;
-  return facts.endpoints.filter((e) => e.readsBody === 'present' && !e.loc.file.includes('test')).map((e) => `${e.method} ${e.path} ${e.hasValidation ? '=' : says[bodyCheckedFirst(e, ix)]}`).sort();
+  return facts.endpoints.filter((e) => e.readsBody === 'present' && !e.loc.file.includes('test')).map((e) => `${e.method} ${e.path} ${says[bodyChecked(e, ix)]}`).sort();
 }
 
 const express = (...body: string[]): Record<string, string> => ({ 'src/app.ts': lines("import express from 'express';", "import { z } from 'zod';", 'const Cat = z.object({ name: z.string() });', 'const app = express();', ...body, 'app.listen(3000);') });
@@ -342,5 +342,22 @@ describe('a pipe of NestJS\'s checks a body against the class declared for it', 
     const sets = lines("import { ValidationPipe } from '@nestjs/common';", 'export function configure(app) { app.useGlobalPipes(new ValidationPipe()); }');
     expect(await nest({ ...cats, 'libs/set-up/index.ts': sets })).toEqual(['POST /cats ?']);
     expect(await nest({ ...cats, 'src/main.ts': MAIN(), 'test/set-up.e2e-spec.ts': sets })).toEqual(['POST /cats !']);
+  });
+});
+
+describe('the graph says of a route what the rule was answered', () => {
+  it('whether its body is checked, in one word, and what a request passes first, by name', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'recurrsive-checked-graph-'));
+    roots.push(root);
+    await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'api', private: true, dependencies: { express: '*', helmet: '*', zod: '*' } }));
+    await writeFile(join(root, 'app.ts'), lines("import express from 'express';", "import helmet from 'helmet';", "import { z } from 'zod';", 'const Cat = z.object({ name: z.string() });', 'const app = express();', 'app.use(helmet());', takes('/early'), 'const checkCat = (req, res, next) => { req.body = Cat.parse(req.body); next(); };', takes('/late').replace("'/late', ", "'/late', checkCat, "), takes('/later').replace("'/later', ", "'/later', given(), "), "app.get('/cats', (req, res) => res.json([]));", 'app.listen(3000);'));
+    const { entities } = await analyzeProject(root, { gitHistory: false });
+    const said = entities.filter((e) => e.type === 'endpoint').map((e) => [e.properties['path'], e.properties['body_checked'], e.properties['passes_through']]);
+    expect(said).toEqual([
+      ['/early', 'no', ['helmet()']],
+      ['/late', 'yes', ['helmet()', 'checkCat']],
+      ['/later', 'not known', ['helmet()', 'given()']],
+      ['/cats', undefined, ['helmet()']],
+    ]);
   });
 });

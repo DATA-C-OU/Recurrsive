@@ -13,7 +13,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { FactIndex, bodyCheckedFirst } from '@recurrsive/analyzers';
+import { viewsOf, bodyChecked } from '@recurrsive/analyzers';
 import { analyzeProject } from '../index.js';
 import type { AnalysisRun } from '../index.js';
 
@@ -34,7 +34,7 @@ const lines = (...text: string[]): string => `${text.join('\n')}\n`;
 const pkg = (dependencies: Record<string, string>, extra: Record<string, unknown> = {}): string => JSON.stringify({ name: 'p', private: true, main: 'src/app.ts', dependencies, ...extra });
 /** Each route as its method, path and framework, and what is known of its body: `!` taken unchecked, `=` checked. */
 /** Whether a body is checked by the handler or before it (`=`), is not (`!`), or may be (`?`). */
-const checked = (run: AnalysisRun, e: AnalysisRun['facts']['endpoints'][number]): string => (e.hasValidation ? ' =' : { yes: ' =', no: ' !', unknown: ' ?' }[bodyCheckedFirst(e, new FactIndex(run.facts))]);
+const checked = (run: AnalysisRun, e: AnalysisRun['facts']['endpoints'][number]): string => ({ yes: ' =', no: ' !', unknown: ' ?' })[bodyChecked(e, viewsOf(run.facts).of({}).index)];
 const routes = (run: AnalysisRun): string[] => run.facts.endpoints
   .map((e) => `${e.method} ${e.path} [${e.framework}]${e.readsBody === 'present' ? checked(run, e) : ''}`).sort();
 const rules = (run: AnalysisRun): string[] => [...new Set(run.findings.map((f) => String(f.metadata?.['rule_id'])))].sort();

@@ -58,6 +58,21 @@ they remain in the git history.
   explains in a comment is no longer called written down nowhere, nor one the
   example of any other configuration names (`settings.ini.sample`). The page an
   API's documentation is read on (`/docs`) is not a route its description lacks.
+- What a request passes through before its handler is read, in TypeScript and
+  JavaScript (Express, Koa, Hono, Fastify, NestJS): the route's own middleware,
+  hooks, pipes and guards, and those of every router and application above it,
+  in the order and with the reach each framework gives them, followed through
+  other files, other names, lists, and the functions that make or are handed a
+  router. A write whose body a check above the route refuses is no longer
+  reported as unchecked; one in an application where nothing checks it is, also
+  where its class is called `…Dto`, which used to pass for a check. What a
+  function does counts and what it is called does not. Where a step cannot be
+  read (a package Recurrsive does not know, a plugin chosen when the code
+  runs), nothing is reported of the route, and its file is named among those
+  that were not judged.
+- A route in the system map, and what an assistant is told of one, say whether
+  its body is checked (`body_checked`: yes, no, or not known, the answer the
+  rule goes by) and what a request passes first (`passes_through`).
 - A rule is given the code in the languages it says it reads and no other, so
   in a project of several it reports nothing it was not measured on.
 - A certificate that is not checked because a setting asks for it

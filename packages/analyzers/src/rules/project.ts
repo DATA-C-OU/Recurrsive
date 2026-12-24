@@ -8,7 +8,7 @@ import { addUnder, appendAll, inVersionRanges, isProgrammingLanguage, largest, p
 import type { AdvisoryFact, EndpointFact, EnvVarFact, FactLocation, FileFact, PackageFact, ProjectFacts, Severity } from '@recurrsive/core';
 import type { FactIndex, NotAssessed, RepositoryFacts, Rule, RuleHit } from './framework.js';
 import { answers, byLanguage, dependencyLoc, fileLoc, IMPORTING_LANGUAGES, perFile, SERVER_FRAMEWORKS, unreadFiles, wholeFile } from './framework.js';
-import { bodyCheckedFirst, checksWhereHanded, type Answer } from './passes.js';
+import { BODY_CHECKS_READ, bodyChecked, type Answer } from './passes.js';
 import semver from 'semver';
 
 const IMPLICIT_RUNTIME_DEPS = new Set([
@@ -897,18 +897,12 @@ export const uxRules: Rule[] = [
 
 const WRITES = ['POST', 'PUT', 'PATCH'];
 
-/** Whether a function of the project that a handler hands the body to checks what it is handed there, one call from the handler and no further. */
-function checkedOneCallOn(e: EndpointFact, ix: FactIndex): boolean {
-  const file = (e.handlerLoc ?? e.loc).file;
-  return checksWhereHanded(e.bodyHandedTo, file, e.handler?.startsWith(`${file}#`) ? e.handler.slice(file.length + 1) : '<module>', ix);
-}
-
-/** The writes whose handler takes the body and does not check it, where something a request passes first may (`unknown`) or nothing does (`no`). */
-function writesLeftToCheck(facts: ProjectFacts, ix: FactIndex, checkedFirst: Answer): Array<EndpointFact & { answeredAt: FactLocation }> {
+/** The writes whose handler takes a body that nothing checks (`no`), or that something nobody could read may (`unknown`). */
+function writesLeftToCheck(facts: ProjectFacts, ix: FactIndex, checked: Exclude<Answer, 'yes'>): Array<EndpointFact & { answeredAt: FactLocation }> {
   return facts.endpoints.flatMap((e) => {
     const answeredAt = e.handlerLoc ?? e.loc;
-    if (!WRITES.some((method) => answers(e, method)) || e.hasValidation || e.readsBody !== 'present' || !ix.isProduct(answeredAt.file)) return [];
-    return checkedOneCallOn(e, ix) || bodyCheckedFirst(e, ix) !== checkedFirst ? [] : [{ ...e, answeredAt }];
+    if (!WRITES.some((method) => answers(e, method)) || e.readsBody !== 'present' || !ix.isProduct(answeredAt.file)) return [];
+    return bodyChecked(e, ix) === checked ? [{ ...e, answeredAt }] : [];
   });
 }
 
@@ -969,7 +963,7 @@ function howToCheckABody(reported: readonly EndpointFact[]): string {
 export const apiRules: Rule[] = [
   {
     id: 'api.mutating-endpoint-without-validation',
-    languages: ['js', 'python'],
+    languages: BODY_CHECKS_READ,
     // Concludes from the routes the project registers: where its framework's routes are not read, it is said not to have run
     needs: ['code.routes'],
     title: 'Write endpoints without input validation',

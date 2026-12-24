@@ -25,7 +25,7 @@ import type {
 import { addUnder, nowISO, plural, type GateRulesInForce, appendAll } from '@recurrsive/core';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { allRules, ANALYZER_DEFINITIONS, codeRead, createDefaultAnalyzers, FactViews, notAskedFor, partialEvidence } from '@recurrsive/analyzers';
+import { allRules, ANALYZER_DEFINITIONS, codeRead, createDefaultAnalyzers, notAskedFor, partialEvidence, viewsOf } from '@recurrsive/analyzers';
 import { applySuppressions, type SuppressionResult } from './suppressions.js';
 import { coverageOf, type AnalysisCoverage } from './coverage.js';
 import { FileFactCache } from './fact-cache.js';
@@ -289,7 +289,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     return partial ? [{ ruleId: rule.id, needId: partial.needId, reason: partial.reason }] : [];
   });
   // Ran, and could not judge some files: a finding that leaves them was not fixed
-  const views = new FactViews(facts);
+  const views = viewsOf(facts);
   const code = codeRead(facts);
   const notAssessed = rulesChecked.flatMap((rule) => {
     const { facts: its, index } = views.of(rule);

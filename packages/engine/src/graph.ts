@@ -8,6 +8,8 @@
 
 import type { EndpointFact, Entity, EntityType, ProjectFacts, Relationship, RelationType } from '@recurrsive/core';
 import { ecosystemOf, stableId, routeName } from '@recurrsive/core';
+import { bodiesChecked } from '@recurrsive/analyzers';
+import type { Answer } from '@recurrsive/analyzers';
 
 export interface GraphData {
   entities: Entity[];
@@ -126,10 +128,12 @@ class GraphBuilder {
   }
 
   private endpoints(): void {
+    const checked = bodiesChecked(this.facts);
     for (const e of this.facts.endpoints) {
+      const answer = checked.get(e);
       const id = this.entity('endpoint', `${e.method} ${e.path} @ ${e.loc.file}:${e.loc.line}`, routeName(e), {
         method: e.method, path: e.path, framework: e.framework, reads_body: e.readsBody,
-        ...(e.hasValidation ? { has_validation: true } : {}), ...passedNames(e),
+        ...(answer ? { body_checked: SAID[answer] } : {}), ...passedNames(e),
         ...(e.version ? { version: e.version } : {}),
       }, { source_location: { file: e.loc.file, start_line: e.loc.line } });
       const fileId = this.fileIds.get(e.loc.file);
@@ -175,6 +179,9 @@ class GraphBuilder {
     }
   }
 }
+
+/** An answer as a reader of the graph is given it. */
+const SAID: Readonly<Record<Answer, string>> = { yes: 'yes', no: 'no', unknown: 'not known' };
 
 /** What a request passes through on every way to a route, by name, in order; nothing of what has none, or may not run there. */
 function passedNames(e: EndpointFact): { passes_through?: string[] } {
