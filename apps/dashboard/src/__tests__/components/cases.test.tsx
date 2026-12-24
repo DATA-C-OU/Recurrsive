@@ -30,6 +30,27 @@ const drawn = (region: HTMLElement): string[] => [...region.querySelectorAll('[d
   return `${line.hasAttribute('data-marked') ? '*' : ' '}${n!.textContent} ${text!.textContent!.replace(/^Line \d+: /, '')}`;
 });
 
+describe('how a place is reached', () => {
+  const way = [
+    { says: 'GET /cats', file: 'src/app.ts', start_line: 5, text: "app.get('/cats', async (req, res) => {", url: 'https://github.com/o/r/blob/c0/src/app.ts#L5' },
+    { says: 'find()', file: 'src/app.ts', start_line: 6 },
+  ];
+
+  it('is a list of steps before the code they lead to, each leading to its line', () => {
+    render(<Places places={[place({ way })]} />);
+    const steps = within(screen.getByTestId('way')).getAllByRole('listitem');
+    expect(steps.map((s) => s.textContent)).toEqual(["GET /catssrc/app.ts:5app.get('/cats', async (req, res) => {", 'find()src/app.ts:6']);
+    expect(within(steps[0]!).getByRole('link', { name: 'src/app.ts:5' })).toHaveAttribute('href', way[0]!.url);
+    expect(within(steps[1]!).queryByRole('link')).toBeNull();
+    expect(screen.getByTestId('way').compareDocumentPosition(screen.getByRole('region')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('is not spoken of where it all happens at the place itself', () => {
+    render(<Places places={[place(), place({ way: [] })]} />);
+    expect(screen.queryByText('How it is reached:')).toBeNull();
+  });
+});
+
 describe('a place with its code', () => {
   it('shows its lines with their numbers and marks what the result points at', async () => {
     render(<CodeBlock place={place()} />);

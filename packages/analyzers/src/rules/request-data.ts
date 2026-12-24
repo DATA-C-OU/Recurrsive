@@ -14,8 +14,8 @@
  * data gets there and nothing is guessed; no report says nothing.
  */
 
-import { addUnder, holdsTypes, isItem, leftAfterReading, plural, routeName } from '@recurrsive/core';
-import type { ArgumentPlace, CarriedValue, DangerousCallFact, EndpointFact, FactLocation, HandedOnFact, OutboundCallFact, ProjectFacts } from '@recurrsive/core';
+import { addUnder, holdsTypes, isItem, leftAfterReading, plural, routeName, stepAt } from '@recurrsive/core';
+import type { ArgumentPlace, CarriedValue, DangerousCallFact, EndpointFact, FactLocation, HandedOnFact, OutboundCallFact, ProjectFacts, WayStep } from '@recurrsive/core';
 import { ClassFields } from './class-fields.js';
 import type { OfClass } from './class-fields.js';
 import type { FactIndex } from './framework.js';
@@ -39,10 +39,10 @@ interface Arrived extends Shape {
   property?: string;
   /** On the way it was written into SQL, which is where the query is reported. */
   built: boolean;
-  /** What the request's data was read in, in words: a route, or a function. */
-  entry: string;
+  /** What the request's data was read in: a route, or a function. */
+  entry: WayStep;
   /** The call that handed it in; none for a parameter the framework fills from the request. */
-  via?: { from?: Arrived; call: string };
+  via?: { from?: Arrived; call: WayStep };
 }
 
 /** What a function reached by a call does with one of its arguments. */
@@ -88,7 +88,10 @@ const isCheck = (c: CallThrough): boolean => c.gives?.startsWith('?') === true;
 const namesClass = (to: string): boolean => /(^|\.)_*[A-Z]\w*[a-z]\w*$/.test(to);
 
 /** How a call was written, in a chain a person reads: `runSearch()`, `this.store.find()`. */
-const asCall = (to: string): string => `${to.replace(/^\./, '…')}()`;
+export const asCall = (to: string): string => `${to.replace(/^\./, '…')}()`;
+
+/** A call as a step of the way to a place. What a method calls its own object is `this` in the graph, whatever the language: Python's has a name of its own choosing, so there the method's stands alone. */
+export const callStep = (to: string, at: FactLocation): WayStep => stepAt(asCall(at.file.endsWith('.py') ? to.replace(/^this\./, '') : to), at);
 
 /** The last name of a function as the graph names it; undefined when it has none of its own. */
 function nameOf(from: string): string | undefined {
@@ -104,10 +107,10 @@ function saysNoMore(a: Shape, b: Shape): boolean {
   return (a.type === undefined || (a.type.cls === b.type?.cls && a.type.list === b.type.list)) && (a.except ?? []).every((p) => b.except?.includes(p));
 }
 
-function reached<T extends object>(call: T, here: boolean, elsewhere: () => string[] | undefined): Array<Reached<T>> {
+function reached<T extends object>(call: T, here: boolean, elsewhere: () => WayStep[] | undefined): Array<Reached<T>> {
   if (here) return [{ ...call }];
-  const chain = elsewhere();
-  return chain ? [{ ...call, chain }] : [];
+  const way = elsewhere();
+  return way ? [{ ...call, way }] : [];
 }
 
 export class RequestData {
@@ -125,6 +128,14 @@ export class RequestData {
   /** The calls whose text holds request data: read in the function that makes the call, or handed to it from where it is read. */
   reachesText(calls: readonly DangerousCallFact[]): Array<Reached<DangerousCallFact>> {
     return calls.flatMap((d) => reached(d, this.inText(d), () => this.chainToText(d)));
+  }
+
+  /** Every one of the calls, each with whether its text holds request data and how that gets there: for what is reported either way and weighs more where it does. */
+  marked(calls: readonly DangerousCallFact[]): Array<Marked<DangerousCallFact>> {
+    return calls.map((d) => {
+      const [it] = this.reachesText([d]);
+      return { ...(it ?? d), reached: it !== undefined };
+    });
   }
 
   /**
@@ -198,26 +209,26 @@ export class RequestData {
   }
 
   /** How request data read elsewhere gets into the text of a call, step by step; undefined when it is not seen to. */
-  private chainToText(d: DangerousCallFact): string[] | undefined {
+  private chainToText(d: DangerousCallFact): WayStep[] | undefined {
     return this.chainTo(d.carries, d.loc.file, d.runsIn, 'text', d.kind !== 'sql_handed');
   }
 
   /** The same, for the host of an outbound call; a function on the way that checks a URL's host ends it. */
-  private chainToHost(o: OutboundCallFact): string[] | undefined {
+  private chainToHost(o: OutboundCallFact): WayStep[] | undefined {
     return this.chainTo(o.targetCarries, o.loc.file, o.runsIn, 'host');
   }
 
-  private chainTo(values: readonly CarriedValue[] | undefined, file: string, from: string | undefined, question: Question, built = true): string[] | undefined {
+  private chainTo(values: readonly CarriedValue[] | undefined, file: string, from: string | undefined, question: Question, built = true): WayStep[] | undefined {
     for (const v of values ?? []) {
       if (!v.parameter || !this.givenBack(v, file, from ?? '', question) || (question === 'host' && this.isGuarded(file, from, v))) continue;
       for (const arrived of this.arrivedIn(question).get(place(`${file}#${v.parameter.of}`, v.parameter.at)) ?? []) {
         if (leftAfterReading(arrived.property, v.parameter.property) !== '' || !this.partOf(arrived, partRead(arrived.property, v.parameter.property)) || (arrived.built && !built)) continue;
-        const chain: string[] = [];
+        const way: WayStep[] = [];
         for (let a: Arrived | undefined = arrived; a; a = a.via?.from) {
-          if (a.via) chain.unshift(asCall(a.via.call));
-          if (!a.via?.from) chain.unshift(a.entry);
+          if (a.via) way.unshift(a.via.call);
+          if (!a.via?.from) way.unshift(a.entry);
         }
-        return chain;
+        return way;
       }
     }
     return undefined;
@@ -299,7 +310,7 @@ export class RequestData {
     const graph = this.ix.callGraph;
     for (const e of this.facts.endpoints) {
       if (!e.handler || !e.inputParameters) continue;
-      for (const node of graph.resolve(e.loc.file, '', e.handler)) for (const at of e.inputParameters) this.fill(node, at, routeName(e), arrive);
+      for (const node of graph.resolve(e.loc.file, '', e.handler)) for (const at of e.inputParameters) this.fill(node, at, stepAt(routeName(e), e.loc), arrive);
     }
     for (const hook of this.facts.requestHooks) {
       if (!hook.handler || !(hook.filled || hook.inputParameters)) continue;
@@ -307,13 +318,13 @@ export class RequestData {
         const parameters = this.ix.symbol(node)?.parameters ?? [];
         const inputs = hook.inputParameters ?? parameters.flatMap((p, at) => (p.plain ? [] : [at]));
         const name = nameOf(node.slice(node.indexOf('#') + 1));
-        for (const at of inputs) this.fill(node, at, hook.filled && name !== undefined ? `${name}(), which requests run first` : hook.hook, arrive);
+        for (const at of inputs) this.fill(node, at, stepAt(hook.filled && name !== undefined ? `${name}(), which requests run first` : hook.hook, hook.loc), arrive);
       }
     }
   }
 
   /** One parameter filled from the request, held to its type ({@link ClassFields.named}). */
-  private fill(node: GraphNode, at: number, entry: string, arrive: (a: Arrived) => void): void {
+  private fill(node: GraphNode, at: number, entry: WayStep, arrive: (a: Arrived) => void): void {
     const file = node.slice(0, node.indexOf('#'));
     const type = holdsTypes(this.ix.files.get(file)?.language) ? this.heldTo(node, at, undefined) : this.classes.named(file, this.ix.symbol(node)?.parameters?.[at] ?? {});
     if (type !== 'plain') arrive({ node, at, built: false, entry, ...(type ? { type } : {}) });
@@ -349,7 +360,7 @@ export class RequestData {
     }
   }
 
-  private handIn(call: HandedOnFact, property: string | undefined, came: { from: Arrived } | { entry: string }, arrive: (a: Arrived) => void, known: Shape): void {
+  private handIn(call: HandedOnFact, property: string | undefined, came: { from: Arrived } | { entry: WayStep }, arrive: (a: Arrived) => void, known: Shape): void {
     if (property !== undefined && property.split('.').length > MOST_NAMES) return;
     const from = 'from' in came ? came.from : undefined;
     for (const node of this.ix.callGraph.resolve(call.loc.file, call.from, call.to, call.kind)) {
@@ -358,7 +369,7 @@ export class RequestData {
       if (at === undefined || type === 'plain') continue;
       arrive({
         node, at, ...(property !== undefined ? { property } : {}), ...(type ? { type } : {}), ...(known.except?.length ? { except: known.except } : {}),
-        built: call.sql !== undefined || from?.built === true, entry: 'entry' in came ? came.entry : came.from.entry, via: { ...(from ? { from } : {}), call: call.to },
+        built: call.sql !== undefined || from?.built === true, entry: 'entry' in came ? came.entry : came.from.entry, via: { ...(from ? { from } : {}), call: callStep(call.to, call.loc) },
       });
     }
   }
@@ -429,10 +440,12 @@ export class RequestData {
   }
 
   /** Where the request's data is read, in words: the route its function answers, or the function. */
-  private entryOf(call: HandedOnFact): string {
-    const route = this.routeOf().get(`${call.loc.file}#${call.from}`);
+  private entryOf(call: HandedOnFact): WayStep {
+    const node = `${call.loc.file}#${call.from}`;
+    const route = this.routeOf().get(node);
+    if (route) return stepAt(routeName(route), route.loc);
     const name = nameOf(call.from);
-    return route ? routeName(route) : name !== undefined ? `${name}() in ${call.loc.file}` : `${call.loc.file}:${call.loc.line}`;
+    return stepAt(name !== undefined ? `${name}() in ${call.loc.file}` : `${call.loc.file}:${call.loc.line}`, (name !== undefined && this.ix.symbol(node)?.loc) || call.loc);
   }
 
   // ── Through what a call gives back ───────────────────────────────────────
@@ -491,11 +504,14 @@ export class RequestData {
 }
 
 /** Something request data is found to reach, with how it gets there when it was read in another function. */
-export type Reached<T> = T & { chain?: string[] };
+export type Reached<T> = T & { way?: WayStep[] };
+
+/** The same for something reported whether or not request data reaches it. */
+export type Marked<T> = Reached<T> & { reached: boolean };
 
 /** How the request's data gets there, as a sentence of a finding: the first way found, and how many more there are. */
-export function saysHow(reached: ReadonlyArray<{ chain?: string[] }>): string {
-  const [way, ...others] = reached.flatMap((r) => (r.chain ? [r.chain] : []));
+export function saysHow(reached: ReadonlyArray<{ way?: WayStep[] }>): string {
+  const [way, ...others] = reached.flatMap((r) => (r.way ? [r.way.map((step) => step.says)] : []));
   if (!way) return '';
   const [entry, ...calls] = way;
   const more = others.length > 0 ? ` (and ${plural(others.length, 'other way')} into this file)` : '';
@@ -503,9 +519,10 @@ export function saysHow(reached: ReadonlyArray<{ chain?: string[] }>): string {
 }
 
 /** The same for calls reported whether or not request data reaches them: that it does, and in how many of them. */
-export function saysWhich(reached: ReadonlyArray<{ chain?: string[] }>, all: number): string {
+export function saysWhich(calls: ReadonlyArray<{ reached: boolean; way?: WayStep[] }>): string {
+  const reached = calls.filter((c) => c.reached);
   if (reached.length === 0) return '';
   const how = saysHow(reached);
-  if (all === 1) return how || ' Request data is in it.';
-  return ` Request data is in ${reached.length === all ? 'all' : reached.length} of them.${how}`;
+  if (calls.length === 1) return how || ' Request data is in it.';
+  return ` Request data is in ${reached.length === calls.length ? 'all' : reached.length} of them.${how}`;
 }

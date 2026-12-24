@@ -60,7 +60,14 @@ function inFull({ cases, evidence, locations, fix: _prompt, ...o }: ServerOpport
     cases: cases.slice(0, CASES_GIVEN).map((c) => ({
       statement: c.statement,
       severity: c.severity,
-      places: c.locations.map((l) => ({ at: placeShown(l).name, ...(placeShown(l).note ? { note: placeShown(l).note } : {}), ...(l.code ? { code: renderExcerpt(l.code) } : {}), ...(l.url ? { url: l.url } : {}) })),
+      places: c.locations.map((l) => ({
+        at: placeShown(l).name,
+        ...(placeShown(l).note ? { note: placeShown(l).note } : {}),
+        // How it is reached: each step, where it is and its line
+        ...(l.way ? { way: l.way.map((step) => ({ says: step.says, at: `${step.file}:${step.start_line}`, ...(step.text ? { code: step.text } : {}) })) } : {}),
+        ...(l.code ? { code: renderExcerpt(l.code) } : {}),
+        ...(l.url ? { url: l.url } : {}),
+      })),
       ...(c.evidence.length > 0 ? { evidence: c.evidence } : {}),
     })),
   };
@@ -105,7 +112,7 @@ export function registerDecisionTools(server: McpServer): void {
     'get_server_opportunity',
     onServer('viewer'),
     'Get one opportunity of the selected project on the Recurrsive server by its id (from list_server_opportunities): ' +
-    'what is wrong case by case with the code at each place (the 20 most severe cases; case_count says how many there are), recommendation, effort, impact, validation plan, rank and priority, the ' +
+    'what is wrong case by case with the code at each place and, where a rule followed calls or imports to it, the steps that lead there, each with its line (the 20 most severe cases; case_count says how many there are), recommendation, effort, impact, validation plan, rank and priority, the ' +
     'decision recorded on it with its reason, and the issue it is tracked in when its project is tracked in its ' +
     'repository\'s issues.',
     {

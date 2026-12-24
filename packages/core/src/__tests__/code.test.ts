@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  codeAt, commitUrl, excerptOf, gitHubSlug, hostedRepository, inCode, inlinePieces, keepCode, KeptCodeSchema, placeCount, placeName, placeNames, placeShown, placesWithCode, pointsAt, sourceUrl, whyNoCode, type CodePlace,
+  codeAt, commitUrl, excerptOf, gitHubSlug, hostedRepository, inCode, inlinePieces, keepCode, KeptCodeSchema, placeCount, placeName, placeNames, placeShown, placesWithCode, pointsAt, sourceUrl, stepAt, wayPlaces, wayShown, whyNoCode, type CodePlace,
 } from '../index.js';
 
 /** A file of `n` lines, each saying its number. */
@@ -135,6 +135,38 @@ describe('places that stand together', () => {
     const places = await shown([at(5), at(12)], 60);
     expect(places.map(placeName)).toEqual(['a.ts:5', 'a.ts:12']);
     expect(places.map((p) => p.code !== undefined)).toEqual([true, false]);
+  });
+});
+
+describe('how a place is reached', () => {
+  const way = [stepAt('GET /cats', { file: 'long.ts', line: 200 }), stepAt('find()', { file: 'b.ts', line: 2 })];
+  const reached = { file: 'a.ts', start_line: 8, way };
+
+  it('is each step with its line and its address, and one line of words', async () => {
+    const kept = await keepCode([reached, ...wayPlaces([reached])], linesOf);
+    const [place] = placesWithCode([reached], { kept, repository: 'https://github.com/o/r', commit: 'abc' });
+    expect(place!.way).toEqual([
+      { says: 'GET /cats', file: 'long.ts', start_line: 200, text: 'line 200', url: 'https://github.com/o/r/blob/abc/long.ts#L200' },
+      { says: 'find()', file: 'b.ts', start_line: 2, text: 'line 2', url: 'https://github.com/o/r/blob/abc/b.ts#L2' },
+    ]);
+    expect(wayShown(way)).toBe('GET /cats (long.ts:200) → find() (b.ts:2)');
+  });
+
+  it('shows a line once when two steps are on it', async () => {
+    const one = { file: 'a.ts', start_line: 8, way: [stepAt('GET /cats', { file: 'b.ts', line: 2 }), stepAt('find()', { file: 'b.ts', line: 2 }), stepAt('run()', { file: 'b.ts', line: 3 })] };
+    const [place] = placesWithCode([one], { kept: await keepCode([one, ...wayPlaces([one])], linesOf) });
+    expect(place!.way!.map((step) => step.text)).toEqual(['line 2', undefined, 'line 3']);
+  });
+
+  it('is said without the lines that were not kept, and without addresses nobody knows', async () => {
+    const [place] = placesWithCode([reached], { kept: await keepCode([reached], linesOf) });
+    expect(place!.way).toEqual(way);
+  });
+
+  it('keeps neighbors apart: each says how it is reached', async () => {
+    const next = { file: 'a.ts', start_line: 9 };
+    const kept = await keepCode([reached, next], linesOf);
+    expect(placesWithCode([reached, next], { kept }).map(placeName)).toEqual(['a.ts:8', 'a.ts:9']);
   });
 });
 

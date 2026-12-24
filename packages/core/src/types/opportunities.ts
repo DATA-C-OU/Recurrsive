@@ -305,6 +305,14 @@ export const AgentProvenanceSchema = z.object({
 export type AgentProvenance = z.infer<typeof AgentProvenanceSchema>;
 
 /**
+ * A step on the way to a place: what happens there (`POST /cats`, `runSearch()`), and on which line. A way starts
+ * where a request comes in and ends before the place it leads to.
+ */
+export const WayStepSchema = z.object({ says: z.string(), file: z.string(), start_line: z.number() });
+
+export type WayStep = z.infer<typeof WayStepSchema>;
+
+/**
  * Precise source-code location for a finding or opportunity.
  */
 export const SourceLocationSchema = z.object({
@@ -316,6 +324,8 @@ export const SourceLocationSchema = z.object({
   end_column: z.number().optional(),
   repository: z.string().optional(),
   commit: z.string().optional(),
+  /** How what is wrong there is reached: the calls that hand a request's data on, or that lead to the work. Absent when it all happens at the place itself. */
+  way: z.array(WayStepSchema).optional(),
 });
 
 /** Inferred TypeScript type for {@link SourceLocationSchema}. */

@@ -63,6 +63,18 @@ describe('SARIF export', () => {
     expect(rule.help.markdown).toContain('**Also called:** leaked secret, [CWE-798](https://cwe.mitre.org/data/definitions/798.html)');
   });
 
+  it('says how a place is reached as a flow that ends at the place, and none where it all happens there', () => {
+    const way = [{ says: 'GET /cats', file: 'src/app.ts', start_line: 5 }, { says: 'find()', file: 'src/app.ts', start_line: 6 }];
+    const log = JSON.parse(exportToSarif([opp({ title: 'SQL built from request input (2)', locations: [{ file: 'src/db.ts', start_line: 4, way }, { file: 'src/b.ts', start_line: 5 }] })]));
+    expect(validate(log)).toBe(true);
+    const [reached, here] = log.runs[0].results;
+    const steps = reached.codeFlows[0].threadFlows[0].locations as Array<{ location: { message: { text: string }; physicalLocation: { artifactLocation: { uri: string }; region: { startLine: number } } } }>;
+    expect(steps.map(({ location: { message, physicalLocation: p } }) => `${message.text} ${p.artifactLocation.uri}:${p.region.startLine}`)).toEqual([
+      'GET /cats src/app.ts:5', 'find() src/app.ts:6', 'SQL built from request input src/db.ts:4',
+    ]);
+    expect(here).not.toHaveProperty('codeFlows');
+  });
+
   it('emits a location-less result for project-level opportunities', () => {
     const log = JSON.parse(exportToSarif([opp({ locations: [] })]));
     expect(validate(log)).toBe(true);

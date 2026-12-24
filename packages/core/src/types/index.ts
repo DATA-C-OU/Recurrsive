@@ -51,6 +51,7 @@ export {
   RollbackPlanSchema,
   AgentProvenanceSchema,
   SourceLocationSchema,
+  WayStepSchema,
   OpportunitySchema,
   type OpportunityCategory,
   type OpportunityType,
@@ -75,6 +76,7 @@ export {
   type RollbackPlan,
   type AgentProvenance,
   type SourceLocation,
+  type WayStep,
   type Opportunity,
 } from './opportunities.js';
 

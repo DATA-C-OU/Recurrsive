@@ -28,7 +28,7 @@ import type {
   Severity,
 } from '@recurrsive/core';
 import { addUnder, ecosystemOf, knownName, HISTORY_DEFAULTS, PROGRAMMING_LANGUAGES, listed, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, isUnknownKind, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks, inTextOrder } from '@recurrsive/core';
-import type { Judged, RuleFeedback } from '@recurrsive/core';
+import type { Judged, RuleFeedback, WayStep } from '@recurrsive/core';
 import { CallGraph } from './call-graph.js';
 import { RequestData } from './request-data.js';
 import { ExportUse } from './export-use.js';
@@ -38,7 +38,8 @@ export interface RuleHit {
   key: string;
   /** Specific message for this hit; the rule title is used for the headline. */
   message: string;
-  locations: FactLocation[];
+  /** Where it is, and for each how it is reached, when that is not at the place itself. */
+  locations: Array<FactLocation & { way?: WayStep[] }>;
   /** Overrides the rule severity for this hit. */
   severity?: Severity;
   /**
@@ -745,7 +746,7 @@ export function quantile(values: number[], q: number): number {
 }
 
 /** Group locations by file into one hit per file. */
-export function perFile<T extends { loc: FactLocation }>(
+export function perFile<T extends { loc: FactLocation; way?: WayStep[] }>(
   items: T[],
   message: (file: string, items: T[]) => string,
   extra?: (file: string, items: T[]) => Partial<RuleHit>,
@@ -755,7 +756,7 @@ export function perFile<T extends { loc: FactLocation }>(
   return [...byFile.entries()].map(([file, list]) => ({
     key: file,
     message: message(file, list),
-    locations: list.map((x) => x.loc),
+    locations: list.map((x) => (x.way ? { ...x.loc, way: x.way } : x.loc)),
     ...(extra?.(file, list) ?? {}),
   }));
 }
@@ -829,6 +830,7 @@ export function hitToFinding(analyzerId: string, rule: Rule, hit: RuleHit, colle
       start_line: l.line,
       start_column: l.column,
       ...(l.endLine ? { end_line: l.endLine } : {}),
+      ...(l.way ? { way: l.way } : {}),
     })),
     suggested_fix: hit.fix ?? rule.fix,
     confidence,

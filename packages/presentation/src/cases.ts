@@ -25,6 +25,15 @@ function placeLine(place: PlaceWithCode): string {
   return note ? `${link} (${note})` : link;
 }
 
+/** How a place is reached, a step a line: what happens there, where, and the line itself. */
+function wayLines({ way }: PlaceWithCode): string[] {
+  if (!way || way.length === 0) return [];
+  return ['How it is reached:', '', ...way.map((step, i) => {
+    const at = `\`${step.file}:${step.start_line}\``;
+    return `${i + 1}. ${inCode(step.says)} at ${step.url ? `[${at}](${step.url})` : at}${step.text ? `: ${inCode(step.text, 160)}` : ''}`;
+  }), ''];
+}
+
 /** Places of one case written out, at most; the others are counted. */
 const PLACES_SHOWN = 5;
 
@@ -33,7 +42,7 @@ export function caseBody(c: OpportunityCase): string[] {
   const places = c.locations.slice(0, PLACES_SHOWN);
   const more = placeCount(c.locations.slice(PLACES_SHOWN));
   return [
-    ...places.flatMap((place) => [placeLine(place), ...(place.code ? ['', ...fenced(renderExcerpt(place.code))] : []), '']),
+    ...places.flatMap((place) => [...wayLines(place), placeLine(place), ...(place.code ? ['', ...fenced(renderExcerpt(place.code))] : []), '']),
     ...(more > 0 ? [`and ${plural(more, 'more place')}`, ''] : []),
     // What it rests on besides the code: the commits a rule counted
     ...c.evidence.flatMap((e) => {

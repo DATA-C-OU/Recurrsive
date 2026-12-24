@@ -126,6 +126,15 @@ describe('explainOpportunities', () => {
   });
 });
 
+describe('what the model is given of a place', () => {
+  it('is how it is reached too, when that is not at the place itself', () => {
+    const o = opp('a');
+    const way = [{ says: 'GET /cats', file: 'src/app.ts', start_line: 5 }, { says: 'ask()', file: 'src/app.ts', start_line: 6 }];
+    expect(explanationInput(o)).toContain('Locations (1 total):\nsrc/ai.ts:42\n');
+    expect(explanationInput({ ...o, locations: [{ ...o.locations[0]!, way }] })).toContain('Locations (1 total):\nsrc/ai.ts:42, reached by GET /cats (src/app.ts:5) → ask() (src/app.ts:6)\n');
+  });
+});
+
 describe('ungroundedFigures', () => {
   it('accepts figures from the input (line numbers, durations) and flags new ones', () => {
     const input = 'src/a.ts:42 waits 10 minutes; 3 calls';

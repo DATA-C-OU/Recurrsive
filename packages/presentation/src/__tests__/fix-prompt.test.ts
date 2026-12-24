@@ -53,6 +53,16 @@ describe('fixPrompt', () => {
     ].join('\n'));
   });
 
+  it('says how the first reached place of a finding is reached, for the fix may belong on the way', () => {
+    const reached = caseOf(1, 2);
+    reached.locations[1]!.way = [{ says: 'GET /cats', file: 'src/app.ts', start_line: 5 }, { says: 'find()', file: 'src/app.ts', start_line: 6 }];
+    expect(fixPrompt(opportunity(), found([reached]))).toContain([
+      '- src/routes/1.ts:10, src/routes/1.ts:11: Query 1 is written with request data.',
+      '  The way to src/routes/1.ts:11: GET /cats (src/app.ts:5) → find() (src/app.ts:6)',
+      '',
+    ].join('\n'));
+  });
+
   it('carries the plan and the doubts of the model, each said to be a model\'s', () => {
     const prompt = fixPrompt(opportunity(explained({
       steps: ['Bind the name.', 'Test it.'],

@@ -46,7 +46,7 @@ describe('the call graph follows calls across a project', () => {
     });
     const read = "() => String(readFileSync('version'))";
     const once = 'const once = (make: () => string) => { let value: string | undefined; return () => (value ??= make()) }';
-    const reached = ["1 call in src/version.ts holds the server's thread until done (readFileSync). GET /version reaches it: GET /version → version → readFileSync."];
+    const reached = ["1 call in src/version.ts holds the server's thread until done (readFileSync). GET /version reaches it: GET /version → version() → readFileSync()."];
     expect(await blockingWork(serving(`once(${read})`, once))).toEqual([]);
     expect(await blockingWork(serving(`memoize(${read})`))).toEqual([]);
     // one that says it by name and calls it every time, and one that only times it, keep nothing
@@ -78,7 +78,7 @@ describe('the call graph follows calls across a project', () => {
       ].join('\n'),
     });
     expect(said).toEqual([
-      "1 call in src/templates.ts holds the server's thread until done (readFileSync). GET /page reaches it: GET /page → page → render → templates.load → this.read → readFileSync.",
+      "1 call in src/templates.ts holds the server's thread until done (readFileSync). GET /page reaches it: GET /page → page() → render() → templates.load() → this.read() → readFileSync().",
     ]);
   });
 
@@ -92,7 +92,7 @@ describe('the call graph follows calls across a project', () => {
       ].join('\n'),
     });
     expect(said).toEqual([
-      "1 call in src/server.ts holds the server's thread until done (createSourceFile). POST /check reaches it: POST /check → createSourceFile.",
+      "1 call in src/server.ts holds the server's thread until done (createSourceFile). POST /check reaches it: POST /check → createSourceFile().",
     ]);
     const ui = extractTypeScript('src/row.tsx', "import { flushSync } from 'react-dom'\nexport function Row() { flushSync(() => {}); return null }");
     expect(ui.performance).toEqual([]);
@@ -110,7 +110,7 @@ describe('the call graph follows calls across a project', () => {
       ].join('\n'),
     });
     expect(said).toEqual([
-      "1 call in src/server.ts holds the server's thread until done (readFileSync). POST /reload reaches it: POST /reload → reload → readFileSync.",
+      "1 call in src/server.ts holds the server's thread until done (readFileSync). POST /reload reaches it: POST /reload → reload() → readFileSync().",
     ]);
   });
 
@@ -131,8 +131,8 @@ describe('the call graph follows calls across a project', () => {
       ].join('\n'),
     });
     expect(said).toEqual([
-      "1 call in src/express.ts holds the server's thread until done (statSync). GET /size reaches it: GET /size → statSync.",
-      "1 call in src/server.ts holds the server's thread until done (existsSync). app.setNotFoundHandler reaches it: app.setNotFoundHandler → existsSync.",
+      "1 call in src/express.ts holds the server's thread until done (statSync). GET /size reaches it: GET /size → statSync().",
+      "1 call in src/server.ts holds the server's thread until done (existsSync). app.setNotFoundHandler reaches it: app.setNotFoundHandler → existsSync().",
     ]);
   });
 
@@ -209,7 +209,7 @@ describe('the call graph follows calls across a project', () => {
       ].join('\n'),
     });
     expect(said).toEqual([
-      "1 call in src/models.ts holds the server's thread until done (readFileSync). GET /settings reaches it: GET /settings → Revision.settings → readFileSync.",
+      "1 call in src/models.ts holds the server's thread until done (readFileSync). GET /settings reaches it: GET /settings → Revision.settings() → readFileSync().",
     ]);
   });
 
@@ -235,7 +235,7 @@ describe('the call graph follows calls across a project', () => {
       'apps/server/package.json': JSON.stringify({ name: 'server', private: true, dependencies: { fastify: '^5', cli: '*' } }),
     });
     expect(reachable).toEqual([
-      "1 call in apps/cli/src/state.ts holds the server's thread until done (readFileSync). POST /analyze reaches it: POST /analyze → state.runAnalysis → readFileSync.",
+      "1 call in apps/cli/src/state.ts holds the server's thread until done (readFileSync). POST /analyze reaches it: POST /analyze → state.runAnalysis() → readFileSync().",
     ]);
   });
 });

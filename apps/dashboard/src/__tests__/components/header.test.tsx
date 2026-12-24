@@ -42,6 +42,9 @@ describe('Header', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Analytics' })).toBeInTheDocument();
     // the tab is named for the page: tabs and the history tell pages apart by it
     expect(document.title).toMatch(/^Analytics · .*Recurrsive$/);
+    // by an element the page renders, the only one: what is written into `document.title` by hand is written over when the head is drawn again
+    expect(document.querySelectorAll('title')).toHaveLength(1);
+    expect(document.head.querySelector('title')).toHaveTextContent(/^Analytics · /);
     expect(screen.getByText('Analysis runs')).toBeInTheDocument();
   });
 

@@ -18,7 +18,7 @@ import { useFew } from '@/components/few';
 import { Inline } from '@/components/inline';
 import { Opens, Rows } from '@/components/opens';
 import { VERDICT } from '@/components/verdict';
-import type { FindingReading, OpportunityCase, PlaceWithCode } from '@/lib/api';
+import type { FindingReading, OpportunityCase, PlaceWithCode, WayStep } from '@/lib/api';
 import { plural } from '@/lib/format';
 
 /** Rows listed before the others are one press away. */
@@ -54,12 +54,38 @@ function PlaceLine({ place, more = 0, otherwise }: { place: PlaceWithCode; more?
   );
 }
 
+/** How a place is reached, a step a line: what happens there, where, and the line itself. It ends at the code under it. */
+function Way({ way }: { way: readonly WayStep[] }) {
+  return (
+    <div className="space-y-1.5 text-sm" data-testid="way">
+      <p className="text-muted">How it is reached:</p>
+      <ol className="list-decimal space-y-1.5 pl-5 marker:text-xs marker:text-muted">
+        {way.map((step, i) => {
+          const at = `${step.file}:${step.start_line}`;
+          return (
+            <li key={`${at}-${i}`}>
+              <span className="flex flex-wrap items-baseline gap-x-3">
+                <code className="text-xs font-semibold wrap-anywhere text-ink">{step.says}</code>
+                {step.url
+                  ? <a href={step.url} target="_blank" rel="noopener noreferrer" className="font-mono text-xs wrap-anywhere text-link">{at}</a>
+                  : <code className="text-xs wrap-anywhere text-muted">{at}</code>}
+              </span>
+              {step.text && <code className="block truncate text-xs text-muted">{step.text}</code>}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
 /** Places with their code: the first open, or `all`; each of the others a row that opens. */
 export function Places({ places, readingOf, all = false }: { places: readonly PlaceWithCode[]; readingOf?: (place: PlaceWithCode) => FindingReading | undefined; all?: boolean }) {
   const shown = (place: PlaceWithCode) => {
     const reading = readingOf?.(place);
     return (
       <>
+        {place.way && place.way.length > 0 && <Way way={place.way} />}
         <CodeBlock place={place} />
         {reading && <><p className="sr-only">The model&apos;s reading of it:</p><Reading reading={reading} /></>}
       </>

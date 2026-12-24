@@ -95,8 +95,8 @@ Shown, by something that ran:
   reported is debatable: true as written, and a matter of judgement whether
   it is a problem. What it misses is not measured: of 10 known misses (8 in
   the first corpus, 2 that Recurrsive had in itself), 3 are still missed.
-- **It is fast and gives the same answer for the same commit.** 1.6 to 14.6 s
-  for 1,837 to 90,161 lines of product code, on five public projects and a
+- **It is fast and gives the same answer for the same commit.** 1.5 to 13.9 s
+  for 1,837 to 92,543 lines of product code, on five public projects and a
   machine with four cores (24 December 2026; the website states it, and
   `apps/website/scripts/results.mjs` measures it again).
 - **It condenses.** On those five, 8 to 108 findings became 3 to 27

@@ -8,8 +8,9 @@
  * For each page and view it records the page's title and main heading, the
  * WCAG 2.1 A and AA violations axe finds, whether the page scrolls sideways,
  * console errors, requests the page made that failed, and a screenshot; and
- * it reports two pages that share a title (a tab, the history and a screen
- * reader tell pages apart by it). The pages a person sees before signing in
+ * it reports a page with no title and two pages that share one (a tab, the
+ * history and a screen reader tell pages apart by it; a page is where a visit
+ * ended, so an address that redirects is the page it leads to). The pages a person sees before signing in
  * come first (sign-in, an invitation that is no longer valid); then
  * workspace pages are visited for every role the account may see; project
  * pages for each project (SWEEP_PROJECTS: slugs, comma-separated; default all),
@@ -116,6 +117,10 @@ const OPENED = [
   } },
   { on: '/opportunities', what: 'the keys listed', open: (page) => page.keyboard.press('?') },
   { on: '/opportunities', what: 'the account menu open', open: (page) => page.getByRole('button', { name: /account menu/ }).click() },
+  { on: '/opportunities', what: 'an opportunity whose place is reached step by step', open: async (page) => {
+    await page.getByRole('link', { name: /Work that holds the server/ }).click();
+    await page.getByTestId('way').waitFor();
+  } },
   { on: '/opportunities', what: 'several selected, to be rejected', open: async (page) => {
     await page.getByRole('checkbox', { name: 'Select all' }).check();
     await page.getByRole('group', { name: 'Decide on the selected opportunities' }).getByRole('button', { name: /^Reject/ }).click();
@@ -145,6 +150,8 @@ async function visit(page, path, view, errors, failed, opened) {
   }
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   const title = await page.title();
+  // Where it ended: a redirect, or what was opened, can lead to another page
+  const at = new URL(page.url()).pathname;
   const h1 = (await page.locator('h1').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
   // Run from outside the page: a page whose policy allows no script is checked as any other
   await page.evaluate(AXE);
@@ -160,7 +167,7 @@ async function visit(page, path, view, errors, failed, opened) {
   // What is open stands in the window, not on the length of the page
   await page.screenshot({ path: join(OUT, 'shots', shot), fullPage: !opened });
   return {
-    path, ...(opened ? { opened: opened.what } : {}), view: view.name, status: response?.status() ?? null, title, h1, overflow, axe,
+    path, ...(opened ? { opened: opened.what } : {}), ...(at !== path ? { at } : {}), view: view.name, status: response?.status() ?? null, title, h1, overflow, axe,
     // A console error that only reports a refused request the page expects says nothing more than the request
     consoleErrors: errors.filter((e) => !(EXPECTED.length && failed.some((f) => EXPECTED.some((x) => x.test(f))) && /status of 4\d\d/.test(e))),
     failedRequests: failed.filter((f) => !EXPECTED.some((x) => x.test(f))),
@@ -218,19 +225,24 @@ try {
   await browser.close();
 }
 
-// Two different pages with one title cannot be told apart in a tab, the history or a screen reader's list
+// Two different pages with one title cannot be told apart in a tab, the history or a screen reader's list. A page is
+// where a visit ended: an address that redirects is the page it leads to, and so is what a press on a link opened.
 const byTitle = new Map();
-for (const p of pages) byTitle.set(`${p.view} ${p.title}`, [...(byTitle.get(`${p.view} ${p.title}`) ?? []), p.path]);
+const landed = (p) => p.at ?? p.path;
+for (const p of pages) byTitle.set(`${p.view} ${p.title}`, [...(byTitle.get(`${p.view} ${p.title}`) ?? []), landed(p)]);
 for (const p of pages) {
-  const same = byTitle.get(`${p.view} ${p.title}`).filter((other) => other !== p.path);
+  const same = byTitle.get(`${p.view} ${p.title}`).filter((other) => other !== landed(p));
   p.sharesTitleWith = [...new Set(same)];
+  // A tab with no name shows an address
+  p.untitled = !/\S/.test(p.title);
 }
-const problems = pages.filter((p) => p.axe.length > 0 || p.overflow > 0 || p.consoleErrors.length > 0 || p.failedRequests.length > 0 || p.sharesTitleWith.length > 0);
+const problems = pages.filter((p) => p.axe.length > 0 || p.overflow > 0 || p.consoleErrors.length > 0 || p.failedRequests.length > 0 || p.sharesTitleWith.length > 0 || p.untitled);
 writeFileSync(join(OUT, 'report.json'), `${JSON.stringify({ url: BASE, views: VIEWS.map((v) => v.name), pages }, null, 1)}\n`);
 for (const p of problems) {
   const said = [
     ...p.axe.map((v) => `axe ${v.impact} ${v.id} (${v.nodes}): ${v.help}`),
     ...(p.overflow > 0 ? [`scrolls sideways by ${p.overflow}px`] : []),
+    ...(p.untitled ? ['the page has no title: its tab shows an address'] : []),
     ...(p.sharesTitleWith.length > 0 ? [`title "${p.title}" is also the title of ${p.sharesTitleWith.slice(0, 3).join(', ')}${p.sharesTitleWith.length > 3 ? ', …' : ''}`] : []),
     ...p.consoleErrors.map((e) => `console: ${e}`),
     ...p.failedRequests.map((r) => `request: ${r}`),

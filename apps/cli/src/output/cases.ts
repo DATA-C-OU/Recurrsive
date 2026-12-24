@@ -20,10 +20,21 @@ export function printCode(place: PlaceWithCode): void {
   }
 }
 
+/** How a place is reached: each step, where it is and its line. */
+function printWay({ way }: PlaceWithCode): void {
+  if (!way || way.length === 0) return;
+  console.log(dim('     How it is reached:'));
+  for (const [i, step] of way.entries()) {
+    console.log(`     ${dim(`${i + 1}.`)} ${step.says}  ${cyan(`${step.file}:${step.start_line}`)}`);
+    if (step.text) console.log(`        ${dim(step.text.length > 160 ? `${step.text.slice(0, 160)}…` : step.text)}`);
+  }
+}
+
 /** What stands under a case's statement: its first places with their code, and what else it rests on. */
 export function printCaseBody(c: OpportunityCase): void {
   for (const place of c.locations.slice(0, 3)) {
     const { name, note } = placeShown(place);
+    printWay(place);
     console.log(`     ${cyan(name)}${note ? dim(` (${note})`) : ''}`);
     printCode(place);
   }

@@ -383,7 +383,13 @@ without an error).
   graph: it starts where a route or a request hook, or code they run, hands
   request data to a function, goes on breadth first into every parameter the
   data arrives in, and ends where one is written into a query, a command or
-  the start of an address. The finding shows the route and the calls between.
+  the start of an address. The finding shows the route and the calls between,
+  and each of its places carries them as steps (`SourceLocation.way`): what
+  happens, in which file, on which line. The rule about work that holds a
+  server fills the same field from the call graph, the one about what a page
+  renders on the server from its imports, and every surface that shows a
+  place shows its way before it, so a rule that follows anything has nothing
+  to add anywhere else.
   Two readings, leaning opposite ways. Input read in the function itself
   counts as being in the text a function it was handed to gives, unless that
   function is the project's and returns text of its own, or only what it
@@ -871,7 +877,8 @@ the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).
   `--detail`, the MCP tools and the reports.
 - `sarif.ts`: the single SARIF 2.1.0 exporter, validated against the OASIS
   schema in tests. A result carries the code kept at its place (`snippet`,
-  `contextRegion`), and a run the repository and commit it is of.
+  `contextRegion`) and how it is reached (`codeFlows`, ending at the place),
+  and a run the repository and commit it is of.
 
 ### The code a result points at (`core/src/code.ts`, `engine/src/checkout.ts`)
 
@@ -888,7 +895,8 @@ says what every surface shows of a place:
   comment that repeats the password beside its hash), unless it is also a
   word.
 - **Keeping.** `keepCode` takes the places in the order of the ranking (the
-  first 20 of each opportunity, then the rest), three lines either side of
+  first 20 of each opportunity with the steps that lead to them, then the
+  rest), three lines either side of
   each, 30 at most for one place (a longer construct by its beginning and
   its end), two million characters in all, and stores each line of a file
   once however many places share it. On a repository of 3,683 files with

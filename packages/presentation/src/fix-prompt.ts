@@ -13,7 +13,7 @@
  * @packageDocumentation
  */
 
-import { namesOf, placeCount, placeShown, plural, type Opportunity } from '@recurrsive/core';
+import { namesOf, placeCount, placeShown, plural, wayShown, type Opportunity } from '@recurrsive/core';
 import { isClosed, ruleOf, type OpportunityCase, type OpportunityCases } from '@recurrsive/opportunities';
 import { problemStatements, verdictWords } from './reports/index.js';
 
@@ -34,14 +34,19 @@ export const FIX_CONDUCT = {
 
 const fits = (text: string): boolean => text.length <= MOST && encodeURIComponent(text).length <= MOST_IN_ADDRESS;
 
-/** One case in a line: the first `most` of its places and what is wrong there, with what the model said of the first when it doubted it. */
+/**
+ * One case: the first `most` of its places and what is wrong there, with what the model said of the first when it
+ * doubted it; under it, how the first of them is reached, for the fix may belong on the way.
+ */
 function caseLine({ statement, locations }: OpportunityCase, most: number, readings: ReadonlyMap<string, string>): string {
   const [first] = locations;
   if (!first) return `- ${statement}`;
   const doubt = readings.get(`${first.file}:${first.start_line ?? ''}`);
   const named = locations.slice(0, most);
   const left = placeCount(locations.slice(most));
-  return `- ${named.map((l) => placeShown(l).name).join(', ')}${left > 0 ? ` and ${plural(left, 'more place')}` : ''}: ${statement}${doubt ? ` (${doubt})` : ''}`;
+  const reached = locations.find((l) => l.way);
+  return `- ${named.map((l) => placeShown(l).name).join(', ')}${left > 0 ? ` and ${plural(left, 'more place')}` : ''}: ${statement}${doubt ? ` (${doubt})` : ''}${
+    reached?.way ? `\n  The way to ${placeShown(reached).name}: ${wayShown(reached.way)}` : ''}`;
 }
 
 /**

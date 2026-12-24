@@ -6,21 +6,20 @@
  * Shared layout for the public pages (login, first-run setup, invite).
  */
 
-import { useEffect, type InputHTMLAttributes, type ReactNode } from 'react';
+import type { InputHTMLAttributes, ReactNode } from 'react';
 import { buttonClass } from './button-class';
 import { LogoMark } from './logo';
 import { inputClass } from './page';
+import { TabTitle } from './tab-title';
 
 /** The one thing to press on a public page, as wide as its fields. */
 export const authButtonClass = `${buttonClass('primary')} w-full`;
 
 export function AuthCard({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
-  // The tab says which public page this is, as every signed-in page does (components/header.tsx)
-  useEffect(() => {
-    document.title = `${title} · Recurrsive`;
-  }, [title]);
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas p-6">
+      {/* The tab says which public page this is, as every signed-in page does (components/header.tsx) */}
+      <TabTitle title={title} />
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <div className="mb-4 inline-flex items-center gap-3">

@@ -20,7 +20,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { VERSION, inTextOrder, keepCode, knownName, placeNames, plural, whyNoCode, type CodePlace, type Finding, type GateRulesInForce, type KeptCode, type KnownName, type Severity } from '@recurrsive/core';
+import { VERSION, inTextOrder, keepCode, knownName, placeNames, plural, wayPlaces, whyNoCode, type CodePlace, type Finding, type GateRulesInForce, type KeptCode, type KnownName, type Severity } from '@recurrsive/core';
 import { allRules } from '@recurrsive/analyzers';
 import { caseOf, type OpportunityCase } from '@recurrsive/opportunities';
 import { readCheckoutLines } from './checkout.js';
@@ -52,7 +52,7 @@ export interface FindingChange {
 
 /** An introduced finding in full: what is wrong, the code there, and how to fix it. */
 export interface IntroducedDetail extends OpportunityCase {
-  /** The places are those on lines the change wrote; false when none is, and they are all of the finding's. */
+  /** The places are those on lines the change wrote, or reached by one it wrote (a new route into an old query); false when none is, and they are all of the finding's. */
   on_written_lines: boolean;
   fix: string | null;
   known_as: KnownName[];
@@ -336,16 +336,19 @@ async function addDetail(root: string, base: string, at: ChangeReport['head'], i
   const parts = shown.flatMap((change) => {
     const finding = byId.get(change.id);
     if (!finding) return [];
-    const written = finding.locations.filter(isWritten);
+    const written = finding.locations.filter((l) => isWritten(l) || l.way?.some(isWritten));
     return [{ change, finding: written.length > 0 ? { ...finding, locations: written } : finding, onWrittenLines: written.length > 0 }];
   });
-  const places = parts.flatMap(({ finding }) => finding.locations.slice(0, MOST_PLACES));
+  const places = parts.flatMap(({ finding }) => { const first = finding.locations.slice(0, MOST_PLACES); return [...first, ...wayPlaces(first)]; });
   const kept: KeptCode = head.codeOff ? { files: {}, off: head.codeOff } : await keepCode(places, (file) => readCheckoutLines(root, file));
   const rules = new Map(allRules().map((r) => [r.id, r]));
   for (const { change, finding, onWrittenLines } of parts) {
     const said = caseOf(finding, { kept, ...published }, MOST_PLACES);
     // The lines of a file the working tree changed are not the commit's
-    for (const place of said.locations) if (uncommitted.has(place.file)) delete place.url;
+    for (const place of said.locations) {
+      if (uncommitted.has(place.file)) delete place.url;
+      for (const step of place.way ?? []) if (uncommitted.has(step.file)) delete step.url;
+    }
     change.detail = {
       ...said, on_written_lines: onWrittenLines, fix: finding.suggested_fix ?? null, known_as: (rules.get(change.rule)?.knownAs ?? []).map(knownName),
       code_note: whyNoCode(said.locations, kept, MOST_PLACES),

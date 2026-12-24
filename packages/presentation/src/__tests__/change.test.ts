@@ -33,8 +33,18 @@ describe('what a change does, in Markdown', () => {
     expect(text).not.toMatch(/\n{3}/);
   });
 
+  it('says how a place is reached before the place, each step with its line and the way to it', () => {
+    const way = [{ says: 'GET /cats', file: 'src/app.ts', start_line: 5, text: "app.get('/cats', async (req, res) => {", url: 'https://github.com/acme/cats/blob/abc/src/app.ts#L5' }, { says: 'find()', file: 'src/app.ts', start_line: 6 }];
+    expect(changeMarkdown(report({ introduced: [one({ detail: { ...detail, locations: detail.locations.map((l) => ({ ...l, way })) } })] }))).toContain([
+      'How it is reached:', '',
+      "1. `GET /cats` at [`src/app.ts:5`](https://github.com/acme/cats/blob/abc/src/app.ts#L5): `app.get('/cats', async (req, res) => {`",
+      '2. `find()` at `src/app.ts:6`', '',
+      '[`src/cats.ts:2`](https://github.com/acme/cats/blob/abc/src/cats.ts#L2)',
+    ].join('\n'));
+  });
+
   it('a finding that grew says which of its places are shown', () => {
-    expect(changeMarkdown(report({ introduced: [one({ before: 1, after: 2, detail })] }))).toContain('#### SQL built from request input (1 → 2; the places this change wrote are below)');
+    expect(changeMarkdown(report({ introduced: [one({ before: 1, after: 2, detail })] }))).toContain('#### SQL built from request input (1 → 2; the places this change wrote or leads to are below)');
     expect(changeMarkdown(report({ introduced: [one({ before: 1, after: 2, detail: { ...detail, on_written_lines: false, code_note: 'No code is kept.' } })] }))).toContain('(1 → 2)\n');
   });
 

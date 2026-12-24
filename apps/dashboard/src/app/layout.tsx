@@ -14,8 +14,8 @@ const inter = Inter({
   variable: "--font-inter",
 });
 
+// No title here: each page renders its own (components/tab-title.tsx), and a second one would be written over it
 export const metadata: Metadata = {
-  title: "Recurrsive: engineering intelligence for your codebase",
   description:
     "What to fix first in your code, with the evidence, and a check that the fix landed.",
   openGraph: {

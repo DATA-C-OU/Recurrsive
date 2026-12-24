@@ -10,6 +10,7 @@ import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { buttonClass } from '@/components/button-class';
+import { TabTitle } from '@/components/tab-title';
 
 export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
@@ -18,6 +19,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
 
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 p-6">
+      <TabTitle title="This page could not be shown" />
       <div className="card w-full max-w-lg p-8 text-center">
         <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-danger/10">
           <AlertTriangle className="h-8 w-8 text-danger" aria-hidden="true" />

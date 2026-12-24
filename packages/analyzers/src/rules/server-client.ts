@@ -4,8 +4,8 @@
  * exports. It may render or pass one, and throws when it calls one.
  */
 
-import type { CallFact, ImportFact, ProjectFacts } from '@recurrsive/core';
-import { addUnder, plural } from '@recurrsive/core';
+import type { CallFact, ImportFact, ProjectFacts, WayStep } from '@recurrsive/core';
+import { addUnder, plural, stepAt } from '@recurrsive/core';
 import type { FactIndex, Rule } from './framework.js';
 import { perFile } from './framework.js';
 
@@ -19,10 +19,12 @@ interface Crossing extends Pick<CallFact, 'loc'> {
   client: string;
   /** The file the App Router renders that the call is part of. */
   entry: string;
+  /** The imports that lead from there to the call's own file; absent when it is that file. */
+  way?: WayStep[];
 }
 
-/** What the server renders: each module, with what of it the server takes (undefined: all of it) and the entry that leads to it. */
-type Rendered = Map<string, { taken?: Set<string>; entry: string }>;
+/** What the server renders: each module, with what of it the server takes (undefined: all of it), and the entry and the imports that lead to it. */
+type Rendered = Map<string, { taken?: Set<string>; entry: string; way: WayStep[] }>;
 
 /** The client module a name taken from a module is declared in, or undefined when the server may call it. */
 function clientModuleOf(module: string, name: string, ix: FactIndex): string | undefined {
@@ -35,21 +37,22 @@ function clientModuleOf(module: string, name: string, ix: FactIndex): string | u
 function renderedOnServer(imports: ReadonlyMap<string, ImportFact[]>, ix: FactIndex): Rendered {
   const rendered: Rendered = new Map();
   const queue: string[] = [];
-  const take = (file: string, names: readonly string[] | undefined, entry: string): void => {
+  const take = (file: string, names: readonly string[] | undefined, entry: string, way: WayStep[]): void => {
     if (ix.files.get(file)?.boundary !== undefined || !ix.isProduct(file)) return;
     const known = rendered.get(file);
     if (known && (known.taken === undefined || (names !== undefined && names.every((n) => known.taken!.has(n))))) return;
-    rendered.set(file, { entry: known?.entry ?? entry, ...(names === undefined ? {} : { taken: new Set([...(known?.taken ?? []), ...names]) }) });
+    rendered.set(file, { entry: known?.entry ?? entry, way: known?.way ?? way, ...(names === undefined ? {} : { taken: new Set([...(known?.taken ?? []), ...names]) }) });
     queue.push(file);
   };
-  for (const file of [...ix.files.keys()].filter((f) => SERVER_ENTRY.test(f)).sort()) take(file, undefined, file);
+  for (const file of [...ix.files.keys()].filter((f) => SERVER_ENTRY.test(f)).sort()) take(file, undefined, file, []);
   for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
-    const { entry } = rendered.get(file)!;
+    const { entry, way: here } = rendered.get(file)!;
     for (const imp of imports.get(file) ?? []) {
       // What only passes through a module is followed from whoever takes it, by its name
       if (imp.typeOnly || imp.reexport || !imp.resolved) continue;
-      if (imp.names === undefined || imp.names.includes('*')) take(imp.resolved, undefined, entry);
-      else for (const name of imp.names) for (const d of ix.exportUse.declarationsOf(imp.resolved, name)) take(d.file, [d.local], entry);
+      const way = [...here, stepAt(`imports ${imp.specifier}`, imp.loc)];
+      if (imp.names === undefined || imp.names.includes('*')) take(imp.resolved, undefined, entry, way);
+      else for (const name of imp.names) for (const d of ix.exportUse.declarationsOf(imp.resolved, name)) take(d.file, [d.local], entry, way);
     }
   }
   return rendered;
@@ -73,7 +76,7 @@ export function boundaryCrossings(facts: ProjectFacts, ix: FactIndex): Crossing[
     const bound = imp.bindings![root]!;
     const name = bound === '*' ? member : member === undefined ? bound : undefined;
     const client = name === undefined ? undefined : clientModuleOf(imp.resolved, name, ix);
-    return client ? [{ loc: call.loc, callee: call.to, client, entry: at.entry }] : [];
+    return client ? [{ loc: call.loc, callee: call.to, client, entry: at.entry, ...(at.way.length > 0 ? { way: at.way } : {}) }] : [];
   });
 }
 
