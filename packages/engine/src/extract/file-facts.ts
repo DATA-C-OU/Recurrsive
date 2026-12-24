@@ -5,9 +5,10 @@
  */
 
 import type {
-  AccessibilityFact, AddressTextFact, CallFact, DangerousCallFact, EndpointFact, EnvVarFact, ErrorHandlingFact, ExportFact, HandedOnFact, ImportFact, LlmCallFact, LlmClientFact,
-  ModuleObjectFact, ObjectReconstructionFact, OutboundCallFact, PackageNamedFact, PerformanceFact, RequestHookFact, RouterFact, RouterMountFact, SavedOverFact, SecretFact, SymbolFact,
+  AccessibilityFact, AddressTextFact, CallFact, DangerousCallFact, EndpointFact, EnvVarFact, ErrorHandlingFact, ExportFact, HandedOnFact, ImportFact, KeptStepsFact, LlmCallFact, LlmClientFact,
+  ModuleObjectFact, ObjectReconstructionFact, OutboundCallFact, PackageNamedFact, PerformanceFact, RequestHookFact, RouterFact, RouterMountFact, RunsFirstFact, SavedOverFact, SecretFact, SymbolFact,
 } from '@recurrsive/core';
+import type { SameAsFact } from './given-names.js';
 import type { GoFileFact } from './go-packages.js';
 import type { RouteConfigFact, RouteModuleFact } from './placed-routes.js';
 import type { UrlListFact, ViewFact } from './python-django.js';
@@ -29,8 +30,13 @@ export interface FileFacts {
   calls: CallFact[];
   handedOn: HandedOnFact[];
   objects: ModuleObjectFact[];
+  /** The names a module keeps what another name is under, followed wherever a name is (./given-names.ts). */
+  sameNames: SameAsFact[];
   routers: RouterFact[];
   mounts: RouterMountFact[];
+  /** What runs before the routes of a router or an application, and what a module keeps to be run there, joined to the routes a request reaches through it (./passes.ts). */
+  runsFirst: RunsFirstFact[];
+  keptSteps: KeptStepsFact[];
   addressTexts: AddressTextFact[];
   accessibility: AccessibilityFact[];
   objectReconstructions: ObjectReconstructionFact[];
@@ -52,7 +58,7 @@ export interface FileFacts {
 export function noFacts(): FileFacts {
   return {
     symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [], secrets: [], dangerous: [], errorHandling: [], performance: [],
-    requestHooks: [], calls: [], handedOn: [], objects: [], routers: [], mounts: [], addressTexts: [], accessibility: [], objectReconstructions: [], savedOver: [], packagesNamed: [],
+    requestHooks: [], calls: [], handedOn: [], objects: [], sameNames: [], routers: [], mounts: [], runsFirst: [], keptSteps: [], addressTexts: [], accessibility: [], objectReconstructions: [], savedOver: [], packagesNamed: [],
     urlLists: [], views: [], routeModules: [], routeConfigs: [], goFiles: [], frameworks: new Set(),
   };
 }

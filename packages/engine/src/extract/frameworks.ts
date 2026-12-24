@@ -9,7 +9,7 @@ import { builtinModules } from 'node:module';
 const FRAMEWORK_PACKAGES: Readonly<Record<string, string>> = {
   next: 'next', react: 'react', 'react-native': 'react-native', vue: 'vue', svelte: 'svelte', 'solid-js': 'solid',
   '@angular/core': 'angular', nuxt: 'nuxt', nitropack: 'nitro', nitro: 'nitro', astro: 'astro', remix: 'remix', '@remix-run/node': 'remix', '@remix-run/react': 'remix', '@remix-run/dev': 'remix', '@react-router/dev': 'react-router',
-  fastify: 'fastify', express: 'express', hono: 'hono', koa: 'koa', '@koa/router': 'koa', 'koa-router': 'koa', '@nestjs/core': 'nestjs', '@nestjs/common': 'nestjs',
+  fastify: 'fastify', 'fastify-plugin': 'fastify', express: 'express', hono: 'hono', koa: 'koa', '@koa/router': 'koa', 'koa-router': 'koa', '@nestjs/core': 'nestjs', '@nestjs/common': 'nestjs',
   '@sveltejs/kit': 'sveltekit', '@solidjs/start': 'solid-start',
   django: 'django', flask: 'flask', fastapi: 'fastapi', tornado: 'tornado', falcon: 'falcon', pyramid: 'pyramid',
   'github.com/gin-gonic/gin': 'gin', 'github.com/labstack/echo': 'echo', 'github.com/go-chi/chi': 'chi', 'github.com/gofiber/fiber': 'fiber', 'github.com/gorilla/mux': 'gorilla-mux', 'github.com/julienschmidt/httprouter': 'httprouter',
@@ -48,6 +48,9 @@ const FORMAT_READER_PACKAGES: ReadonlySet<string> = new Set([
   'xml2js', 'fast-xml-parser', 'semver', 'ms', 'bytes', 'date-fns', 'dayjs', 'luxon', 'moment', 'json5', 'jsonc-parser', 'superjson', 'devalue',
   'node-html-parser', 'cheerio', 'gray-matter', 'front-matter', 'acorn', 'ua-parser-js', 'content-type', 'mime',
 ]);
+
+/** What a function of the project's own that reads a format names after `parse` (`parseXml`, `parse_query_string`), in any case and any language: it checks no more than a package's reader does. */
+export const FORMATS_READ = 'json|xml|ya?ml|toml|csv|tsv|html|markdown|date|url|uri(?:component)?|qsl?|query(?:_?string)?|cookies?|form(?:_?data)?|multipart|base64(?:url)?|args';
 
 /** Whether a package reads a format. */
 export function isFormatReaderPackage(name: string): boolean {

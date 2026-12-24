@@ -185,6 +185,33 @@ they remain in the git history.
   explains in a comment is no longer called written down nowhere, nor one the
   example of any other configuration names (`settings.ini.sample`). The page an
   API's documentation is read on (`/docs`) is not a route its description lacks.
+- What a request passes through before its handler is read, in TypeScript and
+  JavaScript (Express, Koa, Hono, Fastify, NestJS): the route's own middleware,
+  hooks, pipes and guards, and those of every router and application above it,
+  in the order and with the reach each framework gives them, followed through
+  other files, other names, lists, and the functions that make or are handed a
+  router. A route whose handler hands the request on (`app.all('*', check)`
+  where `check` calls `next()`) counts for the routes after it that its method
+  and path are for, as what `app.use` is given does. A write whose body a check above the route refuses is no longer
+  reported as unchecked; one in an application where nothing checks it is, also
+  where its class is called `…Dto`, which used to pass for a check. What a
+  function does counts and what it is called does not. Where a step cannot be
+  read (a package Recurrsive does not know, a plugin chosen when the code
+  runs), nothing is reported of the route, and its file is named among those
+  that were not judged.
+- An Express route whose handlers are given as a list
+  (`app.post('/orders', [check, save])`) is read as a route, and so is one of a
+  router made at the top of a file and given back by a function of it
+  (`module.exports = () => router`), under the address it is mounted at. An
+  application the same statement also exports
+  (`const app = module.exports = express()`) is known for one.
+- A check that is asked and not listened to (`Order.safeParse(req.body)` with
+  nothing done with the answer), or a function that only reads a format
+  (`parseXml(body)`, Python's `parse_xml(body)`), no longer passes for a check
+  of what a request sends.
+- A route in the system map, and what an assistant is told of one, say whether
+  its body is checked (`body_checked`: yes, no, or not known, the answer the
+  rule goes by) and what a request passes first (`passes_through`).
 - A rule is given the code in the languages it says it reads and no other, so
   in a project of several it reports nothing it was not measured on.
 - A certificate that is not checked because a setting asks for it

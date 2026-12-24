@@ -176,6 +176,10 @@ describe('a body a schema loads', () => {
 
   it('is not checked by a format\'s load', async () => {
     expect(await post('return save(json.loads(request.form["chart"]))')).toEqual(['app.py:3']);
+    // Nor by what the project itself reads one with, whichever it is
+    expect(await post('return save(parse_xml(request.data))')).toEqual(['app.py:3']);
+    expect(await post('return save(parse_query_string(request.data))')).toEqual(['app.py:3']);
+    expect(await post('return save(parse_chart(request.data))')).toEqual([]);
     expect(await post('try:', '    item = json.loads(request.form["chart"])', 'except ValidationError:', '    return ""', 'return save(item)')).toEqual(['app.py:3']);
   });
 });

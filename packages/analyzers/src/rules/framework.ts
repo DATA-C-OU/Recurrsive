@@ -254,7 +254,7 @@ const readIn = (fact: CodeFact): string => ('file' in fact ? fact.file : 'loc' i
  * share one view; in a project written in them alone it is the facts as
  * they are.
  */
-export class FactViews {
+class FactViews {
   private readonly views = new Map<string, { facts: ProjectFacts; index: FactIndex }>();
   /** The languages of the code that was read. */
   private readonly read: ReadonlySet<string>;
@@ -280,6 +280,14 @@ export class FactViews {
     const kept = Object.fromEntries(CODE_FACTS.map((key) => [key, (this.facts[key] as CodeFact[] | undefined)?.filter((fact) => !others.has(readIn(fact)))]));
     return { ...this.facts, ...kept };
   }
+}
+
+const viewsMade = new WeakMap<ProjectFacts, FactViews>();
+/** The views of a project's facts, made once for all that ask: what an index works out (the call graph) is worked out once. */
+export function viewsOf(facts: ProjectFacts): FactViews {
+  let views = viewsMade.get(facts);
+  if (!views) viewsMade.set(facts, views = new FactViews(facts));
+  return views;
 }
 
 /** The project's own files (not copied in, not written by a tool) in these languages whose code was not read. */
@@ -941,7 +949,7 @@ export class RuleAnalyzer implements Analyzer {
     if (!ctx.facts) {
       throw new Error(`${this.id} analyzer requires extracted project facts (run the @recurrsive/engine pipeline first)`);
     }
-    const views = new FactViews(ctx.facts);
+    const views = viewsOf(ctx.facts);
     const at = nowISO();
     const findings: Finding[] = [];
     const custom = ctx.config.custom ?? {};

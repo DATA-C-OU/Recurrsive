@@ -38,20 +38,22 @@ import { holdsSql, runsAsSql } from './sql-text.js';
 import { codeText } from './ts-code-text.js';
 import { checkedParameters, takesBodyOf } from './ts-input.js';
 import { parseSource, scriptKindOf } from './ts-parse.js';
-import { routerFramework } from './ts-routes.js';
+import { madeInPlace, routerFramework, routerOf } from './ts-routes.js';
 import { packagesLoadedByValue } from './ts-loaded-names.js';
 import { MountRecorder } from './ts-mounts.js';
 import { ROUTER_RECEIVER, routeRegistrations, type CallSite } from './ts-route-calls.js';
 import { addressIn, commandRun, httpClientOf, isOwnText, queryRun } from './ts-sinks.js';
+import { sameNames } from './ts-names.js';
+import { MOST_IN_A_FILE, handsOn, keptSteps, type StepReader } from './ts-passed.js';
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
 import { withoutPassedOn } from './env-given.js';
 import { environmentDefinitions } from './ts-env.js';
 import { extractObjectReconstructions } from './ts-object-reconstruction.js';
 import { typescriptSavedOver } from './ts-saved-over.js';
-import { EITHER_OPERATORS, bindingNames, chainText, declarationOf, isAssignment, isCallback, isWrittenText, keptAs, rootIdentifier, stringValue, unwrap } from './ts-syntax.js';
+import { EITHER_OPERATORS, bindingNames, chainText, declarationOf, isAssignment, isCallback, isWrittenText, keptAs, parameterFor, rootIdentifier, stringValue, unwrap } from './ts-syntax.js';
 import type { Binding } from './ts-syntax.js';
 import { ownTextOf } from './ts-text.js';
-import { extractNest } from './ts-nest.js';
+import { extractNest, nestApplication } from './ts-nest.js';
 import { frameworkOfPackage, isPackageName, isRuntimeModule, packageNameOf } from './frameworks.js';
 
 /** Import specifier → LLM provider. */
@@ -446,6 +448,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     const end = sf.getLineAndCharacterOfPosition(node.getEnd());
     return { file: path, line: start.line + 1, column: start.character + 1, endLine: end.line + 1 };
   };
+  const placed = (call: ts.CallExpression): FactLocation => ({ ...loc(call), endColumn: sf.getLineAndCharacterOfPosition(call.getEnd()).character + 1 });
   const snippet = (node: ts.Node): string => node.getText(sf).replace(/\s+/g, ' ').slice(0, 160);
   /** The code of a node (nothing when there is none): see {@link codeText}. */
   const codeOf = (node: ts.Node | undefined, keep: 'code' | 'literals' = 'code'): string => (node ? codeText(node, sf, keep) : '');
@@ -457,7 +460,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   );
   const frameworkOf = (): HttpFramework => {
     const specs = new Set([...importedFrom.values()].map(packageNameOf));
-    if (specs.has('fastify')) return 'fastify';
+    if (specs.has('fastify') || specs.has('fastify-plugin')) return 'fastify';
     if (specs.has('hono')) return 'hono';
     if (specs.has('express')) return 'express';
     if ([...specs].some((s) => frameworkOfPackage(s) === 'koa')) return 'koa';
@@ -521,12 +524,12 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   };
 
   /** What a named function does with what it is handed: the parameters it checks, and what it returns that carries none of them. */
-  const handedTo = (node: ts.Node, kind: SymbolFact['kind']): Pick<SymbolFact, 'checksHanded' | 'takesBody' | 'ownText' | 'guardsUrl' | 'keepsResult'> => {
+  const handedTo = (node: ts.Node, kind: SymbolFact['kind']): Pick<SymbolFact, 'checksHanded' | 'takesBody' | 'handsOn' | 'ownText' | 'guardsUrl' | 'keepsResult'> => {
     if ((kind !== 'function' && kind !== 'method') || !ts.isFunctionLike(node) || ts.isTypeNode(node) || !('body' in node)) return {};
     const fn = node as ts.FunctionLikeDeclaration;
     const checked = checkedParameters(fn);
     const own = ownTextOf(fn, carried.namesHoldingInput(fn));
-    return { ...(checked.length > 0 ? { checksHanded: checked } : {}), ...takesBodyOf(fn, fw), ...(own ? { ownText: own } : {}), ...(fn.body && guards(fn) ? { guardsUrl: true as const } : {}), ...(isCallback(fn) && resultIsKept(fn) ? { keepsResult: true as const } : {}) };
+    return { ...(checked.length > 0 ? { checksHanded: checked } : {}), ...takesBodyOf(fn, fw), ...handsOn(fn), ...(own ? { ownText: own } : {}), ...(fn.body && guards(fn) ? { guardsUrl: true as const } : {}), ...(isCallback(fn) && resultIsKept(fn) ? { keepsResult: true as const } : {}) };
   };
 
   const pushSymbol = (node: ts.Node, kind: SymbolFact['kind'], name: string, qualified: string, params: number, complexity = kind === 'function' || kind === 'method' ? complexityOf(node) : 0): void => {
@@ -744,8 +747,12 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
 
   // ── Calls between functions (the call graph's part, in ts-calls.ts) ──────
   const calls = new CallRecorder(path, out, loc, (name) => importedFrom.get(name) ?? loadedFrom.get(name));
-  const mounts = new MountRecorder(sf, out, loc);
-  const routes = routeRegistrations({ path, sf, framework: fw, loc, add: (endpoint, handler, on) => { calls.handler(endpoint, handler); mounts.registeredOn(on); out.endpoints.push(endpoint); } });
+  const steps: StepReader = { loc, inPlace: (fn, step, runs) => calls.inPlace(fn, step, runs), left: { inFile: MOST_IN_A_FILE } };
+  const mounts = new MountRecorder(sf, out, { loc, placed, steps });
+  /** The file may make a NestJS application, or say what runs first in one. */
+  const saysOfNest = /\b(NestFactory|useGlobal[A-Z]\w+|APP_(PIPE|GUARD|INTERCEPTOR)|applyDecorators|forRoutes|INestApplication|Nest\w+Application)\b/.test(content)
+    || (content.includes('@nestjs/') && /\bclass\s+\w+\s+extends\b/.test(content));
+  const routes = routeRegistrations({ path, sf, framework: fw, loc, placed, steps, add: (endpoint, handler, on) => { calls.handler(endpoint, handler); mounts.registeredOn(on); out.endpoints.push(endpoint); } });
 
   // ── Imports ─────────────────────────────────────────────────────────────
   const importStatement = (node: ts.Node): void => {
@@ -818,7 +825,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     else if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
       const l = loc(node);
       const complexity = complexityOf(node);
-      if (isComplexFunction({ kind: 'function', complexity, lineCount: (l.endLine ?? l.line) - l.line + 1 })) {
+      if (calls.isStep(node) || isComplexFunction({ kind: 'function', complexity, lineCount: (l.endLine ?? l.line) - l.line + 1 })) {
         pushSymbol(node, 'function', `${describeAnonymous(node)} at line ${l.line}`, q, node.parameters.length, complexity);
       }
     }
@@ -1012,15 +1019,26 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     queryCall(call);
   };
 
+  /** Whether a name is a parameter: what it holds comes from whoever calls. */
+  const isHandedOver = (e: ts.Expression): boolean => {
+    const x = unwrap(e);
+    const binding = ts.isIdentifier(x) ? declarationOf(x) : undefined;
+    return binding !== undefined && parameterFor(binding) !== undefined;
+  };
+
   // What a server runs on requests beside its routes
   const requestHook = ({ call, callee, last }: CallSite): void => {
     if (!ts.isPropertyAccessExpression(callee) || !last) return;
-    const recv = rootIdentifier(callee);
+    // One made where it is used goes by the name its chain is kept under, or its maker's
+    const recv = madeInPlace(callee.expression) ? routerOf(callee.expression).router?.replace(/@\d+$/, '') : rootIdentifier(callee);
     // The router its binding shows, or one the file's framework makes and its name says it is
     const framework = routerFramework(callee.expression) ?? (recv && fw !== 'unknown' && fw !== 'nestjs' && ROUTER_RECEIVER.test(recv) ? fw : undefined);
     if (recv && framework) {
       calls.hook(call, recv, last, framework);
       mounts.call(call, callee.expression, last, framework);
+    } else if (recv && fw === 'unknown' && ROUTER_RECEIVER.test(recv) && isHandedOver(callee.expression)) {
+      // A file that is handed the router may import nothing of its framework: it is what the methods say
+      mounts.call(call, callee.expression, last, ['addHook', 'register', 'decorate'].includes(last) ? 'fastify' : 'unknown');
     }
   };
 
@@ -1060,6 +1078,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     modelCall(site);
     dangerousCall(site);
     requestHook(site);
+    mounts.handed(node, fw);
     if (followed) {
       calls.call(node, scope());
       calls.handsOn(node, scope(), carried, { guardsUrl, sqlIn: (a) => { const built = sqlIn(a); return built && { text: snippet(built), loc: loc(built) }; } });
@@ -1308,6 +1327,8 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     }
     if ((ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node)) && node.initializer) weakSecret(node, node.initializer);
     if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) jsx(node);
+    if (saysOfNest) nestApplication(node, steps, out);
+    if ((ts.isCallExpression(node) || ts.isArrayLiteralExpression(node)) && !scope().node) appendAll(out.keptSteps, keptSteps(node, steps));
   };
 
   /** The walk: a declaration names what is inside it, a function opens a scope, and every node is read before its children. */
@@ -1355,11 +1376,12 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     if (back) symbol.givesBack = distinctValues(back);
   }
 
-  extractNest(sf, path, loc, out);
+  extractNest(sf, path, steps, out);
 
   calls.finish();
   appendAll(out.secrets, scanSecrets(path, content));
   appendAll(out.exports, exportsOf(sf, path));
+  appendAll(out.sameNames, sameNames(sf, path));
   // Routes a framework names by the file's place: what the module offers one, joined across the project
   const offered = routeModuleOf(sf, path, out, { loc, ...(answersByPlace.handler ? { defaultHandler: answersByPlace.handler } : {}) });
   if (offered) out.routeModules.push(offered);

@@ -7,7 +7,7 @@
 import ts from 'typescript';
 import type { HttpFramework } from '@recurrsive/core';
 import { frameworkOfPackage, isHttpClientPackage, packageNameOf } from './frameworks.js';
-import { declarationOf, moduleOf, unwrap } from './ts-syntax.js';
+import { declarationOf, initialOf, loadedModule, moduleOf, unwrap } from './ts-syntax.js';
 
 /** The frameworks whose application or router registers a route as `x.get(path, handler)` and runs middleware given to `x.use(…)`. */
 const ROUTING: readonly HttpFramework[] = ['express', 'fastify', 'hono', 'koa'];
@@ -32,6 +32,17 @@ function madeBy(e: ts.Expression): ts.Identifier | undefined {
   return made && ts.isIdentifier(x) ? x : undefined;
 }
 
+/** The module something is made of where it is loaded (`require('express').Router()`, `require('koa-router')()`). */
+function madeOfLoaded(e: ts.Expression): string | undefined {
+  let made = false;
+  for (let x = unwrap(e); ts.isNewExpression(x) || ts.isCallExpression(x) || ts.isPropertyAccessExpression(x); x = unwrap(x.expression)) {
+    const loaded = ts.isCallExpression(x) ? loadedModule(x) : undefined;
+    if (loaded !== undefined) return made ? loaded : undefined;
+    made ||= !ts.isPropertyAccessExpression(x);
+  }
+  return undefined;
+}
+
 /** How many names a value is followed through to what made it (`const r = router`, `const router = app.route('/x')`). */
 const MAX_NAMES_FOLLOWED = 8;
 
@@ -44,16 +55,17 @@ const MAX_NAMES_FOLLOWED = 8;
  * made `app`). Undefined when nothing shows it: a parameter, a name
  * imported from another file of the project, a global.
  */
-function makerModule(e: ts.Expression, followed = 0): string | undefined {
+export function makerModule(e: ts.Expression, followed = 0): string | undefined {
   if (followed > MAX_NAMES_FOLLOWED) return undefined;
   const value = unwrap(e);
   const root = ts.isIdentifier(value) ? value : madeBy(value);
   const binding = root && declarationOf(root);
-  if (!binding) return undefined;
+  if (!binding) return madeOfLoaded(value);
   const loaded = moduleOf(binding);
   // A name bound to a module's export makes something only when it is called or constructed
   if (loaded !== undefined) return root === value ? undefined : loaded;
-  return ts.isVariableDeclaration(binding) && binding.initializer ? makerModule(binding.initializer, followed + 1) : undefined;
+  const made = ts.isVariableDeclaration(binding) ? initialOf(binding) : undefined;
+  return made && makerModule(made, followed + 1);
 }
 
 /**
@@ -70,6 +82,35 @@ export function routerFramework(receiver: ts.Expression): HttpFramework | undefi
   const spec = makerModule(receiver);
   const framework = spec === undefined ? undefined : frameworkOfPackage(packageNameOf(spec));
   return ROUTING.find((f) => f === framework);
+}
+
+/** Whether what a framework's router is made by makes one to be mounted (`express.Router()`, `new Router()`), not an application. */
+const MADE_TO_MOUNT = /(^|\.)Router$/;
+
+/**
+ * Whether a router answers requests by itself, as an application does; one
+ * that is made to be mounted, or handed to a function, answers only where
+ * something mounts it. What nothing shows the making of is taken to need it.
+ */
+export function answersByItself(receiver: ts.Expression, followed = 0): boolean {
+  const value = unwrap(receiver);
+  if (followed > MAX_NAMES_FOLLOWED) return false;
+  if (ts.isIdentifier(value)) {
+    const binding = declarationOf(value);
+    // A parameter is what it is given, or what it is when it is given nothing (`(app = new Koa()) => …`)
+    const made = binding && (ts.isVariableDeclaration(binding) || ts.isParameter(binding)) ? initialOf(binding) : undefined;
+    return made !== undefined && answersByItself(made, followed + 1);
+  }
+  if (routerFramework(value) === undefined) return false;
+  let made = value;
+  for (;;) {
+    if ((ts.isCallExpression(made) || ts.isNewExpression(made)) && MADE_TO_MOUNT.test(made.expression.getText())) return false;
+    if (ts.isCallExpression(made) || ts.isNewExpression(made) || ts.isPropertyAccessExpression(made)) made = unwrap(made.expression);
+    else break;
+  }
+  // What is chained on a variable's value is called on what made that
+  const binding = ts.isIdentifier(made) ? declarationOf(made) : undefined;
+  return !binding || moduleOf(binding) !== undefined || answersByItself(made, followed + 1);
 }
 
 /**
@@ -101,13 +142,51 @@ export function routedPath(receiver: ts.Expression): { path: string; router: ts.
   }
 }
 
+/** The names a framework's package gives what makes a router or an application by, beside its default export: `Router`, `fastify`. */
+const MAKES_ROUTERS = /^(\w*Router|[Ff]astify)$/;
+
+/** Whether a call or a `new` makes a router of what a framework's package gives (`express()`, `new Hono()`, `express.Router()`), and not anything else of the package's (`express.json()`). */
+function makesRouter(e: ts.Expression): e is ts.CallExpression | ts.NewExpression {
+  if (!ts.isCallExpression(e) && !ts.isNewExpression(e)) return false;
+  const maker = unwrap(e.expression);
+  if (ts.isPropertyAccessExpression(maker)) return ts.isIdentifier(unwrap(maker.expression)) && MAKES_ROUTERS.test(maker.name.text) && routerFramework(e) !== undefined;
+  const binding = ts.isIdentifier(maker) ? declarationOf(maker) : undefined;
+  if (!binding || moduleOf(binding) === undefined || routerFramework(e) === undefined) return false;
+  const given = ts.isImportSpecifier(binding) || ts.isBindingElement(binding) ? (binding.propertyName ?? binding.name).getText() : 'default';
+  return ts.isNewExpression(e) || given === 'default' || MAKES_ROUTERS.test(given);
+}
+
+/** The whole of the chain a router is made in, for any part of it: `new Hono().use(check).post('/cats', add)`. Undefined for one that is called by a name. */
+export function madeInPlace(e: ts.Expression): ts.Expression | undefined {
+  let made = unwrap(e);
+  while (!makesRouter(made)) {
+    if (!ts.isCallExpression(made) && !ts.isPropertyAccessExpression(made)) return undefined;
+    made = unwrap(made.expression);
+  }
+  let chain: ts.Expression = made;
+  for (let above = chain.parent; ; above = chain.parent) {
+    const goesOn = ((ts.isCallExpression(above) || ts.isPropertyAccessExpression(above)) && above.expression === chain)
+      || ts.isParenthesizedExpression(above) || ts.isAsExpression(above) || ts.isSatisfiesExpression(above) || ts.isNonNullExpression(above);
+    if (!goesOn) return chain;
+    chain = above as ts.Expression;
+  }
+}
+
 /**
  * What a route is registered on, told apart from anything else the file calls
  * by the same name: the name with the line of its binding (`app` of one
- * plugin is not `app` of the next). Undefined when it is not a name.
+ * plugin is not `app` of the next), or, for a router made where it is used,
+ * the name its chain is kept under or that of its maker. Undefined when it is
+ * neither.
  */
 export function routerOf(receiver: ts.Expression): { router?: string } {
   const node = unwrap(receiver);
+  const chain = madeInPlace(node);
+  if (chain) {
+    const kept = ts.isVariableDeclaration(chain.parent) && ts.isIdentifier(chain.parent.name) ? chain.parent : undefined;
+    const at = chain.getSourceFile().getLineAndCharacterOfPosition((kept ?? chain).getStart()).line + 1;
+    return { router: `${kept ? kept.name.getText() : /[\w$]+/.exec(chain.getText().replace(/^\(*(new\s+)?/, ''))?.[0] ?? 'router'}@${at}` };
+  }
   const path = ts.isPropertyAccessExpression(node) ? node.getText() : undefined;
   let root: ts.Expression = node;
   while (ts.isPropertyAccessExpression(root) || ts.isCallExpression(root)) root = unwrap(root.expression);
@@ -118,7 +197,7 @@ export function routerOf(receiver: ts.Expression): { router?: string } {
 }
 
 /** What a handler calls the request it is given, and what it calls the context that holds it. */
-const REQUEST = new Set(['req', 'request']);
+export const REQUEST: ReadonlySet<string> = new Set(['req', 'request']);
 const CONTEXT = new Set(['ctx', 'c', 'context']);
 /** Frameworks whose context's own `body` is the response (Koa's `ctx.body = …`, Hono's `c.body(…)`): the request's is `ctx.request.body`, `c.req.json()`. */
 const CONTEXT_BODY_IS_RESPONSE: ReadonlySet<HttpFramework> = new Set(['koa', 'hono']);
@@ -178,16 +257,28 @@ export function readsRequestBody(node: ts.Node, framework: HttpFramework): boole
   return found;
 }
 
+/** The last thing in a list, and in the lists that end it: of handlers, the one that answers. */
+export function lastOf(list: ts.ArrayLiteralExpression): ts.Expression | undefined {
+  let last: ts.Expression | undefined = list;
+  while (last && ts.isArrayLiteralExpression(last)) last = last.elements.length > 0 ? unwrap(last.elements[last.elements.length - 1]!) : undefined;
+  return last;
+}
+
 /**
  * Whether `x.post('/path', …)` registers a route or makes a request, however
  * the receiver is named. A registration passes what handles the request: a
  * function, or a reference or a call that gives one. A client's call passes
  * data (an object, an array, a string, a number), or passes a name and has
- * its answer used as an answer is: awaited, returned, or given a `.then`.
+ * its answer used as an answer is: awaited, returned, or given a `.then`. A
+ * list of names is one of handlers where what it is called on is a router.
  */
 export function registersRoute(call: ts.CallExpression): boolean {
-  const last = unwrap(call.arguments[call.arguments.length - 1]!);
+  const given = unwrap(call.arguments[call.arguments.length - 1]!);
+  const isList = ts.isArrayLiteralExpression(given);
+  const last = isList ? lastOf(given) : given;
+  if (!last) return false;
   if (ts.isArrowFunction(last) || ts.isFunctionExpression(last)) return true;
+  if (isList && !(ts.isPropertyAccessExpression(call.expression) && routerFramework(call.expression.expression) !== undefined)) return false;
   if (!ts.isIdentifier(last) && !ts.isPropertyAccessExpression(last) && !ts.isCallExpression(last)) return false;
   let whole: ts.Node = call;
   while (ts.isParenthesizedExpression(whole.parent) || ts.isAsExpression(whole.parent) || ts.isNonNullExpression(whole.parent) || ts.isSatisfiesExpression(whole.parent)) whole = whole.parent;
