@@ -8,7 +8,7 @@
  * @packageDocumentation
  */
 
-import { evidenceLines, inCode, placeShown, plural, renderExcerpt, type PlaceWithCode } from '@recurrsive/core';
+import { evidenceLines, inCode, placeCount, placeShown, plural, renderExcerpt, type PlaceWithCode } from '@recurrsive/core';
 import type { OpportunityCase, OpportunityCases } from '@recurrsive/opportunities';
 
 /** Text between fences longer than any run of backticks in it: whatever a repository's code holds, the block ends where it ends. */
@@ -30,7 +30,7 @@ const PLACES_SHOWN = 5;
 
 function oneCase(c: OpportunityCase, n: number): string[] {
   const places = c.locations.slice(0, PLACES_SHOWN);
-  const more = c.locations.length - places.length;
+  const more = placeCount(c.locations.slice(PLACES_SHOWN));
   return [
     `${n}. ${c.statement}`,
     '',

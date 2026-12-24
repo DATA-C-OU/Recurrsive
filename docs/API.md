@@ -324,7 +324,11 @@ for the lines of a long construct left out), `url`, its address in the
 analyzed commit on the repository's host when that is a GitHub, GitLab,
 Bitbucket or Codeberg one, and `about` when it is not lines of a file: the whole
 of one (`{ kind: "file", lines }`), one the project does not have (`"missing"`)
-or the project itself (`"project"`). `code_note` says why some have no code
+or the project itself (`"project"`). Locations of one finding that follow each
+other closely in a file are given as one, with the code around all of them:
+`start_line` and `end_line` are then the first and the last, `places` how many
+it stands for, and `marks` the lines it points at when they are not one
+stretch. `code_note` says why some have no code
 (`null` when each has). `GET /api/v1/findings/:id` gives a finding's
 `locations` and `code_note` the same way; lists carry no code. The lines are
 those the analyzed commit had, credentials redacted, kept unless the analysis

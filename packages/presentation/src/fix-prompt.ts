@@ -13,7 +13,7 @@
  * @packageDocumentation
  */
 
-import { placeShown, plural, type Opportunity } from '@recurrsive/core';
+import { placeCount, placeShown, plural, type Opportunity } from '@recurrsive/core';
 import { isClosed, ruleOf, type OpportunityCase, type OpportunityCases } from '@recurrsive/opportunities';
 import { problemStatements, verdictWords } from './reports/index.js';
 
@@ -40,7 +40,7 @@ function caseLine({ statement, locations }: OpportunityCase, most: number, readi
   if (!first) return `- ${statement}`;
   const doubt = readings.get(`${first.file}:${first.start_line ?? ''}`);
   const named = locations.slice(0, most);
-  const left = locations.length - named.length;
+  const left = placeCount(locations.slice(most));
   return `- ${named.map((l) => placeShown(l).name).join(', ')}${left > 0 ? ` and ${plural(left, 'more place')}` : ''}: ${statement}${doubt ? ` (${doubt})` : ''}`;
 }
 
