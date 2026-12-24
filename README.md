@@ -246,8 +246,9 @@ opportunity's page opens Claude Code or Cursor with it, or copies it for any
 other; nothing is sent until you send it there.
 
 `recurrsive opportunities --detail <id>` shows what is wrong case by case, with
-the code of each place and the lines it points at marked. An analysis keeps a
-few lines around each place for that, credentials redacted, in
+the code of each place and the lines it points at marked. Where a rule followed
+calls to it, the steps from the request that starts them come first, each with
+its line. An analysis keeps a few lines around each of these for that, credentials redacted, in
 `.recurrsive/code.json`; `"output": { "code": false }` in
 `.recurrsive/config.json` keeps none.
 

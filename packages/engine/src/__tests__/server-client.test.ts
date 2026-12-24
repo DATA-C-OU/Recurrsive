@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { wayShown, type Finding } from '@recurrsive/core';
 import { analyzeProject } from '../index.js';
 
 const RULE = 'reliability.client-function-called-on-server';
@@ -14,15 +15,16 @@ let root: string;
 beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'recurrsive-boundary-')); });
 afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 
-async function crossings(files: Record<string, string>): Promise<string[]> {
+async function found(files: Record<string, string>): Promise<Finding[]> {
   const project = { 'package.json': JSON.stringify({ name: 'web', private: true, dependencies: { next: '16.0.0' } }), 'tsconfig.json': JSON.stringify({ compilerOptions: { paths: { '@/*': ['./src/*'] } } }), ...files };
   for (const [path, content] of Object.entries(project)) {
     await mkdir(join(root, dirname(path)), { recursive: true });
     await writeFile(join(root, path), content);
   }
   const { findings } = await analyzeProject(root);
-  return findings.filter((f) => f.metadata?.['rule_id'] === RULE).map((f) => f.description.split('\n')[0]!).sort();
+  return findings.filter((f) => f.metadata?.['rule_id'] === RULE);
 }
+const crossings = async (files: Record<string, string>): Promise<string[]> => (await found(files)).map((f) => f.description.split('\n')[0]!).sort();
 
 /** A client module with a component, a plain function and a hook; its directive follows a comment, as it may. */
 const UI = `/** Shared pieces. */
@@ -44,6 +46,20 @@ describe('a call from the server into a client module', () => {
       'src/app/not-found.tsx is rendered on the server and makes 1 call to a client module: buttonClass of src/components/ui.tsx. It throws when it renders.',
       'src/parts/banner.tsx is rendered on the server and makes 2 calls to a client module: buttonStyle of src/components/ui.tsx, ui.buttonClass of src/components/ui.tsx. src/app/about/page.tsx renders it. It throws when it renders.',
     ]);
+  });
+
+  it('says the imports that lead there from what the router renders, and nothing where it is that file', async () => {
+    const [direct, reached] = (await found({
+      'src/components/ui.tsx': UI,
+      'src/app/page.tsx': "import { buttonClass } from '@/components/ui';\nimport { Shell } from '@/parts/shell';\nexport default function Home() { return <Shell name={buttonClass('h')} />; }\n",
+      'src/parts/shell.tsx': "import type { Name } from './name';\nimport { Banner } from './banner';\nexport function Shell({ name }: { name: Name }) { return <Banner name={name} />; }\n",
+      'src/parts/name.ts': 'export type Name = string;\n',
+      'src/parts/banner.tsx': "import { buttonClass } from '@/components/ui';\nexport function Banner({ name }: { name: string }) { return <a className={buttonClass(name)} href=\"/\">Go</a>; }\n",
+    })).flatMap((f) => f.locations).sort((a, b) => (a.file < b.file ? -1 : 1));
+    expect(direct).toMatchObject({ file: 'src/app/page.tsx', start_line: 3 });
+    expect(direct).not.toHaveProperty('way');
+    expect(reached).toMatchObject({ file: 'src/parts/banner.tsx', start_line: 2 });
+    expect(wayShown(reached!.way!)).toBe('imports @/parts/shell (src/app/page.tsx:2) → imports ./banner (src/parts/shell.tsx:2)');
   });
 
   it('is not rendering one, calling from a client module, or a function only the browser takes', async () => {

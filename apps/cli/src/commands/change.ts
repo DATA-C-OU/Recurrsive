@@ -82,7 +82,7 @@ function printIntroduced(list: readonly FindingChange[]): void {
     if (c.detail.known_as.length > 0) console.log(dim(`     also called ${namesOf(c.detail.known_as)}`));
     console.log(`\n     ${withCode(c.detail.statement)}`);
     if (c.detail.code_note) console.log(dim(`     ${c.detail.code_note}`));
-    if (c.before > 0 && c.detail.on_written_lines) console.log(dim('     The places this change wrote:'));
+    if (c.before > 0 && c.detail.on_written_lines) console.log(dim('     The places this change wrote or leads to:'));
     printCaseBody(c.detail);
     if (c.detail.fix) console.log(`\n     ${bold('Fix:')} ${withCode(c.detail.fix)}`);
     console.log('');

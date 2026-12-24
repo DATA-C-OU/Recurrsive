@@ -60,7 +60,14 @@ function inFull({ cases, evidence, locations, fix: _prompt, ...o }: ServerOpport
     cases: cases.slice(0, CASES_GIVEN).map((c) => ({
       statement: c.statement,
       severity: c.severity,
-      places: c.locations.map((l) => ({ at: placeShown(l).name, ...(placeShown(l).note ? { note: placeShown(l).note } : {}), ...(l.code ? { code: renderExcerpt(l.code) } : {}), ...(l.url ? { url: l.url } : {}) })),
+      places: c.locations.map((l) => ({
+        at: placeShown(l).name,
+        ...(placeShown(l).note ? { note: placeShown(l).note } : {}),
+        // How it is reached: each step, where it is and its line
+        ...(l.way ? { way: l.way.map((step) => ({ says: step.says, at: `${step.file}:${step.start_line}`, ...(step.text ? { code: step.text } : {}) })) } : {}),
+        ...(l.code ? { code: renderExcerpt(l.code) } : {}),
+        ...(l.url ? { url: l.url } : {}),
+      })),
       ...(c.evidence.length > 0 ? { evidence: c.evidence } : {}),
     })),
   };

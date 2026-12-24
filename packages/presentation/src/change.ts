@@ -17,7 +17,7 @@ const gateMark = (c: FindingChange): string => (c.gate ? GATE_MARK[c.gate] : '')
 
 /** An introduced finding in full: what is wrong, the code there, and how to fix it. */
 function inFull(c: FindingChange, detail: NonNullable<FindingChange['detail']>): string[] {
-  const grew = c.before > 0 ? ` (${c.before} → ${c.after}${detail.on_written_lines ? '; the places this change wrote are below' : ''})` : '';
+  const grew = c.before > 0 ? ` (${c.before} → ${c.after}${detail.on_written_lines ? '; the places this change wrote or leads to are below' : ''})` : '';
   return [
     `#### ${c.title}${grew}`, '',
     `${gateMark(c)}${c.severity} · \`${c.rule}\`${detail.known_as.length > 0 ? ` · also called ${namesOf(detail.known_as)}` : ''}`, '',

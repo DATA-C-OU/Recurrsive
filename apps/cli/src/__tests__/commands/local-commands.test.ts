@@ -265,6 +265,15 @@ describe('commands on real analyze output', () => {
     expect(output).toContain(`     ${file}:${line}`);
     expect(output).toContain(`     ▌ ${String(line).padStart(4)}  ${written}\n`);
 
+    // How a place is reached, a step a line, before the place
+    const reached = opps.find((o) => o.locations.some((l) => l.way))!;
+    const [place] = reached.locations;
+    const [entry, call] = place!.way!;
+    const steps = (await run(whole, 'opportunities', '--detail', reached.id.slice(0, 8))).output;
+    const from = (await readFile(join(whole, entry!.file), 'utf-8')).split('\n')[entry!.start_line - 1]!.trim();
+    expect(steps).toContain(`     How it is reached:\n     1. ${entry!.says}  ${entry!.file}:${entry!.start_line}\n        ${from}\n     2. ${call!.says}  `);
+    expect(steps.indexOf(`     2. ${call!.says}`)).toBeLessThan(steps.indexOf(`     ${place!.file}:${place!.start_line}\n`));
+
     // A project that keeps no code says so, and its places are still named
     await writeFile(join(whole, '.recurrsive', 'config.json'), JSON.stringify({ output: { code: false } }));
     expect((await run(whole, 'analyze', whole)).exitCode).toBe(0);

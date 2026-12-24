@@ -52,7 +52,7 @@ describe('what holds the loop of an async handler', () => {
       'db.py': text('def get_db():', '    yield None'),
     });
     expect(said.at).toEqual(['reports.py:7', 'reports.py:9']);
-    expect(said.says).toContain('GET /rates reaches it: GET /rates → Reports.rates → this._fetch → requests.get.');
+    expect(said.says).toContain('GET /rates reaches it: GET /rates → Reports.rates() → _fetch() → requests.get().');
   });
 
   it('is a wait, a request, a process, a query, a model asked or a password hashed', async () => {

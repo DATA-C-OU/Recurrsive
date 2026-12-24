@@ -51,6 +51,7 @@ export {
   RollbackPlanSchema,
   AgentProvenanceSchema,
   SourceLocationSchema,
+  WayStepSchema,
   OpportunitySchema,
   type OpportunityCategory,
   type OpportunityType,
@@ -75,6 +76,7 @@ export {
   type RollbackPlan,
   type AgentProvenance,
   type SourceLocation,
+  type WayStep,
   type Opportunity,
   // Findings
   FindingSchema,
@@ -132,6 +134,9 @@ export type { Judged, RuleFeedback } from './utils/calibration.js';
 
 export {
   placeCount,
+  stepAt,
+  wayPlaces,
+  wayShown,
   placeName,
   placeNames,
   pointsAt,

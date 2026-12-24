@@ -356,7 +356,7 @@ describe('FactIndex', () => {
     const analyzer = createDefaultAnalyzers().find((a) => a.id === 'performance') as RuleAnalyzer;
     const findings = (await analyzer.analyze(ctx(f))).filter((x) => x.metadata?.['rule_id'] === 'performance.blocking-work');
     expect(findings.map((x) => x.locations[0]!.file).sort()).toEqual(['apps/api/src/h.ts', 'apps/py/app.py']);
-    expect(findings.find((x) => x.locations[0]!.file === 'apps/api/src/h.ts')!.description).toContain('GET /x reaches it: GET /x → load → readFileSync.');
+    expect(findings.find((x) => x.locations[0]!.file === 'apps/api/src/h.ts')!.description).toContain('GET /x reaches it: GET /x → load() → readFileSync().');
     expect(findings.find((x) => x.locations[0]!.file === 'apps/py/app.py')!.description).toContain('poll() is asynchronous: everything else on its event loop waits too.');
   });
 

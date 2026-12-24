@@ -14,7 +14,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Opportunity, OpportunityExplanation } from '@recurrsive/core';
-import { commitLine, FindingVerdictSchema, historyEvidenceOf, nowISO, plural } from '@recurrsive/core';
+import { commitLine, FindingVerdictSchema, historyEvidenceOf, nowISO, plural, wayShown } from '@recurrsive/core';
 import { priorityBreakdown, priorityFormula, SEVERITY_WEIGHTS_TEXT } from '@recurrsive/opportunities';
 import type { LLMAdapter } from './llm/adapter.js';
 import { ask, readAnswer, RejectedAnswer, upTo } from './ask.js';
@@ -194,7 +194,7 @@ function historyOf(o: Opportunity, code: ReadonlyArray<{ file: string }>): strin
 }
 
 export function inputWithExcerpts(o: Opportunity, code: ReadonlyArray<Pick<ShownCode, 'at' | 'file' | 'text'>>): string {
-  const locations = o.locations.slice(0, MAX_LOCATIONS).map((l) => `${l.file}${l.start_line ? `:${l.start_line}` : ''}`);
+  const locations = o.locations.slice(0, MAX_LOCATIONS).map((l) => `${l.file}${l.start_line ? `:${l.start_line}` : ''}${l.way ? `, reached by ${wayShown(l.way)}` : ''}`);
   return [
     `Title: ${o.title}`,
     `Rule id: ${ruleIdOf(o)}`,

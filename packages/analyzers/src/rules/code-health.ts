@@ -3,11 +3,12 @@
  */
 
 import { posix } from 'node:path';
-import { listed, addUnder, packageIsDirectory, COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, plural, repairsItsFiles, SCREEN_LINES, routeName, inTextOrder } from '@recurrsive/core';
-import type { FactLocation, PerformanceFact, ProjectFacts } from '@recurrsive/core';
+import { listed, addUnder, packageIsDirectory, COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, plural, repairsItsFiles, SCREEN_LINES, routeName, stepAt, inTextOrder } from '@recurrsive/core';
+import type { FactLocation, PerformanceFact, ProjectFacts, WayStep } from '@recurrsive/core';
 import type { FactIndex, Rule, RuleHit } from './framework.js';
 import { commitEvidence, fileLoc, listedCommits, perFile, quantile, wholeFile } from './framework.js';
 import { CallGraph } from './call-graph.js';
+import { asCall, callStep } from './request-data.js';
 import type { GraphNode, Reached } from './call-graph.js';
 
 export const reliabilityRules: Rule[] = [
@@ -161,13 +162,16 @@ export const performanceRules: Rule[] = [
       const chainTo = (p: PerformanceFact): Reached | undefined => (p.runsIn ? reached.get(`${p.loc.file}#${p.runsIn}`) : undefined);
       // An async function nothing known leads to says no more than that it is one: what it waits for itself, where the package answers requests
       const onLoop = (p: PerformanceFact): boolean => p.inAsync === true && !p.onDisk && python.has(p.loc.file) && ix.servesRequests(p.loc.file) && ix.loadedToServe(p.loc.file);
-      return perFile(blocking.filter((p) => chainTo(p) !== undefined || onLoop(p)), (file, l) => {
-        const apis = [...new Set(l.map((p) => p.detail))].join(', ');
-        const first = l.find((p) => chainTo(p) !== undefined);
-        const at = first && chainTo(first);
+      const wayTo = (p: PerformanceFact): WayStep[] | undefined => {
+        const at = chainTo(p);
         const entry = at && starts.get(at.start);
-        const chain = first && entry ? [entry.label, ...CallGraph.pathTo(reached, `${first.loc.file}#${first.runsIn}`).map((e) => e.text), first.detail] : [];
-        const reach = entry ? ` ${entry.label} reaches it: ${chain.join(' → ')}.` : ` ${l[0]!.runsIn}() is asynchronous: everything else on its event loop waits too.`;
+        return entry && [stepAt(entry.label, entry.loc), ...CallGraph.pathTo(reached, `${p.loc.file}#${p.runsIn}`).map((e) => callStep(e.text, e.loc))];
+      };
+      const found = blocking.filter((p) => chainTo(p) !== undefined || onLoop(p)).map((p) => { const way = wayTo(p); return way ? { ...p, way } : p; });
+      return perFile<PerformanceFact & { way?: WayStep[] }>(found, (file, l) => {
+        const apis = [...new Set(l.map((p) => p.detail))].join(', ');
+        const first = l.find((p) => p.way);
+        const reach = first?.way ? ` ${first.way[0]!.says} reaches it: ${[...first.way.map((s) => s.says), asCall(first.detail)].join(' → ')}.` : ` ${l[0]!.runsIn}() is asynchronous: everything else on its event loop waits too.`;
         return `${plural(l.length, 'call')} in ${file} ${l.length === 1 ? 'holds' : 'hold'} the server's thread until done (${apis}).${reach}`;
       });
     },

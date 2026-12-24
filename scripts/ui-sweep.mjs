@@ -116,6 +116,10 @@ const OPENED = [
   } },
   { on: '/opportunities', what: 'the keys listed', open: (page) => page.keyboard.press('?') },
   { on: '/opportunities', what: 'the account menu open', open: (page) => page.getByRole('button', { name: /account menu/ }).click() },
+  { on: '/opportunities', what: 'an opportunity whose place is reached step by step', open: async (page) => {
+    await page.getByRole('link', { name: /Work that holds the server/ }).click();
+    await page.getByTestId('way').waitFor();
+  } },
   { on: '/opportunities', what: 'several selected, to be rejected', open: async (page) => {
     await page.getByRole('checkbox', { name: 'Select all' }).check();
     await page.getByRole('group', { name: 'Decide on the selected opportunities' }).getByRole('button', { name: /^Reject/ }).click();

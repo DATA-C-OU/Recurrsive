@@ -49,6 +49,8 @@ interface SarifResult {
   message: { text: string };
   locations: SarifLocation[];
   partialFingerprints: Record<string, string>;
+  /** How the place is reached, a step a location, ending at the place: a viewer walks it. */
+  codeFlows?: Array<{ threadFlows: Array<{ locations: Array<{ location: SarifLocation & { message: { text: string } } }> }> }>;
   properties: Record<string, unknown>;
 }
 
@@ -105,9 +107,12 @@ function physicalLocation(loc: SourceLocation, code: KeptCode | null | undefined
   };
 }
 
+/** An opportunity's title without the count of its places. */
+const titleOf = (o: Opportunity): string => o.title.replace(/\s*\(\d+( in \d+ files)?\)$/, '');
+
 /** A rule's description, from the first opportunity of it: its title without the count, its fix and why. */
 function sarifRule(o: Opportunity, id: string): SarifRule {
-  const title = o.title.replace(/\s*\(\d+( in \d+ files)?\)$/, '');
+  const title = titleOf(o);
   const security = o.category === 'security';
   return {
     id,
@@ -128,6 +133,7 @@ function sarifRule(o: Opportunity, id: string): SarifRule {
 function sarifResults(o: Opportunity, id: string, index: number, code: KeptCode | null | undefined): SarifResult[] {
   const quant = o.expected_impact.quantification;
   const locations: Array<SourceLocation | undefined> = o.locations.length > 0 ? o.locations : [undefined];
+  const title = titleOf(o);
   return locations.map((loc) => {
     return {
       ruleId: id,
@@ -135,6 +141,7 @@ function sarifResults(o: Opportunity, id: string, index: number, code: KeptCode 
       level: LEVEL[o.severity],
       message: { text: `${o.title}: ${o.recommendation}` },
       locations: loc ? [{ physicalLocation: physicalLocation(loc, code) }] : [],
+      ...(loc?.way ? { codeFlows: [{ threadFlows: [{ locations: [...loc.way.map((step) => ({ at: step, says: step.says })), { at: loc, says: title }].map(({ at, says }) => ({ location: { physicalLocation: physicalLocation(at, code), message: { text: says } } })) }] }] } : {}),
       partialFingerprints: { 'recurrsive/v1': `${id}:${loc?.file ?? ''}:${loc?.start_line ?? 0}` },
       properties: {
         opportunityId: o.id,

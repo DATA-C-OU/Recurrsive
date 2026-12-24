@@ -49,6 +49,7 @@ ${SEVERITIES.map((s) => `.sev-${s} { color: var(--rc-severity-${s}); }`).join('\
 .code .marked { border-left-color: var(--rc-code-mark); background: color-mix(in oklab, var(--rc-code-mark) 10%, transparent); }
 .code .gap { color: var(--rc-text-secondary); padding-left: 1rem; }
 .code i { display: inline-block; width: 3.5rem; padding-right: 0.9rem; text-align: right; font-style: normal; color: var(--rc-text-tertiary); user-select: none; }
+.way .line { display: block; color: var(--rc-text-secondary); overflow-wrap: anywhere; }
 .by-model { border-left: 2px solid var(--rc-border); padding-left: 0.9rem; margin-top: 0.8rem; }
 .attribution { color: var(--rc-text-secondary); font-size: 0.85rem; }
 `;
@@ -99,6 +100,16 @@ function problemHtml(problem: string): string[] {
   return ['<p><span class="label">Problem:</span></p>', `<ul>${statements.map((s) => `<li>${inline(s)}</li>`).join('')}</ul>`];
 }
 
+/** How a place is reached, a step a line: what happens there, where, and the line itself. */
+function wayHtml({ way }: PlaceWithCode): string {
+  if (!way || way.length === 0) return '';
+  const steps = way.map((step) => {
+    const at = `<code>${esc(`${step.file}:${step.start_line}`)}</code>`;
+    return `<li><code>${esc(step.says)}</code> at ${step.url ? `<a href="${esc(step.url)}">${at}</a>` : at}${step.text ? `<code class="line">${esc(step.text)}</code>` : ''}</li>`;
+  });
+  return `<p>How it is reached:</p><ol class="way">${steps.join('')}</ol>`;
+}
+
 /** A place, leading to it on the repository's host when its address is known, with its code: the lines it points at marked. */
 function placeHtml(place: PlaceWithCode): string {
   const { name: named, note } = placeShown(place);
@@ -117,7 +128,7 @@ function casesHtml(o: ReportOpportunity): string[] {
   return [
     `<p class="label">What is wrong${esc(more)}</p>`,
     ...(o.code_note ? [`<p class="muted">${inline(o.code_note)}</p>`] : []),
-    ...o.cases.map((c) => `<div class="case"><p>${inline(c.statement)}</p>${c.locations.slice(0, LOCATIONS_SHOWN).map(placeHtml).join('')}${c.evidence.map((e) => {
+    ...o.cases.map((c) => `<div class="case"><p>${inline(c.statement)}</p>${c.locations.slice(0, LOCATIONS_SHOWN).map((l) => wayHtml(l) + placeHtml(l)).join('')}${c.evidence.map((e) => {
       const [description = e.description, ...rest] = evidenceLines(e);
       return `<p>${esc(description)}</p>${rest.length > 0 ? `<ul>${rest.map((line) => `<li><code>${esc(line)}</code></li>`).join('')}</ul>` : ''}`;
     }).join('')}</div>`),

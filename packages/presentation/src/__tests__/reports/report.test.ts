@@ -5,7 +5,7 @@
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
-import { GateRulesSchema, inlinePieces, OpportunitySchema, placeName, renderExcerpt, type Opportunity } from '@recurrsive/core';
+import { GateRulesSchema, inCode, inlinePieces, OpportunitySchema, placeName, renderExcerpt, type Opportunity } from '@recurrsive/core';
 import { analyzeProject, COVERAGE_NOT_RECORDED, describeGateRules, describeGateVerdict, evaluateGate, scoreFindings, type AnalysisRun } from '@recurrsive/engine';
 import { rankingOf } from '@recurrsive/opportunities';
 import { buildReport, generateReport, type ReportInput } from '../../reports/index.js';
@@ -156,6 +156,24 @@ describe('the report of an analysis', () => {
     expect(labelledStatements('Problem', '')).toEqual(['**Problem:** ']);
     // Every real opportunity of the analysis: each statement its finding wrote is in both formats
     for (const o of buildReport(input(run)).opportunities.open) expect(problemStatements(o.problem).length).toBeGreaterThan(0);
+  });
+
+  it('says how a place is reached before the place, each step leading to its line, in every format for a person', () => {
+    const from = input(run, { project: { name: 'sample-app', repository: 'https://github.com/o/sample-app.git', commit: '0123456789abcdef' } });
+    const place = buildReport(from).opportunities.open.flatMap((o) => o.cases.flatMap((c) => c.locations)).find((l) => l.way)!;
+    const [entry] = place.way!;
+    expect(entry).toMatchObject({ text: expect.any(String), url: `https://github.com/o/sample-app/blob/0123456789abcdef/${entry!.file}#L${entry!.start_line}` });
+    const md = generateReport(from, 'markdown');
+    expect(md).toContain(`How it is reached:\n\n1. ${inCode(entry!.says)} at [\`${entry!.file}:${entry!.start_line}\`](${entry!.url}): ${inCode(entry!.text!, 160)}\n`);
+    const page = generateReport(from, 'html');
+    expect(page).toContain(`<p>How it is reached:</p><ol class="way"><li><code>${html(entry!.says)}</code> at <a href="${entry!.url}"><code>${html(entry!.file)}:${entry!.start_line}</code></a><code class="line">${html(entry!.text!)}</code></li>`);
+
+    // What a step says is the code's words: it is shown, never markup
+    const evil = '<img src=x onerror=alert(1)>';
+    const findings = run.findings.map((f) => ({ ...f, locations: f.locations.map((l) => (l.way ? { ...l, way: [{ says: evil, file: evil, start_line: 1 }] } : l)) }));
+    const hostilePage = generateReport({ ...from, findings }, 'html');
+    expect(hostilePage).toContain(`<li><code>${html(evil)}</code>`);
+    expect(hostilePage).not.toContain(evil);
   });
 
   it('shows the code of the first cases, the lines they point at marked, and leads to it on the host, in every format', () => {

@@ -9,7 +9,7 @@
  */
 
 import { z } from 'zod';
-import type { SourceLocation } from './types/opportunities.js';
+import type { SourceLocation, WayStep } from './types/opportunities.js';
 import { largest } from './utils/lists.js';
 import { plural } from './utils/text.js';
 import { redactSecrets } from './utils/secrets.js';
@@ -292,11 +292,29 @@ export function codeAt(kept: KeptCode | null | undefined, place: CodePlace): Cod
   });
 }
 
+/** What happens on a line of the way to a place. */
+export const stepAt = (says: string, { file, line }: { file: string; line: number }): WayStep => ({ says, file, start_line: line });
+
+/** The lines a way leads over, as places whose code is to be kept. */
+export const wayPlaces = (places: readonly SourceLocation[]): CodePlace[] => places.flatMap((p) => p.way ?? []);
+
+/** A way in one line: what happens at each step, and where. */
+export const wayShown = (way: readonly WayStep[]): string => way.map((step) => `${step.says} (${step.file}:${step.start_line})`).join(' → ');
+
+/** One line as it was kept, without what it is indented by. */
+function lineAt(kept: KeptCode | null | undefined, { file, start_line: n }: WayStep): string | undefined {
+  const stretches = kept && Object.hasOwn(kept.files, file) ? kept.files[file]?.kept : undefined;
+  const at = stretches?.find((s) => n >= s.from && n < s.from + s.text.length);
+  return at?.text[n - at.from]?.trim();
+}
+
 /** What a place is about when it is not lines of a file: the whole of one, one the project does not have, or the project itself. */
 export type PlaceAbout = { kind: 'file'; lines: number } | { kind: 'missing' } | { kind: 'project' };
 
 /** A place with the code kept for it, its address on the repository's host and what it is about, each when there is one. */
-export type PlaceWithCode = SourceLocation & {
+export type PlaceWithCode = Omit<SourceLocation, 'way'> & {
+  /** How it is reached, each step with the line it is on and its address on the host, each when there is one. */
+  way?: Array<WayStep & { text?: string; url?: string }>;
   code?: CodeExcerpt;
   url?: string;
   about?: PlaceAbout;
@@ -349,7 +367,9 @@ function together(places: readonly SourceLocation[], kept: KeptCode | null | und
     const [first, end] = [before[0], before.at(-1)];
     const near = last && stretch && first && end && last.place.file === next.file && stretch.from >= first.from
       && stretch.from <= end.to + 2 * CONTEXT + 1 && Math.max(end.to, stretch.to) - first.from + 1 + 2 * CONTEXT <= KEPT_SIZE.max
-      && !aboutOf(next, kept) && !aboutOf(last.place, kept);
+      && !aboutOf(next, kept) && !aboutOf(last.place, kept)
+      // Each says how it is reached
+      && !next.way && !last.place.way;
     if (!near) {
       out.push({ place: next, of: [next] });
       continue;
@@ -382,7 +402,13 @@ function addressed(places: readonly PlaceWithCode[], { kept, repository, commit 
     const code = i < most ? codeAt(kept, place) : null;
     const about = aboutOf(place, kept);
     const url = host && commit && about?.kind !== 'missing' && about?.kind !== 'project' ? sourceUrl(host, commit, place) : undefined;
-    return { ...place, ...(code ? { code } : {}), ...(url ? { url } : {}), ...(about ? { about } : {}) };
+    const way = place.way?.map((step, at, steps) => {
+      // Two steps on one line (`app.get('/cats', () => find())`): the line is shown with the first
+      const again = steps[at - 1]?.file === step.file && steps[at - 1]?.start_line === step.start_line;
+      const text = i < most && !again ? lineAt(kept, step) : undefined;
+      return { says: step.says, file: step.file, start_line: step.start_line, ...(text !== undefined ? { text } : {}), ...(host && commit ? { url: sourceUrl(host, commit, step) } : {}) };
+    });
+    return { ...place, ...(way ? { way } : {}), ...(code ? { code } : {}), ...(url ? { url } : {}), ...(about ? { about } : {}) };
   });
 }
 

@@ -116,7 +116,11 @@ export const securityRules: Rule[] = [
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
     check: (facts, ix) => {
       const product = (f: string): boolean => ix.isProduct(f);
-      const commands = [...dangerous(['child_process_exec'], (d) => d.dynamic)(facts, product), ...ix.requestData.reachesText(dangerous(['child_process_spawn'], () => true)(facts, product))];
+      const { requestData } = ix;
+      const commands = [
+        ...requestData.marked(dangerous(['child_process_exec'], (d) => d.dynamic)(facts, product)),
+        ...requestData.marked(dangerous(['child_process_spawn'], () => true)(facts, product)).filter((d) => d.reached),
+      ];
       return perFile(commands, (file, l) => {
         const shell = l.filter((d) => d.kind === 'child_process_exec');
         const programs = l.filter((d) => d.kind === 'child_process_spawn');
@@ -124,9 +128,8 @@ export const securityRules: Rule[] = [
           ...(shell.length > 0 ? [`${plural(shell.length, 'shell command')} in ${file} ${shell.length === 1 ? 'is' : 'are'} built dynamically.`] : []),
           ...(programs.length > 0 ? [`${plural(programs.length, 'process', 'processes')} in ${file} ${programs.length === 1 ? 'is' : 'are'} started with request data: ${programs.map((d) => inCode(d.snippet)).join('; ')}.`] : []),
         ];
-        const reached = ix.requestData.reachesText(l);
-        return `${says.join(' ')}${programs.length > 0 ? saysHow(reached) : saysWhich(reached, l.length)}`;
-      }, (_f, l) => (ix.requestData.reachesText(l).length > 0 ? { severity: 'critical', confidence: 0.85 } : {}));
+        return `${says.join(' ')}${programs.length > 0 ? saysHow(l) : saysWhich(l)}`;
+      }, (_f, l) => (l.some((d) => d.reached) ? { severity: 'critical', confidence: 0.85 } : {}));
     },
   },
   {
@@ -142,9 +145,9 @@ export const securityRules: Rule[] = [
     fix: 'Replace with explicit parsing (JSON.parse, a lookup table, or a sandboxed expression evaluator with a fixed grammar).',
     effort: { baseHours: 1, perOccurrenceHours: 2 },
     check: (facts, ix) => perFile(
-      dangerous(['eval', 'new_function'], (d) => d.dynamic)(facts, (f) => ix.isProduct(f)),
-      (file, l) => `${plural(l.length, 'dynamic evaluation')} in ${file}.${saysWhich(ix.requestData.reachesText(l), l.length)}`,
-      (_f, l) => (ix.requestData.reachesText(l).length > 0 ? { severity: 'critical', confidence: 0.9 } : {}),
+      ix.requestData.marked(dangerous(['eval', 'new_function'], (d) => d.dynamic)(facts, (f) => ix.isProduct(f))),
+      (file, l) => `${plural(l.length, 'dynamic evaluation')} in ${file}.${saysWhich(l)}`,
+      (_f, l) => (l.some((d) => d.reached) ? { severity: 'critical', confidence: 0.9 } : {}),
     ),
   },
   {
@@ -160,9 +163,9 @@ export const securityRules: Rule[] = [
     fix: 'Render text instead of HTML, or sanitize with a maintained sanitizer (DOMPurify) at the point of insertion.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
     check: (facts, ix) => perFile(
-      dangerous(['inner_html', 'dangerously_set_inner_html'], (d) => d.dynamic)(facts, (f) => ix.isProduct(f)),
-      (file, l) => `${plural(l.length, 'HTML injection point')} in ${file}.${saysWhich(ix.requestData.reachesText(l), l.length)}`,
-      (_f, l) => (ix.requestData.reachesText(l).length > 0 ? { severity: 'high', confidence: 0.8 } : {}),
+      ix.requestData.marked(dangerous(['inner_html', 'dangerously_set_inner_html'], (d) => d.dynamic)(facts, (f) => ix.isProduct(f))),
+      (file, l) => `${plural(l.length, 'HTML injection point')} in ${file}.${saysWhich(l)}`,
+      (_f, l) => (l.some((d) => d.reached) ? { severity: 'high', confidence: 0.8 } : {}),
     ),
   },
   {

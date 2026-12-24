@@ -32,7 +32,7 @@ export default function DataPage() {
       <Section id="kept" title="What the server keeps">
         <p>
           The repository is not kept: one given by its address is cloned for the analysis and removed after it. What stays of its code is a
-          few lines around each place a result points at, so that whoever reads the result sees what it is about; what is recognized in
+          few lines around each place a result points at and each step that leads there, so that whoever reads the result sees what it is about; what is recognized in
           them as a credential is redacted. An admin turns that off for the server under Settings, which deletes the lines kept until
           then, and a repository says no for itself with <code>output.code: false</code> in its configuration. The command line
           keeps its results in <code>.recurrsive/</code> inside the project, those lines among them, and what it read of each file in your user cache directory so

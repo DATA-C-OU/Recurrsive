@@ -48,6 +48,15 @@ export function evidenceCommits(evidence: Pick<Evidence, 'type' | 'data'>): { co
   return { commits, total: typeof total === 'number' ? total : commits.length };
 }
 
+/** A step on the way to a place: what happens there, and where; with its line and its address on the repository's host when they are known. */
+export interface WayStep {
+  says: string;
+  file: string;
+  start_line: number;
+  text?: string;
+  url?: string;
+}
+
 export interface SourceLocation {
   file: string;
   start_line?: number;
@@ -56,6 +65,8 @@ export interface SourceLocation {
   end_column?: number;
   repository?: string;
   commit?: string;
+  /** How what is wrong there is reached, when that is not at the place itself. */
+  way?: WayStep[];
 }
 
 /** Lines of a file as they were in the analyzed commit, credentials redacted; `gap` says which of a long stretch are left out. */

@@ -360,6 +360,10 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(inFull.cases[0].places[0].code).toMatch(/^ +\d+ \| /);
     expect(inFull).not.toHaveProperty('locations');
     expect(inFull).not.toHaveProperty('evidence');
+    // How a place is reached, step by step, where a rule followed the calls to it
+    const blocking = (await toolJson('list_server_opportunities', { category: 'performance' })).opportunities.find((o: { title: string }) => o.title.startsWith('Work that holds'));
+    const reached = await toolJson('get_server_opportunity', { id: blocking.id });
+    expect(reached.cases[0].places[0].way[0]).toEqual({ says: 'POST /items/:id/archive', at: expect.stringMatching(/^src\/server\.ts:\d+$/), code: expect.stringContaining('/items/:id/archive') });
     // The prompt for another agent repeats all of this
     expect(inFull).not.toHaveProperty('fix');
     const accepted = await toolJson('decide_opportunities', { ids: [target.id, 'no-such-id'], status: 'accepted', reason: 'taken on by the agent' });
