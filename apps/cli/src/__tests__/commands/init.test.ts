@@ -86,7 +86,7 @@ describe('recurrsive init', () => {
     const survey = await surveyProject(dir);
     expect(survey.name).toBe('mixed');
     expect(survey.checked).toEqual([['typescript', 2], ['javascript', 1], ['python', 1]]);
-    expect(survey.unread).toEqual({});
+    expect(survey.code.unread).toEqual({});
   });
 
   it('says when there is no code it can check, and which source files it will not read', async () => {

@@ -17,24 +17,30 @@ const ROOT = resolve(__dirname, '../../../..');
 const RULES = allRules().length;
 const ANALYZERS = ANALYZER_DEFINITIONS.length;
 
-function sources(dir: string): string[] {
+/** Dated records of what was true when each was written, which stay as they are. */
+const RECORDS = [join('docs', 'ROADMAP.md'), 'CHANGELOG.md', join('docs', 'ASSESSMENT-'), 'evaluation'];
+const NOT_READ = new Set(['node_modules', '__tests__', '.next', 'dist', '.git', '.turbo', '.claude', '.recurrsive', 'coverage']);
+
+function files(dir: string, kind: RegExp): string[] {
   return readdirSync(dir).flatMap((name) => {
-    if (['node_modules', '__tests__', '.next', 'dist'].includes(name)) return [];
+    if (NOT_READ.has(name)) return [];
     const path = join(dir, name);
-    return statSync(path).isDirectory() ? sources(path) : /\.(tsx?|md)$/.test(name) ? [path] : [];
+    return statSync(path).isDirectory() ? files(path, kind) : kind.test(name) ? [relative(ROOT, path)] : [];
   });
 }
 
-/** What states the product as it is: the READMEs, the architecture and the strategy, and the website's pages. */
+/** Whether a document says at its top that it is of another time. */
+const isHistorical = (path: string): boolean => /\*\*Historical, not current\.\*\*/.test(readFileSync(join(ROOT, path), 'utf8').slice(0, 1000));
+
+/** What states the product as it is: every document of the repository that is not a record, and the website's pages. */
 const DOCUMENTS = [
-  'README.md', 'docs/ARCHITECTURE.md', 'docs/STRATEGY.md',
-  ...['packages', 'apps'].flatMap((top) => readdirSync(join(ROOT, top)).map((name) => join(top, name, 'README.md'))).filter((p) => { try { return statSync(join(ROOT, p)).isFile(); } catch { return false; } }),
-  ...sources(join(ROOT, 'apps/website/src/app')).map((p) => relative(ROOT, p)),
+  ...files(ROOT, /\.mdx?$/).filter((path) => !RECORDS.some((record) => path.startsWith(record)) && !isHistorical(path)),
+  ...files(join(ROOT, 'apps/website/src/app'), /\.tsx?$/),
 ];
 
 describe('how many rules the product says it has', () => {
   it('reads the documents that say it', () => {
-    expect(DOCUMENTS).toEqual(expect.arrayContaining(['README.md', 'docs/STRATEGY.md', 'packages/analyzers/README.md', join('apps', 'website', 'src', 'app', 'page.tsx')]));
+    expect(DOCUMENTS).toEqual(expect.arrayContaining(['README.md', 'CONTRIBUTING.md', 'docs/STRATEGY.md', 'packages/analyzers/README.md', join('apps', 'website', 'src', 'app', 'page.tsx')]));
   });
 
   it(`every count of rules is ${RULES}, and of analyzers ${ANALYZERS}`, () => {

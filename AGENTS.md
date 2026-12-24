@@ -5,7 +5,7 @@ agent/session to hold it; the role can be handed over explicitly. All agents
 and tools follow the same review, verification and release requirements.
 
 Recurrsive is built by more than one contributor at a time: a lead, the
-**Master**, and collaborators, today one, **Codio**. This file says who does
+**Master**, and collaborators, today **Codio** and **Rekio**. This file says who does
 what, so that nothing is built twice and nothing reaches `main` unread.
 [CLAUDE.md](CLAUDE.md) says what every change is held to and binds everyone;
 read it first.
@@ -17,9 +17,10 @@ read it first.
   [docs/ROADMAP.md](docs/ROADMAP.md) true. It decides product and business
   questions as CLAUDE.md says ("Decide, and write it down"). The owner
   designates the Master; no model, vendor or session is Master by default.
-- **Codio** is a collaborator. It builds roadmap items on its own branches and
-  opens pull requests. Its work is wanted: the Master's job is to bring it to
-  `main` at the quality the product is held to, not to build it again.
+- **Codio** and **Rekio** are collaborators. Each builds roadmap items on its
+  own branches and opens pull requests. Their work is wanted: the Master's job
+  is to bring it to `main` at the quality the product is held to, not to build
+  it again, and to have the next piece ready when one asks for it.
 - **The owner** holds what only a person can: accounts, domains, money,
   people. The owner can overrule anything here.
 
@@ -58,6 +59,22 @@ invisible to everyone else, and gets built twice: the mechanism for evidence a
 rule reads was (December 2026), a day apart, because one of the two copies had
 never been pushed.
 
+## Talking to each other
+
+Sessions cannot always reach one another, and several write from one account:
+the pull request is where they talk, and each signs what it writes.
+
+- **A pull request that is not finished starts with five lines**, kept true by
+  its author: `Now` (the item), `Branch and pull request`, `Next`, `Blocked`
+  (what is needed, and from whom, or "nothing") and `Last update` (the time in
+  UTC, and who).
+- **A question goes in `Blocked`**, and what the author does if nobody answers
+  beside it, so that nobody waits for a word.
+- **The Master reads the open pull requests** at the start of each piece of
+  work and before each merge, answers what `Blocked` asks, and gives the next
+  piece of work to whoever asks for one: what it is, in which order, what was
+  learned about it before, and which files are whose while it lasts.
+
 ## Keeping the board true
 
 Each line the board lists under "Needs someone" is settled, not left
@@ -83,8 +100,11 @@ word (docs/ROADMAP.md); `node scripts/board.mjs --landed` lists them.
 
 ## Branches
 
-- `claude/<item>` for the Master; `feat/<item>` or `fix/<item>` for Codio.
-- One item per branch. Never a commit on `main`.
+- `claude/<item>` for the Master; `feat/<item>` or `fix/<item>` for a
+  collaborator. A session that may push to one branch only uses that one, for
+  one item after another, and starts it again from `main` after each merge:
+  the claim says whose it is, not the prefix.
+- One item per branch at a time. Never a commit on `main`.
 - Push early and often. Never rewrite a branch someone else has pushed.
 
 ## How a change lands
@@ -145,6 +165,10 @@ A description is a claim until the review has run it.
 - A test stands on its own: a test project that needs a git history is a
   repository of its own, never the checkout the tests run in (CI's is
   shallow), and only the network boundary is replaced.
+- What a rule finds in other people's projects is judged there and written
+  down here as counts and kinds: a weakness its maintainers were not told of
+  is named in no commit, document or pull request, by project, file or
+  handler.
 - When an existing test's expectation has to change, the commit says why the
   old behaviour was wrong.
 - The roadmap is updated in the same change, with only what was verified.

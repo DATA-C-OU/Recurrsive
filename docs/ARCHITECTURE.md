@@ -87,11 +87,14 @@ not maintain, up to 1 MB. Code larger than its limit is still measured as a
 stream (its lines and its hash), so a rule about a file's size sees the
 largest files and a recorded fix can tell that one changed.
 
-A file's language comes from one table (`core/src/languages.ts`): those
+A file's language comes from one place (`core/src/languages.ts`): those
 whose code is parsed (TypeScript, JavaScript, Python and Go, and the script of
-the three kinds of component: Vue, Svelte and Astro) and about thirty that
-are recognized by an extension only one of them uses (Java, C#, Rust
-and others). A file in a recognized language is
+the three kinds of component: Vue, Svelte and Astro), and every other
+programming language GitHub's Linguist knows by an extension (Java, C#, Rust
+and some hundreds more; `file-kinds.ts`, written by `scripts/file-kinds.mjs`).
+A text file of a kind neither knows is named by its extension where a project
+has no code Recurrsive knows, so a project in a new language is never told
+that nothing was found. A file in a recognized language is
 the project's source like any other: it has a role, a size and a history,
 and what is written in it as text is read. Its code is not, and each file's
 facts say whether it was (`parsed`: its language is parsed, it is the

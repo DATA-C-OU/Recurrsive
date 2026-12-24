@@ -27,7 +27,7 @@ import type {
   ProjectFacts,
   Severity,
 } from '@recurrsive/core';
-import { addUnder, ecosystemOf, HISTORY_DEFAULTS, PROGRAMMING_LANGUAGES, listed, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks, inTextOrder } from '@recurrsive/core';
+import { addUnder, ecosystemOf, HISTORY_DEFAULTS, PROGRAMMING_LANGUAGES, listed, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, isUnknownKind, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks, inTextOrder } from '@recurrsive/core';
 import type { Judged, RuleFeedback } from '@recurrsive/core';
 import { CallGraph } from './call-graph.js';
 import { RequestData } from './request-data.js';
@@ -148,7 +148,7 @@ export function needsOf(rule: RuleEvidence): EvidenceNeedId[] {
 
 /** The project's source code, by whether the rules that read code could read it. */
 export interface CodeRead {
-  /** Product source files in a programming language (not tests, scripts, generated or vendored files). */
+  /** Source files in a programming language (not tests, scripts, generated or vendored files; where a project has no source, see CODE_ROLES). */
   files: number;
   /** Those whose code was read. */
   read: number;
@@ -156,13 +156,38 @@ export interface CodeRead {
   lines: number;
   /** Those that were not, by language: one Recurrsive does not parse, or a file it could not (too large, a syntax error). */
   unread: Record<string, number>;
+  /**
+   * The text files of a kind Recurrsive does not know, by extension, where
+   * the project has no file it knows to be code: they may be all its code,
+   * in a language younger than any table. Absent where there is code: what a
+   * file of notes or data beside it is called says nothing.
+   */
+  unknown?: Record<string, number>;
+}
+
+/**
+ * What a project's code is, in the order it is looked for: its source, and
+ * where it has none, its scripts (a console program of OCaml or Dart keeps
+ * all of it in `bin/`), then its examples, then its tests. A repository of
+ * nothing but examples has them as its code, and not to have read them is
+ * not to have read it.
+ */
+const CODE_ROLES: readonly FileRole[] = ['source', 'script', 'example', 'test'];
+
+/** Where a file of a kind nobody lists can be a project's code: anywhere but in what it copies, builds or documents. */
+const UNKNOWN_IN: ReadonlySet<FileRole> = new Set(['asset', 'example', 'test']);
+
+/** The files that are the project's code: those of the first of the roles above that has any. */
+function codeOf(files: readonly FileFact[]): FileFact[] {
+  const code = files.filter((file) => isProgrammingLanguage(file.language));
+  const role = CODE_ROLES.find((wanted) => code.some((file) => file.role === wanted));
+  return code.filter((file) => file.role === role);
 }
 
 export function codeRead(facts: Pick<ProjectFacts, 'files'>): CodeRead {
-  const code: CodeRead = { files: 0, read: 0, lines: 0, unread: {} };
-  for (const file of facts.files) {
-    if (file.role !== 'source' || !isProgrammingLanguage(file.language)) continue;
-    code.files++;
+  const its = codeOf(facts.files);
+  const code: CodeRead = { files: its.length, read: 0, lines: 0, unread: {} };
+  for (const file of its) {
     if (file.parsed) {
       code.read++;
       // Of a component, the lines that are code: its markup and styles are not read
@@ -171,7 +196,24 @@ export function codeRead(facts: Pick<ProjectFacts, 'files'>): CodeRead {
       code.unread[file.language] = (code.unread[file.language] ?? 0) + 1;
     }
   }
-  return code;
+  if (code.files > 0) return code;
+  const unknown: Record<string, number> = {};
+  for (const file of facts.files) {
+    const extension = UNKNOWN_IN.has(file.role) && file.lines > 0 ? extensionOf(file.path) : '';
+    if (isUnknownKind(extension)) unknown[extension] = (unknown[extension] ?? 0) + 1;
+  }
+  return Object.keys(unknown).length > 0 ? { ...code, unknown } : code;
+}
+
+/** The extension of a file, lower case, with the dot; nothing for one without. */
+const extensionOf = (path: string): string => /[^/](\.[^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? '';
+
+/** "3 files are of kinds it does not know (.rt 2, .antt 1)": where a project has no code Recurrsive knows, what it has instead; nothing otherwise. */
+export function unknownKinds(code: Pick<CodeRead, 'unknown'> | undefined): string | undefined {
+  const counts = Object.entries(code?.unknown ?? {});
+  if (counts.length === 0) return undefined;
+  const files = counts.reduce((n, [, count]) => n + count, 0);
+  return `${plural(files, 'file')} ${files === 1 ? 'is' : 'are'} of ${counts.length === 1 ? 'a kind' : 'kinds'} it does not know (${unreadByLanguage(code!.unknown!)})`;
 }
 
 const importing = (ecosystem: Ecosystem): ReadonlySet<string> => new Set(Object.keys(PROGRAMMING_LANGUAGES).filter((language) => ecosystemOf(language) === ecosystem));
@@ -834,7 +876,7 @@ function codeInItsLanguages(facts: ProjectFacts, readers: readonly CodeReader[] 
   const isIts = (file: FileFact): boolean => read.some((r) => r.languages.has(file.language));
   if (read.length === 0 || facts.files.some((file) => file.parsed && isIts(file))) return { id: 'code', state: 'available' };
   const names = listed(read.flatMap((r) => r.names));
-  const unread = facts.files.filter((file) => file.role === 'source' && isIts(file)).length;
+  const unread = codeOf(facts.files).filter(isIts).length;
   return unread > 0
     ? { id: 'code', state: 'unavailable', reason: `${plural(unread, 'source file')} in ${names} ${unread === 1 ? 'was' : 'were'} not read` }
     : { id: 'code', state: 'not_applicable', reason: `for ${names} code, which this project does not have` };
@@ -848,7 +890,7 @@ function evidenceFor(need: EvidenceNeedId, facts: ProjectFacts, rule: RuleEviden
       id: need, state: 'unavailable',
       reason: code.files > 0
         ? `none of the ${plural(code.files, 'source file')} was read (${unreadByLanguage(code.unread)}; Recurrsive reads ${parsedLanguageNames()})`
-        : `no code in a language Recurrsive reads was found (it reads ${parsedLanguageNames()})`,
+        : `no code in a language Recurrsive reads was found (it reads ${parsedLanguageNames()}${unknownKinds(code) ? `; ${unknownKinds(code)}` : ''})`,
     };
   }
   if (need === 'vulnerabilities.lookup') {

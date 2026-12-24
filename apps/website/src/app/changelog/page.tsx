@@ -26,6 +26,7 @@ const releases = [
     latest: false,
     changes: [
       'One deterministic pipeline (TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used by the CLI, server and MCP',
+      'TypeScript, JavaScript, Python and Go are read, and each rule says which of them it checks; code in any other language is named as not read, never passed over, and a project of which nothing was read cannot pass its gate',
       '53 rules in 11 analyzers, each stating its detection precision and basis; confidence recalibrated by your decisions',
       'Typed object copies that omit fields from their same-type source are now detected when local type and source evidence is complete',
       'A rule for waits and retries that give up without saying so: a loop bounded by a count of tries that sleeps and can stop early, after which the code goes on as if what it waited for had happened (in product code and in tests)',

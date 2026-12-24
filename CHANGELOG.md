@@ -45,6 +45,19 @@ they remain in the git history.
   sixteen public Go projects of 21 to 1,578 files it reads 1,009 routes and
   leads 966 to the function that answers; a plain search of the code found
   six more, whose path is not written out where they are registered.
+- Code in a language Recurrsive does not know is never passed over. A project
+  in OCaml, or in a language younger than any table, was told "The gate
+  passes" with none of its code read, because its files were not counted at
+  all. 740 extensions are now known by their language's name and 62 more as
+  code several languages share (from GitHub's Linguist), where 29 languages
+  were; and where a project has no code Recurrsive knows, the files of kinds
+  nobody lists are named by extension and the gate says it cannot pass.
+  A project whose code is all in `bin/`, in examples or in tests has it as its
+  code, where it was counted as having none.
+- What a configuration's example says is read whole: a variable an example file
+  explains in a comment is no longer called written down nowhere, nor one the
+  example of any other configuration names (`settings.ini.sample`). The page an
+  API's documentation is read on (`/docs`) is not a route its description lacks.
 - A rule is given the code in the languages it says it reads and no other, so
   in a project of several it reports nothing it was not measured on.
 - A certificate that is not checked because a setting asks for it

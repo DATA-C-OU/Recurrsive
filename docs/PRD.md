@@ -1652,12 +1652,9 @@ Recurrsive supports multiple deployment models to fit different organizational n
 
 ### 11.3 Current Implementation
 
-What is built and verified, with evidence, is recorded in [docs/ROADMAP.md](ROADMAP.md), not here.
-In short (2026-12-06): one deterministic pipeline (`analyzeProject()`) behind the CLI, the server (REST and
-WebSocket, PostgreSQL or SQLite store), the MCP server and the dashboard; 11 analyzers with 48 rules; 5
-built-in policy sets; Markdown, HTML, JSON and SARIF reports; git URL analysis with per-host read-only
-tokens; Docker images for the server, dashboard and website. Not built: other evidence sources than the
-repository and a Prometheus endpoint, multi-tenancy, a marketplace, plugins, specialist agents.
+Not said here: this document is historical. What the product is today is in
+[README.md](../README.md) and [docs/ARCHITECTURE.md](ARCHITECTURE.md); what is
+built and verified, with evidence, in [docs/ROADMAP.md](ROADMAP.md).
 
 ---
 

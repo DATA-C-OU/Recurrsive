@@ -28,6 +28,7 @@ export {
   needsOf,
   codeRead,
   unreadByLanguage,
+  unknownKinds,
   importCycles,
   cycleLocations,
   createRuleAnalyzers,

@@ -112,7 +112,8 @@ export class CallGraph {
   constructor(facts: ProjectFacts, private readonly exportUse: ExportUse, isProduct: (file: string) => boolean) {
     for (const f of facts.files) {
       this.packageDirOf.set(f.path, f.packageDir ?? '');
-      if (f.language === 'python' || f.language === 'go') this.typed.set(f.path, f.language);
+      if (f.language === 'python') this.typed.set(f.path, 'python');
+      else if (f.language === 'go') this.typed.set(f.path, 'go');
     }
     this.readGoPackages();
     this.readPackages(facts.packages);
