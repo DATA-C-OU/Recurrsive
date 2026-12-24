@@ -7,7 +7,7 @@ import HealthChart from "@/components/health-chart";
 import { Paged, Pager } from "@/components/pager";
 import { useLiveApi } from "@/hooks/useApi";
 import { getTimelineEvents, getTimelineMonths, getTimelineTrends, type TimelineEventType, type TimelineMonth, type TrendSeries } from "@/lib/api";
-import { formatDateTime, formatMonth, humanize, plural } from "@/lib/format";
+import { formatDateTime, formatMonth, formatSpan, humanize, plural } from "@/lib/format";
 
 /** What each kind of event means, in the words the rest of the dashboard uses. */
 const EVENT_STYLE: Record<TimelineEventType, { label: string; dot: string }> = {
@@ -170,7 +170,8 @@ export default function TimelinePage() {
                       <p className="text-sm font-medium text-ink">{e.title}</p>
                       <p className="text-sm text-muted">{e.description}</p>
                       <p className="mt-0.5 text-xs text-muted">
-                        {style.label} · {formatDateTime(e.timestamp)}
+                        {/* A run of analyses that found the same: from its first to its last */}
+                        {style.label} · {typeof e.metadata?.since === "string" ? formatSpan(e.metadata.since, e.timestamp) : formatDateTime(e.timestamp)}
                       </p>
                     </li>
                   );

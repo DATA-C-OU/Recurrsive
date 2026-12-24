@@ -237,7 +237,11 @@ before them the last completed run of each week, for ten years
 (`/api/v1/analysis/history`, `/api/v1/timeline/snapshots` and the trends list
 exactly these). What was verified is a ledger of its own (`/api/v1/outcomes`,
 the newest 5,000 of each project), so a run that is no longer kept takes none
-of it along: the timeline's events come from the ledger. `GET
+of it along: the timeline's events come from the ledger. Analyses that found
+the same (findings, open opportunities, health), with no other event between
+them, are one event, so a project analyzed at every push reads by what
+happened: its `metadata.analyses` says how many and `metadata.since` when the
+first of them was, and each stays a snapshot. `GET
 /api/v1/timeline/months` gives the project month by month (UTC), newest first
 and with none left out: `overall_health` and `opportunity_count` at the month's
 last completed analysis (null in a month without one), with its `complete` and

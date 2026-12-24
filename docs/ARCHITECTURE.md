@@ -1315,8 +1315,9 @@ the checkout's builds by the same code as the npm packages
 
 ## Tests
 
-`pnpm turbo run build typecheck lint test` runs everything; CI runs it with a
-PostgreSQL service. The tests exercise real behavior: the engine on a fixture
+`pnpm turbo run build typecheck lint test` runs everything, half the cores'
+worth of packages at a time (`concurrency` in `turbo.json`, so every way of
+starting it runs the same); CI runs it with a PostgreSQL service. The tests exercise real behavior: the engine on a fixture
 application, the server end to end (analyze, decide, fix, re-analyze, outcome
 validated), graph queries on SQLite, the store on both backends, SARIF against
 the OASIS schema, and webhooks with only the network boundary replaced.

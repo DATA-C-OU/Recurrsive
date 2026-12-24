@@ -33,7 +33,7 @@ describe('a project\'s snapshots', () => {
       if (u.startsWith('/api/v1/timeline/snapshots')) {
         return Promise.resolve(jsonResponse({
           data: [
-            snapshot('new', '2026-12-12T12:00:00.000Z', 52, 390_000, true),
+            { ...snapshot('new', '2026-12-12T12:00:00.000Z', 52, 390_000, true), duration_ms: 62_000, model_ms: 22_000 },
             snapshot('old', '2026-12-11T12:00:00.000Z', 0, null, false),
           ],
           total: 2,
@@ -49,5 +49,15 @@ describe('a project\'s snapshots', () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).not.toHaveTextContent('earlier scale');
     expect(rows[1]).toHaveTextContent("0earlier scale, before the code's size was counted");
+  });
+
+  it('says how long each analysis took, and how much of it the model did where the run recorded it', async () => {
+    renderProjectPage(<SnapshotsView />, '/history');
+    const table = await screen.findByRole('table');
+    expect(within(table).getByRole('columnheader', { name: 'Took' })).toBeInTheDocument();
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows[0]).toHaveTextContent("1m 2s22.0 s of it the model's explanations");
+    expect(rows[1]).toHaveTextContent('4.0 s');
+    expect(rows[1]).not.toHaveTextContent('of it the model');
   });
 });

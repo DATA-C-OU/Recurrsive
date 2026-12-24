@@ -61,6 +61,8 @@ export interface TimelineSnapshot {
   id: string;
   timestamp: string;
   duration_ms: number;
+  /** Of that time, what the model's explanations took, when the run asked for them and recorded it. */
+  model_ms?: number;
   overall_health: number;
   finding_count: number;
   opportunity_count: number;

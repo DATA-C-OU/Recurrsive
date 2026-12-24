@@ -31,6 +31,17 @@ export function formatDate(value: string | null | undefined): string {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/**
+ * From one moment to another, the day said once when both are of it: `24 Dec 2026, 11:28 to 20:29`, or
+ * `21 Dec 2026, 09:00 to 23 Dec 2026, 11:49`. Either missing or unreadable, or both in one minute: the one moment, or —.
+ */
+export function formatSpan(from: string | null | undefined, to: string | null | undefined): string {
+  const [a, b] = [formatDateTime(from), formatDateTime(to)];
+  // One missing, or both in the same minute: a moment, said once
+  if (a === DASH || b === DASH || a === b) return a === DASH ? b : a;
+  return formatDate(from) === formatDate(to) ? `${formatDate(to)}, ${formatTime(from)} to ${formatTime(to)}` : `${a} to ${b}`;
+}
+
 /** `2026-11` as `November 2026`, whatever the reader's time zone, or —. */
 export function formatMonth(month: string): string {
   const d = new Date(`${month}-01T00:00:00.000Z`);

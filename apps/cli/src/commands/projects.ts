@@ -124,11 +124,13 @@ async function followed(path: string, from: AnalysisStatus, seconds: number, say
  * Ask the server to analyze the project the request names. One that is being analyzed already is, for whoever
  * waits, the analysis to wait for.
  *
+ * @param explain - Whether the server's model explains the open opportunities; undefined leaves it to the server's setting.
  * @returns Where its analysis is, with the project as the server named it; undefined when it was refused (said, and the exit code set).
  */
-async function askedToAnalyze(named: string, wait: boolean, say: (line: string) => void): Promise<{ project?: Asked['project']; status: AnalysisStatus } | undefined> {
+async function askedToAnalyze(named: string, explain: boolean | undefined, wait: boolean, say: (line: string) => void): Promise<{ project?: Asked['project']; status: AnalysisStatus } | undefined> {
   try {
-    const asked = await apiPost<Asked>(`/api/v1/analyze${named}`);
+    // Whether the model is asked is said only when the command says it: otherwise the server's setting decides
+    const asked = await apiPost<Asked>(`/api/v1/analyze${named}`, explain === undefined ? {} : { include_reasoning: explain });
     say(`${asked.project.name}: ${asked.message.replace(/^Analysis /, 'analysis ')}`);
     return { project: asked.project, status: asked.status };
   } catch (err) {
@@ -266,14 +268,16 @@ export function registerProjectsCommand(program: Command): void {
     .description('Ask the server to analyze a project again, at the repository and branch it has (the project --project names, or the only one, when no id is given)')
     .option('--wait', 'Wait until the analysis finishes: exit code 1 when it fails')
     .option('--timeout <seconds>', 'Maximum time to wait with --wait', wholeNumber(), 600)
+    .option('--explain', 'Have the server\'s model explain the open opportunities (it costs; refused while the server\'s analysis setting is off, unless an admin asks)')
+    .option('--no-explain', 'Analyze without the model, whatever the server\'s setting says (with neither option, that setting decides)')
     .option('--json', 'Output as JSON')
-    .action(async (id: string | undefined, opts: { wait?: boolean; timeout: number; json?: boolean }) => {
+    .action(async (id: string | undefined, opts: { wait?: boolean; timeout: number; explain?: boolean; json?: boolean }) => {
       const named = id ? `?project=${encodeURIComponent(id)}` : '';
       const again = `recurrsive projects analyze${id ? ` ${id}` : ''} --wait`;
       const say = (line: string): void => {
         if (!opts.json) info(dim(line));
       };
-      const asked = await askedToAnalyze(named, opts.wait === true, say);
+      const asked = await askedToAnalyze(named, opts.explain, opts.wait === true, say);
       if (!asked) return;
       const { project } = asked;
       // The project as the server named it in its answer; before that, as the request named it

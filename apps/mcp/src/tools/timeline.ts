@@ -95,7 +95,8 @@ export function registerTimelineTools(server: McpServer): void {
     'analysis on record (run number, health score, findings, open opportunities, score per dimension and the outcomes the run ' +
     'recorded; recent runs are all kept, of older ones the last of each week), the months (health and open opportunities at the end ' +
     'of each, fixes verified and regressions in it, median days from first report to verified fix) and the newest events (analyses, failures, fixes verified, progress, opportunities with more occurrences, regressions, findings no longer ' +
-    'detected, counts that moved with no change to the code). Everything comes from what the runs recorded; nothing is estimated.',
+    'detected, counts that moved with no change to the code). Analyses that found the same, with nothing between them, are one event: ' +
+    'its `metadata.analyses` says how many and `metadata.since` when the first was. Everything comes from what the runs recorded; nothing is estimated.',
     {
       last_runs: z.number().int().min(1).max(200).optional().describe('How many of the most recent runs to return (default 20)'),
       months: z.number().int().min(0).max(240).optional().describe('How many of the most recent months to return (default 12)'),

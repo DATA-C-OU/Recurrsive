@@ -33,12 +33,41 @@ describe('buildTimeline', () => {
   it('says how long a run took, and how much of it the model did when it was asked', () => {
     const t = buildTimeline([
       run('engine', '2026-11-01T10:00:00.000Z', '2026-11-01T10:00:42.000Z'),
-      run('model', '2026-11-02T10:00:00.000Z', '2026-11-02T10:04:47.000Z', { explanations: { ...EXPLANATIONS, requested: true, duration_ms: 245_000 } }),
+      run('model', '2026-11-02T10:00:00.000Z', '2026-11-02T10:04:47.000Z', { findingCount: 3, explanations: { ...EXPLANATIONS, requested: true, duration_ms: 245_000 } }),
     ], [], () => undefined);
     expect(t.events.map((e) => e.description)).toEqual([
-      '4 findings, 3 open opportunities, health 80; took 4m 47s, 4m 5s of it for the model\'s explanations.',
+      '3 findings, 3 open opportunities, health 80; took 4m 47s, 4m 5s of it for the model\'s explanations.',
       '4 findings, 3 open opportunities, health 80; took 42s.',
     ]);
+    // Each snapshot keeps both times, whatever the events say once
+    expect(t.snapshots.map((s) => [s.duration_ms, s.model_ms])).toEqual([[42_000, undefined], [287_000, 245_000]]);
+  });
+
+  it('says analyses that found the same once: how many, what each found and since when; every one stays in the snapshots', () => {
+    const day = (d: number, hour: number, extra: Partial<SuccessfulRun> = {}) =>
+      run(`r${d}-${hour}`, `2026-12-${d}T${String(hour).padStart(2, '0')}:00:00.000Z`, `2026-12-${d}T${String(hour).padStart(2, '0')}:00:05.000Z`, extra);
+    const outcomes: Outcome[] = [{ opportunityId: 'o1', ruleId: 'security.x', kind: 'validated', before: 1, after: 0, at: '2026-12-21T09:00:03.000Z' }];
+    const t = buildTimeline([
+      day(20, 9, { findingCount: 5, healthScore: 78 }),
+      day(21, 9), // verified a fix, and found what the three after it found
+      day(22, 9), day(23, 9),
+      failed('f', '2026-12-23T12:00:00.000Z', '2026-12-23T12:00:01.000Z', 'Could not clone'),
+      day(24, 9), day(24, 10),
+    ], outcomes, () => 'Insecure tokens');
+    expect(t.events.map((e) => [e.type, e.title])).toEqual([
+      ['analysis', '2 analyses, the same each time'],
+      ['analysis_failed', 'Analysis failed'],
+      ['analysis', '3 analyses, the same each time'],
+      ['fix_verified', 'Fix verified: Insecure tokens'],
+      ['analysis', 'Analysis completed'],
+    ]);
+    // The run is the newest of its analyses, and says when the first of them was
+    expect(t.events[0]).toMatchObject({ id: 'r24-10', timestamp: '2026-12-24T10:00:05.000Z', description: '4 findings, 3 open opportunities, health 80.', metadata: { analyses: 2, since: '2026-12-24T09:00:05.000Z', finding_count: 4, opportunity_count: 3, health_score: 80, validated: 0 } });
+    // The one that verified the fix began its run: what it verified reads after it
+    expect(t.events[2]).toMatchObject({ id: 'r23-9', metadata: { analyses: 3, since: '2026-12-21T09:00:05.000Z', validated: 1 } });
+    // An analysis alone is said as it always was
+    expect(t.events[4]!.description).toBe('5 findings, 3 open opportunities, health 78; took 5s.');
+    expect(t.snapshots).toHaveLength(6);
   });
 
   it('attributes each outcome to the run that observed it and lists events newest first', () => {
