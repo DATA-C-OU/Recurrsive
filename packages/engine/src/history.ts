@@ -78,7 +78,60 @@ const NOT_CORRECTIVE = /^(feat|feature|perf|docs?|style|chore|test|tests|ci|buil
  * of a repair; never a commit whose type says it is something else (a
  * feature, docs, style, tests, tooling), nor a typo.
  */
-const CORRECTIVE = /^(fix|hotfix|revert)(\([^)]*\))?!?:|^revert\b|\b(fix(es|ed|ing)?|bug(s|fix(es)?)?|hotfix(es)?|regression(s)?|defect(s)?|crash(es|ed|ing)?|broken)\b/i;
+const TYPED_FIX = /^(fix|hotfix|revert)(\([^)]*\))?!?:|^revert\b/i;
+/** Words that name a fault: a commit that speaks of one repairs it. */
+const FAULT = /\b(bug(s|fix(es)?)?|hotfix(es)?|regression(s)?|defect(s)?|crash(es|ed|ing)?|broken)\b/i;
+/** A subject that says what a fix is, or what is none: it speaks of fixes and makes none. */
+const ABOUT_FIXES = /\b(not|never|no|without)\s+(a\s+|the\s+|any\s+)?(bug\s*)?fix(es)?\b|\b(is|are|as|counts?\s+as)\s+(a|an|the)\s+fix\b/i;
+
+/** Words after which "fix" is what is done: "to fix", "and fixes", "this fixes", "should fix". */
+const BEFORE_A_VERB = new Set(['and', 'to', 'then', 'also', 'now', 'that', 'which', 'it', 'should', 'will', 'would', 'must', 'can', 'could', 'may', 'might', 'finally', 'properly', 'really', 'hopefully', 'we', 'i', 'but', 'attempt', 'attempts', 'try', 'tries', 'trying', 'started', 'start']);
+/** Words that make what follows a thing spoken of: "its fix", "the validation fix", "after the fixes", "with fixed salts". */
+const BEFORE_A_NOUN = new Set(['a', 'an', 'the', 'its', 'their', 'his', 'her', 'our', 'your', 'my', 'this', 'these', 'those', 'each', 'every', 'any', 'no', 'what', 'whose', 'of', 'with', 'without', 'after', 'before', 'how', 'per']);
+/** Words after which "fixed" says of a thing that it does not change: "use fixed columns", "keep a fixed order". */
+const BEFORE_WHAT_STAYS = new Set([...BEFORE_A_NOUN, 'use', 'uses', 'using', 'keep', 'keeps', 'stay', 'stays', 'remain', 'remains']);
+/** What a fix is a part of the name of: a "fix prompt", a "fix loop", a "fix flag" are features. */
+const NAMED_AFTER_A_FIX = /^\s+(prompt|loop|plan|flag|feature|button|menu|hint|suggestion|command|mode|option|rate|commit|action|step)s?\b/i;
+/** What stays as it is: "fixed width", "fixed-size", "fixed point". */
+const STAYS = /^(-|\s+(width|size|point|position|height|length|rate|price|cost)s?\b)/i;
+
+/**
+ * Whether a subject uses "fix" for what the commit does, not for what it
+ * speaks of. A product that finds and fixes things speaks of fixes in every
+ * other subject ("shown with its code and its fix", "a plan says how a fix is
+ * verified"), and so does any project with a quick fix or an auto-fix: those
+ * are features. Each use is read by its place: at the start of a clause, or
+ * after a word that leads to a verb, it is done ("Fix the limit", "lint:
+ * fix", "and fixes #12"); as the name of what the commit is, too ("lint fix",
+ * "minor fixes"); after a word that makes it a thing spoken of, it is not
+ * ("its fix", "after the validation fix", "with fixed salts").
+ */
+function repairs(subject: string): boolean {
+  // Quotes say nothing of what a word does
+  const text = subject.replace(/["'`“”‘’]/g, '');
+  for (const use of text.matchAll(/(?<![\p{L}\p{N}_])fix(es|ed|ing)?(?![\p{L}\p{N}_])/giu)) {
+    const [before, after] = [text.slice(0, use.index), text.slice(use.index + use[0].length)];
+    if (before.endsWith('--')) continue; // a flag
+    // The words that lead up to it in its clause; none when it begins one
+    const led = /[\p{L}\p{N}]+(?:[ \t]+[\p{L}\p{N}]+)*[ \t]+$/u.exec(before)?.[0].trim().toLowerCase().split(/[ \t]+/) ?? [];
+    const previous = led.at(-1);
+    const form = (use[1] ?? '').toLowerCase();
+    if (form === 'ed') {
+      if (STAYS.test(after)) continue;
+      if (previous !== undefined && BEFORE_WHAT_STAYS.has(previous)) continue; // "with fixed salts", "a fixed limit"
+      return true; // "Fixed the header", "the script fixed to avoid it", "…, fixed"
+    }
+    if (form === '' && (/^\s+for\b/i.test(after) || /^\s+(#\d|[A-Z][A-Z0-9]+-\d)/.test(after))) return true; // "a fix for the crash", "fix #12"
+    if (form === 'es' && /^\s+(#\d|[A-Z][A-Z0-9]+-\d)/.test(after)) return true;
+    if (previous === undefined || BEFORE_A_VERB.has(previous)) return true;
+    if (form === '' && NAMED_AFTER_A_FIX.test(after)) continue;
+    // "this fixes the limit" does it; "this fix" is spoken of
+    if (form === 'es' && previous === 'this') return true;
+    if (led.slice(-3).some((word) => BEFORE_A_NOUN.has(word))) continue;
+    return true; // what the commit is: "lint fix", "minor fixes", "started fixing"
+  }
+  return false;
+}
 
 /** An address nobody reads: `noreply@`, `no-reply@`, `donotreply@`, with or without a tag after it. */
 const NO_REPLY = /^(no-?reply|do-?not-?reply)([+._-][^@]*)?@/i;
@@ -100,9 +153,11 @@ export function isAutomated(email: string, name = ''): boolean {
 
 /** Whether a commit subject says the commit repairs something. */
 export function isFix(subject: string): boolean {
-  // "a disappearance is not a fix" speaks of fixes; it is not one
-  const negated = /\b(not|never|no|without)\s+(a\s+|the\s+|any\s+)?(bug\s*)?fix(es)?\b/i.test(subject);
-  return !NOT_CORRECTIVE.test(subject) && CORRECTIVE.test(subject) && !negated && !/\btypos?\b/i.test(subject);
+  if (NOT_CORRECTIVE.test(subject) || /\btypos?\b/i.test(subject)) return false;
+  if (TYPED_FIX.test(subject)) return true;
+  // "a disappearance is not a fix", "analyzing again is a fix": they speak of fixes
+  if (ABOUT_FIXES.test(subject)) return false;
+  return FAULT.test(subject) || repairs(subject);
 }
 
 /**

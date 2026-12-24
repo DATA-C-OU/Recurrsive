@@ -515,7 +515,12 @@ without an error).
   repaired something, from their subjects (the keyword classification of
   Mockus and Votta, 2000: a `fix:` type or the words of a repair, never a
   commit whose Conventional Commits type says it is something else, such as
-  `feat:`, `docs:` or `chore:`), counted per file; how many people
+  `feat:`, `docs:` or `chore:`), counted per file. "Fix" is read by its place
+  in the subject (`repairs` in `engine/src/history.ts`): what the commit
+  does or is counts ("Fix the limit", "lint fix", "…, fixed"), what it
+  speaks of does not ("shown with its fix", "after the validation fix",
+  "with fixed salts"), because a product that fixes things, or has a quick
+  fix or an auto-fix, says the word in subjects that repair nothing; how many people
   work on the repository regularly; and of each file, the share of its
   changes one person made and when that person last committed. Automated
   accounts are changes, never people: bots (dependabot, renovate, any
