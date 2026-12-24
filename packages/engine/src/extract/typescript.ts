@@ -44,7 +44,7 @@ import { MountRecorder } from './ts-mounts.js';
 import { ROUTER_RECEIVER, routeRegistrations, type CallSite } from './ts-route-calls.js';
 import { addressIn, commandRun, httpClientOf, isOwnText, queryRun } from './ts-sinks.js';
 import { sameNames } from './ts-names.js';
-import { keptSteps, type StepReader } from './ts-passed.js';
+import { MOST_IN_A_FILE, handsOn, keptSteps, type StepReader } from './ts-passed.js';
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
 import { withoutPassedOn } from './env-given.js';
 import { environmentDefinitions } from './ts-env.js';
@@ -448,6 +448,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     const end = sf.getLineAndCharacterOfPosition(node.getEnd());
     return { file: path, line: start.line + 1, column: start.character + 1, endLine: end.line + 1 };
   };
+  const placed = (call: ts.CallExpression): FactLocation => ({ ...loc(call), endColumn: sf.getLineAndCharacterOfPosition(call.getEnd()).character + 1 });
   const snippet = (node: ts.Node): string => node.getText(sf).replace(/\s+/g, ' ').slice(0, 160);
   /** The code of a node (nothing when there is none): see {@link codeText}. */
   const codeOf = (node: ts.Node | undefined, keep: 'code' | 'literals' = 'code'): string => (node ? codeText(node, sf, keep) : '');
@@ -523,12 +524,12 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   };
 
   /** What a named function does with what it is handed: the parameters it checks, and what it returns that carries none of them. */
-  const handedTo = (node: ts.Node, kind: SymbolFact['kind']): Pick<SymbolFact, 'checksHanded' | 'takesBody' | 'ownText' | 'guardsUrl' | 'keepsResult'> => {
+  const handedTo = (node: ts.Node, kind: SymbolFact['kind']): Pick<SymbolFact, 'checksHanded' | 'takesBody' | 'handsOn' | 'ownText' | 'guardsUrl' | 'keepsResult'> => {
     if ((kind !== 'function' && kind !== 'method') || !ts.isFunctionLike(node) || ts.isTypeNode(node) || !('body' in node)) return {};
     const fn = node as ts.FunctionLikeDeclaration;
     const checked = checkedParameters(fn);
     const own = ownTextOf(fn, carried.namesHoldingInput(fn));
-    return { ...(checked.length > 0 ? { checksHanded: checked } : {}), ...takesBodyOf(fn, fw), ...(own ? { ownText: own } : {}), ...(fn.body && guards(fn) ? { guardsUrl: true as const } : {}), ...(isCallback(fn) && resultIsKept(fn) ? { keepsResult: true as const } : {}) };
+    return { ...(checked.length > 0 ? { checksHanded: checked } : {}), ...takesBodyOf(fn, fw), ...handsOn(fn), ...(own ? { ownText: own } : {}), ...(fn.body && guards(fn) ? { guardsUrl: true as const } : {}), ...(isCallback(fn) && resultIsKept(fn) ? { keepsResult: true as const } : {}) };
   };
 
   const pushSymbol = (node: ts.Node, kind: SymbolFact['kind'], name: string, qualified: string, params: number, complexity = kind === 'function' || kind === 'method' ? complexityOf(node) : 0): void => {
@@ -746,12 +747,12 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
 
   // ── Calls between functions (the call graph's part, in ts-calls.ts) ──────
   const calls = new CallRecorder(path, out, loc, (name) => importedFrom.get(name) ?? loadedFrom.get(name));
-  const steps: StepReader = { loc, inPlace: (fn, step, runs) => calls.inPlace(fn, step, runs) };
-  const mounts = new MountRecorder(sf, out, loc, steps);
+  const steps: StepReader = { loc, inPlace: (fn, step, runs) => calls.inPlace(fn, step, runs), left: { inFile: MOST_IN_A_FILE } };
+  const mounts = new MountRecorder(sf, out, { loc, placed, steps });
   /** The file may make a NestJS application, or say what runs first in one. */
   const saysOfNest = /\b(NestFactory|useGlobal[A-Z]\w+|APP_(PIPE|GUARD|INTERCEPTOR)|applyDecorators|forRoutes|INestApplication|Nest\w+Application)\b/.test(content)
     || (content.includes('@nestjs/') && /\bclass\s+\w+\s+extends\b/.test(content));
-  const routes = routeRegistrations({ path, sf, framework: fw, loc, steps, add: (endpoint, handler, on) => { calls.handler(endpoint, handler); mounts.registeredOn(on); out.endpoints.push(endpoint); } });
+  const routes = routeRegistrations({ path, sf, framework: fw, loc, placed, steps, add: (endpoint, handler, on) => { calls.handler(endpoint, handler); mounts.registeredOn(on); out.endpoints.push(endpoint); } });
 
   // ── Imports ─────────────────────────────────────────────────────────────
   const importStatement = (node: ts.Node): void => {

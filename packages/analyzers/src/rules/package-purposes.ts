@@ -33,7 +33,7 @@ const PACKAGES: ReadonlyMap<string, Purposes> = new Map([
     express koa @koa/router koa-router @hono/node-server fastify fastify-plugin @nestjs/core @nestjs/platform-express @nestjs/platform-fastify
     body-parser koa-bodyparser @koa/bodyparser koa-body @fastify/formbody @fastify/multipart multer @koa/multer express-fileupload busboy connect-busboy express-xml-bodyparser
     express-async-errors express-async-handler express-async-router koa-compose koa-mount koa-convert express-unless express-ws koa-websocket @fastify/websocket @hono/node-ws
-    @fastify/middie @fastify/express @fastify/sensible @fastify/awilix @fastify/env @fastify/redis @fastify/postgres @fastify/mongodb @fastify/mysql`),
+    finale-rest @fastify/middie @fastify/express @fastify/sensible @fastify/awilix @fastify/env @fastify/redis @fastify/postgres @fastify/mongodb @fastify/mysql`),
   // Headers, compression, limits, files
   ...all('neither', `
     cors @koa/cors @fastify/cors helmet koa-helmet @fastify/helmet hpp nocache compression koa-compress @fastify/compress @fastify/etag koa-etag koa-conditional-get @fastify/caching @fastify/accepts
@@ -54,7 +54,7 @@ const PACKAGES: ReadonlyMap<string, Purposes> = new Map([
     @opentelemetry/instrumentation-express @fastify/otel @hono/otel
     swagger-ui-express swagger-jsdoc koa2-swagger-ui @fastify/swagger @fastify/swagger-ui @nestjs/swagger @hono/swagger-ui @scalar/express-api-reference @scalar/fastify-api-reference
     @scalar/nestjs-api-reference @scalar/hono-api-reference redoc-express
-    @fastify/view express-handlebars express-ejs-layouts koa-views @koa/ejs i18next-http-middleware i18n koa-i18n errorhandler koa-onerror koa-json-error koa-json @godaddy/terminus`),
+    express-robots-txt @fastify/view express-handlebars express-ejs-layouts koa-views @koa/ejs i18next-http-middleware i18n koa-i18n errorhandler koa-onerror koa-json-error koa-json @godaddy/terminus`),
 ]);
 
 /** What something taken from a package is for, by the name it has there (`passport.authenticate`: its last part); nothing where the package is not known. The runtime's own modules do neither. */

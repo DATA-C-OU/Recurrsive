@@ -502,7 +502,10 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   // What a request passes through before what answers it is put on the route, or anywhere above it
   joinPasses(all, given, (file) => inProduct.has(file));
   // Of a route in a file a tool wrote only its address is asked
-  for (const e of rest.endpoints) delete e.passes;
+  for (const e of rest.endpoints) {
+    delete e.passes;
+    delete e.mayHandOn;
+  }
   // A router's routes are registered in one place, and given their address in another
   placeMounted(all, given, (file) => inProduct.has(file));
   placeMounted({ endpoints: rest.endpoints, routers: [...all.routers, ...rest.routers], mounts: all.mounts, addressTexts: all.addressTexts }, given, (file) => inProduct.has(file));

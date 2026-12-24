@@ -12,7 +12,7 @@ import { stableId } from '@recurrsive/core';
 import type { EndpointFact, FactLocation, HttpFramework, PassedFact, Presence } from '@recurrsive/core';
 import { checksInput, checksWhatItReads, handsBodyTo, takesFromBody } from './ts-input.js';
 import { objectProps } from './ts-options.js';
-import { stepsOf, type StepReader } from './ts-passed.js';
+import { isConditional, mayHandOn, stepsOf, type StepReader } from './ts-passed.js';
 import { isHttpClient, registersRoute, routedPath, routerFramework, routerOf } from './ts-routes.js';
 import { armOf, rootIdentifier, stringValue, unwrap } from './ts-syntax.js';
 
@@ -36,6 +36,9 @@ export const hookSteps = (hook: string, given: readonly ts.Expression[], reader:
 const HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'all']);
 /** What a router is called when nothing but its name says what it is. */
 export const ROUTER_RECEIVER = /^(app|server|router|api|fastify|instance|r|route|routes|hono|v1|admin|publicRoutes|protectedRoutes|[a-z]+Router|[a-z]+Routes|[a-z]+App)$/i;
+
+/** The frameworks whose routes are asked in the order they are registered, each until one hands nothing on; what is known by its name alone may be one's. */
+const ASKED_IN_TURN: ReadonlySet<HttpFramework> = new Set(['express', 'koa', 'hono', 'unknown']);
 
 /** Whether a handler written in place takes something from the request's body; unknown for one written elsewhere. */
 function readsBody(handler: ts.Node | undefined, framework: HttpFramework): Presence {
@@ -72,10 +75,15 @@ interface Answering {
 
 /**
  * What answers a route among a registration's arguments after its path:
- * the last of them, or the `handler` of the options when the last is an
+ * the last of them, or of the list that is the last (`post('/items',
+ * [check, save])`), or the `handler` of the options when the last is an
  * object that has one (Fastify's `post('/items', { schema, handler })`).
  */
-function answering(rest: readonly ts.Expression[]): Answering | undefined {
+function answering(registeredWith: readonly ts.Expression[]): Answering | undefined {
+  let rest = registeredWith;
+  for (let end = rest[rest.length - 1]; end && ts.isArrayLiteralExpression(unwrap(end)); end = rest[rest.length - 1]) {
+    rest = [...rest.slice(0, -1), ...(unwrap(end) as ts.ArrayLiteralExpression).elements];
+  }
   const last = rest[rest.length - 1];
   if (!last) return undefined;
   const given = objectProps(ts.isObjectLiteralExpression(unwrap(last)) ? last : undefined).get('handler');
@@ -97,6 +105,8 @@ export interface RouteFile {
   /** The framework the file is written for, by what it imports: a router known by its name alone is that one's. */
   framework: HttpFramework;
   loc: (node: ts.Node) => FactLocation;
+  /** Where a call stands among those that register something ({@link FactLocation.endColumn}). */
+  placed: (call: ts.CallExpression) => FactLocation;
   steps: StepReader;
   /** Keeps a route, with what answers it and what it is registered on. */
   add: (endpoint: EndpointFact, handler: ts.Node | undefined, on: ts.Expression) => void;
@@ -123,17 +133,20 @@ export function routeRegistrations(file: RouteFile): (site: CallSite) => void {
 
   /** One route a call registers: its method and path, what it is registered on, and what answers it. */
   const add = (call: ts.CallExpression, method: string, route: string, on: ts.Expression, framework: HttpFramework, answer: Answering): void => {
+    const handedOn = ASKED_IN_TURN.has(framework) ? mayHandOn(answer.handler, file.steps) : [];
+    if (isConditional(call)) for (const step of handedOn) step.maybe = true;
     const endpoint: EndpointFact = {
       id: stableId('endpoint', path, method, route, call.getStart(sf)),
       method,
       path: route,
       framework,
       ...registeredOn(on, call),
-      loc: loc(call),
+      loc: file.placed(call),
       ...hiddenBy(answer.options.get('schema')),
       hasValidation: validates(answer, framework),
       readsBody: readsBody(answer.handler, framework),
       ...passes(answer),
+      ...(handedOn.length > 0 ? { mayHandOn: handedOn } : {}),
     };
     Object.assign(endpoint, handedBy(answer.handler, framework, endpoint));
     file.add(endpoint, answer.handler, on);

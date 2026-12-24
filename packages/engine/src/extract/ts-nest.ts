@@ -316,7 +316,7 @@ const isSetUp = (call: ts.CallExpression): boolean =>
  * the one it is made from. Asked of each node of the file.
  */
 export function nestApplication(node: ts.Node, reader: StepReader, out: ApplicationFacts): void {
-  const everywhere = (steps: readonly PassedFact[]): void => { for (const step of steps) out.runsFirst.push({ step: isConditional(node) ? { ...step, maybe: true } : step }); };
+  const everywhere = (steps: readonly PassedFact[]): void => { for (const step of steps) out.runsFirst.push({ step: isConditional(node) ? { ...step, maybe: true } : step, loc: reader.loc(node) }); };
   if (ts.isObjectLiteralExpression(node)) {
     if (node.properties.length <= MOST_OF_A_PROVIDER) everywhere(providedSteps(node, reader));
     return;
@@ -327,7 +327,7 @@ export function nestApplication(node: ts.Node, reader: StepReader, out: Applicat
     appendAll(out.keptSteps, composedDecorator(node, reader));
     return;
   }
-  if (isSetUp(node)) for (const step of stepsOf([node], reader)) out.runsFirst.push({ setsUp: true, step });
+  if (isSetUp(node)) for (const step of stepsOf([node], reader)) out.runsFirst.push({ setsUp: true, step, loc: reader.loc(node) });
   if (!ts.isPropertyAccessExpression(node.expression)) return;
   const { name, expression: on } = node.expression;
   if (name.text === 'create' && fromNest(on) === 'NestFactory') {

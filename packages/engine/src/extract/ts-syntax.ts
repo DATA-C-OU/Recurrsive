@@ -50,17 +50,29 @@ export const isAssignment = (operator: ts.SyntaxKind): boolean => operator >= ts
 /** `module.exports`, given the whole of what the module is. */
 export const isModuleItself = (e: ts.Expression): boolean => ts.isPropertyAccessExpression(e) && e.name.text === 'exports' && ts.isIdentifier(e.expression) && e.expression.text === 'module';
 
-/** What an expression is kept as where it is written: `const routes = …`, `export default …`, `exports.create = …`, `module.exports = …` (`*`, the whole module). */
+/** What a declaration starts its name with, past what else the same statement gives it to: `express()` in `const app = module.exports = express()`. */
+export function initialOf(d: ts.VariableDeclaration | ts.ParameterDeclaration): ts.Expression | undefined {
+  let value = d.initializer && unwrap(d.initializer);
+  while (value && ts.isBinaryExpression(value) && value.operatorToken.kind === ts.SyntaxKind.EqualsToken) value = unwrap(value.right);
+  return value;
+}
+
+/** What an expression is kept as where it is written: `const routes = …`, `export default …`, `exports.create = …`, `module.exports = …` (`*`, the whole module), or each of several (`const app = module.exports = …`). */
 export function keptAs(e: ts.Node): string[] {
   const parent = e.parent as ts.Node | undefined;
   if (!parent) return [];
   if (ts.isParenthesizedExpression(parent) || ts.isAsExpression(parent) || ts.isSatisfiesExpression(parent)) return keptAs(parent);
   if (ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)) return [parent.name.text];
   if (ts.isExportAssignment(parent)) return ['default'];
-  if (!ts.isBinaryExpression(parent) || parent.operatorToken.kind !== ts.SyntaxKind.EqualsToken || !ts.isPropertyAccessExpression(parent.left)) return [];
-  const { expression: on, name } = parent.left;
-  if (isModuleItself(parent.left)) return ['*'];
-  return isModuleItself(on) || (ts.isIdentifier(on) && on.text === 'exports') ? [name.text] : [];
+  if (!ts.isBinaryExpression(parent) || parent.operatorToken.kind !== ts.SyntaxKind.EqualsToken || parent.right !== e) return [];
+  return [...exportedAs(parent.left), ...keptAs(parent)];
+}
+
+/** What another file takes a value by that is given to this: `create` for `exports.create`, `*` for `module.exports`. */
+function exportedAs(to: ts.Expression): string[] {
+  if (!ts.isPropertyAccessExpression(to)) return [];
+  if (isModuleItself(to)) return ['*'];
+  return isModuleItself(to.expression) || (ts.isIdentifier(to.expression) && to.expression.text === 'exports') ? [to.name.text] : [];
 }
 
 /**
@@ -223,7 +235,7 @@ export function declarationOf(name: ts.Identifier): Binding | undefined {
 }
 
 /** The module named by `require('m')` or `import('m')`, awaited or not, or by a property of what it gives. */
-function loadedModule(e: ts.Expression): string | undefined {
+export function loadedModule(e: ts.Expression): string | undefined {
   let x = unwrap(e);
   while (ts.isPropertyAccessExpression(x)) x = unwrap(x.expression);
   if (!ts.isCallExpression(x) || x.arguments.length !== 1) return undefined;
@@ -340,7 +352,7 @@ export function turnsAround(call: ts.Node): Array<(e: ts.Expression) => ts.Expre
 export function constantOf(name: ts.Identifier): ts.Expression | undefined {
   const binding = declarationOf(name);
   if (!binding || !ts.isVariableDeclaration(binding) || !ts.isVariableDeclarationList(binding.parent)) return undefined;
-  return binding.parent.flags & ts.NodeFlags.Const ? binding.initializer : undefined;
+  return binding.parent.flags & ts.NodeFlags.Const ? initialOf(binding) : undefined;
 }
 
 /** What a name another file gives is called here: `SCRIPT`, `texts.SCRIPT`; undefined for a name of this file, or what is computed. */

@@ -19,6 +19,8 @@ export interface FactLocation {
   line: number;
   column: number;
   endLine?: number;
+  /** Where it ends on its last line: said of a call that registers something on a router, where the order counts and a line may hold several. */
+  endColumn?: number;
 }
 
 /** What a file is for. Rules use this to ignore tests, fixtures and generated code. */
@@ -136,6 +138,13 @@ export interface SymbolFact {
     /** Which part of the request it checks is what it is told (`(schema, part) => … schema.parse(req[part])`): the body may be it. */
     asTold?: true;
   };
+  /**
+   * Whether the function hands the request it is given on to what is
+   * registered after it (it calls its `next`, Express, Koa, Hono), or, for
+   * one that makes such a function, whether what it gives does. Absent when
+   * it does neither, or gives what is not written there.
+   */
+  handsOn?: boolean;
   /**
    * What a function returns that carries nothing it was handed: the names
    * of the properties when it returns an object (the positions, a list), or
@@ -372,6 +381,14 @@ export interface EndpointFact {
    * step that says so ({@link PassedFact}).
    */
   passes?: PassedFact[][];
+  /**
+   * What answers the route, as something a request passes, until it is known
+   * whether it hands the request on (`app.all('*', check)`, where `check`
+   * calls `next()`): it then runs before the routes after it that its method
+   * and its path cover, as what `use` is given does. Absent where the file
+   * shows that it ends there, and where a framework hands nothing on.
+   */
+  mayHandOn?: PassedFact[];
   /**
    * The parameters the framework fills with the request's body, or with one
    * value of it (NestJS's `@Body()`): by position, with the type the handler
@@ -811,6 +828,8 @@ export interface RunsFirstFact {
   /** The router or the application itself is handed to the function (`setUp(app)`), which may put anything first: one of the project says what in its own code, and is itself nothing a request passes. */
   setsUp?: true;
   step: PassedFact;
+  /** The call that puts it there, with where it ends: what is registered by a call that ends later comes after it. */
+  loc: FactLocation;
 }
 
 /** What a module keeps under a name to be passed through somewhere else: what a call makes, or a list (`export const checkCat = validate(Cat)`, `validators.create = [...]`), or what a server is given under a name (Fastify's `decorate`). */

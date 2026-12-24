@@ -9,12 +9,13 @@
  */
 
 import ts from 'typescript';
-import type { FactLocation, HttpFramework, KeptStepsFact, PassedFact, RouterFact, RouterMountFact, RunsFirstFact } from '@recurrsive/core';
+import { addUnder } from '@recurrsive/core';
+import type { HttpFramework, KeptStepsFact, PassedFact, RouterFact, RouterMountFact, RunsFirstFact } from '@recurrsive/core';
 import { calleeRef } from './ts-calls.js';
 import { isConditional, stepsOf, type StepReader } from './ts-passed.js';
-import { ROUTE_HOOKS, ROUTER_RECEIVER, hookSteps } from './ts-route-calls.js';
+import { ROUTE_HOOKS, ROUTER_RECEIVER, hookSteps, type RouteFile } from './ts-route-calls.js';
 import { answersByItself, madeInPlace, routerFramework, routerOf } from './ts-routes.js';
-import { constantOf, declarationOf, functionAround, parameterFor, isModuleItself, keptAs, moduleOf, returnedFrom, rootNameOf, stringValue, turnsAround, unwrap } from './ts-syntax.js';
+import { constantOf, declarationOf, initialOf, parameterFor, isModuleItself, keptAs, moduleOf, returnedFrom, rootNameOf, stringValue, turnsAround, unwrap } from './ts-syntax.js';
 
 /** The arguments of a call, and the properties of one, read for a router handed to it. */
 const MOST_HANDED = 8;
@@ -102,12 +103,29 @@ function moduleIs(sf: ts.SourceFile): string | undefined {
   return undefined;
 }
 
+/** What a function gives back, as what makes it: the chain a router is made in, or the binding of the name it starts from. */
+function madeWhere(given: ts.Expression): ts.Node | undefined {
+  const chain = madeInPlace(given);
+  if (chain) return chain;
+  const root = rootNameOf(given);
+  return root && declarationOf(root);
+}
+
+/** What the reader of a file gives the reader of its mounts. */
+type MountsFile = Pick<RouteFile, 'loc' | 'placed' | 'steps'>;
+
 export class MountRecorder {
   private readonly seen = new Set<string>();
   private readonly module: string | undefined;
+  private readonly loc: MountsFile['loc'];
+  private readonly placed: MountsFile['placed'];
+  private readonly steps: StepReader;
+  /** The functions of the file that give back what is made somewhere in it, by where: read once, when something is first asked for. */
+  private givers: Map<ts.Node, ts.FunctionLikeDeclaration[]> | undefined;
 
-  constructor(sf: ts.SourceFile, private readonly out: MountFacts, private readonly loc: (node: ts.Node) => FactLocation, private readonly steps: StepReader) {
+  constructor(private readonly sf: ts.SourceFile, private readonly out: MountFacts, file: MountsFile) {
     this.module = moduleIs(sf);
+    ({ loc: this.loc, placed: this.placed, steps: this.steps } = file);
   }
 
   /** Something is registered on a router: another file reaches it by these names. */
@@ -117,7 +135,7 @@ export class MountRecorder {
     if (chain && router !== undefined) {
       if (this.seen.has(router)) return;
       this.seen.add(router);
-      this.out.routers.push({ router, known: this.names(keptAs(chain)), ...this.givenBackBy(chain, (e) => madeInPlace(e) === chain), ...(answersByItself(receiver) ? {} : { needsMount: true as const }), loc: this.loc(chain) });
+      this.out.routers.push({ router, known: this.names(keptAs(chain)), ...this.givenBackBy(chain), ...(answersByItself(receiver) ? {} : { needsMount: true as const }), loc: this.loc(chain) });
       return;
     }
     let root = unwrap(receiver);
@@ -128,7 +146,7 @@ export class MountRecorder {
     // One another file makes is that file's, by the name it is imported under
     if (moduleOf(binding) !== undefined && !ts.isCallExpression(unwrap(receiver))) return;
     let known: string[] = [];
-    if (ts.isVariableDeclaration(binding) && ts.isIdentifier(binding.name)) known = [binding.name.text];
+    if (ts.isVariableDeclaration(binding) && ts.isIdentifier(binding.name)) known = [binding.name.text, ...keptAs(initialOf(binding) ?? binding)];
     // Handed to a function, it is what the function is mounted as
     const handed = parameterFor(binding);
     if (handed) known = namesOfFunction(handed.fn);
@@ -137,17 +155,28 @@ export class MountRecorder {
     this.out.routers.push({
       router, known: this.names([...known, ...plugins.flatMap(keptAs)]), ...(answersByItself(receiver) ? {} : { needsMount: true as const }),
       ...(handed?.argument !== undefined ? { argument: handed.argument } : {}),
-      ...(ts.isVariableDeclaration(binding) ? this.givenBackBy(binding, (e) => { const root = rootNameOf(e); return root !== undefined && declarationOf(root) === binding; }) : {}),
+      ...(ts.isVariableDeclaration(binding) ? this.givenBackBy(binding) : {}),
       ...(plugins.length > 0 ? { isParents: true as const } : {}), loc: this.loc(binding),
     });
   }
 
-  /** The function a router is made in, when it gives the router back: what is mounted by calling it is that router. */
-  private givenBackBy(made: ts.Node, isIt: (e: ts.Expression) => boolean): Pick<RouterFact, 'returnedBy'> {
-    const fn = functionAround(made);
-    if (!fn || !returnedFrom(fn).some(isIt)) return {};
-    const names = this.names(namesOfFunction(fn));
+  /** The functions that give a router back, whether they make it or it is made outside them: what is mounted by calling one is that router. */
+  private givenBackBy(made: ts.Node): Pick<RouterFact, 'returnedBy'> {
+    const givers = this.givers ??= this.readGivers();
+    const names = this.names((givers.get(made) ?? []).flatMap(namesOfFunction));
     return names.length > 0 ? { returnedBy: names } : {};
+  }
+
+  private readGivers(): Map<ts.Node, ts.FunctionLikeDeclaration[]> {
+    const givers = new Map<ts.Node, ts.FunctionLikeDeclaration[]>();
+    const visit = (n: ts.Node): void => {
+      if (ts.isFunctionLike(n) && 'body' in n) {
+        for (const made of new Set(returnedFrom(n).map(madeWhere))) if (made) addUnder(givers, made, n);
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(this.sf);
+    return givers;
   }
 
   /** The names that lead to what is kept under some: the module's own among them, when it gives what one of them keeps. */
@@ -157,7 +186,7 @@ export class MountRecorder {
 
   /** One made of another (Hono's `app.basePath('/v1')`) answers under it, past what runs first there. */
   private derived(binding: ts.Node, router: string): void {
-    const made = ts.isVariableDeclaration(binding) && binding.initializer ? unwrap(binding.initializer) : undefined;
+    const made = ts.isVariableDeclaration(binding) ? initialOf(binding) : undefined;
     if (!made || !ts.isCallExpression(made) || !ts.isPropertyAccessExpression(made.expression) || made.expression.name.text !== 'basePath' || routerFramework(made) !== 'hono') return;
     const on = made.expression.expression;
     const [first] = made.arguments;
@@ -197,7 +226,7 @@ export class MountRecorder {
     const name = loaded === undefined ? calleeRef(callee) : undefined;
     const to = loaded ?? (name === undefined || name.startsWith('.') || name === 'require' ? undefined : { router: name });
     if (!to) return;
-    this.out.mounts.push({ ...to, onto, prefix: '', whole: true, ...(argument !== undefined ? { argument } : {}), loc: this.loc(call) });
+    this.out.mounts.push({ ...to, onto, prefix: '', whole: true, ...(argument !== undefined ? { argument } : {}), loc: this.placed(call) });
     // Called for what it does to the router, a function of a package's may put anything before what follows
     if (ts.isExpressionStatement(call.parent) || ts.isAwaitExpression(call.parent)) this.runsFirst(onto, call, stepsOf([call], this.steps), { inOrder: true, setsUp: true });
     this.registeredOn(router);
@@ -232,7 +261,7 @@ export class MountRecorder {
     } else if (method === 'addHook' && framework === 'fastify' && second && ROUTE_HOOKS.some((hook) => hook === stringValue(first))) {
       this.runsFirst(onto, call, hookSteps(stringValue(first)!, [second], this.steps), {});
     } else if (method === 'decorate' && framework === 'fastify' && second && stringValue(first) !== undefined) {
-      const steps = stepsOf([second], { loc: this.loc, inPlace: (fn, step) => this.steps.inPlace(fn, step, false) });
+      const steps = stepsOf([second], { ...this.steps, inPlace: (fn, step) => this.steps.inPlace(fn, step, false) });
       if (steps.length > 0) this.out.keptSteps.push({ name: stringValue(first)!, onServer: true, steps, loc: this.loc(call) });
     } else return;
     this.registeredOn(on);
@@ -243,7 +272,8 @@ export class MountRecorder {
     const written = paths?.filter((path) => path !== undefined);
     // Under a path the code makes, or in one arm of a condition, it may run for a route or not
     const maybe = isConditional(call) || written?.length !== paths?.length;
-    for (const step of steps) this.out.runsFirst.push({ onto, ...(written && !maybe ? { paths: written } : {}), ...how, step: maybe ? Object.assign(step, { maybe: true as const }) : step });
+    const loc = this.placed(call);
+    for (const step of steps) this.out.runsFirst.push({ onto, ...(written && !maybe ? { paths: written } : {}), ...how, step: maybe ? Object.assign(step, { maybe: true as const }) : step, loc });
   }
 
   /** The paths something runs for, ending in `*` where what follows is theirs too: always, but in Hono, which says it. Undefined for one the code makes. */
@@ -277,7 +307,7 @@ export class MountRecorder {
   private mount(call: ts.CallExpression, onto: string, mounted: ts.Expression, prefix: string | undefined): void {
     const x = mountedAs(mounted);
     const as = this.namedAs(x);
-    if (as) this.out.mounts.push({ ...as, onto, ...(prefix !== undefined ? { prefix } : {}), loc: this.loc(call) });
+    if (as) this.out.mounts.push({ ...as, onto, ...(prefix !== undefined ? { prefix } : {}), loc: this.placed(call) });
   }
 
   /** How what is mounted is found: by its key when the file makes it, by its name or its module when another does. */

@@ -80,6 +80,26 @@ describe('a check given to an application or a router runs before the routes it 
     }
   });
 
+  it('and one made outside the function that gives it back is the same router', async () => {
+    const app = (...mount: string[]): Record<string, string> => ({ 'src/app.js': lines("const express = require('express');", 'const app = express();', ...mount, 'app.listen(3000);') });
+    const file = (...give: string[]): Record<string, string> => ({ 'src/routes.js': lines("var express = require('express');", 'var router = express.Router();', ...give) });
+    const inside = file('module.exports = function () {', `  ${takes('/calc', 'router')}`, '  return router;', '};');
+    expect(await bodies(['express'], { ...inside, ...app("app.use('/app', require('./routes')());") })).toEqual(['POST /app/calc !']);
+    expect(await bodies(['express'], { ...inside, ...app("const routes = require('./routes');", "app.use('/app', routes(db));") })).toEqual(['POST /app/calc !']);
+    expect(await bodies(['express'], { ...file(takes('/calc', 'router'), 'function routes() { return router; }', 'module.exports = { routes };'), ...app("const { routes } = require('./routes');", "app.use('/app', routes());") })).toEqual(['POST /app/calc !']);
+    expect(await bodies(['express'], { 'src/routes.js': lines("const router = require('express').Router();", takes('/calc', 'router'), 'module.exports = () => router;'), ...app("app.use('/app', require('./routes')());") })).toEqual(['POST /app/calc !']);
+    // One that gives back another says nothing of this one
+    expect(await bodies(['express'], { ...file(takes('/calc', 'router'), 'const other = express.Router();', 'module.exports = () => other;'), ...app("app.use('/app', require('./routes')());") })).toEqual(['POST /calc ?']);
+  });
+
+  it('an application or a router the same statement keeps under several names is known by each', async () => {
+    for (const app of ['var app = module.exports = express();', 'const app = (module.exports = express());', 'const app = exports.app = express();', 'var app = exports = module.exports = express();']) {
+      const files = { 'src/app.js': lines("const express = require('express');", app, "app.use('/cats', require('./cats'));", takes('/dogs')), 'src/cats.js': lines("const cats = module.exports = require('express').Router();", takes('/', 'cats')) };
+      expect([app, await bodies(['express'], files)]).toEqual([app, ['POST /cats !', 'POST /dogs !']]);
+    }
+    expect(await bodies(['koa', '@koa/router'], { 'src/app.js': lines("const router = require('@koa/router')();", "const Koa = require('koa');", 'const app = module.exports = new Koa();', "router.get('/', list)", "  .post('/cats', async (ctx) => { await db.insert(ctx.request.body); });", 'app.use(router.routes());') })).toEqual(['POST /cats !']);
+  });
+
   it('routers mounted by going through a list are mounted each where its item says', async () => {
     const routers = Object.fromEntries(['cats', 'dogs'].map((name) => [`src/${name}.ts`, lines("import { Router } from 'express';", 'const router = Router();', takes('/', 'router'), 'export default router;')]));
     const list = lines("import cats from './cats';", "import dogs from './dogs';", "const routes = [{ path: '/cats', route: cats, first: [validateCat] }, { path: '/dogs', route: dogs, first: [] }];", 'const validateCat = (req, res, next) => { req.body = Cat.parse(req.body); next(); };');
@@ -162,6 +182,82 @@ describe('a check given to an application or a router runs before the routes it 
   });
 });
 
+describe('a route whose handler hands the request on runs before the routes after it that it is for', () => {
+  /** The routes, but for the one that checks: it is one itself, and checks what it is sent. */
+  const others = async (dependencies: string[], files: Record<string, string>): Promise<string[]> => (await bodies(dependencies, files)).filter((route) => !/^ALL .*=$/.test(route));
+  const run = (...body: string[]): Promise<string[]> => others(['express', 'zod'], express(...body));
+  const ENDS = '(req, res) => { res.json(Cat.parse(req.body)); }';
+
+  it('for every method where it is registered for all, and otherwise for its own', async () => {
+    expect(await run(takes('/early'), `app.all('*', ${CHECKS});`, takes('/late'))).toEqual(['POST /early !', 'POST /late =']);
+    expect(await run(`app.get('*', ${CHECKS});`, takes('/cats'))).toEqual(['GET * =', 'POST /cats !']);
+    expect(await run(`app.post('*', ${CHECKS});`, takes('/cats'), takes('/cats').replace('.post', '.put'))).toEqual(['POST * =', 'POST /cats =', 'PUT /cats !']);
+    // Some of the requests it answers pass the check
+    expect(await run(`app.post('*', ${CHECKS});`, takes('/cats').replace('.post', '.all'))).toEqual(['ALL /cats ?', 'POST * =']);
+  });
+
+  it('under its own path, however that says it is for what follows', async () => {
+    for (const open of ['/cats/*', '/cats/*rest', '/cats/{*rest}', '/cats/(.*)', '/cats/:rest(.*)', '/cats/:rest*', '/ca*']) {
+      expect([open, await run(`app.all('${open}', ${CHECKS});`, takes('/cats/toys'), takes('/dogs/toys'))]).toEqual([open, ['POST /cats/toys =', 'POST /dogs/toys !']]);
+    }
+    expect(await run(`app.all('/cats/:id?', ${CHECKS});`, takes('/cats'), takes('/cats/7'), takes('/cats/7/toys'))).toEqual(['POST /cats =', 'POST /cats/7 =', 'POST /cats/7/toys !']);
+  });
+
+  it('those chained after it, on one line or several, and not those before', async () => {
+    const save = '(req, res) => { db.insert(req.body); res.end(); }';
+    expect(await run(`app.route('/cats').all(${CHECKS}).post(${save});`, `app.route('/dogs').post(${save}).all(${CHECKS});`)).toEqual(['POST /cats =', 'POST /dogs !']);
+    expect(await run("app.route('/cats')", `  .post(${save})`, `  .all(${CHECKS})`, `  .put(${save});`)).toEqual(['POST /cats !', 'PUT /cats =']);
+    expect(await run(`app.post('/cats', ${save}); app.use(${CHECKS}); app.post('/dogs', ${save});`)).toEqual(['POST /cats !', 'POST /dogs =']);
+  });
+
+  it('with what the route is registered with, which has run by then', async () => {
+    expect(await run(`const check = ${CHECKS};`, 'const load = (req, res, next) => { req.user = find(req); next(); };', "app.all('/cats/*', check, load);", takes('/cats/toys'))).toEqual(['POST /cats/toys =']);
+    // A list that ends in what answers is a route as any other
+    expect(await run(`const check = ${CHECKS};`, 'const load = (req, res, next) => { req.user = find(req); next(); };', "app.all('/cats/*', [check, load]);", takes('/cats/toys'))).toEqual(['POST /cats/toys =']);
+  });
+
+  it('and one that answers, or says only what went wrong, runs before no other', async () => {
+    expect(await run(`app.post('/:kind', ${ENDS});`, takes('/cats'))).toEqual(['POST /:kind =', 'POST /cats !']);
+    expect(await run("app.post('/:kind', (req, res, next) => { try { res.json(Cat.parse(req.body)); } catch (e) { next(e); } });", takes('/cats'))).toEqual(['POST /:kind =', 'POST /cats !']);
+    expect(await run("app.post('/:kind', (req, res, next) => { save(Cat.parse(req.body)).then(() => res.end()).catch(next); });", takes('/cats'))).toEqual(['POST /:kind =', 'POST /cats !']);
+    // The second of two is the response, whoever it is handed to
+    expect(await run('function show(req, res) { answer(Cat.parse(req.body), res); }', "app.post('/:kind', show);", takes('/cats'))).toEqual(['POST /:kind =', 'POST /cats !']);
+  });
+
+  it('read where the function is written, and through what wraps it', async () => {
+    const checks = lines("import { z } from 'zod';", 'const Cat = z.object({ name: z.string() });', `export const check = ${CHECKS};`, `export const validate = (schema) => (req, res, next) => { schema.parse(req.body); next(); };`,
+      `export const create = ${ENDS};`, 'export const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);');
+    const with_ = (...body: string[]): Promise<string[]> => others(['express', 'zod'], { 'src/checks.ts': checks, ...express("import { check, validate, create, wrap } from './checks';", ...body) });
+    expect(await with_("app.all('*', check);", takes('/cats'))).toEqual(['POST /cats =']);
+    expect(await with_("app.all('*', validate(Cat));", takes('/cats'))).toEqual(['POST /cats =']);
+    expect(await with_("app.all('*', wrap(check));", takes('/cats'))).toEqual(['POST /cats =']);
+    expect(await with_("app.post('/:kind', create);", takes('/cats'))).toEqual(['POST /:kind =', 'POST /cats !']);
+    expect(await with_("app.post('/:kind', wrap(create));", takes('/cats'))).toEqual(['POST /:kind =', 'POST /cats !']);
+    // Nobody can say of one that leads nowhere whether it hands on, nor what it does
+    expect(await with_("app.all('*', checks.all);", takes('/cats'))).toEqual(['POST /cats ?']);
+  });
+
+  it('for a router mounted behind it, and in one arm of a condition it may', async () => {
+    const cats = { 'src/cats.ts': lines("import { Router } from 'express';", 'const cats = Router();', takes('/', 'cats'), 'export default cats;') };
+    const mounted = (...body: string[]): Promise<string[]> => others(['express', 'zod'], { ...cats, ...express("import cats from './cats';", ...body) });
+    expect(await mounted(`app.all('/api/*', ${CHECKS});`, "app.use('/api/cats', cats);", "app.use('/cats', cats);")).toEqual(['POST /api/cats !']);
+    expect(await mounted(`app.all('/api/*', ${CHECKS});`, "app.use('/api/cats', cats);")).toEqual(['POST /api/cats =']);
+    expect(await mounted("app.use('/api/cats', cats);", `app.all('/api/*', ${CHECKS});`)).toEqual(['POST /api/cats !']);
+    expect(await run(`if (process.env.STRICT) app.all('*', ${CHECKS});`, takes('/cats'))).toEqual(['POST /cats ?']);
+  });
+
+  it('as Hono and Koa write it', async () => {
+    const saves = 'async (c) => { await db.insert(await c.req.json()); return c.json({}); }';
+    const hono = (...body: string[]): Promise<string[]> => others(['hono', '@hono/zod-validator', 'zod'], { 'src/app.ts': lines("import { Hono } from 'hono';", "import { zValidator } from '@hono/zod-validator';", 'const app = new Hono();', ...body, 'export default app;') });
+    expect(await hono(`app.post('/early', ${saves});`, "app.all('*', async (c, next) => { Cat.parse(await c.req.json()); await next(); });", `app.post('/late', ${saves});`)).toEqual(['POST /early !', 'POST /late =']);
+    expect(await hono("app.all('/cats/*', zValidator('json', Cat));", `app.post('/cats/new', ${saves});`, `app.post('/dogs', ${saves});`)).toEqual(['POST /cats/new =', 'POST /dogs !']);
+    const koa = (...body: string[]): Promise<string[]> => others(['koa', '@koa/router', 'zod'], { 'src/app.ts': lines("import Koa from 'koa';", "import Router from '@koa/router';", 'const app = new Koa();', 'const router = new Router();', ...body, 'app.use(router.routes());') });
+    const saved = 'async (ctx) => { await db.insert(ctx.request.body); }';
+    expect(await koa("router.all('/(.*)', async (ctx, next) => { Cat.parse(ctx.request.body); await next(); });", `router.post('/cats', ${saved});`)).toEqual(['POST /cats =']);
+    expect(await koa(`router.post('/cats', ${saved});`, "router.all('/(.*)', async (ctx, next) => { Cat.parse(ctx.request.body); await next(); });")).toEqual(['POST /cats !']);
+  });
+});
+
 describe('a hook of Fastify\'s runs for the instance it is added to', () => {
   const HOOK = "app.addHook('preValidation', async (request) => { request.body = Cat.parse(request.body); });";
   const posts = (path: string): string => `app.post('${path}', async (request) => { await db.insert(request.body); return 1; });`;
@@ -214,6 +310,22 @@ describe('a check counts for what it does', () => {
     expect(await bodies(['express', 'zod'], withModule(forwards, 'validateCat'))).toEqual(['POST /cats !']);
   });
 
+  it('one that only answers whether the body fits checks it where somebody listens', async () => {
+    const answers = (...body: string[]): Promise<string[]> => bodies(['express', 'zod'], express("app.post('/cats', async (req, res) => {", ...body, '  db.insert(req.body); res.end();', '});'));
+    for (const unheard of ['  Cat.safeParse(req.body);', '  await Cat.safeParseAsync(req.body);', '  const fits = Cat.safeParse(req.body);', '  void safeValidate(req.body);']) expect([unheard, await answers(unheard)]).toEqual([unheard, ['POST /cats !']]);
+    for (const heard of ['  if (!Cat.safeParse(req.body).success) return res.sendStatus(400);', '  const fits = Cat.safeParse(req.body);\n  if (!fits.success) return res.sendStatus(400);', '  const { success } = Cat.safeParse(req.body);\n  if (!success) return res.sendStatus(400);', '  Cat.parse(req.body);']) {
+      expect([heard, await answers(heard)]).toEqual([heard, ['POST /cats =']]);
+    }
+  });
+
+  it('what reads a format gives what was sent, whoever wrote it, and checks nothing', async () => {
+    const reads = (reader: string): Promise<string[]> => bodies(['express', 'zod'], express(`app.post('/cats', (req, res) => { const cat = ${reader}(req.body); db.insert(cat); res.end(); });`));
+    for (const reader of ['parseXml', 'parseXML', 'parseQueryString', 'parseFormData', 'safeParseJson', 'decodeURIComponent', 'decodeBase64']) expect([reader, await reads(reader)]).toEqual([reader, ['POST /cats !']]);
+    for (const check of ['parseCat', 'parseCsvRow', 'validateXml', 'decodeCat']) expect([check, await reads(check)]).toEqual([check, ['POST /cats =']]);
+    // What is asked of what it gave is asked of the body
+    expect(await bodies(['express', 'zod'], express("app.post('/cats', (req, res) => { const cat = parseXml(req.body); db.insert(Cat.parse(cat)); res.end(); });"))).toEqual(['POST /cats =']);
+  });
+
   it('and for the part of the request it is told to read', async () => {
     const factory = lines("export const validateCat = (schema, part = 'body') => (req, res, next) => { req[part] = schema.parse(req[part]); next(); };");
     expect(await bodies(['express'], withModule(factory, "validateCat(Cat, 'body')"))).toEqual(['POST /cats =']);
@@ -255,6 +367,15 @@ describe('a check counts for what it does', () => {
     expect(await run(route('shaped({ query: Cat })'))).toEqual(['POST /cats !']);
     expect(await run(route('shaped({ query: Cat, body: Cat })'))).toEqual(['POST /cats =']);
     expect(await run(lines("app.use(OpenApi.middleware({ apiSpec: './api.yaml' }));", takes('/cats')))).toEqual(['POST /cats =']);
+  });
+
+  it('what is taken out of what a package makes is the package\'s, here or in the file it is taken from', async () => {
+    const make = "const { generateToken, protect } = csrfSync({ size: 64 });";
+    expect(await bodies(['express', 'csrf-sync'], express("import { csrfSync } from 'csrf-sync';", make, "app.post('/cats', protect, (req, res) => { db.insert(req.body); });"))).toEqual(['POST /cats !']);
+    const csrf = { 'src/csrf.js': lines("const { csrfSync } = require('csrf-sync');", make, 'module.exports = { generateToken, protect };') };
+    expect(await bodies(['express', 'csrf-sync'], { ...csrf, 'src/app.js': lines("const app = require('express')();", "const { protect } = require('./csrf');", "app.post('/cats', protect, (req, res) => { db.insert(req.body); });") })).toEqual(['POST /cats !']);
+    // Of what the project itself makes, only what is written says
+    expect(await bodies(['express'], express("import { makeChecks } from './checks';", 'const { protect } = makeChecks();', "app.post('/cats', protect, (req, res) => { db.insert(req.body); });"))).toEqual(['POST /cats ?']);
   });
 
   it('what a package is known to do instead checks nothing, and one nobody knows may', async () => {

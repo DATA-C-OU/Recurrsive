@@ -8,19 +8,25 @@
  */
 
 import ts from 'typescript';
-import type { FactLocation, KeptStepsFact, PassedFact } from '@recurrsive/core';
+import type { FactLocation, KeptStepsFact, PassedFact, SymbolFact } from '@recurrsive/core';
 import { packageNameOf } from './frameworks.js';
 import { calleeRef } from './ts-calls.js';
 import { objectProps } from './ts-options.js';
-import { madeInPlace, makerModule, routerFramework } from './ts-routes.js';
-import { armOf, constantOf, isCallback, isModuleItself, keptAs, rootNameOf, stringValue, unwrap } from './ts-syntax.js';
+import { lastOf, madeInPlace, makerModule, routerFramework } from './ts-routes.js';
+import { MOST_PASSED } from './passes.js';
+import { armOf, bindingNames, constantOf, declarationOf, initialOf, isCallback, isModuleItself, keptAs, moduleOf, returnedFrom, rootNameOf, stringValue, unwrap } from './ts-syntax.js';
 
 /** What reading the steps of a file takes from the reader of the file. */
 export interface StepReader {
   loc(node: ts.Node): FactLocation;
   /** A function written in place is a step: its name is known when it is entered. Whether it runs there, or is only kept under a name. */
   inPlace(fn: ts.ArrowFunction | ts.FunctionExpression, step: PassedFact, runs: boolean): void;
+  /** What is left to be read of the steps of the whole file. */
+  left: { inFile: number };
 }
+
+/** What is read of the steps of one file, each time a list of them is given: what is past it is said not to have been read. */
+export const MOST_IN_A_FILE = 50_000;
 
 /** How many names one is followed through where they are written (`const checkCat = validate(CatSchema)`). */
 const MOST_FOLLOWED = 4;
@@ -63,11 +69,32 @@ function isRouter(e: ts.Expression): boolean {
   return ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && /^(routes|middleware|allowedMethods)$/.test(e.expression.name.text) && routerFramework(e.expression.expression) === 'koa';
 }
 
+/** Whether a module is the project's own, by how it is asked for (`./checks`, `~/checks`, `@/checks`). */
+const isOwnModule = (spec: string): boolean => spec.startsWith('.') || /^[/#~@]\//.test(spec);
+
 /** The package an expression starts from: loaded there, or what made the variable it is called on (`const auth = new Auth(); auth.required()`). */
 function packageOf(e: ts.Expression, loaded: string | undefined): string | undefined {
   const root = ts.isPropertyAccessExpression(e) || ts.isCallExpression(e) ? rootNameOf(e) : undefined;
   const spec = loaded ?? (root && constantOf(root) ? makerModule(root) : undefined);
-  return spec === undefined || /^[./#~@]\//.test(spec) || spec.startsWith('.') ? undefined : packageNameOf(spec);
+  return spec === undefined || isOwnModule(spec) ? undefined : packageNameOf(spec);
+}
+
+/** What a call to a package's function makes (`csrfSync({ … })`), when it is one. */
+function madeByPackage(e: ts.Expression | undefined): ts.Expression | undefined {
+  if (!e || !(ts.isCallExpression(e) || ts.isNewExpression(e))) return undefined;
+  const root = rootNameOf(e);
+  const binding = root && declarationOf(root);
+  const spec = loadedThere(e)?.spec ?? (binding && moduleOf(binding));
+  return spec === undefined || isOwnModule(spec) ? undefined : e;
+}
+
+/** The call a name is taken out of (`const { protect } = csrfSync({ … })`), when it is a package's function that is called: what it gives is the package's. */
+function takenOutOf(name: ts.Identifier): ts.Expression | undefined {
+  const binding = declarationOf(name);
+  if (!binding || !ts.isBindingElement(binding) || moduleOf(binding) !== undefined) return undefined;
+  let owner: ts.Node = binding;
+  while (ts.isBindingElement(owner)) owner = owner.parent.parent;
+  return ts.isVariableDeclaration(owner) ? madeByPackage(initialOf(owner)) : undefined;
 }
 
 /** The words a call is made with: its texts, and the names in its objects. */
@@ -90,43 +117,157 @@ function nameOf(e: ts.Expression): string {
 /**
  * The steps a list of things given to run first is made of. What is no
  * function, nor could be one (options, a path, nothing), is no step; what
- * could be and has no name anybody could follow is one nobody read.
+ * could be and has no name anybody could follow is one nobody read, and so
+ * is the rest of a list longer than anybody writes.
  */
-export function stepsOf(given: readonly ts.Expression[], reader: StepReader, followed = 0): PassedFact[] {
-  return given.flatMap((one): PassedFact[] => {
-    const e = unwrap(ts.isSpreadElement(one) ? one.expression : one);
-    if (ts.isObjectLiteralExpression(e) || ts.isLiteralExpression(e) || ts.isTemplateExpression(e)) return [];
-    if (ts.isArrayLiteralExpression(e)) return stepsOf(e.elements, reader, followed);
+export function stepsOf(given: readonly ts.Expression[], reader: StepReader): PassedFact[] {
+  const reading = new ListReading(reader);
+  reading.read(given, 0);
+  return reading.steps;
+}
+
+/** One list of steps as it is read, with the lists it is made of. */
+class ListReading {
+  readonly steps: PassedFact[] = [];
+  /** Of the list and of those in it: more than a way to a route holds is never asked for. */
+  private left = MOST_PASSED;
+
+  constructor(private readonly reader: StepReader) {}
+
+  /** Reads each thing given, in order, until the list is longer than is read. */
+  read(given: readonly ts.Expression[], followed: number): void {
+    for (const one of given) {
+      if (this.left < 0) return;
+      if (this.left-- === 0 || this.reader.left.inFile-- <= 0) {
+        this.left = -1;
+        this.steps.push({ name: '', loc: this.reader.loc(one) });
+        return;
+      }
+      this.one(unwrap(ts.isSpreadElement(one) ? one.expression : one), followed);
+    }
+  }
+
+  private one(e: ts.Expression, followed: number): void {
+    if (ts.isObjectLiteralExpression(e) || ts.isLiteralExpression(e) || ts.isTemplateExpression(e)) return;
+    if (ts.isArrayLiteralExpression(e)) return this.read(e.elements, followed);
     if (isCallback(e)) {
-      if (handlesErrors(e)) return [];
-      const step: PassedFact = { name: '', loc: reader.loc(e) };
-      reader.inPlace(e, step, true);
-      return [step];
+      if (handlesErrors(e)) return;
+      const step: PassedFact = { name: '', loc: this.reader.loc(e) };
+      this.reader.inPlace(e, step, true);
+      this.steps.push(step);
+      return;
     }
     // One of two, or one or none: which is decided when the code runs
     const branches = ts.isConditionalExpression(e) ? [e.whenTrue, e.whenFalse] : ts.isBinaryExpression(e) ? [e.left, e.right] : undefined;
-    if (branches) return stepsOf(branches.filter((b) => !isPlainCondition(b)), reader, followed).map((step) => Object.assign(step, { maybe: true as const }));
-    if (isRouter(e) || e.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(e) && e.text === 'undefined')) return [];
+    if (branches) {
+      const from = this.steps.length;
+      this.read(branches.filter((b) => !isPlainCondition(b)), followed);
+      for (const step of this.steps.slice(from)) step.maybe = true;
+      return;
+    }
+    if (isRouter(e) || e.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(e) && e.text === 'undefined')) return;
     // A name the file gives what a call makes, or a list, is followed to it
     const kept = ts.isIdentifier(e) && followed < MOST_FOLLOWED ? constantOf(e) : undefined;
     const value = kept && unwrap(kept);
-    if (value && !loadedThere(value) && (ts.isCallExpression(value) || ts.isArrayLiteralExpression(value) || ts.isIdentifier(value))) return stepsOf([value], reader, followed + 1);
-    const made = ts.isCallExpression(e) || ts.isNewExpression(e) ? e : undefined;
+    if (value && !loadedThere(value) && (ts.isCallExpression(value) || ts.isArrayLiteralExpression(value) || ts.isIdentifier(value))) return this.read([value], followed + 1);
+    this.steps.push(this.named((ts.isIdentifier(e) && takenOutOf(e)) || e));
     // What wraps a function written in place runs it: the function is a step, and so is what wraps it
-    const inside = (made?.arguments ?? []).filter(isCallback).flatMap((fn) => stepsOf([fn], reader, followed));
+    if (ts.isCallExpression(e) || ts.isNewExpression(e)) this.read((e.arguments ?? []).filter(isCallback), followed);
+  }
+
+  /** What is given by a name, or made by a call. */
+  private named(e: ts.Expression): PassedFact {
+    const made = ts.isCallExpression(e) || ts.isNewExpression(e) ? e : undefined;
     const loaded = loadedThere(e);
     const from = packageOf(e, loaded?.spec);
     const words = made ? wordsOf(made) : [];
     const handed = (made?.arguments ?? []).flatMap((a) => (ts.isIdentifier(unwrap(a)) || ts.isPropertyAccessExpression(unwrap(a)) ? calleeRef(a) ?? [] : [])).slice(0, MOST_KEPT);
-    const step: PassedFact = {
+    return {
       name: loaded ? `${loaded.member}${made && loaded.member !== '' ? '()' : ''}` : nameOf(e),
       ...(from !== undefined ? { package: from } : loaded ? { loads: loaded.spec } : {}),
       ...(words.length > 0 ? { with: words } : {}),
       ...(handed.length > 0 ? { given: handed.map((name) => followable(name, e)) } : {}),
-      loc: reader.loc(e),
+      loc: this.reader.loc(e),
     };
-    return [step, ...inside];
-  });
+  }
+}
+
+// ── What hands a request on ──────────────────────────────────────────────
+
+/**
+ * Whether a function calls its last parameter to hand on what it is given:
+ * with nothing, or by handing it to what does (`check(req, res, next)`).
+ * Called with something it says what went wrong (`next(err)`,
+ * `.catch(next)`), but for Express's `next('route')`. The second of two is
+ * a response where a request comes first (`show(req, res)`), and is handed
+ * around as one: only its name says that it is `next` there.
+ */
+function callsNext(fn: ts.FunctionLikeDeclaration): boolean {
+  const last = fn.parameters.length === 2 || fn.parameters.length === 3 ? fn.parameters[fn.parameters.length - 1]! : undefined;
+  if (!last || !ts.isIdentifier(last.name) || !fn.body) return false;
+  const next = last.name.text;
+  const isNext = fn.parameters.length === 3 || /^_?next$/i.test(next);
+  let found = false;
+  const visit = (n: ts.Node): void => {
+    if (found || ts.isTypeNode(n)) return;
+    if (ts.isIdentifier(n) && n.text === next && handsOver(n, isNext) && declarationOf(n) === last) found = true;
+    else ts.forEachChild(n, visit);
+  };
+  visit(fn.body);
+  return found;
+}
+
+/** Whether a name is called with nothing where it stands, or, when it is known for what is called so, handed to a call that may do it. */
+function handsOver(name: ts.Identifier, isNext: boolean): boolean {
+  const call = name.parent;
+  if (!ts.isCallExpression(call)) return false;
+  if (call.expression === name) return call.arguments.length === 0 || stringValue(call.arguments[0]) === 'route';
+  if (!isNext) return false;
+  const on = unwrap(call.expression);
+  // `.catch(next)` and `.then(answer, next)` hand it what went wrong
+  return !(ts.isPropertyAccessExpression(on) && (on.name.text === 'catch' || (on.name.text === 'then' && call.arguments[1] === name)));
+}
+
+/** A function a name or an expression is, where the file writes it. */
+function functionOf(e: ts.Expression): ts.FunctionLikeDeclaration | undefined {
+  const x = unwrap(e);
+  if (isCallback(x)) return x;
+  const binding = ts.isIdentifier(x) ? declarationOf(x) : undefined;
+  if (binding && ts.isFunctionDeclaration(binding)) return binding;
+  const value = binding && ts.isVariableDeclaration(binding) ? initialOf(binding) : undefined;
+  return isCallback(value) ? value : undefined;
+}
+
+/** Whether a function hands the request it is given on, or what it makes does ({@link SymbolFact.handsOn}). */
+export function handsOn(fn: ts.FunctionLikeDeclaration): Pick<SymbolFact, 'handsOn'> {
+  if (callsNext(fn)) return { handsOn: true };
+  const given = returnedFrom(fn).flatMap((e) => functionOf(e) ?? []);
+  return given.length > 0 ? { handsOn: given.some(callsNext) } : {};
+}
+
+/** What answers a route, by the name of a `const` that keeps it, or as the last of a list. */
+function answersAs(handler: ts.Expression): ts.Expression {
+  let e = unwrap(handler);
+  for (let i = 0; i < MOST_FOLLOWED; i++) {
+    const next: ts.Expression | undefined = ts.isArrayLiteralExpression(e) ? lastOf(e) : ts.isIdentifier(e) && !functionOf(e) ? constantOf(e) : undefined;
+    if (!next) break;
+    e = unwrap(next);
+  }
+  return e;
+}
+
+/**
+ * What answers a route, as something the requests of later routes pass:
+ * nothing when the file shows that it hands none on. A function in the
+ * hands of a call that wraps it is the one that does, or does not.
+ */
+export function mayHandOn(handler: ts.Expression, reader: StepReader): PassedFact[] {
+  const e = answersAs(handler);
+  const itself = functionOf(e);
+  const written = itself ? [itself] : ts.isCallExpression(e) ? e.arguments.flatMap((a) => functionOf(a) ?? []) : [];
+  if (written.length > 0 && !written.some(callsNext)) return [];
+  // It answers its own route: that it is a step as well makes no other hook of it
+  return stepsOf([handler], { ...reader, inPlace: (fn, step) => reader.inPlace(fn, step, false) });
 }
 
 /** What only asks something, and is never run itself: the left of `isProduction && limit`. */
@@ -145,12 +286,16 @@ export const isConditional = (n: ts.Node): boolean => armOf(n) !== undefined;
  * such (`export const validators = { create: [...], update: validate(Cat) }`).
  */
 export function keptSteps(node: ts.CallExpression | ts.ArrayLiteralExpression, reader: StepReader): KeptStepsFact[] {
-  const names = [...keptAs(node), ...keptInObject(node)];
+  const names = [...keptAs(node), ...keptInObject(node), ...takenOut(node)];
   if (names.length === 0 || loadedThere(node) !== undefined) return [];
   // Whether what is kept is ever passed through, only another file says: a function written in it is nothing's step yet
-  const steps = stepsOf([node], { loc: (n) => reader.loc(n), inPlace: () => undefined });
+  const steps = stepsOf([node], { ...reader, inPlace: () => undefined });
   return steps.length > 0 ? names.map((name) => ({ name, steps, loc: reader.loc(node) })) : [];
 }
+
+/** The names what a package's function makes is taken out under (`const { protect } = csrfSync({ … })`). */
+const takenOut = (node: ts.Expression): string[] => (
+  ts.isVariableDeclaration(node.parent) && !ts.isIdentifier(node.parent.name) && madeByPackage(node) ? bindingNames(node.parent.name) : []);
 
 /** The names a member of an object kept under a name is reached by: `validators.create`, or `create` of a module that is the object. */
 function keptInObject(node: ts.Expression): string[] {

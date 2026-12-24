@@ -49,6 +49,9 @@ const FORMAT_READER_PACKAGES: ReadonlySet<string> = new Set([
   'node-html-parser', 'cheerio', 'gray-matter', 'front-matter', 'acorn', 'ua-parser-js', 'content-type', 'mime',
 ]);
 
+/** What a function of the project's own that reads a format names after `parse` (`parseXml`, `parse_query_string`), in any case and any language: it checks no more than a package's reader does. */
+export const FORMATS_READ = 'json|xml|ya?ml|toml|csv|tsv|html|markdown|date|url|uri(?:component)?|qsl?|query(?:_?string)?|cookies?|form(?:_?data)?|multipart|base64(?:url)?|args';
+
 /** Whether a package reads a format. */
 export function isFormatReaderPackage(name: string): boolean {
   return FORMAT_READER_PACKAGES.has(name);
