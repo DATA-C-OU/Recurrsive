@@ -3,7 +3,7 @@
 import type { CarriedValue } from '@recurrsive/core';
 import type { PythonScopes } from './python-scopes.js';
 import { unwrapped } from './python-syntax.js';
-import type { PyNode } from './python-tree.js';
+import type { SyntaxNode } from './syntax-tree.js';
 import { classIn, ownName, parametersOf } from './python-types.js';
 
 /** What of a request is data someone sent, as Flask, Django and its REST framework, Starlette, aiohttp, Sanic, Bottle, Pyramid, Falcon and Tornado name it. */
@@ -29,22 +29,22 @@ export const SENT: readonly CarriedValue[] = [{ leads: true, itself: true }];
 
 export class PythonRequests {
   /** The functions that read the request a framework keeps under a name of its own (Flask's `request`): only a request runs them. */
-  readonly onRequests = new Set<PyNode>();
+  readonly onRequests = new Set<SyntaxNode>();
   /** The functions whose code reads a request in a way only a framework's handler can: those, Tornado's (`self.get_argument('q')`), and one that calls either for it. */
-  private readonly answering = new Set<PyNode>();
+  private readonly answering = new Set<SyntaxNode>();
   /** What `request` was last given, where the code gives it something. */
-  private readonly given = new Map<PyNode, boolean>();
+  private readonly given = new Map<SyntaxNode, boolean>();
 
   /** @param importedFrom - The module each name of the file was imported from, as the walk learns them. */
   constructor(private readonly scopes: PythonScopes, private readonly importedFrom: ReadonlyMap<string, string>) {}
 
   /** `request = self.context["request"]`, `request = urllib.request.Request(url)`: whether the name is a request to answer from here on. */
-  named(target: PyNode, value: PyNode): void {
+  named(target: SyntaxNode, value: SyntaxNode): void {
     if (target.type === 'identifier' && (target.text === 'request' || target.text === 'req')) this.given.set(this.scopes.giving(target), /(^|\.|_)request(\(\))?$/.test(value.text));
   }
 
   /** What an expression reads of the request (`request.args`, `await request.json()`, `self.get_argument('q')`); undefined when it reads none. */
-  read(x: PyNode): readonly CarriedValue[] | undefined {
+  read(x: SyntaxNode): readonly CarriedValue[] | undefined {
     const member = x.type === 'call' ? x.childForFieldName('function') : x;
     if (member?.type !== 'attribute') return undefined;
     const object = member.childForFieldName('object')!;
@@ -60,12 +60,12 @@ export class PythonRequests {
   }
 
   /** Whether only a request runs a function: by what it reads, or because it is handed one of a framework's (`request: web.Request`). */
-  answers(fn: PyNode): boolean {
+  answers(fn: SyntaxNode): boolean {
     return this.onRequests.has(fn) || this.answering.has(fn) || parametersOf(fn).some((p) => this.isFrameworks(classIn(p.type)));
   }
 
   /** Code asks another function for what that reads of the request: a request runs it too. */
-  asked(at: PyNode): void {
+  asked(at: SyntaxNode): void {
     this.answering.add(this.scopes.giving(at));
   }
 
@@ -75,7 +75,7 @@ export class PythonRequests {
   }
 
   /** Whether a name is what a method of a handler of the standard library's HTTP server calls its own object. */
-  private isServersHandler(name: PyNode): boolean {
+  private isServersHandler(name: SyntaxNode): boolean {
     const fn = this.scopes.giving(name);
     if (fn.type !== 'function_definition' || ownName(fn) !== name.text) return false;
     if (!this.scopes.classCalledOn(name)?.childForFieldName('superclasses')?.namedChildren.some((b) => /HTTPRequestHandler$/.test(b.text))) return false;
@@ -84,7 +84,7 @@ export class PythonRequests {
   }
 
   /** Whether an expression is the request itself: by the name frameworks give it, or the class a parameter is of; not one the code makes to send. */
-  isRequest(e: PyNode): boolean {
+  isRequest(e: SyntaxNode): boolean {
     const x = unwrapped(e);
     if (x.type === 'attribute') return x.childForFieldName('attribute')?.text === 'request' && /^(self|flask|bottle|quart|sanic|info\.context)$/.test(x.childForFieldName('object')!.text);
     if (x.type !== 'identifier') return false;

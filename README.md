@@ -99,7 +99,7 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 53 rules 
 
 1. **Facts.** Every git-tracked file is classified by role (source, test, fixture,
    generated, vendored, config, docs, script…). TypeScript, JavaScript and TSX
-   are parsed with the TypeScript compiler, and Python with tree-sitter. Extraction
+   are parsed with the TypeScript compiler, and Python and Go with tree-sitter. Extraction
    yields typed facts: symbols, imports, HTTP endpoints, outbound calls, LLM clients
    and calls, environment variables, secrets (redacted), dangerous sinks, data-loss
    evidence from typed object reconstructions, error handling, performance
@@ -136,11 +136,18 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 53 rules 
 The full catalog, with each rule's precision, basis, rationale and fix, is served
 at `GET /api/v1/rules`. Rules can be disabled per deployment.
 
-**Languages:** TypeScript, JavaScript and Python are read, and the script of
+**Languages:** TypeScript, JavaScript, Python and Go are read, and the script of
 Vue, Svelte and Astro components, at its lines in the component's file. A
 component's markup and styles are not: the rules that read markup say of each
-component that they did not judge it. Source in another programming language
-(Go, Java, C#, Rust and the rest of a list of about thirty) is recognized
+component that they did not judge it. Each rule says which languages it reads.
+Go is the newest, and 10 of the 38 rules that read code check it: HTTP
+requests that may wait without end, dropped errors, certificates that are not
+checked, complex functions, hotspots, files that change together, code only
+one person changes, undocumented variables, duplicate routes and drift from
+an OpenAPI description. Those that follow request data, or read calls to
+language models, do not read Go yet, and an analysis of a Go project names
+them as no part of it. Source in another programming language
+(Java, C#, Rust and the rest of a list of about thirty) is recognized
 and not read: an analysis says
 how many source files the rules that read code did not read, those rules say
 nothing is absent where an unread file could hold it, and a project none of
@@ -150,10 +157,14 @@ lockfiles, CI, containers, migrations, documents and the git history.
 
 **Routes:** read where they are registered with Express, Fastify, Hono, Koa,
 Next.js, NestJS, Flask, FastAPI, Django, Nuxt, Astro, Remix, React Router, SvelteKit,
-SolidStart, Starlette, aiohttp, Tornado and Falcon.
+SolidStart, Starlette, aiohttp, Tornado, Falcon, net/http, Gin, Echo, chi,
+Fiber, gorilla/mux and HttpRouter.
 In Python they are read however a project writes them: by a decorator, by a
 call, in a list, or as the methods of a class (Flask-RESTful, Flask-RESTX,
 Flask-Smorest and Flask-AppBuilder among them).
+In Go a router is followed through its groups and mounts, and through the
+functions and types it is handed to or kept in, across packages; a path the
+code puts together itself is known from the part that is written.
 Django's are followed from the URL configuration through every `include()`
 to the view another module defines, with the routes the REST framework's
 routers make of a viewset; a list of patterns a function builds when it is

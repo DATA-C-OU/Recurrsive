@@ -1,5 +1,5 @@
 /**
- * The call graph of a project's TypeScript, JavaScript and Python: each call a file
+ * The call graph of a project's TypeScript, JavaScript, Python and Go: each call a file
  * writes ({@link CallFact}) resolved to the functions it can reach, and what a
  * request handler reaches through them.
  *
@@ -26,9 +26,15 @@
  * declares or imports is a name of it, a call of a class runs its
  * `__init__`, and a call by the method's name alone stays among Python's
  * functions, as one of TypeScript stays among TypeScript's.
+ *
+ * Go's package is a directory: a name is any of its files', and an import
+ * leads to all of them. Its calls say the type of what a method is called on
+ * (`Server.Create`), and that type's method is followed wherever the package
+ * declares it; a method of an interface is followed to the types that have
+ * all it asks for.
  */
 
-import { addUnder, COMMON_METHODS, COMMON_METHODS_PYTHON } from '@recurrsive/core';
+import { addUnder, COMMON_METHODS, COMMON_METHODS_GO, COMMON_METHODS_PYTHON } from '@recurrsive/core';
 import type { CallFact, FactLocation, PackageFact, ProjectFacts, SymbolFact } from '@recurrsive/core';
 import type { ExportUse } from './export-use.js';
 
@@ -68,6 +74,9 @@ export interface Reached {
   via?: { from: GraphNode; edge: GraphEdge };
 }
 
+/** The names every program calls on its values, by language. */
+const COMMON = { js: COMMON_METHODS, python: COMMON_METHODS_PYTHON, go: COMMON_METHODS_GO } as const;
+
 /** A list, or undefined for an empty one: nothing was found, and it is looked for another way. */
 const orNone = <T>(list: T[]): T[] | undefined => (list.length > 0 ? list : undefined);
 
@@ -93,15 +102,19 @@ export class CallGraph {
   private readonly packageDirOf = new Map<string, string>();
   private readonly callable = new Map<string, Set<string>>();
 
-  /** The files written in Python, and what each takes whole from other modules (`from .orders import *`). */
-  private readonly python = new Set<string>();
+  /** The files whose calls say what they are called on, by the language they are written in; the rest are TypeScript's and JavaScript's. */
+  private readonly typed = new Map<string, 'python' | 'go'>();
+  /** The files of each Go file's package, itself first: they share their names. */
+  private readonly beside = new Map<string, readonly string[]>();
+  /** What a file takes whole from other modules (`from .orders import *`). */
   private readonly takenWhole = new Map<string, Array<ProjectFacts['imports'][number]>>();
 
   constructor(facts: ProjectFacts, private readonly exportUse: ExportUse, isProduct: (file: string) => boolean) {
     for (const f of facts.files) {
       this.packageDirOf.set(f.path, f.packageDir ?? '');
-      if (f.language === 'python') this.python.add(f.path);
+      if (f.language === 'python' || f.language === 'go') this.typed.set(f.path, f.language);
     }
+    this.readGoPackages();
     this.readPackages(facts.packages);
     for (const s of facts.symbols) {
       const file = s.loc.file;
@@ -109,14 +122,14 @@ export class CallGraph {
       if (!names) this.symbolsOf.set(file, names = new Map());
       addUnder(names, s.name, s);
       this.qualified.add(s.qualifiedName);
-      if (s.kind === 'class') this.classes.set(s.qualifiedName, s);
+      if (s.kind === 'class' || (this.typed.get(file) === 'go' && s.kind !== 'function' && s.kind !== 'method')) this.classes.set(s.qualifiedName, s);
       else if (s.returns !== undefined) this.giving.set(s.qualifiedName, s);
       if (s.returns !== undefined && s.qualifiedName === `${file}#${s.name}`) this.holdsObject(file, s.name, s.returns);
       if ((s.kind === 'method' || s.kind === 'function') && isProduct(file)) addUnder(this.byName, s.name, s);
     }
     for (const o of facts.objects) this.holdsObject(o.loc.file, o.name, o.of);
     for (const imp of facts.imports) {
-      if (this.python.has(imp.file) && imp.names?.includes('*')) addUnder(this.takenWhole, imp.file, imp);
+      if (this.typed.has(imp.file) && imp.names?.includes('*')) addUnder(this.takenWhole, imp.file, imp);
       if (!imp.bindings) continue;
       // What is imported only as a type is never called, but says what a value held under it is
       const own = this.bindings.get(imp.file) ?? new Map();
@@ -138,13 +151,34 @@ export class CallGraph {
     if (held.length <= MOST_OBJECTS && !held.includes(of)) addUnder(names, name, of);
   }
 
+  /** The files of each Go directory, as each of them sees the others: a test's names are the tests'. */
+  private readGoPackages(): void {
+    const byDir = new Map<string, string[]>();
+    for (const [file, language] of this.typed) if (language === 'go') addUnder(byDir, file.slice(0, file.lastIndexOf('/') + 1), file);
+    for (const files of byDir.values()) {
+      const product = files.filter((file) => !file.endsWith('_test.go'));
+      for (const file of files) this.beside.set(file, file.endsWith('_test.go') ? files : product);
+    }
+  }
+
+  /** What a file declares under a name, or, in Go, another file of its package. */
   private declaredIn(file: string, name: string): readonly SymbolFact[] {
-    return this.symbolsOf.get(file)?.get(name) ?? [];
+    const own = this.symbolsOf.get(file)?.get(name) ?? [];
+    if (own.length > 0) return own;
+    for (const other of this.beside.get(file) ?? []) {
+      const found = this.symbolsOf.get(other)?.get(name)?.filter((s) => s.qualifiedName === `${other}#${name}`) ?? [];
+      if (found.length > 0) return found;
+    }
+    return own;
   }
 
   /** The function a class's object runs under a name: the class's own method, or one of a class it is made from (Python says which). */
   private methodOf(cls: GraphNode, name: string, seen = new Set<GraphNode>()): GraphNode[] {
     if (this.qualified.has(`${cls}.${name}`)) return [`${cls}.${name}`];
+    // A type of Go and its methods may be written in different files of the package
+    const file = cls.slice(0, cls.indexOf('#'));
+    const beside = (this.beside.get(file) ?? []).map((other) => `${other}${cls.slice(file.length)}.${name}`).find((node) => this.qualified.has(node));
+    if (beside !== undefined) return [beside];
     if (seen.has(cls)) return [];
     seen.add(cls);
     const symbol = this.classes.get(cls);
@@ -154,6 +188,23 @@ export class CallGraph {
       if (found.length > 0) return found;
     }
     return [];
+  }
+
+  /**
+   * A method of an interface, followed to the types of the project that have
+   * every method it asks for: any of them may be what is called, so it is
+   * followed when they are few. Undefined for what is no interface.
+   */
+  private thoseThatAre(type: GraphNode, name: string): GraphNode[] | undefined {
+    const asks = this.classes.get(type)?.asksFor;
+    if (!asks?.includes(name)) return undefined;
+    const nodes = (this.byName.get(name) ?? []).filter((s) => {
+      const of = s.qualifiedName.slice(0, -name.length - 1);
+      return s.kind === 'method' && this.typed.get(s.loc.file) === 'go' && asks.every((method) => this.methodOf(of, method).length > 0);
+    }).map((s) => s.qualifiedName);
+    if (nodes.length > MAX_NAMESAKES) return [];
+    this.guesses.add(nodes);
+    return nodes;
   }
 
   /** What each package can call into: itself and the workspace packages it depends on, directly or through one another. */
@@ -174,7 +225,7 @@ export class CallGraph {
 
   /** Whether code in `from` can call a function declared in `to`: written in the same language; same package, a workspace package it depends on, or a file no manifest of the repository describes. */
   private canCall(from: string, to: string): boolean {
-    if (this.python.has(from) !== this.python.has(to)) return false;
+    if (this.typed.get(from) !== this.typed.get(to)) return false;
     const reach = this.callable.get(this.packageDirOf.get(from) ?? '');
     return reach === undefined || reach.has(this.packageDirOf.get(to) ?? '') || !this.callable.has(this.packageDirOf.get(to) ?? '');
   }
@@ -205,11 +256,11 @@ export class CallGraph {
   }
 
   private lookUp(file: string, cls: string, to: string, kind: CallFact['kind']): GraphNode[] {
-    const parts = this.python.has(file) ? this.pastModule(file, to.split('.')) : to.split('.');
+    const parts = this.typed.has(file) ? this.pastModule(file, to.split('.')) : to.split('.');
     const last = parts[parts.length - 1]!;
     if (parts.length === 1) {
       const own = this.declaredIn(file, to).filter((s) => s.kind === 'function' || s.kind === 'class');
-      const found = own.length > 0 ? own.map((s) => ({ file, local: s.qualifiedName.slice(file.length + 1), kind: s.kind })) : this.imported(file, to);
+      const found = own.length > 0 ? own.map((s) => ({ file: s.loc.file, local: s.qualifiedName.slice(s.loc.file.length + 1), kind: s.kind })) : this.imported(file, to);
       return found.flatMap((d) => this.entry(d.file, d.local, kind));
     }
     const root = parts[0]!;
@@ -222,10 +273,10 @@ export class CallGraph {
       return this.byItsName(file, last, 'method');
     }
     // A method of a class, by the class: Python's calls say what they are called on when the code does
-    const called = this.python.has(file) ? this.classOf(file, parts.slice(0, -1).join('.')) : undefined;
+    const called = this.typed.has(file) ? this.classOf(file, parts.slice(0, -1).join('.')) : undefined;
     if (called === ELSEWHERE) return [];
-    if (called !== undefined) return orNone(this.methodOf(called, last)) ?? this.byItsName(file, last, 'method');
-    const inModule = this.python.has(file) ? this.memberOfModule(file, parts, kind) : [];
+    if (called !== undefined) return orNone(this.methodOf(called, last)) ?? this.thoseThatAre(called, last) ?? this.byItsName(file, last, 'method');
+    const inModule = this.typed.has(file) ? this.memberOfModule(file, parts, kind) : [];
     if (inModule.length > 0) return inModule;
     const binding = root !== '' ? this.bindings.get(file)?.get(root) : undefined;
     const targets = binding ? this.exportUse.targetsOf(binding.imp) : [];
@@ -295,17 +346,17 @@ export class CallGraph {
   private submodule(module: string, name: string): string[] {
     if (!module.endsWith('__init__.py')) return [];
     const dir = module.slice(0, -'__init__.py'.length);
-    return [`${dir}${name}.py`, `${dir}${name}/__init__.py`].filter((f) => this.python.has(f)).slice(0, 1);
+    return [`${dir}${name}.py`, `${dir}${name}/__init__.py`].filter((f) => this.typed.has(f)).slice(0, 1);
   }
 
   /** Where what a module gives as `name` is declared: what a TypeScript module exports, what a Python module declares or imports itself. */
   private declarationsOf(file: string, name: string, seen = new Set<string>()): Declared[] {
-    if (!this.python.has(file)) return this.exportUse.declarationsOf(file, name);
+    if (!this.typed.has(file)) return this.exportUse.declarationsOf(file, name);
     const key = `${file}\0${name}`;
     if (seen.has(key)) return [];
     seen.add(key);
-    const own = this.declaredIn(file, name).filter((s) => s.qualifiedName === `${file}#${name}`);
-    if (own.length > 0) return own.map((s) => ({ file, local: name, kind: s.kind }));
+    const own = this.declaredIn(file, name).filter((s) => s.qualifiedName === `${s.loc.file}#${name}`);
+    if (own.length > 0) return own.map((s) => ({ file: s.loc.file, local: name, kind: s.kind }));
     const binding = this.bindings.get(file)?.get(name);
     if (binding) return binding.exported === '*' ? [] : this.exportUse.targetsOf(binding.imp).flatMap((target) => this.declarationsOf(target, binding.exported, seen));
     return (this.takenWhole.get(file) ?? []).flatMap((imp) => this.exportUse.targetsOf(imp).flatMap((target) => this.declarationsOf(target, name, seen)));
@@ -316,11 +367,11 @@ export class CallGraph {
     const parts = this.pastModule(file, name.split('.'));
     if (parts.length > 2) return undefined;
     const [root, member] = parts as [string, string | undefined];
-    const own = member === undefined ? this.declaredIn(file, root).find((s) => s.kind === 'class') : undefined;
+    const own = member === undefined ? this.declaredIn(file, root).find((s) => this.classes.has(s.qualifiedName)) : undefined;
     if (own) return own.qualifiedName;
     const binding = this.bindings.get(file)?.get(root);
     if (!binding || (binding.exported === '*') !== (member !== undefined)) return undefined;
-    const one = this.exportUse.targetsOf(binding.imp).flatMap((target) => this.declarationsOf(target, member ?? binding.exported)).find((d) => d.kind === 'class');
+    const one = this.exportUse.targetsOf(binding.imp).flatMap((target) => this.declarationsOf(target, member ?? binding.exported)).find((d) => this.classes.has(`${d.file}#${d.local}`));
     return one && `${one.file}#${one.local}`;
   }
 
@@ -352,9 +403,10 @@ export class CallGraph {
   private objectsNamed(file: string, name: string, seen = new Set<string>()): Array<{ in: string; of: string }> {
     if (seen.has(file)) return [];
     seen.add(file);
-    const own = this.objects.get(file)?.get(name);
+    const holds = this.objects.get(file)?.has(name) ? file : this.beside.get(file)?.find((other) => this.objects.get(other)?.has(name));
+    const own = holds === undefined ? undefined : this.objects.get(holds)!.get(name);
     if (own && own.length > MOST_OBJECTS) return []; // what is so many things says nothing of any call
-    if (own) return own.map((of) => ({ in: file, of }));
+    if (own) return own.map((of) => ({ in: holds!, of }));
     const binding = this.bindings.get(file)?.get(name);
     if (binding) return binding.exported === '*' ? [] : this.exportUse.targetsOf(binding.imp).flatMap((target) => this.objectsNamed(target, binding.exported, seen));
     return (this.takenWhole.get(file) ?? []).flatMap((imp) => this.exportUse.targetsOf(imp)).flatMap((target) => this.objectsNamed(target, name, seen));
@@ -386,7 +438,7 @@ export class CallGraph {
    * a class.
    */
   private byItsName(file: string, name: string, only?: 'method'): GraphNode[] {
-    if ((this.python.has(file) ? COMMON_METHODS_PYTHON : COMMON_METHODS).has(name)) return [];
+    if (COMMON[this.typed.get(file) ?? 'js'].has(name)) return [];
     const all = (this.byName.get(name) ?? []).filter((s) => this.canCall(file, s.loc.file));
     const methods = all.filter((s) => s.kind === 'method');
     const chosen = methods.length > 0 || only === 'method' ? methods : all;

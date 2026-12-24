@@ -200,6 +200,7 @@ export {
   HISTORY_DEFAULTS,
   COMMON_METHODS,
   COMMON_METHODS_PYTHON,
+  COMMON_METHODS_GO,
 } from './constants/index.js';
 
 // ─── Languages ───────────────────────────────────────────────────────────────
@@ -210,6 +211,7 @@ export {
   PROGRAMMING_LANGUAGE_BY_EXTENSION,
   isProgrammingLanguage,
   languageName,
+  ecosystemOf,
   COMPONENT_LANGUAGES,
   parsedLanguageNames,
   type ProgrammingLanguageId,

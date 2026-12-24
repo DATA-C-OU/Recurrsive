@@ -10,36 +10,36 @@
 
 import type { PythonScopes } from './python-scopes.js';
 import { chainOf, lastName, positional, unwrapped } from './python-syntax.js';
-import type { PyNode } from './python-tree.js';
+import type { SyntaxNode } from './syntax-tree.js';
 import { classIn, dependencyOf, ownName } from './python-types.js';
 import type { Declared, Parameter } from './python-types.js';
 
 /** An object kept under another name is followed through this many. */
 const MOST_NAMES = 4;
 
-const isDefinition = (n: PyNode): boolean => n.type === 'function_definition' || n.type === 'class_definition';
+const isDefinition = (n: SyntaxNode): boolean => n.type === 'function_definition' || n.type === 'class_definition';
 
 export class PythonReceivers {
-  private readonly known = new Map<PyNode, string | undefined>();
+  private readonly known = new Map<SyntaxNode, string | undefined>();
   /** What the objects of a class keep under each name, by the class. */
-  private readonly kept = new Map<PyNode, Map<string, { value: PyNode; type: PyNode | null }>>();
+  private readonly kept = new Map<SyntaxNode, Map<string, { value: SyntaxNode; type: SyntaxNode | null }>>();
   private readonly declared: Declared;
 
   /**
    * @param givenTo - What a name was last given, as it is written.
    * @param isImported - Whether the file imports a name.
    */
-  constructor(private readonly scopes: PythonScopes, private readonly givenTo: (name: PyNode) => PyNode | undefined, private readonly isImported: (name: string) => boolean) {
+  constructor(private readonly scopes: PythonScopes, private readonly givenTo: (name: SyntaxNode) => SyntaxNode | undefined, private readonly isImported: (name: string) => boolean) {
     this.declared = (name) => scopes.declaredAtTop(name);
   }
 
   /** What a call names: as it is written ({@link chainOf}), with the class of what it is called on when the code says which. */
-  named(callee: PyNode): string | undefined {
+  named(callee: SyntaxNode): string | undefined {
     if (!this.known.has(callee)) this.known.set(callee, this.read(callee));
     return this.known.get(callee);
   }
 
-  private read(callee: PyNode): string | undefined {
+  private read(callee: SyntaxNode): string | undefined {
     const written = chainOf(callee);
     if (callee.type !== 'attribute' || written === undefined) return written;
     const cls = this.classOf(callee.childForFieldName('object')!);
@@ -47,7 +47,7 @@ export class PythonReceivers {
   }
 
   /** What an expression gives an object of, by the name the file knows it by: a class, or the function that made it. */
-  classOf(e: PyNode, deep = MOST_NAMES): string | undefined {
+  classOf(e: SyntaxNode, deep = MOST_NAMES): string | undefined {
     const x = unwrapped(e);
     if (deep === 0) return undefined;
     switch (x.type) {
@@ -77,7 +77,7 @@ export class PythonReceivers {
   }
 
   /** What the objects of a class keep under a name, as a method of the class reads it (`self.repo`). */
-  keptUnder(e: PyNode): { value: PyNode; type: PyNode | null } | undefined {
+  keptUnder(e: SyntaxNode): { value: SyntaxNode; type: SyntaxNode | null } | undefined {
     const object = e.childForFieldName('object');
     const cls = object?.type === 'identifier' ? this.scopes.classCalledOn(object) : undefined;
     return cls && this.keptBy(cls).get(lastName(e) ?? '');
@@ -90,7 +90,7 @@ export class PythonReceivers {
   }
 
   /** What makes an object: a class or a function the file declares or imports, not a method of another object. */
-  private madeBy(callee: PyNode): string | undefined {
+  private madeBy(callee: SyntaxNode): string | undefined {
     let root = callee;
     while (root.type === 'attribute') root = root.childForFieldName('object')!;
     if (root.type !== 'identifier' || this.scopes.nameOf(root).scope !== this.scopes.root) return undefined;
@@ -99,11 +99,11 @@ export class PythonReceivers {
   }
 
   /** What the methods of a class, or its own declarations, put under each name of its objects: the first of each. */
-  private keptBy(cls: PyNode): Map<string, { value: PyNode; type: PyNode | null }> {
+  private keptBy(cls: SyntaxNode): Map<string, { value: SyntaxNode; type: SyntaxNode | null }> {
     let kept = this.kept.get(cls);
     if (kept) return kept;
     this.kept.set(cls, kept = new Map());
-    const look = (n: PyNode, own: string | undefined): void => {
+    const look = (n: SyntaxNode, own: string | undefined): void => {
       if (n.type === 'class_definition') return;
       if (n.type === 'assignment') {
         const left = n.childForFieldName('left');

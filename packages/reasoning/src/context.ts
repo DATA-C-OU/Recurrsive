@@ -121,7 +121,7 @@ interface ImportedName {
   exported: string;
 }
 
-/** The names an import statement binds (TypeScript, JavaScript and Python), each with the module and the name it is exported under. */
+/** The names an import statement binds (TypeScript, JavaScript and Python; what a Go file takes of a package is in the facts), each with the module and the name it is exported under. */
 export function importedNames(text: string): Map<string, ImportedName> {
   const out = new Map<string, ImportedName>();
   const bind = (local: string, specifier: string, exported: string) => {
@@ -247,11 +247,13 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
 
   /**
    * Where a name is defined as a line sees it: a definition in its file it
-   * can see (which shadows the rest), else what a named import brings.
+   * can see (which shadows the rest), else what a named import brings, or, in
+   * Go, the file of its package or of one it imports that declares it.
    */
   const resolve = (term: string, from: LookupOrigin): Site[] => {
     const local = visibleIn(term, from.file, from.line);
     if (local.length > 0) return local;
+    if (from.file.endsWith('.go')) return facts.imports.filter((i) => i.file === from.file && i.resolved && i.names?.includes(term)).flatMap((i) => visibleIn(term, i.resolved!));
     const imported = importsOf(from.file).get(term);
     if (!imported || imported.exported === '*') return [];
     const name = imported.exported === 'default' ? term : imported.exported;
@@ -339,7 +341,7 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
       excerpt: { lines: [] },
       note: elsewhere.length > 0
         ? `${term} is defined in ${elsewhere.length} places in the project, none of them reachable from this line: ${elsewhere.slice(0, MAX_LISTED_FILES).map((d) => `${d.file}:${d.line}`).join(', ')}${elsewhere.length > MAX_LISTED_FILES ? ', …' : ''}`
-        : `Nothing named ${term} is defined in the project's TypeScript, JavaScript or Python code: it comes from a dependency, the runtime, or nowhere.`,
+        : `Nothing named ${term} is defined in the project's code that was read: it comes from a dependency, the runtime, or nowhere.`,
     }];
   };
 

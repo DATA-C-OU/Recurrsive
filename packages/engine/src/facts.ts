@@ -21,9 +21,12 @@ import { frameworkOfPackage } from './extract/frameworks.js';
 import type { InventoryEntry } from './inventory.js';
 import { namedByPath } from './extract/named-paths.js';
 import { extractTypeScript, forgetTypeScriptParse } from './extract/typescript.js';
-import type { TsFileFacts } from './extract/typescript.js';
+import { noFacts, type FileFacts } from './extract/file-facts.js';
 import type { FactCache } from './fact-cache.js';
-import { extractPython, forgetPythonParse } from './extract/python.js';
+import { extractGo } from './extract/go.js';
+import { GoPackages, heldByTypes } from './extract/go-packages.js';
+import { extractPython } from './extract/python.js';
+import { forgetTreeParses } from './extract/tree-parser.js';
 import { MAX_ROUTES, Reading } from './reading.js';
 import { djangoRoutes } from './extract/django.js';
 import { answerByClass } from './extract/class-routes.js';
@@ -55,13 +58,6 @@ export interface ExtractOptions {
   gitHistory?: HistoryOptions | false;
   /** Facts of files kept from an earlier analysis: a file whose content has not changed is not read again. */
   cache?: FactCache;
-}
-
-function emptyFileFacts(): TsFileFacts {
-  return {
-    symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [], secrets: [],
-    dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], routers: [], mounts: [], addressTexts: [], accessibility: [], objectReconstructions: [], savedOver: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
-  };
 }
 
 /** A specifier without what a bundler is asked of the module after `?` (`./worker?worker`, `$lib/logo.svg?url`): the file is the same. */
@@ -107,11 +103,12 @@ function isCode(e: InventoryEntry): boolean {
 /**
  * Whether a file is code the project builds with and does not maintain: copied in, or written by a tool.
  * Nothing is reported in it, but what it imports is used: a hook only a copied component calls is not
- * unused, nor is the package only a generated client imports. (Minified bundles are not read.)
+ * unused, nor is the package only a generated client imports. (Minified bundles are not read, nor is what Go
+ * keeps in `vendor/`: the modules `go.mod` requires, copied, which use nothing of the project's.)
  */
 function isBuiltWithNotOwned(e: InventoryEntry): boolean {
   return PARSED_LANGUAGES.has(e.language)
-    && (e.role === 'vendored' || e.role === 'generated') && e.content !== undefined && !/\.min\.[cm]?js$/i.test(e.path);
+    && (e.role === 'vendored' || e.role === 'generated') && e.content !== undefined && !/\.min\.[cm]?js$|(^|\/)vendor\/.+\.go$/i.test(e.path);
 }
 
 /**
@@ -122,34 +119,44 @@ function isBuiltWithNotOwned(e: InventoryEntry): boolean {
  */
 const FILES_PER_TURN = 20;
 
-/** What the files a project builds with and does not maintain import. One that cannot be parsed says nothing: it is not the project's to fix. */
-async function importsOfTheRest(entries: readonly InventoryEntry[], cache: FactCache | undefined): Promise<TsFileFacts['imports']> {
-  const imports: TsFileFacts['imports'] = [];
+/** What is read of code the project builds with and does not maintain: what it imports, and the routes a tool wrote, which the project answers. */
+type RestFacts = Pick<FileFacts, 'imports' | 'endpoints' | 'routers' | 'goFiles'>;
+
+/** The facts of the files a project builds with and does not maintain. One that cannot be parsed says nothing: it is not the project's to fix. */
+async function factsOfTheRest(entries: readonly InventoryEntry[], cache: FactCache | undefined): Promise<RestFacts> {
+  const rest: RestFacts = { imports: [], endpoints: [], routers: [], goFiles: [] };
   // Not the project's code: where it cannot be read its uses stay unknown, which no rule reports, so the file is not named
   const reading = new Reading(forgetParses);
   for (let from = 0; from < entries.length; from += FILES_PER_TURN) {
     if (from > 0) await turn();
-    appendAll(imports, reading.each(entries.slice(from, from + FILES_PER_TURN), (some) => some.flatMap((e) => factsOfFile(e, cache).imports)));
+    for (const { e, facts } of reading.each(entries.slice(from, from + FILES_PER_TURN), (some) => some.map((e) => ({ e, facts: factsOfFile(e, cache) })))) {
+      appendAll(rest.imports, facts.imports);
+      if (e.role !== 'generated') continue;
+      appendAll(rest.endpoints, facts.endpoints);
+      appendAll(rest.routers, facts.routers);
+      appendAll(rest.goFiles, facts.goFiles);
+    }
   }
-  return imports;
+  return rest;
 }
 
 /** Puts the parsers back as they were before a file they did not finish: each keeps what it was doing, and would read the next file with it. */
 function forgetParses(): void {
   forgetTypeScriptParse();
-  forgetPythonParse();
+  forgetTreeParses();
 }
 
 /** Roles of files that exercise or show the project rather than being it. */
 const BESIDE_THE_PRODUCT: ReadonlySet<InventoryEntry['role']> = new Set(['test', 'fixture', 'example']);
 
 /** One file's facts: kept ones when its content has not changed since they were extracted, else read from it (and kept). */
-function factsOfFile(e: InventoryEntry, cache: FactCache | undefined): TsFileFacts {
+function factsOfFile(e: InventoryEntry, cache: FactCache | undefined): FileFacts {
   // No rule follows a call from a test, and in a large project most calls are made in one
   const followed = !BESIDE_THE_PRODUCT.has(e.role);
   const kept = cache?.get(e.path, e.content!, followed);
   if (kept) return kept;
   const facts = e.language === 'python' ? extractPython(e.path, e.content!, followed)
+    : e.language === 'go' ? extractGo(e.path, e.content!, followed)
     : COMPONENT_LANGUAGES.has(e.language) ? factsOfComponent(e, followed) : extractTypeScript(e.path, e.content!, undefined, followed);
   cache?.set(e.path, e.content!, facts, followed);
   return facts;
@@ -161,20 +168,20 @@ function factsOfFile(e: InventoryEntry, cache: FactCache | undefined): TsFileFac
  * (a Svelte component's props, the options a page declares), not names another
  * module imports: none is kept as an export, so none is ever said to be unused.
  */
-function factsOfComponent(e: InventoryEntry, followed: boolean): TsFileFacts {
+function factsOfComponent(e: InventoryEntry, followed: boolean): FileFacts {
   const embedded = embeddedCode(e.language, e.content!);
   const facts = extractTypeScript(e.path, embedded.code, embedded.kind, followed);
   return { ...facts, exports: [], routeModules: [] };
 }
 
 /** The facts of every code file, together; a file that cannot be parsed is named with why, and skipped. */
-async function extractCode(codeEntries: readonly InventoryEntry[], cache: FactCache | undefined, reading: Reading): Promise<TsFileFacts> {
-  const all = emptyFileFacts();
+async function extractCode(codeEntries: readonly InventoryEntry[], cache: FactCache | undefined, reading: Reading): Promise<FileFacts> {
+  const all = noFacts();
   for (let from = 0; from < codeEntries.length; from += FILES_PER_TURN) {
     if (from > 0) await turn();
     const read = reading.each(codeEntries.slice(from, from + FILES_PER_TURN), (some) => some.map((e) => ({ e, facts: factsOfFile(e, cache) })));
     for (const { e, facts } of read) {
-      for (const key of Object.keys(all) as Array<keyof TsFileFacts>) {
+      for (const key of Object.keys(all) as Array<keyof FileFacts>) {
         // What a project is built on is what its own code uses: a test's or a fixture's framework is not the project's
         if (key === 'frameworks') { if (!BESIDE_THE_PRODUCT.has(e.role)) facts.frameworks.forEach((f) => all.frameworks.add(f)); } else appendAll(all[key] as unknown[], facts[key] as unknown[]);
       }
@@ -202,7 +209,7 @@ async function readSuppressions(entries: readonly InventoryEntry[], reading: Rea
 }
 
 /** Secrets in the text files that are not code (configs, env files, notebooks, …). */
-async function secretsOutsideCode(entries: readonly InventoryEntry[], code: ReadonlySet<InventoryEntry>, reading: Reading): Promise<TsFileFacts['secrets']> {
+async function secretsOutsideCode(entries: readonly InventoryEntry[], code: ReadonlySet<InventoryEntry>, reading: Reading): Promise<FileFacts['secrets']> {
   const { scanSecrets } = await import('./extract/secrets.js');
   const scanned = entries.filter((e) => e.content !== undefined && !code.has(e) && e.role !== 'vendored' && e.role !== 'generated' && !/\.(lock|sum)$|lock\.(json|yaml)$/.test(e.path));
   return reading.each(scanned, (some) => some.flatMap((e) => scanSecrets(e.path, e.content!)));
@@ -251,37 +258,45 @@ function resolveImports(
   const couldName = namesFor(aliasMappings);
   // One Python import can load several files (`from app import views, models`): each is an import of its own
   const more: ImportFact[] = [];
-  for (const imp of imports) {
-    if (languageOf(imp.file) === 'python') {
-      if (imp.kind === 'builtin') continue;
-      const [first, ...rest] = pythonTargets(imp, python);
-      if (first === undefined) {
-        delete imp.resolved;
-        continue;
-      }
-      // A module of this repository, however the import names it: from the top of the project or from where the file is
-      imp.kind = 'relative';
-      delete imp.packageName;
-      for (const { file, bindings } of rest) more.push({ ...imp, resolved: file, bindings });
-      Object.assign(imp, { resolved: first.file, bindings: first.bindings });
-    } else if (imp.kind === 'relative') {
-      const r = resolveRelative(imp, filePaths, languageOf(imp.file));
-      if (r) imp.resolved = r;
-      else delete imp.resolved;
-    } else if (imp.kind === 'package') {
-      // A name the project defines (`@/lib/x`, `#app/x`, `$lib/x`) names a file of this repository: resolved, it is a relative import
-      const specifier = withoutQuery(imp.specifier);
-      const aliased = aliasTarget(couldName(specifier), imp.file, specifier)
-        .map((target) => resolveRelative({ ...imp, resolved: target }, filePaths, languageOf(imp.file)))
-        .find((r) => r !== undefined);
-      if (aliased) {
-        imp.kind = 'relative';
-        imp.resolved = aliased;
-        delete imp.packageName;
-      } else if (imp.packageName && workspaceNames.has(imp.packageName)) {
-        imp.kind = 'workspace';
-      }
+  const pythonImport = (imp: ImportFact): void => {
+    if (imp.kind === 'builtin') return;
+    const [first, ...rest] = pythonTargets(imp, python);
+    if (first === undefined) {
+      delete imp.resolved;
+      return;
     }
+    // A module of this repository, however the import names it: from the top of the project or from where the file is
+    imp.kind = 'relative';
+    delete imp.packageName;
+    for (const { file, bindings } of rest) more.push({ ...imp, resolved: file, bindings });
+    Object.assign(imp, { resolved: first.file, bindings: first.bindings });
+  };
+  const byPath = (imp: ImportFact): void => {
+    const r = resolveRelative(imp, filePaths, languageOf(imp.file));
+    if (r) imp.resolved = r;
+    else delete imp.resolved;
+  };
+  const byName = (imp: ImportFact): void => {
+    // A name the project defines (`@/lib/x`, `#app/x`, `$lib/x`) names a file of this repository: resolved, it is a relative import
+    const specifier = withoutQuery(imp.specifier);
+    const aliased = aliasTarget(couldName(specifier), imp.file, specifier)
+      .map((target) => resolveRelative({ ...imp, resolved: target }, filePaths, languageOf(imp.file)))
+      .find((r) => r !== undefined);
+    if (aliased) {
+      imp.kind = 'relative';
+      imp.resolved = aliased;
+      delete imp.packageName;
+    } else if (imp.packageName && workspaceNames.has(imp.packageName)) {
+      imp.kind = 'workspace';
+    }
+  };
+  for (const imp of imports) {
+    const language = languageOf(imp.file);
+    // A Go import names a directory: it is led to its files with what they declare (./extract/go-packages.ts)
+    if (language === 'go') continue;
+    if (language === 'python') pythonImport(imp);
+    else if (imp.kind === 'relative') byPath(imp);
+    else if (imp.kind === 'package') byName(imp);
   }
   appendAll(imports, more);
 }
@@ -322,7 +337,7 @@ const PLAIN_PART = /^(int|float|uuid|slug|any)\b/;
  * names (Flask, Django): request input, unless what the path takes there is
  * a number or a word.
  */
-function handPathParts(all: TsFileFacts): void {
+function handPathParts(all: FileFacts): void {
   const declared = new Map(all.symbols.map((s) => [s.qualifiedName, s]));
   for (const e of all.endpoints) {
     if ((e.framework !== 'flask' && e.framework !== 'django') || !e.handler) continue;
@@ -342,13 +357,13 @@ function plainInPattern(pattern: string | undefined, name: string): boolean {
 }
 
 /** A `fetch` a file imports from the project is the project's own function, not the platform's: known once every import is resolved. */
-function markOwnFetch(all: TsFileFacts): void {
+function markOwnFetch(all: FileFacts): void {
   const own = new Set(all.imports.filter((i) => i.bindings?.['fetch'] !== undefined && (i.resolved !== undefined || i.kind === 'workspace')).map((i) => i.file));
   for (const o of all.outbound) if (o.api === 'fetch' && own.has(o.loc.file)) o.own = true;
 }
 
 /** An LLM call whose client lives in another file inherits the timeout setting when every client of that provider agrees. */
-function inheritClientTimeouts(all: TsFileFacts): void {
+function inheritClientTimeouts(all: FileFacts): void {
   const clientTimeouts = new Map<LlmProvider, Set<Presence>>();
   for (const c of all.llmClients) clientTimeouts.set(c.provider, (clientTimeouts.get(c.provider) ?? new Set()).add(c.timeout));
   for (const call of all.llmCalls) {
@@ -359,7 +374,7 @@ function inheritClientTimeouts(all: TsFileFacts): void {
 }
 
 /** The LLM providers the project uses: those it calls, and those it declares a package of. */
-function aiProvidersOf(all: TsFileFacts, packages: ProjectFacts['packages']): LlmProvider[] {
+function aiProvidersOf(all: FileFacts, packages: ProjectFacts['packages']): LlmProvider[] {
   const providers = new Set<LlmProvider>([...all.llmCalls.map((c) => c.provider), ...all.llmClients.map((c) => c.provider)]);
   for (const p of packages) {
     for (const dep of Object.keys(p.dependencies)) {
@@ -370,9 +385,8 @@ function aiProvidersOf(all: TsFileFacts, packages: ProjectFacts['packages']): Ll
   return [...providers].sort();
 }
 
-/** Packages that say which framework a project is built on, under the name the facts give it. */
 /** The frameworks the project uses: those its code shows, and those it declares. */
-function frameworksOf(all: TsFileFacts, packages: ProjectFacts['packages']): string[] {
+function frameworksOf(all: FileFacts, packages: ProjectFacts['packages']): string[] {
   const frameworks = new Set(all.frameworks);
   for (const p of packages) {
     for (const dep of Object.keys({ ...p.dependencies, ...p.devDependencies })) {
@@ -458,7 +472,8 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   const notParsed = new Set(reading.notRead.map((e) => e.file));
   // Code nothing was read of, for its size or its encoding, is named with the files a reader failed on
   for (const { path, notRead } of entries) if (notRead) reading.notRead.push({ file: path, error: notRead });
-  appendAll(all.imports, (await importsOfTheRest(entries.filter(isBuiltWithNotOwned), options.cache)));
+  const rest = await factsOfTheRest(entries.filter(isBuiltWithNotOwned), options.cache);
+  appendAll(all.imports, rest.imports);
   const { suppressions, invalidSuppressions } = await readSuppressions(entries, reading);
   appendAll(all.secrets, (await secretsOutsideCode(entries, new Set(codeEntries), reading)));
 
@@ -466,13 +481,15 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   const workspaceNames = new Set(packages.filter((p) => p.name && p.ecosystem === 'npm').map((p) => p.name!));
   const names = reading.each(entries, extractPathAliasMappings);
   resolveImports(all.imports, entries, names, workspaceNames);
+  // What a tool wrote for a Go package is among its names too
+  new GoPackages([...all.goFiles, ...rest.goFiles], packages).join(all);
   markOwnFetch(all);
   inheritClientTimeouts(all);
   // Django names a route in one module and what answers it in another
   const pythonFiles = codeEntries.filter((e) => e.language === 'python');
   const django = djangoRoutes(all.urlLists, all.views, new Map(pythonFiles.map((e) => [e.path, e.content!])), new Set(pythonFiles.filter((e) => e.role === 'test').map((e) => e.path)));
   appendAll(all.endpoints, django.endpoints);
-  const given = new GivenNames(all.imports, all.exports, all.objects);
+  const given = new GivenNames(all.imports, all.exports, [...all.objects, ...heldByTypes(all.symbols)], all.goFiles.map((f) => f.file));
   // A class answers by its methods, wherever it is declared
   answerByClass(all, given);
   // What answers a route is read where it is written
@@ -480,6 +497,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   // A router's routes are registered in one place, and given their address in another
   const inProduct = new Set(entries.filter((e) => e.role === 'source').map((e) => e.path));
   placeMounted(all, given, (file) => inProduct.has(file));
+  placeMounted({ endpoints: rest.endpoints, routers: [...all.routers, ...rest.routers], mounts: all.mounts, addressTexts: all.addressTexts }, given, (file) => inProduct.has(file));
   handPathParts(all);
   appendAll(all.imports, django.loads);
   // A URL configuration whose routes were not all read is named with the files that were not read, and why
@@ -513,7 +531,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     migrations: reading.each(entries, extractMigrations),
     apiSpecs: reading.each(entries, extractApiSpecs),
     jsxRuntimes: reading.each(entries, extractJsxRuntimes),
-    packagesNamed: [...reading.each(entries, (some) => extractPackagesNamed(some, declared)), ...packagesBehind(all.imports)],
+    packagesNamed: [...reading.each(entries, (some) => extractPackagesNamed(some, declared)), ...packagesBehind(all.imports), ...all.packagesNamed.filter((p) => declared.has(p.name))],
     setByContainers: reading.each(entries, extractEnvironmentSetByContainers),
   };
   const languages: ProjectFacts['languages'] = {};
@@ -528,6 +546,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     imports: all.imports,
     exports: all.exports,
     endpoints: all.endpoints,
+    ...(rest.endpoints.length > 0 ? { generatedEndpoints: rest.endpoints } : {}),
     outbound: all.outbound,
     llmClients: all.llmClients,
     llmCalls: all.llmCalls,

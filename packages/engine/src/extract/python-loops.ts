@@ -6,7 +6,7 @@
  */
 
 import { SHARED_CONNECTION } from './ts-loops.js';
-import type { PyNode } from './python-tree.js';
+import type { SyntaxNode } from './syntax-tree.js';
 
 /** Methods that change a collection in place (`append` and `extend` gather results, as `push` does). */
 const MUTATING_METHOD = /^(add|update|remove|discard|clear|pop|popitem|insert|sort|reverse|setdefault)$/;
@@ -24,18 +24,18 @@ const FEW_ITEMS = 3;
 const LEAVES_OR_SHARES: ReadonlySet<string> = new Set(['break_statement', 'continue_statement', 'return_statement', 'yield', 'global_statement', 'nonlocal_statement']);
 
 /** Code written inside a loop that runs elsewhere, or later. */
-const runsElsewhere = (n: PyNode): boolean => n.type === 'function_definition' || n.type === 'lambda' || n.type === 'class_definition';
+const runsElsewhere = (n: SyntaxNode): boolean => n.type === 'function_definition' || n.type === 'lambda' || n.type === 'class_definition';
 
 /** Every node under one, itself included, without what runs elsewhere. */
-function* within(n: PyNode): Generator<PyNode> {
+function* within(n: SyntaxNode): Generator<SyntaxNode> {
   yield n;
   for (const child of n.namedChildren) if (!runsElsewhere(child)) yield* within(child);
 }
 
-const identifiers = (n: PyNode | null): string[] => (!n ? [] : n.type === 'identifier' ? [n.text] : n.namedChildren.flatMap(identifiers));
+const identifiers = (n: SyntaxNode | null): string[] => (!n ? [] : n.type === 'identifier' ? [n.text] : n.namedChildren.flatMap(identifiers));
 
 /** What a statement binds or writes to: the target of an assignment, of a loop, of `:=` or of `as`. */
-function targetOf(n: PyNode): PyNode | null {
+function targetOf(n: SyntaxNode): SyntaxNode | null {
   if (n.type === 'assignment' || n.type === 'augmented_assignment' || n.type === 'for_statement') return n.childForFieldName('left');
   if (n.type === 'named_expression') return n.childForFieldName('name');
   if (n.type === 'as_pattern') return n.childForFieldName('alias');
@@ -43,7 +43,7 @@ function targetOf(n: PyNode): PyNode | null {
 }
 
 /** The name an attribute or an item is reached from: `a` of `a.b[c].d`. */
-function rootOf(n: PyNode | null): string | undefined {
+function rootOf(n: SyntaxNode | null): string | undefined {
   if (!n) return undefined;
   if (n.type === 'identifier') return n.text;
   if (n.type === 'attribute') return rootOf(n.childForFieldName('object'));
@@ -52,7 +52,7 @@ function rootOf(n: PyNode | null): string | undefined {
 }
 
 /** A target's plain names (`x`, `a, b`) and the names it writes through (`self` of `self.count`, `seen` of `seen[key]`). */
-function namesOf(target: PyNode | null): { plain: string[]; through: Array<string | undefined> } {
+function namesOf(target: SyntaxNode | null): { plain: string[]; through: Array<string | undefined> } {
   if (!target) return { plain: [], through: [] };
   if (target.type === 'identifier') return { plain: [target.text], through: [] };
   if (target.type === 'attribute' || target.type === 'subscript') return { plain: [], through: [rootOf(target)] };
@@ -61,9 +61,9 @@ function namesOf(target: PyNode | null): { plain: string[]; through: Array<strin
 }
 
 /** The names a call is made on, through every step of its chain, and the names it is handed. */
-function handedNames(call: PyNode): string[] {
+function handedNames(call: SyntaxNode): string[] {
   const names: string[] = [];
-  const held = (n: PyNode | null): void => {
+  const held = (n: SyntaxNode | null): void => {
     if (n?.type === 'identifier') names.push(n.text);
     else if (n?.type === 'attribute') names.push(n.childForFieldName('attribute')?.text ?? '');
     else if (n?.type === 'keyword_argument') held(n.childForFieldName('value'));
@@ -78,16 +78,16 @@ function handedNames(call: PyNode): string[] {
 }
 
 /** The function a node is written in (the module when in none), and the names its parameters bind. */
-function scopeOf(n: PyNode): { scope: PyNode; parameters: string[] } {
-  let at: PyNode = n;
+function scopeOf(n: SyntaxNode): { scope: SyntaxNode; parameters: string[] } {
+  let at: SyntaxNode = n;
   while (at.parent && at.type !== 'function_definition') at = at.parent;
   return { scope: at, parameters: at.type === 'function_definition' ? identifiers(at.childForFieldName('parameters')) : [] };
 }
 
 /** What a context manager handed over (`async with pool.acquire() as conn`): one resource, used in order. */
-function handedByWith(loop: PyNode, body: PyNode): Set<string> {
+function handedByWith(loop: SyntaxNode, body: SyntaxNode): Set<string> {
   const names = new Set<string>();
-  const of = (statement: PyNode): void => {
+  const of = (statement: SyntaxNode): void => {
     const clause = statement.namedChildren.find((c) => c.type === 'with_clause');
     if (!clause) return;
     for (const n of within(clause)) if (n.type === 'as_pattern') identifiers(n.childForFieldName('alias')).forEach((name) => names.add(name));
@@ -103,8 +103,8 @@ function handedByWith(loop: PyNode, body: PyNode): Set<string> {
  * the iteration and gives nothing back (`await asyncio.sleep(0)`) is a wait
  * between iterations.
  */
-function awaitsIterationWork(body: PyNode, bound: ReadonlySet<string>): boolean {
-  const mentions = (n: PyNode): boolean => {
+function awaitsIterationWork(body: SyntaxNode, bound: ReadonlySet<string>): boolean {
+  const mentions = (n: SyntaxNode): boolean => {
     for (const x of within(n)) {
       if (x.type !== 'identifier' || !bound.has(x.text)) continue;
       const isAttributeName = x.parent?.type === 'attribute' && x.parent.childForFieldName('attribute')?.startIndex === x.startIndex;
@@ -124,7 +124,7 @@ function awaitsIterationWork(body: PyNode, bound: ReadonlySet<string>): boolean 
  * function or through one, no change in place of an outer collection, no
  * awaited call on one connection or transaction, and no batching already.
  */
-export function awaitsParallelWork(loop: PyNode): boolean {
+export function awaitsParallelWork(loop: SyntaxNode): boolean {
   const body = loop.childForFieldName('body');
   if (loop.type !== 'for_statement' || !body || loop.text.startsWith('async')) return false;
   const over = loop.childForFieldName('right');

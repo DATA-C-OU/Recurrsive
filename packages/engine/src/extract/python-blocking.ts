@@ -8,7 +8,7 @@
  * session has the same one.
  */
 
-import type { PyNode } from './python-tree.js';
+import type { SyntaxNode } from './syntax-tree.js';
 
 const HTTP = '(get|post|put|patch|delete|head|options|request|send|stream)';
 const BLOCKS = new RegExp(`^(${[
@@ -45,7 +45,7 @@ export interface Blocking {
  *
  * @param name - What it calls, by the full name of the module it comes from.
  */
-export function blockingCall(call: PyNode, name: string | undefined): Blocking | undefined {
+export function blockingCall(call: SyntaxNode, name: string | undefined): Blocking | undefined {
   if (name === undefined || isAwaited(call) || isDeferred(call)) return undefined;
   if (BLOCKS.test(name)) return { api: shortened(name) };
   return READS_FILES.test(name) ? { api: name, onDisk: true } : undefined;
@@ -55,7 +55,7 @@ export function blockingCall(call: PyNode, name: string | undefined): Blocking |
 const AWAITS = /^(asyncio\.)?(gather|wait_for|shield|create_task|ensure_future)$/;
 
 /** What is awaited gives the thread back, whatever it is called: by `await`, by `async with` and `async for`, or by what it is handed to. */
-function isAwaited(call: PyNode): boolean {
+function isAwaited(call: SyntaxNode): boolean {
   let at = call.parent;
   if (at?.type === 'await') return true;
   if (at?.type === 'argument_list') return at.parent?.type === 'call' && AWAITS.test(at.parent.childForFieldName('function')?.text ?? '');
@@ -64,7 +64,7 @@ function isAwaited(call: PyNode): boolean {
 }
 
 /** Written in a lambda, a call runs when that does: `await run_in_threadpool(lambda: requests.get(url))`. */
-function isDeferred(call: PyNode): boolean {
+function isDeferred(call: SyntaxNode): boolean {
   let at = call.parent;
   while (at && at.type !== 'function_definition' && at.type !== 'lambda') at = at.parent;
   return at?.type === 'lambda';
@@ -81,10 +81,10 @@ function shortened(name: string): string {
 const KEEPS_RESULT = /^(functools\.)?(lru_cache|cache|cached_property)\b/;
 
 /** Whether a function runs once for each thing it is asked, and keeps the answer. */
-export const keepsResult = (fn: PyNode): boolean => fn.parent?.type === 'decorated_definition' && fn.parent.namedChildren.some((d) => d.type === 'decorator' && KEEPS_RESULT.test(d.namedChildren[0]?.text ?? ''));
+export const keepsResult = (fn: SyntaxNode): boolean => fn.parent?.type === 'decorated_definition' && fn.parent.namedChildren.some((d) => d.type === 'decorator' && KEEPS_RESULT.test(d.namedChildren[0]?.text ?? ''));
 
 /** Whether a call runs once, at first use: `if _client is None: _client = connect()`. */
-export function runsOnce(call: PyNode): boolean {
+export function runsOnce(call: SyntaxNode): boolean {
   for (let at = call.parent; at && at.type !== 'function_definition'; at = at.parent) {
     if (at.type !== 'if_statement') continue;
     const kept = /^(?:not\s+([\w.]+)|([\w.]+)\s+is\s+None)$/.exec(at.childForFieldName('condition')?.text ?? '');
@@ -95,7 +95,7 @@ export function runsOnce(call: PyNode): boolean {
 }
 
 /** Whether a block gives a name a value. */
-function gives(block: PyNode | null, name: string): boolean {
+function gives(block: SyntaxNode | null, name: string): boolean {
   return (block?.namedChildren ?? []).some((st) => {
     if (st.type === 'expression_statement') return st.namedChildren.some((a) => a.type === 'assignment' && a.childForFieldName('left')?.text === name);
     return ['with_statement', 'try_statement', 'if_statement'].includes(st.type) && st.namedChildren.some((c) => gives(c.type === 'block' ? c : c.childForFieldName('body') ?? c.childForFieldName('consequence'), name));

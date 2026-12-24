@@ -19,6 +19,7 @@
  * were not read would say nothing.
  */
 
+import type { Ecosystem } from './types/facts.js';
 import { listed } from './utils/text.js';
 
 interface ProgrammingLanguage {
@@ -30,13 +31,15 @@ interface ProgrammingLanguage {
   parsed?: true;
   /** Its files hold their code inside markup: of one, the script is what is read. */
   component?: true;
+  /** Where the packages its code imports are published. */
+  ecosystem?: Ecosystem;
 }
 
 export const PROGRAMMING_LANGUAGES = {
-  typescript: { name: 'TypeScript', extensions: ['.ts', '.tsx', '.mts', '.cts'], parsed: true },
-  javascript: { name: 'JavaScript', extensions: ['.js', '.jsx', '.mjs', '.cjs'], parsed: true },
-  python: { name: 'Python', extensions: ['.py', '.pyi'], parsed: true },
-  go: { name: 'Go', extensions: ['.go'] },
+  typescript: { name: 'TypeScript', extensions: ['.ts', '.tsx', '.mts', '.cts'], parsed: true, ecosystem: 'npm' },
+  javascript: { name: 'JavaScript', extensions: ['.js', '.jsx', '.mjs', '.cjs'], parsed: true, ecosystem: 'npm' },
+  python: { name: 'Python', extensions: ['.py', '.pyi'], parsed: true, ecosystem: 'pypi' },
+  go: { name: 'Go', extensions: ['.go'], parsed: true, ecosystem: 'go' },
   java: { name: 'Java', extensions: ['.java'] },
   kotlin: { name: 'Kotlin', extensions: ['.kt', '.kts'] },
   csharp: { name: 'C#', extensions: ['.cs'] },
@@ -59,9 +62,9 @@ export const PROGRAMMING_LANGUAGES = {
   julia: { name: 'Julia', extensions: ['.jl'] },
   zig: { name: 'Zig', extensions: ['.zig'] },
   solidity: { name: 'Solidity', extensions: ['.sol'] },
-  vue: { name: 'Vue', extensions: ['.vue'], parsed: true, component: true },
-  svelte: { name: 'Svelte', extensions: ['.svelte'], parsed: true, component: true },
-  astro: { name: 'Astro', extensions: ['.astro'], parsed: true, component: true },
+  vue: { name: 'Vue', extensions: ['.vue'], parsed: true, component: true, ecosystem: 'npm' },
+  svelte: { name: 'Svelte', extensions: ['.svelte'], parsed: true, component: true, ecosystem: 'npm' },
+  astro: { name: 'Astro', extensions: ['.astro'], parsed: true, component: true, ecosystem: 'npm' },
 } as const satisfies Record<string, ProgrammingLanguage>;
 
 /** A programming language Recurrsive knows a file to be in. */
@@ -87,6 +90,12 @@ export const PROGRAMMING_LANGUAGE_BY_EXTENSION: ReadonlyMap<string, ProgrammingL
 /** A language's name as written in a sentence ("C#", "TypeScript"); another kind of file's language as it is. */
 export function languageName(language: string): string {
   return isProgrammingLanguage(language) ? PROGRAMMING_LANGUAGES[language].name : language;
+}
+
+/** The ecosystem whose packages code in a language imports, when it is one whose packages are read. */
+export function ecosystemOf(language: string): Ecosystem | undefined {
+  const known: ProgrammingLanguage | undefined = isProgrammingLanguage(language) ? PROGRAMMING_LANGUAGES[language] : undefined;
+  return known?.ecosystem;
 }
 
 /** The languages whose files hold their code inside markup: of one, the script is what is read. */

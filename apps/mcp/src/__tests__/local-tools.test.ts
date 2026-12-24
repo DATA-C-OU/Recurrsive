@@ -515,14 +515,14 @@ describe('what an analysis checked', () => {
 
 describe('a project whose code is not read', () => {
   it('analyze_project says once why the rules that read code did not run, however many they are', async () => {
-    const go = await mkdtemp(join(tmpdir(), 'recurrsive-mcp-go-'));
+    const rust = await mkdtemp(join(tmpdir(), 'recurrsive-mcp-rust-'));
     try {
-      await mkdir(join(go, 'cmd'));
-      await writeFile(join(go, 'cmd', 'main.go'), 'package main\n\nfunc main() {}\n');
-      await writeFile(join(go, 'go.mod'), 'module example.com/svc\n\ngo 1.22\n');
-      const { text, isError } = await callTool('analyze_project', { path: go });
+      await mkdir(join(rust, 'src'));
+      await writeFile(join(rust, 'src', 'main.rs'), 'fn main() {}\n');
+      await writeFile(join(rust, 'Cargo.toml'), '[package]\nname = "svc"\nversion = "0.1.0"\n');
+      const { text, isError } = await callTool('analyze_project', { path: rust });
       expect(isError, text).toBe(false);
-      const reason = 'none of the 1 source file was read (Go 1; Recurrsive reads TypeScript, JavaScript and Python, and the script of Vue, Svelte and Astro components)';
+      const reason = 'none of the 1 source file was read (Rust 1; Recurrsive reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components)';
       const said = text.split('\n').filter((line) => line.startsWith('- ') && line.includes(reason));
       expect(said).toHaveLength(1);
       expect(said[0]).toMatch(/^- [\w.-]+, [\w.-]+, [\w.-]+, [\w.-]+ and \d+ more: none of the 1 source file was read/);
@@ -530,7 +530,7 @@ describe('a project whose code is not read', () => {
       expect(gate.verdict).toBe('fail');
       expect(gate.reasons.join(' ')).toContain("None of the project's 1 source file was read");
     } finally {
-      await rm(go, { recursive: true, force: true });
+      await rm(rust, { recursive: true, force: true });
     }
   }, 60_000);
 });

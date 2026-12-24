@@ -26,7 +26,7 @@ export default function ArchitecturePage() {
 
       <Section title="Extraction">
         <p>
-          TypeScript, JavaScript and TSX are parsed with the TypeScript compiler; Python with tree-sitter. The result is a typed set of
+          TypeScript, JavaScript and TSX are parsed with the TypeScript compiler; Python and Go with tree-sitter. The result is a typed set of
           facts: symbols and complexity, imports, HTTP endpoints and whether they validate input, outbound calls and their timeouts,
           language-model clients and calls (model, output cap, timeout, error handling, schema validation), environment variables,
           credentials (redacted at extraction), dangerous sinks with request-input taint, error handling, performance patterns,

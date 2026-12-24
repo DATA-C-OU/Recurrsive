@@ -14,6 +14,7 @@
 export {
   RuleAnalyzer,
   FactIndex,
+  FactViews,
   hitToFinding,
   precisionBasis,
   perFile,

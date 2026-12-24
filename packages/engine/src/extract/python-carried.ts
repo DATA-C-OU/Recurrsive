@@ -26,7 +26,7 @@ import { PythonRequests, SENT } from './python-requests.js';
 import { PythonScopes } from './python-scopes.js';
 import type { Name } from './python-scopes.js';
 import { COMPREHENSIONS, LISTS, argumentsOf, functionAround, keywordArguments, lastName, namesOf, operandsOf, positional, strValue, unwrapped } from './python-syntax.js';
-import type { PyNode } from './python-tree.js';
+import type { SyntaxNode } from './syntax-tree.js';
 import { isPlain, patternOf } from './python-types.js';
 
 type Values = readonly CarriedValue[];
@@ -46,15 +46,15 @@ export class PythonCarried {
   private readonly receivers: PythonReceivers;
   private readonly requests: PythonRequests;
   private readonly held = new Held<Kept>((name) => this.atFirst(name));
-  private readonly said: Said<PyNode>;
+  private readonly said: Said<SyntaxNode>;
   private readonly flow: PythonFlow;
-  private readonly read = new Map<PyNode, Values>();
+  private readonly read = new Map<SyntaxNode, Values>();
   /** The functions the walk has entered, with the name the call graph knows them by. */
-  private readonly functions = new Map<PyNode, string>();
+  private readonly functions = new Map<SyntaxNode, string>();
   /** What each function was seen to give back. */
-  private readonly returned = new Map<PyNode, Values[]>();
+  private readonly returned = new Map<SyntaxNode, Values[]>();
   /** What a name was last given, as it is written. */
-  private readonly written = new Map<Name, PyNode>();
+  private readonly written = new Map<Name, SyntaxNode>();
   /** The parts of the request a check was made of, by how they are read. */
   private readonly checkedParts = new Map<string, Kept>();
   /** The items of the lists being gone through, by the name each round gives one. */
@@ -64,7 +64,7 @@ export class PythonCarried {
    * @param importedFrom - The module each name of the file was imported from, as the walk learns them.
    * @param deep - How many functions, each giving back what the next one gives, are followed.
    */
-  constructor(private readonly root: PyNode, private readonly importedFrom: ReadonlyMap<string, string>, private readonly deep = MOST_CALLS) {
+  constructor(private readonly root: SyntaxNode, private readonly importedFrom: ReadonlyMap<string, string>, private readonly deep = MOST_CALLS) {
     this.scopes = new PythonScopes(root);
     this.receivers = new PythonReceivers(this.scopes, (name) => this.givenTo(name), (name) => importedFrom.has(name));
     this.requests = new PythonRequests(this.scopes, importedFrom);
@@ -79,32 +79,32 @@ export class PythonCarried {
   }
 
   /** The functions that read the request a framework keeps under a name of its own (Flask's `request`): only a request runs them. */
-  get onRequests(): ReadonlySet<PyNode> {
+  get onRequests(): ReadonlySet<SyntaxNode> {
     return this.requests.onRequests;
   }
 
   /** Whether only a request runs a function, as far as its code read so far says ({@link PythonRequests.answers}). */
-  answers(fn: PyNode): boolean {
+  answers(fn: SyntaxNode): boolean {
     return this.requests.answers(fn);
   }
 
   /** A function is entered under the name the call graph knows it by: its parameters are values it was handed. */
-  entered(fn: PyNode, name: string): void {
+  entered(fn: SyntaxNode, name: string): void {
     this.functions.set(fn, name);
   }
 
   /** What a call names, as the call graph follows it. */
-  named(callee: PyNode): string | undefined {
+  named(callee: SyntaxNode): string | undefined {
     return this.receivers.named(callee);
   }
 
   /** The class an expression gives an object of, or what of the file gives it, by the name the file knows it by. */
-  classOf(e: PyNode): string | undefined {
+  classOf(e: SyntaxNode): string | undefined {
     return this.receivers.classOf(e);
   }
 
   /** The values an expression carries. */
-  of(node: PyNode | null | undefined): Values {
+  of(node: SyntaxNode | null | undefined): Values {
     if (!node) return NONE;
     const x = unwrapped(node);
     if (x.type === 'identifier') return this.held.of(this.scopes.nameOf(x));
@@ -116,39 +116,39 @@ export class PythonCarried {
   }
 
   /** The values in an expression's text: not those an object it gives holds under a name. */
-  inText(node: PyNode | null | undefined): CarriedValue[] {
+  inText(node: SyntaxNode | null | undefined): CarriedValue[] {
     return asText(this.of(node));
   }
 
   /** The values that can end the text an expression gives and write what they like after it: not those a pattern matched whole. */
-  freeInText(node: PyNode | null | undefined): CarriedValue[] {
+  freeInText(node: SyntaxNode | null | undefined): CarriedValue[] {
     return this.inText(node).filter((v) => !v.shaped);
   }
 
   /** What of what it was handed a function was seen to give back. */
-  givenBack(fn: PyNode, name: string): Values {
+  givenBack(fn: SyntaxNode, name: string): Values {
     return together((this.returned.get(fn) ?? []).map((values) => values.filter((v) => v.parameter?.of === name)));
   }
 
   /** What a name was last given, as it is written; undefined for one the file gives nothing. */
-  givenTo(name: PyNode): PyNode | undefined {
+  givenTo(name: SyntaxNode): SyntaxNode | undefined {
     const kept = this.scopes.nameOf(name);
     return this.written.get(kept) ?? (kept.scope === this.root ? this.scopes.declaredAtTop(name.text) : undefined);
   }
 
   /** What the objects of a class keep under a name, as a method of it reads it (`self.session`). */
-  keptUnder(e: PyNode): { value: PyNode; type: PyNode | null } | undefined {
+  keptUnder(e: SyntaxNode): { value: SyntaxNode; type: SyntaxNode | null } | undefined {
     return this.receivers.keptUnder(e);
   }
 
   /** The text a name was last given, or its file keeps under it, as it is written. */
-  constant(id: PyNode): PyNode | undefined {
+  constant(id: SyntaxNode): SyntaxNode | undefined {
     const value = this.givenTo(id);
     return value?.type === 'string' || value?.type === 'concatenated_string' ? value : undefined;
   }
 
   /** A text written in the file, in place or under a name. */
-  private textOf(e: PyNode): string | undefined {
+  private textOf(e: SyntaxNode): string | undefined {
     const x = unwrapped(e);
     return strValue(x.type === 'identifier' ? this.constant(x) : x);
   }
@@ -156,13 +156,13 @@ export class PythonCarried {
   // ── The walk ─────────────────────────────────────────────────────────────
 
   /** A node is entered, before what is in it is read. */
-  enter(n: PyNode): void {
+  enter(n: SyntaxNode): void {
     if (n.type === 'for_statement') this.bind(n.childForFieldName('left'), this.itemsOf(n.childForFieldName('right')));
     this.flow.enter(n);
   }
 
   /** A node is left: all that is in it has been read. */
-  leave(n: PyNode): void {
+  leave(n: SyntaxNode): void {
     if (n.type === 'assignment') this.assigned(n);
     else if (n.type === 'augmented_assignment') this.added(n);
     else if (n.type === 'as_pattern') this.kept(n);
@@ -173,7 +173,7 @@ export class PythonCarried {
 
   // ── What an expression carries ───────────────────────────────────────────
 
-  private readOf(x: PyNode): Values {
+  private readOf(x: SyntaxNode): Values {
     const input = this.requests.read(x);
     if (input) return input;
     switch (x.type) {
@@ -210,12 +210,12 @@ export class PythonCarried {
   }
 
   /** A part of an expression, read where what guards it is known (`sort if sort in SORTS else "id"`). */
-  private guarded(part: PyNode | null | undefined): Values {
+  private guarded(part: SyntaxNode | null | undefined): Values {
     return part ? this.flow.reading(part, () => this.of(part)) : NONE;
   }
 
   /** A part of the request that was checked where it is read, read again. */
-  private asChecked(x: PyNode, values: Values): Values {
+  private asChecked(x: SyntaxNode, values: Values): Values {
     if (this.checkedParts.size === 0 || values.length === 0) return values;
     const place = placeOf(x);
     const kept = place && this.checkedParts.get(`${place.name.text}.${place.path}`);
@@ -233,19 +233,19 @@ export class PythonCarried {
   }
 
   /** What a function is handed as a parameter. One another function fills, a number, or a framework's own object carries nothing. */
-  private ofParameter(fn: PyNode, name: string): Values {
+  private ofParameter(fn: SyntaxNode, name: string): Values {
     const found = this.scopes.parameterOf(fn, name);
     const of = this.functions.get(fn);
     if (!found || found.at < 0 || of === undefined) return NONE;
     const { at, p } = found;
-    const declared = (id: string): PyNode | undefined => this.scopes.declaredAtTop(id);
+    const declared = (id: string): SyntaxNode | undefined => this.scopes.declaredAtTop(id);
     if (isPlain(p, declared)) return NONE;
     const pattern = patternOf(p, declared);
     return [{ parameter: { of, at }, itself: true, ...(pattern && isPlainPattern(this.textOf(pattern), true) ? { shaped: true } : { leads: true }) }];
   }
 
   /** What a function written in place is called with: each item of the list it is handed over with (`map(lambda c: …, columns)`). */
-  private ofLambdaName(fn: PyNode, name: string): Values {
+  private ofLambdaName(fn: SyntaxNode, name: string): Values {
     const call = fn.parent?.parent;
     if (call?.type !== 'call' || !/^(map|filter)$/.test(call.childForFieldName('function')?.text ?? '')) return NONE;
     const [first, ...lists] = positional(call);
@@ -254,7 +254,7 @@ export class PythonCarried {
   }
 
   /** `x['name']`, `x[0]`, `x[1:]`: what is read by a key is what the object holds, not the key. */
-  private ofItem(x: PyNode): Values {
+  private ofItem(x: SyntaxNode): Values {
     const values = this.of(x.childForFieldName('value'));
     const key = x.childForFieldName('subscript');
     if (key?.type === 'slice') return moved(values);
@@ -262,7 +262,7 @@ export class PythonCarried {
     return name === undefined ? anyOf(values) : propertyOf(values, name);
   }
 
-  private ofOperation(x: PyNode): Values {
+  private ofOperation(x: SyntaxNode): Values {
     const left = x.childForFieldName('left')!;
     const right = x.childForFieldName('right')!;
     switch (x.childForFieldName('operator')?.type) {
@@ -286,7 +286,7 @@ export class PythonCarried {
   }
 
   /** What is written into a text, piece by piece: a text's own, and the values put into it. */
-  private piecesOf(node: PyNode): Piece[] {
+  private piecesOf(node: SyntaxNode): Piece[] {
     const x = unwrapped(node);
     if (x.type === 'concatenated_string') return x.namedChildren.flatMap((c) => this.piecesOf(c));
     if (x.type !== 'string') return [{ values: this.of(x) }];
@@ -299,7 +299,7 @@ export class PythonCarried {
   }
 
   /** `"… %s … %d" % (name, count)`: each conversion takes a value of the list, or the one it names; a number is no text. */
-  private formatted(template: PyNode, given: PyNode): Piece[] {
+  private formatted(template: SyntaxNode, given: SyntaxNode): Piece[] {
     const text = this.textOf(template);
     const from = unwrapped(given);
     if (text === undefined) return [...this.piecesOf(template), { values: inOne(this.of(from)) }];
@@ -313,7 +313,7 @@ export class PythonCarried {
   }
 
   /** `"… {} … {name}".format(a, name=b)`. */
-  private replaced(template: PyNode, call: PyNode): Piece[] {
+  private replaced(template: SyntaxNode, call: SyntaxNode): Piece[] {
     const text = this.textOf(template);
     const args = positional(call);
     const named = keywordArguments(call);
@@ -331,7 +331,7 @@ export class PythonCarried {
   }
 
   /** A list written out: each item at its position, until a list spread into it makes the positions after it unknown. */
-  private ofList(x: PyNode): Values {
+  private ofList(x: SyntaxNode): Values {
     const spread = x.namedChildren.findIndex((e) => e.type === 'list_splat');
     return together(x.namedChildren.map((e, i) => {
       if (e.type === 'list_splat') return moved(this.of(e));
@@ -339,7 +339,7 @@ export class PythonCarried {
     }));
   }
 
-  private ofObject(x: PyNode): Values {
+  private ofObject(x: SyntaxNode): Values {
     return together(x.namedChildren.map((p) => {
       if (p.type === 'dictionary_splat') return this.of(p.namedChildren[0]);
       if (p.type !== 'pair') return NONE;
@@ -348,7 +348,7 @@ export class PythonCarried {
   }
 
   /** `[f"{c} = ?" for c in fields if c in ALLOWED]`: a list of what the body makes of each item; of an object, going through it gives its names. */
-  private ofComprehension(x: PyNode): Values {
+  private ofComprehension(x: SyntaxNode): Values {
     const body = x.childForFieldName('body');
     if (!body) return NONE;
     return this.flow.reading(body, () => (body.type !== 'pair' ? this.of(body).flatMap((v) => put(v, ANY_ITEM))
@@ -356,13 +356,13 @@ export class PythonCarried {
   }
 
   /** The items of what a loop runs over. */
-  private itemsOf(over: PyNode | null): Values {
+  private itemsOf(over: SyntaxNode | null): Values {
     return propertyOf(this.of(over), ANY_ITEM);
   }
 
   // ── Calls ────────────────────────────────────────────────────────────────
 
-  private ofCall(x: PyNode): Values {
+  private ofCall(x: SyntaxNode): Values {
     const callee = unwrapped(x.childForFieldName('function')!);
     const name = lastName(callee);
     const args = positional(x);
@@ -384,31 +384,31 @@ export class PythonCarried {
   }
 
   /** An object made with its fields named (`Filter(term=q, limit=5)`): each holds what it is given. What is handed by position goes through the class. */
-  private madeOf(callee: PyNode, call: PyNode): Values {
+  private madeOf(callee: SyntaxNode, call: SyntaxNode): Values {
     const named = [...keywordArguments(call)].flatMap(([name, value]) => this.of(value).flatMap((v) => put(v, name)));
     return together([named, this.through(callee, call, (at) => typeof at === 'number')]);
   }
 
   /** What was checked against a class (`Page.model_validate(body)`): an object of it, whose fields are what the class says; against anything else, what it was. */
-  private shapedAs(schema: PyNode, value: PyNode): Values {
+  private shapedAs(schema: SyntaxNode, value: SyntaxNode): Values {
     return IS_CLASS.test(lastName(schema) ?? '') ? this.calledWith(this.of(value), this.named(schema) ?? '', 'self') : this.of(value);
   }
 
   /** Whether what a function is called on is a module the file imports (`os.path`, `json`), not a value. */
-  private namesModule(e: PyNode): boolean {
+  private namesModule(e: SyntaxNode): boolean {
     let x = e;
     while (x.type === 'attribute') x = x.childForFieldName('object')!;
     return x.type === 'identifier' && x.text !== 'request' && this.importedFrom.has(x.text) && this.of(x).length === 0;
   }
 
   /** The module a function is called of, or was imported from. */
-  private moduleOf(callee: PyNode): string | undefined {
+  private moduleOf(callee: SyntaxNode): string | undefined {
     const from = callee.type === 'attribute' ? callee.childForFieldName('object')! : callee;
     return from.type === 'identifier' ? this.importedFrom.get(from.text) : undefined;
   }
 
   /** Functions of the language that give the items they are handed in another shape. */
-  private handedThrough(name: string, args: readonly PyNode[]): Values | undefined {
+  private handedThrough(name: string, args: readonly SyntaxNode[]): Values | undefined {
     if (name === 'enumerate') return this.itemsOf(args[0] ?? null).flatMap((v) => put(v, '1')).flatMap((v) => put(v, ANY_ITEM));
     if (name === 'zip') return together(args.map((a, i) => this.itemsOf(a).flatMap((v) => put(v, String(i))).flatMap((v) => put(v, ANY_ITEM))));
     if (name === 'map') return args[0] && this.ofEach(args[0], args.slice(1)).flatMap((v) => put(v, ANY_ITEM));
@@ -422,7 +422,7 @@ export class PythonCarried {
   }
 
   /** What a function gives of each item of the lists it is handed over with: `map(shlex.quote, names)`, `map(lambda c: f"{c} = ?", columns)`. */
-  private ofEach(fn: PyNode, lists: readonly PyNode[]): Values {
+  private ofEach(fn: SyntaxNode, lists: readonly SyntaxNode[]): Values {
     const x = unwrapped(fn);
     if (x.type === 'lambda') return this.of(x.childForFieldName('body'));
     const name = lastName(x);
@@ -432,7 +432,7 @@ export class PythonCarried {
   }
 
   /** The items a function lets through: `filter(lambda c: c in ALLOWED, columns)`. */
-  private letThrough(fn: PyNode, list: PyNode | undefined): Values {
+  private letThrough(fn: SyntaxNode, list: SyntaxNode | undefined): Values {
     const [name] = fn.type === 'lambda' ? fn.childForFieldName('parameters')?.namedChildren ?? [] : [];
     const body = name && fn.childForFieldName('body');
     const said = body ? this.said.when(body, true).find((c) => !c.items && unwrapped(c.value).text === name.text) : undefined;
@@ -441,7 +441,7 @@ export class PythonCarried {
   }
 
   /** `os.path.join(base, name)` is written like a text, one after the other; an address joined to another may take its place. */
-  private rewritten(name: string, args: readonly PyNode[]): Values {
+  private rewritten(name: string, args: readonly SyntaxNode[]): Values {
     const parts = args[0] && unwrapped(args[0]);
     // `urlunsplit((scheme, host, path, query, ""))`: an address, part by part
     if (/^urlun(split|parse)$/.test(name) && parts && LISTS.has(parts.type) && parts.namedChildren.length > 1) {
@@ -452,7 +452,7 @@ export class PythonCarried {
   }
 
   /** What a method gives: what it is called on, with what it writes in; a value of it by name; its pieces. */
-  private ofMethod(object: PyNode, name: string, call: PyNode): Values {
+  private ofMethod(object: SyntaxNode, name: string, call: SyntaxNode): Values {
     const args = positional(call);
     if (name === 'format') return writtenInOrder(this.replaced(object, call));
     if (name === 'join') return this.joined(object, args[0]);
@@ -470,7 +470,7 @@ export class PythonCarried {
   }
 
   /** `" ".join([program, *arguments])`: the items one after the other. Of a list made elsewhere, only an item known to be the first starts the text. */
-  private joined(separator: PyNode, list: PyNode | undefined): Values {
+  private joined(separator: SyntaxNode, list: SyntaxNode | undefined): Values {
     const x = list && unwrapped(list);
     if (x && LISTS.has(x.type) && x.namedChildren.every((c) => c.type !== 'list_splat')) return writtenInOrder(x.namedChildren.flatMap((c, i) => [...(i > 0 ? this.piecesOf(separator) : []), ...this.piecesOf(c)]));
     const starts = (v: CarriedValue): boolean => v.leads === true && v.under?.split('.', 1)[0] === '0';
@@ -478,7 +478,7 @@ export class PythonCarried {
   }
 
   /** `body.get("sort", "name")`: what the object holds under the name, or the default. A row asked for by its key (`session.get(Order, id)`) is what was kept, and `type=int` makes a number of it. */
-  private byName(object: PyNode, args: readonly PyNode[], call: PyNode): Values {
+  private byName(object: SyntaxNode, args: readonly SyntaxNode[], call: SyntaxNode): Values {
     const named = keywordArguments(call);
     const type = named.get('type') ?? args[2];
     if ((args[0] && IS_CLASS.test(lastName(args[0]) ?? '')) || (type && ANSWERS.has(lastName(type) ?? ''))) return NONE;
@@ -488,7 +488,7 @@ export class PythonCarried {
   }
 
   /** What a call gives back, for all that is known here: each value it was handed, through it. */
-  private through(callee: PyNode, call: PyNode, which: (at: ArgumentPlace) => boolean = () => true): Values {
+  private through(callee: SyntaxNode, call: SyntaxNode, which: (at: ArgumentPlace) => boolean = () => true): Values {
     const to = this.named(callee) ?? '';
     return together(argumentsOf(call).filter(({ at }) => which(at)).map(({ at, value }) => this.calledWith(this.of(value), to, at)));
   }
@@ -506,7 +506,7 @@ export class PythonCarried {
   private ahead: PythonCarried | undefined;
 
   /** The request input a function of the file reads itself and gives back (`def term(): return request.args.get("q")`, `self.term()`). */
-  private readBy(callee: PyNode): Values {
+  private readBy(callee: SyntaxNode): Values {
     const fn = this.deep > 0 ? this.scopes.functionCalled(callee) : undefined;
     if (!fn) return NONE;
     this.ahead ??= new PythonCarried(this.root, this.importedFrom, this.deep - 1);
@@ -515,7 +515,7 @@ export class PythonCarried {
     return input;
   }
 
-  private inputGivenBy(fn: PyNode): Values {
+  private inputGivenBy(fn: SyntaxNode): Values {
     let values = this.read.get(fn);
     if (!values) {
       this.read.set(fn, NONE); // one that gives back what it gives itself says nothing more
@@ -525,7 +525,7 @@ export class PythonCarried {
     return values;
   }
 
-  private walk(n: PyNode | null): void {
+  private walk(n: SyntaxNode | null): void {
     if (!n || n.type === 'function_definition' || n.type === 'class_definition') return;
     this.enter(n);
     for (const c of n.namedChildren) this.walk(c);
@@ -534,7 +534,7 @@ export class PythonCarried {
 
   // ── What a name holds from here on ───────────────────────────────────────
 
-  private assigned(n: PyNode): void {
+  private assigned(n: SyntaxNode): void {
     const right = n.childForFieldName('right');
     const left = n.childForFieldName('left');
     if (!right || !left) return;
@@ -545,12 +545,12 @@ export class PythonCarried {
     if (left.type === 'identifier' && value) this.wrote(left, value);
   }
 
-  private wrote(id: PyNode, value: PyNode): void {
+  private wrote(id: SyntaxNode, value: SyntaxNode): void {
     this.written.set(this.scopes.nameIn(this.scopes.giving(id), id.text), value);
   }
 
   /** `query += f" AND name = '{name}'"`: what is given is added to what the name held. */
-  private added(n: PyNode): void {
+  private added(n: SyntaxNode): void {
     const left = n.childForFieldName('left');
     const right = n.childForFieldName('right');
     if (left?.type !== 'identifier' || !right) return;
@@ -560,7 +560,7 @@ export class PythonCarried {
   }
 
   /** `with open(path) as file`: the name holds what the call gives. */
-  private kept(n: PyNode): void {
+  private kept(n: SyntaxNode): void {
     const target = n.childForFieldName('alias')?.namedChildren[0];
     const value = n.namedChildren[0];
     if (!target || !value || n.parent?.type !== 'with_item') return;
@@ -570,25 +570,25 @@ export class PythonCarried {
   }
 
   /** A name of the function, or the file, code stands in holds these values from here on. */
-  private gives(id: PyNode, values: Values): void {
+  private gives(id: SyntaxNode, values: Values): void {
     this.givesName(id, id.text, values);
   }
 
-  private givesName(at: PyNode, text: string, values: Values): void {
+  private givesName(at: SyntaxNode, text: string, values: Values): void {
     const name = this.scopes.nameIn(this.scopes.giving(at), text);
     name.given = true;
     this.held.give(name, values);
   }
 
   /** What is given to a target is what each name of it holds. */
-  private bind(target: PyNode | null | undefined, values: Values): void {
+  private bind(target: SyntaxNode | null | undefined, values: Values): void {
     if (!target) return;
     if (target.type === 'attribute' || target.type === 'subscript') return this.putAt(target, values);
     for (const name of namesOf(target)) this.givesName(target, name, taken(target, values, name) ?? NONE);
   }
 
   /** `filters["name"] = value`, `self.url = url`: the object holds it at that path, in place of what it held there. */
-  private putAt(target: PyNode, values: Values): void {
+  private putAt(target: SyntaxNode, values: Values): void {
     const names: string[] = [];
     let at = target;
     while (at.type === 'attribute' || at.type === 'subscript') {
@@ -604,7 +604,7 @@ export class PythonCarried {
   }
 
   /** A call made for what it does: `clauses.append(clause)`, `filters.update(body)` put what they are handed into what they are called on; `assert_known(sort in SORTS)` comes back only when that holds. */
-  private done(call: PyNode): void {
+  private done(call: SyntaxNode): void {
     const callee = unwrapped(call.childForFieldName('function')!);
     const method = lastName(callee) ?? '';
     const args = positional(call);
@@ -619,7 +619,7 @@ export class PythonCarried {
   // ── What is checked ──────────────────────────────────────────────────────
 
   /** What checks say of what names hold is known from here on. */
-  private know(checks: ReadonlyArray<Check<PyNode>>): void {
+  private know(checks: ReadonlyArray<Check<SyntaxNode>>): void {
     for (const { value, limit, items } of checks) {
       const place = placeOf(value, items);
       if (!place) continue;
@@ -637,7 +637,7 @@ export class PythonCarried {
   }
 
   /** `if request.args["sort"] not in SORTS: abort(400)`: what is known of a part of the request wherever it is read the same way. */
-  private limitPart(value: PyNode, request: string, path: string, limit: Limit): void {
+  private limitPart(value: SyntaxNode, request: string, path: string, limit: Limit): void {
     const ofItems = path.endsWith(`.${ANY_ITEM}`);
     const part = ofItems ? path.slice(0, -ANY_ITEM.length - 1) : path;
     const key = `${request}.${part}`;
@@ -647,7 +647,7 @@ export class PythonCarried {
   }
 
   /** `for column in columns:` starts a round: what is found of each item by its end is known of all of them after the loop. */
-  private roundStarts(loop: PyNode): void {
+  private roundStarts(loop: SyntaxNode): void {
     const item = loop.childForFieldName('left');
     if (loop.type !== 'for_statement' || item?.type !== 'identifier') return;
     const name = this.scopes.nameIn(this.scopes.giving(loop), item.text);
@@ -656,7 +656,7 @@ export class PythonCarried {
     this.held.give(round, SENT);
   }
 
-  private roundEnds(loop: PyNode): (() => void) | undefined {
+  private roundEnds(loop: SyntaxNode): (() => void) | undefined {
     const item = loop.childForFieldName('left');
     const list = loop.childForFieldName('right');
     const name = loop.type === 'for_statement' && item?.type === 'identifier' ? this.scopes.nameIn(this.scopes.giving(loop), item.text) : undefined;
@@ -685,14 +685,14 @@ const pieces = (values: Values): CarriedValue[] => values.flatMap((v) => [...(v.
 const inOne = (values: Values): CarriedValue[] => values.flatMap((v) => (v.under !== undefined ? [inside(v)] : v.itself && !v.through ? [...propertyOf([v], ANY_ITEM)] : [v]));
 
 /** The value at the end of `a = b = value`. */
-function lastRight(n: PyNode): PyNode | null {
-  let at: PyNode | null = n;
+function lastRight(n: SyntaxNode): SyntaxNode | null {
+  let at: SyntaxNode | null = n;
   while (at?.type === 'assignment') at = at.childForFieldName('right');
   return at;
 }
 
 /** What a name of a target is given of the value: the item at its position, or, past a `*rest`, one at no known place. */
-function taken(target: PyNode, values: Values, name: string): Values | undefined {
+function taken(target: SyntaxNode, values: Values, name: string): Values | undefined {
   if (target.type === 'identifier') return target.text === name ? values : undefined;
   const spread = target.namedChildren.findIndex((c) => c.type === 'list_splat_pattern');
   for (const [i, child] of target.namedChildren.entries()) {

@@ -150,3 +150,17 @@ export const COMMON_METHODS_PYTHON: ReadonlySet<string> = new Set([
   // Requests and their answers
   'post', 'patch', 'head', 'request', 'raise_for_status', 'getlist', 'warning', 'exception', 'critical',
 ]);
+
+/** The same for Go: what the standard library's types and nearly every package's have. */
+export const COMMON_METHODS_GO: ReadonlySet<string> = new Set([
+  // Errors, text, readers and writers
+  'Error', 'String', 'Unwrap', 'Is', 'As', 'Read', 'Write', 'Close', 'Seek', 'Flush', 'Reset', 'Len', 'Less', 'Swap', 'Bytes', 'Next', 'Scan', 'Text', 'Err', 'WriteString', 'ReadAll', 'Copy',
+  'MarshalJSON', 'UnmarshalJSON', 'MarshalText', 'UnmarshalText', 'Encode', 'Decode', 'Marshal', 'Unmarshal', 'Sum', 'Size', 'Name', 'Mode', 'Type', 'Kind', 'Value', 'Format', 'Unix', 'Sub', 'Before', 'After', 'Equal',
+  // Maps, lists, contexts and what goroutines share
+  'Get', 'Set', 'Add', 'Del', 'Delete', 'Has', 'Load', 'Store', 'Range', 'Keys', 'Values', 'Push', 'Pop', 'Append', 'Lock', 'Unlock', 'RLock', 'RUnlock', 'Wait', 'Done', 'Go', 'Do', 'Start', 'Stop', 'Run', 'Send', 'Recv', 'Cancel', 'Deadline', 'Clone',
+  // Logging, tests and flags
+  'Print', 'Printf', 'Println', 'Log', 'Logf', 'Debug', 'Debugf', 'Info', 'Infof', 'Warn', 'Warnf', 'Errorf', 'Fatal', 'Fatalf', 'With', 'WithField', 'WithError', 'Msg', 'Msgf', 'Str', 'Int', 'Parse', 'Helper',
+  // HTTP, its frameworks and databases
+  'ServeHTTP', 'Header', 'WriteHeader', 'Cookie', 'FormValue', 'PathValue', 'Context', 'WithContext', 'Handle', 'HandleFunc', 'Group', 'Use', 'Bind', 'JSON', 'HTML', 'Status', 'Param', 'Query', 'QueryRow', 'Exec', 'Prepare', 'Begin', 'Commit', 'Rollback', 'Ping',
+  'First', 'Find', 'Where', 'Order', 'Limit', 'Offset', 'Save', 'Create', 'Update', 'Updates', 'Count', 'Model', 'Post', 'Put', 'Patch', 'Head', 'Request', 'Listen', 'Serve', 'Shutdown', 'Validate', 'Init', 'Execute',
+]);

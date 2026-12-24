@@ -19,10 +19,10 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { extractorVersion } from './code-version.js';
-import type { TsFileFacts } from './extract/typescript.js';
+import type { FileFacts } from './extract/file-facts.js';
 
 /** Facts as a cache file keeps them: as extracted, before anything across files was resolved, with the set of frameworks as a list. */
-type KeptFacts = Omit<TsFileFacts, 'frameworks'> & { frameworks: string[] };
+type KeptFacts = Omit<FileFacts, 'frameworks'> & { frameworks: string[] };
 
 interface CacheFile {
   version: string;
@@ -32,9 +32,9 @@ interface CacheFile {
 /** Facts of files by their content, from one analysis to the next. */
 export interface FactCache {
   /** The facts of this file as it is now, when they were kept; a fresh copy each time. */
-  get(path: string, content: string, followed?: boolean): TsFileFacts | undefined;
+  get(path: string, content: string, followed?: boolean): FileFacts | undefined;
   /** Keeps the facts of this file as it is now (a copy: what is done to them afterwards does not reach the cache). */
-  set(path: string, content: string, facts: TsFileFacts, followed?: boolean): void;
+  set(path: string, content: string, facts: FileFacts, followed?: boolean): void;
 }
 
 const keyOf = (path: string, content: string, followed: boolean): string =>
@@ -61,7 +61,7 @@ export class FileFactCache implements FactCache {
     return new FileFactCache(file, kept);
   }
 
-  get(path: string, content: string, followed = true): TsFileFacts | undefined {
+  get(path: string, content: string, followed = true): FileFacts | undefined {
     const key = keyOf(path, content, followed);
     const facts = this.kept.get(key);
     if (!facts) return undefined;
@@ -71,7 +71,7 @@ export class FileFactCache implements FactCache {
     return { ...copy, frameworks: new Set(copy.frameworks) };
   }
 
-  set(path: string, content: string, facts: TsFileFacts, followed = true): void {
+  set(path: string, content: string, facts: FileFacts, followed = true): void {
     this.extracted++;
     this.used.set(keyOf(path, content, followed), structuredClone({ ...facts, frameworks: [...facts.frameworks] }));
   }

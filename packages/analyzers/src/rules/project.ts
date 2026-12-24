@@ -3,6 +3,7 @@
  * data migrations, accessibility and API contracts.
  */
 
+import { posix } from 'node:path';
 import { addUnder, appendAll, inVersionRanges, isProgrammingLanguage, largest, plural, routeName, versionBefore, inTextOrder } from '@recurrsive/core';
 import type { AdvisoryFact, EndpointFact, EnvVarFact, FileFact, PackageFact, ProjectFacts, Severity } from '@recurrsive/core';
 import type { FactIndex, NotAssessed, RepositoryFacts, Rule, RuleHit } from './framework.js';
@@ -15,7 +16,20 @@ const IMPLICIT_RUNTIME_DEPS = new Set([
   '@prisma/client', 'dotenv', 'source-map-support', 'tailwindcss', 'postcss', 'autoprefixer', 'server-only', 'client-only',
 ]);
 
-const STANDARD_ENV = /^(NODE_ENV|PORT|HOST|HOSTNAME|CI|HOME|PATH|TZ|DEBUG|PWD|USER|SHELL|LANG|TERM|NODE_OPTIONS|NEXT_RUNTIME|VERCEL(_.*)?|npm_.*|GITHUB_.*|RUNNER_.*|PYTHONPATH|VIRTUAL_ENV|LOG_LEVEL|NO_COLOR|FORCE_COLOR)$/;
+/** Variables nobody has to be told of: those a runtime, a host, a shell, a terminal, an operating system or a service manager sets for every program. */
+const STANDARD_ENV = new RegExp(`^(${[
+  'NODE_ENV|PORT|HOST|HOSTNAME|CI|HOME|PATH|TZ|DEBUG|PWD|USER|SHELL|LANG|TERM|NODE_OPTIONS|NEXT_RUNTIME|VERCEL(_.*)?|npm_.*|GITHUB_.*|RUNNER_.*|PYTHONPATH|VIRTUAL_ENV|LOG_LEVEL|NO_COLOR|FORCE_COLOR',
+  // Go's own, and what every HTTP client reads
+  'GO(PATH|ROOT|BIN|OS|ARCH|CACHE|FLAGS|DEBUG|MAXPROCS|MEMLIMIT|GC|PROXY)|CGO_.*|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|SSL_CERT_(FILE|DIR)',
+  // Shells, terminals and desktops
+  'EDITOR|VISUAL|PAGER|BROWSER|LOGNAME|LC_\\w+|COLUMNS|LINES|COLORTERM|TERM_PROGRAM(_VERSION)?|TMUX(_PANE)?|STY|DISPLAY|WAYLAND_DISPLAY|XDG_\\w+|DBUS_SESSION_BUS_ADDRESS|SSH_(AUTH_SOCK|CLIENT|CONNECTION|TTY)|TMPDIR|SUDO_\\w+|WSL_\\w+|WT_SESSION',
+  // Windows
+  'APPDATA|LOCALAPPDATA|PROGRAMDATA|ProgramData|PROGRAMFILES|ProgramFiles|ProgramW6432|USERPROFILE|USERNAME|COMSPEC|ComSpec|SYSTEMROOT|SystemRoot|WINDIR|windir|TEMP|TMP|PATHEXT|HOMEDRIVE|HOMEPATH',
+  // What a tool is told where it is and whose, by whoever runs it
+  'GIT_(DIR|WORK_TREE|INDEX_FILE|CONFIG(_\\w+)?|AUTHOR_\\w+|COMMITTER_\\w+|SSH(_COMMAND)?|ASKPASS|EDITOR|PAGER|TERMINAL_PROMPT|EXEC_PATH)|DOCKER_(HOST|CONFIG|CERT_PATH|TLS_VERIFY|CONTEXT)|KUBECONFIG|KUBERNETES_(SERVICE|PORT)_?\\w*|TERMUX_\\w+|ANDROID_(ROOT|DATA)',
+  // systemd
+  'NOTIFY_SOCKET|WATCHDOG_(USEC|PID)|LISTEN_(PID|FDS|FDNAMES)|JOURNAL_STREAM|INVOCATION_ID',
+].join('|')})$`);
 
 function declaredIn(chain: PackageFact[], name: string): boolean {
   return chain.some((p) => name in p.dependencies || name in p.devDependencies || name in p.peerDependencies
@@ -295,7 +309,7 @@ export const dependencyRules: Rule[] = [
     category: 'developer_experience',
     severity: 'low',
     precision: 0.6,
-    basis: 'Declared in `dependencies` but never imported by any file of the package (an import of a subpath such as `pkg/sub` counts as an import of `pkg`), not named by its scripts, a stylesheet, a tool\'s configuration, a path into node_modules or a bundler\'s name for what it holds (`~icons/lucide/x`), and not a peer dependency (per the lockfile) of a package it imports; packages loaded implicitly by frameworks/drivers are excluded',
+    basis: 'Declared in `dependencies` but never imported by any file of the package (an import of a subpath such as `pkg/sub` counts as an import of `pkg`), not named by its scripts, a stylesheet, a tool\'s configuration, code that loads a module by a name worked out as it runs (`require(DRIVERS[kind])`), a path into node_modules or a bundler\'s name for what it holds (`~icons/lucide/x`), and not a peer dependency (per the lockfile) of a package it imports; packages loaded implicitly by frameworks/drivers are excluded',
     rationale: 'Unused dependencies add install time, image size and supply-chain exposure (every package can run install scripts) for no benefit.',
     fix: 'Remove them (confirm with a clean install and test run), or move build-only tools to devDependencies.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
@@ -415,10 +429,11 @@ export const dependencyRules: Rule[] = [
 
 /**
  * Routes that serve a file crawlers, browsers and scanners ask for by a fixed
- * name. They are part of a site, not operations of its API, and no API
+ * name, and those that serve the API's description itself or the pages that
+ * show it. They are part of a site, not operations of its API, and no API
  * description lists them.
  */
-const SITE_FILE = /^\/(?:robots\.txt|sitemap[\w-]*\.xml|favicon\.ico|(?:site\.)?manifest\.(?:json|webmanifest)|\.well-known\/.+)$/i;
+const SITE_FILE = /^\/(?:robots\.txt|sitemap[\w-]*\.xml|favicon\.ico|(?:site\.)?manifest\.(?:json|webmanifest)|\.well-known\/.+)$|\/(?:swagger(?:-ui)?|redoc|api-docs|openapi)(?:\.(?:json|ya?ml))?(?:\/[^{:]*)?(?:\/?[:*{][^/]*)?$/i;
 
 /** A path that is only the root: a router's or a controller's own, mounted elsewhere, so it does not say which route it is. */
 const UNPLACED = /^\/$/;
@@ -529,17 +544,21 @@ function byMethod(items: ReadonlyArray<{ method: string }>): Map<string, number>
   return count;
 }
 
-const packageDirOf = (route: EndpointFact, ix: FactIndex): string => ix.packageOf(route.loc.file)?.dir ?? '';
+/** The package a route is in: the manifest's, or in Go, where one module holds many, the directory. */
+const packageDirOf = (route: EndpointFact, ix: FactIndex): string =>
+  (ix.files.get(route.loc.file)?.language === 'go' ? posix.dirname(route.loc.file) : ix.packageOf(route.loc.file)?.dir ?? '');
 
 /**
  * The packages a description is of: those with the route that answers an
  * operation best, the one whose path agrees with it the furthest. A second
  * service of the repository has a route that ends like an operation
  * (`/ping`, where the document says `/server/ping`), and is not described
- * by it when the first one has that operation's own route.
+ * by it when the first one has that operation's own route. Where two have it
+ * alike (a proxy passes on some of an API's routes), it is of the one that
+ * answers more of the document.
  */
 function describedPackages(ops: ReadonlyArray<{ method: string; norm: string }>, code: EndpointFact[], ix: FactIndex): Set<string> {
-  const described = new Set<string>();
+  const answering: string[][] = [];
   const placed = new ByPath<{ route: EndpointFact; path: string }>();
   for (const route of code) {
     const path = normalizePath(route.path);
@@ -550,9 +569,14 @@ function describedPackages(ops: ReadonlyArray<{ method: string; norm: string }>,
       .filter(({ route }) => route.method === op.method)
       .map(({ route, path }) => ({ route, agrees: Math.min(op.norm.length, path.length) }));
     const best = largest(agreeing.map((a) => a.agrees));
-    for (const { route, agrees } of agreeing) if (agrees === best) described.add(packageDirOf(route, ix));
+    answering.push([...new Set(agreeing.filter(({ agrees }) => agrees === best).map(({ route }) => packageDirOf(route, ix)))]);
   }
-  return described;
+  const answers = new Map<string, number>();
+  for (const packages of answering) for (const dir of packages) answers.set(dir, (answers.get(dir) ?? 0) + 1);
+  return new Set(answering.flatMap((packages) => {
+    const most = largest(packages.map((dir) => answers.get(dir)!));
+    return packages.filter((dir) => answers.get(dir) === most);
+  }));
 }
 
 /**
@@ -601,12 +625,14 @@ function descriptionBuilder(routes: EndpointFact[], packages: PackageFact[]): st
  * The environment variables product code reads that someone deploying it has
  * to provide: not the standard ones of a runtime, and not what the repository
  * sets itself, in the code it ships or the configuration it is built with (a
- * test or a script that sets a variable provides it to no deployment).
+ * test or a script that sets a variable provides it to no deployment), nor
+ * what the program's own help names.
  */
 function providedFromOutside(facts: ProjectFacts, ix: FactIndex): EnvVarFact[] {
   const ships = (file: string): boolean => ix.isProduct(file) || ix.role(file) === 'config' || ix.role(file) === 'build';
   const setHere = new Set(facts.envVars.filter((e) => e.sets && ships(e.loc.file)).map((e) => e.name));
-  return facts.envVars.filter((e) => !e.sets && ix.isProduct(e.loc.file) && !STANDARD_ENV.test(e.name) && !setHere.has(e.name));
+  const inHelp = new Set(facts.envVars.filter((e) => e.inHelp && ix.isProduct(e.loc.file)).map((e) => e.name));
+  return facts.envVars.filter((e) => !e.sets && ix.isProduct(e.loc.file) && !STANDARD_ENV.test(e.name) && !setHere.has(e.name) && !inHelp.has(e.name));
 }
 
 /** The package a path is in, by the path alone: an example is in a package whether or not anything else was read of it. */
@@ -677,12 +703,12 @@ export const docsRules: Rule[] = [
   },
   {
     id: 'docs.undocumented-env-vars',
-    languages: ['js', 'python'],
+    languages: ['js', 'python', 'go'],
     title: 'Environment variables written down nowhere',
     category: 'documentation',
     severity: 'low',
     precision: 0.85,
-    basis: 'Names read via process.env / os.environ in product code, compared with what the people who configure the project read: the keys of the .env example files of the package the code is in (or of one above it), and every document and deployment configuration that names the variable. One entry per variable, at the first place it is read. A variable the repository sets itself (an assignment in shipped code, the env block of a Next.js configuration, a bundler\'s define, the ENV of the image a Dockerfile builds) is nobody\'s to provide. Standard runtime variables are ignored',
+    basis: 'Names read via process.env, os.environ or Go\'s os.Getenv (through the project\'s own function too, and those a field\'s tag or a flag names) in product code, compared with what the people who configure the project read: the keys of the .env example files of the package the code is in (or of one above it), and every document and deployment configuration that names the variable. One entry per variable, at the first place it is read. A variable the repository sets itself (an assignment in shipped code, the environment it gives a process it starts, the env block of a Next.js configuration, a bundler\'s define, the ENV of the image a Dockerfile builds) is nobody\'s to provide, and one the program\'s own help lists beside its flag is written down there. Variables a runtime, a shell, an operating system or a service manager sets are ignored',
     rationale: 'Configuration that is written down nowhere is discovered at runtime, usually as a production incident or a broken local setup.',
     fix: 'Add each variable to the env example, or to the document that lists the configuration, with what it does and whether it is required.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.1 },
@@ -697,7 +723,9 @@ export const docsRules: Rule[] = [
         // An example speaks for the package it is in and for the packages under it
         const covering = examples.filter((example) => example.dir === '' || dir === example.dir || dir.startsWith(`${example.dir}/`));
         const inExamples = new Set(covering.flatMap((example) => example.keys ?? []));
-        const missing = [...variables.keys()].filter((name) => !inExamples.has(name) && !referenced.has(name)).sort();
+        // What a field's tag names may be the end of what the program reads: a longer name that ends so is the variable's
+        const isWritten = (name: string, read: EnvVarFact): boolean => [inExamples, referenced].some((names) => names.has(name) || (read.endsWith === true && [...names].some((n) => n.endsWith(`_${name}`))));
+        const missing = [...variables].filter(([name, read]) => !isWritten(name, read)).map(([name]) => name).sort();
         return notWrittenDown(dir, missing, variables, covering.map((example) => example.path));
       });
     },
@@ -902,8 +930,8 @@ function uncheckedWrites(facts: ProjectFacts, ix: FactIndex): Array<EndpointFact
   return [...byHandler.values()];
 }
 
-/** How a body is declared and checked, in each framework's own terms. */
-const BODY_CHECK: Readonly<Record<EndpointFact['framework'], string>> = {
+/** How a body is declared and checked, in the terms of each framework the rule's languages have. */
+const BODY_CHECK: Readonly<Partial<Record<EndpointFact['framework'], string>>> & { unknown: string } = {
   fastify: 'in Fastify, a `schema` on the route',
   express: 'in Express, a schema (zod, valibot) the handler or a middleware parses the body with',
   koa: 'in Koa, a schema (zod, valibot) the handler or a middleware parses the body with',
@@ -928,8 +956,8 @@ const BODY_CHECK: Readonly<Record<EndpointFact['framework'], string>> = {
 /** What to do about the handlers reported, in the terms of the frameworks they are written with. */
 function howToCheckABody(reported: readonly EndpointFact[]): string {
   const frameworks = [...new Set(reported.map((e) => e.framework))].sort();
-  const ways = frameworks.map((framework) => BODY_CHECK[framework]);
-  return `Declare what each body may hold and refuse a request that does not fit: ${ways.join('; ')}. Take only the fields the handler means to accept.`;
+  const ways = new Set(frameworks.map((framework) => BODY_CHECK[framework] ?? BODY_CHECK.unknown));
+  return `Declare what each body may hold and refuse a request that does not fit: ${[...ways].join('; ')}. Take only the fields the handler means to accept.`;
 }
 
 export const apiRules: Rule[] = [
@@ -958,15 +986,15 @@ export const apiRules: Rule[] = [
   },
   {
     id: 'api.duplicate-route',
-    languages: ['js', 'python'],
+    languages: ['js', 'python', 'go'],
     // Concludes from the routes the project registers: where its framework's routes are not read, it is said not to have run
     needs: ['code.routes'],
     title: 'Same route registered twice',
     category: 'reliability',
     severity: 'medium',
     precision: 0.9,
-    basis: 'Identical method + path registered more than once on the same application, router, controller or list of URL patterns in a file; where a path is a reading of a regular expression, the same expression too, and where the code gives a route a version, the same version; not one in each arm of a condition, of which one runs',
-    rationale: 'Depending on the framework the second registration throws at startup (Fastify) or never runs because the first one answers (Express, Koa, Hono, Django), so one handler is dead code that looks live.',
+    basis: 'Identical method + path registered more than once on the same application, router, controller or list of URL patterns in a file; where a path is a reading of a regular expression, the same expression too, and where the code gives a route a version, the same version, and what else it asks of a request (a host, a header, a query: Go\'s Gorilla); not one in each arm of a condition, of which one runs, nor, on a router a whole Go program shares, one in each of two functions',
+    rationale: 'Depending on the framework the second registration throws at startup (Fastify, Go\'s net/http, Gin) or never runs because the first one answers (Express, Koa, Hono, Django), so one handler is dead code that looks live.',
     fix: 'Remove or merge the duplicate registration.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
     check: (facts, ix) => {
@@ -977,7 +1005,7 @@ export const apiRules: Rule[] = [
         const on = seen.get(k) ?? seen.set(k, new Map()).get(k)!;
         // Two regular expressions that read as one path are one route only when they are the same expression
         // nor are two versions of one path, nor what two arms of a condition register: one of them runs
-        const where = `${e.router ?? ''}|${e.arm ?? ''}|${e.pattern ?? ''}|${e.version ?? ''}`;
+        const where = `${e.router ?? ''}|${e.arm ?? ''}|${e.pattern ?? ''}|${e.version ?? ''}|${e.asksMore ?? ''}`;
         addUnder(on, where, e);
       }
       return [...seen].flatMap(([key, on]) => {
@@ -988,16 +1016,16 @@ export const apiRules: Rule[] = [
   },
   {
     id: 'api.spec-drift',
-    languages: ['js', 'python'],
+    languages: ['js', 'python', 'go'],
     // Concludes from the routes the project registers: where its framework's routes are not read, it is said not to have run
     needs: ['code.routes'],
     title: 'API description out of sync with the code',
     category: 'documentation',
     severity: 'medium',
     precision: 0.7,
-    basis: 'Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalized, a route at every address its router is mounted at as far as the code says one, prefix differences beyond that tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, are not API operations; a route the code keeps out of the description is not missing from it; a path that is only `/` is a router\'s whose mount path could not be read, and is not compared; a document none of whose operations is a route in code describes another API, or routes the analysis does not read, and is not compared; in a repository of several packages it describes those whose routes answer its operations best, and another service\'s routes are not missing from it). Where the routes\' framework builds the description from them (FastAPI, or @nestjs/swagger, @fastify/swagger, @hono/zod-openapi, hono-openapi, tsoa, drf-spectacular, drf-yasg, flask-smorest, APIFlask, flask-openapi3, Flask-RESTX or SpecTree as a dependency), a document out of date is one copy to generate again, not a page to write per route',
+    basis: 'Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalized, a route at every address its router is mounted at as far as the code says one, prefix differences beyond that tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, and the description itself with the pages that show it (/openapi.json, /swagger/*), are not API operations; a route the code keeps out of the description is not missing from it; a path that is only `/` is a router\'s whose mount path could not be read, and is not compared; a document none of whose operations is a route in code describes another API, or routes the analysis does not read, and is not compared; routes a tool wrote from the description answer it; in a repository of several packages, which in Go are directories, it describes those whose routes answer its operations best, and another service\'s routes are not missing from it). Where the routes\' framework builds the description from them (FastAPI, or @nestjs/swagger, @fastify/swagger, @hono/zod-openapi, hono-openapi, tsoa, drf-spectacular, drf-yasg, flask-smorest, APIFlask, flask-openapi3, Flask-RESTX or SpecTree as a dependency), a document out of date is one copy to generate again, not a page to write per route',
     rationale: 'Clients, SDK generators and API gateways rely on the description; undocumented routes are unusable or untested by consumers, and documented-but-removed routes break them.',
-    fix: 'Generate the OpenAPI document from route schemas (e.g. @fastify/swagger, zod-to-openapi) and check it in CI.',
+    fix: 'Generate the OpenAPI document from the code and check it in CI: from the routes\' schemas (@fastify/swagger or zod-to-openapi in TypeScript, huma in Go), or from comments beside the handlers (swaggo/swag in Go).',
     effort: { baseHours: 2, perOccurrenceHours: 0.25 },
     // Routes may be registered in source that was not read: an operation without a route in the code that was is not said to have none
     notAssessed: (facts) => {
@@ -1007,7 +1035,8 @@ export const apiRules: Rule[] = [
         : undefined;
     },
     check: (facts, ix) => {
-      const routes = facts.endpoints.filter((e) => ix.isProduct(e.loc.file) && !SITE_FILE.test(e.path));
+      // A server a tool wrote from the description answers it: nothing is said of its routes, and they are the ones described
+      const routes = [...facts.endpoints.filter((e) => ix.isProduct(e.loc.file)), ...facts.generatedEndpoints ?? []].filter((e) => !SITE_FILE.test(e.path));
       // A route registered for every method answers any operation on its path; it is not itself an operation to document
       const code = routes.filter((e) => e.method !== 'ALL');
       const routesByPath = byAddress(routes);
@@ -1020,10 +1049,11 @@ export const apiRules: Rule[] = [
       const ops = specs.flatMap((s) => s.ops);
       // A route the code keeps out of the description is not missing from it, nor is one whose path does not say where it is
       const packages = describedPackages(ops, code, ix);
-      const described = code.filter((e) => packages.has(packageDirOf(e, ix)) && !e.hidden && !UNPLACED.test(normalizePath(e.path)));
+      const described = code.filter((e) => packages.has(packageDirOf(e, ix)) && !e.hidden && !UNPLACED.test(normalizePath(e.path)) && ix.isProduct(e.loc.file));
       const opsByPath = new ByPath<{ method: string }>();
       for (const o of ops) opsByPath.add(o.norm, o);
-      const undocumented = described.filter((e) => !addressesOf(e).some((path) => opsByPath.matching(path).some((o) => o.method === e.method)));
+      // What answers GET answers HEAD: a route that says so itself is described with it
+      const undocumented = described.filter((e) => !addressesOf(e).some((path) => opsByPath.matching(path).some((o) => o.method === e.method || (e.method === 'HEAD' && o.method === 'GET'))));
       // Such a route may answer a documented operation: only operations they are too few to answer are without a route
       const noRouteSeen = ops.filter((o) => !isRoute(o));
       const withoutRoute = byMethod(noRouteSeen);

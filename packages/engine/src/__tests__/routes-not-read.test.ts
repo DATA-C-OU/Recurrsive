@@ -46,7 +46,7 @@ describe('a project that answers requests with a framework whose routes are not 
     const run = await analyzed(PYRAMID);
     expect(run.facts.frameworks).toContain('pyramid');
     expect(run.facts.endpoints).toEqual([]);
-    const reason = 'the project answers requests with Pyramid, whose routes Recurrsive does not read (it reads those of Express, Fastify, Hono, Koa, Next.js, NestJS, Flask, FastAPI, Django, Nuxt, Astro, Remix, React Router, SvelteKit, SolidStart, Starlette, aiohttp, Tornado and Falcon)';
+    const reason = 'the project answers requests with Pyramid, whose routes Recurrsive does not read (it reads those of Express, Fastify, Hono, Koa, Next.js, NestJS, Flask, FastAPI, Django, Nuxt, Astro, Remix, React Router, SvelteKit, SolidStart, Starlette, aiohttp, Tornado, Falcon, net/http, Gin, Echo, chi, Fiber, gorilla/mux and HttpRouter)';
     expect(forRoutes(run.coverage.evidenceSkipped)).toEqual(ABOUT_ROUTES.map((ruleId) => ({ ruleId, needId: 'code.routes', state: 'unavailable', reason })));
     expect(run.coverage.complete).toBe(false);
     expect(describeCoverage(run.coverage)).toContain(reason);
@@ -72,6 +72,6 @@ describe('a project that answers requests with a framework whose routes are not 
 describe('the table of web frameworks', () => {
   it('names each once, and says in one sentence whose routes are read', () => {
     expect(new Set(WEB_FRAMEWORKS.map((f) => f.id)).size).toBe(WEB_FRAMEWORKS.length);
-    expect(frameworksWithRoutesRead()).toBe('Express, Fastify, Hono, Koa, Next.js, NestJS, Flask, FastAPI, Django, Nuxt, Astro, Remix, React Router, SvelteKit, SolidStart, Starlette, aiohttp, Tornado and Falcon');
+    expect(frameworksWithRoutesRead()).toBe('Express, Fastify, Hono, Koa, Next.js, NestJS, Flask, FastAPI, Django, Nuxt, Astro, Remix, React Router, SvelteKit, SolidStart, Starlette, aiohttp, Tornado, Falcon, net/http, Gin, Echo, chi, Fiber, gorilla/mux and HttpRouter');
   });
 });

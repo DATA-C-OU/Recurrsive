@@ -1,7 +1,7 @@
 # @recurrsive/engine
 
 The one analysis pipeline of Recurrsive. `analyzeProject()` reads a directory
-(TypeScript and JavaScript with the TypeScript compiler, Python with
+(TypeScript and JavaScript with the TypeScript compiler, Python and Go with
 tree-sitter, manifests, CI workflows, Dockerfiles and the git history),
 extracts typed facts, builds the knowledge graph, runs the rules of
 `@recurrsive/analyzers` and ranks what they find into opportunities with

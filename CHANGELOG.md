@@ -31,6 +31,43 @@ they remain in the git history.
   what an object keeps. Recurrsive had it in its own server, where a moment
   without the database could have cost a project its history (fixed since);
   the rule finds it there.
+- Go is read, with the TypeScript, JavaScript and Python before it: its
+  functions and their complexity, calls followed through packages, types and
+  interfaces, imports led to the files that declare what is used, the
+  environment, HTTP requests, dropped errors, and the routes of net/http, Gin,
+  Echo, chi, Fiber, gorilla/mux and HttpRouter at their whole address. 10 of
+  the 38 rules that read code check it: requests that may wait without end,
+  dropped errors, certificates that are not checked, complex functions,
+  hotspots, files that change together, code only one person changes,
+  undocumented variables, duplicate routes and drift from an OpenAPI
+  description. The rest (request data, model calls and others) do not read Go
+  yet, and an analysis of a Go project names them as no part of it. On
+  sixteen public Go projects of 21 to 1,578 files it reads 1,009 routes and
+  leads 966 to the function that answers; a plain search of the code found
+  six more, whose path is not written out where they are registered.
+- A rule is given the code in the languages it says it reads and no other, so
+  in a project of several it reports nothing it was not measured on.
+- A certificate that is not checked because a setting asks for it
+  (`if (options.insecure)`, `if !c.VerifyTLS`, past `if (!insecure) return`)
+  is a choice of whoever runs the program and is not reported, in every
+  language; nor is one Go code checks itself (`VerifyConnection`).
+- A variable a program sets itself, for itself or for a process it starts
+  (`spawn(…, { env: { …process.env, CHILD: '1' } })`, `env["CHILD"] = "1"`,
+  `append(os.Environ(), "CHILD=1")`), is nobody's to document. Python's
+  `os.environ["X"] = …` was read as a read of it.
+- The example of an environment is known by its name whatever stands before or
+  between: `server.env.example`, `example.env`, `.env.local.sample`.
+- The routes that serve an API's description, and the pages that show it
+  (`/openapi.json`, `/swagger/*`), are no operations of the API.
+- A package loaded by a name worked out as the code runs
+  (`require(DRIVERS[kind])`, `import(name)`, `require.resolve('x')`) is used
+  when that file writes its name, and is not reported as one nothing imports.
+  Recurrsive said it of its own two parsers.
+- Variables a shell, a terminal, an operating system or a service manager
+  sets (`EDITOR`, `XDG_CONFIG_HOME`, `NOTIFY_SOCKET`) are nobody's to document.
+- An OpenAPI description answered by routes a tool wrote from it is not
+  compared with other routes of the project; and where two packages answer an
+  operation alike, it describes the one that answers more of the document.
 - A rule says which languages it reads, and a project with no code in any of
   them is not told that the rule ran. A project written in Python alone read
   "All 52 rules ran", among them the ones about React's images and TypeScript's

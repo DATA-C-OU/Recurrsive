@@ -7,7 +7,7 @@
 import { addUnder } from '@recurrsive/core';
 import type { SymbolFact } from '@recurrsive/core';
 import { isPlainPattern } from './carried-values.js';
-import type { PyNode } from './python-tree.js';
+import type { SyntaxNode } from './syntax-tree.js';
 import { keywordArguments, positional, strValue } from './python-syntax.js';
 
 /** Types whose values are never text someone chose. */
@@ -31,7 +31,7 @@ const PLAIN = new Set([
 const HOLDS_SEVERAL = new Set(['List', 'list', 'Set', 'set', 'Sequence', 'Iterable', 'Tuple', 'tuple', 'FrozenSet', 'frozenset']);
 
 /** What the file declares at its top level under a name: a type kept there (`SortBy = Literal["name", "id"]`) is what it stands for. */
-export type Declared = (name: string) => PyNode | undefined;
+export type Declared = (name: string) => SyntaxNode | undefined;
 /** A type kept under a name is followed through this many names. */
 const MOST_ALIASES = 4;
 
@@ -39,14 +39,14 @@ const MOST_ALIASES = 4;
 const last = (name: string): string => name.slice(name.lastIndexOf('.') + 1);
 
 /** What a name kept for a type stands for, as an expression; undefined for a class, and for what is no type. */
-function aliased(name: string, declared: Declared): PyNode | undefined {
+function aliased(name: string, declared: Declared): SyntaxNode | undefined {
   const kept = declared(name);
   return kept && ['subscript', 'binary_operator', 'identifier', 'attribute'].includes(kept.type) || (kept?.type === 'call' && /(^|\.)con[a-z]+$/.test(kept.childForFieldName('function')?.text ?? '')) ? kept : undefined;
 }
 
 /** What a type is made of, wrappers taken off: the names it may be, as they are written (`int`, `uuid.UUID`, `schemas.Order`). */
-function namesIn(type: PyNode, declared: Declared, deep = MOST_ALIASES): string[] {
-  const inner = (n: PyNode): string[] => namesIn(n, declared, deep);
+function namesIn(type: SyntaxNode, declared: Declared, deep = MOST_ALIASES): string[] {
+  const inner = (n: SyntaxNode): string[] => namesIn(n, declared, deep);
   switch (type.type) {
     case 'type':
       return type.namedChildren.flatMap(inner);
@@ -83,19 +83,19 @@ function namesIn(type: PyNode, declared: Declared, deep = MOST_ALIASES): string[
 const nothing: Declared = () => undefined;
 
 /** Whether a type's values are never text someone chose: a number, a flag, a date, one of the words it lists. */
-export function neverText(type: PyNode | null | undefined, declared = nothing): boolean {
+export function neverText(type: SyntaxNode | null | undefined, declared = nothing): boolean {
   if (!type) return false;
   const names = namesIn(type, declared);
   return names.length > 0 && names.every((n) => NEVER_TEXT.has(last(n))) && names.some((n) => n !== 'None');
 }
 
 /** The class of the project's, or of a package's, a type names, as it is written (`Order`, `schemas.Order`); undefined for the language's own types. */
-export function classIn(type: PyNode | null | undefined, declared = nothing): string | undefined {
+export function classIn(type: SyntaxNode | null | undefined, declared = nothing): string | undefined {
   return type ? namesIn(type, declared).find((n) => /^[A-Za-z_][\w.]*$/.test(n) && !PLAIN.has(last(n))) : undefined;
 }
 
 /** Whether a type's values are lists of what it names (`list[Order]`, `Sequence[Order] | None`). */
-function holdsSeveral(type: PyNode | null | undefined): boolean {
+function holdsSeveral(type: SyntaxNode | null | undefined): boolean {
   if (!type) return false;
   if (type.type === 'type' || type.type === 'union_type' || type.type === 'binary_operator') return type.namedChildren.some(holdsSeveral);
   if (type.type !== 'subscript' && type.type !== 'generic_type') return false;
@@ -107,13 +107,13 @@ function holdsSeveral(type: PyNode | null | undefined): boolean {
 /** A parameter a function declares: its name, its type and its default. */
 export interface Parameter {
   name: string;
-  type: PyNode | null;
-  value: PyNode | null;
-  node: PyNode;
+  type: SyntaxNode | null;
+  value: SyntaxNode | null;
+  node: SyntaxNode;
 }
 
 /** The parameters of a function a value can be handed as, in order; those that take what is left (`*args`, `**options`) are not among them. */
-export function parametersOf(fn: PyNode): Parameter[] {
+export function parametersOf(fn: SyntaxNode): Parameter[] {
   const out: Parameter[] = [];
   for (const node of fn.childForFieldName('parameters')?.namedChildren ?? []) {
     if (node.type === 'identifier') out.push({ name: node.text, type: null, value: null, node });
@@ -129,36 +129,36 @@ export function parametersOf(fn: PyNode): Parameter[] {
 }
 
 /** Whether a decorator of a function has this name (`@staticmethod`). */
-function decoratedAs(fn: PyNode, name: string): boolean {
+function decoratedAs(fn: SyntaxNode, name: string): boolean {
   return fn.parent?.type === 'decorated_definition' && fn.parent.namedChildren.some((d) => d.type === 'decorator' && d.namedChildren[0]?.text === name);
 }
 
 /** The class a function is a method of, or undefined. */
-function classAround(fn: PyNode): PyNode | undefined {
+function classAround(fn: SyntaxNode): SyntaxNode | undefined {
   const holder = fn.parent?.type === 'decorated_definition' ? fn.parent.parent : fn.parent;
   return holder?.type === 'block' && holder.parent?.type === 'class_definition' ? holder.parent : undefined;
 }
 
 /** What a method calls the object, or the class, it is called on; undefined for a function, and for a method called on neither. */
-export function ownName(fn: PyNode): string | undefined {
+export function ownName(fn: SyntaxNode): string | undefined {
   return classAround(fn) && !decoratedAs(fn, 'staticmethod') ? parametersOf(fn)[0]?.name : undefined;
 }
 
 /** What a function is handed by whoever calls it: its parameters, without the object a method is called on. */
-export function handedParameters(fn: PyNode): Parameter[] {
+export function handedParameters(fn: SyntaxNode): Parameter[] {
   const own = ownName(fn);
   const all = parametersOf(fn);
   return own !== undefined && all[0]?.name === own ? all.slice(1) : all;
 }
 
 /** Whether a call says a parameter is filled by another function (`Depends(get_db)`). */
-const isDependency = (e: PyNode | null | undefined): boolean => e?.type === 'call' && /(^|\.)(Depends|Security)$/.test(e.childForFieldName('function')?.text ?? '');
+const isDependency = (e: SyntaxNode | null | undefined): boolean => e?.type === 'call' && /(^|\.)(Depends|Security)$/.test(e.childForFieldName('function')?.text ?? '');
 
 /** The call that says which function fills a parameter: its default, or a note of its type (`Annotated[Session, Depends(get_db)]`), also when either is kept under a name. */
-export function dependencyOf(p: Parameter, declared: Declared): PyNode | undefined {
+export function dependencyOf(p: Parameter, declared: Declared): SyntaxNode | undefined {
   const kept = p.value?.type === 'identifier' ? declared(p.value.text) : p.value;
   if (kept && isDependency(kept)) return kept;
-  const find = (n: PyNode | null | undefined, deep: number): PyNode | undefined => {
+  const find = (n: SyntaxNode | null | undefined, deep: number): SyntaxNode | undefined => {
     if (!n || isDependency(n)) return n ?? undefined;
     if (n.type === 'identifier') return deep > 0 ? find(aliased(n.text, declared), deep - 1) : undefined;
     for (const child of n.namedChildren) { const found = find(child, deep); if (found) return found; }
@@ -177,12 +177,12 @@ const isKeptObject = (p: Parameter, declared: Declared): boolean => (p.value?.ty
 export const isPlain = (p: Parameter, declared: Declared): boolean => dependencyOf(p, declared) !== undefined || isKeptObject(p, declared) || neverText(p.type, declared) || neverTextByDefault(p.value) || FRAMEWORK_TYPES.test(classIn(p.type, declared) ?? '');
 
 /** Whether a default says a parameter is a number or a flag (`limit=20`, `desc=False`). */
-const neverTextByDefault = (e: PyNode | null): boolean => e !== null && ['integer', 'float', 'true', 'false'].includes(e.type);
+const neverTextByDefault = (e: SyntaxNode | null): boolean => e !== null && ['integer', 'float', 'true', 'false'].includes(e.type);
 
 type Field = NonNullable<SymbolFact['fields']>[number];
 
 /** What a class or a function declares of its values, for whoever calls it from another file. */
-export function declaredTypes(node: PyNode, declared: Declared): Pick<SymbolFact, 'parameters' | 'returns' | 'fields' | 'enumerates' | 'extends' | 'ownText' | 'takesAnyName'> {
+export function declaredTypes(node: SyntaxNode, declared: Declared): Pick<SymbolFact, 'parameters' | 'returns' | 'fields' | 'enumerates' | 'extends' | 'ownText' | 'takesAnyName'> {
   if (node.type === 'function_definition') {
     const parameters = handedParameters(node).map((p) => {
       const type = classIn(p.type, declared);
@@ -216,7 +216,7 @@ export function declaredTypes(node: PyNode, declared: Declared): Pick<SymbolFact
 const ALLOWS_ANY_NAME = /^(model_config|class Config)\b[^]{0,400}extra["']?\s*[=:]\s*(["']allow["']|Extra\.allow)/;
 
 /** The methods a class checks its fields with, by the field: pydantic's `@field_validator("sort")`. */
-function checkedBy(statements: readonly PyNode[]): Map<string, string[]> {
+function checkedBy(statements: readonly SyntaxNode[]): Map<string, string[]> {
   const by = new Map<string, string[]>();
   for (const st of statements) {
     if (st.type !== 'decorated_definition') continue;
@@ -231,7 +231,7 @@ function checkedBy(statements: readonly PyNode[]): Map<string, string[]> {
 }
 
 /** Notes of a type, or a default, that say what a text may be: `Query(pattern=…)`, `Field(regex=…)`, `StringConstraints(pattern=…)`. */
-function patternIn(e: PyNode | null | undefined, declared: Declared, deep = MOST_ALIASES): PyNode | undefined {
+function patternIn(e: SyntaxNode | null | undefined, declared: Declared, deep = MOST_ALIASES): SyntaxNode | undefined {
   if (!e) return undefined;
   if (e.type === 'identifier') { const kept = deep > 0 ? aliased(e.text, declared) : undefined; return kept && patternIn(kept, declared, deep - 1); }
   const said = e.type === 'call' ? keywordArguments(e) : undefined;
@@ -241,10 +241,10 @@ function patternIn(e: PyNode | null | undefined, declared: Declared, deep = MOST
 }
 
 /** What a pattern written for a parameter says it may be (`Query(pattern="^[a-z]+$")`, as its default or a note of its type), as the code writes it. */
-export const patternOf = (p: Parameter, declared: Declared): PyNode | undefined => patternIn(p.value?.type === 'call' ? p.value : undefined, declared) ?? patternIn(p.type, declared);
+export const patternOf = (p: Parameter, declared: Declared): SyntaxNode | undefined => patternIn(p.value?.type === 'call' ? p.value : undefined, declared) ?? patternIn(p.type, declared);
 
 /** Whether a field's type, or its default, holds it to a pattern of plain characters. */
-function isShaped(type: PyNode, value: PyNode | null, declared: Declared): boolean {
+function isShaped(type: SyntaxNode, value: SyntaxNode | null, declared: Declared): boolean {
   const pattern = patternIn(value?.type === 'call' ? value : undefined, declared) ?? patternIn(type, declared);
   return pattern !== undefined && isPlainPattern(strValue(pattern.type === 'identifier' ? declared(pattern.text) : pattern), true);
 }

@@ -16,7 +16,7 @@
 import type { FactLocation, Presence } from '@recurrsive/core';
 import { bodyUse } from './python-input.js';
 import { armOf, keywordArguments, parameterNames, positional, pythonCodeText, strValue } from './python-syntax.js';
-import type { PyNode } from './python-tree.js';
+import type { SyntaxNode } from './syntax-tree.js';
 
 /** A name as a file refers to it: the module its first part was imported from, and the names after. */
 export interface PyRef {
@@ -134,7 +134,7 @@ const RESTRICTS: ReadonlyMap<string, string[]> = new Map([
 ]);
 
 /** The dotted name an expression is, when it is one: `a`, `a.b.c`. */
-function dotted(n: PyNode | null | undefined): string[] | undefined {
+function dotted(n: SyntaxNode | null | undefined): string[] | undefined {
   if (!n) return undefined;
   if (n.type === 'identifier') return [n.text];
   if (n.type !== 'attribute') return undefined;
@@ -144,7 +144,7 @@ function dotted(n: PyNode | null | undefined): string[] | undefined {
 }
 
 /** The method names an expression lists: `"GET"`, `["GET", "POST"]`, `("post",)`; undefined when it is anything else. */
-function methodsListed(nodes: readonly PyNode[]): string[] | undefined {
+function methodsListed(nodes: readonly SyntaxNode[]): string[] | undefined {
   const items = nodes.length === 1 && (nodes[0]!.type === 'list' || nodes[0]!.type === 'tuple' || nodes[0]!.type === 'set') ? nodes[0]!.namedChildren : nodes;
   const methods = items.map((item) => strValue(item)?.toUpperCase());
   return methods.length > 0 && methods.every((m): m is string => m !== undefined && HTTP_METHODS.has(m)) ? methods : undefined;
@@ -220,7 +220,7 @@ export function regexAsPath(source: string): string {
 }
 
 /** A function or a class with its decorators, when it has any. */
-function definitionOf(n: PyNode): { definition: PyNode; decorators: PyNode[] } | undefined {
+function definitionOf(n: SyntaxNode): { definition: SyntaxNode; decorators: SyntaxNode[] } | undefined {
   if (n.type === 'function_definition' || n.type === 'class_definition') return { definition: n, decorators: [] };
   if (n.type !== 'decorated_definition') return undefined;
   const definition = n.childForFieldName('definition');
@@ -228,8 +228,8 @@ function definitionOf(n: PyNode): { definition: PyNode; decorators: PyNode[] } |
 }
 
 /** The statements of a module or a block, with those of the conditions and `try` blocks written at the same level. */
-function statementsOf(block: PyNode): PyNode[] {
-  return block.namedChildren.flatMap((statement): PyNode[] => {
+function statementsOf(block: SyntaxNode): SyntaxNode[] {
+  return block.namedChildren.flatMap((statement): SyntaxNode[] => {
     if (statement.type === 'if_statement' || statement.type === 'try_statement' || statement.type === 'with_statement') {
       return statement.namedChildren.flatMap((part) => {
         if (part.type === 'block') return statementsOf(part);
@@ -246,7 +246,7 @@ class DjangoFile {
   /** Module-level names bound to a plain string. */
   private readonly strings = new Map<string, string>();
   /** Module-level names and the expression each is bound to first. */
-  private readonly bound = new Map<string, PyNode>();
+  private readonly bound = new Map<string, SyntaxNode>();
   /** The functions and classes the module defines. */
   private readonly defined = new Set<string>();
   private readonly lists = new Map<string, UrlListFact>();
@@ -254,7 +254,7 @@ class DjangoFile {
   private readonly writtenAt = new Map<UrlEntry, number>();
   readonly views: ViewFact[] = [];
 
-  constructor(private readonly path: string, private readonly root: PyNode) {}
+  constructor(private readonly path: string, private readonly root: SyntaxNode) {}
 
   read(): { urlLists: UrlListFact[]; views: ViewFact[] } {
     this.readImports(this.root);
@@ -277,7 +277,7 @@ class DjangoFile {
       || /\.register\(/.test(this.root.text);
   }
 
-  private loc(n: PyNode): FactLocation {
+  private loc(n: SyntaxNode): FactLocation {
     return { file: this.path, line: n.startPosition.row + 1, column: n.startPosition.column + 1, endLine: n.endPosition.row + 1 };
   }
 
@@ -288,7 +288,7 @@ class DjangoFile {
   }
 
   /** An entry takes its place in a list. */
-  private enter(list: string, entry: UrlEntry, written: PyNode): void {
+  private enter(list: string, entry: UrlEntry, written: SyntaxNode): void {
     const arm = armOf(written);
     const placed = arm === undefined ? entry : { ...entry, arm };
     this.list(list).entries.push(placed);
@@ -300,7 +300,7 @@ class DjangoFile {
    * runs: each entry is given the binding it follows, so that a rule which
    * compares the entries of a list compares those of one binding.
    */
-  private variants(statements: readonly PyNode[]): void {
+  private variants(statements: readonly SyntaxNode[]): void {
     const boundAt = new Map<string, number[]>();
     for (const statement of statements) {
       const assignment = statement.type === 'expression_statement' ? statement.namedChildren[0] : undefined;
@@ -325,8 +325,8 @@ class DjangoFile {
   // ── Names ──────────────────────────────────────────────────────────────
 
   /** Every import of the file, wherever it is written: the local name and what it stands for. */
-  private readImports(root: PyNode): void {
-    const open: PyNode[] = [root];
+  private readImports(root: SyntaxNode): void {
+    const open: SyntaxNode[] = [root];
     for (let n = open.pop(); n; n = open.pop()) {
       if (n.type === 'import_statement' || n.type === 'import_from_statement') this.readImport(n);
       // In the order they are written: a later import of a name is the one the name holds
@@ -334,7 +334,7 @@ class DjangoFile {
     }
   }
 
-  private readImport(n: PyNode): void {
+  private readImport(n: SyntaxNode): void {
     if (n.type === 'import_statement') {
       for (const c of n.namedChildren) {
         const aliased = c.type === 'aliased_import';
@@ -360,7 +360,7 @@ class DjangoFile {
   }
 
   /** What a module-level statement binds: a string, an expression, a definition. */
-  private bind(statement: PyNode): void {
+  private bind(statement: SyntaxNode): void {
     const defined = definitionOf(statement)?.definition.childForFieldName('name')?.text;
     if (defined) this.defined.add(defined);
     const assignment = statement.type === 'expression_statement' ? statement.namedChildren[0] : undefined;
@@ -374,7 +374,7 @@ class DjangoFile {
   }
 
   /** The reference an expression is: a name through the file's imports, with the attributes after it. */
-  private ref(n: PyNode | null | undefined): PyRef | undefined {
+  private ref(n: SyntaxNode | null | undefined): PyRef | undefined {
     const names = dotted(n);
     if (!names) return undefined;
     const imported = this.imports.get(names[0]!);
@@ -386,7 +386,7 @@ class DjangoFile {
   }
 
   /** The name of what a call calls, when it is a plain name. */
-  private called(call: PyNode): string | undefined {
+  private called(call: SyntaxNode): string | undefined {
     const callee = call.childForFieldName('function');
     return callee?.type === 'identifier' ? callee.text : undefined;
   }
@@ -399,10 +399,10 @@ class DjangoFile {
    * the start, where it is a prefix a deployment sets, and written as a
    * parameter elsewhere.
    */
-  private route(n: PyNode | undefined, regex: boolean): { route: string; routeRef?: PyRef; pattern?: string } {
+  private route(n: SyntaxNode | undefined, regex: boolean): { route: string; routeRef?: PyRef; pattern?: string } {
     if (!n) return { route: '' };
     type Part = { text: string } | { unknown: string };
-    const parts = (node: PyNode): Part[] => {
+    const parts = (node: SyntaxNode): Part[] => {
       const plain = strValue(node);
       if (plain !== undefined) return [{ text: plain }];
       if (node.type === 'string') {
@@ -461,7 +461,7 @@ class DjangoFile {
   private readonly leadsTo = new Map<string, UrlTarget | undefined>();
 
   /** What a pattern's second argument leads to. */
-  private target(n: PyNode | undefined): UrlTarget | undefined {
+  private target(n: SyntaxNode | undefined): UrlTarget | undefined {
     if (!n) return undefined;
     if (n.type === 'string') {
       // A view named by a string, as old projects wrote them: `'app.views.index'`
@@ -488,7 +488,7 @@ class DjangoFile {
     return { kind: 'view', ref: this.ref(n)! };
   }
 
-  private targetOfCall(call: PyNode): UrlTarget | undefined {
+  private targetOfCall(call: SyntaxNode): UrlTarget | undefined {
     const callee = call.childForFieldName('function');
     if (callee?.type === 'identifier' && callee.text === 'include' && (this.fromDjango('include') || !this.imports.has('include'))) return this.included(call);
     if (callee?.type === 'attribute' && callee.childForFieldName('attribute')?.text === 'as_view') {
@@ -515,7 +515,7 @@ class DjangoFile {
   }
 
   /** What `include(…)` takes in. */
-  private included(call: PyNode): UrlTarget | undefined {
+  private included(call: SyntaxNode): UrlTarget | undefined {
     let what = positional(call)[0] ?? keywordArguments(call).get('arg');
     // `include((patterns, 'app_name'), namespace=…)`: the patterns are the first of the pair
     if (what?.type === 'tuple' && what.namedChildren.length >= 1) what = what.namedChildren[0];
@@ -527,7 +527,7 @@ class DjangoFile {
   }
 
   /** The list an expression names: one of this file, or one bound in another. */
-  private listNamed(n: PyNode): UrlTarget | undefined {
+  private listNamed(n: SyntaxNode): UrlTarget | undefined {
     const names = dotted(n);
     if (!names) {
       // `router.get_urls()`
@@ -541,8 +541,8 @@ class DjangoFile {
   }
 
   /** The list a pattern is written in, from where it stands in the file. */
-  private listOf(pattern: PyNode): string | undefined {
-    for (let at = pattern.parent, below: PyNode = pattern; at; below = at, at = at.parent) {
+  private listOf(pattern: SyntaxNode): string | undefined {
+    for (let at = pattern.parent, below: SyntaxNode = pattern; at; below = at, at = at.parent) {
       if (at.type === 'call') {
         const callee = at.childForFieldName('function');
         // In a list written inside `include([...])`
@@ -567,8 +567,8 @@ class DjangoFile {
    * level; inside a function, only a parameter of it, which is the list its
    * caller hands over (`add_urls(0)`).
    */
-  private nameIn(name: string, at: PyNode): string | undefined {
-    let fn: PyNode | null = at.parent;
+  private nameIn(name: string, at: SyntaxNode): string | undefined {
+    let fn: SyntaxNode | null = at.parent;
     while (fn && fn.type !== 'function_definition' && fn.type !== 'class_definition') fn = fn.parent;
     if (!fn) return name;
     if (fn.type !== 'function_definition' || fn.parent?.type === 'block') return undefined;
@@ -578,8 +578,8 @@ class DjangoFile {
   }
 
   /** Where each parameter of a function stands, listed once for the function. */
-  private readonly parametersOf = new Map<PyNode, Map<string, number>>();
-  private parameterIndex(fn: PyNode): Map<string, number> {
+  private readonly parametersOf = new Map<SyntaxNode, Map<string, number>>();
+  private parameterIndex(fn: SyntaxNode): Map<string, number> {
     let index = this.parametersOf.get(fn);
     if (!index) {
       index = new Map();
@@ -590,7 +590,7 @@ class DjangoFile {
   }
 
   /** Every `path()`, `re_path()` and `url()` of the file, each in the list it is written in. */
-  private patterns(n: PyNode): void {
+  private patterns(n: SyntaxNode): void {
     if (n.type === 'call') {
       const name = this.called(n);
       if (name && PATTERN_CALLS.has(name) && this.fromDjango(name)) {
@@ -605,7 +605,7 @@ class DjangoFile {
   }
 
   /** The routers the module makes: `router = DefaultRouter()`. */
-  private routers(statements: readonly PyNode[]): void {
+  private routers(statements: readonly SyntaxNode[]): void {
     for (const statement of statements) {
       const assignment = statement.type === 'expression_statement' ? statement.namedChildren[0] : undefined;
       const name = assignment?.type === 'assignment' ? assignment.childForFieldName('left') : undefined;
@@ -625,7 +625,7 @@ class DjangoFile {
   }
 
   /** Every `x.register(prefix, ViewSet)`: a viewset on the router `x` is, or on the one a function is handed. */
-  private registrations(n: PyNode): void {
+  private registrations(n: SyntaxNode): void {
     const callee = n.type === 'call' ? n.childForFieldName('function') : undefined;
     if (callee?.type === 'attribute' && callee.childForFieldName('attribute')?.text === 'register') {
       const on = callee.childForFieldName('object');
@@ -650,10 +650,10 @@ class DjangoFile {
    * router.urls`), or a function handed the router to register on
    * (`router = add_user_urls(router)`).
    */
-  private joins(statement: PyNode): void {
+  private joins(statement: SyntaxNode): void {
     const expression = statement.type === 'expression_statement' ? statement.namedChildren[0] : undefined;
     if (!expression) return;
-    const add = (list: string, value: PyNode): void => {
+    const add = (list: string, value: SyntaxNode): void => {
       for (const operand of this.operands(value)) {
         const target = this.joined(list, operand);
         if (target && !(target.kind === 'list' && target.list === list)) this.enter(list, { route: '', target, loc: this.loc(operand) }, operand);
@@ -682,7 +682,7 @@ class DjangoFile {
   }
 
   /** The values added together in an expression: `a + b + c`, or the one value it is. */
-  private operands(value: PyNode): PyNode[] {
+  private operands(value: SyntaxNode): SyntaxNode[] {
     if (value.type === 'binary_operator' && value.childForFieldName('operator')?.text === '+') {
       return [...this.operands(value.childForFieldName('left')!), ...this.operands(value.childForFieldName('right')!)];
     }
@@ -691,7 +691,7 @@ class DjangoFile {
   }
 
   /** What one value added to a list brings into it. */
-  private joined(list: string, value: PyNode): UrlTarget | undefined {
+  private joined(list: string, value: SyntaxNode): UrlTarget | undefined {
     if (value.type === 'call') {
       const callee = value.childForFieldName('function');
       // A router made from another (one nested in it) is a list of its own: it does not take the other's routes in
@@ -726,7 +726,7 @@ class DjangoFile {
    * something or defines a handler. A class that extends nothing and answers
    * a method is a mixin: the view that lists it first answers with it.
    */
-  private view(statement: PyNode): void {
+  private view(statement: SyntaxNode): void {
     const found = definitionOf(statement);
     const name = found?.definition.childForFieldName('name')?.text;
     if (!found || !name) return;
@@ -747,7 +747,7 @@ class DjangoFile {
   }
 
   /** The methods a function's decorators restrict it to. */
-  private restrictedTo(decorators: readonly PyNode[]): string[] | undefined {
+  private restrictedTo(decorators: readonly SyntaxNode[]): string[] | undefined {
     for (const decorator of decorators) {
       const written = decorator.namedChildren[0];
       const name = dotted(written?.type === 'call' ? written.childForFieldName('function') : written)?.at(-1);
@@ -763,13 +763,13 @@ class DjangoFile {
   }
 
   /** What a handler's code does with the request's body. */
-  private body(fn: PyNode): { readsBody: Presence; hasValidation: boolean } {
+  private body(fn: SyntaxNode): { readsBody: Presence; hasValidation: boolean } {
     const use = bodyUse(pythonCodeText(fn.childForFieldName('body') ?? fn), '');
     return { readsBody: use.reads ? 'present' : 'absent', hasValidation: use.checks };
   }
 
   /** One member of a view class: a handler, or a setting a router or the dispatch reads. */
-  private member(member: PyNode, view: ViewFact): void {
+  private member(member: SyntaxNode, view: ViewFact): void {
     const found = definitionOf(member);
     if (found?.definition.type === 'function_definition') {
       const name = found.definition.childForFieldName('name')?.text;
@@ -795,7 +795,7 @@ class DjangoFile {
   }
 
   /** `@action(detail=True, methods=['post'], url_path='set-password')` on a viewset's method. */
-  private extraAction(decorators: readonly PyNode[]): ViewHandler['action'] | undefined {
+  private extraAction(decorators: readonly SyntaxNode[]): ViewHandler['action'] | undefined {
     for (const decorator of decorators) {
       const call = decorator.namedChildren[0];
       if (call?.type !== 'call' || dotted(call.childForFieldName('function'))?.at(-1) !== 'action') continue;
@@ -809,6 +809,6 @@ class DjangoFile {
 }
 
 /** The lists of URL patterns a Python file builds and the views it defines. */
-export function readDjango(path: string, root: PyNode): { urlLists: UrlListFact[]; views: ViewFact[] } {
+export function readDjango(path: string, root: SyntaxNode): { urlLists: UrlListFact[]; views: ViewFact[] } {
   return new DjangoFile(path, root).read();
 }

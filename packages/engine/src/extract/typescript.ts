@@ -11,37 +11,22 @@ import ts from 'typescript';
 import { posix } from 'node:path';
 import { addUnder, appendAll, isComplexFunction, stableId } from '@recurrsive/core';
 import type {
-  AccessibilityFact,
-  CallFact,
   CarriedValue,
   DangerousCallFact,
-  EndpointFact,
   EnvVarFact,
-  ErrorHandlingFact,
-  ExportFact,
   FactLocation,
-  HandedOnFact,
-  AddressTextFact,
-  ModuleObjectFact,
-  RouterFact,
-  RouterMountFact,
   HttpFramework,
   ImportFact,
   LlmCallFact,
   LlmClientFact,
   LlmProvider,
-  ObjectReconstructionFact,
-  SavedOverFact,
   OutboundCallFact,
-  PerformanceFact,
   Presence,
-  RequestHookFact,
-  SecretFact,
   SymbolFact,
 } from '@recurrsive/core';
-import type { UrlListFact, ViewFact } from './python-django.js';
 import { defaultHandlerOf, routeConfigOf, routeModuleOf } from './placed-routes.js';
-import type { RouteConfigFact, RouteModuleFact } from './placed-routes.js';
+import { asksForUnchecked, MOST_BEFORE, offersUnchecked } from './tls-choice.js';
+import { noFacts, type FileFacts } from './file-facts.js';
 import { assignsSecret, redact, scanSecrets } from './secrets.js';
 import { awaitsIterationWork, countedBy, endsOnLastTry, iterationsIndependent, saysItRanOut, statementsAfter } from './ts-loops.js';
 import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, reexportedNames, takenFrom } from './ts-module.js';
@@ -54,10 +39,12 @@ import { codeText } from './ts-code-text.js';
 import { checkedParameters, takesBodyOf } from './ts-input.js';
 import { parseSource, scriptKindOf } from './ts-parse.js';
 import { routerFramework } from './ts-routes.js';
+import { packagesLoadedByValue } from './ts-loaded-names.js';
 import { MountRecorder } from './ts-mounts.js';
 import { ROUTER_RECEIVER, routeRegistrations, type CallSite } from './ts-route-calls.js';
 import { addressIn, commandRun, httpClientOf, isOwnText, queryRun } from './ts-sinks.js';
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
+import { withoutPassedOn } from './env-given.js';
 import { environmentDefinitions } from './ts-env.js';
 import { extractObjectReconstructions } from './ts-object-reconstruction.js';
 import { typescriptSavedOver } from './ts-saved-over.js';
@@ -66,39 +53,6 @@ import type { Binding } from './ts-syntax.js';
 import { ownTextOf } from './ts-text.js';
 import { extractNest } from './ts-nest.js';
 import { frameworkOfPackage, isPackageName, isRuntimeModule, packageNameOf } from './frameworks.js';
-
-export interface TsFileFacts {
-  symbols: SymbolFact[];
-  imports: ImportFact[];
-  exports: ExportFact[];
-  endpoints: EndpointFact[];
-  outbound: OutboundCallFact[];
-  llmClients: LlmClientFact[];
-  llmCalls: LlmCallFact[];
-  envVars: EnvVarFact[];
-  secrets: SecretFact[];
-  dangerous: DangerousCallFact[];
-  errorHandling: ErrorHandlingFact[];
-  performance: PerformanceFact[];
-  requestHooks: RequestHookFact[];
-  calls: CallFact[];
-  handedOn: HandedOnFact[];
-  objects: ModuleObjectFact[];
-  routers: RouterFact[];
-  mounts: RouterMountFact[];
-  addressTexts: AddressTextFact[];
-  accessibility: AccessibilityFact[];
-  objectReconstructions: ObjectReconstructionFact[];
-  savedOver: SavedOverFact[];
-  /** Python: the lists of URL patterns the file builds and the views it defines, joined across files into Django's endpoints (./django.ts). */
-  urlLists: UrlListFact[];
-  views: ViewFact[];
-  /** What a module offers a framework that names routes by their files' places, and the routes a configuration lists, joined into endpoints (./placed-routes.ts). */
-  routeModules: RouteModuleFact[];
-  routeConfigs: RouteConfigFact[];
-  frameworks: Set<string>;
-}
-
 
 /** Import specifier → LLM provider. */
 const PROVIDER_MODULES: Array<[RegExp, LlmProvider]> = [
@@ -443,13 +397,41 @@ function variablesReadIn(e: ts.Node): ts.Identifier[] {
   return out;
 }
 
-export function extractTypeScript(path: string, content: string, kind: ts.ScriptKind = scriptKindOf(path), followed = true): TsFileFacts {
+/** The condition that decides whether a node runs where it is written, when what is above it is one, and whether it runs where that holds. */
+function decidedBy(at: ts.Node, above: ts.Node): { condition: ts.Expression; holds: boolean } | undefined {
+  if (ts.isIfStatement(above) && above.expression !== at) return { condition: above.expression, holds: above.thenStatement === at };
+  if (ts.isConditionalExpression(above) && above.condition !== at) return { condition: above.condition, holds: above.whenTrue === at };
+  if (!ts.isBinaryExpression(above) || above.right !== at) return undefined;
+  const { kind } = above.operatorToken;
+  return kind === ts.SyntaxKind.AmpersandAmpersandToken || kind === ts.SyntaxKind.BarBarToken ? { condition: above.left, holds: kind === ts.SyntaxKind.AmpersandAmpersandToken } : undefined;
+}
+
+/** The conditions a statement stands past: `if (!insecure) return …` before it. */
+function pastReturns(at: ts.Node, above: ts.Node): ts.Expression[] {
+  if (!ts.isBlock(above) && !ts.isSourceFile(above)) return [];
+  const here = above.statements.indexOf(at as ts.Statement);
+  const before = above.statements.slice(Math.max(0, here - MOST_BEFORE), Math.max(0, here));
+  return before.flatMap((st) => {
+    const last = ts.isIfStatement(st) ? (ts.isBlock(st.thenStatement) ? st.thenStatement.statements.at(-1) : st.thenStatement) : undefined;
+    return last && (ts.isReturnStatement(last) || ts.isThrowStatement(last)) ? [(st as ts.IfStatement).expression] : [];
+  });
+}
+
+/** Whether a setting asks for certificates not to be checked where this is written: on that side of a condition, past one that returns, or in a function that is the setting. */
+function uncheckedByChoice(node: ts.Node, sf: ts.SourceFile): boolean {
+  for (let at = node; at.parent; at = at.parent) {
+    const decided = decidedBy(at, at.parent);
+    if (decided && asksForUnchecked(decided.condition.getText(sf), decided.holds)) return true;
+    if (pastReturns(at, at.parent).some((condition) => asksForUnchecked(condition.getText(sf), false))) return true;
+    if (ts.isFunctionLike(at) && offersUnchecked(at.name?.getText(sf) ?? keptAs(at)[0] ?? '')) return true;
+  }
+  return false;
+}
+
+export function extractTypeScript(path: string, content: string, kind: ts.ScriptKind = scriptKindOf(path), followed = true): FileFacts {
   const sf = parseSource(path, content, true, kind);
   const erased = erasedImports(sf, path);
-  const out: TsFileFacts = {
-    symbols: [], imports: [], exports: [], endpoints: [], outbound: [], llmClients: [], llmCalls: [], envVars: [],
-    secrets: [], dangerous: [], errorHandling: [], performance: [], requestHooks: [], calls: [], handedOn: [], objects: [], routers: [], mounts: [], addressTexts: [], accessibility: [], objectReconstructions: [], savedOver: [], urlLists: [], views: [], routeModules: [], routeConfigs: [], frameworks: new Set(),
-  };
+  const out: FileFacts = noFacts();
 
   const loc = (node: ts.Node): FactLocation => {
     const start = sf.getLineAndCharacterOfPosition(node.getStart(sf));
@@ -1117,6 +1099,9 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     if (fromModule && mapped) llmClient(node, mapped === 'azure_openai' ? mapped : fromModule);
   };
 
+  /** The variables the file gives a value it works out. */
+  const workedOut = new Set<EnvVarFact>();
+
   // ── Environment and unsafe writes ───────────────────────────────────────
   // process.env.X / process.env['X'] / import.meta.env.X
   const environmentRead = (node: ts.PropertyAccessExpression | ts.ElementAccessExpression): void => {
@@ -1124,11 +1109,15 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     const assigned = ts.isBinaryExpression(node.parent) && node.parent.left === node && node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken;
     if (objText === 'process.env' || objText === 'import.meta.env') {
       const name = ts.isPropertyAccessExpression(node) ? node.name.text : stringValue(node.argumentExpression);
-      if (name) out.envVars.push({ name, hasDefault: assigned ? false : hasDefaultValue(node), loc: loc(node), ...(assigned ? { sets: true as const } : {}) });
+      if (name) {
+        const variable: EnvVarFact = { name, hasDefault: assigned ? false : hasDefaultValue(node), loc: loc(node), ...(assigned ? { sets: true as const } : {}) };
+        out.envVars.push(variable);
+        if (assigned && !isWrittenText((node.parent as ts.BinaryExpression).right)) workedOut.add(variable);
+      }
     }
     if (objText === 'process.env' && ts.isPropertyAccessExpression(node) && node.name.text === 'NODE_TLS_REJECT_UNAUTHORIZED'
       && ts.isBinaryExpression(node.parent) && node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken
-      && stringValue(node.parent.right) === '0') {
+      && stringValue(node.parent.right) === '0' && !uncheckedByChoice(node, sf)) {
       out.dangerous.push({ kind: 'tls_verification_disabled', dynamic: false, inputDerived: false, snippet: snippet(node.parent), loc: loc(node.parent) });
     }
   };
@@ -1141,7 +1130,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
       out.dangerous.push({ kind: 'inner_html', dynamic: true, ...inputIn(node.right), snippet: snippet(node), loc: loc(node) });
     }
     // rejectUnauthorized: false
-    if (ts.isPropertyAssignment(node) && propName(node.name) === 'rejectUnauthorized' && node.initializer.kind === ts.SyntaxKind.FalseKeyword) {
+    if (ts.isPropertyAssignment(node) && propName(node.name) === 'rejectUnauthorized' && node.initializer.kind === ts.SyntaxKind.FalseKeyword && !uncheckedByChoice(node, sf)) {
       out.dangerous.push({ kind: 'tls_verification_disabled', dynamic: false, inputDerived: false, snippet: snippet(node), loc: loc(node) });
     }
   };
@@ -1351,6 +1340,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   visit(sf, '');
   appendAll(out.objectReconstructions, extractObjectReconstructions(sf, loc));
   appendAll(out.savedOver, typescriptSavedOver(sf, content, loc));
+  appendAll(out.packagesNamed, packagesLoadedByValue(sf, path, content));
   if (scopes[0]?.checksIdentity) for (const q of scopes[0].privileged) q.ownershipChecked = true;
 
   for (const symbol of out.symbols) {
@@ -1368,6 +1358,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   if (offered) out.routeModules.push(offered);
   const listed = routeConfigOf(sf, path, loc);
   if (listed) out.routeConfigs.push(listed);
+  out.envVars = withoutPassedOn(out.envVars, workedOut);
   appendAll(out.envVars, environmentDefinitions(sf, path));
   return out;
 }
