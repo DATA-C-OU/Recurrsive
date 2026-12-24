@@ -49,6 +49,8 @@ export interface Rule {
   /** Whether reviewers judged findings of it, so that its precision is more than its author's estimate. */
   judged: boolean;
   basis: string;
+  /** What the rest of the world calls it; an entry of a public catalog with its address there. */
+  knownAs: Array<{ name: string; address?: string }>;
   why: string;
   fix: string;
   /** The languages whose code it reads; null for one that reads the repository itself. */

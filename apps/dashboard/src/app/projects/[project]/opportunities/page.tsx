@@ -64,7 +64,7 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
         (!category || o.category === category) &&
         (!severity || o.severity === severity) &&
         matchesStatus(o, status) &&
-        (!q || o.title.toLowerCase().includes(q) || o.problem.toLowerCase().includes(q) || o.tags.some((t) => t.includes(q))),
+        (!q || o.title.toLowerCase().includes(q) || o.problem.toLowerCase().includes(q) || [...o.tags, ...(o.known_as ?? []).map((k) => k.name)].some((name) => name.toLowerCase().includes(q))),
     );
   }, [all, search, category, severity, status]);
 

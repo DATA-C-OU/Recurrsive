@@ -14,6 +14,7 @@ import { Inline } from './inline';
 import { Section } from "@/components/page";
 import { Places } from "@/components/cases";
 import { placeCount } from "@/components/code-block";
+import { AlsoCalled } from "@/components/also-called";
 import { EvidenceCommits } from "@/components/evidence-commits";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import type { FindingWithCode } from "@/lib/api";
@@ -49,6 +50,7 @@ export default function FindingDetail({ finding: f }: { finding: FindingWithCode
         <p className="mt-1 text-xs text-muted">
           Analyzer {f.analyzer_id} · detected {formatDateTime(f.created_at)}
         </p>
+        <AlsoCalled names={m.known_as} />
       </header>
 
       <Section title="Description">

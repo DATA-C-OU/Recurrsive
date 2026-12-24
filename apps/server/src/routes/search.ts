@@ -7,6 +7,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
+import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
 import { placeLine, placeName, type OpportunityStatus, type Severity, type SourceLocation } from '@recurrsive/core';
 import { CLOSED_STATUSES } from '@recurrsive/opportunities';
 import { projectState } from '../project-states.js';
@@ -66,6 +67,10 @@ const MOST_OF_A_KIND = 50;
 /** An id as a person has it, from the CLI or an address: whole, or its first part. */
 const ID_PART = /^[0-9a-f]{8}(-[0-9a-f-]*)?$/;
 
+/** What the rest of the world calls what each rule finds, so that `ssrf` finds what it is, whatever the title says. */
+const CALLED = new Map(ANALYZER_DEFINITIONS.flatMap((a) => a.rules.map((r) => [r.id, r.knownAs] as const)));
+const calledToo = (tags: readonly string[] | undefined): readonly string[] => (tags ?? []).flatMap((rule) => CALLED.get(rule) ?? []);
+
 /** The findings and opportunities of the latest analysis: few enough to match one by one. */
 function analysisItems(state: ServerState): Candidate[] {
   const cache = state.isInitialized() ? state.getAnalysisCache() : null;
@@ -73,11 +78,11 @@ function analysisItems(state: ServerState): Candidate[] {
   return [
     ...(cache?.opportunities ?? []).map((o): Candidate => {
       const { place, files } = placed(o.locations);
-      return { type: 'opportunity', id: o.id, name: o.title, texts: [o.problem, ...files], place, severity: o.severity, status: o.status };
+      return { type: 'opportunity', id: o.id, name: o.title, texts: [o.problem, ...calledToo(o.tags), ...files], place, severity: o.severity, status: o.status };
     }),
     ...(cache?.findings ?? []).map((f): Candidate => {
       const { place, files } = placed(f.locations);
-      return { type: 'finding', id: f.id, name: f.title, texts: [f.description, ...files], place, severity: f.severity };
+      return { type: 'finding', id: f.id, name: f.title, texts: [f.description, ...calledToo(f.tags), ...files], place, severity: f.severity };
     }),
   ];
 }

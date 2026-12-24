@@ -508,6 +508,8 @@ export const OpportunitySchema = z.object({
    * the same in both: a rule that changed in between checked something else.
    */
   rule_basis: z.string().optional(),
+  /** What the rest of the world calls what its rule finds, the most common name first; an entry of a public catalog (`CWE-89`) with its address there and the tag readers of SARIF know. */
+  known_as: z.array(z.object({ name: z.string(), address: z.url().optional(), tag: z.string().optional() })).optional(),
   /**
    * The files this was found in, each with the hash of its content when the
    * opportunity was last built. The next analysis tells from it whether the

@@ -13,7 +13,7 @@
  * @packageDocumentation
  */
 
-import { placeCount, placeShown, plural, type Opportunity } from '@recurrsive/core';
+import { namesOf, placeCount, placeShown, plural, type Opportunity } from '@recurrsive/core';
 import { isClosed, ruleOf, type OpportunityCase, type OpportunityCases } from '@recurrsive/opportunities';
 import { problemStatements, verdictWords } from './reports/index.js';
 
@@ -62,6 +62,7 @@ export function fixPrompt(opportunity: Opportunity, { cases, case_count: count }
     'Fix this in the repository you are in, and check the fix before you stop.',
     '',
     `# ${o.title}`,
+    ...(o.known_as ? [`Also called: ${namesOf(o.known_as)}.`] : []),
     `Found by Recurrsive (rule ${ruleOf(o)}, severity ${o.severity}, ${Math.round(o.confidence * 100)}% confidence)${commit ? ` at commit ${commit.slice(0, 10)}` : ''}. Opportunity ${o.id}.`,
     o.expected_impact.summary,
     '',

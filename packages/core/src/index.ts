@@ -209,6 +209,9 @@ export {
   ANY_ITEM, ANY_NAME,
   isItem,
   leftAfterReading,
+  knownName,
+  namesOf,
+  type KnownName,
 } from './utils/index.js';
 
 // ─── Constants ───────────────────────────────────────────────────────────────

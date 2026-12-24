@@ -27,7 +27,7 @@ import type {
   ProjectFacts,
   Severity,
 } from '@recurrsive/core';
-import { addUnder, ecosystemOf, HISTORY_DEFAULTS, PROGRAMMING_LANGUAGES, listed, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, isUnknownKind, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks, inTextOrder } from '@recurrsive/core';
+import { addUnder, ecosystemOf, knownName, HISTORY_DEFAULTS, PROGRAMMING_LANGUAGES, listed, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, isUnknownKind, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks, inTextOrder } from '@recurrsive/core';
 import type { Judged, RuleFeedback } from '@recurrsive/core';
 import { CallGraph } from './call-graph.js';
 import { RequestData } from './request-data.js';
@@ -350,6 +350,12 @@ interface RuleDefinition {
    */
   notAssessed?: (facts: ProjectFacts, ix: FactIndex) => NotAssessed | undefined;
   title: string;
+  /**
+   * What the rest of the world calls it, the most common name first: what a person searches for, and the entries
+   * of the catalogs other tools report by (`CWE-89`, `knownName` in core). A CWE entry stands here only when
+   * MITRE lets a finding be mapped to it; a wide one it advises against says nothing.
+   */
+  knownAs: readonly [string, ...string[]];
   category: OpportunityCategory;
   severity: Severity;
   /**
@@ -834,6 +840,7 @@ export function hitToFinding(analyzerId: string, rule: Rule, hit: RuleHit, colle
       problems: hit.problems ?? hit.locations.length,
       confidence_basis: `${rule.basis}; ${precisionBasis(rule)}`,
       rule_basis: rule.basis,
+      known_as: rule.knownAs.map(knownName),
       effort: rule.effort,
       ...(rule.quantifiableWith ? { quantifiable_with: rule.quantifiableWith } : {}),
       ...(hit.data ? { data: hit.data } : {}),

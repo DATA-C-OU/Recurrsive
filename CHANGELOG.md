@@ -23,6 +23,13 @@ they remain in the git history.
   website and by the server itself at `/api/docs` (a page that loads nothing,
   in place of Swagger UI from a CDN); the MCP server's tools, resources and
   prompts at `/docs/mcp`; the commands and the rules as before.
+- Every rule says what the rest of the world calls what it finds: `SSRF`,
+  `XSS`, `bus factor`, and the entry of a public catalog where there is one
+  (`CWE-89`, `WCAG 1.1.1`), with its address. The names stand with an
+  opportunity and a finding in the dashboard, the CLI, MCP and the prompt for a
+  coding agent, in the rules' catalog and its API (`known_as`), and in SARIF as
+  the tags GitHub's code scanning reads (`external/cwe/cwe-089`). A search and
+  the filters find by them.
 - The website has a search: `/` or Ctrl K on any page finds every page and
   every part of one (a rule by its id, a command by its option, an operation by
   its path, a question in a person's words), and forgives a letter mistyped. It

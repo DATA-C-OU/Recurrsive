@@ -42,6 +42,7 @@ import { hasRole } from '@/lib/navigation';
 import { DASH, formatDateTime, formatHours, formatPercent, humanize, plural } from '@/lib/format';
 import { useActions } from '@/lib/actions';
 import { kindLabel } from '@/lib/opportunity-kinds';
+import { AlsoCalled } from './also-called';
 import { SeverityBadge } from './category-badge';
 import { Inline } from './inline';
 import { buttonClass } from '@/components/button-class';
@@ -501,6 +502,7 @@ function Head({ opportunity: o, titled }: { opportunity: Opportunity; titled: bo
         <span className="tabular-nums">{formatPercent(o.confidence)} confidence</span>
       </div>
       <p className="max-w-[var(--rc-reading-max)] text-sm text-ink" data-testid="why-it-matters"><Inline text={o.expected_impact.summary} /></p>
+      <AlsoCalled names={o.known_as} />
     </header>
   );
 }

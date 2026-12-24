@@ -8,7 +8,7 @@
  */
 
 import { apiFetch, apiFetchPage, query, seg, type Page } from './client';
-import type { Evidence, PlaceWithCode, Severity, SourceLocation } from './analysis';
+import type { Evidence, KnownName, PlaceWithCode, Severity, SourceLocation } from './analysis';
 import type { IssueLinkInfo } from './connections';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -249,6 +249,8 @@ export interface Opportunity {
   explanation?: OpportunityExplanation;
   /** Where it ranks and why (computed by the server on every read). */
   ranking: Ranking;
+  /** What the rest of the world calls what its rule finds. Absent from an analysis made before it was said. */
+  known_as?: KnownName[];
   tags: string[];
   created_at: string;
   updated_at: string;

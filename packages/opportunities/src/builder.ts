@@ -21,7 +21,7 @@ import type {
   Severity,
   ValidationPlan,
 } from '@recurrsive/core';
-import { addUnder, stableId, nowISO, plural } from '@recurrsive/core';
+import { addUnder, stableId, nowISO, plural, type KnownName } from '@recurrsive/core';
 import { SEVERITY_WEIGHT } from './ranking.js';
 
 const SEVERITY_ORDER: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
@@ -54,6 +54,7 @@ interface RuleMeta {
   rule_id: string;
   confidence_basis?: string;
   rule_basis?: string;
+  known_as?: KnownName[];
   effort?: { baseHours: number; perOccurrenceHours: number };
   quantifiable_with?: string[];
 }
@@ -221,6 +222,7 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
       related: [],
       status: 'proposed',
       ...(m.rule_basis ? { rule_basis: m.rule_basis } : {}),
+      ...(m.known_as ? { known_as: m.known_as } : {}),
       assumptions: [
         `Effort = ${effortModel.baseHours}h + ${effortModel.perOccurrenceHours}h × ${plural(occurrences, 'occurrence')} = ${hours}h (rule estimate, not measured).`,
         `Confidence = detection precision of the rule (${m.confidence_basis ?? 'see rule'}), weighted by occurrences.`,

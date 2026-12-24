@@ -16,6 +16,7 @@ import { ANALYZER_DEFINITIONS, isOptIn, languagesRead } from '@recurrsive/analyz
 import { store } from '../store.js';
 import { outcomeCounts } from '@recurrsive/opportunities';
 import { outcomesOf } from '../run-history.js';
+import { knownName } from '@recurrsive/core';
 import * as Q from './query.js';
 import { getRuleConfig, RULE_CONFIG_ID as CONFIG_ID, RULE_CONFIG_TABLE as CONFIG_TABLE, type RuleConfig } from '../rule-config.js';
 
@@ -27,6 +28,8 @@ function catalog(disabled: Set<string>) {
     analyzer: a.id,
     analyzer_name: a.name,
     title: r.title,
+    // what the rest of the world calls it; an entry of a public catalog (CWE, WCAG) with its address there
+    known_as: r.knownAs.map(knownName),
     category: r.category,
     severity: r.severity,
     precision: r.precision,

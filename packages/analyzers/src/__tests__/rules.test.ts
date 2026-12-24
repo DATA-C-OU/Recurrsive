@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { AnalysisContext, Finding, ProjectFacts } from '@recurrsive/core';
-import { FindingSchema, HISTORY_DEFAULTS, judgedPrecision } from '@recurrsive/core';
+import { FindingSchema, HISTORY_DEFAULTS, judgedPrecision, knownName } from '@recurrsive/core';
 import {
   createDefaultAnalyzers,
   allRules,
@@ -208,6 +208,19 @@ describe('rule catalog contract', () => {
     expect(replacementOf('performance.blocking-io-in-async')?.id).toBe('performance.blocking-work');
     expect(replacementOf('performance.blocking-work')).toBeUndefined();
     expect(unknownRules(['no.such', 'performance.blocking-io-in-async'])).toBe('no.such, performance.blocking-io-in-async (performance.blocking-work took its place)');
+  });
+
+  it('says what the rest of the world calls it, and no catalog entry a finding cannot be led to', () => {
+    // MITRE prohibits mapping findings to the first three, and discourages it for the last
+    const NOT_TO_MAP = ['CWE-1047', 'CWE-1080', 'CWE-1121', 'CWE-20'];
+    for (const r of rules) {
+      expect(r.knownAs.length, r.id).toBeGreaterThan(0);
+      expect(new Set(r.knownAs.map((n) => n.toLowerCase())).size, r.id).toBe(r.knownAs.length);
+      expect(r.knownAs.filter((n) => n !== n.trim() || n === '' || n.toLowerCase() === r.title.toLowerCase() || NOT_TO_MAP.includes(n)), r.id).toEqual([]);
+      // The most common name is a name, and an entry of a catalog is written so that it leads there
+      expect(knownName(r.knownAs[0]).address, r.id).toBeUndefined();
+      for (const name of r.knownAs) if (/cwe|wcag/i.test(name)) expect(knownName(name).address, `${r.id}: ${name}`).toMatch(/^https:/);
+    }
   });
 
   it('states precision, its basis, rationale, fix and effort for every rule', () => {

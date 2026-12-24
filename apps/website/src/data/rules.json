@@ -11,6 +11,16 @@
     "precision": 0.8,
     "judged": true,
     "basis": "AST: a client constructed without a timeout (reported once: every call through it inherits the SDK default and is fixed there), or a call with no timeout/signal option whose provider has no such client in the repository",
+    "knownAs": [
+     {
+      "name": "model call timeout"
+     },
+     {
+      "name": "CWE-1088",
+      "address": "https://cwe.mitre.org/data/definitions/1088.html",
+      "tag": "external/cwe/cwe-1088"
+     }
+    ],
     "why": "Without an explicit timeout the SDK default applies (10 minutes for the OpenAI and Anthropic SDKs). A slow or stalled model response then holds a request, a worker or a connection for that long, and users see a hang instead of a fallback.",
     "fix": "Set a timeout sized to the use case on the client (e.g. `new Anthropic({ timeout: 60_000 })`) or per request, and handle the timeout error with a fallback or a clear message.",
     "languages": [
@@ -26,6 +36,17 @@
     "precision": 0.735,
     "judged": true,
     "basis": "AST: no max_tokens / max_completion_tokens / maxOutputTokens argument on the call, one written as nothing (`undefined`, `null`, `None`), or one that a condition sets on one branch and leaves out on the other",
+    "knownAs": [
+     {
+      "name": "max_tokens"
+     },
+     {
+      "name": "token limit"
+     },
+     {
+      "name": "runaway cost"
+     }
+    ],
     "why": "Output tokens are the most expensive part of a model call and dominate latency. Without a cap, a single runaway generation can cost and take far more than intended, and cost per request becomes unbounded.",
     "fix": "Set an output cap sized to the expected answer on every call, and alert when responses hit it (finish_reason \"length\" / stop_reason \"max_tokens\").",
     "languages": [
@@ -41,6 +62,14 @@
     "precision": 0.7,
     "judged": false,
     "basis": "AST: the answer of a model call is followed to JSON.parse (TypeScript and JavaScript: through the names that hold it, loops and callbacks over it, and a stream's chunks added up; a call that only shares a function with a JSON.parse of something else is not flagged), or the call shares a function with json.loads (Python), with no schema validation (zod, pydantic, structured outputs) in the same function",
+    "knownAs": [
+     {
+      "name": "structured output"
+     },
+     {
+      "name": "JSON mode"
+     }
+    ],
     "why": "Models return malformed or off-schema JSON a small but non-zero fraction of the time. Unvalidated, that becomes runtime errors or silently wrong data downstream.",
     "fix": "Validate model output with a schema (zod `safeParse`, pydantic, or the provider's structured-output mode) and handle validation failures (retry with the error, or fall back).",
     "languages": [
@@ -56,6 +85,14 @@
     "precision": 0.95,
     "judged": false,
     "basis": "Exact match of a model literal against provider-announced retirements",
+    "knownAs": [
+     {
+      "name": "deprecated model"
+     },
+     {
+      "name": "model sunset"
+     }
+    ],
     "why": "Requests to retired models fail. Any path that still uses one is broken in production or will be on its next run.",
     "fix": "Move to a supported model, re-run your evaluation set against it, and keep model names in configuration so future migrations are a one-line change.",
     "languages": [
@@ -71,6 +108,11 @@
     "precision": 0.95,
     "judged": false,
     "basis": "Exact count of identical model literals across product files",
+    "knownAs": [
+     {
+      "name": "hard-coded model name"
+     }
+    ],
     "why": "Switching or A/B-testing models (for cost, quality or a deprecation) then needs edits in several places, and some call sites get missed.",
     "fix": "Read the model from one configuration point (per use case) and pass it to every call.",
     "languages": [
@@ -86,6 +128,14 @@
     "precision": 0.727,
     "judged": true,
     "basis": "No LLM observability/tracing dependency in any manifest (OpenTelemetry's instrumentations for model calls count), no call site that turns the SDK's telemetry on, and none that reads token usage",
+    "knownAs": [
+     {
+      "name": "LLM tracing"
+     },
+     {
+      "name": "token usage logging"
+     }
+    ],
     "why": "Without per-call traces (prompt, model, tokens, latency, errors) you cannot see cost per feature, catch quality regressions, debug bad answers, or measure the effect of a prompt or model change.",
     "fix": "Instrument model calls with an LLM observability tool (Langfuse, Helicone, Arize/OpenInference, OpenTelemetry GenAI conventions) or record usage, latency and outcome per call yourself.",
     "languages": [
@@ -101,6 +151,14 @@
     "precision": 0.5,
     "judged": true,
     "basis": "AST: call not inside try/catch and not followed by .catch(); callers may still handle errors (not traced across functions)",
+    "knownAs": [
+     {
+      "name": "model call error handling"
+     },
+     {
+      "name": "rate limit errors"
+     }
+    ],
     "why": "Model APIs fail routinely (rate limits, overload, timeouts, content filters). Unhandled, those failures surface as 500s or crash background jobs instead of retries or a graceful message.",
     "fix": "Handle provider errors where the call is made or document the caller that does: retry transient errors (429/5xx/overloaded) with backoff and map the rest to a user-facing fallback.",
     "languages": [
@@ -123,6 +181,19 @@
     "precision": 0.9,
     "judged": false,
     "basis": "Provider-specific key formats (AWS, OpenAI, Anthropic, GitHub, Stripe, Slack, Google, PEM private keys with their key material); a token that says it is an example or repeats a few characters is not one; excludes tests and fixtures, test files and test code in a source file (Rust `#[cfg(test)]`)",
+    "knownAs": [
+     {
+      "name": "leaked secret"
+     },
+     {
+      "name": "committed API key"
+     },
+     {
+      "name": "CWE-798",
+      "address": "https://cwe.mitre.org/data/definitions/798.html",
+      "tag": "external/cwe/cwe-798"
+     }
+    ],
     "why": "Anyone with read access to the repository or its history can use these credentials. Removing the line does not help: the secret stays in git history until it is rotated.",
     "fix": "Rotate the credential now, then load it from a secret store or environment variable and add a secret scanner (e.g. gitleaks) to CI.",
     "languages": null
@@ -134,6 +205,19 @@
     "precision": 0.6,
     "judged": false,
     "basis": "AST data flow: request input (the body, query, params, headers) is written into the text of a query, where the query is run, in a variable first, or in a piece a query builder takes raw. Followed through variables, objects and lists, and from the function that reads it through the calls that hand it on, across files, with those calls shown. Not in the text: a placeholder, a number, a value escaped for SQL, a column looked up in the project's own table, a value found in a collection the code holds itself (a list, a table, the names a model has) or matched whole by a pattern, wherever that is known to hold, what the type it was read into holds to a number (Go, FastAPI), to listed words or a pattern, or its class checks (FastAPI), and what a function of the project returns that carries nothing it was handed, or only what it found allowed. What a package made of a value another function handed on is not followed, nor in Go a function kept in a table and called from there",
+    "knownAs": [
+     {
+      "name": "SQL injection"
+     },
+     {
+      "name": "SQLi"
+     },
+     {
+      "name": "CWE-89",
+      "address": "https://cwe.mitre.org/data/definitions/89.html",
+      "tag": "external/cwe/cwe-089"
+     }
+    ],
     "why": "Interpolating request data into SQL allows SQL injection: reading or modifying other tenants' data, or the whole database.",
     "fix": "Pass values as bound parameters ($1, ?, :name); for identifiers (columns, sort keys) map input through an allow-list of known names.",
     "languages": [
@@ -150,6 +234,19 @@
     "precision": 0.75,
     "judged": false,
     "basis": "AST data flow: request input (the body, query, params, headers) is what a server-side request's address starts with, so it decides the host: fetch, axios, got, ky, needle, superagent, request, undici, ofetch and Node's http and https; in Python requests, httpx, aiohttp, urllib and urllib3, and the clients made of them; in Go net/http and its clients. Followed as the text of a query is, across functions and files, with the calls shown; and no function on the way shows a check of the host, or hands the address to one that does (an allow-list, a refusal of private addresses, a comparison of its host, a client made with a transport, a connector or a dialer of the project's own). Not a path written after an address of the project's own, nor the server's own address (request.url)",
+    "knownAs": [
+     {
+      "name": "server-side request forgery"
+     },
+     {
+      "name": "SSRF"
+     },
+     {
+      "name": "CWE-918",
+      "address": "https://cwe.mitre.org/data/definitions/918.html",
+      "tag": "external/cwe/cwe-918"
+     }
+    ],
     "why": "Server-side request forgery: whoever sends the request picks where the server connects, from inside its network: cloud metadata endpoints (credentials), internal services and admin ports, with the server's own headers and credentials attached.",
     "fix": "Resolve the host and refuse private, loopback and link-local addresses at connect time (not only by name), or allow only a configured list of hosts; never forward headers the request chose.",
     "languages": [
@@ -166,6 +263,22 @@
     "precision": 0.6,
     "judged": false,
     "basis": "AST data flow within a file: a query through a client created with a service-role key (it bypasses row-level security) takes an argument built from request input, and nothing in its function ties the rows to who is signed in: none of its arguments comes from the signed-in identity (an auth call's result), the function compares nothing with that identity (a fetched row's owner, a role), and no earlier privileged query in it was tied to the user; critical when the function checks no sign-in at all. A check made in another function or file is not seen",
+    "knownAs": [
+     {
+      "name": "insecure direct object reference"
+     },
+     {
+      "name": "IDOR"
+     },
+     {
+      "name": "broken access control"
+     },
+     {
+      "name": "CWE-639",
+      "address": "https://cwe.mitre.org/data/definitions/639.html",
+      "tag": "external/cwe/cwe-639"
+     }
+    ],
     "why": "Row-level security is what keeps one account from another's rows; a service-role client turns it off. When the request names the rows (an id, a list of ids) and nothing ties them to the signed-in person, anyone who can call the route reads or changes anyone's data (an insecure direct object reference).",
     "fix": "Query through the signed-in user's client so row-level security applies; where the service role is needed, first check that the rows belong to the signed-in user (filter by their id from the auth call, never from the request).",
     "languages": [
@@ -180,6 +293,22 @@
     "precision": 0.7,
     "judged": false,
     "basis": "AST: child_process exec/execSync, however the file binds it (in Python os.system, os.popen, subprocess with a shell), with a command that is not all the program's own text, or, in Python, quoted for the shell; and a program started without a shell (spawn, execFile, a subprocess's list, Go's os/exec) whose name, or whose text for a shell, comes from the request. Critical where request data is in it, read in the function or handed to it by others, with the calls shown",
+    "knownAs": [
+     {
+      "name": "command injection"
+     },
+     {
+      "name": "remote code execution"
+     },
+     {
+      "name": "RCE"
+     },
+     {
+      "name": "CWE-78",
+      "address": "https://cwe.mitre.org/data/definitions/78.html",
+      "tag": "external/cwe/cwe-078"
+     }
+    ],
     "why": "A shell parses the whole string, so any attacker-influenced part can append commands (command injection), which means code execution on the server.",
     "fix": "Start the program itself with its arguments as a list (execFile or spawn, subprocess with a list, exec.Command without sh -c) so a shell never parses them, and check inputs against an allow-list.",
     "languages": [
@@ -196,6 +325,19 @@
     "precision": 0.85,
     "judged": false,
     "basis": "AST: eval / new Function / exec with a non-literal argument; critical where request data is in it, read in the function or handed to it by others, with the calls shown",
+    "knownAs": [
+     {
+      "name": "code injection"
+     },
+     {
+      "name": "eval injection"
+     },
+     {
+      "name": "CWE-95",
+      "address": "https://cwe.mitre.org/data/definitions/95.html",
+      "tag": "external/cwe/cwe-095"
+     }
+    ],
     "why": "Evaluating strings as code turns any influence over that string into remote code execution, and defeats CSP and static analysis.",
     "fix": "Replace with explicit parsing (JSON.parse, a lookup table, or a sandboxed expression evaluator with a fixed grammar).",
     "languages": [
@@ -211,6 +353,19 @@
     "precision": 0.577,
     "judged": true,
     "basis": "AST: innerHTML/outerHTML assignment or dangerouslySetInnerHTML with a value that is not text written in the code (a literal, a template made only of such, or a constant that is one, in that file or another)",
+    "knownAs": [
+     {
+      "name": "cross-site scripting"
+     },
+     {
+      "name": "XSS"
+     },
+     {
+      "name": "CWE-79",
+      "address": "https://cwe.mitre.org/data/definitions/79.html",
+      "tag": "external/cwe/cwe-079"
+     }
+    ],
     "why": "Unescaped HTML from data is the classic stored/reflected XSS vector: it runs script in your users' sessions.",
     "fix": "Render text instead of HTML, or sanitize with a maintained sanitizer (DOMPurify) at the point of insertion.",
     "languages": [
@@ -225,6 +380,19 @@
     "precision": 0.95,
     "judged": false,
     "basis": "AST: rejectUnauthorized: false, NODE_TLS_REJECT_UNAUTHORIZED = \"0\", verify=False, or InsecureSkipVerify: true (Go); not where a setting asks for it (`if (options.insecure)`, `if c.skipVerify`): that is a choice of whoever runs it",
+    "knownAs": [
+     {
+      "name": "improper certificate validation"
+     },
+     {
+      "name": "man in the middle"
+     },
+     {
+      "name": "CWE-295",
+      "address": "https://cwe.mitre.org/data/definitions/295.html",
+      "tag": "external/cwe/cwe-295"
+     }
+    ],
     "why": "Disabling verification allows anyone on the network path to impersonate the remote service and read or alter traffic, including credentials.",
     "fix": "Remove the override; for private CAs, pass the CA certificate (ca / NODE_EXTRA_CA_CERTS / verify=path / RootCAs) instead.",
     "languages": [
@@ -241,6 +409,19 @@
     "precision": 0.85,
     "judged": false,
     "basis": "AST: a token/secret/nonce/password-named value initialized from Math.random()",
+    "knownAs": [
+     {
+      "name": "weak randomness"
+     },
+     {
+      "name": "predictable token"
+     },
+     {
+      "name": "CWE-338",
+      "address": "https://cwe.mitre.org/data/definitions/338.html",
+      "tag": "external/cwe/cwe-338"
+     }
+    ],
     "why": "Math.random() is predictable; tokens derived from it can be guessed.",
     "fix": "Use crypto.randomBytes / crypto.randomUUID (or the Web Crypto getRandomValues).",
     "languages": [
@@ -255,6 +436,19 @@
     "precision": 0.87,
     "judged": true,
     "basis": "CI file: `uses: owner/action@ref` where ref is not a full commit SHA (GitHub-owned actions excluded)",
+    "knownAs": [
+     {
+      "name": "supply chain attack"
+     },
+     {
+      "name": "unpinned GitHub Actions"
+     },
+     {
+      "name": "CWE-829",
+      "address": "https://cwe.mitre.org/data/definitions/829.html",
+      "tag": "external/cwe/cwe-829"
+     }
+    ],
     "why": "A tag can be moved to malicious code (as in the tj-actions/changed-files compromise); the workflow then runs it with your repository token and secrets.",
     "fix": "Pin third-party actions to a full commit SHA (with the version in a comment) and let Dependabot/Renovate update the pins.",
     "languages": null
@@ -266,6 +460,19 @@
     "precision": 0.875,
     "judged": true,
     "basis": "Dockerfile: the final stage sets no non-root USER",
+    "knownAs": [
+     {
+      "name": "root container"
+     },
+     {
+      "name": "least privilege"
+     },
+     {
+      "name": "CWE-250",
+      "address": "https://cwe.mitre.org/data/definitions/250.html",
+      "tag": "external/cwe/cwe-250"
+     }
+    ],
     "why": "A compromise of the process is then root inside the container, which makes container escapes and tampering with mounted volumes far easier.",
     "fix": "Create an unprivileged user in the final stage and switch to it with USER before CMD.",
     "languages": null
@@ -277,6 +484,14 @@
     "precision": 0.95,
     "judged": false,
     "basis": "Dockerfile: FROM without a tag or with :latest",
+    "knownAs": [
+     {
+      "name": "image digest"
+     },
+     {
+      "name": "reproducible build"
+     }
+    ],
     "why": "Builds silently pick up a different base image over time, which makes builds non-reproducible and can pull in breaking or compromised changes.",
     "fix": "Pin to a version tag, ideally with its digest (image:tag@sha256:…).",
     "languages": null
@@ -295,6 +510,19 @@
     "precision": 0.696,
     "judged": true,
     "basis": "AST: fetch/axios/requests/aiohttp/urllib call, through the function or a client made of the package (a requests session), whose options set no timeout or abort signal, and an httpx one whose default is turned off (one written as `undefined`, `null` or `None` is none; what a spread adds is read when it is written in the call, and a call whose options cannot all be read there is left; a call through the project's own `fetch` is left when that function sets one). Of low severity where a browser makes every such call of the file: by the place of the call (a component's script, a module that says it is the browser's or that only browser code loads, a package that builds a UI and answers no request), or because it is a fetch of a path with no host. Go: a request of net/http through the package's own functions, or a client of the file made with no `Timeout` (nor a transport of its own that bounds the wait), unless its context has a deadline; one whose client or context comes from elsewhere is left",
+    "knownAs": [
+     {
+      "name": "hung request"
+     },
+     {
+      "name": "request timeout"
+     },
+     {
+      "name": "CWE-1088",
+      "address": "https://cwe.mitre.org/data/definitions/1088.html",
+      "tag": "external/cwe/cwe-1088"
+     }
+    ],
     "why": "Python requests, urllib and axios wait indefinitely by default, Go's default client too, aiohttp and Node's fetch for up to 5 minutes (undici's header and body timeouts), and a browser's fetch as long as the browser allows. On a server, one slow dependency then holds connections and workers and turns a partial outage into a full one; in a browser, the page waits with no error and the person cannot recover.",
     "fix": "Pass a timeout (fetch: `signal: AbortSignal.timeout(ms)`; axios, requests, urllib: `timeout`; aiohttp: `ClientTimeout`; Go: an `http.Client` with a `Timeout`, or a request made with a context that has a deadline) sized to the dependency, and handle the timeout path.",
     "languages": [
@@ -311,6 +539,19 @@
     "precision": 0.679,
     "judged": true,
     "basis": "AST: empty catch block or `.catch(() => {})` with no explanatory comment; a best-effort cleanup (`rollback().catch(() => {})`) inside a catch that rethrows or uses its error, or inside finally, is not counted. Go: an empty branch under `if err != nil`, or a panic stopped by `recover()` in a deferred function that does nothing else, with no comment; an error dropped by `_ =` is the code's own word and is not counted, nor is one turned into another answer (`return nil`)",
+    "knownAs": [
+     {
+      "name": "empty catch block"
+     },
+     {
+      "name": "ignored exception"
+     },
+     {
+      "name": "CWE-390",
+      "address": "https://cwe.mitre.org/data/definitions/390.html",
+      "tag": "external/cwe/cwe-390"
+     }
+    ],
     "why": "Failures disappear without a log, metric or fallback, so incidents are invisible and debugging starts from nothing.",
     "fix": "Handle the error (retry/fallback), or at least log it with context; if ignoring is intended, say why in a comment.",
     "languages": [
@@ -327,6 +568,14 @@
     "precision": 0.8,
     "judged": false,
     "basis": "AST: a for/while loop bounded by a count of tries (`i < 100`, `attempt <= max`) that sleeps between them (setTimeout, sleep, delay) and can stop early (a condition beside the count, or a break or return), where nothing says that it ran out: no throw on a condition of the count inside, and the statement after it neither throws, returns a result, nor asserts. In product code and in tests",
+    "knownAs": [
+     {
+      "name": "polling that gives up"
+     },
+     {
+      "name": "retries exhausted"
+     }
+    ],
     "why": "When the count runs out the code goes on as if what it waited for had happened: a retry that gave up reads as a success, and a test that waited too little under load passes or fails by luck, far from the cause.",
     "fix": "Wait by a deadline and, when it passes, say so: throw (or fail the test) naming what was waited for. One helper for every wait keeps the deadline and the message in one place.",
     "languages": [
@@ -341,6 +590,14 @@
     "precision": 0.667,
     "judged": true,
     "basis": "Git history: a product source file changed by more fix commits than nine in ten of the source files that were fixed in the window before HEAD (at least 5), one of them at least in the last 90 days of it: a file fixed often and not since does not keep needing fixes. A fix commit is one whose subject says it repairs something (a \"fix:\" type, or the words fix, bug, hotfix, revert, regression, crash; never a commit whose type says it is something else: a feature, docs, style, tests or tooling), read from the subject alone (Mockus and Votta 2000); one that changed more than 30 files is a mass edit and counts as a fix of none of them",
+    "knownAs": [
+     {
+      "name": "bug-prone file"
+     },
+     {
+      "name": "defect density"
+     }
+    ],
     "why": "Where faults were fixed is where the next ones appear (Graves et al. 2000; Kim et al. 2007): the fixes treat symptoms while their cause, a design that makes the same mistake easy to repeat, is still there.",
     "fix": "Read its fixes together: what they have in common is the thing to change (a missing test, an unclear contract, a state too many places write). Cover that with a test before the next change.",
     "languages": null
@@ -352,6 +609,14 @@
     "precision": 0.85,
     "judged": false,
     "basis": "Next.js App Router: a call, in a module the server renders (a page, layout, not-found or other file the router takes by its name, and the modules they import up to the first that starts with 'use client'), of a function that a 'use client' module exports, followed through re-exports. Rendering or passing what a client module exports is not a call. A function its module exports and nothing on the server takes is not counted. Pages in packages and other frameworks' server components are not read",
+    "knownAs": [
+     {
+      "name": "use client"
+     },
+     {
+      "name": "React Server Components"
+     }
+    ],
     "why": "On the server, what a client module exports is a reference to it, not the function. Calling one throws when the page renders, not when it builds or type-checks, so the page fails for whoever opens it.",
     "fix": "Move the function to a module without 'use client' that both sides import, or make the component that calls it a client component.",
     "languages": [
@@ -373,6 +638,17 @@
     "precision": 0.591,
     "judged": true,
     "basis": "In TypeScript, JavaScript and Python. AST: await inside a for/for-of loop whose iterations do not depend on each other (no break/return/yield, no writes to outer variables except array pushes, no shared connection), where an await does work of the iteration: its value is used, or it is given something the iteration binds. A loop that only waits between iterations (a pause, a turn, a limiter) is not reported",
+    "knownAs": [
+     {
+      "name": "await in a loop"
+     },
+     {
+      "name": "N+1 calls"
+     },
+     {
+      "name": "Promise.all"
+     }
+    ],
     "why": "Total latency is the sum of every call instead of the slowest one. For N items over the network this is often the dominant cost of the request.",
     "fix": "Run iterations concurrently with Promise.all (bounded with a pool such as p-limit when N is large or the callee is rate-limited). Keep sequential order only where it is required (transactions, ordering).",
     "languages": [
@@ -388,6 +664,14 @@
     "precision": 0.8,
     "judged": false,
     "basis": "TypeScript and JavaScript: a call that holds the thread until it is done (a synchronous API of the runtime or a package, named with a `Sync` ending by Node's convention; the parse and compile entry points of the TypeScript compiler, Babel, Acorn and Esprima; xlsx's readers and writers), in a function that a route's handler or a request hook (a not-found or error handler, a per-request hook, middleware) reaches through the call graph; the calls that lead there are shown. Not when it runs once per process, at first use (its function returns what it keeps before it, or returns while a flag it sets and never clears is set, or it makes the value of `x ??= …`, or it is handed to what keeps its result, `once(…)`). Python: a wait (time.sleep), a request (requests, httpx, urllib), a process (subprocess, os.system), a query (SQLAlchemy's Session, sqlite3, psycopg, redis, pymongo), a cloud, mail or model client that does not await, or a password hash, that an async route handler, WebSocket handler, middleware, dependency or other function handed a framework's request reaches through functions the code names, not through a guess by a method's name, a thread (asyncio.to_thread, run_in_threadpool, an executor), a function that keeps its result (lru_cache) or work done at first use; files (open, os.walk, shutil) where an async function so reached opens them itself; and, in any other async function of a package that serves requests, such a call it makes itself, files left out. Not in Flask, which gives each async view a loop of its own. Never at a module's top level (it runs once, at load), never in browser code",
+    "knownAs": [
+     {
+      "name": "blocked event loop"
+     },
+     {
+      "name": "synchronous I/O"
+     }
+    ],
     "why": "A Node.js server, and a Python one that is asynchronous, answers its requests on one thread. While a synchronous call waits for a query, a request or a process, or compiles code, every other request waits too: the server looks down to its health check and its users for as long as the call takes, and the time grows with the input.",
     "fix": "Take the work off the thread that answers requests: the asynchronous API (fs/promises, execFile with a promise, zlib's and crypto's callback forms; in Python httpx.AsyncClient, SQLAlchemy's AsyncSession, asyncio.create_subprocess_exec, asyncio.sleep), a thread for what has none (asyncio.to_thread, or a plain def handler, which FastAPI runs in one), a worker thread for CPU work (a compiler, a key derivation, a large parse), or a job queue; or do it once at startup.",
     "languages": [
@@ -410,6 +694,14 @@
     "precision": 0.867,
     "judged": true,
     "basis": "Strongly connected components of the resolved runtime import graph (type-only and dynamic imports excluded); each is described by the shortest cycle among its modules, every step of it an import that exists",
+    "knownAs": [
+     {
+      "name": "circular import"
+     },
+     {
+      "name": "cyclic dependency"
+     }
+    ],
     "why": "Cycles make initialization order fragile (undefined values at import time), prevent modules from being tested or extracted independently, and grow over time.",
     "fix": "Break the cycle: move the shared piece into a module both sides import, or invert one dependency (pass a function/interface in instead of importing).",
     "languages": [
@@ -425,6 +717,14 @@
     "precision": 0.864,
     "judged": true,
     "basis": "Cognitive complexity (Campbell, SonarSource 2017: breaks in the flow weighted by nesting, a run of one boolean operator counted once) ≥ 25 in a function longer than a screen (40 lines), or ≥ 50 at any length; computed from the AST, for every function, named or not (an inline route or tool handler is named for what it is handed to). In Go, a check that only hands an error on (`if err != nil { return err }`) is not counted: it is what an exception does by itself in the other languages",
+    "knownAs": [
+     {
+      "name": "cyclomatic complexity"
+     },
+     {
+      "name": "long function"
+     }
+    ],
     "why": "Nested branches past this point are more than a reader holds in mind at once: defects and review misses concentrate in these functions, and changes to them break paths nobody tested.",
     "fix": "Split by responsibility (extract the branches into named functions or a lookup table) and add tests for the extracted paths first.",
     "languages": [
@@ -441,6 +741,14 @@
     "precision": 0.833,
     "judged": true,
     "basis": "Git history (hotspots, Tornhill 2015: complexity where the changes are): a product source file changed in more commits than nine in ten of the source files that changed in the window before HEAD (at least 5), one of them at least in the last 90 days of it, holding a function the complex-function rule flags",
+    "knownAs": [
+     {
+      "name": "code churn"
+     },
+     {
+      "name": "technical debt"
+     }
+    ],
     "why": "Complexity costs where code changes. Each change to a tangled file that changes often risks a defect and slows the next one; fixing these few files pays back on every later change, while complex code nobody touches can wait.",
     "fix": "Start with the file's most complex function: cover its paths with tests, then split it along its branches. The next analysis shows whether its complexity fell.",
     "languages": [
@@ -457,6 +765,14 @@
     "precision": 0.633,
     "judged": true,
     "basis": "Git history (change coupling: Gall, Hajek and Jazayeri 1998; Zimmermann et al. 2005): two product source files in different directories, neither importing the other directly (in Go, the other's package), that changed in the same commits at least 5 times and in at least half of their commits (shared ÷ the average of each one's), counting commits of at most 30 files, one of them at least in the last 90 days of the window",
+    "knownAs": [
+     {
+      "name": "temporal coupling"
+     },
+     {
+      "name": "logical coupling"
+     }
+    ],
     "why": "A change to one needs a change to the other, and nothing in either file says so: the next person changes one and ships, and the other breaks or drifts.",
     "fix": "Make the dependency explicit: derive one from the other so there is one source of truth, or move what changes together into one module.",
     "languages": [
@@ -473,6 +789,14 @@
     "precision": 0.682,
     "judged": true,
     "basis": "Git history (the truck factor: Avelino et al. 2016): a product source file with at least 10 commits in the window, 90% or more of them by one author, that changes often or holds a complex function, in a repository where at least 3 authors work regularly (10 commits or more each in the window: one maintainer with drive-by contributors is not a team); medium when that author has not committed to the repository in the 90 days before HEAD. Authors are told apart by commit email and never named or stored; automated accounts are not counted as people: bots, and coding agents, which commit from an address nobody reads (noreply@…), under every address their name commits from",
+    "knownAs": [
+     {
+      "name": "bus factor"
+     },
+     {
+      "name": "truck factor"
+     }
+    ],
     "why": "What the file does and why lives in one head. A holiday, a move to another team or a departure stops work on it, and a change made by anyone else is made without knowing what it relies on.",
     "fix": "Have a second person make the next changes to it with the first reviewing, and write down what the code cannot say (why it is this way, what must stay true).",
     "languages": [
@@ -489,6 +813,14 @@
     "precision": 0.9,
     "judged": false,
     "basis": "Line count ≥ 1,500 for a product source file",
+    "knownAs": [
+     {
+      "name": "god file"
+     },
+     {
+      "name": "large file"
+     }
+    ],
     "why": "Very large files usually hold several responsibilities; they are hard to review, cause merge conflicts and hide dead code.",
     "fix": "Split along the responsibilities the file already has (routes, data access, mapping, validation).",
     "languages": null
@@ -500,6 +832,19 @@
     "precision": 0.933,
     "judged": true,
     "basis": "In TypeScript and JavaScript. Every import is followed to the module it names, through re-exports and workspace packages. Reported: a function or class that a module exports, that the module itself does not use and that no product code imports; and a whole module that exports something and that no product code imports, no manifest exposes or runs, nothing names by its path (a script, a container or CI command, a configuration entry, a path in code) and no framework loads by its place. Never in a file that exports nothing (it is run, not imported), in a published package's own exports, in a package with single-file components, or where an import takes the module whole",
+    "knownAs": [
+     {
+      "name": "dead code"
+     },
+     {
+      "name": "unused code"
+     },
+     {
+      "name": "CWE-561",
+      "address": "https://cwe.mitre.org/data/definitions/561.html",
+      "tag": "external/cwe/cwe-561"
+     }
+    ],
     "why": "Code nothing uses is still read, tested, updated and kept working through every refactoring, and it tells the next reader that something depends on it. It is what changes made in a hurry leave behind, a coding agent's among them.",
     "fix": "Delete it, with the tests that exist only for it. If something outside the repository uses it, say so where it is exported; if it is kept on purpose, suppress it with the reason.",
     "languages": [
@@ -521,6 +866,25 @@
     "precision": 0.95,
     "judged": false,
     "basis": "An advisory database (osv.dev) lists the exact version a lockfile installs as affected. Run only when the analysis asks for the lookup: it sends the names and versions of what the lockfiles install, and nothing else, to that database; names under a scope the project keeps on a registry of its own are not sent. The version named as the fix is the first one outside what every advisory of the package says is affected, and the database was asked about that version too; what else changes in it is not checked. Whether the vulnerable part of a package is reached is not traced: a finding says whether the product imports the package, only tests do, or nothing does, and is one step less severe than its advisory when the product does not",
+    "knownAs": [
+     {
+      "name": "vulnerable dependency"
+     },
+     {
+      "name": "CVE"
+     },
+     {
+      "name": "software composition analysis"
+     },
+     {
+      "name": "SCA"
+     },
+     {
+      "name": "CWE-1395",
+      "address": "https://cwe.mitre.org/data/definitions/1395.html",
+      "tag": "external/cwe/cwe-1395"
+     }
+    ],
     "why": "A published vulnerability is one attackers have read too. Which ones matter depends on whether the code runs in the product: a flaw in a package the product imports can be reached from its inputs, one in a build tool mostly cannot.",
     "fix": "Upgrade to the version the finding names, at the line it points to, and run the tests: it is the first version the advisories say is not affected, and a later one of the same major version does as well. For a package installed for another one, upgrade the package that brings it in, or set the fixed version with the package manager's override (`overrides`, `pnpm.overrides`, `resolutions`). Where no fix is named, read the advisory for a workaround, or replace the package.",
     "languages": null
@@ -532,6 +896,14 @@
     "precision": 0.85,
     "judged": false,
     "basis": "Every non-type import of a package resolved against the importing package's manifest and its ancestors (workspace root); names a tsconfig, a manifest (`imports`), a framework or a bundler defines are not packages",
+    "knownAs": [
+     {
+      "name": "phantom dependency"
+     },
+     {
+      "name": "missing dependency"
+     }
+    ],
     "why": "The code works only because the package happens to be hoisted from another dependency. A clean or isolated install (Docker, pnpm strict mode, a different lockfile resolution) breaks at runtime with \"module not found\".",
     "fix": "Add each package to the dependencies of the package that imports it.",
     "languages": [
@@ -546,6 +918,14 @@
     "precision": 0.789,
     "judged": true,
     "basis": "Declared in `dependencies` but never imported by any file of the package (an import of a subpath such as `pkg/sub` counts as an import of `pkg`), not named by its scripts, a stylesheet, a tool's configuration, code that loads a module by a name worked out as it runs (`require(DRIVERS[kind])`), a path into node_modules or a bundler's name for what it holds (`~icons/lucide/x`), and not a peer dependency (per the lockfile) of a package it imports; packages loaded implicitly by frameworks/drivers are excluded",
+    "knownAs": [
+     {
+      "name": "unused package"
+     },
+     {
+      "name": "extraneous dependency"
+     }
+    ],
     "why": "Unused dependencies add install time, image size and supply-chain exposure (every package can run install scripts) for no benefit.",
     "fix": "Remove them (confirm with a clean install and test run), or move build-only tools to devDependencies.",
     "languages": [
@@ -560,6 +940,14 @@
     "precision": 0.962,
     "judged": true,
     "basis": "Declared version ranges across workspace manifests that no single version satisfies together (semver range intersection; ranges that are not semver compared exactly); information only when a package the lockfile installs accepts the dependency only in a range that leaves out the newest declared one (alignment waits on it)",
+    "knownAs": [
+     {
+      "name": "version mismatch"
+     },
+     {
+      "name": "duplicate dependency"
+     }
+    ],
     "why": "Different versions of one library in one repository mean duplicate bundles, inconsistent behavior between packages and upgrades done several times.",
     "fix": "Align on one range (pnpm catalogs, syncpack, or a root-level dependency) and let Renovate/Dependabot update it in one place.",
     "languages": null
@@ -571,6 +959,14 @@
     "precision": 0.95,
     "judged": false,
     "basis": "Manifest with dependencies and no lockfile in its directory or any ancestor (workspace root); published libraries (not private, named and versioned, with no container, server framework or start script) are exempt, since their consumers resolve versions anyway",
+    "knownAs": [
+     {
+      "name": "lock file"
+     },
+     {
+      "name": "reproducible install"
+     }
+    ],
     "why": "Without a lockfile every install resolves versions anew: builds are not reproducible and a compromised or broken release is picked up automatically.",
     "fix": "Commit the lockfile your package manager produces and install with the frozen/ci mode in CI and Docker.",
     "languages": null
@@ -589,6 +985,11 @@
     "precision": 0.99,
     "judged": false,
     "basis": "No README file at the repository root",
+    "knownAs": [
+     {
+      "name": "README"
+     }
+    ],
     "why": "The README is where every new contributor and evaluator starts; without it the setup steps and purpose live in people's heads.",
     "fix": "Add a README with what the project does, how to run it locally, how to test it and how it is deployed.",
     "languages": null
@@ -600,6 +1001,14 @@
     "precision": 0.929,
     "judged": true,
     "basis": "No SECURITY.md at the root, .github/ or docs/, and no root README that links to a security policy or has a security section saying how to report, in a repository with 10+ source files or a published library",
+    "knownAs": [
+     {
+      "name": "SECURITY.md"
+     },
+     {
+      "name": "vulnerability disclosure"
+     }
+    ],
     "why": "Researchers who find a vulnerability have no private channel to report it, so reports arrive as public issues or not at all.",
     "fix": "Add SECURITY.md with how to report privately (e.g. GitHub private vulnerability reporting), supported versions and response times.",
     "languages": null
@@ -611,6 +1020,14 @@
     "precision": 0.906,
     "judged": true,
     "basis": "Names read via process.env, os.environ or Go's os.Getenv (through the project's own function too, and those a field's tag or a flag names) in product code, compared with what the people who configure the project read: the .env example files of the package the code is in (or of one above it), by the variables they give and those their comments explain, and every document, example of a configuration and deployment configuration that names the variable. One entry per variable, at the first place it is read. A variable the repository sets itself (an assignment in shipped code, the environment it gives a process it starts, the env block of a Next.js configuration, a bundler's define, the ENV of the image a Dockerfile builds) is nobody's to provide, and one the program's own help lists beside its flag is written down there. Variables a runtime, a shell, an operating system or a service manager sets are ignored",
+    "knownAs": [
+     {
+      "name": ".env.example"
+     },
+     {
+      "name": "configuration reference"
+     }
+    ],
     "why": "Configuration that is written down nowhere is discovered at runtime, usually as a production incident or a broken local setup.",
     "fix": "Add each variable to the env example, or to the document that lists the configuration, with what it does and whether it is required.",
     "languages": [
@@ -634,6 +1051,14 @@
     "precision": 0.955,
     "judged": true,
     "basis": "No CI configuration (GitHub Actions, GitLab CI, CircleCI, Azure Pipelines, Bitbucket, Jenkins)",
+    "knownAs": [
+     {
+      "name": "CI/CD pipeline"
+     },
+     {
+      "name": "GitHub Actions workflow"
+     }
+    ],
     "why": "Nothing checks a change before it merges, so breakage is found by users or the next developer.",
     "fix": "Add a CI workflow that installs with the lockfile and runs lint, typecheck and tests on every pull request.",
     "languages": null
@@ -645,6 +1070,14 @@
     "precision": 0.9,
     "judged": false,
     "basis": "Zero test files (by path/name conventions) alongside 20+ source files",
+    "knownAs": [
+     {
+      "name": "missing tests"
+     },
+     {
+      "name": "unit tests"
+     }
+    ],
     "why": "Every change is verified by hand or not at all; refactoring and dependency upgrades become risky enough that they stop happening.",
     "fix": "Start with tests around the most business-critical paths and run them in CI.",
     "languages": null
@@ -656,6 +1089,11 @@
     "precision": 0.75,
     "judged": false,
     "basis": "No CI step (including package scripts it calls) runs a test command while test files exist",
+    "knownAs": [
+     {
+      "name": "tests not run in CI"
+     }
+    ],
     "why": "Tests that CI does not run rot: they break silently and stop protecting anything.",
     "fix": "Run the test suite in CI on every pull request and make it a required check.",
     "languages": null
@@ -674,6 +1112,14 @@
     "precision": 0.75,
     "judged": false,
     "basis": "AST: a typed variable is initialized with an object literal whose local interface/type shape is known; at least three and at least 60% of its explicit properties copy matching properties from one locally inferred value of the same type, while one or more named fields of that type are omitted. Spreads, imported/unresolved types and unknown source types are excluded.",
+    "knownAs": [
+     {
+      "name": "lost field"
+     },
+     {
+      "name": "incomplete mapping"
+     }
+    ],
     "why": "A field-by-field copy repeats the field list that existed when it was written. If the type has an optional setting, the copy can still compile while dropping that value when the reconstructed object is used to replace or update the source record.",
     "fix": "Start from the source with an object spread, then override only the fields that the update owns (for example, { ...base, language, frameworks, updatedAt }). If a smaller object is intentional, give it a narrower type rather than the source record type.",
     "languages": [
@@ -688,6 +1134,14 @@
     "precision": 0.75,
     "judged": false,
     "basis": "AST: a file (open, pathlib, readFile, readJson, np.load, pd.read_*) or a store (an awaited `get`, or `get` of what is named a store or a client) is read under a catch or except that answers with an empty value (an empty list, record, map or set, a record of empty fields, or what is named a default) or leaves empty what began so, and a value made of the answer is written back to the same path or key: in the same function, through what the object keeps when a method adds to it, or by a function of the same file that is handed it. Not counted: a handler that catches only an absence (FileNotFoundError), asks which failure it was (ENOENT, errno), rethrows, exits or keeps the old file aside; a value nothing is done without (`if not data: return`); and what is named a cache, a checkpoint, a lock or a temporary file, which is made again",
+    "knownAs": [
+     {
+      "name": "data loss"
+     },
+     {
+      "name": "overwritten data"
+     }
+    ],
     "why": "A read fails for more reasons than absence: no permission for a moment, a connection reset, a file cut short or edited by hand with one comma too many. Taken for \"nothing there yet\", the next save writes only what is new, and everything recorded before is gone without an error.",
     "fix": "Begin empty only when there is nothing there (FileNotFoundError, ENOENT, a key that does not exist), and let any other failure stop the save: raise it, or keep the unreadable file aside under another name first. Write to a temporary file and rename it into place, so that a write cut short leaves no file that cannot be read.",
     "languages": [
@@ -703,6 +1157,17 @@
     "precision": 0.818,
     "judged": true,
     "basis": "Migration files containing DROP TABLE, DROP COLUMN or TRUNCATE; with git history, only those added in the 30 days before HEAD (an older one has been applied already, and there is nothing left to decide)",
+    "knownAs": [
+     {
+      "name": "data loss"
+     },
+     {
+      "name": "DROP TABLE"
+     },
+     {
+      "name": "DROP COLUMN"
+     }
+    ],
     "why": "Destructive migrations are irreversible: once applied, rollback means restoring from backup, and code still reading the column fails during a rolling deploy.",
     "fix": "Use expand/contract: stop reading the column in one release, drop it in a later one, and confirm a restorable backup before applying.",
     "languages": null
@@ -721,6 +1186,19 @@
     "precision": 0.9,
     "judged": false,
     "basis": "JSX <img> without an alt attribute (elements with spread props excluded)",
+    "knownAs": [
+     {
+      "name": "alt text"
+     },
+     {
+      "name": "screen reader"
+     },
+     {
+      "name": "WCAG 1.1.1",
+      "address": "https://www.w3.org/TR/WCAG22/#non-text-content",
+      "tag": "external/wcag/1.1.1"
+     }
+    ],
     "why": "Screen-reader users get the file name or nothing; this fails WCAG 2.2 SC 1.1.1.",
     "fix": "Add alt text that describes the image, or alt=\"\" for purely decorative images.",
     "languages": [
@@ -735,6 +1213,16 @@
     "precision": 0.921,
     "judged": true,
     "basis": "JSX non-interactive element (div, span, li, …) with onClick and no role or keyboard handler (a handler that only stops or prevents the event is a guard, not a control)",
+    "knownAs": [
+     {
+      "name": "keyboard accessibility"
+     },
+     {
+      "name": "WCAG 2.1.1",
+      "address": "https://www.w3.org/TR/WCAG22/#keyboard",
+      "tag": "external/wcag/2.1.1"
+     }
+    ],
     "why": "Keyboard and switch users cannot activate these controls (WCAG 2.2 SC 2.1.1), and screen readers do not announce them as actionable.",
     "fix": "Use a <button> (or <a> for navigation); if that is impossible, add role, tabIndex={0} and an onKeyDown handler for Enter/Space.",
     "languages": [
@@ -749,6 +1237,16 @@
     "precision": 0.8,
     "judged": false,
     "basis": "JSX <a> without href (elements with spread props excluded)",
+    "knownAs": [
+     {
+      "name": "link without href"
+     },
+     {
+      "name": "WCAG 2.1.1",
+      "address": "https://www.w3.org/TR/WCAG22/#keyboard",
+      "tag": "external/wcag/2.1.1"
+     }
+    ],
     "why": "An anchor without href is not focusable and not announced as a link; it is usually a button in disguise.",
     "fix": "Give it an href, or use a <button> for actions.",
     "languages": [
@@ -770,6 +1268,17 @@
     "precision": 0.618,
     "judged": true,
     "basis": "Route that answers POST, PUT or PATCH (registered for one of them, or for every method) whose handler takes something from the request body (asking whether a field is there, or is a value the code names, takes nothing), with no schema option, nothing a request passes before the handler that checks the body, and nothing in the handler that says what the body, or what it took from it, may be: a parse/validate call, a function named for checking handed one of them, a test of its kind (typeof, instanceof, Array.isArray, a typed getter), a yes-or-no question about it (isEmail); a conversion that refuses nothing (parseInt, String) is not a check. A check in a function of the project the handler hands the body to counts, one call from the handler (TypeScript and JavaScript); further than that, and in a library, validation is not traced. What a request passes first is read as the framework runs it (TypeScript and JavaScript): the route's own middleware and hooks, those of its router and of every router and application it is mounted on that are registered before it, under a path that is its own, a plugin's and its parents' hooks in Fastify, and in NestJS the pipes, guards and interceptors of the application, the controller, the method and the parameter, where a ValidationPipe checks a body declared as a class and lets one declared as an interface or a type through. A function of the project counts for what its code does with the body, a package's for what the package is for; a name says nothing. Where one of them cannot be read, the route is not reported and its file is said not to have been judged. A handler is read and reported where it is written, in the file that registers its route or in another: a function, a method of a class or of an object a module keeps, or a function in the hands of one that wraps it; one the code does not lead to is not read. A route named by its file's place (Next.js, Nuxt, Astro, Remix, React Router, SvelteKit, SolidStart) is read with the whole of its module, and a handler the module passes on from another where that one writes it. Python: the handler takes values from the body (JSON, a form, uploaded files, or bytes it parses; bytes only passed on or signed are not read) and neither its signature (a model, Form, File or UploadFile parameter) nor its code (a schema's validate or load, a model made of it whose refusal is caught, a decorator that names a schema or a validation, a form or a serializer asked whether it is valid, a function named for checking or for a yes or no (is_zipfile), isinstance or compare_digest, on the body or on what it takes from it) refuses a body that does not fit. A handler several routes lead to is reported once. Django: a view is read where it is written, whichever module registers its route; the create and update handlers of the framework's own classes check the body against the form or the serializer the class declares",
+    "knownAs": [
+     {
+      "name": "input validation"
+     },
+     {
+      "name": "request schema"
+     },
+     {
+      "name": "mass assignment"
+     }
+    ],
     "why": "Unvalidated bodies reach business logic and the database with unexpected types and fields (mass assignment, type confusion, crashes).",
     "fix": "Declare a request schema on the route (Fastify `schema`, zod/valibot middleware, Nest DTO + ValidationPipe, pydantic model) and reject unknown fields.",
     "languages": [
@@ -785,6 +1294,14 @@
     "precision": 0.9,
     "judged": false,
     "basis": "Identical method + path registered more than once on the same application, router, controller or list of URL patterns in a file; where a path is a reading of a regular expression, the same expression too, and where the code gives a route a version, the same version, and what else it asks of a request (a host, a header, a query: Go's Gorilla); not one in each arm of a condition, of which one runs, nor, on a router a whole Go program shares, one in each of two functions",
+    "knownAs": [
+     {
+      "name": "route conflict"
+     },
+     {
+      "name": "shadowed route"
+     }
+    ],
     "why": "Depending on the framework the second registration throws at startup (Fastify, Go's net/http, Gin) or never runs because the first one answers (Express, Koa, Hono, Django), so one handler is dead code that looks live.",
     "fix": "Remove or merge the duplicate registration.",
     "languages": [
@@ -801,6 +1318,17 @@
     "precision": 0.7,
     "judged": false,
     "basis": "Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalized, a route at every address its router is mounted at as far as the code says one, prefix differences beyond that tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, and the description itself with the pages that show it (/openapi.json, /swagger/*), are not API operations; a route the code keeps out of the description is not missing from it; a path that is only `/` is a router's whose mount path could not be read, and is not compared; a document none of whose operations is a route in code describes another API, or routes the analysis does not read, and is not compared; routes a tool wrote from the description answer it; in a repository of several packages, which in Go are directories, it describes those whose routes answer its operations best, and another service's routes are not missing from it). Where the routes' framework builds the description from them (FastAPI, or @nestjs/swagger, @fastify/swagger, @hono/zod-openapi, hono-openapi, tsoa, drf-spectacular, drf-yasg, flask-smorest, APIFlask, flask-openapi3, Flask-RESTX or SpecTree as a dependency), a document out of date is one copy to generate again, not a page to write per route",
+    "knownAs": [
+     {
+      "name": "OpenAPI drift"
+     },
+     {
+      "name": "Swagger"
+     },
+     {
+      "name": "API contract"
+     }
+    ],
     "why": "Clients, SDK generators and API gateways rely on the description; undocumented routes are unusable or untested by consumers, and documented-but-removed routes break them.",
     "fix": "Generate the OpenAPI document from the code and check it in CI: from the routes' schemas (@fastify/swagger or zod-to-openapi in TypeScript, huma in Go), or from comments beside the handlers (swaggo/swag in Go).",
     "languages": [

@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Ajv from 'ajv-draft-04';
 import addFormats from 'ajv-formats';
-import type { Opportunity } from '@recurrsive/core';
+import { knownName, type Opportunity } from '@recurrsive/core';
 import { exportToSarif, toSarifUri } from '../sarif.js';
 
 const schema = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'sarif-schema-2.1.0.json'), 'utf8')) as object;
@@ -53,6 +53,14 @@ describe('SARIF export', () => {
     expect(r.locations[0].physicalLocation.artifactLocation).toEqual({ uri: 'src/config%20files/a%20key.ts', uriBaseId: '%SRCROOT%' });
     expect(r.locations[0].physicalLocation.region).toEqual({ startLine: 2, startColumn: 1 });
     expect(run.results).toHaveLength(2);
+  });
+
+  it('says the entry of a public catalog as readers of SARIF know it, and every name in its help', () => {
+    const log = JSON.parse(exportToSarif([opp({ known_as: [knownName('leaked secret'), knownName('CWE-798')] })]));
+    expect(validate(log)).toBe(true);
+    const [rule] = log.runs[0].tool.driver.rules;
+    expect(rule.properties.tags).toEqual(['security', 'external/cwe/cwe-798']);
+    expect(rule.help.markdown).toContain('**Also called:** leaked secret, [CWE-798](https://cwe.mitre.org/data/definitions/798.html)');
   });
 
   it('emits a location-less result for project-level opportunities', () => {

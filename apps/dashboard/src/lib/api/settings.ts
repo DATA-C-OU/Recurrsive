@@ -6,6 +6,7 @@
  * accepts ({@link ConfigChanges}), which apply to the next analysis. Individual rules are switched with `PUT /api/v1/rules/:id`.
  */
 
+import type { KnownName } from './analysis';
 import { apiFetch, apiFetchPage, query, seg } from './client';
 
 // ─── Configuration ───────────────────────────────────────────────────────────
@@ -66,6 +67,8 @@ export interface Rule {
   analyzer: string;
   analyzer_name: string;
   title: string;
+  /** What the rest of the world calls it, the most common name first. Absent from a server before it was served. */
+  known_as?: KnownName[];
   category: string;
   severity: string;
   /** Detection precision (0–1): the author's estimate, brought to what reviewers judged of the rule's findings when any were. */
