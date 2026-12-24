@@ -6,7 +6,7 @@ import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import HealthChart from "@/components/health-chart";
 import { Paged, Pager } from "@/components/pager";
 import { useLiveApi } from "@/hooks/useApi";
-import { getTimelineEvents, getTimelineMonths, getTimelineTrends, type TimelineEventType, type TimelineMonth } from "@/lib/api";
+import { getTimelineEvents, getTimelineMonths, getTimelineTrends, type TimelineEventType, type TimelineMonth, type TrendSeries } from "@/lib/api";
 import { formatDateTime, formatMonth, humanize, plural } from "@/lib/format";
 
 /** What each kind of event means, in the words the rest of the dashboard uses. */
@@ -73,6 +73,47 @@ function Months({ months }: { months: readonly TimelineMonth[] }) {
   );
 }
 
+const OVERALL = "overall_health";
+const pointsOf = (s: TrendSeries) => s.data_points.map((p) => ({ timestamp: p.timestamp, score: p.value, complete: p.complete, same_scale: p.same_scale }));
+
+/**
+ * The scores over time: the health index as a chart, each dimension that moved as a small one on the same
+ * scale, and the dimensions that did not move as a sentence. A line that stays where it is says one number,
+ * and ten of them say it ten times.
+ */
+function Scores({ series }: { series: readonly TrendSeries[] }) {
+  const overall = series.find((s) => s.dimension === OVERALL);
+  const dimensions = series.filter((s) => s.dimension !== OVERALL);
+  const moved = dimensions.filter((s) => s.data_points.some((p) => p.value !== s.data_points[0]!.value));
+  const steady = dimensions.filter((s) => s.data_points.length > 0 && !moved.includes(s));
+  const unmeasured = dimensions.filter((s) => s.data_points.length === 0);
+  return (
+    <div className="space-y-4">
+      {overall && <HealthChart title="Health" data={pointsOf(overall)} />}
+      {moved.length > 0 && (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="moved-dimensions">
+          {moved.map((s) => <HealthChart key={s.dimension} compact title={humanize(s.dimension)} data={pointsOf(s)} />)}
+        </div>
+      )}
+      {steady.length > 0 && (
+        <p className="text-sm text-muted" data-testid="steady-dimensions">
+          {moved.length > 0 ? "Unchanged across these analyses: " : "No dimension's score changed across these analyses: "}
+          {steady.map((s, i) => (
+            <span key={s.dimension}>
+              {i > 0 && ", "}
+              <span className="text-ink">{humanize(s.dimension)}</span> <span className="tabular-nums">{s.data_points.at(-1)!.value}</span>
+            </span>
+          ))}
+          .
+        </p>
+      )}
+      {unmeasured.length > 0 && (
+        <p className="text-sm text-muted">Not measured in these analyses (none of its rules ran): {unmeasured.map((s) => humanize(s.dimension)).join(", ")}.</p>
+      )}
+    </div>
+  );
+}
+
 export default function TimelinePage() {
   const months = useLiveApi(() => getTimelineMonths(), []);
   const [offset, setOffset] = useState(0);
@@ -107,17 +148,7 @@ export default function TimelinePage() {
         isEmpty={(series) => series.every((s) => s.data_points.length < 2)}
         empty={<EmptyState title="A trend appears after the second analysis" description="Each completed analysis records the health index and a score for each dimension; the latest are under Health." />}
       >
-        {(series) => (
-          <div className="grid gap-6 lg:grid-cols-2">
-            {series.map((s) => (
-              <HealthChart
-                key={s.dimension}
-                title={humanize(s.dimension)}
-                data={s.data_points.map((p) => ({ timestamp: p.timestamp, score: p.value, complete: p.complete, same_scale: p.same_scale }))}
-              />
-            ))}
-          </div>
-        )}
+        {(series) => <Scores series={series} />}
       </DataView>
       </Section>
 

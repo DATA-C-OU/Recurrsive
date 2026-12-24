@@ -4,7 +4,7 @@
  * words; and its events, a page at a time. Only fetch is replaced.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import type { TimelineMonth } from '@/lib/api';
 import TimelineView from '@/components/views/timeline';
@@ -21,14 +21,38 @@ const event = (i: number) => ({ id: `e${i}`, type: 'analysis', timestamp: '2026-
 
 let months: TimelineMonth[] = [];
 let events = 0;
+let trends: Array<{ dimension: string; data_points: Array<{ timestamp: string; value: number; complete: boolean | null; same_scale: boolean }> }> = [];
+const series = (dimension: string, ...values: number[]) => ({
+  dimension, data_points: values.map((value, i) => ({ timestamp: `2026-12-0${i + 1}T10:00:00.000Z`, value, complete: true, same_scale: true })),
+});
+
+/** A browser's ResizeObserver, for charts whose container does not change size (jsdom lays nothing out). */
+class LaidOut implements ResizeObserver {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+}
+const observer = global.ResizeObserver;
+beforeAll(() => {
+  global.ResizeObserver = LaidOut;
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 600 });
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 240 });
+});
+afterAll(() => {
+  global.ResizeObserver = observer;
+  Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth');
+  Reflect.deleteProperty(HTMLElement.prototype, 'clientHeight');
+});
 
 beforeEach(() => {
+  trends = [];
   localStorage.clear();
   fetchMock.mockReset();
   fetchMock.mockImplementation((address: string) => {
     const url = new URL(String(address), 'http://dashboard');
     const listed = answerProjects(String(address));
     if (listed) return Promise.resolve(listed);
+    if (url.pathname === '/api/v1/timeline/trends') return Promise.resolve(jsonResponse({ data: trends, total: trends.length }));
     if (url.pathname === '/api/v1/timeline/months') return Promise.resolve(jsonResponse({ data: months, total: months.length }));
     if (url.pathname === '/api/v1/timeline/events') {
       const [limit, offset] = [Number(url.searchParams.get('limit')), Number(url.searchParams.get('offset'))];
@@ -57,6 +81,29 @@ describe('the timeline, month by month', () => {
       "October 2026Not every rule ran in its last analysisHealth on the earlier scale, before the code's size was counted559000Under a day",
       'September 2026709000' + '1 day',
     ]);
+  });
+
+  it('draws the health index and each dimension that moved, and says the ones that did not in a sentence', async () => {
+    months = [month('2026-12')];
+    events = 0;
+    trends = [series('overall_health', 97, 93), series('security', 82, 74), series('reliability', 100, 100), series('developer_experience', 100, 90), series('architecture', 100, 100), series('ai')];
+    renderProjectPage(<TimelineView />, '/history');
+    const moved = await screen.findByTestId('moved-dimensions');
+    expect([...moved.querySelectorAll('figcaption')].map((c) => c.textContent)).toEqual(['Securityfrom 82 to 82 → 74', 'Developer experiencefrom 100 to 100 → 90']);
+    expect(screen.getByRole('heading', { name: 'Health' })).toBeInTheDocument();
+    expect(screen.getByTestId('steady-dimensions').textContent).toBe('Unchanged across these analyses: Reliability 100, Architecture 100.');
+    expect(screen.getByText('Not measured in these analyses (none of its rules ran): AI.')).toBeInTheDocument();
+    // Every chart is on the page once: one for the index, one for each dimension that moved
+    expect(document.querySelectorAll('figure')).toHaveLength(3);
+  });
+
+  it('says it once when no dimension moved', async () => {
+    months = [month('2026-12')];
+    trends = [series('overall_health', 93, 93), series('security', 74, 74), series('reliability', 100, 100)];
+    renderProjectPage(<TimelineView />, '/history');
+    expect((await screen.findByTestId('steady-dimensions')).textContent).toBe("No dimension's score changed across these analyses: Security 74, Reliability 100.");
+    expect(screen.queryByTestId('moved-dimensions')).toBeNull();
+    expect(document.querySelectorAll('figure')).toHaveLength(1);
   });
 
   it('has the older months and the older events a page away', async () => {

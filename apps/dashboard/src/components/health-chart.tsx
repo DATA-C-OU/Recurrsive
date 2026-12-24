@@ -10,7 +10,7 @@ import {
   ResponsiveContainer,
   type TooltipContentProps,
 } from "recharts";
-import { formatDate, formatDateTime, plural } from "@/lib/format";
+import { formatDate, formatDateTime, formatTime, plural } from "@/lib/format";
 
 const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
 
@@ -24,17 +24,16 @@ function tickFormatter(data: HealthPoint[]): (value: string) => string {
   const times = data.map((p) => new Date(p.timestamp).getTime()).filter((t) => !Number.isNaN(t));
   const { min, max } = span(times);
   const short = times.length > 0 && max - min < TWO_DAYS_MS;
-  return short
-    ? (v) => new Date(v).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
-    : (v) => formatDate(v);
+  // The time of day as every other time on the page is written
+  return short ? (v) => formatTime(v) : (v) => formatDate(v);
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Over two days or more, one tick at the start of a day, at most `most` of
- * them, so no date is written twice; under two days, undefined (the chart's
- * own ticks, labeled by the time of day).
+ * them, so no date is written twice; under two days, undefined (the ticks
+ * are then times of day: `timeTicks`).
  */
 export function dayTicks(times: readonly number[], most = 6): number[] | undefined {
   if (times.length === 0) return undefined;
@@ -49,6 +48,25 @@ export function dayTicks(times: readonly number[], most = 6): number[] | undefin
   return ticks;
 }
 
+/**
+ * Under two days, where the axis writes the time of day: one tick at the first analysis of each time written,
+ * at most `most` of them (the first and the last among them), so no time is written twice. Over two days,
+ * undefined: the days are the ticks.
+ */
+export function timeTicks(times: readonly number[], most = 6): number[] | undefined {
+  if (times.length === 0) return undefined;
+  const { min, max } = span(times);
+  if (max - min >= TWO_DAYS_MS) return undefined;
+  const written = new Set<string>();
+  const first = [...times].sort((a, b) => a - b).filter((t) => {
+    const label = formatTime(t);
+    return written.has(label) ? false : (written.add(label), true);
+  });
+  if (first.length <= most) return first;
+  // Evenly through them, the first and the last kept
+  return Array.from({ length: most }, (_, i) => first[Math.round((i * (first.length - 1)) / (most - 1))]!);
+}
+
 export interface HealthPoint {
   timestamp: string;
   score: number;
@@ -61,6 +79,11 @@ export interface HealthPoint {
 interface HealthChartProps {
   data: HealthPoint[];
   title?: string;
+  /**
+   * One of several charts side by side on one scale: lower, with its first and latest score as the caption.
+   * What the charts have in common (how many analyses, which of them were partial) is then said once, by the page.
+   */
+  compact?: boolean;
 }
 
 function ChartTooltip({ active, payload }: TooltipContentProps) {
@@ -94,29 +117,47 @@ function partialNote(data: HealthPoint[]): string {
 }
 
 /** Health score recorded at each completed analysis. */
-export default function HealthChart({ data, title = "Health score per analysis" }: HealthChartProps) {
+export default function HealthChart({ data, title = "Health score per analysis", compact = false }: HealthChartProps) {
   const latest = data[data.length - 1];
   const timed = data.map((p) => ({ ...p, t: new Date(p.timestamp).getTime() })).filter((p) => !Number.isNaN(p.t));
+  // One day is said once, not as a range from itself to itself
+  const sameDay = formatDate(data[0]?.timestamp) === formatDate(latest?.timestamp);
   const summary =
     data.length === 0
       ? "No analyses recorded yet."
       : data.length === 1
         ? `1 analysis, on ${formatDate(latest?.timestamp)}; score ${latest?.score}.${partialNote(data)}`
-        : `${plural(data.length, 'analysis', 'analyses')} from ${formatDate(data[0]?.timestamp)} to ${formatDate(latest?.timestamp)}; latest score ${latest?.score}.${partialNote(data)}`;
+        : `${plural(data.length, 'analysis', 'analyses')} ${sameDay ? `on ${formatDate(latest?.timestamp)}` : `from ${formatDate(data[0]?.timestamp)} to ${formatDate(latest?.timestamp)}`}; latest score ${latest?.score}.${partialNote(data)}`;
 
   return (
-    <figure className="card p-5">
-      <figcaption className="mb-4">
-        <h3 className="text-sm font-semibold text-ink">{title}</h3>
-        <p className="mt-0.5 text-xs text-muted">{summary}</p>
-      </figcaption>
+    <figure className={compact ? "card p-4" : "card p-5"}>
+      {compact ? (
+        <figcaption className="mb-2 flex items-baseline justify-between gap-3">
+          <h3 className="text-sm font-semibold text-ink">{title}</h3>
+          {/* Where it began and where it is: the two numbers the line joins */}
+          <p className="text-sm tabular-nums text-ink">
+            {data.length > 1 && (
+              <>
+                <span className="sr-only">{`from ${data[0]?.score} to `}</span>
+                <span aria-hidden="true" className="text-muted">{`${data[0]?.score} → `}</span>
+              </>
+            )}
+            {latest?.score}
+          </p>
+        </figcaption>
+      ) : (
+        <figcaption className="mb-4">
+          <h3 className="text-sm font-semibold text-ink">{title}</h3>
+          <p className="mt-0.5 text-xs text-muted">{summary}</p>
+        </figcaption>
+      )}
       {data.length < 2 ? (
         <p className="py-8 text-center text-sm text-muted">
           {data.length === 1 ? "A trend appears after the second analysis." : "No analyses recorded yet."}
         </p>
       ) : (
         // The caption says what the chart shows, so the chart is hidden from assistive technology: nothing in it may take focus
-        <div className="h-[240px]" aria-hidden="true">
+        <div className={compact ? "h-[112px]" : "h-[240px]"} aria-hidden="true">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={timed} accessibilityLayer={false} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
               <CartesianGrid stroke="var(--rc-border-subtle)" vertical={false} />
@@ -126,14 +167,14 @@ export default function HealthChart({ data, title = "Health score per analysis" 
                 type="number"
                 scale="time"
                 domain={["dataMin", "dataMax"]}
-                ticks={dayTicks(timed.map((p) => p.t))}
+                ticks={dayTicks(timed.map((p) => p.t)) ?? timeTicks(timed.map((p) => p.t))}
                 tickFormatter={(t: number) => tickFormatter(data)(new Date(t).toISOString())}
                 tick={{ fill: "var(--rc-text-tertiary)", fontSize: 12 }}
                 axisLine={false}
                 tickLine={false}
                 minTickGap={24}
               />
-              <YAxis domain={[0, 100]} tick={{ fill: "var(--rc-text-tertiary)", fontSize: 12 }} axisLine={false} tickLine={false} />
+              <YAxis domain={[0, 100]} {...(compact ? { ticks: [0, 50, 100] } : {})} tick={{ fill: "var(--rc-text-tertiary)", fontSize: 12 }} axisLine={false} tickLine={false} />
               <Tooltip content={ChartTooltip} cursor={{ stroke: "var(--rc-border-strong)" }} />
               <Area type="monotone" dataKey="score" name="Health" stroke="var(--rc-brand)" strokeWidth={2} fill="var(--rc-brand-soft)" />
             </AreaChart>
