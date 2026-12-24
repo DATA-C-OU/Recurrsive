@@ -112,7 +112,7 @@ export function registerDecisionTools(server: McpServer): void {
     'get_server_opportunity',
     onServer('viewer'),
     'Get one opportunity of the selected project on the Recurrsive server by its id (from list_server_opportunities): ' +
-    'what is wrong case by case with the code at each place (the 20 most severe cases; case_count says how many there are), recommendation, effort, impact, validation plan, rank and priority, the ' +
+    'what is wrong case by case with the code at each place and, where a rule followed calls or imports to it, the steps that lead there, each with its line (the 20 most severe cases; case_count says how many there are), recommendation, effort, impact, validation plan, rank and priority, the ' +
     'decision recorded on it with its reason, and the issue it is tracked in when its project is tracked in its ' +
     'repository\'s issues.',
     {

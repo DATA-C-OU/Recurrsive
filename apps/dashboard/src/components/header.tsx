@@ -12,6 +12,7 @@ import { Kbd } from "@/components/kbd";
 import { ThemeMenu } from "./theme-choice";
 import { useProjects } from "@/lib/projects-context";
 import { timeAgo } from "@/lib/format";
+import { TabTitle } from "./tab-title";
 
 interface HeaderProps {
   title: string;
@@ -65,11 +66,6 @@ function ProjectBreadcrumb() {
   );
 }
 
-/** What the browser's tab, its history and a screen reader call a page: the page, its project, the product. */
-export function documentTitle(title: string, project?: string): string {
-  return [title, project, "Recurrsive"].filter(Boolean).join(" · ");
-}
-
 /** A row of the account's menu. */
 const MENU_ITEM = "flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm text-muted hover:bg-fill hover:text-ink focus:bg-fill focus:text-ink focus:outline-none";
 
@@ -83,11 +79,6 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
   const { current } = useProjects();
   const held = useHeldKey();
   const open = useOpen();
-
-  // Every page names its tab: two tabs, or a page in the history, are told apart by what they are
-  useEffect(() => {
-    document.title = documentTitle(title, current?.name);
-  }, [title, current?.name]);
 
   // Close the user menu when clicking outside it.
   useEffect(() => {
@@ -136,6 +127,8 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
 
   return (
     <>
+      {/* Every page names its tab: two tabs, or a page in the history, are told apart by what they are */}
+      <TabTitle title={title} project={current?.name} />
       <div className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas px-6 max-lg:pl-16 max-sm:pr-3">
         <div className="min-w-0 flex-1"><ProjectBreadcrumb /></div>
         <div className="flex shrink-0 items-center gap-2">

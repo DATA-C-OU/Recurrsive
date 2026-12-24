@@ -277,7 +277,7 @@
   },
   {
    "name": "check_change",
-   "says": "What the working tree's change does against its base, before it lands: the findings it introduces (each judged by the project's gate: fails or warns, with the code at the places the change wrote and how to fix it), fixes and suppresses, as `recurrsive change` says it. Ask it after editing code to learn whether the edit fixed what it meant to and introduced nothing the gate fails on; the verdict is \"pass\" or \"fail\". The base is a branch, tag or commit (default: where HEAD leaves the default branch); rules that read the git history are not judged on a change. A finding its rule could no longer judge is said apart, never counted as fixed.",
+   "says": "What the working tree's change does against its base, before it lands: the findings it introduces (each judged by the project's gate: fails or warns, with the code at the places the change wrote or leads a request to, and how to fix it), fixes and suppresses, as `recurrsive change` says it. Ask it after editing code to learn whether the edit fixed what it meant to and introduced nothing the gate fails on; the verdict is \"pass\" or \"fail\". The base is a branch, tag or commit (default: where HEAD leaves the default branch); rules that read the git history are not judged on a change. A finding its rule could no longer judge is said apart, never counted as fixed.",
    "where": "this machine",
    "does": "reads",
    "takes": [
@@ -385,7 +385,7 @@
   },
   {
    "name": "get_server_opportunity",
-   "says": "Get one opportunity of the selected project on the Recurrsive server by its id (from list_server_opportunities): what is wrong case by case with the code at each place (the 20 most severe cases; case_count says how many there are), recommendation, effort, impact, validation plan, rank and priority, the decision recorded on it with its reason, and the issue it is tracked in when its project is tracked in its repository's issues.",
+   "says": "Get one opportunity of the selected project on the Recurrsive server by its id (from list_server_opportunities): what is wrong case by case with the code at each place and, where a rule followed calls or imports to it, the steps that lead there, each with its line (the 20 most severe cases; case_count says how many there are), recommendation, effort, impact, validation plan, rank and priority, the decision recorded on it with its reason, and the issue it is tracked in when its project is tracked in its repository's issues.",
    "where": "server",
    "role": "viewer",
    "does": "reads",
