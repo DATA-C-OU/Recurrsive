@@ -13,6 +13,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { viewsOf, bodyChecked } from '@recurrsive/analyzers';
 import { analyzeProject } from '../index.js';
 import type { AnalysisRun } from '../index.js';
 
@@ -32,8 +33,10 @@ async function analyzed(files: Record<string, string>): Promise<AnalysisRun> {
 const lines = (...text: string[]): string => `${text.join('\n')}\n`;
 const pkg = (dependencies: Record<string, string>, extra: Record<string, unknown> = {}): string => JSON.stringify({ name: 'p', private: true, main: 'src/app.ts', dependencies, ...extra });
 /** Each route as its method, path and framework, and what is known of its body: `!` taken unchecked, `=` checked. */
+/** Whether a body is checked by the handler or before it (`=`), is not (`!`), or may be (`?`). */
+const checked = (run: AnalysisRun, e: AnalysisRun['facts']['endpoints'][number]): string => ({ yes: ' =', no: ' !', unknown: ' ?' })[bodyChecked(e, viewsOf(run.facts).of({}).index)];
 const routes = (run: AnalysisRun): string[] => run.facts.endpoints
-  .map((e) => `${e.method} ${e.path} [${e.framework}]${e.readsBody === 'present' ? (e.hasValidation ? ' =' : ' !') : ''}`).sort();
+  .map((e) => `${e.method} ${e.path} [${e.framework}]${e.readsBody === 'present' ? checked(run, e) : ''}`).sort();
 const rules = (run: AnalysisRun): string[] => [...new Set(run.findings.map((f) => String(f.metadata?.['rule_id'])))].sort();
 const roleOf = (run: AnalysisRun, path: string): string | undefined => run.facts.files.find((f) => f.path === path)?.role;
 const joined = (run: AnalysisRun): string[] => run.facts.imports.filter((i) => i.resolved).map((i) => `${i.file}: ${i.specifier} > ${i.resolved}`).sort();
@@ -198,8 +201,11 @@ describe("a file's place", () => {
 
 describe('a NestJS controller', () => {
   it('answers one path under two versions with two routes, and checks through a pipe on the method or the class', async () => {
-    const run = await analyzed({ 'package.json': pkg({ '@nestjs/common': '^10.4.0', '@nestjs/core': '^10.4.0' }), 'src/app.ts': lines(
+    const main = lines("import { NestFactory } from '@nestjs/core';", "import * as cats from './app';", 'async function main() { const app = await NestFactory.create(moduleOf(cats)); await app.listen(3000); }');
+    const run = await analyzed({ 'package.json': pkg({ '@nestjs/common': '^10.4.0', '@nestjs/core': '^10.4.0' }), 'src/main.ts': main, 'src/app.ts': lines(
       "import { Body, Controller, Get, Post, UsePipes, ValidationPipe, Version } from '@nestjs/common';",
+      "import { ZodValidationPipe } from 'nestjs-zod';",
+      'class CreateCatInput {}',
       "@Controller('cats')",
       'export class CatsController {',
       "  @Version('1') @Get() findAllV1() { return []; }",
@@ -258,16 +264,16 @@ describe('a word is not a check', () => {
   });
 
   it('when it is part of another word, or says who asks', async () => {
-    expect(await handler("app.post('/a', invalidateCache, async (req, res) => { await db.insert(req.body); res.end(); });")).toEqual(['POST /a [express] !']);
+    expect(await handler("const invalidateCache = (req, res, next) => { cache.clear(); next(); }; app.post('/a', invalidateCache, async (req, res) => { await db.insert(req.body); res.end(); });")).toEqual(['POST /a [express] !']);
     expect(await handler("app.post('/a', async (req, res) => { revalidatePath('/items'); await db.insert(req.body); res.end(); });")).toEqual(['POST /a [express] !']);
     expect(await handler("app.post('/a', async (req, res) => { assertSignedIn(req); await db.insert(req.body); res.end(); });")).toEqual(['POST /a [express] !']);
   });
 
-  it("and a schema's check, a function named for checking the request and an assertion about the body still are", async () => {
+  it("and a schema's check, a function named for checking the request and an assertion about the body still are; a middleware only named for it may be", async () => {
     expect(await handler("app.post('/a', async (req, res) => { await db.insert(ItemSchema.parse(req.body)); res.end(); });")).toEqual(['POST /a [express] =']);
     expect(await handler("app.post('/a', async (req, res) => { await db.insert(z.object({ name: z.string() }).parse(req.body)); res.end(); });")).toEqual(['POST /a [express] =']);
-    expect(await handler("app.post('/a', validateBody(ItemSchema), async (req, res) => { await db.insert(req.body); res.end(); });")).toEqual(['POST /a [express] =']);
-    expect(await handler("app.post('/a', userValidationRules(), async (req, res) => { await db.insert(req.body); res.end(); });")).toEqual(['POST /a [express] =']);
+    expect(await handler("app.post('/a', validateBody(ItemSchema), async (req, res) => { await db.insert(req.body); res.end(); });")).toEqual(['POST /a [express] ?']);
+    expect(await handler("app.post('/a', userValidationRules(), async (req, res) => { await db.insert(req.body); res.end(); });")).toEqual(['POST /a [express] ?']);
     expect(await handler("app.post('/a', async (req, res) => { validateRequest(req); await db.insert(req.body); res.end(); });")).toEqual(['POST /a [express] =']);
     expect(await handler("app.post('/a', async (req, res) => { assertItem(req.body); await db.insert(req.body); res.end(); });")).toEqual(['POST /a [express] =']);
   });

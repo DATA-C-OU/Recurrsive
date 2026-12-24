@@ -196,3 +196,45 @@ describe('a Go function made to cost its reader', () => {
     expect(facts.dangerous.filter((d) => /^sql/.test(d.kind))).toHaveLength(queries);
   }, 10_000);
 });
+
+describe('a server made to cost what follows its requests', () => {
+  const head = ["import express from 'express';", 'const app = express();', 'const check = (req, res, next) => { next(); };'];
+  const post = (i: number, ...first: string[]): string => `app.post('/r${i}', ${[...first, '(req, res) => { save(req.body); res.end(); }'].join(', ')});`;
+  /** How many steps the longest way to a route has, and whether every one that long ends in what nobody read. */
+  const longest = (run: AnalysisRun): { steps: number; isSaid: boolean } => {
+    const ways = run.facts.endpoints.flatMap((e) => e.passes ?? []);
+    const steps = Math.max(...ways.map((way) => way.length));
+    return { steps, isSaid: ways.filter((way) => way.length === steps).every((way) => { const last = way[way.length - 1]!; return last.name === '' && last.runs === undefined; }) };
+  };
+  const widths = (name: string, of: string, wide: number): string => `const ${name} = [${times(wide, () => of).join(', ')}];`;
+
+  it('reads so much of lists made of lists, sixty wide and four deep, and says that there is more', async () => {
+    // 2 KB that stood for thirteen million steps: the file took 27 s, and was given up
+    const run = await analyzed({ 'package.json': '{"dependencies":{"express":"*"}}', 'src/app.ts': lines(...head, widths('a0', 'check', 60), ...times(4, (i) => widths(`a${i + 1}`, `a${i}`, 60)), 'app.use(a4);', post(0)) });
+    expect(notRead(run)).toEqual([]);
+    expect(longest(run)).toEqual({ steps: 300, isSaid: true });
+  });
+
+  it('and as much where each list is another file\'s, on every route that is given them', async () => {
+    const files = Object.fromEntries(times(4, (i) => [`src/l${i + 1}.ts`, lines(`import { a${i} } from './l${i}';`, `export ${widths(`a${i + 1}`, `a${i}`, 60)}`)]));
+    const run = await analyzed({
+      'package.json': '{"dependencies":{"express":"*"}}', ...files, 'src/l0.ts': lines(head[2]!, `export ${widths('a0', 'check', 60)}`),
+      'src/app.ts': lines(...head, "import { a4 } from './l4';", 'app.use(a4);', ...times(300, (i) => post(i, 'a4'))),
+    });
+    expect(longest(run)).toEqual({ steps: 300, isSaid: true });
+  });
+
+  it('keeps so many of three thousand steps for each of three thousand routes', async () => {
+    const run = await analyzed({ 'package.json': '{"dependencies":{"express":"*"}}', 'src/app.ts': lines(...head, ...times(1500, () => 'app.use(check);'), ...times(1500, () => "app.all('*', check);"), ...times(3000, (i) => post(i))) });
+    expect(run.facts.endpoints).toHaveLength(4500);
+    expect(longest(run)).toEqual({ steps: 300, isSaid: true });
+    // What was not read may check the body: nobody is told that nothing does
+    expect(run.findings.filter((f) => f.metadata?.['rule_id'] === 'api.mutating-endpoint-without-validation')).toEqual([]);
+  });
+
+  it('asks so often whether one route comes before another, and of the routes past that says it is not known', async () => {
+    const run = await analyzed({ 'package.json': '{"dependencies":{"express":"*"}}', 'src/app.ts': lines(...head, ...times(9000, (i) => `app.post('/r${i}/:id', missing.r${i});`)) });
+    expect(run.facts.endpoints.at(0)?.passes).toEqual([[]]);
+    expect(run.facts.endpoints.at(-1)?.passes?.map((way) => way.map((step) => step.name))).toEqual([['']]);
+  });
+});

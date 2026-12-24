@@ -14,7 +14,7 @@
 export {
   RuleAnalyzer,
   FactIndex,
-  FactViews,
+  viewsOf,
   hitToFinding,
   precisionBasis,
   perFile,
@@ -45,6 +45,10 @@ export {
   type RepositoryFacts,
   type CodeRead,
 } from './rules/index.js';
+
+// ─── What a request passes through before its handler, asked in three answers ──
+
+export { bodiesChecked, bodyChecked, passes, type Answer } from './rules/passes.js';
 
 // ─── Factory ──────────────────────────────────────────────────────────────────
 

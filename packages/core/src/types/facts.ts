@@ -19,6 +19,8 @@ export interface FactLocation {
   line: number;
   column: number;
   endLine?: number;
+  /** Where it ends on its last line: said of a call that registers something on a router, where the order counts and a line may hold several. */
+  endColumn?: number;
 }
 
 /** What a file is for. Rules use this to ignore tests, fixtures and generated code. */
@@ -130,7 +132,19 @@ export interface SymbolFact {
    * code says what the body may be, and what it hands it to where it does
    * not. A route it answers is read with it, wherever each is written.
    */
-  takesBody?: { checked: boolean; handedTo?: EndpointFact['bodyHandedTo'] };
+  takesBody?: {
+    checked: boolean;
+    handedTo?: EndpointFact['bodyHandedTo'];
+    /** Which part of the request it checks is what it is told (`(schema, part) => … schema.parse(req[part])`): the body may be it. */
+    asTold?: true;
+  };
+  /**
+   * Whether the function hands the request it is given on to what is
+   * registered after it (it calls its `next`, Express, Koa, Hono), or, for
+   * one that makes such a function, whether what it gives does. Absent when
+   * it does neither, or gives what is not written there.
+   */
+  handsOn?: boolean;
   /**
    * What a function returns that carries nothing it was handed: the names
    * of the properties when it returns an object (the positions, a list), or
@@ -358,6 +372,31 @@ export interface EndpointFact {
   mayAnswer?: string[];
   /** What answers may be a router a function of the project makes (`mux.Handle("/users/", users.Routes())`), and what then goes before its routes' paths, until that is known: it is mounted there, and this is no route (Go). */
   mayMount?: Array<{ router: string; prefix: string }>;
+  /**
+   * What a request passes through before the handler: one list for each way
+   * it can reach the route (a router mounted twice is reached in two), each
+   * in order, from the application inwards. Something on every way is passed
+   * whichever way the request comes. Absent where nothing here reads what a
+   * framework runs first; a way that leads through what nobody read holds a
+   * step that says so ({@link PassedFact}).
+   */
+  passes?: PassedFact[][];
+  /**
+   * What answers the route, as something a request passes, until it is known
+   * whether it hands the request on (`app.all('*', check)`, where `check`
+   * calls `next()`): it then runs before the routes after it that its method
+   * and its path cover, as what `use` is given does. Absent where the file
+   * shows that it ends there, and where a framework hands nothing on.
+   */
+  mayHandOn?: PassedFact[];
+  /**
+   * The parameters the framework fills with the request's body, or with one
+   * value of it (NestJS's `@Body()`): by position, with the type the handler
+   * declares, and whether that is a class, which is there when the code runs
+   * and can be checked against, or a shape, which is not (an interface, a
+   * list, `any`). Neither when the project does not say.
+   */
+  bodyParameters?: Array<{ at: number; type: string; declares?: 'class' | 'shape' }>;
   /** The class whose methods answer the route, one for each HTTP method, as the file names it (Tornado, Falcon, Flask's `as_view`, aiohttp's views), until its methods are known: another file may declare it. */
   handlerClass?: string;
   /** The handler's parameters that are request input themselves (`@Body() dto`, `@Query('sort') sort`), by position. */
@@ -414,7 +453,7 @@ export interface EndpointFact {
    * (`include_in_schema=False`, `@ApiExcludeEndpoint()`, `schema: { hide: true }`).
    */
   hidden?: true;
-  /** A request-schema or validator was attached to the route definition. */
+  /** The route's own schema or its handler checks what the request sends. What the request passes through first ({@link EndpointFact.passes}) may check it too. */
   hasValidation: boolean;
   /** The handler consumes a request body (unknown when the handler is defined elsewhere). */
   readsBody: Presence;
@@ -704,15 +743,33 @@ export interface RouterFact {
   known: string[];
   /** The prefix it is made with (`APIRouter(prefix="/users")`): its routes' paths start with it as they are read. */
   prefix?: string;
+  /** The functions that make it and give it back, by the names that lead to them (`export default () => { const app = Router(); …; return app; }`). */
+  returnedBy?: string[];
+  /** Which of a function's arguments it is handed as, when that is not the first itself: `1` for the second, `0.app` for a property of the first (`({ app }) => …`). */
+  argument?: string;
+  /** An application that answers with the routes of every module its file leads to, and names none of them (`NestFactory.create(AppModule)`). */
+  loadsRoutes?: true;
+  /** It answers only where something mounts it (`express.Router()`, what a plugin is handed): when nothing read does, what a request passes through before it is not known. */
+  needsMount?: true;
+  /** It is the router it is mounted on, and not one of its own: what a function made with `fastify-plugin` is handed. */
+  isParents?: true;
   loc: FactLocation;
 }
 
 /** Where a router is given an address: `app.use('/api', users)`, `app.include_router(users, prefix="/users")`. */
 export interface RouterMountFact {
+  /** The router itself is handed to a function that registers on it (`addRoutes(app)`): what the function puts first runs for what the router registers next. */
+  whole?: true;
   /** What is mounted, as the file names it: one it makes (`users@3`), or a name it imports (`users`, `routes.users`). */
   router: string;
   /** `router` is a module loaded in place (`app.use('/api', require('./users'))`). */
   loads?: true;
+  /** What of the module loaded in place, when it is not the whole of it (`require('./users').router`). */
+  member?: string;
+  /** `router` names a function, and what is mounted is the router it gives back (`app.use('/api', routes())`). */
+  returned?: true;
+  /** As {@link RouterFact.argument}: which argument the function `router` names is handed `onto` as. */
+  argument?: string;
   /** What it is mounted on, as {@link EndpointFact.router} names it. */
   onto: string;
   /** What goes before its routes' paths, empty when nothing does; absent when the code makes it. */
@@ -723,6 +780,66 @@ export interface RouterMountFact {
   unless?: string[];
   /** The prefix takes the place of the router's own (Flask's `register_blueprint(bp, url_prefix=…)`). */
   replaces?: true;
+  loc: FactLocation;
+}
+
+/**
+ * Something a request passes through before a route's handler: a
+ * middleware, a hook, a guard, a pipe, a dependency. It says which function
+ * of the project runs, for whoever asks what that does, or which package it
+ * is from. With neither, nobody read what it does: a rule that concludes
+ * from what a request does not pass says nothing of the route.
+ */
+export interface PassedFact {
+  /** As the file names it, with `()` for what a call of that name gives (`requireUser`, `validate()`, `TrimPipe.transform`); a package's by the package's own name for it. Empty for a function written in place. */
+  name: string;
+  /** The function of the project it runs, or the one that makes it, by its qualified name (`path#validate`). */
+  runs?: string;
+  /** The package it is from, when no file of the project writes it. */
+  package?: string;
+  /** The module it is loaded from in place, as written, until what that gives is known (`require('./checks').cat`): `name` is what of it, empty for the whole. */
+  loads?: string;
+  /** The words it is made with: the texts it is given and the names in the objects (`zValidator('json', Cat)`, `celebrate({ body: Cat })`). */
+  with?: string[];
+  /** What a package makes when it is given nothing, put before every route (`app.use(flash())`): it knows nothing of what one of them takes. */
+  toldNothing?: true;
+  /** The functions it is made with, as the file names them, until they are known to be the project's (`wrap(checkCat)`): each then is a step of its own. */
+  given?: string[];
+  /** The one parameter of the handler it runs for, by position (a pipe on a parameter, NestJS). Absent when it is for the request. */
+  parameter?: number;
+  /** It runs before the request's body is read, and cannot check it (Fastify's `onRequest`). */
+  beforeBody?: true;
+  /** Whether it runs for the route is decided when the code runs: under a path the code makes, in one arm of a condition. */
+  maybe?: true;
+  loc: FactLocation;
+}
+
+/**
+ * What runs before the routes of a router: `app.use('/cats', validate(Cat))`,
+ * `app.addHook('preValidation', check)`, `app.useGlobalPipes(…)`. Its router
+ * may be mounted on another, or have others mounted on it, in any file: it
+ * is joined to the routes it runs before as an address is.
+ */
+export interface RunsFirstFact {
+  /** The router, as {@link EndpointFact.router} names it. Absent when it is for a whole application that loads the file it is written in ({@link RouterFact.loadsRoutes}). */
+  onto?: string;
+  /** The paths it runs for, under its router; one that ends in `*` is for whatever follows, too. Absent when it runs for every path. */
+  paths?: string[];
+  /** It runs only for what is registered after it (Express, Koa, Hono; not Fastify, nor Flask). */
+  inOrder?: true;
+  /** The router or the application itself is handed to the function (`setUp(app)`), which may put anything first: one of the project says what in its own code, and is itself nothing a request passes. */
+  setsUp?: true;
+  step: PassedFact;
+  /** The call that puts it there, with where it ends: what is registered by a call that ends later comes after it. */
+  loc: FactLocation;
+}
+
+/** What a module keeps under a name to be passed through somewhere else: what a call makes, or a list (`export const checkCat = validate(Cat)`, `validators.create = [...]`), or what a server is given under a name (Fastify's `decorate`). */
+export interface KeptStepsFact {
+  name: string;
+  /** Kept on the server itself, wherever its instance goes (`app.decorate('authenticate', …)`): its name alone leads to it. */
+  onServer?: true;
+  steps: PassedFact[];
   loc: FactLocation;
 }
 

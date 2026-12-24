@@ -5,6 +5,8 @@
  * it gives the body and what it takes from it.
  */
 
+import { FORMATS_READ } from './frameworks.js';
+
 /** The body as a value: FastAPI's, Flask's, Django's and aiohttp's ways to read it as JSON, a form or uploaded files, Tornado's, Falcon's and Flask-RESTX's. */
 const VALUE = String.raw`(?:request\.(?:json|form|files|values|get_json|data|POST|FILES)\b|request\.post\(\)|self\.(?:get_body_arguments?|get_json_body)\(|\breq\.(?:media\b|get_media\()|\bapi\.payload\b)`;
 /** A function that mentions none of these reads no body: what is asked first, before its code is read. */
@@ -99,7 +101,7 @@ const SCHEMA_LOAD = String.raw`\b(?=\w*?[Ss]chema)\w+(?:\([^()]*\))?\.loads?`;
 const ANY_LOAD = String.raw`(?<!\b(?:json|simplejson|ujson|orjson|yaml|toml|tomllib|pickle|marshal|msgpack))\.loads?`;
 const CATCHES_REFUSAL = /\bexcept\b[^\n:]*\bValidationError\b/;
 /** Parsing a format gives a value, not a checked one. */
-const FORMAT = String.raw`\b(?!_*parse_(?:qsl?|json|url|date|args)\b)`;
+const FORMAT = String.raw`\b(?!_*parse_(?:${FORMATS_READ})\b)`;
 
 /** How much of a value is read past the line it starts on, when it opens brackets it closes further down. */
 const MAX_VALUE_LENGTH = 4000;

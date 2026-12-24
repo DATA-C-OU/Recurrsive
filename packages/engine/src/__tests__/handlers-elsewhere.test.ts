@@ -8,6 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { viewsOf, bodyChecked } from '@recurrsive/analyzers';
 import { analyzeProject } from '../index.js';
 
 const roots: string[] = [];
@@ -25,8 +26,10 @@ async function read(files: Record<string, string>): Promise<{ routes: string[]; 
   }
   const { facts, findings } = await analyzeProject(root, { gitHistory: false });
   const said = { unknown: '?', absent: '-' } as const;
+  const { index } = viewsOf(facts).of({});
+  const isChecked = (e: (typeof facts.endpoints)[number]): boolean => bodyChecked(e, index) === 'yes';
   return {
-    routes: facts.endpoints.map((e) => `${e.method} ${e.path} ${e.handler ?? '-'} ${e.readsBody === 'present' ? (e.hasValidation ? 'checked' : 'unchecked') : said[e.readsBody]}`).sort(),
+    routes: facts.endpoints.map((e) => `${e.method} ${e.path} ${e.handler ?? '-'} ${e.readsBody === 'present' ? (isChecked(e) ? 'checked' : 'unchecked') : said[e.readsBody]}`).sort(),
     reported: findings.filter((f) => f.metadata?.['rule_id'] === 'api.mutating-endpoint-without-validation').flatMap((f) => f.locations.map((l) => `${l.file}:${l.start_line}`)).sort(),
   };
 }
@@ -38,7 +41,9 @@ describe('a route answered from another file, in TypeScript and JavaScript', () 
     const { routes, reported } = await read({
       ...express,
       'src/routes.ts': text("import { Router } from 'express';", "import * as orders from './orders.js';", "import { pay as charge } from './index.js';", "import { validateOrder } from './checks.js';", 'const router = Router();',
-        "router.post('/orders', orders.create);", "router.put('/orders', orders.replace);", "router.get('/orders', orders.list);", "router.post('/pay', charge);", "router.post('/safe', validateOrder, orders.create);", "router.post('/else', somewhere.create);"),
+        "router.post('/orders', orders.create);", "router.put('/orders', orders.replace);", "router.get('/orders', orders.list);", "router.post('/pay', charge);", "router.post('/safe', validateOrder, orders.create);", "router.post('/else', somewhere.create);", 'export default router;'),
+      'src/app.ts': text("import express from 'express';", "import routes from './routes.js';", 'express().use(routes).listen(3000);'),
+      'src/checks.ts': text("import { Order } from './schema.js';", 'export const validateOrder = (req, res, next) => { req.body = Order.parse(req.body); next(); };'),
       'src/index.ts': text("export { pay } from './pay.js';"),
       'src/pay.ts': text("import type { Request, Response } from 'express';", 'export const pay = async (req: Request, res: Response) => {', '  await gateway.charge(req.body.amount);', '  res.end();', '};'),
       'src/orders.ts': text("import type { Request, Response } from 'express';", "import { Order } from './schema.js';", 'export async function create(req: Request, res: Response) {', '  await db.insert(req.body);', '  res.end();', '}',

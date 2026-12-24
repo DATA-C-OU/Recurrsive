@@ -25,30 +25,52 @@ const MOST_ADDRESSES = 8;
 const MOST_STEPS = 200;
 
 /** A router, by its file and how the file's reader names it (`src/users.ts#users@3`). */
-type RouterId = string;
+export type RouterId = string;
 
-class Routers {
+/** The routers of a project, by the names its files call them. */
+export class Routers {
   /** The routers of each file, by the names that lead to them. */
   private readonly known = new Declared<RouterId>();
+  /** Those a function makes and gives back, by the names that lead to the function. */
+  private readonly returned = new Declared<RouterId>();
+  private readonly argumentOf = new Map<RouterId, string>();
   /** Each router's own prefix, which its routes' paths already start with. */
   readonly own = new Map<RouterId, string>();
+  /** Those that are the router they are mounted on: no prefix goes before their routes. */
+  private readonly parents = new Set<RouterId>();
 
   constructor(routers: readonly RouterFact[], private readonly names: GivenNames) {
     for (const r of routers) {
       const id = `${r.loc.file}#${r.router}`;
       if (r.prefix !== undefined) this.own.set(id, r.prefix);
+      if (r.isParents) this.parents.add(id);
+      if (r.argument !== undefined) this.argumentOf.set(id, r.argument);
       for (const name of [r.router, ...r.known]) this.known.add(r.loc.file, name, id);
+      for (const name of r.returnedBy ?? []) this.returned.add(r.loc.file, name, id);
     }
   }
 
+  isParents(id: RouterId): boolean {
+    return this.parents.has(id);
+  }
+
   /** The routers a file means by a name (`users@3`, `users`, `routes.users`), or by a module it loads in place (`require('./users')`). */
-  meant(file: string, ref: Pick<RouterMountFact, 'router' | 'loads'>): readonly RouterId[] {
-    return ref.loads ? this.names.inModule(file, ref.router, this.known) : this.names.findMember(file, ref.router, this.known);
+  meant(file: string, ref: Pick<RouterMountFact, 'router' | 'loads' | 'member' | 'returned' | 'argument'>): readonly RouterId[] {
+    const found = this.named(file, ref, ref.returned ? this.returned : this.known);
+    // A function may be handed several: each is the argument it is handed as
+    return found.some((id) => this.argumentOf.get(id) !== ref.argument) ? found.filter((id) => this.argumentOf.get(id) === ref.argument || id === `${file}#${ref.router}`) : found;
+  }
+
+  private named(file: string, ref: Pick<RouterMountFact, 'router' | 'loads' | 'member'>, known: Declared<RouterId>): readonly RouterId[] {
+    if (ref.loads) return this.names.inModule(file, ref.router, known, ref.member);
+    const found = this.names.findMember(file, ref.router, known);
+    // One the file imports is another's, by the name it is imported under (`app@1` for the `app` its first line imports)
+    return found.length > 0 || !ref.router.includes('@') ? found : this.names.findMember(file, ref.router.replace(/@\d+$/, ''), known);
   }
 }
 
 /** The texts a project keeps for its addresses, wherever they are asked for: a constant, or a setting (`settings.API_V1`, a field of the class `settings` is an object of). */
-class AddressTexts {
+export class AddressTexts {
   private readonly texts = new Declared<string>();
 
   constructor(texts: readonly AddressTextFact[], private readonly names: GivenNames) {
@@ -107,10 +129,10 @@ function mountMade(facts: Mounted, routers: Routers): RouterMountFact[] {
 }
 
 /** A mount that says where a router is: under which prefix (undefined when the code makes it), on which routers. */
-interface Placed { mount: RouterMountFact; prefix: string | undefined; onto: readonly RouterId[] }
+export interface Placed { mount: RouterMountFact; prefix: string | undefined; onto: readonly RouterId[] }
 
 /** The mounts of each router. A test mounts the routers it asks where it likes: its mounts say nothing of the product's. */
-function mountsByRouter(mounts: readonly RouterMountFact[], routers: Routers, texts: AddressTexts, isProduct: (file: string) => boolean): Map<RouterId, Placed[]> {
+export function mountsByRouter(mounts: readonly RouterMountFact[], routers: Routers, texts: AddressTexts, isProduct: (file: string) => boolean): Map<RouterId, Placed[]> {
   const mountsOf = new Map<RouterId, Placed[]>();
   for (const mount of mounts) {
     const { file } = mount.loc;
@@ -118,7 +140,7 @@ function mountsByRouter(mounts: readonly RouterMountFact[], routers: Routers, te
     const onto = routers.meant(file, { router: mount.onto });
     const prefix = texts.prefixOf(mount);
     for (const id of routers.meant(file, mount)) {
-      if (isProduct(file) || !isProduct(id.slice(0, id.indexOf('#')))) addUnder(mountsOf, id, { mount, prefix, onto });
+      if (isProduct(file) || !isProduct(id.slice(0, id.indexOf('#')))) addUnder(mountsOf, id, { mount, prefix: routers.isParents(id) ? '' : prefix, onto });
     }
   }
   return mountsOf;

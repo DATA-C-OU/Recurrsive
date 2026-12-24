@@ -50,17 +50,29 @@ export const isAssignment = (operator: ts.SyntaxKind): boolean => operator >= ts
 /** `module.exports`, given the whole of what the module is. */
 export const isModuleItself = (e: ts.Expression): boolean => ts.isPropertyAccessExpression(e) && e.name.text === 'exports' && ts.isIdentifier(e.expression) && e.expression.text === 'module';
 
-/** What an expression is kept as where it is written: `const routes = …`, `export default …`, `exports.create = …`, `module.exports = …` (`*`, the whole module). */
+/** What a declaration starts its name with, past what else the same statement gives it to: `express()` in `const app = module.exports = express()`. */
+export function initialOf(d: ts.VariableDeclaration | ts.ParameterDeclaration): ts.Expression | undefined {
+  let value = d.initializer && unwrap(d.initializer);
+  while (value && ts.isBinaryExpression(value) && value.operatorToken.kind === ts.SyntaxKind.EqualsToken) value = unwrap(value.right);
+  return value;
+}
+
+/** What an expression is kept as where it is written: `const routes = …`, `export default …`, `exports.create = …`, `module.exports = …` (`*`, the whole module), or each of several (`const app = module.exports = …`). */
 export function keptAs(e: ts.Node): string[] {
   const parent = e.parent as ts.Node | undefined;
   if (!parent) return [];
   if (ts.isParenthesizedExpression(parent) || ts.isAsExpression(parent) || ts.isSatisfiesExpression(parent)) return keptAs(parent);
   if (ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)) return [parent.name.text];
   if (ts.isExportAssignment(parent)) return ['default'];
-  if (!ts.isBinaryExpression(parent) || parent.operatorToken.kind !== ts.SyntaxKind.EqualsToken || !ts.isPropertyAccessExpression(parent.left)) return [];
-  const { expression: on, name } = parent.left;
-  if (isModuleItself(parent.left)) return ['*'];
-  return isModuleItself(on) || (ts.isIdentifier(on) && on.text === 'exports') ? [name.text] : [];
+  if (!ts.isBinaryExpression(parent) || parent.operatorToken.kind !== ts.SyntaxKind.EqualsToken || parent.right !== e) return [];
+  return [...exportedAs(parent.left), ...keptAs(parent)];
+}
+
+/** What another file takes a value by that is given to this: `create` for `exports.create`, `*` for `module.exports`. */
+function exportedAs(to: ts.Expression): string[] {
+  if (!ts.isPropertyAccessExpression(to)) return [];
+  if (isModuleItself(to)) return ['*'];
+  return isModuleItself(to.expression) || (ts.isIdentifier(to.expression) && to.expression.text === 'exports') ? [to.name.text] : [];
 }
 
 /**
@@ -76,6 +88,13 @@ export function armOf(n: ts.Node): string | undefined {
     if (arm >= 0) return `${above.pos}:${arm}`;
   }
   return undefined;
+}
+
+/** The name an expression starts from, where it is written: `validators` in `validators.cat`, `validate` in `validate(schema)`. */
+export function rootNameOf(e: ts.Expression): ts.Identifier | undefined {
+  let at = unwrap(e);
+  while (ts.isPropertyAccessExpression(at) || ts.isCallExpression(at)) at = unwrap(at.expression);
+  return ts.isIdentifier(at) ? at : undefined;
 }
 
 /** A function written where it is handed over. */
@@ -216,7 +235,7 @@ export function declarationOf(name: ts.Identifier): Binding | undefined {
 }
 
 /** The module named by `require('m')` or `import('m')`, awaited or not, or by a property of what it gives. */
-function loadedModule(e: ts.Expression): string | undefined {
+export function loadedModule(e: ts.Expression): string | undefined {
   let x = unwrap(e);
   while (ts.isPropertyAccessExpression(x)) x = unwrap(x.expression);
   if (!ts.isCallExpression(x) || x.arguments.length !== 1) return undefined;
@@ -245,11 +264,95 @@ export function moduleOf(binding: Binding): string | undefined {
   return ts.isVariableDeclaration(owner) && owner.initializer ? loadedModule(owner.initializer) : undefined;
 }
 
+/** The function a name is bound by as one of its parameters, and which: undefined for the first itself, `1` for the second, `0.app` for a property of the first. */
+export function parameterFor(binding: ts.Node): { fn: ts.SignatureDeclaration; argument?: string } | undefined {
+  const property = ts.isBindingElement(binding) && ts.isParameter(binding.parent.parent) ? binding : undefined;
+  const parameter = property ? property.parent.parent as ts.ParameterDeclaration : ts.isParameter(binding) ? binding : undefined;
+  if (!parameter) return undefined;
+  const at = parameter.parent.parameters.indexOf(parameter);
+  const argument = property ? `${at}.${(property.propertyName ?? property.name).getText()}` : at === 0 ? undefined : `${at}`;
+  return { fn: parameter.parent, ...(argument !== undefined ? { argument } : {}) };
+}
+
+/** The function whose own code a node is in. */
+export function functionAround(node: ts.Node): ts.FunctionLikeDeclaration | undefined {
+  for (let at = node.parent as ts.Node | undefined; at; at = at.parent) if (ts.isFunctionLike(at)) return 'body' in at ? at : undefined;
+  return undefined;
+}
+
+/** What a function's own code gives back: what each `return` gives, or the whole of an arrow function's body. */
+export function returnedFrom(fn: ts.FunctionLikeDeclaration): ts.Expression[] {
+  if (!fn.body) return [];
+  if (!ts.isBlock(fn.body)) return [unwrap(fn.body)];
+  const given: ts.Expression[] = [];
+  const visit = (n: ts.Node): void => {
+    if (ts.isFunctionLike(n)) return;
+    if (ts.isReturnStatement(n) && n.expression) given.push(unwrap(n.expression));
+    ts.forEachChild(n, visit);
+  };
+  visit(fn.body);
+  return given;
+}
+
+/** The items of a list the file writes, where it is written or by the name a `const` keeps it under. */
+function writtenItems(list: ts.Expression): readonly ts.Expression[] {
+  const x = unwrap(list);
+  const written = ts.isIdentifier(x) ? constantOf(x) : x;
+  const value = written && unwrap(written);
+  return value && ts.isArrayLiteralExpression(value) ? value.elements : [];
+}
+
+/** What a list gone through is made of at most: past it, it is data. */
+const MOST_TURNS = 100;
+
+/**
+ * What the names a call uses are on each turn of the loop it is in, when
+ * that goes through a list the file writes: for `routes.forEach((r) =>
+ * app.use(r.path, r.router))`, one reading of an expression per item of
+ * `routes`, which gives `r.path` as the item writes it. One reading, of
+ * everything as it stands, for a call in no such loop.
+ */
+export function turnsAround(call: ts.Node): Array<(e: ts.Expression) => ts.Expression> {
+  let named: ts.BindingName | undefined;
+  let items: readonly ts.Expression[] = [];
+  for (let at = call.parent as ts.Node | undefined; at && !named && !ts.isSourceFile(at); at = at.parent) {
+    if (ts.isForOfStatement(at) && ts.isVariableDeclarationList(at.initializer)) {
+      named = at.initializer.declarations[0]?.name;
+      items = writtenItems(at.expression);
+    } else if (ts.isFunctionLike(at)) {
+      const by = at.parent;
+      if (!ts.isCallExpression(by) || by.arguments[0] !== at || !ts.isPropertyAccessExpression(by.expression) || !/^(forEach|map)$/.test(by.expression.name.text)) break;
+      named = at.parameters[0]?.name;
+      items = writtenItems(by.expression.expression);
+    }
+  }
+  if (!named || items.length === 0 || items.length > MOST_TURNS) return [(e) => e];
+  const binding = named.parent;
+  return items.map((item) => {
+    const of = (value: ts.Expression, property: string): ts.Expression | undefined => {
+      const x = unwrap(value);
+      const p = ts.isObjectLiteralExpression(x) ? x.properties.find((one) => one.name && (ts.isIdentifier(one.name) || ts.isStringLiteral(one.name)) && one.name.text === property) : undefined;
+      return p && ts.isPropertyAssignment(p) ? p.initializer : p && ts.isShorthandPropertyAssignment(p) ? p.name : undefined;
+    };
+    const read = (e: ts.Expression): ts.Expression | undefined => {
+      const x = unwrap(e);
+      if (ts.isPropertyAccessExpression(x)) {
+        const on = read(x.expression);
+        return on && of(on, x.name.text);
+      }
+      const bound = ts.isIdentifier(x) ? declarationOf(x) : undefined;
+      if (bound === binding) return item;
+      return bound && ts.isBindingElement(bound) && bound.parent === named ? of(item, (bound.propertyName ?? bound.name).getText()) : undefined;
+    };
+    return (e) => read(e) ?? e;
+  });
+}
+
 /** The value a `const` binds a name to, where the name is written and that `const` is its binding. */
 export function constantOf(name: ts.Identifier): ts.Expression | undefined {
   const binding = declarationOf(name);
   if (!binding || !ts.isVariableDeclaration(binding) || !ts.isVariableDeclarationList(binding.parent)) return undefined;
-  return binding.parent.flags & ts.NodeFlags.Const ? binding.initializer : undefined;
+  return binding.parent.flags & ts.NodeFlags.Const ? initialOf(binding) : undefined;
 }
 
 /** What a name another file gives is called here: `SCRIPT`, `texts.SCRIPT`; undefined for a name of this file, or what is computed. */

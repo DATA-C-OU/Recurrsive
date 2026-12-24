@@ -13,7 +13,7 @@
 
 import ts from 'typescript';
 import { COMMON_METHODS } from '@recurrsive/core';
-import type { CallFact, CarriedValue, FactLocation, HandedOnFact, ImportFact, PerformanceFact, RequestHookFact, SymbolFact } from '@recurrsive/core';
+import type { CallFact, CarriedValue, FactLocation, HandedOnFact, ImportFact, PassedFact, PerformanceFact, RequestHookFact, SymbolFact } from '@recurrsive/core';
 import { declarationOf, isCallback, unwrap } from './ts-syntax.js';
 
 /** Fastify's hooks that run on every request (the others run at startup, on close or as routes are added). */
@@ -45,6 +45,8 @@ interface CallFacts {
 export class CallRecorder {
   /** Route and hook handlers written in place, by their node: each learns its qualified name when its function is entered. */
   private readonly handlers = new Map<ts.Node, { handler?: string }>();
+  /** What a request passes through, written in place: each step learns the name of its function when that is entered. */
+  private readonly steps = new Map<ts.Node, { steps: PassedFact[]; runs: boolean }>();
   private readonly seen = new Set<string>();
   /** Names that hold what an import made, by the import's binding. */
   private readonly holders = new Map<string, Set<string>>();
@@ -73,16 +75,33 @@ export class CallRecorder {
     }
   }
 
+  /** A function written in place is something a request passes through: there, or, where it is only kept to be, wherever its name is given. */
+  inPlace(fn: ts.ArrowFunction | ts.FunctionExpression, step: PassedFact, runs: boolean): void {
+    const known = this.steps.get(fn) ?? { steps: [], runs: false };
+    known.steps.push(step);
+    known.runs ||= runs;
+    this.steps.set(fn, known);
+  }
+
+  /** Whether a function written in place is something a request passes through: it is a symbol, however small, for whoever asks what it does. */
+  isStep(fn: ts.Node): boolean {
+    return this.steps.has(fn);
+  }
+
   /**
    * A function is entered under the qualified name `q`: the function the call
-   * graph counts its calls for. Its own when it has a name or answers a route,
-   * else the enclosing one's (a callback runs as part of, or after, what
-   * hands it over).
+   * graph counts its calls for. Its own when it has a name, answers a route
+   * or runs before one, else the enclosing one's (a callback runs as part of,
+   * or after, what hands it over).
    */
   entered(node: ts.Node, q: string, named: boolean, enclosing: string): string {
     const route = this.handlers.get(node);
     if (route) route.handler = `${this.path}#${q}`;
-    return named || route ? q : enclosing;
+    const steps = this.steps.get(node);
+    for (const step of steps?.steps ?? []) step.runs = `${this.path}#${q}`;
+    // It runs on requests, as what is registered by name does: the call graph starts there
+    if (steps?.runs && !named && !route) this.out.requestHooks.push({ hook: hookOf(node), handler: `${this.path}#${q}`, loc: this.loc(node) });
+    return named || route || steps ? q : enclosing;
   }
 
   /** A call or a `new`: the edges it makes, and whether it holds the thread. */
@@ -168,6 +187,14 @@ export class CallRecorder {
     this.out.calls = callsWorthResolving(this.out.calls, this.out.symbols, this.out.imports);
     this.out.handedOn = callsWorthResolving(this.out.handedOn, this.out.symbols, this.out.imports);
   }
+}
+
+/** Where a function is given to run before what answers, in a few words: `app.post` for one among a route's arguments. */
+function hookOf(fn: ts.Node): string {
+  let at = fn.parent as ts.Node | undefined;
+  while (at && !ts.isCallExpression(at) && !ts.isStatement(at)) at = at.parent;
+  const ref = at && ts.isCallExpression(at) ? calleeRef(at.expression) : undefined;
+  return ref?.replace(/^\./, '') ?? 'a middleware';
 }
 
 /**
