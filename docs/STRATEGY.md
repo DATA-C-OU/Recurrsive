@@ -95,9 +95,11 @@ Shown, by something that ran:
   reported is debatable: true as written, and a matter of judgement whether
   it is a problem. What it misses is not measured: of 10 known misses (8 in
   the first corpus, 2 that Recurrsive had in itself), 3 are still missed.
-- **It is fast and gives the same answer for the same commit.** 0.7 to 10 s
-  for 320 to 3,436 files, on four repositories (12 December 2026).
-- **It condenses.** On those four, 23 to 539 findings became 3 to 20
+- **It is fast and gives the same answer for the same commit.** 1.6 to 14.5 s
+  for 1,837 to 88,531 lines of product code, on five public projects and a
+  machine with four cores (24 December 2026; the website states it, and
+  `apps/website/scripts/results.mjs` measures it again).
+- **It condenses.** On those five, 8 to 107 findings became 3 to 27
   opportunities.
 - **The loop closes, on its makers' code.** Opportunities accepted on this
   repository were fixed and validated by the next analysis, in production;

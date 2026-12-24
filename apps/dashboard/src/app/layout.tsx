@@ -17,7 +17,7 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "Recurrsive: engineering intelligence for your codebase",
   description:
-    "Know what to fix next in your repository, with the evidence, and check what a later analysis detects.",
+    "What to fix first in your code, with the evidence, and a check that the fix landed.",
   openGraph: {
     title: "Recurrsive Dashboard",
     description:

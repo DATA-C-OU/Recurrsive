@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
-import { ArrowRight, CheckCircle2, ClipboardList, Gauge, Lock, RefreshCw, Scale, Server, Terminal, Workflow, Layers } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
+import { Table } from '@/components/DocPage';
 import { LEAVES_ONLY_WHEN_TURNED_ON } from '@/lib/data-handling';
+import { PROJECTS } from '@/lib/results';
 
 export const metadata: Metadata = {
   title: 'Product',
@@ -9,141 +12,103 @@ export const metadata: Metadata = {
 };
 
 const ANATOMY = [
-  ['Problem and evidence', 'What the rule found, where (file and line), and how many occurrences across how many files.'],
+  ['Problem and evidence', 'What the rule found and the code of each place, as it was in the commit analyzed, leading to it on the repository’s host.'],
   ['Recommendation', 'The rule’s fix, written for the person who will make it. With a model configured, steps that name your own code.'],
-  ['Confidence and its basis', 'The rule’s precision and where it comes from (its author’s estimate, brought to what reviewers judged where any of its findings were), adjusted by your team’s accept and reject decisions.'],
-  ['Effort with its formula', 'Base hours plus hours per occurrence, set by the rule’s author and labeled as an estimate, with a t-shirt size. Not compared with real fixes yet.'],
-  ['Impact, or what is missing', 'Quantified only from evidence (formula, assumptions, range); otherwise “not quantified” with the data that would quantify it.'],
-  ['Change scope', 'How many locations and files a proposed change touches; this describes scope, not a measured probability of introducing defects.'],
-  ['Validation plan', 'The re-analysis result that counts as the fix (the rule reports 0 occurrences) and the checks to run.'],
+  ['Confidence and its basis', 'The rule’s precision and where it comes from: its author’s estimate, brought to what reviewers judged where any of its findings were, then moved by your team’s accept and reject decisions.'],
+  ['Effort with its formula', 'Base hours and hours for each place, set by the rule’s author and labeled as an estimate. It has not been compared with real fixes yet.'],
+  ['Impact, or what is missing', 'Quantified only from evidence, with its formula, assumptions and range. Otherwise “not quantified”, with the data that would quantify it.'],
+  ['Change scope', 'How many places and files the fix touches. This is its size, not a chance of breaking something.'],
+  ['Validation plan', 'What the next analysis must say for the fix to count (the rule reports 0 occurrences), and the checks to run.'],
 ];
 
 const LOOP = [
-  { icon: ClipboardList, title: 'Decide', text: 'Accept, reject (with a reason) or archive. Decisions persist and carry over to the next analysis.' },
-  { icon: Workflow, title: 'Change', text: 'Move it to in progress and implemented as the work happens, in the repository’s GitHub issues when its project is tracked there (accepted opens the issue; a security finding is never opened on a public repository). Before it lands, recurrsive change says what the change introduces, fixes and suppresses; webhooks and Slack announce what matters.' },
-  { icon: RefreshCw, title: 'Re-analyze', text: 'On demand from the dashboard or API, on every push to the branch each project tracks (signed GitHub webhook), on a schedule, or in CI with the CLI. The same code always gives the same opportunity IDs.' },
-  { icon: CheckCircle2, title: 'Verify', text: 'Validated when the rule stops reporting it after the code it was found in changed, or after it was accepted, and its issue closed with that evidence; partial progress is recorded; a validated fix that comes back reopens as a regression, and its issue with it.' },
+  ['Decide', 'Accept, reject with a reason, or archive: one or several at once, by keyboard, and undone until the next analysis. A decision carries over from one analysis to the next.'],
+  ['Change', 'Hand it to your coding agent with everything it needs, or work it as an issue in the repository on GitHub, which accepting opens. A security finding is never opened on a public repository. Before the change lands, recurrsive change says what it introduces, fixes and suppresses.'],
+  ['Re-analyze', 'On demand, on every push to the branch a project tracks, on a schedule, or in CI. The same code always gives the same opportunities, with the same ids.'],
+  ['Verify', 'Verified when the rule stops reporting it after its code changed or after you took it on, and its issue is closed with that evidence. What comes back is reopened. What disappears with no change to its code is “no longer detected”, never a fix.'],
 ];
 
 const SURFACES = [
-  { icon: Terminal, title: 'CLI', text: 'analyze, next (what to do now, and why), opportunities, report (Markdown, HTML, JSON, SARIF), health, timeline, search and server commands. analyze --gate fails a build when an open opportunity reaches the project\'s threshold; recurrsive gate gives the verdict; recurrsive change judges a change against its base.' },
-  { icon: Layers, title: 'Dashboard', text: 'Each project on its own pages: an overview that says what to do now and why, opportunities and decisions, findings, health, history, system map, production and reports, with whether it passes its gate. For the workspace: projects, schedules, rules, issue tracking, webhooks, Slack, users, SSO and the audit trail.' },
-  { icon: Workflow, title: 'MCP server', text: 'Analysis, graph queries, findings and opportunities for AI assistants, over stdio; check_change after each edit, and the fix_opportunity prompt that guides an agent through an edit-and-check loop with check_change, showing whether the gate passes or what remains; with an API key, the server’s projects, timeline, reports and webhooks too.' },
-  { icon: Server, title: 'API', text: 'REST and WebSocket; the OpenAPI description is generated from the routes the server registers, with each operation’s required role.' },
+  ['Command line', 'What to do now and why, every opportunity with its code, reports in Markdown, HTML, JSON and SARIF, health, history and search. The gate gives a build its exit code.'],
+  ['GitHub Action', 'Judges what a pull request does against its base: older findings do not block it. Code scanning shows the results in the diff.'],
+  ['Dashboard', 'Each project on its own pages, starting with what to do now; find anything or do anything from one place (Ctrl K). For the workspace: projects, schedules, rules, issue tracking, webhooks, Slack, people, single sign-on and the audit trail.'],
+  ['Coding agents, over MCP', 'The analysis, the graph and the decisions for an assistant, a check after each edit, and a prompt that takes an agent through a fix until its check passes.'],
+  ['API', 'REST and WebSocket. The OpenAPI description is generated from the routes the server registers, with the role each needs.'],
 ];
 
 const SECURITY = [
-  'Deny-by-default access with admin, analyst and viewer roles',
-  'SAML single sign-on, revocable sessions with a fixed lifetime, API keys',
-  'Refuses to start in production with weak secrets; no built-in accounts',
-  'Outbound requests limited to public addresses, checked at connect time',
-  'Audit trail of every API call, with tokens redacted',
+  'Nobody has access until a role gives it: admin, analyst or viewer',
+  'SAML single sign-on, sessions that end and can be revoked, API keys',
+  'It refuses to start in production with weak secrets, and has no built-in account',
+  'Outbound requests go to public addresses only, checked as they connect',
+  'An audit trail of every API call, without tokens',
   LEAVES_ONLY_WHEN_TURNED_ON,
 ];
+
+/** "8 findings became 5 opportunities" of the smallest project measured, and of the one with the most findings. */
+const BY_FINDINGS = PROJECTS.toSorted((a, b) => a.findings - b.findings);
+const [FEWEST, MOST] = [BY_FINDINGS[0]!, BY_FINDINGS.at(-1)!];
 
 export default function ProductPage() {
   return (
     <>
-      <section className="section" style={{ paddingBottom: 'var(--rc-space-16)' }}>
-        <div className="container" style={{ textAlign: 'center', maxWidth: 820 }}>
-          <span className="badge badge-accent" style={{ marginBottom: 'var(--rc-space-4)' }}>
-            <Gauge size={14} /> Product
-          </span>
-          <h1 style={{ marginBottom: 'var(--rc-space-6)' }}>
-            A short list of what to do, with the evidence attached
-          </h1>
-          <p style={{ color: 'var(--rc-text-secondary)', fontSize: '1.15rem', lineHeight: 1.7 }}>
-            Recurrsive turns a repository&apos;s findings into one ranked opportunity per rule instead of a list of warnings: on the four
-            repositories it has been run on, 23 to 539 findings became 3 to 20 opportunities. It closes the loop by checking, on the next
-            analysis, whether the rule that found each one still does.
+      <section className="container">
+        <header className="band-head" style={{ margin: 'var(--rc-space-16) 0 var(--rc-space-8)', maxWidth: 820 }}>
+          <h1 style={{ fontSize: 'clamp(2rem, 4vw, 2.9rem)' }}>A short list of what to do, with the evidence attached</h1>
+          <p style={{ fontSize: '1.125rem' }}>
+            One opportunity for a problem, however many lines have it: {FEWEST.findings} findings in {FEWEST.name} are {FEWEST.opportunities} opportunities, {MOST.findings} in {MOST.name} are {MOST.opportunities}.
+            Each is followed until an analysis says that its rule no longer finds it.
           </p>
-        </div>
+          <div className="actions"><Link href="/example" className="btn btn-primary">See a real result <ArrowRight size={18} aria-hidden="true" /></Link></div>
+        </header>
+        <figure className="shot">
+          {/* The product as it is, taken by scripts/screens.mjs; the one of the theme the page is drawn in */}
+          <img src="/product/overview-light.webp" className="only-light" width={1440} height={900} alt="The dashboard's overview of a project: whether it passes its gate, the one thing to do next with its code and why it comes first, and what waits for a decision." />
+          <img src="/product/overview-dark.webp" className="only-dark" width={1440} height={900} loading="lazy" alt="The dashboard's overview of a project, in its dark theme." />
+        </figure>
       </section>
 
-      <section className="section" style={{ background: 'var(--rc-bg-sidebar)' }}>
+      <section className="band">
         <div className="container">
-          <h2 style={{ textAlign: 'center', marginBottom: 'var(--rc-space-16)' }}>
-            Anatomy of an opportunity
-          </h2>
-          <div className="grid-2">
-            {ANATOMY.map(([title, text]) => (
-              <div key={title} className="card" style={{ padding: 'var(--rc-space-6)' }}>
-                <h3 style={{ fontSize: '1.05rem', marginBottom: 'var(--rc-space-2)' }}>{title}</h3>
-                <p style={{ color: 'var(--rc-text-secondary)', lineHeight: 1.7 }}>{text}</p>
-              </div>
-            ))}
+          <div className="band-head">
+            <h2>What an opportunity holds</h2>
+            <p>They stand in the order of the risk a fix removes for each hour of work: the severity of every place it fixes, times the rule&apos;s confidence, divided by the effort. A cheap fix of a serious and certain problem comes first.</p>
           </div>
-          <p style={{ color: 'var(--rc-text-secondary)', textAlign: 'center', marginTop: 'var(--rc-space-8)', maxWidth: 760, marginInline: 'auto' }}>
-            Opportunities are ranked by the risk a fix removes per hour of work: the severity of each location it fixes ×
-            the rule&apos;s confidence ÷ the effort, so a cheap fix of a serious, certain problem comes first.
-          </p>
+          <div className="columns">
+            {ANATOMY.map(([title, text]) => <div key={title}><h3>{title}</h3><p>{text}</p></div>)}
+          </div>
         </div>
       </section>
 
-      <section className="section">
+      <section className="band band-quiet">
         <div className="container">
-          <h2 style={{ textAlign: 'center', marginBottom: 'var(--rc-space-16)' }}>
-            The outcome loop
-          </h2>
-          <div className="grid-4">
-            {LOOP.map((s) => (
-              <div key={s.title} className="card" style={{ padding: 'var(--rc-space-6)' }}>
-                <s.icon size={22} style={{ color: 'var(--rc-brand)', marginBottom: 'var(--rc-space-2)' }} aria-hidden="true" />
-                <h3 style={{ fontSize: '1.05rem', marginBottom: 'var(--rc-space-2)' }}>{s.title}</h3>
-                <p style={{ color: 'var(--rc-text-secondary)', fontSize: '0.92rem', lineHeight: 1.6 }}>{s.text}</p>
-              </div>
-            ))}
+          <div className="band-head">
+            <h2>From a decision to a verified fix</h2>
+            <p>Two analyses are compared only where a rule is the same in both: when a rule changes, what it then finds is not a regression and what it stops finding is not a fix.</p>
           </div>
-          <p style={{ color: 'var(--rc-text-secondary)', textAlign: 'center', marginTop: 'var(--rc-space-8)', maxWidth: 760, marginInline: 'auto' }}>
-            An opportunity that stops being reported with no change to the code it was found in, and that nobody
-            had accepted, is archived as “no longer detected”, never counted as a fix: something else made the rule
-            stop, and for a rule that counts commits in a window of the history, time alone does. Two
-            analyses compare as before and after only where the rule is the same in both: when a rule changes
-            what it detects, what it then finds is not a regression, and what it stops finding is not a fix.
-          </p>
+          <div className="columns">
+            {LOOP.map(([title, text]) => <div key={title}><h3>{title}</h3><p>{text}</p></div>)}
+          </div>
         </div>
       </section>
 
-      <section className="section" style={{ background: 'var(--rc-bg-sidebar)' }}>
+      <section className="band">
         <div className="container">
-          <h2 style={{ textAlign: 'center', marginBottom: 'var(--rc-space-16)' }}>
-            One pipeline, every surface
-          </h2>
-          <div className="grid-4">
-            {SURFACES.map((s) => (
-              <div key={s.title} className="card" style={{ padding: 'var(--rc-space-6)' }}>
-                <s.icon size={22} style={{ color: 'var(--rc-brand)', marginBottom: 'var(--rc-space-2)' }} aria-hidden="true" />
-                <h3 style={{ fontSize: '1.05rem', marginBottom: 'var(--rc-space-2)' }}>{s.title}</h3>
-                <p style={{ color: 'var(--rc-text-secondary)', fontSize: '0.92rem', lineHeight: 1.6 }}>{s.text}</p>
-              </div>
-            ))}
-          </div>
+          <div className="band-head"><h2>Every way in, one analysis</h2></div>
+          <Table label="Ways to use it" head={['Where', 'What it gives you']} rows={SURFACES.map(([where, what]) => [<strong key="w">{where}</strong>, what])} />
         </div>
       </section>
 
-      <section className="section">
-        <div className="container" style={{ maxWidth: 900 }}>
-          <h2 style={{ textAlign: 'center', marginBottom: 'var(--rc-space-12)' }}>
-            <Lock size={26} style={{ verticalAlign: '-3px', marginRight: 8 }} aria-hidden="true" />
-            Security and operations
-          </h2>
-          <div className="grid-2">
-            {SECURITY.map((item) => (
-              <div key={item} style={{ display: 'flex', gap: 'var(--rc-space-2)', alignItems: 'flex-start', color: 'var(--rc-text-secondary)' }}>
-                <Scale size={18} style={{ color: 'var(--rc-brand)', flexShrink: 0, marginTop: 3 }} aria-hidden="true" />
-                <span>{item}</span>
-              </div>
-            ))}
+      <section className="band band-quiet">
+        <div className="container">
+          <div className="band-head">
+            <h2>Security and operations</h2>
+            <p>It runs on your servers. <Link href="/docs/your-data" style={{ textDecoration: 'underline' }}>What it sends and what it keeps</Link> is written down, request by request.</p>
           </div>
-        </div>
-      </section>
-
-      <section className="section" style={{ background: 'var(--rc-bg-sidebar)' }}>
-        <div className="container" style={{ textAlign: 'center', maxWidth: 720 }}>
-          <h2 style={{ marginBottom: 'var(--rc-space-4)' }}>See it on your code</h2>
-          <a href="/docs/getting-started" className="btn btn-primary btn-lg">
-            Get started <ArrowRight size={18} />
-          </a>
+          <ul className="checks">{SECURITY.map((item) => <li key={item}>{item}</li>)}</ul>
+          <div className="actions" style={{ marginTop: 'var(--rc-space-8)' }}>
+            <Link href="/docs/getting-started" className="btn btn-primary">Run it on your code <ArrowRight size={18} aria-hidden="true" /></Link>
+          </div>
         </div>
       </section>
     </>

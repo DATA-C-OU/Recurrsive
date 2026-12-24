@@ -38,6 +38,20 @@ const DOCUMENTS = [
   ...files(join(ROOT, 'apps/website/src/app'), /\.tsx?$/),
 ];
 
+/** Where the website says what is not measured and not read. */
+const LIMITS = join('apps', 'website', 'src', 'app', 'docs', 'limits', 'page.tsx');
+
+/** A document as a visitor reads it: a number the page takes from the catalog of rules is the catalog's (the site's own test holds its copy to it). */
+function readable(doc: string): string {
+  const readCode = allRules().filter((rule) => rule.languages !== undefined);
+  const taken: Record<string, number> = {
+    '{RULES.length - JUDGED}': RULES - Object.keys(JUDGED).length, '{RULES.length}': RULES, '{JUDGED}': Object.keys(JUDGED).length,
+    '{READ_CODE.length}': readCode.length, '{READ_GO.length}': readCode.filter((rule) => rule.languages!.includes('go')).length,
+  };
+  const text = readFileSync(join(ROOT, doc), 'utf8').replace(/\s+/g, ' ').replaceAll('&apos;', '\'');
+  return Object.entries(taken).reduce((t, [from, to]) => t.replaceAll(from, String(to)), text);
+}
+
 describe('how many rules the product says it has', () => {
   it('reads the documents that say it', () => {
     expect(DOCUMENTS).toEqual(expect.arrayContaining(['README.md', 'CONTRIBUTING.md', 'docs/STRATEGY.md', 'packages/analyzers/README.md', join('apps', 'website', 'src', 'app', 'page.tsx')]));
@@ -59,7 +73,6 @@ describe('how many rules the product says it has', () => {
       // "48 rules", "48 evidence-based rules", "7 of the 48 rules", and the website's figure beside its label
       // (how many of them read code, and of those a language, is held below)
       for (const m of text.matchAll(/\b(\d+)\s+(?:evidence-based\s+)?rules\b(?!\s+that\s+read\s+code)/g)) check(m, 'rules');
-      for (const m of text.matchAll(/value: '(\d+)', label: 'evidence-based rules/g)) check(m, 'rules');
       // the pipeline drawn as a row of stages, each with its figure beneath: the one under "rules" follows the graph's "(SQLite)"
       for (const m of text.matchAll(/\(SQLite\)\s+\((\d+)\)/g)) check(m, 'rules');
       for (const m of text.matchAll(/\b(\d+)\s+analyzers\b/g)) check(m, 'analyzers');
@@ -82,8 +95,8 @@ describe('how many rules the product says it has', () => {
       'security.tls-verification-disabled': /certificates that are not checked/,
     };
     expect(go).toEqual(Object.keys(named));
-    for (const doc of ['README.md', join('apps', 'website', 'src', 'app', 'page.tsx')]) {
-      const text = readFileSync(join(ROOT, doc), 'utf8').replace(/\s+/g, ' ');
+    for (const doc of ['README.md', LIMITS]) {
+      const text = readable(doc);
       expect(text, doc).toContain(`${go.length} of the ${readCode.length} rules that read code check it`);
       for (const [id, words] of Object.entries(named)) expect(text, `${doc}: ${id}`).toMatch(words);
     }
@@ -93,17 +106,17 @@ describe('how many rules the product says it has', () => {
     const read = frameworksWithRoutesRead();
     const notRead = WEB_FRAMEWORKS.filter((f) => f.routes === 'not_read').map((f) => f.name);
     const unread = notRead.length > 1 ? `${notRead.slice(0, -1).join(', ')} or ${notRead.at(-1)}` : notRead[0]!;
-    for (const doc of ['README.md', join('apps', 'website', 'src', 'app', 'page.tsx')]) {
-      const text = readFileSync(join(ROOT, doc), 'utf8').replace(/\s+/g, ' ');
+    for (const doc of ['README.md', LIMITS]) {
+      const text = readable(doc);
       expect(text, doc).toContain(`registered with ${read}.`);
       expect(text, doc).toContain(`answers requests with ${unread}`);
     }
   });
 
-  it('each analyzer\'s count in the README\'s table and on the website\'s home page is the number of its rules', () => {
+  it('each analyzer\'s count in the README\'s table and in the website\'s catalog is the number of its rules', () => {
     const byName = new Map(ANALYZER_DEFINITIONS.map((d) => [d.name.toLowerCase(), d.rules.length]));
     const readme = [...readFileSync(join(ROOT, 'README.md'), 'utf8').matchAll(/^\| ([A-Za-z ]+) \| (\d+) \|/gm)].map((m) => [m[1]!.toLowerCase(), Number(m[2])] as const);
-    const site = [...readFileSync(join(ROOT, 'apps/website/src/app/page.tsx'), 'utf8').matchAll(/\{ name: '([A-Za-z ]+)', rules: (\d+),/g)].map((m) => [m[1]!.toLowerCase(), Number(m[2])] as const);
+    const site = (JSON.parse(readFileSync(join(ROOT, 'apps/website/src/data/rules.json'), 'utf8')) as Array<{ name: string; rules: unknown[] }>).map((d) => [d.name.toLowerCase(), d.rules.length] as const);
     for (const [where, rows] of [['README.md', readme], ['the website', site]] as const) {
       expect(rows.map(([name]) => name).sort(), where).toEqual([...byName.keys()].sort());
       for (const [name, count] of rows) expect(count, `${where}: ${name}`).toBe(byName.get(name));
@@ -140,10 +153,9 @@ describe('what the product says was measured', () => {
   const first = results.audits[0]!;
   const unseen = results.audits.at(-1)!;
   const said = [
-    // the home page's figure sits beside its label: read as the sentence a visitor reads
-    ['apps/website/src/app/page.tsx', readFileSync(join(ROOT, 'apps/website/src/app/page.tsx'), 'utf8').replace(/', label: '/g, ' ')],
-    ['docs/STRATEGY.md', readFileSync(join(ROOT, 'docs/STRATEGY.md'), 'utf8').replace(/\s+/g, ' ')],
-    ['README.md', readFileSync(join(ROOT, 'README.md'), 'utf8').replace(/\s+/g, ' ')],
+    [LIMITS, readable(LIMITS)],
+    ['docs/STRATEGY.md', readable('docs/STRATEGY.md')],
+    ['README.md', readable('README.md')],
   ] as const;
 
   it('the results are of every label, and of a run that judged something', () => {
@@ -229,11 +241,10 @@ describe('what the product says was measured', () => {
     }
   });
 
-  it('the home page leads with the figure of code the rules had never run on', () => {
+  it('the home page gives the figure of code the rules had never run on', () => {
     const w = unseen.when_labelled;
-    const home = said[0][1];
-    expect(home).toContain(`${w.true_positive} of ${w.true_positive + w.false_positive} sampled findings an AI reviewer judged true`);
-    expect(home).toContain(`${w.debatable} more were debatable`);
+    const home = readable(join('apps', 'website', 'src', 'app', 'page.tsx'));
+    expect(home).toContain(`read ${w.true_positive + w.false_positive + w.debatable} findings against the code: ${w.true_positive} of the ${w.true_positive + w.false_positive} it could judge were true, and ${w.debatable} were debatable`);
   });
 
   it('the README and the strategy give the figure weighted by what each rule reported, and the README each project\'s', () => {

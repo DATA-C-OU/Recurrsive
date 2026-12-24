@@ -9,3 +9,11 @@ export const SITE_HOST = 'recurrsive.com';
 
 /** The site's address, no trailing slash. */
 export const SITE_URL = `https://${SITE_HOST}`;
+
+/** The commands that build the CLI from its source, wherever a page gives them. */
+export const INSTALL = `git clone https://github.com/DATA-C-OU/Recurrsive.git
+cd Recurrsive
+corepack enable
+pnpm install --frozen-lockfile
+pnpm build
+alias recurrsive="node $PWD/apps/cli/dist/bin.js"`;

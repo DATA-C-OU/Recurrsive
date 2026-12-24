@@ -1,0 +1,74 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { DocPage, Section } from '@/components/DocPage';
+import { JUDGED, RULES } from '@/lib/results';
+
+export const metadata: Metadata = {
+  title: 'What it does not do yet · Docs',
+  description: 'What Recurrsive has not measured, what it does not read, and what an analysis says when it could not judge.',
+};
+
+/** The rules that read code, and those of them that read Go. */
+const READ_CODE = RULES.filter((r) => r.languages !== null);
+const READ_GO = READ_CODE.filter((r) => r.languages?.includes('Go'));
+
+export default function LimitsPage() {
+  return (
+    <DocPage badge="Limits" title="What it does not do yet" intro={<p>Read this before you rely on it. Each point is something we know and have not closed, not something we left out.</p>}>
+      <Section title="Nobody but its makers uses it yet">
+        <p>
+          It has been run on dozens of public repositories, by the people who built it. No outside team uses it, so nothing here says what it does
+          for a team&apos;s delivery, defects or incidents: that has not been observed.
+        </p>
+      </Section>
+      <Section title="You cannot rely on its precision in advance">
+        <p>
+          On three public projects the rules had never been run on, a separate AI reviewer (not a person, and not shown the rules&apos; code) read a sample
+          of 116 findings against the code: 49 were true, 26 false and 41 debatable, so 49 of the 75 it could judge. On the first corpus it was
+          39 of 66 when first reviewed; the rules were then corrected on those very findings, and of what they still flag there 39 of 41 are true. That
+          says the corrections held, not what to expect on your code.
+        </p>
+        <p>
+          For {JUDGED} of the {RULES.length} rules the precision a finding shows is its author&apos;s estimate brought to what reviewers judged of the rule&apos;s
+          findings; for the other {RULES.length - JUDGED} it is the author&apos;s estimate alone. <Link href="/docs/rules">Each rule says which.</Link>
+        </p>
+        <p>What it misses is not measured. Not measured, but known: of 10 known misses (8 in the first corpus, 2 that Recurrsive had in itself), 3 are still missed.</p>
+      </Section>
+      <Section title="Effort is an estimate nobody has checked">
+        <p>Hours come from each rule&apos;s author, and have not been compared with the time fixes took.</p>
+      </Section>
+      <Section title="Not every rule reads every language">
+        <p>
+          Go is read as TypeScript, JavaScript and Python are, and {READ_GO.length} of the {READ_CODE.length} rules that read code check it so far: request data written into SQL, given to a shell
+          or choosing the address the server connects to, HTTP requests that may wait without end, dropped errors, certificates that are not checked,
+          complex functions, what the git history says of the code, undocumented variables, duplicate routes and drift from an OpenAPI description.
+          Those that read calls to language models do not read Go yet, and an analysis of a Go project says so.
+        </p>
+        <p>
+          Of a Vue, Svelte or Astro component the script is read and the markup is not: the rules that read markup say of each component that they did
+          not judge it. Source in another language (Java, C#, Rust and others) is recognized and not read: every analysis says how many source files
+          the rules did not read, and a project none of whose source was read cannot pass the gate.
+        </p>
+      </Section>
+      <Section title="Not every web framework's routes are known">
+        <p>
+          Routes are read where they are registered with Express, Fastify, Hono, Koa, Next.js, NestJS, Flask, FastAPI, Django, Nuxt, Astro, Remix, React
+          Router, SvelteKit, SolidStart, Starlette, aiohttp, Tornado, Falcon, net/http, Gin, Echo, chi, Fiber, gorilla/mux and HttpRouter. A project that answers requests with Pyramid is told that
+          the rules about routes did not run on it, and what they found in a project that mixes both is said to be part.
+        </p>
+      </Section>
+      <Section title="Impact in money or time needs your runtime data">
+        <p>
+          One impact is quantified today from a production metrics endpoint: the AI spend that model calls without an output cap are part of. Every other
+          says &ldquo;not quantified&rdquo; with the data that would quantify it. Per-call LLM usage (Langfuse, Helicone, OpenTelemetry) is not read yet.
+        </p>
+      </Section>
+      <Section title="Verified means the rule no longer finds it">
+        <p>
+          An opportunity is verified when its rule stops reporting it after the code it was found in changed, or after you accepted it and worked on it.
+          What disappears with no change to its code is not counted as a fix. Whether the change is a good one is still a review&apos;s to say.
+        </p>
+      </Section>
+    </DocPage>
+  );
+}
