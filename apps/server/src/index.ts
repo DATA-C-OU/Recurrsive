@@ -15,6 +15,7 @@ import { BlockList, isIP } from 'node:net';
 import Fastify, { type FastifyInstance } from 'fastify';
 import formbody from '@fastify/formbody';
 import cors from '@fastify/cors';
+import compress from '@fastify/compress';
 import helmet from '@fastify/helmet';
 import { registerRoutes } from './routes/index.js';
 import type { ServerLog } from './log.js';
@@ -35,6 +36,9 @@ import { allowJobs, stopJobs } from './worker-job.js';
 import { settleBackground } from './background.js';
 import { INTERRUPTED } from './boot-recovery.js';
 import { holdLease } from './instance.js';
+
+/** An answer shorter than this is sent as it is: compressing it saves nothing. */
+const COMPRESS_FROM_BYTES = 1024;
 
 /** How often ended sessions are pruned while the server runs. */
 export const SESSION_PRUNE_INTERVAL_MS = 3_600_000;
@@ -189,6 +193,16 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
         formAction: ["'none'"],
       },
     },
+  });
+
+  // Smaller on the way wherever the server stands: nothing has to be put in front of it for that
+  await app.register(compress, { threshold: COMPRESS_FROM_BYTES });
+
+  // What the server answers is of one account and of the moment, so nothing on the way keeps it unless a route says
+  // so. A page arrives as it was written: a CDN that writes a script of its own into pages leaves this one alone
+  app.addHook('onSend', async (_request, reply) => {
+    if (reply.hasHeader('cache-control')) return;
+    reply.header('Cache-Control', String(reply.getHeader('content-type')).startsWith('text/html') ? 'no-store, no-transform' : 'no-store');
   });
 
   // An empty body sent with Content-Type: application/json (common in HTTP

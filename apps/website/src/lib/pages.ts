@@ -75,3 +75,6 @@ export function pageMetadata(path: PagePath, more: Metadata = {}): Metadata {
     ...more,
   };
 }
+
+/** What a title is called in an address: the id of the part of a page it names. */
+export const partAddress = (title: string): string => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

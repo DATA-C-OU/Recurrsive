@@ -23,6 +23,18 @@ they remain in the git history.
   website and by the server itself at `/api/docs` (a page that loads nothing,
   in place of Swagger UI from a CDN); the MCP server's tools, resources and
   prompts at `/docs/mcp`; the commands and the rules as before.
+- The website has a search: `/` or Ctrl K on any page finds every page and
+  every part of one (a rule by its id, a command by its option, an operation by
+  its path, a question in a person's words), and forgives a letter mistyped. It
+  runs in the browser and sends nothing. Its changelog is dated entries, each
+  with an address, and says what a person can now do.
+- The server compresses its answers itself (gzip, Brotli or zstd, as the reader
+  asks), so nothing has to stand in front of it for that, and says that nobody
+  on the way may keep them (`Cache-Control: no-store`). A page it answers with,
+  the API's description and an HTML report, also says `no-transform`: a CDN had
+  written a script of its own into them.
+- A page's keys answer from the moment the page is drawn: one pressed the
+  instant a list showed did nothing.
 - A request's body is closed as its query string is: a field an operation does
   not take is a 400 that names it, on every operation. Creating and changing a
   webhook had no schema, so a new signing secret sent with a change was

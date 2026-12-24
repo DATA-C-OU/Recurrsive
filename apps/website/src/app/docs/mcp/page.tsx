@@ -15,7 +15,7 @@ const DOES: Readonly<Record<string, string>> = { reads: 'Only reads.', writes: '
 
 function ToolEntry({ tool: t }: { tool: Tool }) {
   return (
-    <article className="entry">
+    <article id={t.name} className="entry">
       <h3><code>{t.name}</code></h3>
       <p><Inline text={t.says} /> <span className="needed">{DOES[t.does]}{t.role ? ` Needs the ${t.role} role.` : ''}</span></p>
       <Fields title="Argument" fields={t.takes} />
@@ -102,7 +102,7 @@ export default function McpPage() {
 
       <Section title="Prompts">
         {MCP.prompts.map((p) => (
-          <article key={p.name} className="entry">
+          <article key={p.name} id={p.name} className="entry">
             <h3><code>{p.name}</code></h3>
             <p><Inline text={p.says} /></p>
             <Fields title="Argument" fields={p.takes} />

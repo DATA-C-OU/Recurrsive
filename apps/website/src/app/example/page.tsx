@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Change, Facts, Inline, PlaceShown, Printed } from '@/components/Result';
+import { Band } from '@/components/Band';
 import { Code } from '@/components/DocPage';
 import { dated, EXAMPLE, MADE, type ShownOpportunity } from '@/lib/results';
 import { pageMetadata } from '@/lib/pages';
@@ -49,42 +50,43 @@ function Opportunity({ o }: { o: ShownOpportunity }) {
 
 export default function ExamplePage() {
   return (
-    <div className="container" style={{ maxWidth: 940 }}>
-      <header className="band-head" style={{ margin: 'var(--rc-space-16) 0 var(--rc-space-8)' }}>
-        <h1 style={{ fontSize: 'clamp(2rem, 4vw, 2.75rem)' }}>What Recurrsive says of {project.name}</h1>
-        <p>
-          <a href={project.repository} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>{project.name}</a> is {project.what}, so its flaws are there on purpose and nobody is told on.
-          This is all of one analysis, on {dated(MADE.on)}, at commit <code className="inline-code">{project.commit.slice(0, 10)}</code>: {EXAMPLE.findings} findings, {opportunities.length} things to do, the most risk removed for an hour of work first. No language model took part.
-        </p>
-        <p><strong>The gate fails</strong>: {EXAMPLE.gate.says}</p>
-        <p className="small">The same analysis as <a href="/example/report.html">the report the product writes</a>, to share or to print.</p>
-      </header>
+    <div className="column">
+      <div className="container">
+        <header className="band-head page-head">
+          <h1>What Recurrsive says of {project.name}</h1>
+          <p>
+            <a href={project.repository} target="_blank" rel="noopener noreferrer">{project.name}</a> is {project.what}, so its flaws are there on purpose and nobody is told on.
+            This is all of one analysis, on {dated(MADE.on)}, at commit <code className="inline-code">{project.commit.slice(0, 10)}</code>: {EXAMPLE.findings} findings, {opportunities.length} things to do, the most risk removed for an hour of work first. No language model took part.
+          </p>
+          <p><strong>The gate fails</strong>: {EXAMPLE.gate.says}</p>
+          <p className="small">The same analysis as <a href="/example/report.html">the report the product writes</a>, to share or to print.</p>
+        </header>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 'var(--rc-space-6)' }}>
-        {opportunities.map((o) => <Opportunity key={o.id} o={o} />)}
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 'var(--rc-space-6)' }}>
+          {opportunities.map((o) => <Opportunity key={o.id} o={o} />)}
+        </div>
       </div>
 
-      <section className="band">
-        <div className="band-head">
-          <h2>The first one, fixed and checked</h2>
-          <p>What the form sent was evaluated as code. It is a number, so it is read as one.</p>
-        </div>
+      <Band
+        title="The first one, fixed and checked"
+        says="What the form sent was evaluated as code. It is a number, so it is read as one."
+      >
         <div className="opportunity">
           <Change file={fixed.file} lines={fixed.diff} />
           <Printed command="recurrsive change">{fixed.says}</Printed>
         </div>
-      </section>
+      </Band>
 
-      <section className="band" style={{ paddingTop: 0 }}>
-        <div className="band-head" style={{ marginBottom: 'var(--rc-space-4)' }}>
-          <h2>See it yourself</h2>
-          <p>The same commit gives the same list on any machine. Once <Link href="/docs/getting-started" style={{ textDecoration: 'underline' }}>the command line is built</Link>:</p>
-        </div>
+      <Band
+        title="See it yourself"
+        isQuiet
+        says={<>The same commit gives the same list on any machine. Once <Link href="/docs/getting-started" style={{ textDecoration: 'underline' }}>the command line is built</Link>:</>}
+      >
         <Code label="Run the same analysis">{`git clone ${project.repository} && cd ${project.repository.split('/').at(-1)}
 git checkout ${project.commit}
 recurrsive analyze .
 recurrsive next`}</Code>
-      </section>
+      </Band>
     </div>
   );
 }

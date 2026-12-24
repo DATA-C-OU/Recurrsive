@@ -189,21 +189,76 @@ function partsOf(node: ReactNode): Part[] {
   return out;
 }
 
+const HEADING = /^h[2-6]$/;
+
+/** The heading of an element that has an address: the first one in it that is not of a part within it with an address of its own. */
+function headingOf(node: ReactNode): { tag: string; props: Props } | undefined {
+  if (!isValidElement<Props>(node) || !text(node.props['id'])) return undefined;
+  const first = (inside: ReactNode): { tag: string; props: Props } | undefined => {
+    for (const child of childrenOf(inside)) {
+      const at = answered(child);
+      const element = Array.isArray(at) ? undefined : drawn(at);
+      if (element === null || (element && element !== 'children' && text(element.props['id']) && !HEADING.test(element.tag))) continue;
+      if (element && element !== 'children' && HEADING.test(element.tag)) return element;
+      const found = first(Array.isArray(at) ? at : isValidElement<Props>(at) ? at.props.children : null);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  return typeof node.type === 'string' ? first(node.props.children) : undefined;
+}
+
 /** A part of a page: the address it has in it, and what it is called. */
 export interface PartOfPage { readonly id: string; readonly title: string; readonly level: number }
 
-/** The parts of a page that have an address and a heading of their own, in order. */
+/** The sections of a page that have an address and a heading of their own, in order: what its contents list. */
 export function contentsOf(page: ReactNode): PartOfPage[] {
   return childrenOf(page).flatMap((child) => {
     const at = answered(child);
     if (Array.isArray(at)) return contentsOf(at);
     if (!isValidElement<Props>(at)) return [];
-    const inside = childrenOf(at.props.children).map(answered);
-    const heading = inside.find((n) => isValidElement<Props>(n) && typeof n.type === 'string' && /^h[2-6]$/.test(n.type));
-    const id = text(at.props['id']);
-    const own = at.type === 'section' && id && isValidElement<Props>(heading) ? [{ id, title: raw(heading.props.children), level: Number(String(heading.type)[1]) }] : [];
-    return [...own, ...inside.flatMap((n) => contentsOf(n))];
+    const heading = at.type === 'section' ? headingOf(at) : undefined;
+    const own = heading ? [{ id: text(at.props['id']), title: raw(heading.props.children), level: Number(heading.tag[1]) }] : [];
+    return [...own, ...contentsOf(at.props.children)];
   });
+}
+
+/** What stands in a node that a person reads, in order, one space between two pieces; the parts with an address of their own are left to themselves. */
+function wordsOf(node: ReactNode): string {
+  return childrenOf(node).map((child) => {
+    const at = answered(child);
+    if (Array.isArray(at)) return wordsOf(at);
+    if (typeof at === 'string' || typeof at === 'number') return String(at);
+    const element = drawn(at);
+    if (element === null) return '';
+    if (element === 'children') return isValidElement<Props>(at) ? wordsOf(at.props.children) : '';
+    if (headingOf(at)) return '';
+    // Within a word (`<b>in</b>separable`) nothing is put between; what stands apart on the page stands apart here
+    const words = wordsOf(element.props.children);
+    return BLOCK.has(element.tag) || /^(h[1-6]|li|td|th|pre|span)$/.test(element.tag) ? ` ${words} ` : words;
+  }).join('').replace(/\s+/g, ' ');
+}
+
+/** A page, or a part of one that can be led to, with the words that are its own: those of the parts within it are theirs. */
+export interface Passage { readonly id?: string; readonly title?: string; readonly words: string }
+
+/** The parts of a page that can be led to, in order. */
+function partsWithin(page: ReactNode): Passage[] {
+  return childrenOf(page).flatMap((child) => {
+    const at = answered(child);
+    if (Array.isArray(at)) return partsWithin(at);
+    if (!isValidElement<Props>(at) || at.type === 'nav') return [];
+    const heading = headingOf(at);
+    if (!heading) return partsWithin(at.props.children);
+    const title = wordsOf(heading.props.children).trim();
+    const words = wordsOf(at.props.children).trim();
+    return [{ id: text(at.props['id']), title, words: words.startsWith(title) ? words.slice(title.length).trim() : words }, ...partsWithin(at.props.children)];
+  });
+}
+
+/** Everything a search can find on a page: what stands in no part of it with an address, then each such part. */
+export function passagesOf(page: ReactNode): Passage[] {
+  return [{ words: wordsOf(page).trim() }, ...partsWithin(page)];
 }
 
 /** What a page shows, as Markdown. What only leads elsewhere (`nav`) is not what it says. */

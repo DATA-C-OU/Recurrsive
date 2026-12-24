@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, X } from 'lucide-react';
+import { SiteSearch } from './SiteSearch';
 
 const REPOSITORY = 'https://github.com/DATA-C-OU/Recurrsive';
 
@@ -61,6 +62,7 @@ export function Navbar() {
           <span>Recurrsive</span>
         </Link>
         <div className="site-nav-wide">{places}</div>
+        <SiteSearch />
         <div className="site-nav-wide site-nav-actions">{actions}</div>
         <button
           type="button"
