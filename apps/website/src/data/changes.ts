@@ -19,6 +19,7 @@ export const CHANGES: ReadonlyArray<{ on: string; changes: readonly Change[] }> 
   {
     on: '2026-12-24',
     changes: [
+      { what: 'A history that reads by what happened', says: 'A project analyzed at every push no longer lists the same line dozens of times: analyses that found the same are one event that says how many there were and from when to when. What was verified, what grew and what came back stand out between them.' },
       { what: 'Ask a server for an analysis by the project’s name', says: 'After a fix is pushed, the project is analyzed again when it is named: the Analyze button, `recurrsive projects analyze <project> --wait` in a script (exit code 1 when the analysis fails), `start_analysis` for a coding agent, or `POST /api/v1/analyze?project=<project>`. From the request to the end, the project’s status is that analysis’s: waiting its turn, fetching the repository, each step, then how it ended.', see: '/docs/cli-reference' },
       { what: 'Find anything on this site', says: 'Press `/` on any page. The search knows every page and every part of one: a rule by its id, a command by its option, an API operation by its path. It runs in your browser, and what you type is sent nowhere.' },
       { what: 'References printed from the product', says: 'Every API operation with the role it needs and what it takes, every MCP tool with whether it only reads, every command and every rule. A server describes its own API at `/api/docs`, on a page that loads nothing from elsewhere.', see: '/docs/api-reference' },

@@ -109,6 +109,19 @@ describe('projects', () => {
     expect(output).toContain('recurrsive projects analyze sample --wait');
   });
 
+  it('analyze says whether the model is asked only when the command says it: otherwise the server\'s setting decides', async () => {
+    api.on('POST /api/v1/analyze', { status: 202, body: { message: 'Analysis started', project: named, status: status('collecting') } });
+    await run('projects', 'analyze', 'sample', '--no-explain');
+    expect(last().body).toEqual({ include_reasoning: false });
+    await run('projects', 'analyze', 'sample', '--explain');
+    expect(last().body).toEqual({ include_reasoning: true });
+    // The server's refusal is said as the server says it
+    api.on('POST /api/v1/analyze', { status: 403, body: { error: 'Forbidden', message: 'Explanations are turned off for this server: an admin turns them on under Settings.', code: 'REASONING_OFF' } });
+    const refused = await run('projects', 'analyze', 'sample', '--explain');
+    expect(refused.exitCode).toBe(1);
+    expect(refused.output).toContain('Explanations are turned off for this server');
+  });
+
   it('analyze without an id leaves the project to --project, or to the server that has one', async () => {
     api.on('POST /api/v1/analyze', { status: 202, body: { message: 'Analysis queued: it is next.', project: named, status: status('complete', { waiting: { ahead: 0 } }) } });
     await run('projects', 'analyze');

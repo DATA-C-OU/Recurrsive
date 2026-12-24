@@ -887,7 +887,7 @@
     "method": "GET",
     "path": "/api/v1/timeline/events",
     "role": "viewer",
-    "says": "What happened, newest first, a page at a time.",
+    "says": "What happened, newest first, a page at a time. Analyses that found the same, with nothing between them, are one event: `metadata.analyses` says how many and `metadata.since` when the first was.",
     "query": [
      {
       "name": "limit",

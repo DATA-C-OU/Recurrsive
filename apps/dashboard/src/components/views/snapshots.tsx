@@ -5,7 +5,7 @@ import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { Paged } from "@/components/pager";
 import { useLiveApi } from "@/hooks/useApi";
 import { getTimelineSnapshots } from "@/lib/api";
-import { formatDateTime, humanize } from "@/lib/format";
+import { formatDateTime, formatDuration, humanize } from "@/lib/format";
 
 export default function SnapshotsPage() {
   const snapshots = useLiveApi(() => getTimelineSnapshots(), []);
@@ -33,6 +33,7 @@ export default function SnapshotsPage() {
                       <th scope="col" className="px-4 py-3 font-medium">Health</th>
                       <th scope="col" className="px-4 py-3 font-medium">Findings</th>
                       <th scope="col" className="px-4 py-3 font-medium">Open opportunities</th>
+                      <th scope="col" className="px-4 py-3 font-medium">Took</th>
                       <th scope="col" className="px-4 py-3 font-medium">Outcomes observed</th>
                       <th scope="col" className="px-4 py-3 font-medium">Findings by dimension</th>
                     </tr>
@@ -71,6 +72,11 @@ export default function SnapshotsPage() {
                           </td>
                           <td className="px-4 py-3 tabular-nums text-ink">{s.finding_count}</td>
                           <td className="px-4 py-3 tabular-nums text-ink">{s.opportunity_count}</td>
+                          <td className="whitespace-nowrap px-4 py-3 tabular-nums text-muted">
+                            {formatDuration(s.duration_ms)}
+                            {/* What a run's time went on, where it asked the model and recorded how long that took */}
+                            {s.model_ms !== undefined && <span className="block text-xs">{formatDuration(s.model_ms)} of it the model&apos;s explanations</span>}
+                          </td>
                           <td className="px-4 py-3 text-muted">{outcomes.length > 0 ? outcomes.join(", ") : "None"}</td>
                           <td className="px-4 py-3 text-muted">
                             {dims.length === 0 ? "None" : dims.map((m) => `${humanize(m.dimension)} ${m.findings}`).join(", ")}

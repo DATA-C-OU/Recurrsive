@@ -113,7 +113,7 @@ export const AREAS: readonly Area[] = [
       'GET /api/v1/timeline/snapshots': 'One entry for each completed analysis on record, newest first.',
       'GET /api/v1/timeline/months': 'What each month left the project at, what was verified in it and how long fixes took, newest first.',
       'GET /api/v1/timeline/trends': 'The health index and each dimension over the analyses.',
-      'GET /api/v1/timeline/events': 'What happened, newest first, a page at a time.',
+      'GET /api/v1/timeline/events': 'What happened, newest first, a page at a time. Analyses that found the same, with nothing between them, are one event: `metadata.analyses` says how many and `metadata.since` when the first was.',
     },
   },
   {

@@ -21,6 +21,8 @@ const event = (i: number) => ({ id: `e${i}`, type: 'analysis', timestamp: '2026-
 
 let months: TimelineMonth[] = [];
 let events = 0;
+/** Events the server answers with instead of the numbered ones, when a test gives some. */
+let given: Array<ReturnType<typeof event> & { metadata?: Record<string, unknown> }> = [];
 let trends: Array<{ dimension: string; data_points: Array<{ timestamp: string; value: number; complete: boolean | null; same_scale: boolean }> }> = [];
 const series = (dimension: string, ...values: number[]) => ({
   dimension, data_points: values.map((value, i) => ({ timestamp: `2026-12-0${i + 1}T10:00:00.000Z`, value, complete: true, same_scale: true })),
@@ -46,6 +48,7 @@ afterAll(() => {
 
 beforeEach(() => {
   trends = [];
+  given = [];
   localStorage.clear();
   fetchMock.mockReset();
   fetchMock.mockImplementation((address: string) => {
@@ -56,7 +59,8 @@ beforeEach(() => {
     if (url.pathname === '/api/v1/timeline/months') return Promise.resolve(jsonResponse({ data: months, total: months.length }));
     if (url.pathname === '/api/v1/timeline/events') {
       const [limit, offset] = [Number(url.searchParams.get('limit')), Number(url.searchParams.get('offset'))];
-      return Promise.resolve(jsonResponse({ data: Array.from({ length: events }, (_, i) => event(i + 1)).slice(offset, offset + limit), total: events, limit, offset }));
+      const all = given.length > 0 ? given : Array.from({ length: events }, (_, i) => event(i + 1));
+      return Promise.resolve(jsonResponse({ data: all.slice(offset, offset + limit), total: all.length, limit, offset }));
     }
     return Promise.resolve(jsonResponse({ data: [], total: 0 }));
   });
@@ -104,6 +108,18 @@ describe('the timeline, month by month', () => {
     expect((await screen.findByTestId('steady-dimensions')).textContent).toBe("No dimension's score changed across these analyses: Security 74, Reliability 100.");
     expect(screen.queryByTestId('moved-dimensions')).toBeNull();
     expect(document.querySelectorAll('figure')).toHaveLength(1);
+  });
+
+  it('writes a run of analyses that found the same from its first to its last, and one alone at its moment', async () => {
+    months = [month('2026-12')];
+    given = [
+      { id: 'r9', type: 'analysis', timestamp: '2026-12-24T20:29:00', title: '17 analyses, the same each time', description: '9 findings, 2 open opportunities, health 98.', metadata: { analyses: 17, since: '2026-12-24T11:28:00' } },
+      { id: 'r1', type: 'analysis', timestamp: '2026-12-23T16:05:00', title: 'Analysis completed', description: '12 findings, 3 open opportunities, health 96; took 41s.' },
+    ];
+    renderProjectPage(<TimelineView />, '/history');
+    const run = (await screen.findByText('17 analyses, the same each time')).closest('li')!;
+    expect(run.textContent).toContain('Analysis · 24 Dec 2026, 11:28 to 20:29');
+    expect(screen.getByText('Analysis completed').closest('li')!.textContent).toContain('Analysis · 23 Dec 2026, 16:05');
   });
 
   it('has the older months and the older events a page away', async () => {

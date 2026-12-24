@@ -53,7 +53,7 @@ on for a log that renders it.
 | Command | Server endpoints |
 |---------|------------------|
 | `login`, `logout`, `whoami` | `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me` |
-| `projects list/show/health-compare/report/analyze` | `/api/v1/projects`, `/api/v1/projects/{id}`, `/api/v1/projects/compare/health`, `/api/v1/reports/{format}` (the server's report of a project, to standard output or `--output <file>`), `POST /api/v1/analyze?project=…` and `/api/v1/analysis/status` (`projects analyze [id] --wait` asks the server to analyze the project again and waits for the end: exit code 1 when the analysis fails) |
+| `projects list/show/health-compare/report/analyze` | `/api/v1/projects`, `/api/v1/projects/{id}`, `/api/v1/projects/compare/health`, `/api/v1/reports/{format}` (the server's report of a project, to standard output or `--output <file>`), `POST /api/v1/analyze?project=…` and `/api/v1/analysis/status` (`projects analyze [id] --wait` asks the server to analyze the project again and waits for the end: exit code 1 when the analysis fails; `--explain` or `--no-explain` says whether the server's model is asked, and with neither the server's setting decides) |
 | `batch run/status/history` | `/api/v1/batch/analyze`, `/api/v1/batch/status/{id}`, `/api/v1/batch/history` |
 | `comparisons list/diff` | `/api/v1/analysis/history`, `/api/v1/analysis/compare` |
 | `analytics summary/categories` | `/api/v1/analytics/summary`, `/api/v1/analytics/top-categories` |

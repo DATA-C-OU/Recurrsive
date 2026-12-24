@@ -32,6 +32,8 @@ export interface TimelineSnapshot {
   id: string;
   timestamp: string;
   duration_ms: number;
+  /** Of that time, what the model's explanations took, when the run asked for them and recorded it. */
+  model_ms?: number;
   overall_health: number;
   finding_count: number;
   /** Open opportunities after the run. */
@@ -200,6 +202,7 @@ export function buildTimeline(
       id: run.id,
       timestamp: run.completedAt,
       duration_ms: run.durationMs,
+      ...(run.explanations?.duration_ms === undefined ? {} : { model_ms: run.explanations.duration_ms }),
       overall_health: run.healthScore,
       finding_count: run.findingCount,
       opportunity_count: run.opportunityCount,
@@ -246,5 +249,49 @@ export function buildTimeline(
   }
 
   events.sort((a, b) => inTextOrder(b.timestamp, a.timestamp) || inTextOrder(a.id, b.id));
-  return { snapshots, trends, months: monthsOf(kept, recorded), events };
+  return { snapshots, trends, months: monthsOf(kept, recorded), events: sameSaidOnce(events) };
+}
+
+/** What an analysis event says it found: the numbers two analyses share when the later one found the same. */
+const foundOf = (e: TimelineEvent): string => `${String(e.metadata['finding_count'])}|${String(e.metadata['opportunity_count'])}|${String(e.metadata['health_score'])}`;
+const CHANGES = Object.keys(noChanges()) as Array<keyof RunChanges>;
+const recordedAChange = (e: TimelineEvent): boolean => CHANGES.some((c) => Number(e.metadata[c] ?? 0) > 0);
+
+/**
+ * Analyses that found what the one before them found are said once. A project analyzed at every push records
+ * dozens between two that matter ("Analysis completed: 9 findings, 2 open opportunities, health 98", seventeen
+ * times in an afternoon), and what did happen is pages down. A run of them, newest first with no other event
+ * between, becomes one event: how many, what each found, and since when (`metadata.since`, the first of them).
+ * An analysis that recorded an outcome can only be the first of a run, so what it verified reads after the run it
+ * began. Every analysis stays in the snapshots.
+ *
+ * @param events - Newest first.
+ */
+function sameSaidOnce(events: readonly TimelineEvent[]): TimelineEvent[] {
+  const said: TimelineEvent[] = [];
+  for (let i = 0; i < events.length; i++) {
+    const newest = events[i]!;
+    let last = i;
+    if (newest.type === 'analysis' && !recordedAChange(newest)) {
+      while (events[last + 1]?.type === 'analysis' && foundOf(events[last + 1]!) === foundOf(newest)) {
+        last++;
+        if (recordedAChange(events[last]!)) break;
+      }
+    }
+    if (last === i) {
+      said.push(newest);
+      continue;
+    }
+    const first = events[last]!;
+    const { finding_count, opportunity_count, health_score } = newest.metadata;
+    said.push({
+      id: newest.id, type: 'analysis', timestamp: newest.timestamp,
+      title: `${plural(last - i + 1, 'analysis', 'analyses')}, the same each time`,
+      // What each found, without the time each took: the first sentence of any of them
+      description: `${newest.description.split(';')[0]!}.`,
+      metadata: { finding_count, opportunity_count, health_score, analyses: last - i + 1, since: first.timestamp, ...Object.fromEntries(CHANGES.map((c) => [c, Number(first.metadata[c] ?? 0)])) },
+    });
+    i = last;
+  }
+  return said;
 }

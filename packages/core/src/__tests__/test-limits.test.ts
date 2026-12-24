@@ -5,6 +5,12 @@
  * seconds is reached without anything being wrong. A package was found to
  * need a longer limit by a red run three times; this holds all of them to
  * one, so the next package is not found the same way.
+ *
+ * And the suites run a few at a time, said once where every way of running
+ * them reads it. A test that takes 5 s alone passed its 30 s twice in one day
+ * beside the whole gate: the script `pnpm test` ran half the cores' worth of
+ * suites, and the gate as it is documented (`turbo run build typecheck lint
+ * test`) ran up to ten.
  */
 import { describe, it, expect } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -24,6 +30,13 @@ describe('how long a test may take', () => {
       .filter((dir) => existsSync(join(ROOT, dir, 'package.json')) && /vitest/.test(String((JSON.parse(readFileSync(join(ROOT, dir, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }).scripts?.['test'] ?? '')));
     expect(tested.length).toBeGreaterThan(5);
     expect(tested.filter((dir) => !configs.some((config) => config.startsWith(`${dir}/`)))).toEqual([]);
+  });
+
+  it('the suites run a few at a time, however they are started', () => {
+    const turbo = JSON.parse(readFileSync(join(ROOT, 'turbo.json'), 'utf8')) as { concurrency?: string };
+    expect(turbo.concurrency).toBe('50%');
+    // No script says another number: the one above is every run's
+    expect(readFileSync(join(ROOT, 'package.json'), 'utf8')).not.toMatch(/--concurrency/);
   });
 
   it.each(configs)('%s: a test and a hook have the one limit', (config) => {

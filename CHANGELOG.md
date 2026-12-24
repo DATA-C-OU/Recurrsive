@@ -89,6 +89,12 @@ they remain in the git history.
   what is gone. The same answer from `recurrsive next`, `GET /api/v1/inbox`
   and MCP's `what_next` and `get_inbox`. The numbers over time are on Health,
   History and Findings.
+- A project's events read by what happened. Analyses that found the same
+  (findings, open opportunities, health), with no other event between them,
+  are one event that says how many and since when, on the History page, in
+  `GET /api/v1/timeline` and its events, and for MCP's `get_timeline`. A
+  project analyzed at every push listed the same line dozens of times around
+  the fix that was verified. Each analysis stays a snapshot.
 - A project is analyzed again by naming it. `POST /api/v1/analyze` takes the
   project as every route does (`?project=<id or slug>`, or nothing on a server
   with one project) beside an address; `recurrsive projects analyze [id]

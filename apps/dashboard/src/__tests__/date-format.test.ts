@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { DASH, formatDate, formatDateTime, formatTime } from '@/lib/format';
+import { DASH, formatDate, formatDateTime, formatSpan, formatTime } from '@/lib/format';
 
 const SRC = join(__dirname, '..');
 const HELPERS = 'lib/format.ts';
@@ -42,5 +42,15 @@ describe('dates and times', () => {
     expect(formatDateTime(at)).toBe(`${formatDate(at)}, ${formatTime(at)}`);
     expect(formatTime(new Date(at).getTime())).toBe('19:41');
     for (const missing of [null, undefined, '', 'not a date']) expect(formatTime(missing)).toBe(DASH);
+  });
+
+  it('say a span with its day once when both ends are of it', () => {
+    expect(formatSpan('2026-12-24T11:28:00', '2026-12-24T20:29:00')).toBe('24 Dec 2026, 11:28 to 20:29');
+    expect(formatSpan('2026-12-21T09:00:00', '2026-12-23T11:49:00')).toBe('21 Dec 2026, 09:00 to 23 Dec 2026, 11:49');
+    // Within one minute it is a moment
+    expect(formatSpan('2026-12-24T21:45:03', '2026-12-24T21:45:40')).toBe('24 Dec 2026, 21:45');
+    // One end alone is said as a moment; neither, as nothing
+    expect(formatSpan(null, '2026-12-23T11:49:00')).toBe('23 Dec 2026, 11:49');
+    expect(formatSpan('not a date', undefined)).toBe(DASH);
   });
 });
