@@ -43,13 +43,14 @@ import { packagesLoadedByValue } from './ts-loaded-names.js';
 import { MountRecorder } from './ts-mounts.js';
 import { ROUTER_RECEIVER, routeRegistrations, type CallSite } from './ts-route-calls.js';
 import { addressIn, commandRun, httpClientOf, isOwnText, queryRun } from './ts-sinks.js';
+import { sameNames } from './ts-names.js';
 import { keptSteps, type StepReader } from './ts-passed.js';
 import { objectProps, onOneBranchOnly, optionPresence, propName, written } from './ts-options.js';
 import { withoutPassedOn } from './env-given.js';
 import { environmentDefinitions } from './ts-env.js';
 import { extractObjectReconstructions } from './ts-object-reconstruction.js';
 import { typescriptSavedOver } from './ts-saved-over.js';
-import { EITHER_OPERATORS, bindingNames, chainText, declarationOf, isAssignment, isCallback, isWrittenText, keptAs, rootIdentifier, stringValue, unwrap } from './ts-syntax.js';
+import { EITHER_OPERATORS, bindingNames, chainText, declarationOf, isAssignment, isCallback, isWrittenText, keptAs, parameterFor, rootIdentifier, stringValue, unwrap } from './ts-syntax.js';
 import type { Binding } from './ts-syntax.js';
 import { ownTextOf } from './ts-text.js';
 import { extractNest, nestApplication } from './ts-nest.js';
@@ -740,7 +741,8 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   const steps: StepReader = { loc, inPlace: (fn, step, runs) => calls.inPlace(fn, step, runs) };
   const mounts = new MountRecorder(sf, out, loc, steps);
   /** The file may make a NestJS application, or say what runs first in one. */
-  const saysOfNest = /\b(NestFactory|useGlobal[A-Z]\w+|APP_(PIPE|GUARD|INTERCEPTOR)|applyDecorators|forRoutes|INestApplication|Nest\w+Application)\b/.test(content);
+  const saysOfNest = /\b(NestFactory|useGlobal[A-Z]\w+|APP_(PIPE|GUARD|INTERCEPTOR)|applyDecorators|forRoutes|INestApplication|Nest\w+Application)\b/.test(content)
+    || (content.includes('@nestjs/') && /\bclass\s+\w+\s+extends\b/.test(content));
   const routes = routeRegistrations({ path, sf, framework: fw, loc, steps, add: (endpoint, handler, on) => { calls.handler(endpoint, handler); mounts.registeredOn(on); out.endpoints.push(endpoint); } });
 
   // ── Imports ─────────────────────────────────────────────────────────────
@@ -1013,7 +1015,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   const isHandedOver = (e: ts.Expression): boolean => {
     const x = unwrap(e);
     const binding = ts.isIdentifier(x) ? declarationOf(x) : undefined;
-    return binding !== undefined && ts.isParameter(binding);
+    return binding !== undefined && parameterFor(binding) !== undefined;
   };
 
   // What a server runs on requests beside its routes
@@ -1068,7 +1070,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     modelCall(site);
     dangerousCall(site);
     requestHook(site);
-    mounts.handed(node);
+    mounts.handed(node, fw);
     if (followed) {
       calls.call(node, scope());
       calls.handsOn(node, scope(), carried, { guardsUrl, sqlIn: (a) => { const built = sqlIn(a); return built && { text: snippet(built), loc: loc(built) }; } });
@@ -1371,6 +1373,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   calls.finish();
   appendAll(out.secrets, scanSecrets(path, content));
   appendAll(out.exports, exportsOf(sf, path));
+  appendAll(out.sameNames, sameNames(sf, path));
   // Routes a framework names by the file's place: what the module offers one, joined across the project
   const offered = routeModuleOf(sf, path, out, { loc, ...(answersByPlace.handler ? { defaultHandler: answersByPlace.handler } : {}) });
   if (offered) out.routeModules.push(offered);

@@ -85,7 +85,8 @@ export function answersByItself(receiver: ts.Expression, followed = 0): boolean 
   if (followed > MAX_NAMES_FOLLOWED) return false;
   if (ts.isIdentifier(value)) {
     const binding = declarationOf(value);
-    return binding !== undefined && ts.isVariableDeclaration(binding) && binding.initializer !== undefined && answersByItself(binding.initializer, followed + 1);
+    // A parameter is what it is given, or what it is when it is given nothing (`(app = new Koa()) => …`)
+    return binding !== undefined && (ts.isVariableDeclaration(binding) || ts.isParameter(binding)) && binding.initializer !== undefined && answersByItself(binding.initializer, followed + 1);
   }
   if (routerFramework(value) === undefined) return false;
   let made = value;

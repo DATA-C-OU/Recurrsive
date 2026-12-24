@@ -3,8 +3,8 @@
  */
 
 import ts from 'typescript';
-import { stableId } from '@recurrsive/core';
-import type { PassedFact } from '@recurrsive/core';
+import { appendAll, stableId } from '@recurrsive/core';
+import type { KeptStepsFact, PassedFact } from '@recurrsive/core';
 import { MAX_ROUTES } from '../reading.js';
 import { checkedParameters, checksInput, handsBodyTo } from './ts-input.js';
 import { objectProps, propName } from './ts-options.js';
@@ -248,60 +248,91 @@ function givenByFactory(factory: ts.Expression | undefined): ts.Expression[] {
   return fn.body.statements.flatMap((st) => (ts.isReturnStatement(st) && st.expression ? [st.expression] : []));
 }
 
+type ApplicationFacts = Pick<FileFacts, 'routers' | 'runsFirst' | 'keptSteps'>;
+
+/** What a provider of `APP_GUARD`, `APP_PIPE` or `APP_INTERCEPTOR`, in any module, has every request pass through. */
+function providedSteps(node: ts.ObjectLiteralExpression, reader: StepReader): PassedFact[] {
+  const provider = objectProps(node);
+  const provided = provider.get('provide');
+  const kind = provided && fromNest(provided)?.match(/^APP_(GUARD|INTERCEPTOR|PIPE)$/)?.[1];
+  if (!kind) return [];
+  const method = kind === 'GUARD' ? RUNS.Guards : kind === 'PIPE' ? RUNS.Pipes : RUNS.Interceptors;
+  const one = provider.get('useClass') ?? provider.get('useValue') ?? provider.get('useExisting');
+  const steps = classSteps(one ? [one] : givenByFactory(provider.get('useFactory')), method, reader);
+  return steps.length > 0 ? steps : [{ name: '', loc: reader.loc(node) }];
+}
+
+/** What a decorator of the project's own is made of (`applyDecorators(UseGuards(AuthGuard), …)`), under its name. */
+function composedDecorator(call: ts.CallExpression, reader: StepReader): KeptStepsFact[] {
+  const name = madeInside(call);
+  const steps = call.arguments.flatMap((a) => {
+    const said = unwrap(a);
+    const kind = ts.isCallExpression(said) ? fromNest(said.expression)?.match(/^Use(Guards|Interceptors|Pipes)$/)?.[1] as keyof typeof RUNS | undefined : undefined;
+    return kind && ts.isCallExpression(said) ? classSteps(said.arguments, RUNS[kind], reader) : [];
+  });
+  return name !== undefined && steps.length > 0 ? [{ name, steps, loc: reader.loc(call) }] : [];
+}
+
+/** What a module's `consumer.apply(Logger).exclude(…).forRoutes('cats', CatsController)` has requests pass through: for which routes is NestJS's to say, unless it is all. */
+function consumerSteps(forRoutes: ts.CallExpression, on: ts.Expression, reader: StepReader): PassedFact[] {
+  let from: ts.Expression = on;
+  let excluded = false;
+  while (ts.isCallExpression(from) && ts.isPropertyAccessExpression(from.expression) && from.expression.name.text !== 'apply') {
+    excluded ||= from.expression.name.text === 'exclude';
+    from = from.expression.expression;
+  }
+  if (!ts.isCallExpression(from) || !ts.isPropertyAccessExpression(from.expression)) return [];
+  const forAll = !excluded && forRoutes.arguments.some((a) => /^\/?(\*|\{\*\w+\}|\(\.\*\))$/.test(stringValue(a) ?? ''));
+  return classSteps(from.arguments, 'use', reader).map((step) => (forAll ? step : { ...step, maybe: true as const }));
+}
+
+/** What a method called on an application, or on a module's consumer, has requests pass through (`app.useGlobalPipes(…)`, `app.use('/cats', check)`). */
+function calledSteps(call: ts.CallExpression, name: string, on: ts.Expression, reader: StepReader): PassedFact[] {
+  const kind = name.match(/^useGlobal(Guards|Interceptors|Pipes)$/)?.[1] as keyof typeof RUNS | undefined;
+  if (kind) return classSteps(call.arguments, RUNS[kind], reader);
+  if (name === 'forRoutes') return consumerSteps(call, on, reader);
+  if (name !== 'use' || !isApplication(on)) return [];
+  return stepsOf(call.arguments, reader).map((step) => (stringValue(call.arguments[0]) === undefined ? step : { ...step, maybe: true }));
+}
+
+/** What a class runs by the methods it has from another (`class GlobalPipe extends ValidationPipe`), under its own name: what it writes itself comes before. */
+function inheritedSteps(cls: ts.ClassLikeDeclaration, reader: StepReader): KeptStepsFact[] {
+  const base = cls.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword)?.types[0]?.expression;
+  if (!base || !cls.name) return [];
+  const loc = reader.loc(cls);
+  return Object.values(RUNS).map((method) => ({ name: `${cls.name!.text}.${method}`, steps: classSteps([base], method, reader), loc }));
+}
+
+/** Whether an application is handed to a function for what that does to it: it may be made to run anything first. */
+const isSetUp = (call: ts.CallExpression): boolean =>
+  call.arguments[0] !== undefined && isApplication(call.arguments[0]) && (ts.isExpressionStatement(call.parent) || ts.isAwaitExpression(call.parent));
+
 /**
  * What a file says of a whole NestJS application: that it makes one, which
  * answers with the controllers its modules load, and what every request
  * passes through (`app.useGlobalPipes(…)`, `app.use(…)`, a provider of
  * `APP_GUARD` in any module, a module's `consumer.apply(…)`); and what a
- * decorator of the project's own is made of. Asked of each node of the file.
+ * decorator of the project's own is made of, and a class of its own runs by
+ * the one it is made from. Asked of each node of the file.
  */
-export function nestApplication(node: ts.Node, reader: StepReader, out: Pick<FileFacts, 'routers' | 'runsFirst' | 'keptSteps'>): void {
+export function nestApplication(node: ts.Node, reader: StepReader, out: ApplicationFacts): void {
   const everywhere = (steps: readonly PassedFact[]): void => { for (const step of steps) out.runsFirst.push({ step: isConditional(node) ? { ...step, maybe: true } : step }); };
-  if (ts.isObjectLiteralExpression(node) && node.properties.length <= MOST_OF_A_PROVIDER) {
-    const provider = objectProps(node);
-    const provided = provider.get('provide');
-    const kind = provided && fromNest(provided)?.match(/^APP_(GUARD|INTERCEPTOR|PIPE)$/)?.[1];
-    if (!kind) return;
-    const method = kind === 'GUARD' ? RUNS.Guards : kind === 'PIPE' ? RUNS.Pipes : RUNS.Interceptors;
-    const one = provider.get('useClass') ?? provider.get('useValue') ?? provider.get('useExisting');
-    const steps = classSteps(one ? [one] : givenByFactory(provider.get('useFactory')), method, reader);
-    everywhere(steps.length > 0 ? steps : [{ name: '', loc: reader.loc(node) }]);
+  if (ts.isObjectLiteralExpression(node)) {
+    if (node.properties.length <= MOST_OF_A_PROVIDER) everywhere(providedSteps(node, reader));
     return;
   }
+  if (ts.isClassLike(node)) appendAll(out.keptSteps, inheritedSteps(node, reader));
   if (!ts.isCallExpression(node)) return;
   if (ts.isIdentifier(node.expression) && fromNest(node.expression) === 'applyDecorators') {
-    const maker = madeInside(node);
-    const steps = node.arguments.flatMap((a) => {
-      const said = unwrap(a);
-      const kind = ts.isCallExpression(said) ? fromNest(said.expression)?.match(/^Use(Guards|Interceptors|Pipes)$/)?.[1] as keyof typeof RUNS | undefined : undefined;
-      return kind && ts.isCallExpression(said) ? classSteps(said.arguments, RUNS[kind], reader) : [];
-    });
-    if (maker !== undefined && steps.length > 0) out.keptSteps.push({ name: maker, steps, loc: reader.loc(node) });
+    appendAll(out.keptSteps, composedDecorator(node, reader));
     return;
   }
-  // Handed to a function for what it does to the application, it may be made to run anything first
-  if (node.arguments[0] && isApplication(node.arguments[0]) && (ts.isExpressionStatement(node.parent) || ts.isAwaitExpression(node.parent))) {
-    for (const step of stepsOf([node], reader)) out.runsFirst.push({ setsUp: true, step });
-  }
+  if (isSetUp(node)) for (const step of stepsOf([node], reader)) out.runsFirst.push({ setsUp: true, step });
   if (!ts.isPropertyAccessExpression(node.expression)) return;
   const { name, expression: on } = node.expression;
-  const kind = name.text.match(/^useGlobal(Guards|Interceptors|Pipes)$/)?.[1] as keyof typeof RUNS | undefined;
-  if (kind) everywhere(classSteps(node.arguments, RUNS[kind], reader));
-  else if (name.text === 'create' && fromNest(on) === 'NestFactory') {
+  if (name.text === 'create' && fromNest(on) === 'NestFactory') {
     if (answersRequests(node)) out.routers.push({ router: `NestFactory@${reader.loc(node).line}`, known: [], loadsRoutes: true, loc: reader.loc(node) });
-  } else if (name.text === 'use' && isApplication(on)) everywhere(stepsOf(node.arguments, reader).map((step) => (stringValue(node.arguments[0]) === undefined ? step : { ...step, maybe: true })));
-  else if (name.text === 'forRoutes') {
-    // `consumer.apply(Logger).exclude(…).forRoutes('cats', CatsController)`: for which routes is NestJS's to say, unless it is all
-    let from: ts.Expression = on;
-    let excluded = false;
-    while (ts.isCallExpression(from) && ts.isPropertyAccessExpression(from.expression) && from.expression.name.text !== 'apply') {
-      excluded ||= from.expression.name.text === 'exclude';
-      from = from.expression.expression;
-    }
-    if (!ts.isCallExpression(from) || !ts.isPropertyAccessExpression(from.expression)) return;
-    const forAll = !excluded && node.arguments.some((a) => /^\/?(\*|\{\*\w+\}|\(\.\*\))$/.test(stringValue(a) ?? ''));
-    everywhere(classSteps(from.arguments, 'use', reader).map((step) => (forAll ? step : { ...step, maybe: true as const })));
-  }
+  } else everywhere(calledSteps(node, name.text, on, reader));
 }
 
 /** The function a call is what it gives, by its name: the decorator `applyDecorators` makes. */

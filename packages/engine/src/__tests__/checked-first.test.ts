@@ -70,6 +70,44 @@ describe('a check given to an application or a router runs before the routes it 
     expect(await run('const app = new Hono();', "app.use('/cats/*', zValidator('json', Cat));", `app.route('/cats', new Hono().post('/', ${saves}));`, `app.route('/dogs', new Hono().post('/', ${saves}));`, 'export default app;')).toEqual(['POST /cats =', 'POST /dogs !']);
   });
 
+  it('a router a function gives back is mounted by calling it, by any name that leads to the function', async () => {
+    const make = (...how: string[]): Record<string, string> => ({
+      ...express(...how), 'src/cats.ts': lines("import { Router } from 'express';", 'export function catRoutes(deps) {', '  const router = Router();', `  ${takes('/cats', 'router')}`, '  return router;', '}', 'export default catRoutes;'),
+      'src/index.ts': lines("import catRoutes from './cats';", 'export const routes = { cats: catRoutes };'),
+    });
+    for (const how of ["import { catRoutes } from './cats'; app.use(CHECKS, catRoutes({}));", "import made from './cats'; const cats = made({}); app.use(CHECKS); app.use(cats);", "app.use(CHECKS); app.use(require('./cats').default({}));", "import { routes } from './index'; app.use(CHECKS); app.use('/', routes.cats({}));"]) {
+      expect([how, ...await bodies(['express', 'zod'], make(how.replace('CHECKS', CHECKS)))]).toEqual([how, 'POST /cats =']);
+    }
+  });
+
+  it('routers mounted by going through a list are mounted each where its item says', async () => {
+    const routers = Object.fromEntries(['cats', 'dogs'].map((name) => [`src/${name}.ts`, lines("import { Router } from 'express';", 'const router = Router();', takes('/', 'router'), 'export default router;')]));
+    const list = lines("import cats from './cats';", "import dogs from './dogs';", "const routes = [{ path: '/cats', route: cats, first: [validateCat] }, { path: '/dogs', route: dogs, first: [] }];", 'const validateCat = (req, res, next) => { req.body = Cat.parse(req.body); next(); };');
+    for (const loop of ['routes.forEach((r) => { app.use(r.path, r.first, r.route); });', 'for (const { path, first, route } of routes) app.use(path, first, route);']) {
+      expect([loop, ...await bodies(['express', 'zod'], { ...routers, ...express(list, loop) })]).toEqual([loop, 'POST /cats =', 'POST /dogs !']);
+    }
+  });
+
+  it('a function is handed the application as any of its arguments, or makes one when it is given none', async () => {
+    const start = (parameters: string, call: string): Record<string, string> => ({
+      ...express(`app.use(${CHECKS});`, "import { start } from './start';", call), 'src/start.ts': lines("import type { Express } from 'express';", `export const start = (${parameters}) => {`, `  ${takes('/cats')}`, '};'),
+    });
+    for (const [parameters, call] of [['{ app }: { app: Express }', 'start({ app });'], ['port: number, app: Express', 'start(3000, app);'], ['{ app }: { app: Express }', 'start({ port: 1, app: app });']]) {
+      expect([call, ...await bodies(['express', 'zod'], start(parameters!, call!))]).toEqual([call, 'POST /cats =']);
+    }
+    expect(await bodies(['koa', '@koa/router'], { 'src/app.ts': lines("import Koa from 'koa';", 'export default function init(app: Koa = new Koa()) {', "  app.use(async (ctx, next) => { await next(); });", '  app.use(router.routes());', '  return app;', '}', "import router from './cats';"),
+      'src/cats.ts': lines("import Router from '@koa/router';", 'const router = new Router();', "router.post('/cats', async (ctx) => { await db.insert(ctx.request.body); });", 'export default router;') })).toEqual(['POST /cats !']);
+  });
+
+  it('a router of Koa\'s runs what it puts first for its own routes alone, whoever makes it', async () => {
+    const router = (path: string, ...first: string[]): string => lines("import Router from '@koa/router';", "import { validateCat } from './checks';", 'const router = new Router();', ...first, `router.post('${path}', async (ctx) => { await db.insert(ctx.request.body); });`, 'export default router;');
+    expect(await bodies(['koa', '@koa/router', 'zod'], {
+      'src/app.ts': lines("import Koa from 'koa';", "import cats from './cats';", "import dogs from './dogs';", 'const app = new Koa();', 'for (const plugin of plugins) app.use(plugin.routes());', 'app.use(cats.routes()).use(cats.allowedMethods());', 'app.use(dogs.routes());', 'app.listen(3000);'),
+      'src/cats.ts': router('/cats', 'router.use(validateCat);'), 'src/dogs.ts': router('/dogs'),
+      'src/checks.ts': lines("import { z } from 'zod';", 'const Cat = z.object({ name: z.string() });', 'export const validateCat = async (ctx, next) => { ctx.request.body = Cat.parse(ctx.request.body); await next(); };'),
+    })).toEqual(['POST /cats =', 'POST /dogs !']);
+  });
+
   it('a router handed to a function is the same router there: before, in it, and after', async () => {
     expect(await bodies(['express', 'zod'], {
       'src/app.ts': lines("import express from 'express';", "import { setUp } from './set-up';", 'const app = express();', takes('/early'), 'setUp(app);', "require('./dogs')(app);", takes('/late'), 'app.listen(3000);'),
@@ -180,7 +218,26 @@ describe('a check counts for what it does', () => {
     const factory = lines("export const validateCat = (schema, part = 'body') => (req, res, next) => { req[part] = schema.parse(req[part]); next(); };");
     expect(await bodies(['express'], withModule(factory, "validateCat(Cat, 'body')"))).toEqual(['POST /cats =']);
     expect(await bodies(['express'], withModule(factory, "validateCat(Cat, 'query')"))).toEqual(['POST /cats !']);
-    expect(await bodies(['express'], withModule(factory, 'validateCat(Cat)'))).toEqual(['POST /cats ?']);
+    expect(await bodies(['express'], withModule(factory, 'validateCat(Cat)'))).toEqual(['POST /cats =']);
+    // One that names no part may be told the body or not; the words it is made with say so
+    const told = factory.replace("part = 'body'", 'part');
+    for (const [made, answer] of [["validateCat(Cat, 'body')", '='], ["validateCat(Cat, 'query')", '!'], ['validateCat(Cat, WHERE)', '?']]) expect([made, ...await bodies(['express'], withModule(told, made!))]).toEqual([made, `POST /cats ${answer}`]);
+  });
+
+  it('made of the whole request, when it says the body is in it', async () => {
+    const picks = (parts: string): string => lines("import Joi from 'joi';", "import pick from './pick';", 'export const checked = (schema) => (req, res, next) => {', `  const { error } = Joi.compile(schema).validate(pick(req, ${parts}));`, '  return error ? next(error) : next();', '};');
+    expect(await bodies(['express', 'joi'], withModule(picks("['params', 'body']"), 'checks.checked(Cat)'))).toEqual(['POST /cats =']);
+    expect(await bodies(['express', 'joi'], withModule(picks('Object.keys(schema)'), 'checks.checked(Cat)'))).toEqual(['POST /cats ?']);
+  });
+
+  it('the whole request is known by the context it comes in too (Koa)', async () => {
+    const app = (check: string): Record<string, string> => ({
+      'src/app.ts': lines("import Koa from 'koa';", "import Router from '@koa/router';", "import check from './check';", 'const app = new Koa();', 'const router = new Router();', "router.post('/cats', check(Cat), async (ctx) => { await db.insert(ctx.request.body); });", 'app.use(router.routes());', 'app.listen(3000);'),
+      'src/check.ts': lines('export default function check(schema) {', `  return async function checking(ctx, next) { ${check} return next(); };`, '}'),
+    });
+    expect(await bodies(['koa', '@koa/router'], app('ctx.input = schema.parse(ctx.request);'))).toEqual(['POST /cats ?']);
+    // What else is asked of a request says who sent it, or nothing: no check of what was sent
+    for (const other of ["if (ctx.get('origin') !== HOME) ctx.throw(403);", 'ctx.user = jwt.verify(tokenOf(ctx.request), SECRET);', "const id = fieldsOf(ctx.request).id; if (typeof id === 'string') trace.tag(id);"]) expect([other, ...await bodies(['koa', '@koa/router'], app(other))]).toEqual([other, 'POST /cats !']);
   });
 
   it('made, listed or kept in an object where another file takes it from', async () => {
@@ -261,6 +318,16 @@ describe('a pipe of NestJS\'s checks a body against the class declared for it', 
     const describes = MAIN().replace('  await app.listen(3000);', '  write(SwaggerModule.createDocument(app, config));');
     expect(await nest({ 'src/cats.controller.ts': controller('@Body() cat: CreateCat'), 'src/describe.ts': describes })).toEqual(['POST /cats ?']);
     expect(await nest({ 'src/cats.controller.ts': controller('@Body() cat: CreateCat'), 'src/describe.ts': describes, 'src/main.ts': MAIN(GLOBAL) })).toEqual(['POST /cats =']);
+  });
+
+  it('a pipe of the project\'s own is read for what it does: made into its class and validated, inherited, or written in place of what it inherits', async () => {
+    const app = (...pipe: string[]): Record<string, string> => ({ 'src/main.ts': MAIN('app.useGlobalPipes(new OwnPipe());').replace(/^/, "import { OwnPipe } from './own';\n"), 'src/cats.controller.ts': controller('@Body() cat: CreateCat'), 'src/own.ts': lines(...pipe) });
+    const validates = ["import { plainToClass } from 'class-transformer';", "import { validate } from 'class-validator';", 'export class OwnPipe { async transform(value, { metatype }) { const cat = plainToClass(metatype, value); if ((await validate(cat)).length > 0) throw new Error(); return value; } }'];
+    expect(await nest(app(...validates))).toEqual(['POST /cats =']);
+    const extending = (base: string, own = ''): string[] => [`import { ${base} } from '@nestjs/common';`, `export class OwnPipe extends ${base} { constructor() { super({ whitelist: true }); } ${own} }`];
+    expect(await nest(app(...extending('ValidationPipe')))).toEqual(['POST /cats =']);
+    expect(await nest(app(...extending('ValidationPipe', 'transform(value, metadata) { return super.transform(trimmed(value), metadata); }')))).toEqual(['POST /cats ?']);
+    expect(await nest(app(...extending('StandardSchemaValidationPipe')))).toEqual(['POST /cats ?']);
   });
 
   it('a decorator of the project\'s own runs what it is made of', async () => {

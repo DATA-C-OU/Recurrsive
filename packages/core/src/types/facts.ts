@@ -710,6 +710,10 @@ export interface RouterFact {
   known: string[];
   /** The prefix it is made with (`APIRouter(prefix="/users")`): its routes' paths start with it as they are read. */
   prefix?: string;
+  /** The functions that make it and give it back, by the names that lead to them (`export default () => { const app = Router(); …; return app; }`). */
+  returnedBy?: string[];
+  /** Which of a function's arguments it is handed as, when that is not the first itself: `1` for the second, `0.app` for a property of the first (`({ app }) => …`). */
+  argument?: string;
   /** An application that answers with the routes of every module its file leads to, and names none of them (`NestFactory.create(AppModule)`). */
   loadsRoutes?: true;
   /** It answers only where something mounts it (`express.Router()`, what a plugin is handed): when nothing read does, what a request passes through before it is not known. */
@@ -729,6 +733,10 @@ export interface RouterMountFact {
   loads?: true;
   /** What of the module loaded in place, when it is not the whole of it (`require('./users').router`). */
   member?: string;
+  /** `router` names a function, and what is mounted is the router it gives back (`app.use('/api', routes())`). */
+  returned?: true;
+  /** As {@link RouterFact.argument}: which argument the function `router` names is handed `onto` as. */
+  argument?: string;
   /** What it is mounted on, as {@link EndpointFact.router} names it. */
   onto: string;
   /** What goes before its routes' paths, empty when nothing does; absent when the code makes it. */

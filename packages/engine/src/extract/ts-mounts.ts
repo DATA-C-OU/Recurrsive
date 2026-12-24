@@ -14,7 +14,13 @@ import { calleeRef } from './ts-calls.js';
 import { isConditional, stepsOf, type StepReader } from './ts-passed.js';
 import { ROUTE_HOOKS, ROUTER_RECEIVER, hookSteps } from './ts-route-calls.js';
 import { answersByItself, madeInPlace, routerFramework, routerOf } from './ts-routes.js';
-import { constantOf, declarationOf, isModuleItself, keptAs, moduleOf, stringValue, unwrap } from './ts-syntax.js';
+import { constantOf, declarationOf, functionAround, parameterFor, isModuleItself, keptAs, moduleOf, returnedFrom, rootNameOf, stringValue, turnsAround, unwrap } from './ts-syntax.js';
+
+/** The arguments of a call, and the properties of one, read for a router handed to it. */
+const MOST_HANDED = 8;
+
+/** The last name of what a method is called on: `app` in `app.use(…)` and `this.app.use(…)`. */
+const lastNameOf = (e: ts.Expression): string => { const x = unwrap(e); return ts.isIdentifier(x) ? x.text : ts.isPropertyAccessExpression(x) ? x.name.text : ''; };
 
 interface MountFacts {
   routers: RouterFact[];
@@ -111,7 +117,7 @@ export class MountRecorder {
     if (chain && router !== undefined) {
       if (this.seen.has(router)) return;
       this.seen.add(router);
-      this.out.routers.push({ router, known: this.names(keptAs(chain)), ...(answersByItself(receiver) ? {} : { needsMount: true as const }), loc: this.loc(chain) });
+      this.out.routers.push({ router, known: this.names(keptAs(chain)), ...this.givenBackBy(chain, (e) => madeInPlace(e) === chain), ...(answersByItself(receiver) ? {} : { needsMount: true as const }), loc: this.loc(chain) });
       return;
     }
     let root = unwrap(receiver);
@@ -124,13 +130,24 @@ export class MountRecorder {
     let known: string[] = [];
     if (ts.isVariableDeclaration(binding) && ts.isIdentifier(binding.name)) known = [binding.name.text];
     // Handed to a function, it is what the function is mounted as
-    else if (ts.isParameter(binding)) known = binding.parent.parameters[0] === binding ? namesOfFunction(binding.parent) : [];
+    const handed = parameterFor(binding);
+    if (handed) known = namesOfFunction(handed.fn);
     const plugins = ts.isParameter(binding) ? pluginsMadeOf(binding.parent) : [];
     this.derived(binding, router);
     this.out.routers.push({
       router, known: this.names([...known, ...plugins.flatMap(keptAs)]), ...(answersByItself(receiver) ? {} : { needsMount: true as const }),
+      ...(handed?.argument !== undefined ? { argument: handed.argument } : {}),
+      ...(ts.isVariableDeclaration(binding) ? this.givenBackBy(binding, (e) => { const root = rootNameOf(e); return root !== undefined && declarationOf(root) === binding; }) : {}),
       ...(plugins.length > 0 ? { isParents: true as const } : {}), loc: this.loc(binding),
     });
+  }
+
+  /** The function a router is made in, when it gives the router back: what is mounted by calling it is that router. */
+  private givenBackBy(made: ts.Node, isIt: (e: ts.Expression) => boolean): Pick<RouterFact, 'returnedBy'> {
+    const fn = functionAround(made);
+    if (!fn || !returnedFrom(fn).some(isIt)) return {};
+    const names = this.names(namesOfFunction(fn));
+    return names.length > 0 ? { returnedBy: names } : {};
   }
 
   /** The names that lead to what is kept under some: the module's own among them, when it gives what one of them keeps. */
@@ -152,20 +169,35 @@ export class MountRecorder {
   }
 
   /** A router handed to a function that registers on it (`addRoutes(app)`, `require('./routes')(app)`). */
-  handed(call: ts.CallExpression): void {
-    const [first] = call.arguments;
-    const router = first && unwrap(first);
-    if (!router || !ts.isIdentifier(router)) return;
+  handed(call: ts.CallExpression, framework: HttpFramework): void {
+    // In a file that imports no framework, only a name says that something is a router
+    const mayBe = (name: ts.Identifier): boolean => framework !== 'unknown' || ROUTER_RECEIVER.test(name.text);
+    call.arguments.slice(0, MOST_HANDED).forEach((given, at) => {
+      const x = unwrap(given);
+      if (ts.isIdentifier(x) && mayBe(x)) this.handedAs(call, x, at === 0 ? undefined : `${at}`);
+      // `start({ app, port })`: each property by its name
+      else if (ts.isObjectLiteralExpression(x)) {
+        for (const p of x.properties.slice(0, MOST_HANDED)) {
+          const value = ts.isShorthandPropertyAssignment(p) ? p.name : ts.isPropertyAssignment(p) ? unwrap(p.initializer) : undefined;
+          if (value && ts.isIdentifier(value) && mayBe(value)) this.handedAs(call, value, `${at}.${p.name!.getText()}`);
+        }
+      }
+    });
+  }
+
+  private handedAs(call: ts.CallExpression, router: ts.Identifier, argument: string | undefined): void {
     const binding = declarationOf(router);
-    const isRouter = routerFramework(router) !== undefined || (binding !== undefined && ts.isParameter(binding) && ROUTER_RECEIVER.test(router.text));
+    const isRouter = routerFramework(router) !== undefined || (binding !== undefined && parameterFor(binding) !== undefined && ROUTER_RECEIVER.test(router.text));
     const onto = isRouter ? routerOf(router).router : undefined;
     if (onto === undefined) return;
     const callee = unwrap(call.expression);
+    // What a router is given is mounted on it, or a step of its (`app.use('/users', users)`), which `call` reads
+    if (ts.isPropertyAccessExpression(callee) && (routerFramework(callee.expression) !== undefined || ROUTER_RECEIVER.test(lastNameOf(callee.expression)))) return;
     const loaded = loadedInPlace(callee);
     const name = loaded === undefined ? calleeRef(callee) : undefined;
     const to = loaded ?? (name === undefined || name.startsWith('.') || name === 'require' ? undefined : { router: name });
     if (!to) return;
-    this.out.mounts.push({ ...to, onto, prefix: '', whole: true, loc: this.loc(call) });
+    this.out.mounts.push({ ...to, onto, prefix: '', whole: true, ...(argument !== undefined ? { argument } : {}), loc: this.loc(call) });
     // Called for what it does to the router, a function of a package's may put anything before what follows
     if (ts.isExpressionStatement(call.parent) || ts.isAwaitExpression(call.parent)) this.runsFirst(onto, call, stepsOf([call], this.steps), { inOrder: true, setsUp: true });
     this.registeredOn(router);
@@ -173,7 +205,11 @@ export class MountRecorder {
 
   /** A call that may mount something: what, on what, and under which prefix. */
   call(call: ts.CallExpression, on: ts.Expression, method: string, framework: HttpFramework): void {
-    const [first, second] = call.arguments;
+    for (const turn of turnsAround(call)) this.givenTo(call, call.arguments.map(turn), on, method, framework);
+  }
+
+  private givenTo(call: ts.CallExpression, all: readonly ts.Expression[], on: ts.Expression, method: string, framework: HttpFramework): void {
+    const [first, second] = all;
     if (!first) return;
     const onto = routerOf(on).router;
     if (onto === undefined) return;
@@ -185,8 +221,8 @@ export class MountRecorder {
     } else if (method === 'use' || (method === 'route' && framework === 'hono' && second)) {
       const at = stringValue(first) ?? this.text(first);
       // What is not a path is middleware, or a router mounted where its parent is
-      const isPath = at !== undefined || (call.arguments.length > 1 && !ts.isIdentifier(unwrap(first)) && !ts.isCallExpression(unwrap(first)) && !ts.isFunctionLike(unwrap(first)));
-      const given = call.arguments.slice(isPath ? 1 : 0);
+      const isPath = at !== undefined || (all.length > 1 && !ts.isIdentifier(unwrap(first)) && !ts.isCallExpression(unwrap(first)) && !ts.isFunctionLike(unwrap(first)));
+      const given = all.slice(isPath ? 1 : 0);
       for (const mounted of given) {
         const placed = placedByKoaMount(mounted);
         if (placed) this.mount(call, onto, placed.router, placed.at === undefined ? '' : stringValue(placed.at) ?? this.text(placed.at));
@@ -245,7 +281,15 @@ export class MountRecorder {
   }
 
   /** How what is mounted is found: by its key when the file makes it, by its name or its module when another does. */
-  private namedAs(x: ts.Expression): Pick<RouterMountFact, 'router' | 'loads' | 'member'> | undefined {
+  private namedAs(x: ts.Expression, followed = 0): Pick<RouterMountFact, 'router' | 'loads' | 'member' | 'returned'> | undefined {
+    // What a function gives back, called there or where the name it is kept under is (`const api = routes()`)
+    if (ts.isCallExpression(x) && routerFramework(x) === undefined && loadedInPlace(x) === undefined) {
+      const maker = loadedInPlace(unwrap(x.expression)) ?? { router: calleeRef(x.expression) ?? '.' };
+      return maker.router.startsWith('.') && !('loads' in maker) ? undefined : { ...maker, returned: true };
+    }
+    const made = ts.isIdentifier(x) && followed === 0 ? constantOf(x) : undefined;
+    const value = made && unwrap(made);
+    if (value && ts.isCallExpression(value) && routerFramework(value) === undefined && loadedInPlace(value) === undefined) return this.namedAs(value, followed + 1);
     const loaded = loadedInPlace(x);
     if (loaded !== undefined) return loaded;
     if (ts.isArrowFunction(x) || ts.isFunctionExpression(x)) {

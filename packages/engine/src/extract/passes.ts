@@ -40,6 +40,10 @@ const MOST_WAYS = 8;
 /** What is kept under a name may be made of what is kept under another, through this many. */
 const MOST_KEPT = 4;
 
+/** What asks a router of Koa's for the middleware that answers its routes: it runs what the router puts first for those alone, so no other route passes through it. */
+const KOA_ROUTES = /\.(routes|allowedMethods)$/;
+const KOA: ReadonlySet<string> = new Set(['koa', '@koa/router', 'koa-router']);
+
 /** A step nobody read: what a request passes through where the code does not say. */
 const notRead = (loc: FactLocation): PassedFact => ({ name: '', loc });
 
@@ -67,6 +71,10 @@ class Steps {
     }
   }
 
+  private isKoa(file: string): boolean {
+    return [...this.imported.get(file)?.values() ?? []].some(({ imp }) => KOA.has(imp.packageName ?? ''));
+  }
+
   /** What something puts first, wherever that is: a function of the project that is handed the router says so itself. */
   put(fact: RunsFirstFact): PassedFact[] {
     const steps = this.follow(fact.step);
@@ -92,9 +100,14 @@ class Steps {
     const isDecorator = step.name.startsWith('@');
     const name = step.name.replace(/^@|\(\)$/g, '');
     if (!isDecorator) {
-      if (this.routers.meant(file, { router: name }).length > 0) return [];
+      if (this.routers.meant(file, { router: name }).length > 0 || (KOA_ROUTES.test(name) && this.isKoa(file))) return [];
+      if (step.name.endsWith('()') && this.routers.meant(file, { router: name, returned: true }).length > 0) return [];
       const [fn, another] = this.names.findMember(file, name, this.functions);
-      if (fn && !another) return [{ ...step, runs: fn.qualifiedName }];
+      if (fn && !another) {
+        // A method a class writes in place of the one it has from another may call that one too
+        const inherited = name.includes('.') && deep < MOST_KEPT ? this.names.findMember(file, name, this.kept) : [];
+        return [{ ...step, runs: fn.qualifiedName }, ...this.asWritten({ ...step, maybe: true }, inherited, deep)];
+      }
     }
     const kept = this.names.findMember(file, name, this.kept);
     if (kept.length > 0 && deep < MOST_KEPT) return this.asWritten(step, kept, deep);
@@ -118,7 +131,7 @@ class Steps {
     const { loads: _from, ...here } = step;
     const file = step.loc.file;
     const member = step.name.replace(/\(\)$/, '') || '*';
-    if (this.routers.meant(file, { router: spec, loads: true, member }).length > 0) return [];
+    if ([{}, { returned: true as const }].some((how) => this.routers.meant(file, { router: spec, loads: true, member, ...how }).length > 0)) return [];
     const [fn, another] = this.names.inModule(file, spec, this.functions, member);
     if (fn && !another) return [{ ...here, runs: fn.qualifiedName }];
     const kept = this.names.inModule(file, spec, this.kept, member);

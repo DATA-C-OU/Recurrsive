@@ -39,6 +39,15 @@ export class Declared<T> {
   }
 }
 
+/** A name a file keeps what another name is under: `checks.cat` is `checkCat`, after `export const checks = { cat: checkCat }`. */
+export interface SameAsFact {
+  file: string;
+  /** As the file, or one that takes it from there, names it: `default` and `*` for what a module gives without a name. */
+  name: string;
+  /** The name it is there. */
+  is: string;
+}
+
 /** What a name of a file's top level is an object of: a class, as the file at hand names it. */
 type ObjectOf = { file: string; of: string };
 
@@ -51,11 +60,17 @@ export class GivenNames {
   private readonly exported = new Map<string, Map<string, string>>();
   private readonly loaded = new Map<string, string>();
   private readonly objects = new Declared<ObjectOf>();
+  private readonly same = new Map<string, Map<string, string>>();
   /** The files that share their names with the others of their directory: Go's. */
   private readonly shared: ReadonlySet<string>;
 
-  constructor(imports: readonly ImportFact[], exports: readonly ExportFact[], objects: readonly ModuleObjectFact[], goFiles: readonly string[] = []) {
+  constructor(imports: readonly ImportFact[], exports: readonly ExportFact[], objects: readonly ModuleObjectFact[], goFiles: readonly string[] = [], same: readonly SameAsFact[] = []) {
     this.shared = new Set(goFiles);
+    for (const s of same) {
+      const names = this.same.get(s.file) ?? new Map<string, string>();
+      this.same.set(s.file, names);
+      if (!names.has(s.name)) names.set(s.name, s.is);
+    }
     for (const o of objects) this.objects.add(o.loc.file, o.name, { file: o.loc.file, of: o.of });
     for (const imp of imports) {
       if (!imp.resolved || imp.typeOnly) continue;
@@ -74,6 +89,17 @@ export class GivenNames {
     }
   }
 
+  /** The name a name is in its file, by the longest part of it that is another there, with what follows: `checks.cat` → `checkCat`. */
+  private otherName(file: string, name: string): string | undefined {
+    const same = this.same.get(file);
+    if (!same) return undefined;
+    for (let end = name.length; end > 0; end = name.lastIndexOf('.', end - 1)) {
+      const is = same.get(name.slice(0, end));
+      if (is !== undefined) return `${is}${name.slice(end)}`;
+    }
+    return undefined;
+  }
+
   /** What `name` is where `file` writes it (`users`, `routes.users`, `Settings.API`). */
   find<T>(file: string, name: string, declared: Declared<T>, seen = new Set<string>()): readonly T[] {
     const key = `${file}\0${name}`;
@@ -81,6 +107,9 @@ export class GivenNames {
     seen.add(key);
     const own = declared.in(file, name) ?? this.declaredBeside(file, name, declared);
     if (own) return own;
+    const other = this.otherName(file, name);
+    const asOther = other === undefined ? [] : this.find(file, other, declared, seen);
+    if (asOther.length > 0) return asOther;
     const [root = '', ...rest] = name.split('.');
     const binding = this.bindings.get(file)?.get(root);
     if (!binding) return [];
@@ -126,6 +155,12 @@ export class GivenNames {
     const own = declared.in(file, name) ?? this.declaredBeside(file, name, declared) ?? (whole ? declared.in(file, name === '*' ? 'default' : '*') : undefined);
     if (own) return own;
     const [root = '', ...rest] = name.split('.');
+    // `import checks from './checks'` takes the whole of a module that gives itself as one (`module.exports = { cat }`)
+    for (const as of whole ? ['*', 'default'] : root === 'default' ? [name, rest.join('.')] : [name]) {
+      const other = this.otherName(file, as) ?? (as !== name && !whole ? as : undefined);
+      const found = other === undefined ? [] : this.find(file, other, declared, seen);
+      if (found.length > 0) return found;
+    }
     const local = this.exported.get(file)?.get(name === '*' ? 'default' : root);
     if (local !== undefined && local !== root) return this.find(file, [local, ...rest].join('.'), declared, seen);
     const through = (this.passed.get(file) ?? []).flatMap((p) => {

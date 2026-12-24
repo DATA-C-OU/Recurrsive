@@ -74,11 +74,11 @@ const DOES_SOMETHING_ELSE: ReadonlySet<string> = new Set([
   'cors', '@koa/cors', '@fastify/cors', 'helmet', 'koa-helmet', '@fastify/helmet', 'hpp', 'nocache', 'compression', 'koa-compress', '@fastify/compress', '@fastify/etag', 'koa-etag', 'koa-conditional-get', '@fastify/caching', '@fastify/accepts',
   'express-rate-limit', 'express-slow-down', 'rate-limiter-flexible', 'koa-ratelimit', '@fastify/rate-limit', 'hono-rate-limiter', '@nestjs/throttler', '@upstash/ratelimit', '@fastify/under-pressure', '@fastify/circuit-breaker', 'connect-timeout', 'timeout-abort-controller',
   'serve-static', 'koa-static', 'koa-send', '@fastify/static', 'serve-favicon', 'koa-favicon', 'serve-index', 'connect-history-api-fallback', 'vite', 'webpack-dev-middleware', 'webpack-hot-middleware', 'connect-livereload',
-  'express-http-proxy', 'http-proxy-middleware', '@fastify/http-proxy', '@fastify/reply-from', 'koa-proxies', 'method-override', 'express-useragent', 'request-ip', '@supercharge/request-ip',
+  'express-http-proxy', 'http-proxy-middleware', '@fastify/http-proxy', '@fastify/reply-from', 'koa-proxies', 'method-override', 'koa-sslify', 'express-sslify', 'express-force-ssl', 'express-enforces-ssl', 'express-useragent', 'request-ip', '@supercharge/request-ip',
   // Who is asking, and what is kept of it
   'cookie-parser', '@fastify/cookie', 'koa-cookie', 'express-session', 'cookie-session', 'koa-session', 'koa-generic-session', '@fastify/session', '@fastify/secure-session', 'connect-flash',
   'passport', 'koa-passport', '@fastify/passport', '@nestjs/passport', '@nestjs/jwt', 'express-jwt', 'koa-jwt', '@fastify/jwt', '@fastify/auth', '@fastify/basic-auth', '@fastify/bearer-auth', '@fastify/oauth2', 'express-basic-auth', 'express-bearer-token', 'express-oauth2-jwt-bearer', 'express-openid-connect',
-  '@clerk/express', '@clerk/fastify', '@clerk/hono', '@hono/clerk-auth', '@clerk/nextjs', '@clerk/clerk-sdk-node', 'next-auth', '@auth/express', '@auth/core', '@hono/auth-js', '@hono/oidc-auth', 'better-auth', '@auth0/nextjs-auth0', '@workos-inc/authkit-nextjs', 'iron-session', 'supertokens-node', '@kinde-oss/kinde-node-express',
+  '@clerk/express', '@clerk/fastify', '@clerk/hono', '@hono/clerk-auth', '@hono/stytch-auth', '@clerk/nextjs', '@clerk/clerk-sdk-node', 'next-auth', '@auth/express', '@auth/core', '@hono/auth-js', '@hono/oidc-auth', 'better-auth', '@auth0/nextjs-auth0', '@workos-inc/authkit-nextjs', 'iron-session', 'supertokens-node', '@kinde-oss/kinde-node-express',
   'csurf', 'csrf-csrf', 'csrf-sync', 'lusca', 'koa-csrf', '@fastify/csrf-protection', 'express-permissions', 'accesscontrol', '@casl/ability',
   // Logs, traces, descriptions, pages
   'morgan', 'koa-morgan', 'koa-logger', 'pino-http', 'koa-pino-logger', 'hono-pino', 'nestjs-pino', 'express-winston', 'koa-winston', 'express-pino-logger', 'response-time', 'koa-response-time', 'express-request-id', 'koa-requestid', '@fastify/request-context', 'express-http-context', 'cls-hooked', 'cls-rtracer', 'nestjs-cls',
@@ -102,6 +102,8 @@ const readsAnotherPart = (step: PassedFact): boolean => !namesTheBody(step) && w
 /** What NestJS's own check of the body or do not; the rest of what it gives does something else. */
 const NEST_COMMON = '@nestjs/common';
 const CHECKS_DECLARED = 'ValidationPipe.transform';
+/** It checks against a schema a parameter is given (`@Body({ schema })`) or its class carries, which nothing here reads. */
+const CHECKS_A_SCHEMA = 'StandardSchemaValidationPipe.transform';
 const CHECKS_A_VALUE = /^Parse\w+Pipe\.transform$/;
 
 type BodyParameter = NonNullable<EndpointFact['bodyParameters']>[number];
@@ -113,7 +115,7 @@ function packageChecks(step: PassedFact, parameter: BodyParameter | undefined): 
     if (CHECKS_A_VALUE.test(name)) return 'yes';
     // It checks what it is handed against the class it is declared as, and lets through what is declared as none
     if (name === CHECKS_DECLARED) return parameter === undefined || parameter.declares === undefined ? 'unknown' : parameter.declares === 'class' ? 'yes' : 'no';
-    return 'no';
+    return name === CHECKS_A_SCHEMA ? 'unknown' : 'no';
   }
   const checks = CHECKS_REQUESTS.get(step.package!);
   if (checks === 'all' || checks?.has(name)) return readsAnotherPart(step) ? 'no' : 'yes';

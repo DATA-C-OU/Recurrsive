@@ -31,6 +31,9 @@ export type RouterId = string;
 export class Routers {
   /** The routers of each file, by the names that lead to them. */
   private readonly known = new Declared<RouterId>();
+  /** Those a function makes and gives back, by the names that lead to the function. */
+  private readonly returned = new Declared<RouterId>();
+  private readonly argumentOf = new Map<RouterId, string>();
   /** Each router's own prefix, which its routes' paths already start with. */
   readonly own = new Map<RouterId, string>();
   /** Those that are the router they are mounted on: no prefix goes before their routes. */
@@ -41,7 +44,9 @@ export class Routers {
       const id = `${r.loc.file}#${r.router}`;
       if (r.prefix !== undefined) this.own.set(id, r.prefix);
       if (r.isParents) this.parents.add(id);
+      if (r.argument !== undefined) this.argumentOf.set(id, r.argument);
       for (const name of [r.router, ...r.known]) this.known.add(r.loc.file, name, id);
+      for (const name of r.returnedBy ?? []) this.returned.add(r.loc.file, name, id);
     }
   }
 
@@ -50,11 +55,17 @@ export class Routers {
   }
 
   /** The routers a file means by a name (`users@3`, `users`, `routes.users`), or by a module it loads in place (`require('./users')`). */
-  meant(file: string, ref: Pick<RouterMountFact, 'router' | 'loads' | 'member'>): readonly RouterId[] {
-    if (ref.loads) return this.names.inModule(file, ref.router, this.known, ref.member);
-    const found = this.names.findMember(file, ref.router, this.known);
+  meant(file: string, ref: Pick<RouterMountFact, 'router' | 'loads' | 'member' | 'returned' | 'argument'>): readonly RouterId[] {
+    const found = this.named(file, ref, ref.returned ? this.returned : this.known);
+    // A function may be handed several: each is the argument it is handed as
+    return found.some((id) => this.argumentOf.get(id) !== ref.argument) ? found.filter((id) => this.argumentOf.get(id) === ref.argument || id === `${file}#${ref.router}`) : found;
+  }
+
+  private named(file: string, ref: Pick<RouterMountFact, 'router' | 'loads' | 'member'>, known: Declared<RouterId>): readonly RouterId[] {
+    if (ref.loads) return this.names.inModule(file, ref.router, known, ref.member);
+    const found = this.names.findMember(file, ref.router, known);
     // One the file imports is another's, by the name it is imported under (`app@1` for the `app` its first line imports)
-    return found.length > 0 || !ref.router.includes('@') ? found : this.names.findMember(file, ref.router.replace(/@\d+$/, ''), this.known);
+    return found.length > 0 || !ref.router.includes('@') ? found : this.names.findMember(file, ref.router.replace(/@\d+$/, ''), known);
   }
 }
 

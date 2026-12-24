@@ -490,7 +490,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   const pythonFiles = codeEntries.filter((e) => e.language === 'python');
   const django = djangoRoutes(all.urlLists, all.views, new Map(pythonFiles.map((e) => [e.path, e.content!])), new Set(pythonFiles.filter((e) => e.role === 'test').map((e) => e.path)));
   appendAll(all.endpoints, django.endpoints);
-  const given = new GivenNames(all.imports, all.exports, [...all.objects, ...heldByTypes(all.symbols)], all.goFiles.map((f) => f.file));
+  const given = new GivenNames(all.imports, all.exports, [...all.objects, ...heldByTypes(all.symbols)], all.goFiles.map((f) => f.file), all.sameNames);
   // A class answers by its methods, wherever it is declared
   answerByClass(all, given);
   // What answers a route is read where it is written

@@ -50,11 +50,7 @@ export function checksInput(code: ts.Node): boolean {
   let found = false;
   const visit = (n: ts.Node): void => {
     if (found || ts.isTypeNode(n)) return;
-    if (ts.isCallExpression(n)) {
-      const callee = unwrap(n.expression);
-      const name = calledName(callee);
-      if (name !== undefined && (REQUEST_CHECK.test(name) || (SCHEMA_CHECKS.has(name) && ts.isPropertyAccessExpression(callee) && !readsAFormat(callee.expression)))) found = true;
-    }
+    if (ts.isCallExpression(n) && (REQUEST_CHECK.test(calledName(unwrap(n.expression)) ?? '') || isSchemaCheck(n))) found = true;
     if (!found) ts.forEachChild(n, visit);
   };
   visit(code);
@@ -106,6 +102,8 @@ function askedBy(n: ts.Node, p: ts.Node): boolean {
 
 /** A function that gives a text back tidied (`validator.trim(x)`, `normalizeEmail(x)`, `escape(x)`): it refuses nothing, and what it gives is still what was sent. */
 const TIDIES = /^(?:[lr]?trim|(?:un)?escape|normalize\w*|strip\w*|toLowerCase|toUpperCase|toString)$/;
+/** A function that gives a value back as an object of a class (class-transformer's): what checks the object checks what was sent. */
+const TO_CLASS = /^plainTo(?:Class|Instance)(?:FromExist)?$/;
 /** What a call whose result is still what it was handed is made on: a format's reader (`JSON.parse`), `Object.fromEntries`, `Array.from`. */
 const CARRIERS = new Set([...FORMAT_READERS, 'Object', 'Array']);
 
@@ -113,14 +111,15 @@ const CARRIERS = new Set([...FORMAT_READERS, 'Object', 'Array']);
  * Whether a call's result is still the body it was handed: a wrapper made
  * around it (`new URLSearchParams(text)`), a format read from it
  * (`JSON.parse(text)`, `Object.fromEntries(form)`), a kind it is given
- * (`String(x)`), a check it went through (`schema.parse(body)`). Any other
- * call the body is handed to has taken it.
+ * (`String(x)`), a class it is made an object of (`plainToClass(Cat, body)`),
+ * a check it went through (`schema.parse(body)`). Any other call the body is
+ * handed to has taken it.
  */
 function passesOn(call: ts.CallExpression | ts.NewExpression): boolean {
   if (ts.isNewExpression(call)) return true;
   const name = calledName(call.expression);
   if (name === undefined) return false;
-  if (CHECK_NAME.test(name) || TIDIES.test(name)) return true;
+  if (CHECK_NAME.test(name) || TIDIES.test(name) || TO_CLASS.test(name)) return true;
   return ts.isIdentifier(call.expression) ? KIND_FUNCTIONS.has(name) || name === 'structuredClone' : CARRIERS.has(rootIdentifier(call.expression) ?? '');
 }
 
@@ -326,12 +325,61 @@ export function handsBodyTo(code: ts.Node, framework: HttpFramework, given: read
   return handed.slice(0, MAX_HANDED);
 }
 
+const NAMES_REQUEST = new RegExp(`\\b(${[...REQUEST].join('|')})\\b`);
+/** The request itself: by the name code gives it, or as the context it comes in has it (`ctx.request`, `c.req`). */
+const isRequest = (n: ts.Node): boolean =>
+  ts.isIdentifier(n) ? REQUEST.has(n.text) && !(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n) : ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && /^req(uest)?$/.test(n.name.text);
+
 /** A part of the request read by a name the code is given: `req[part]`, which may be the body. */
-const isPartAsTold = (n: ts.Node): boolean => ts.isElementAccessExpression(n) && ts.isIdentifier(n.expression) && REQUEST.has(n.expression.text) && ts.isIdentifier(unwrap(n.argumentExpression));
+const isPartAsTold = (n: ts.Node): boolean => ts.isElementAccessExpression(n) && isRequest(n.expression) && ts.isIdentifier(unwrap(n.argumentExpression));
+
+/** The whole request handed on, or what a function makes of the whole of it (`pick(req, parts)`): the body may be in it, and so may a token or an address. */
+const isWholeHanded = (n: ts.Node): boolean =>
+  isRequest(n) ? ts.isCallExpression(n.parent) && n.parent.expression !== n : ts.isCallExpression(n) && n.arguments.some(isRequest) && !ts.isExpressionStatement(n.parent);
+
+/** Whether a call is a schema's own check (`schema.parse(x)`), and not a format's reader (`path.parse(x)`). */
+function isSchemaCheck(call: ts.CallExpression): boolean {
+  const callee = unwrap(call.expression);
+  return ts.isPropertyAccessExpression(callee) && SCHEMA_CHECKS.has(callee.name.text) && !readsAFormat(callee.expression);
+}
+
+/**
+ * Whether a schema is handed the whole request (`schema.parse(ctx.request)`,
+ * `schema.validate(pick(req, parts))`). Only a schema's check says that what
+ * was sent is meant: what else is asked of a request (`verify(tokenOf(req))`,
+ * `typeof fieldOf(req)`) is as likely who sent it.
+ */
+function checksTheWhole(code: ts.Node): boolean {
+  const whole = new BodyNames(code, isWholeHanded);
+  let found = false;
+  const visit = (n: ts.Node): void => {
+    if (found || ts.isTypeNode(n)) return;
+    if (ts.isCallExpression(n) && isSchemaCheck(n) && n.arguments.some((a) => whole.mentions(a))) found = true;
+    else ts.forEachChild(n, visit);
+  };
+  visit(code);
+  return found;
+}
+
+/** Whether code writes the word that names the body: a text, a property or a key (`['params', 'query', 'body']`). */
+function namesTheBody(code: ts.Node): boolean {
+  let found = false;
+  const visit = (n: ts.Node): void => {
+    if (found || ts.isTypeNode(n)) return;
+    if ((ts.isStringLiteralLike(n) || ts.isIdentifier(n)) && n.text === 'body') found = true;
+    else ts.forEachChild(n, visit);
+  };
+  visit(code);
+  return found;
+}
 
 /** What a function does with the body of a request, when it takes something from one: read for every function, since what answers a route is often written in another file than registers it. */
 export function takesBodyOf(fn: ts.Node, framework: HttpFramework): Pick<SymbolFact, 'takesBody'> {
-  if (!takesFromBody(fn, framework)) return checks(fn, new BodyNames(fn, isPartAsTold)) ? { takesBody: { checked: true, asTold: true } } : {};
+  if (!takesFromBody(fn, framework)) {
+    // Most functions are handed no request
+    if (!NAMES_REQUEST.test(fn.getSourceFile().text.slice(fn.pos, fn.end)) || !(checks(fn, new BodyNames(fn, isPartAsTold)) || checksTheWhole(fn))) return {};
+    return { takesBody: { checked: true, ...(namesTheBody(fn) ? {} : { asTold: true as const }) } };
+  }
   const checked = checksInput(fn) || checksWhatItReads(fn, framework);
   const handedTo = checked ? [] : handsBodyTo(fn, framework);
   return { takesBody: { checked, ...(handedTo.length > 0 ? { handedTo } : {}) } };
