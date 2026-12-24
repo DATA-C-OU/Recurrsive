@@ -189,4 +189,4 @@ export type ServerOpportunity = Opportunity & {
 };
 
 /** GET /api/v1/opportunities/:id: with its cases in the latest analysis, and the code of each. */
-export type ServerOpportunityWithCases = ServerOpportunity & OpportunityCases;
+export type ServerOpportunityWithCases = ServerOpportunity & OpportunityCases & { fix: { prompt: string; github: string | null } | null };

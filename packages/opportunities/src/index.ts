@@ -7,7 +7,7 @@
  */
 
 // Manager
-export { OpportunityManager, OpportunityNotFoundError, InvalidTransitionError, STATUS_TRANSITIONS } from './manager.js';
+export { OpportunityManager, OpportunityNotFoundError, InvalidTransitionError, NothingToUndoError, STATUS_TRANSITIONS } from './manager.js';
 export { CLOSED_STATUSES, isClosed } from './status.js';
 export type { OpportunityFilters } from './manager.js';
 

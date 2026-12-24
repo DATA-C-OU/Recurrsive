@@ -253,9 +253,10 @@ interface OpportunitiesOptions {
   top?: number;
   detail?: string;
   prompt?: string;
-  accept?: string;
-  reject?: string;
-  reopen?: string;
+  accept?: string[];
+  reject?: string[];
+  reopen?: string[];
+  undo?: string[];
   reason?: string;
   falsePositive?: boolean;
   json?: boolean;
@@ -270,23 +271,40 @@ function resolveId(manager: OpportunityManager, ref: string): string | undefined
   return undefined;
 }
 
-/** --accept, --reject or --reopen: the decision recorded, with its reason. A decision made by mistake is undone by reopening. */
-async function decide(manager: OpportunityManager, opts: OpportunitiesOptions, projectRoot: string, outputDir: string): Promise<void> {
-  const [ref, status, verb] = opts.accept ? [opts.accept, 'accepted', 'Accepted'] as const
-    : opts.reject ? [opts.reject, 'rejected', 'Rejected'] as const
-      : [opts.reopen!, 'proposed', 'Reopened'] as const;
-  const id = resolveId(manager, ref);
-  if (!id) return;
-  try {
-    const opp = manager.updateStatus(id, status, opts.reason ?? `${verb} via CLI`, status === 'rejected' ? { falsePositive: opts.falsePositive === true } : {});
-    await saveOpportunities(manager, projectRoot, outputDir);
-    success(`${verb}: ${bold(opp.title)}`);
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    // A closed opportunity is opened again before it is decided anew: said, so the way out is not a guess
-    error(/Allowed transitions: proposed$/.test(message) ? `${message}. Reopen it first: recurrsive opportunities --reopen ${ref}` : message);
-    process.exitCode = 1;
+/** What each option that decides does to one opportunity, and how it is said. */
+const DECISIONS = {
+  accept: { verb: 'Accepted', apply: (m, id, o) => m.updateStatus(id, 'accepted', o.reason ?? 'Accepted via CLI') },
+  reject: { verb: 'Rejected', apply: (m, id, o) => m.updateStatus(id, 'rejected', o.reason ?? 'Rejected via CLI', { falsePositive: o.falsePositive === true }) },
+  reopen: { verb: 'Reopened', apply: (m, id, o) => m.updateStatus(id, 'proposed', o.reason ?? 'Reopened via CLI') },
+  undo: { verb: 'Undone', apply: (m, id) => m.undo(id) },
+} as const satisfies Record<string, { verb: string; apply: (manager: OpportunityManager, id: string, opts: OpportunitiesOptions) => Opportunity }>;
+
+type Decision = keyof typeof DECISIONS;
+
+/** The option that decides, when one was given. */
+const decisionIn = (opts: OpportunitiesOptions): Decision | undefined => (Object.keys(DECISIONS) as Decision[]).find((d) => opts[d]);
+
+/** --accept, --reject, --reopen or --undo: recorded for each opportunity named. One it cannot be done to is said, and the others are decided. */
+async function decide(manager: OpportunityManager, decision: Decision, opts: OpportunitiesOptions, projectRoot: string, outputDir: string): Promise<void> {
+  const { verb, apply } = DECISIONS[decision];
+  const done: string[] = [];
+  for (const ref of opts[decision]!) {
+    const id = resolveId(manager, ref);
+    if (!id) continue;
+    try {
+      const opp = apply(manager, id, opts);
+      done.push(id.slice(0, 8));
+      success(`${verb}: ${bold(opp.title)}${decision === 'undo' ? ` (${opp.status.replace('_', ' ')} again)` : ''}`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      // A closed opportunity is opened again before it is decided anew: said, so the way out is not a guess
+      error(/Allowed transitions: proposed$/.test(message) ? `${message}. Reopen it first: recurrsive opportunities --reopen ${ref}` : message);
+      process.exitCode = 1;
+    }
   }
+  if (done.length === 0) return;
+  await saveOpportunities(manager, projectRoot, outputDir);
+  if (decision !== 'undo') info(`By mistake? ${dim(`recurrsive opportunities --undo ${done.join(' ')}`)}`);
 }
 
 /** The opportunity `ref` names, by id, id prefix or a word of its title; said when there is none. */
@@ -378,9 +396,10 @@ export function registerOpportunitiesCommand(program: Command): void {
     .option('--top <n>', 'Show top N opportunities', wholeNumber())
     .option('--detail <id>', 'Show full detail for an opportunity')
     .option('--prompt <id>', 'Print the prompt that hands an opportunity to a coding agent, and nothing else')
-    .option('--accept <id>', 'Accept an opportunity')
-    .option('--reject <id>', 'Reject an opportunity')
-    .option('--reopen <id>', 'Reopen an opportunity that was rejected or archived: it is open again, and judged by the gate')
+    .option('--accept <id...>', 'Accept opportunities')
+    .option('--reject <id...>', 'Reject opportunities')
+    .option('--reopen <id...>', 'Reopen opportunities that were rejected or archived: they are open again, and judged by the gate')
+    .option('--undo <id...>', 'Undo the latest decision on opportunities: they are again as they were before it (until the next analysis)')
     .option('--reason <reason>', 'Reason for the decision')
     .option('--false-positive', 'With --reject: the finding is wrong here (lowers the rule\'s confidence for this project)')
     .option('--json', 'Output the list as JSON (with --filter, --status and --top)')
@@ -405,7 +424,8 @@ export function registerOpportunitiesCommand(program: Command): void {
       }
       const summary = await readAnalysisSummary(join(projectRoot, config.output.directory));
       if (!opts.json && !opts.prompt && summary && madeByAnotherEngine(summary)) warning(OTHER_ENGINE_NOTE);
-      if (opts.accept || opts.reject || opts.reopen) await decide(manager, opts, projectRoot, config.output.directory);
+      const decision = decisionIn(opts);
+      if (decision) await decide(manager, decision, opts, projectRoot, config.output.directory);
       else if (opts.prompt) await showPrompt(manager, opts.prompt, join(projectRoot, config.output.directory), summary?.commit);
       else if (opts.detail) await showDetail(manager, opts.detail, join(projectRoot, config.output.directory));
       else listOpportunities(manager, opts);

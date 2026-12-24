@@ -4,6 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { WithShortcuts } from '../../components/shortcuts-help';
 import OpportunityDetail, { impactLabel, splitAssumptions } from '../../components/opportunity-detail';
 import { fetchMock, jsonResponse, makeOpportunity } from '../fixtures';
 import type { Role } from '../../lib/auth-context';
@@ -363,6 +364,34 @@ describe('OpportunityDetail', () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     const [, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'PATCH')!;
     expect(JSON.parse(init.body)).toEqual({ status: 'accepted' });
+  });
+
+  it('takes the latest decision back where it was made, in place of the move that only goes there', async () => {
+    const onChanged = vi.fn();
+    const decided = makeOpportunity({ status: 'accepted', before_decision: { at: '2026-12-24T09:00:00.000Z', status: 'proposed' } });
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) =>
+      Promise.resolve(jsonResponse(init?.method === 'POST' ? { data: { changed: [makeOpportunity()], refused: [] } } : { data: makeOpportunity() })));
+    render(<OpportunityDetail opportunity={decided} onChanged={onChanged} />);
+    expect(within(screen.getByRole('region', { name: 'Decision' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Start work', 'Reject…', 'Archive', 'Undo']);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    const [url, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'POST')!;
+    expect(url).toBe('/api/v1/opportunities/decisions/undo');
+    expect(JSON.parse(init.body)).toEqual({ ids: [decided.id] });
+    expect(onChanged.mock.calls[0]![0].status).toBe('proposed');
+  });
+
+  it('decides by key what its buttons do, and only what they do', async () => {
+    const onChanged = vi.fn();
+    answerDecision(jsonResponse({ data: makeOpportunity({ status: 'accepted' }) }));
+    render(<WithShortcuts><OpportunityDetail opportunity={makeOpportunity()} onChanged={onChanged} /></WithShortcuts>);
+    fireEvent.keyDown(document.body, { key: 'f' }); // not from here: it is not being worked on
+    expect(fetchMock.mock.calls.some(([, i]) => i?.method === 'PATCH')).toBe(false);
+    fireEvent.keyDown(document.body, { key: 'r' });
+    expect(screen.getByRole('button', { name: 'Reject…' })).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.keyDown(document.body, { key: 'a' });
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(JSON.parse(fetchMock.mock.calls.find(([, i]) => i?.method === 'PATCH')![1].body)).toEqual({ status: 'accepted' });
   });
 
   it('the dashboard\'s moves are the server\'s', async () => {

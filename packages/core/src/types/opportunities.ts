@@ -553,6 +553,19 @@ export const OpportunitySchema = z.object({
   resolution: z.enum(['verified', 'no_longer_detected', 'suppressed']).optional(),
   /** When an analysis found it again after it had been verified as fixed; kept until somebody decides on it. */
   came_back_at: z.iso.datetime().optional(),
+  /**
+   * What the latest decision replaced and when, so that it can be undone as if
+   * it had not been made. Gone with the next analysis, which judges what is
+   * decided then, and once it is undone.
+   */
+  before_decision: z.object({
+    at: z.iso.datetime(),
+    status: OpportunityStatusSchema,
+    decision_reason: z.string().optional(),
+    false_positive: z.boolean().optional(),
+    came_back_at: z.iso.datetime().optional(),
+    implemented_at: z.iso.datetime().optional(),
+  }).optional(),
 });
 
 /** Inferred TypeScript type for {@link OpportunitySchema}. */

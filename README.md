@@ -272,7 +272,8 @@ where it was made: on a server it is everyone's; a suppression written in
 the repository (a `recurrsive-ignore` comment or a line of
 `.recurrsiveignore`) reaches every checkout, CI's included; one recorded
 with `recurrsive opportunities --reject <id> --reason …` stays in the
-checkout it was made in, and `--reopen <id>` undoes it. A repository states its own thresholds in
+checkout it was made in. Each takes several ids at once, and `--undo <id...>`
+takes the latest decision back. A repository states its own thresholds in
 its configuration, committed with the code; the most specific statement wins
 (a rule's, then its category's, then the project's), and a key the schema
 does not know is an error, never ignored:

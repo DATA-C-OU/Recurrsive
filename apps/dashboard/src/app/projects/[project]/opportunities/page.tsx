@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useQueryHref, useQueryState } from "@/lib/query-state";
@@ -14,16 +14,26 @@ import OpportunityDetail, { impactLabel } from "@/components/opportunity-detail"
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import { OpportunityStatusBadge } from "@/components/opportunity-status-badge";
 import { useLiveApi } from "@/hooks/useApi";
-import { CLOSED_STATUSES, getOpportunities, getOpportunity, type Opportunity, type OpportunityWithCases } from "@/lib/api";
+import {
+  CLOSED_STATUSES, STATUS_MOVES, decideOpportunities, getOpportunities, getOpportunity, type Opportunity, type OpportunityStatus, type OpportunityWithCases,
+} from "@/lib/api";
+import { errorMessage } from "@/lib/api/client";
+import { buttonClass } from "@/components/button-class";
+import { keyShown, moveKey, RejectForm, sayDecided } from "@/components/decide";
+import { useAuth } from "@/lib/auth-context";
+import { dataChanged } from "@/lib/data-changed";
+import { hasRole } from "@/lib/navigation";
+import { useShortcuts } from "@/lib/shortcuts";
 import { Callout } from '@/components/callout';
-import { formatHours, humanize } from "@/lib/format";
+import { formatHours, humanize, plural } from "@/lib/format";
 
 const PAGE_SIZE = 200;
 const SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"];
 
 function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: number }) {
   const searchParams = useSearchParams();
-  const [overrides, setOverrides] = useState<Record<string, Opportunity>>({});
+  // What a decision made here answered, until the list is read again with it
+  const [decided, setDecided] = useState<Record<string, Opportunity>>({});
   // What is shown is in the address: a link to this page opens it as it was, and Back returns to the one before
   const queryHref = useQueryHref();
   const router = useRouter();
@@ -39,7 +49,11 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
   // Open by default: validated, rejected and archived ones need no work, but stay one choice away
   const [status, setStatus] = useQueryState("status", "open");
 
-  const all = useMemo(() => items.map((o) => overrides[o.id] ?? o), [items, overrides]);
+  const all = useMemo(() => items.map((o) => {
+    const here = decided[o.id];
+    return here && here.updated_at >= o.updated_at ? here : o;
+  }), [items, decided]);
+  const told = (changed: readonly Opportunity[]) => setDecided((prev) => ({ ...prev, ...Object.fromEntries(changed.map((o) => [o.id, o])) }));
   const categories = useMemo(() => [...new Set(all.map((o) => o.category))].sort(), [all]);
   const statuses = useMemo(() => [...new Set(all.map((o) => o.status))].sort(), [all]);
 
@@ -58,6 +72,30 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
   // it stays on screen, with a note, rather than the page jumping to another one
   const selected = filtered.find((o) => o.id === selectedId) ?? (selectedId ? all.find((o) => o.id === selectedId) : undefined) ?? filtered[0];
   const leftFilter = selected !== undefined && !filtered.some((o) => o.id === selected.id);
+
+  const { user } = useAuth();
+  const canDecide = hasRole(user?.role, "analyst");
+  const { checked, toggle, checkAll, clear } = useChecked(filtered);
+
+  // Where the one that is open stands in the list; decided on, it may have left it: the one now in its place is next
+  const at = filtered.findIndex((o) => o.id === selected?.id);
+  const stood = useRef(0);
+  useEffect(() => {
+    if (at >= 0) stood.current = at;
+  }, [at]);
+  const list = useRef<HTMLUListElement>(null);
+  const go = (step: 1 | -1) => {
+    const to = filtered[Math.min(Math.max(at >= 0 ? at + step : step === 1 ? stood.current : stood.current - 1, 0), filtered.length - 1)];
+    if (!to) return;
+    router.replace(queryHref({ selected: to.id }), { scroll: false });
+    list.current?.querySelector(`[data-id="${CSS.escape(to.id)}"]`)?.scrollIntoView({ block: "nearest" });
+  };
+  useShortcuts("page", "The list", stacked || !selected ? [] : [
+    { key: "j", says: "Next opportunity", run: () => go(1) },
+    { key: "k", says: "Previous opportunity", run: () => go(-1) },
+    { key: "o", says: "Open it on its own page", run: () => router.push(href(`/opportunities/${encodeURIComponent(selected.id)}`)) },
+    ...(canDecide ? [{ key: "x", says: "Select it, to decide on several at once", run: () => toggle(selected.id) }] : []),
+  ]);
 
   return (
     <div className="grid gap-6 xl:grid-cols-[400px_1fr]">
@@ -84,33 +122,33 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
             />
             <FilterSelect label="Status" value={status} onChange={setStatus} options={["open", "closed", ...statuses]} />
           </div>
-          <p className="text-xs text-muted" aria-live="polite">
-            {filtered.length} of {total} opportunities
-            {total > items.length && ` (first ${items.length} loaded)`}
-          </p>
         </div>
 
-        {filtered.length === 0 ? (
-          status === "open" && !search && !category && !severity && all.length > 0 ? (
-            <EmptyState
-              title="Nothing open"
-              description="Every opportunity is validated, rejected or archived. Choose Closed or All in Status to see them."
-            />
-          ) : (
-            <EmptyState title="No opportunities match these filters" description="Clear the search, or choose All in a filter." />
-          )
-        ) : (
-          <ul className="card divide-y divide-line overflow-hidden" aria-label="Opportunities">
+        <div className="card overflow-clip">
+          <ListHead
+            count={`${filtered.length} of ${plural(total, "opportunity", "opportunities")}${total > items.length ? ` (first ${items.length} loaded)` : ""}`}
+            shown={filtered}
+            checked={canDecide ? checked : null}
+            onAll={checkAll}
+            onClear={clear}
+            onChanged={told}
+          />
+          {filtered.length > 0 && <ul ref={list} className="divide-y divide-line" aria-label="Opportunities">
             {filtered.map((o) => {
               const active = selected?.id === o.id && !stacked;
-              const decided = o.status !== "proposed";
               return (
-                <li key={o.id}>
+                <li key={o.id} data-id={o.id} className={clsx("flex scroll-my-24 items-stretch border-l-2", active ? "border-l-brand bg-brand/6" : "border-l-transparent hover:bg-raised")}>
+                  {canDecide && (
+                    <label className="flex shrink-0 cursor-pointer items-start pl-3 pt-3">
+                      <input type="checkbox" checked={checked.has(o.id)} onChange={(e) => toggle(o.id, e.nativeEvent instanceof MouseEvent && e.nativeEvent.shiftKey)} className="h-4 w-4" />
+                      <span className="sr-only">Select {o.title}</span>
+                    </label>
+                  )}
                   <Link
                     href={stacked ? href(`/opportunities/${encodeURIComponent(o.id)}`) : queryHref({ selected: o.id })}
                     scroll={stacked}
                     aria-current={active ? "true" : undefined}
-                    className={clsx("block border-l-2 py-2.5 pl-3.5 pr-4", active ? "border-brand bg-brand/6" : "border-transparent hover:bg-raised")}
+                    className="block min-w-0 flex-1 py-2.5 pl-3 pr-4"
                   >
                     <span className="flex items-start justify-between gap-3">
                       <span className="line-clamp-2 text-sm font-medium text-ink">{o.title}</span>
@@ -120,14 +158,24 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
                       <SeverityBadge severity={o.severity} />
                       <CategoryBadge category={o.category} />
                       {o.effort.estimated_hours !== undefined && <span className="tabular-nums">{formatHours(o.effort.estimated_hours)}</span>}
-                      {decided && <OpportunityStatusBadge status={o.status} />}
+                      {o.status !== "proposed" && <OpportunityStatusBadge status={o.status} />}
                       {o.expected_impact.quantification?.status === "quantified" && <span className="basis-full">{impactLabel(o)}</span>}
                     </span>
                   </Link>
                 </li>
               );
             })}
-          </ul>
+          </ul>}
+        </div>
+        {filtered.length === 0 && (
+          status === "open" && !search && !category && !severity && all.length > 0 ? (
+            <EmptyState
+              title="Nothing open"
+              description="Every opportunity is validated, rejected or archived. Choose Closed or All in Status to see them."
+            />
+          ) : (
+            <EmptyState title="No opportunities match these filters" description="Clear the search, or choose All in a filter." />
+          )
         )}
       </div>
 
@@ -143,7 +191,7 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
             <OpenOpportunity
               opportunity={selected}
               onChanged={(updated) => {
-                setOverrides((prev) => ({ ...prev, [updated.id]: updated }));
+                told([updated]);
                 setPinned(updated.id);
                 router.replace(queryHref({ selected: updated.id }), { scroll: false });
               }}
@@ -154,6 +202,118 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
         )}
       </div>
     </div>
+  );
+}
+
+/** The opportunities ticked in the list, those of them it still shows; with Shift, all from the last one ticked. */
+function useChecked(shown: readonly Opportunity[]) {
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const last = useRef<string | null>(null);
+  const checked = useMemo(() => new Set(shown.filter((o) => ticked.has(o.id)).map((o) => o.id)), [shown, ticked]);
+  function toggle(id: string, through = false) {
+    const from = through ? shown.findIndex((o) => o.id === last.current) : -1;
+    const to = shown.findIndex((o) => o.id === id);
+    const ids = from >= 0 ? shown.slice(Math.min(from, to), Math.max(from, to) + 1).map((o) => o.id) : [id];
+    const on = !checked.has(id);
+    last.current = id;
+    setTicked((prev) => {
+      const next = new Set(prev);
+      for (const i of ids) {
+        if (on) next.add(i);
+        else next.delete(i);
+      }
+      return next;
+    });
+  }
+  return { checked, toggle, checkAll: () => setTicked(new Set(shown.map((o) => o.id))), clear: () => setTicked(new Set()) };
+}
+
+/** What can be decided on several at once: the moves that start where any of them stands. */
+const TOGETHER: readonly OpportunityStatus[] = ["accepted", "rejected", "archived", "proposed"];
+
+/**
+ * Stands at the head of the list, in sight wherever it is scrolled to: how
+ * many it shows, or how many of them are ticked with what can be decided on
+ * them. It keeps its place, so that ticking one moves nothing.
+ */
+function ListHead({ count, shown, checked, onAll, onClear, onChanged }: {
+  count: string;
+  shown: readonly Opportunity[];
+  /** Null for somebody who may not decide: nothing is ticked. */
+  checked: ReadonlySet<string> | null;
+  onAll: () => void;
+  onClear: () => void;
+  onChanged: (changed: Opportunity[]) => void;
+}) {
+  const chosen = checked ? shown.filter((o) => checked.has(o.id)) : [];
+  const every = chosen.length === shown.length;
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (box.current) box.current.indeterminate = chosen.length > 0 && !every;
+  }, [chosen.length, every]);
+  return (
+    <div className={clsx("sticky top-14 z-10 bg-surface", shown.length > 0 && "border-b border-line")}>
+      <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 border-l-2 border-transparent py-2 pl-3 pr-4">
+        {checked && shown.length > 0 && (
+          <label className="flex shrink-0 cursor-pointer items-center">
+            <input ref={box} type="checkbox" checked={every} onChange={every ? onClear : onAll} className="h-4 w-4" />
+            <span className="sr-only">Select all</span>
+          </label>
+        )}
+        <span className="shrink-0 text-xs tabular-nums text-muted" aria-live="polite">{chosen.length > 0 ? `${chosen.length} selected` : count}</span>
+        {chosen.length > 0 && <DecideOnSeveral chosen={chosen} onClear={onClear} onChanged={onChanged} />}
+      </div>
+    </div>
+  );
+}
+
+/** One decision on the opportunities ticked: those that cannot be moved there stay as they are, and it says so. */
+function DecideOnSeveral({ chosen, onClear, onChanged }: { chosen: readonly Opportunity[]; onClear: () => void; onChanged: (changed: Opportunity[]) => void }) {
+  const [rejecting, setRejecting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const names: Partial<Record<OpportunityStatus, string>> = { accepted: "Accept", rejected: "Reject…", archived: "Archive", proposed: "Reopen" };
+  const canMove = (to: OpportunityStatus) => chosen.filter((o) => STATUS_MOVES[o.status].includes(to) && (to !== "proposed" || CLOSED_STATUSES.has(o.status)) && (to !== "accepted" || o.status === "proposed"));
+  const offered = TOGETHER.map((to) => ({ to, on: canMove(to) })).filter(({ on }) => on.length > 0);
+
+  async function decide(to: OpportunityStatus, on: readonly Opportunity[], why?: { falsePositive: boolean; reason: string }) {
+    setSaving(true);
+    setError(null);
+    try {
+      const { changed, refused } = await decideOpportunities(on.map((o) => o.id), to, why?.reason.trim() || undefined, why?.falsePositive);
+      onChanged(changed);
+      onClear();
+      dataChanged();
+      sayDecided(to, changed, refused.length + chosen.length - on.length, onChanged);
+    } catch (err) {
+      setError(errorMessage(err));
+      setSaving(false);
+    }
+  }
+  const press = (to: OpportunityStatus, on: readonly Opportunity[]) => (to === "rejected" ? setRejecting((v) => !v) : void decide(to, on));
+  useShortcuts("selected", `${chosen.length} selected`, saving ? [] : [
+    ...offered.flatMap(({ to, on }) => {
+      const key = moveKey(on[0]!.status, to);
+      return key ? [{ key, says: `${names[to]} ${plural(on.length, "opportunity", "opportunities")}`.replace("… ", " "), run: () => press(to, on) }] : [];
+    }),
+  ]);
+
+  return (
+    <>
+      <div role="group" aria-label="Decide on the selected opportunities" className="flex flex-wrap items-center gap-2">
+        {offered.map(({ to, on }) => (
+          <button key={to} type="button" disabled={saving} aria-expanded={to === "rejected" ? rejecting : undefined} onClick={() => press(to, on)} {...keyShown(moveKey(on[0]!.status, to))} className={buttonClass(to === "accepted" ? "primary" : to === "rejected" ? "danger" : "secondary", "sm")}>
+            {names[to]}{on.length < chosen.length ? ` ${on.length}` : ""}
+          </button>
+        ))}
+      </div>
+      {rejecting && (
+        <div className="basis-full pb-1">
+          <RejectForm saving={saving} onCancel={() => setRejecting(false)} onReject={(falsePositive, reason) => void decide("rejected", canMove("rejected"), { falsePositive, reason })} />
+        </div>
+      )}
+      {error && <p role="alert" className="basis-full text-sm text-danger">{error}</p>}
+    </>
   );
 }
 

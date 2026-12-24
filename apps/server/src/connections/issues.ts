@@ -8,6 +8,7 @@
  *   verified by the next analysis → a comment with the evidence, then closed as completed
  *   regressed                    → reopened, with the counts
  *   rejected or archived         → closed as not planned, with the decision's reason
+ *   the decision that opened it undone → closed as not planned, saying so
  *
  * A security or privacy opportunity is never opened as an issue on a public
  * repository, where anyone could read how to exploit it before it is fixed:
@@ -365,7 +366,7 @@ async function openIssue(project: ProjectRecord, repo: IssueRepository, opportun
 }
 
 /** What an opportunity's issue needs so that it says what the record says. */
-type IssueStep = 'open' | 'reopen' | 'close-not-planned' | 'close-completed';
+type IssueStep = 'open' | 'reopen' | 'close-not-planned' | 'close-completed' | 'close-undone';
 
 /**
  * The one rule of what an issue mirrors: taken on is open, set aside is
@@ -385,6 +386,7 @@ async function takeStep(step: IssueStep, project: ProjectRecord, repo: IssueRepo
   if (step === 'open' || !link) return openIssue(project, repo, opportunity, commit);
   const reason = opportunity.decision_reason;
   const text = step === 'reopen' ? `Taken on again in Recurrsive (${opportunity.status.replace('_', ' ')}).`
+    : step === 'close-undone' ? 'The decision to take it on was undone in Recurrsive.'
     : step === 'close-not-planned' ? `Set aside in Recurrsive (${opportunity.status})${reason ? `: ${reason}` : ''}.`
       : 'Verified in Recurrsive: an analysis no longer finds it.';
   await comment(repo, link.number, text);
@@ -443,15 +445,20 @@ async function syncNow(project: ProjectRecord, opportunities: readonly Opportuni
   }
 }
 
-/** An opportunity's status changed: its issue is brought to what the record says when its turn comes (`issueStep`). */
-export function onStatusChange(project: ProjectRecord, current: () => Opportunity | undefined, commit: string | undefined): Promise<void> {
+/**
+ * An opportunity's status changed: its issue is brought to what the record
+ * says when its turn comes (`issueStep`). When a decision was `undone` (made
+ * at that time), the issue it opened is closed; one open since before stays.
+ */
+export function onStatusChange(project: ProjectRecord, current: () => Opportunity | undefined, commit: string | undefined, undone?: string): Promise<void> {
   return inTurn(project.id, async () => {
     const tracking = await trackingOf(project.id);
     const opportunity = current();
     if (!tracking || !opportunity) return;
     try {
       const link = await linkOf(project.id, opportunity.id);
-      const step = issueStep(opportunity.status, link);
+      const openedByIt = undone !== undefined && link?.state === 'open' && link.updatedAt >= undone && opportunity.status === 'proposed';
+      const step = openedByIt ? 'close-undone' : issueStep(opportunity.status, link);
       if (!step) return;
       await takeStep(step, project, tracking.repository, opportunity, link, commit);
       await succeeded(tracking);

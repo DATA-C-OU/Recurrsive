@@ -52,6 +52,17 @@ they remain in the git history.
   each place, what is wrong there, how to fix it, how to work and how to check
   the fix with `check_change` or `recurrsive change`. The same text from
   `recurrsive opportunities --prompt <id>` and the API's `fix`.
+- Decide by keyboard, on several at once, and take it back. In the list `j`
+  and `k` move, `a`, `r`, `e`, `s` and `f` make the decision their button
+  makes, `x` or a tick selects several to decide on at once, and `?` lists
+  the keys of the page that is open; each person can turn them off. Every
+  decision is said with an Undo (`u`), which puts the opportunity back as it
+  was, its earlier reason included, and closes an issue the decision opened,
+  until the next analysis. The same on every surface: `recurrsive
+  opportunities --accept <id...>` and `--undo <id...>`, the API's
+  `/opportunities/decisions` and `/decisions/undo`, and MCP's
+  `decide_opportunities` (in place of `decide_opportunity`) and
+  `undo_decisions`.
 - An opportunity reads top to bottom: why it matters, the code of each place,
   how to fix it, the decision, then what it all rests on, one line each that
   opens. Of many places the first is open and each other is a line with the
