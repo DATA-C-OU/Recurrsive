@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { contentsOf } from '@/lib/markdown';
-import { DOC_GROUPS, DOCS, markdownPath, type PagePath } from '@/lib/pages';
+import { DOC_GROUPS, DOCS, markdownPath, partAddress, type PagePath } from '@/lib/pages';
 
 /** The documentation's pages by part, the one being read marked. */
 function DocNav({ current }: { current: PagePath }) {
@@ -72,14 +72,11 @@ export function DocPage({ path, title, intro, children }: { path: PagePath; titl
   );
 }
 
-/** What a title is called in an address. */
-const slug = (title: string): string => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-
 /** A part of a page, which has its own address and stands in the page's contents. A part of a part is one level down. */
 export function Section({ id, title, level = 2, children }: { id?: string; title: string; level?: 2 | 3; children: ReactNode }) {
   const Heading = `h${level}` as const;
   return (
-    <section id={id ?? slug(title)} className="doc-section">
+    <section id={id ?? partAddress(title)} className="doc-section">
       <Heading>{title}</Heading>
       {children}
     </section>

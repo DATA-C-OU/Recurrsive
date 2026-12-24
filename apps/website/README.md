@@ -15,13 +15,18 @@ from it.
 | `/example` | Everything one analysis of a public training project found |
 | `/product` | What an opportunity holds, how a decision becomes a verified fix, and every way in |
 | `/docs` | Getting started; the rules, the CLI and the API; deployment and your data; how it works and what it does not do yet |
-| `/changelog` | What changed |
+| `/changelog` | What changed for whoever uses it, by day (`src/data/changes.ts`) |
 | `/contact` | Issues, questions, security reports and contributions on GitHub |
 
 Every page is also Markdown, made from the elements it is drawn from
 (`src/lib/markdown.ts`): at its address with `.md` after it, or for a request
 that accepts `text/markdown`. `/llms.txt` lists them, `/llms-full.txt` is all
 of them.
+
+The search (`/` or Ctrl K) finds every page and every part of one that has an
+address: its index, `/search.json`, is read from the same elements
+(`passagesOf` in `src/lib/markdown.ts`), so there is no list to keep. It is
+fetched when the search is first opened and looked through in the browser.
 
 What the site says of the product comes from the product: the results of its
 runs (`scripts/results.mjs`), the pictures (`scripts/screens.mjs`), and the

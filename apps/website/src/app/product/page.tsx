@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
+import { Band } from '@/components/Band';
 import { Table } from '@/components/DocPage';
 import { LEAVES_ONLY_WHEN_TURNED_ON } from '@/lib/data-handling';
 import { PROJECTS } from '@/lib/results';
@@ -49,8 +50,8 @@ export default function ProductPage() {
   return (
     <>
       <section className="container">
-        <header className="band-head" style={{ margin: 'var(--rc-space-16) 0 var(--rc-space-8)', maxWidth: 820 }}>
-          <h1 style={{ fontSize: 'clamp(2rem, 4vw, 2.9rem)' }}>A short list of what to do, with the evidence attached</h1>
+        <header className="band-head page-head">
+          <h1>A short list of what to do, with the evidence attached</h1>
           <p style={{ fontSize: '1.125rem' }}>
             One opportunity for a problem, however many lines have it: {FEWEST.findings} findings in {FEWEST.name} are {FEWEST.opportunities} opportunities, {MOST.findings} in {MOST.name} are {MOST.opportunities}.
             Each is followed until an analysis says that its rule no longer finds it.
@@ -64,49 +65,41 @@ export default function ProductPage() {
         </figure>
       </section>
 
-      <section className="band">
-        <div className="container">
-          <div className="band-head">
-            <h2>What an opportunity holds</h2>
-            <p>They stand in the order of the risk a fix removes for each hour of work: the severity of every place it fixes, times the rule&apos;s confidence, divided by the effort. A cheap fix of a serious and certain problem comes first.</p>
-          </div>
-          <div className="columns">
-            {ANATOMY.map(([title, text]) => <div key={title}><h3>{title}</h3><p>{text}</p></div>)}
-          </div>
+      <Band
+        title="What an opportunity holds"
+        says="They stand in the order of the risk a fix removes for each hour of work: the severity of every place it fixes, times the rule&apos;s confidence, divided by the effort. A cheap fix of a serious and certain problem comes first."
+      >
+        <div className="columns">
+          {ANATOMY.map(([title, text]) => <div key={title}><h3>{title}</h3><p>{text}</p></div>)}
         </div>
-      </section>
+      </Band>
 
-      <section className="band band-quiet">
-        <div className="container">
-          <div className="band-head">
-            <h2>From a decision to a verified fix</h2>
-            <p>Two analyses are compared only where a rule is the same in both: when a rule changes, what it then finds is not a regression and what it stops finding is not a fix.</p>
-          </div>
-          <div className="columns">
-            {LOOP.map(([title, text]) => <div key={title}><h3>{title}</h3><p>{text}</p></div>)}
-          </div>
+      <Band
+        title="From a decision to a verified fix"
+        isQuiet
+        says="Two analyses are compared only where a rule is the same in both: when a rule changes, what it then finds is not a regression and what it stops finding is not a fix."
+      >
+        <div className="columns">
+          {LOOP.map(([title, text]) => <div key={title}><h3>{title}</h3><p>{text}</p></div>)}
         </div>
-      </section>
+      </Band>
 
-      <section className="band">
-        <div className="container">
-          <div className="band-head"><h2>Every way in, one analysis</h2></div>
-          <Table label="Ways to use it" head={['Where', 'What it gives you']} rows={SURFACES.map(([where, what]) => [<strong key="w">{where}</strong>, what])} />
-        </div>
-      </section>
+      <Band
+        title="Every way in, one analysis"
+      >
+        <Table label="Ways to use it" head={['Where', 'What it gives you']} rows={SURFACES.map(([where, what]) => [<strong key="w">{where}</strong>, what])} />
+      </Band>
 
-      <section className="band band-quiet">
-        <div className="container">
-          <div className="band-head">
-            <h2>Security and operations</h2>
-            <p>It runs on your servers. <Link href="/docs/your-data" style={{ textDecoration: 'underline' }}>What it sends and what it keeps</Link> is written down, request by request.</p>
-          </div>
-          <ul className="checks">{SECURITY.map((item) => <li key={item}>{item}</li>)}</ul>
-          <div className="actions" style={{ marginTop: 'var(--rc-space-8)' }}>
-            <Link href="/docs/getting-started" className="btn btn-primary">Run it on your code <ArrowRight size={18} aria-hidden="true" /></Link>
-          </div>
+      <Band
+        title="Security and operations"
+        isQuiet
+        says={<>It runs on your servers. <Link href="/docs/your-data" style={{ textDecoration: 'underline' }}>What it sends and what it keeps</Link> is written down, request by request.</>}
+      >
+        <ul className="checks">{SECURITY.map((item) => <li key={item}>{item}</li>)}</ul>
+        <div className="actions" style={{ marginTop: 'var(--rc-space-8)' }}>
+          <Link href="/docs/getting-started" className="btn btn-primary">Run it on your code <ArrowRight size={18} aria-hidden="true" /></Link>
         </div>
-      </section>
+      </Band>
     </>
   );
 }

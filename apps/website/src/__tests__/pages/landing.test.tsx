@@ -22,9 +22,9 @@ describe('Landing page', () => {
 
   it('says what it costs: free with nothing held back, the model provider measured, and no paid plan today', () => {
     const { container } = render(<HomePage />);
-    expect(within(container).getByRole('heading', { level: 2, name: 'Free, with nothing held back' })).toBeInTheDocument();
+    expect(within(container).getByRole('heading', { level: 2, name: 'Pricing: free, with nothing held back' })).toBeInTheDocument();
     const text = container.textContent ?? '';
-    expect(text).toContain('Every feature is open source under Apache-2.0: single sign-on and the audit trail too.');
+    expect(text).toContain('Every feature is open source under the Apache-2.0 license, single sign-on and the audit trail too.');
     expect(text).toContain('There is no paid plan, no hosted service and no support contract today');
     // no price for something that cannot be bought
     expect(text).not.toMatch(/\$\d+\s*(per|\/)\s*(contributor|seat|user|month)/i);
@@ -50,7 +50,8 @@ describe('Landing page', () => {
     const { container } = render(<HomePage />);
     const view = within(container);
     const rules = ANALYZER_DEFINITIONS.reduce((n, a) => n + a.rules.length, 0);
-    expect(view.getByRole('heading', { level: 2, name: `${rules} rules in ${ANALYZER_DEFINITIONS.length} analyzers` })).toBeInTheDocument();
+    expect(view.getByRole('heading', { level: 2, name: 'What it looks for' })).toBeInTheDocument();
+    expect(container.textContent).toContain(`${rules} rules in ${ANALYZER_DEFINITIONS.length} analyzers read the code`);
     const rows = within(view.getByRole('group', { name: 'What each analyzer looks for' })).getAllByRole('row');
     for (const a of ANALYZER_DEFINITIONS) {
       const row = rows.find((r) => r.textContent?.startsWith(a.name));
