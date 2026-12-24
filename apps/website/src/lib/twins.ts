@@ -6,7 +6,8 @@
  */
 
 import { createElement, type ReactNode } from 'react';
-import { toMarkdown } from './markdown';
+import { passagesOf, toMarkdown } from './markdown';
+import type { Entry } from './search';
 import { DOC_GROUPS, DOCS, markdownPath, pageAt, PAGES, type ListedPage, type PagePath } from './pages';
 import { SITE_URL } from './site';
 import Home from '@/app/page';
@@ -84,4 +85,11 @@ ${DOC_GROUPS.map((group) => `## Documentation: ${group.toLowerCase()}\n\n${liste
 /** Every page of the site, one after the other. */
 export function llmsFullTxt(): string {
   return PAGES.map((p) => twin(p.path)).join('\n\n');
+}
+
+/** Everything a search of the site can lead to: each page, and each part of one that has an address. */
+export function searchIndex(): Entry[] {
+  return PAGES.flatMap((p) => passagesOf(createElement(PAGE[p.path])).map(({ id, title, words }): Entry => (
+    id === undefined ? { at: p.path, page: p.title, title: p.title, words: `${p.says} ${words}` } : { at: `${p.path}#${id}`, page: p.title, title: title ?? p.title, words }
+  )));
 }

@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
@@ -115,5 +116,25 @@ describe('the page at /api/docs', () => {
     expect(policy).toContain(`style-src 'sha256-${createHash('sha256').update(style).digest('base64')}'`);
     expect(policy).toContain("default-src 'none'");
     expect(policy).not.toMatch(/https?:|unsafe/);
+    // Nor does a CDN on the way write a script of its own into it
+    expect(String(res.headers['cache-control'])).toContain('no-transform');
+  });
+});
+
+describe('every answer', () => {
+  it('is kept by nobody on the way, and is compressed for whoever reads it so', async () => {
+    const asked = async (headers: Record<string, string>) => app.inject({ method: 'GET', url: '/api/v1/openapi.json', headers });
+    const plain = await asked({});
+    expect(plain.headers['cache-control']).toBe('no-store');
+    expect(plain.headers['content-encoding']).toBeUndefined();
+    const small = await asked({ 'accept-encoding': 'gzip' });
+    expect(small.headers['content-encoding']).toBe('gzip');
+    expect(small.headers['vary']).toMatch(/accept-encoding/i);
+    expect(gunzipSync(small.rawPayload).toString()).toBe(plain.body);
+    expect(small.rawPayload.length * 4).toBeLessThan(plain.rawPayload.length);
+    // Too short to be worth it; and an answer that is refused is no more to be kept than another
+    expect((await app.inject({ method: 'GET', url: '/health', headers: { 'accept-encoding': 'gzip' } })).headers['content-encoding']).toBeUndefined();
+    const refused = await app.inject({ method: 'GET', url: '/api/v1/findings' });
+    expect([refused.statusCode, refused.headers['cache-control']]).toEqual([401, 'no-store']);
   });
 });

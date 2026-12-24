@@ -429,7 +429,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
         code: 'TOO_MANY_TICKETS',
       });
     }
-    return reply.status(201).header('Cache-Control', 'no-store').send({ data: { ticket, expires_in: SOCKET_TICKET_TTL_SECONDS } });
+    return reply.status(201).send({ data: { ticket, expires_in: SOCKET_TICKET_TTL_SECONDS } });
   });
 
   // POST /api/v1/auth/logout — end the current session

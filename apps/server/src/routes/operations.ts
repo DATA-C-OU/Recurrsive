@@ -197,7 +197,7 @@ export const AREAS: readonly Area[] = [
     },
   },
   {
-    id: 'sso', name: 'Single sign-on', says: 'SAML 2.0. A browser completes it through the dashboard.',
+    id: 'sso', name: 'Single sign-on (SSO)', says: 'SAML 2.0. A browser completes it through the dashboard.',
     operations: {
       'GET /api/v1/sso/public': 'The providers a sign-in page offers.',
       'GET /api/v1/sso/login/:provider': 'Start signing in: the address of the identity provider to send the browser to.',

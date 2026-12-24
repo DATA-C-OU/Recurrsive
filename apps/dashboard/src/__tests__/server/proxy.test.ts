@@ -56,6 +56,14 @@ describe('API proxy route', () => {
     expect((fetchMock.mock.calls[0]![1].headers as Headers).get('authorization')).toBe('Bearer rk_123');
   });
 
+  it('asks the server for an answer it can read, whatever encodings the browser reads', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 200 }));
+    const asked = req('/api/v1/findings', { cookie: VALID });
+    asked.headers.set('accept-encoding', 'gzip, deflate, br, zstd');
+    await GET(asked, params('findings'));
+    expect((fetchMock.mock.calls[0]![1].headers as Headers).get('accept-encoding')).toBe('identity');
+  });
+
   it('refuses a cross-site write that would ride on the cookie', async () => {
     const res = await POST(req('/api/v1/analyze', { method: 'POST', cookie: VALID, site: 'cross-site', body: {} }), params('analyze'));
     expect(res.status).toBe(403);

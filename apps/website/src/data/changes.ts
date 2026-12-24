@@ -1,0 +1,68 @@
+/**
+ * What changed for whoever uses Recurrsive, newest first. A change stands
+ * here on the day it reached the main branch, said by what a person can now
+ * do; what only its builders notice is in the repository's CHANGELOG.md.
+ */
+
+import type { PagePath } from '@/lib/pages';
+
+export interface Change {
+  /** What is new, as short as a heading. It is also the change's address on the page. */
+  what: string;
+  /** What it means for whoever uses it. Names in backticks are shown as code. */
+  says: string;
+  /** The page that shows or explains it. */
+  see?: PagePath;
+}
+
+export const CHANGES: ReadonlyArray<{ on: string; changes: readonly Change[] }> = [
+  {
+    on: '2026-12-24',
+    changes: [
+      { what: 'Find anything on this site', says: 'Press `/` on any page. The search knows every page and every part of one: a rule by its id, a command by its option, an API operation by its path. It runs in your browser, and what you type is sent nowhere.' },
+      { what: 'References printed from the product', says: 'Every API operation with the role it needs and what it takes, every MCP tool with whether it only reads, every command and every rule. A server describes its own API at `/api/docs`, on a page that loads nothing from elsewhere.', see: '/docs/api-reference' },
+      { what: 'This site shows the product', says: 'A real result with its code, a fix followed to its check, every rule with how sure it is and why, and a page for what it does not do yet.', see: '/example' },
+      { what: 'Every page as Markdown', says: 'For an assistant: put `.md` after a page’s address, or start from the list of them all at `/llms.txt`.' },
+      { what: 'Find anything and do anything, from the keyboard', says: 'Ctrl K in the dashboard finds a page, a project, an opportunity, a finding or a line of code, and does what the page that is open can do. `j` and `k` go through a list, `a` accepts, `u` takes a decision back.' },
+      { what: 'Decide on several at once, and take it back', says: 'A decision can be undone until the next analysis, from the page, the command line, the API and MCP. An issue it opened is closed again. One made while an analysis runs is kept.' },
+      { what: 'Hand an opportunity to your coding agent', says: 'Claude Code or Cursor opens with the places, the fix and the check that closes it. You read the prompt first, and nothing is sent until you send it.' },
+      { what: 'What to do now', says: 'A project opens on the one thing to do next, with its code and why it comes first; then what came back, what fails the gate and what waits for a decision. `recurrsive next` says the same in a terminal.', see: '/docs/cli-reference' },
+      { what: 'The code is on the page', says: 'Each place a result points at shows its lines, as they were in the commit that was analyzed. Credentials in them are redacted, and an admin can turn the lines off for a server.', see: '/docs/your-data' },
+      { what: 'Light and dark', says: 'The dashboard, this site and the HTML report, light by default and dark or as your device by choice.' },
+      { what: 'A check above a route counts', says: 'What a request passes before its handler is read, in Express, Koa, Hono, Fastify and NestJS: a body refused once for the whole application is not reported for each route, and one that nothing checks is, whatever its class is called.', see: '/docs/rules' },
+      { what: 'Go is read', says: 'Functions, calls, imports and routes, and request data followed to a query, a command or an address. Each rule says which languages it checks.', see: '/docs/limits' },
+      { what: 'Code it cannot read is named', says: 'A file in another language is counted and named as not read. A project of which nothing was read does not pass its gate.' },
+      { what: 'Data that a failed read would erase', says: 'A new rule: code that answers a failed read with an empty value and later writes that value over what was stored.', see: '/docs/rules' },
+    ],
+  },
+  {
+    on: '2026-12-23',
+    changes: [
+      { what: 'Request data followed to where it does harm', says: 'Across functions and files, in TypeScript, JavaScript and Python: from a request to a query, a command, an address or code that is evaluated, with each step on the way.', see: '/docs/rules' },
+      { what: 'Routes as each framework writes them', says: 'Django, FastAPI, Flask, Nuxt, Astro, Remix, React Router, SvelteKit and SolidStart beside Express, Fastify, NestJS and Next.js, and the script of Vue, Svelte and Astro components.' },
+      { what: 'Work that holds an async server', says: 'A blocking call is followed back to the request handler that reaches it, in Python as in TypeScript, and the path is shown.' },
+      { what: 'A history that reaches back years', says: 'Every run of a project and what became of each opportunity, by month.' },
+      { what: 'What it sends and what it keeps', says: 'Every request the product can make and what turns it on, and everything a server stores, held to the code by a test.', see: '/docs/your-data' },
+    ],
+  },
+  {
+    on: '2026-12-12',
+    changes: [
+      { what: 'What a change does, before it lands', says: '`recurrsive change`, `check_change` over MCP and the GitHub Action say what a change introduces, fixes and suppresses against its base. A file a rule could not judge is never counted as fixed.', see: '/docs/getting-started' },
+      { what: 'Opportunities worked in GitHub issues', says: 'An accepted one opens an issue, a verified fix closes it with the evidence, and a regression reopens it. A security or privacy finding is never opened on a public repository.' },
+      { what: 'Confidence brought to what was measured', says: 'Findings on three projects the rules had never run on were read against the code by a separate AI reviewer, and each rule judged there now states what was found true.', see: '/docs/rules' },
+      { what: 'Known vulnerabilities, when you ask', says: 'The installed versions of your dependencies looked up at osv.dev. It is off until someone turns it on, for a run, a project or a server.' },
+      { what: 'Large projects, without waiting', says: 'An analysis runs beside the server, which keeps answering, and a file is read again only when it changed.' },
+    ],
+  },
+  {
+    on: '2026-12-08',
+    changes: [
+      { what: 'One gate everywhere', says: 'An open opportunity at or above the project’s threshold fails it; a verified fix or a recorded decision clears it. `recurrsive gate`, the dashboard, the API and MCP give one answer.' },
+      { what: 'What the git history knows', says: 'Complex code that keeps changing, files that always change together, code only one person has touched.' },
+      { what: 'A second reading by a language model, if you want one', says: 'With your own key, Claude checks each finding against its code, plans the fix and writes a brief. It never changes a number.' },
+      { what: 'Sign-in and who may do what', says: 'SAML single sign-on, roles that deny by default, sessions and API keys that can be revoked, and an audit trail. All of it is open source, as everything here is.' },
+      { what: 'Rebuilt on evidence', says: 'One analysis behind every way in: the same commit gives the same list, each entry with its code, its effort by a formula, and an impact only where something measured it. Simulations, forecasts, a plugin marketplace and other features that returned invented data were removed.', see: '/docs/architecture' },
+    ],
+  },
+];

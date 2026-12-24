@@ -71,14 +71,16 @@ recurrsive report --format html > report.html   # the report of the latest analy
           lowers that rule&apos;s confidence for your project. Re-run <code>analyze</code> after a fix: an accepted opportunity is
           validated when its rule stops firing, and reopened as a regression if it fires again.
         </p>
-        <p>
-          To accept one location on purpose, say so in the code, where it is reviewed with the change. The reason is required;
-          a suppression that matches nothing any more is reported so it gets removed, and a suppressed location is never counted as a fix.
-        </p>
-        <Code label="Suppressions">{`const jitter = Math.random(); // recurrsive-ignore security.insecure-random-token -- animation jitter, not a secret
+        <Section title="Suppress a finding" level={3}>
+          <p>
+            To accept one location on purpose, say so in the code, where it is reviewed with the change. The reason is required;
+            a suppression that matches nothing any more is reported so it gets removed, and a suppressed location is never counted as a fix.
+          </p>
+          <Code label="Suppressions">{`const jitter = Math.random(); // recurrsive-ignore security.insecure-random-token -- animation jitter, not a secret
 
 # .recurrsiveignore at the repository root: <rule-id> <path pattern> -- <reason>
 docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
+        </Section>
       </Section>
 
       <Section title="4. Gate pull requests in CI">

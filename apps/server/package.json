@@ -22,6 +22,7 @@
     "lint": "eslint src/"
   },
   "dependencies": {
+    "@fastify/compress": "^9.4.2",
     "@fastify/cors": "^10.1.0",
     "@fastify/formbody": "^9.0.2",
     "@fastify/helmet": "^13.2.1",

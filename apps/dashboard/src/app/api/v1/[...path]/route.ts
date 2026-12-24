@@ -59,6 +59,9 @@ async function handler(
   request.headers.forEach((value, key) => {
     if (!SKIP_REQUEST_HEADERS.has(key.toLowerCase())) headers.set(key, value);
   });
+  // What the browser reads is not what fetch here reads (zstd): the server beside this one answers plainly, and
+  // what goes to the browser is compressed on its way out
+  headers.set('accept-encoding', 'identity');
 
   let token = readSessionToken(request);
   let refreshed: string | null = null;

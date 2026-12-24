@@ -14,8 +14,8 @@
  * workspace pages are visited for every role the account may see; project
  * pages for each project (SWEEP_PROJECTS: slugs, comma-separated; default all),
  * with the first opportunity, finding and system-map entity each lists links to.
- * What opens over a page (the palette, the account's menu, a decision's form)
- * is read open as well, in the first project (`OPENED`).
+ * What opens over a page (the palette, the account's menu, a decision's form,
+ * the website's search) is read open as well (`OPENED`, `OPENED_ON_THE_SITE`).
  *
  * A public site (the website) is swept the same way without an account:
  * SWEEP_PAGES lists its paths (comma-separated), or is `sitemap` for the
@@ -122,6 +122,16 @@ const OPENED = [
   } },
 ];
 
+/** What a person opens on a page of the website. */
+const OPENED_ON_THE_SITE = [
+  { on: '/docs', what: 'the search open', open: (page) => page.getByRole('button', { name: 'Search' }).click() },
+  { on: '/docs', what: 'the search answering', open: async (page) => {
+    await page.keyboard.press('/');
+    await page.getByRole('combobox', { name: 'Search the site' }).fill('exit code');
+    await page.getByRole('option').first().waitFor();
+  } },
+];
+
 /** What one page says and how it behaves in one view, as it is or with something opened on it. */
 async function visit(page, path, view, errors, failed, opened) {
   errors.length = 0;
@@ -179,6 +189,7 @@ try {
     });
     if (PUBLIC) {
       for (const path of PUBLIC) pages.push(await visit(page, path, view, errors, failed));
+      for (const opened of OPENED_ON_THE_SITE) if (PUBLIC.includes(opened.on)) pages.push(await visit(page, opened.on, view, errors, failed, opened));
       await context.close();
       continue;
     }

@@ -1696,7 +1696,7 @@
  },
  {
   "id": "sso",
-  "name": "Single sign-on",
+  "name": "Single sign-on (SSO)",
   "says": "SAML 2.0. A browser completes it through the dashboard.",
   "operations": [
    {
