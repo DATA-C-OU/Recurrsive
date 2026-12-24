@@ -64,7 +64,7 @@ curl http://localhost:3000/health`}</Code>
       </Section>
 
       <Section title="Operations">
-        <ul style={{ paddingLeft: '1.2rem', display: 'grid', gap: 'var(--space-sm)' }}>
+        <ul style={{ paddingLeft: '1.2rem', display: 'grid', gap: 'var(--rc-space-2)' }}>
           <li>After a restart the server reopens the project it analyzed last; results, decisions and history are persisted.</li>
           <li><code>GET /health</code> is the unauthenticated liveness check used by the container health check.</li>
           <li>Back up <code>/app/data</code> (or the PostgreSQL database): it holds users, decisions, outcomes, settings and the graph.</li>

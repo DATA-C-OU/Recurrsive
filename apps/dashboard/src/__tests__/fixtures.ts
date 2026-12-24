@@ -32,7 +32,7 @@ export function makeOpportunity(overrides: Partial<Opportunity> = {}): Opportuni
     recommendation: 'Commit the lockfile your package manager produces and install with the frozen/ci mode in CI and Docker.',
     expected_impact: {
       summary: 'Without a lockfile every install resolves versions anew.',
-      quantification: { status: 'not_quantified', missing_data: ['No runtime data source measures this effect'] },
+      quantification: { status: 'not_quantified', missing_data: ['Dependency latency and error rates from APM or traces'] },
       metrics: [],
       affected_services: ['package.json'],
     },

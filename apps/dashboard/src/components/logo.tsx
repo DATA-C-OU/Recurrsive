@@ -9,7 +9,7 @@
 import Image from 'next/image';
 
 export function LogoMark({ size = 'md' }: { size?: 'md' | 'lg' }) {
-  const px = size === 'lg' ? 40 : 36;
+  const px = size === 'lg' ? 40 : 26;
   // A drawing: nothing for the image optimizer to do
   return <Image src="/icon.svg" alt="" width={px} height={px} unoptimized className="shrink-0" />;
 }

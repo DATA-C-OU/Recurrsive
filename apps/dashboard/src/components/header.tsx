@@ -8,6 +8,7 @@ import { useLiveStatus } from "@/lib/live";
 import { LiveIndicator } from "./LiveIndicator";
 import { useAuth } from "@/lib/auth-context";
 import CommandPalette from "./command-palette";
+import { ThemeMenu } from "./theme-choice";
 import { useProjects } from "@/lib/projects-context";
 import { timeAgo } from "@/lib/format";
 
@@ -35,8 +36,8 @@ function ProjectBreadcrumb() {
   const { projects, current, currentRef } = useProjects();
   if (!currentRef || !current) return null;
   return (
-    <nav aria-label="Breadcrumb" className="mb-1 flex min-w-0 items-center gap-1.5 text-xs text-text-secondary">
-      <Link href="/" className="shrink-0 hover:text-text-primary hover:underline">
+    <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm text-muted">
+      <Link href="/" className="shrink-0 hover:text-ink hover:underline">
         Projects
       </Link>
       <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -46,7 +47,7 @@ function ProjectBreadcrumb() {
           value={current.slug}
           onChange={(e) => router.push(switchProjectPath(pathname, currentRef, e.target.value))}
           // Never wider than the room the header leaves it: on a phone it shortens instead of running under the buttons
-          className="min-h-11 max-w-[min(16rem,100%)] truncate rounded-md border border-border bg-card py-0.5 pl-1.5 pr-6 text-xs font-medium text-text-primary focus:border-accent-purple/50 focus:outline-none"
+          className="h-9 max-w-[min(18rem,100%)] truncate rounded-lg border border-transparent bg-transparent pl-1.5 pr-6 text-sm font-medium text-ink hover:border-edge max-lg:h-11"
         >
           {(projects ?? [current]).map((p) => (
             <option key={p.id} value={p.slug}>
@@ -56,7 +57,7 @@ function ProjectBreadcrumb() {
         </select>
       </label>
       {/* On a phone the project's name has the room: when it was analyzed is on its Overview */}
-      <span className="truncate max-sm:hidden">
+      <span className="truncate text-xs text-faint max-sm:hidden">
         {current.lastAnalysis ? `analyzed ${timeAgo(current.lastAnalysis)}` : "not analyzed yet"}
       </span>
     </nav>
@@ -79,12 +80,8 @@ function useShortcutKey(): string {
   );
 }
 
-/** Role pill colors (text meets 4.5:1 on the pill background). */
-const ROLE_STYLES: Record<string, string> = {
-  admin: "border border-border bg-card text-text-secondary",
-  analyst: "border border-border bg-card text-text-secondary",
-  viewer: "border border-border bg-card text-text-secondary",
-};
+/** A row of the account's menu. */
+const MENU_ITEM = "flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm text-muted hover:bg-fill hover:text-ink focus:bg-fill focus:text-ink focus:outline-none";
 
 export default function Header({ title, subtitle, actions }: HeaderProps) {
   const router = useRouter();
@@ -152,7 +149,7 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
     }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      const items = menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
+      const items = menuRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]');
       if (!items?.length) return;
       const idx = Array.from(items).indexOf(document.activeElement as HTMLElement);
       const next =
@@ -171,18 +168,12 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
 
   return (
     <>
-      <header className="relative border-b border-border px-6 py-4 max-lg:pl-20" aria-label="Page header">
-        <div className="mx-auto flex w-full max-w-[var(--rc-content-max)] items-center justify-between gap-4">
-          <div className="min-w-0 flex-1">
-            <ProjectBreadcrumb />
-            <h1 className="text-xl font-bold text-text-primary max-sm:text-lg">{title}</h1>
-            {subtitle && <p className="mt-0.5 text-sm text-text-secondary max-sm:line-clamp-2 max-sm:text-xs">{subtitle}</p>}
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="hidden items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 transition-colors focus-within:border-accent-purple/50 md:flex">
-              {inProject && (<>
-              <Search className="h-4 w-4 text-text-secondary" aria-hidden="true" />
+      <div className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas px-6 max-lg:pl-16 max-sm:pr-3">
+        <div className="min-w-0 flex-1"><ProjectBreadcrumb /></div>
+        <div className="flex shrink-0 items-center gap-2">
+          <div className="hidden h-9 items-center gap-2 rounded-lg border border-edge bg-input px-2.5 transition-colors focus-within:border-brand md:flex">
+            {inProject && (<>
+              <Search className="h-4 w-4 text-faint" aria-hidden="true" />
               <input
                 type="search"
                 value={searchQuery}
@@ -190,77 +181,68 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
                 onKeyDown={handleSearchKeyDown}
                 placeholder="Search this project…"
                 aria-label="Search this project's system map"
-                className="w-48 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted"
+                className="w-44 bg-transparent text-sm text-ink outline-none placeholder:text-faint"
               />
-              </>)}
-              <button
-                type="button"
-                onClick={() => setShowCommandPalette(true)}
-                className="hidden items-center gap-1.5 rounded bg-card px-1.5 py-0.5 text-[11px] font-medium text-text-secondary hover:bg-card-hover lg:inline-flex"
-                aria-keyshortcuts="Control+K Meta+K"
-              >
-                Go to
-                <kbd className="font-sans text-text-muted">{shortcut} K</kbd>
-              </button>
-            </div>
+            </>)}
+            <button
+              type="button"
+              onClick={() => setShowCommandPalette(true)}
+              className="hidden items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-muted hover:bg-fill hover:text-ink lg:inline-flex"
+              aria-keyshortcuts="Control+K Meta+K"
+            >
+              Go to
+              <kbd className="font-sans text-faint">{shortcut} K</kbd>
+            </button>
+          </div>
 
-            <LiveIndicator status={status} />
+          <LiveIndicator status={status} />
 
             <div className="relative" ref={menuRef}>
               <button
                 ref={menuButtonRef}
                 type="button"
                 onClick={() => setShowUserMenu((v) => !v)}
-                className="flex min-h-11 items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-card-hover"
-                // The name it is called by starts with what it shows: the person's name and role, then what it opens
+                className="flex h-11 w-11 items-center justify-center rounded-full"
                 aria-label={user ? `${name} ${user.role} account menu` : "Account menu"}
                 aria-expanded={showUserMenu}
                 aria-haspopup="menu"
               >
                 {/* The initials are drawn, not written: a picture of the person, not words a screen reader's name must repeat */}
                 <span
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-accent-purple/30 bg-accent-purple/10 text-xs font-bold text-accent-purple before:content-[attr(data-initials)]"
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-brand/10 text-xs font-semibold text-brand before:content-[attr(data-initials)]"
                   data-initials={initials}
                   aria-hidden="true"
                 />
-                {user && (
-                  <span className="hidden flex-col items-start lg:flex">
-                    {/* Name, a space, role: the words it shows are read as words, "ana admin", and so are part of its name (WCAG 2.5.3) */}
-                    <span className="text-xs font-medium text-text-primary">{name}</span>{' '}
-                    <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${ROLE_STYLES[user.role] ?? ROLE_STYLES.viewer}`}>
-                      {user.role}
-                    </span>
-                  </span>
-                )}
               </button>
 
               {showUserMenu && (
                 <div
-                  className="absolute right-0 top-full z-50 mt-1 w-52 overflow-hidden rounded-xl border border-border bg-surface shadow-2xl"
+                  className="absolute right-0 top-full z-50 mt-1 w-60 overflow-hidden rounded-xl border border-edge bg-overlay py-1 shadow-lg"
                   role="menu"
                   aria-label="Account"
                   tabIndex={-1}
                   onKeyDown={handleMenuKeyDown}
                 >
                   {user && (
-                    <div className="border-b border-border px-4 py-3" role="presentation">
-                      <p className="text-sm font-medium text-text-primary">{name}</p>
-                      <p className="text-xs text-text-secondary">{user.role}</p>
+                    <div className="mb-1 border-b border-line px-4 pb-2.5 pt-2" role="presentation">
+                      <p className="text-sm font-medium text-ink">{name}</p>
+                      <p className="text-xs text-muted">{user.role}</p>
                     </div>
                   )}
                   <Link
                     href="/account"
                     onClick={() => setShowUserMenu(false)}
-                    className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-text-secondary hover:bg-card-hover focus:bg-card"
+                    className={MENU_ITEM}
                     role="menuitem"
                   >
                     <UserRound className="h-4 w-4" aria-hidden="true" />
                     Your account
                   </Link>
+                  <ThemeMenu className={MENU_ITEM} />
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-red-300 hover:bg-card-hover focus:bg-card"
+                    className={MENU_ITEM}
                     role="menuitem"
                   >
                     <LogOut className="h-4 w-4" aria-hidden="true" />
@@ -269,9 +251,17 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
                 </div>
               )}
             </div>
-          </div>
         </div>
-        {actions && <div className="mt-3 flex flex-wrap items-center gap-2">{actions}</div>}
+      </div>
+
+      <header className="px-6 pt-6 max-sm:px-4 max-sm:pt-5" aria-label="Page header">
+        <div className="mx-auto flex w-full max-w-[var(--rc-content-max)] flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold tracking-tight text-ink">{title}</h1>
+            {subtitle && <p className="mt-0.5 text-sm text-muted wrap-anywhere">{subtitle}</p>}
+          </div>
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        </div>
       </header>
 
       <CommandPalette open={showCommandPalette} onClose={closePalette} />

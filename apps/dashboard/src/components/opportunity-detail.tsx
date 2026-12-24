@@ -74,8 +74,8 @@ export function impactLabel(o: Pick<Opportunity, 'expected_impact'>): string {
 
 function Block({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
   return (
-    <section className={clsx('rounded-xl border border-border bg-card p-4', className)}>
-      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-secondary">{title}</h3>
+    <section className={clsx('rounded-xl border border-line bg-surface p-4', className)}>
+      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">{title}</h3>
       {children}
     </section>
   );
@@ -88,9 +88,9 @@ function Block({ title, children, className }: { title: string; children: React.
  */
 function Statements({ text }: { text: string }) {
   const statements = text.split('\n').map((line) => line.trim()).filter((line) => line !== '');
-  if (statements.length <= 1) return <p className="text-sm text-text-primary"><Inline text={statements[0] ?? ''} /></p>;
+  if (statements.length <= 1) return <p className="text-sm text-ink"><Inline text={statements[0] ?? ''} /></p>;
   return (
-    <ul className="list-disc space-y-2 pl-5 text-sm text-text-primary marker:text-text-secondary">
+    <ul className="list-disc space-y-2 pl-5 text-sm text-ink marker:text-muted">
       {statements.map((statement, i) => <li key={i} className="break-words"><Inline text={statement} /></li>)}
     </ul>
   );
@@ -100,7 +100,7 @@ function Statements({ text }: { text: string }) {
 function FoundAt({ places }: { places: Opportunity['locations'] }) {
   const shown = places.slice(0, 20);
   return (
-    <ul className="mt-3 space-y-1 text-xs text-text-secondary" aria-label="Where it was found">
+    <ul className="mt-3 space-y-1 text-xs text-muted" aria-label="Where it was found">
       {shown.map((l, i) => <li key={`${placeName(l)}-${i}`}><code className="wrap-anywhere">{placeName(l)}</code></li>)}
       {places.length > shown.length && <li>and {plural(places.length - shown.length, 'more place')}</li>}
     </ul>
@@ -112,19 +112,19 @@ function ImpactBlock({ opportunity }: { opportunity: Opportunity }) {
   const q = impact.quantification;
   return (
     <Block title="Expected impact">
-      <p className="text-sm text-text-primary">{impact.summary}</p>
+      <p className="text-sm text-ink">{impact.summary}</p>
       {q?.status === 'quantified' ? (
         <div className="mt-3 space-y-2" data-testid="impact-quantified">
-          <p className="text-lg font-semibold text-text-primary">
+          <p className="text-lg font-semibold text-ink">
             {q.metric}: <span className="tabular-nums">{formatRange(q)}</span>
           </p>
-          <p className="text-sm text-text-secondary">
-            <span className="font-medium text-text-primary">Formula:</span> <code className="break-words">{q.formula}</code>
+          <p className="text-sm text-muted">
+            <span className="font-medium text-ink">Formula:</span> <code className="break-words">{q.formula}</code>
           </p>
           {q.assumptions.length > 0 && (
             <div>
-              <p className="text-sm font-medium text-text-primary">Assumptions</p>
-              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-text-secondary">
+              <p className="text-sm font-medium text-ink">Assumptions</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-muted">
                 {q.assumptions.map((a) => (
                   <li key={a}>{a}</li>
                 ))}
@@ -134,21 +134,21 @@ function ImpactBlock({ opportunity }: { opportunity: Opportunity }) {
         </div>
       ) : (
         <div className="mt-3" data-testid="impact-not-quantified">
-          <p className="flex items-center gap-2 text-sm font-semibold text-amber-200">
+          <p className="flex items-center gap-2 text-sm font-semibold text-muted">
             <CircleSlash className="h-4 w-4" aria-hidden="true" />
             Impact not quantified
           </p>
           {q?.missing_data && q.missing_data.length > 0 ? (
             <>
-              <p className="mt-1 text-sm text-text-secondary">Data needed to quantify it:</p>
-              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-text-secondary">
+              <p className="mt-1 text-sm text-muted">Data needed to quantify it:</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-muted">
                 {q.missing_data.map((m) => (
                   <li key={m}>{m}</li>
                 ))}
               </ul>
             </>
           ) : (
-            <p className="mt-1 text-sm text-text-secondary">The server did not state which data is missing.</p>
+            <p className="mt-1 text-sm text-muted">No runtime data measures this effect.</p>
           )}
         </div>
       )}
@@ -248,13 +248,13 @@ function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onC
   }
 
   return (
-    <section aria-label="Decision" className="rounded-xl border border-accent-purple/25 bg-accent-purple/[0.06] p-4">
+    <section aria-label="Decision" className="rounded-lg border border-edge bg-canvas p-4">
       <div className="mb-2"><OpportunityStatusBadge status={opportunity.status} /></div>
-      <p className="text-sm text-text-primary" data-testid="status-guidance">
+      <p className="text-sm text-ink" data-testid="status-guidance">
         <span className="font-semibold">{STATUS_NAME[opportunity.status]}.</span> {statusGuidance(opportunity)}
       </p>
       {opportunity.issue && (
-        <p className="mt-2 text-xs text-text-secondary" data-testid="issue-link">
+        <p className="mt-2 text-xs text-muted" data-testid="issue-link">
           Tracked as{' '}
           <a href={opportunity.issue.url} target="_blank" rel="noopener noreferrer" className="text-link">
             issue #{opportunity.issue.number}
@@ -279,25 +279,25 @@ function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onC
         </div>
       )}
       {canDecide && rejecting && (
-        <form onSubmit={submitRejection} className="mt-3 space-y-3 rounded-lg border border-white/10 bg-base/60 p-3">
+        <form onSubmit={submitRejection} className="mt-3 space-y-3 rounded-lg border border-line bg-canvas/60 p-3">
           <fieldset className="space-y-1.5 text-sm">
-            <legend className="mb-1 text-xs text-text-secondary">Why reject it?</legend>
-            <label className="flex items-start gap-2 text-text-primary">
+            <legend className="mb-1 text-xs text-muted">Why reject it?</legend>
+            <label className="flex items-start gap-2 text-ink">
               <input type="radio" name="why" checked={falsePositive === true} onChange={() => setFalsePositive(true)} className="mt-1" />
               <span>
                 The finding is wrong here (false positive)
-                <span className="block text-xs text-text-secondary">Lowers this rule&apos;s confidence for the project.</span>
+                <span className="block text-xs text-muted">Lowers this rule&apos;s confidence for the project.</span>
               </span>
             </label>
-            <label className="flex items-start gap-2 text-text-primary">
+            <label className="flex items-start gap-2 text-ink">
               <input type="radio" name="why" checked={falsePositive === false} onChange={() => setFalsePositive(false)} className="mt-1" />
               <span>
                 It is real, but not worth doing
-                <span className="block text-xs text-text-secondary">The rule&apos;s confidence is unchanged.</span>
+                <span className="block text-xs text-muted">The rule&apos;s confidence is unchanged.</span>
               </span>
             </label>
           </fieldset>
-          <label className="block text-xs text-text-secondary">
+          <label className="block text-xs text-muted">
             <span className="mb-1 block">Reason (optional)</span>
             <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={2000} placeholder="e.g. generated code; checked by hand" className={inputClass} />
           </label>
@@ -309,16 +309,16 @@ function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onC
               Cancel
             </button>
           </div>
-          <p className="text-xs text-text-secondary">
+          <p className="text-xs text-muted">
             To accept one location on purpose instead, put <code>recurrsive-ignore &lt;rule&gt; -- &lt;reason&gt;</code> on its line.
           </p>
         </form>
       )}
       {!canDecide && moves.length > 0 && user && (
-        <p className="mt-2 text-xs text-text-secondary">Analysts and admins record decisions on opportunities.</p>
+        <p className="mt-2 text-xs text-muted">Analysts and admins record decisions on opportunities.</p>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-sm text-state-danger">
+        <p role="alert" className="mt-2 text-sm text-danger">
           {error}
         </p>
       )}
@@ -360,8 +360,8 @@ function OutcomeBlock({ opportunity: o }: { opportunity: Opportunity }) {
       <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[max-content_1fr]" data-testid="outcome">
         {rows.map(([k, v]) => (
           <div key={k} className="contents">
-            <dt className="text-text-secondary">{k}</dt>
-            <dd className="break-words text-text-primary">{v}</dd>
+            <dt className="text-muted">{k}</dt>
+            <dd className="break-words text-ink">{v}</dd>
           </div>
         ))}
       </dl>
@@ -372,23 +372,23 @@ function OutcomeBlock({ opportunity: o }: { opportunity: Opportunity }) {
 /** The model's reading of this opportunity: what is wrong here, each finding it checked, its priority and effort here, a fix plan. */
 function ExplanationBlock({ explanation: e, locations, apart }: { explanation: OpportunityExplanation; locations: number; /** The readings of places this page shows no code of. */ apart: readonly FindingReading[] }) {
   return (
-    <Block title="Explanation" className="border-purple-500/30 bg-purple-500/[0.06]">
-      <p className="mb-2 flex flex-wrap items-center gap-2 text-xs text-purple-100" data-testid="explanation-label">
+    <Block title="Explanation">
+      <p className="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted" data-testid="explanation-label">
         <Bot className="h-4 w-4" aria-hidden="true" />
         Written by a language model ({e.model}) on {formatDateTime(e.generated_at)}. It reads the rule&apos;s findings and numbers in
         this project&apos;s context and changes none of them.
       </p>
-      <p className="text-sm text-text-primary"><Inline text={e.summary} /></p>
+      <p className="text-sm text-ink"><Inline text={e.summary} /></p>
       {e.findings.length > 0 && (
         <div className="mt-3">
-          <p className="text-sm font-medium text-text-primary">
+          <p className="text-sm font-medium text-ink">
             {apart.length === e.findings.length ? 'Findings checked' : 'Findings checked beside their code'} ({e.findings.length} of {plural(locations, 'location')}, those whose code the model read)
           </p>
           {apart.length > 0 && (
             <ul className="mt-1 space-y-1.5" data-testid="explanation-findings">
               {apart.map((f) => (
                 <li key={f.location}>
-                  <code className="text-sm text-text-primary wrap-anywhere">{f.location}</code>
+                  <code className="text-sm text-ink wrap-anywhere">{f.location}</code>
                   <Reading reading={f} />
                 </li>
               ))}
@@ -396,18 +396,18 @@ function ExplanationBlock({ explanation: e, locations, apart }: { explanation: O
           )}
         </div>
       )}
-      <p className="mt-3 text-sm text-text-primary" data-testid="explanation-priority">
+      <p className="mt-3 text-sm text-ink" data-testid="explanation-priority">
         <span className="font-medium">Priority here: </span>
         {e.priority}
       </p>
-      <p className="mt-2 text-sm text-text-primary" data-testid="explanation-effort">
+      <p className="mt-2 text-sm text-ink" data-testid="explanation-effort">
         <span className="font-medium">Effort here: </span>
         {e.effort}
       </p>
       {e.steps.length > 0 && (
         <div className="mt-3">
-          <p className="text-sm font-medium text-text-primary">Fix plan</p>
-          <ol className="mt-1 list-decimal space-y-1 pl-5 text-sm text-text-primary">
+          <p className="text-sm font-medium text-ink">Fix plan</p>
+          <ol className="mt-1 list-decimal space-y-1 pl-5 text-sm text-ink">
             {e.steps.map((s) => (
               <li key={s}>{s}</li>
             ))}
@@ -416,8 +416,8 @@ function ExplanationBlock({ explanation: e, locations, apart }: { explanation: O
       )}
       {e.caveats.length > 0 && (
         <div className="mt-3">
-          <p className="text-sm font-medium text-text-primary">Caveats</p>
-          <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-text-secondary">
+          <p className="text-sm font-medium text-ink">Caveats</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-muted">
             {e.caveats.map((c) => (
               <li key={c}>{c}</li>
             ))}
@@ -432,18 +432,18 @@ function ExplanationBlock({ explanation: e, locations, apart }: { explanation: O
 function PriorityBlock({ ranking: r }: { ranking: Ranking }) {
   return (
     <Block title="Priority">
-      <p className="text-lg font-semibold tabular-nums text-text-primary" data-testid="priority-rank">
+      <p className="text-lg font-semibold tabular-nums text-ink" data-testid="priority-rank">
         {r.rank !== null ? `Rank ${r.rank} of ${r.of} open` : 'Not ranked (decided)'}
-        {r.rank !== null && <> <span className="ml-1 text-sm font-normal text-text-secondary">score {r.score.toFixed(2)}</span></>}
+        {r.rank !== null && <> <span className="ml-1 text-sm font-normal text-muted">score {r.score.toFixed(2)}</span></>}
       </p>
       {r.rank !== null ? (
-        <p className="mt-1 text-sm tabular-nums text-text-secondary" data-testid="priority-formula">
+        <p className="mt-1 text-sm tabular-nums text-muted" data-testid="priority-formula">
           {r.formula}
         </p>
       ) : (
-        <p className="mt-1 text-sm text-text-secondary">Decided opportunities need no more work, so they rank below every open one.</p>
+        <p className="mt-1 text-sm text-muted">Decided opportunities need no more work, so they rank below every open one.</p>
       )}
-      <p className="mt-1 text-xs text-text-secondary">
+      <p className="mt-1 text-xs text-muted">
         Open opportunities are ranked by this value, the risk a fix removes per hour of work: the severity weights of its locations (critical 40, high 10, medium 3, low 1) times the rule&apos;s confidence, divided by the effort. The score is 1 − e^(−priority/10).
       </p>
     </Block>
@@ -469,7 +469,7 @@ function MissingExplanation({ opportunityId, isAdmin }: { opportunityId: string;
   const reason = missingExplanationReason(history.data.find((r) => r.status === 'success'), opportunityId);
   return (
     <Block title="Explanation">
-      <p className="text-sm text-text-secondary" data-testid="explanation-missing">
+      <p className="text-sm text-muted" data-testid="explanation-missing">
         <Bot className="mr-1.5 inline h-4 w-4" aria-hidden="true" />
         No explanation yet. {reason.text}
         {reason.settings && isAdmin ? <> <Link href="/settings" className="underline underline-offset-2">Workspace settings</Link></> : null}
@@ -499,7 +499,7 @@ function WhatIsWrong({ opportunity: o }: { opportunity: Opportunity & Partial<Op
       <Statements text={o.problem} />
       {o.locations.length > 0 && <FoundAt places={o.locations} />}
       {counted.map((ev) => (
-        <div key={ev.id} className="mt-3 text-sm text-text-secondary">
+        <div key={ev.id} className="mt-3 text-sm text-muted">
           <p>{ev.description}</p>
           <EvidenceCommits evidence={ev} />
         </div>
@@ -514,16 +514,16 @@ function Head({ opportunity: o }: { opportunity: Opportunity }) {
     <header>
       <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
         <SeverityBadge severity={o.severity} />
-        <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-text-secondary">{humanize(o.category)}</span>
-        <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-text-secondary">{kindLabel(o.type)}</span>
+        <span className="rounded-full border border-line bg-fill px-2 py-0.5 text-muted">{humanize(o.category)}</span>
+        <span className="rounded-full border border-line bg-fill px-2 py-0.5 text-muted">{kindLabel(o.type)}</span>
         {o.ranking.rank !== null && (
-          <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 tabular-nums text-text-secondary">
+          <span className="rounded-full border border-line bg-fill px-2 py-0.5 tabular-nums text-muted">
             Rank {o.ranking.rank} of {o.ranking.of}
           </span>
         )}
       </div>
-      <h2 className="text-xl font-bold leading-snug text-text-primary">{o.title}</h2>
-      <p className="mt-1 text-xs text-text-secondary">
+      <h2 className="text-xl font-bold leading-snug text-ink">{o.title}</h2>
+      <p className="mt-1 text-xs text-muted">
         Rule {o.reasoning.proposer.replace(/^rule:/, '')} · updated {formatDateTime(o.updated_at)}
       </p>
     </header>
@@ -554,7 +554,7 @@ export default function OpportunityDetail({
       <WhatIsWrong opportunity={o} />
 
       <Block title="Recommendation">
-        <p className="text-sm text-text-primary"><Inline text={o.recommendation} /></p>
+        <p className="text-sm text-ink"><Inline text={o.recommendation} /></p>
       </Block>
 
       {o.explanation ? (
@@ -569,30 +569,30 @@ export default function OpportunityDetail({
 
       <div className="grid gap-4 md:grid-cols-2">
         <Block title="Effort">
-          <p className="text-lg font-semibold tabular-nums text-text-primary" data-testid="effort-hours">
+          <p className="text-lg font-semibold tabular-nums text-ink" data-testid="effort-hours">
             {o.effort.estimated_hours !== undefined ? formatHours(o.effort.estimated_hours) : 'Not estimated'}
-            <span className="ml-2 text-sm font-normal text-text-secondary">size {o.effort.t_shirt.toUpperCase()}</span>
+            <span className="ml-2 text-sm font-normal text-muted">size {o.effort.t_shirt.toUpperCase()}</span>
           </p>
           {effort ? (
-            <p className="mt-1 text-sm text-text-secondary">{effort}</p>
+            <p className="mt-1 text-sm text-muted">{effort}</p>
           ) : (
-            <p className="mt-1 text-sm text-text-secondary">The server did not state how this estimate was made.</p>
+            <p className="mt-1 text-sm text-muted">The server did not state how this estimate was made.</p>
           )}
           {o.effort.skills_required.length > 0 && (
-            <p className="mt-2 text-xs text-text-secondary">Skills: {o.effort.skills_required.join(', ')}</p>
+            <p className="mt-2 text-xs text-muted">Skills: {o.effort.skills_required.join(', ')}</p>
           )}
         </Block>
         <Block title="Confidence">
-          <p className="text-lg font-semibold tabular-nums text-text-primary" data-testid="confidence">
+          <p className="text-lg font-semibold tabular-nums text-ink" data-testid="confidence">
             {formatPercent(o.confidence)}
           </p>
-          <p className="mt-1 text-sm text-text-secondary">{confidenceBasis ?? 'The server did not state a basis for this confidence.'}</p>
+          <p className="mt-1 text-sm text-muted">{confidenceBasis ?? 'The server did not state a basis for this confidence.'}</p>
         </Block>
       </div>
 
       {other.length > 0 && (
         <Block title="Other assumptions">
-          <ul className="list-disc space-y-1 pl-5 text-sm text-text-secondary">
+          <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
             {other.map((a) => (
               <li key={a}>{a}</li>
             ))}
@@ -602,23 +602,23 @@ export default function OpportunityDetail({
 
       <Block title="Validation plan">
         {o.validation.steps.length > 0 ? (
-          <ol className="list-decimal space-y-1.5 pl-5 text-sm text-text-primary" data-testid="validation-steps">
+          <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink" data-testid="validation-steps">
             {o.validation.steps.map((s, i) => (
               <li key={`${i}-${s.description}`}>
-                {s.description} <span className="text-xs text-text-secondary">({humanize(s.type)})</span>
+                {s.description} <span className="text-xs text-muted">({humanize(s.type)})</span>
               </li>
             ))}
           </ol>
         ) : (
-          <p className="text-sm text-text-secondary">No validation steps were provided.</p>
+          <p className="text-sm text-muted">No validation steps were provided.</p>
         )}
         {o.validation.success_criteria.length > 0 && (
           <div className="mt-3">
-            <p className="text-sm font-medium text-text-primary">Success criteria</p>
-            <ul className="mt-1 space-y-1 text-sm text-text-secondary">
+            <p className="text-sm font-medium text-ink">Success criteria</p>
+            <ul className="mt-1 space-y-1 text-sm text-muted">
               {o.validation.success_criteria.map((c) => (
                 <li key={c} className="flex items-start gap-2">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-300" aria-hidden="true" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
                   {c}
                 </li>
               ))}
@@ -629,9 +629,9 @@ export default function OpportunityDetail({
 
       {(o.risk.description || o.risk.mitigations.length > 0) && (
         <Block title={`Risk of the change: ${o.risk.level}`}>
-          <p className="text-sm text-text-primary">{o.risk.description}</p>
+          <p className="text-sm text-ink">{o.risk.description}</p>
           {o.risk.mitigations.length > 0 && (
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-text-secondary">
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted">
               {o.risk.mitigations.map((m) => (
                 <li key={m}>{m}</li>
               ))}
@@ -642,7 +642,7 @@ export default function OpportunityDetail({
 
       <OutcomeBlock opportunity={o} />
 
-      <p className="text-xs text-text-secondary">
+      <p className="text-xs text-muted">
         ID <code>{o.id}</code>
         {o.related.length > 0 && (
           <>

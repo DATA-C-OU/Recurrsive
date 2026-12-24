@@ -44,7 +44,7 @@ export function AuthGuard({ children }: { children: ReactNode }) {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-base">
+      <div className="flex min-h-screen items-center justify-center bg-canvas">
         <LoadingState label="Checking your session…" />
       </div>
     );

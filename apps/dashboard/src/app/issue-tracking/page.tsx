@@ -34,7 +34,7 @@ type Result = { ok: boolean; message: string } | null;
 function Feedback({ result }: { result: Result }) {
   if (!result) return null;
   return (
-    <p role={result.ok ? 'status' : 'alert'} className={`mt-2 text-sm ${result.ok ? 'text-green-200' : 'text-red-200'}`}>
+    <p role={result.ok ? 'status' : 'alert'} className={`mt-2 text-sm ${result.ok ? 'text-success' : 'text-danger'}`}>
       {result.message}
     </p>
   );
@@ -83,15 +83,15 @@ function TokensSection({ data, onChanged }: { data: IssueConnections; onChanged:
       description="One per GitHub host, used for every tracked project on it. Use a fine-grained token limited to the tracked repositories with Issues: read and write and nothing else: issues and comments appear as the token's owner. It is not the read-only token Repository access uses to clone."
     >
       <form onSubmit={save} className="grid gap-2 md:grid-cols-4 md:items-end" aria-label="Save an issues token">
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">Host</span>
           <input required value={host} onChange={(e) => setHost(e.target.value)} className={inputClass} placeholder="github.com" />
         </label>
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">Token</span>
           <input required type="password" value={token} onChange={(e) => setToken(e.target.value)} className={inputClass} autoComplete="new-password" minLength={8} />
         </label>
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">API address (GitHub Enterprise, optional)</span>
           <input type="url" value={apiUrl} onChange={(e) => setApiUrl(e.target.value)} className={inputClass} placeholder="https://host/api/v3" autoComplete="off" />
         </label>
@@ -102,15 +102,15 @@ function TokensSection({ data, onChanged }: { data: IssueConnections; onChanged:
       </form>
       <Feedback result={result} />
       {data.hosts.length === 0 ? (
-        <p className="mt-4 text-sm text-text-secondary">No token yet: no project can be tracked until its host has one.</p>
+        <p className="mt-4 text-sm text-muted">No token yet: no project can be tracked until its host has one.</p>
       ) : (
-        <ul className="mt-4 divide-y divide-white/5">
+        <ul className="mt-4 divide-y divide-line">
           {data.hosts.map((h) => (
             <li key={h.host} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
-              <span className="min-w-0 break-words text-text-primary">
-                <KeyRound className="mr-2 inline h-4 w-4 text-text-secondary" aria-hidden="true" />
+              <span className="min-w-0 break-words text-ink">
+                <KeyRound className="mr-2 inline h-4 w-4 text-muted" aria-hidden="true" />
                 {h.host}{' '}
-                <span className="text-xs text-text-secondary">
+                <span className="text-xs text-muted">
                   through {h.api_url} · saved {formatDateTime(h.created_at)} by {h.created_by}
                 </span>
               </span>
@@ -166,30 +166,30 @@ function ProjectRow({ project: p, hasToken, onChanged }: { project: IssueTrackin
     <li className="py-3" data-testid={`tracking-${p.slug}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 text-sm">
-          <Link href={`/projects/${encodeURIComponent(p.slug)}/opportunities`} className="font-medium text-text-primary hover:underline">
+          <Link href={`/projects/${encodeURIComponent(p.slug)}/opportunities`} className="font-medium text-ink hover:underline">
             {p.project}
           </Link>
-          <p className="break-words text-xs text-text-secondary">
+          <p className="break-words text-xs text-muted">
             {p.repository ? `${p.host}/${p.repository}` : 'Not a repository on a GitHub host: only GitHub and GitHub Enterprise issues are supported.'}
           </p>
           {p.tracked && (
-            <p className="mt-1 text-xs text-text-secondary">
+            <p className="mt-1 text-xs text-muted">
               Since {formatDateTime(p.enabled_at)} by {p.enabled_by} · {plural(p.open_issues, 'open issue')}, {p.closed_issues} closed
             </p>
           )}
-          {pending && <p className="mt-1 text-xs text-text-secondary">{pending}</p>}
+          {pending && <p className="mt-1 text-xs text-muted">{pending}</p>}
           {p.withheld > 0 && (
-            <p className="mt-1 text-xs text-amber-200" data-testid="withheld">
+            <p className="mt-1 text-xs text-warning" data-testid="withheld">
               {p.public
                 ? `Public repository: ${plural(p.withheld, 'security or privacy opportunity is', 'security or privacy opportunities are')} not opened as issues, where anyone could read them before the fix. Report them privately, as a security advisory.`
                 : `${plural(p.withheld, 'security or privacy opportunity is', 'security or privacy opportunities are')} opened as issues only if the repository is private; its visibility is read when tracking is turned on.`}
             </p>
           )}
           {p.repository && !hasToken && !p.tracked && (
-            <p className="mt-1 text-xs text-text-secondary">Save a token for {p.host} above to track it.</p>
+            <p className="mt-1 text-xs text-muted">Save a token for {p.host} above to track it.</p>
           )}
           {p.last_error && (
-            <p role="alert" className="mt-1 break-words text-xs text-red-200">
+            <p role="alert" className="mt-1 break-words text-xs text-danger">
               The last call to the tracker failed ({formatDateTime(p.last_error.at)}): {p.last_error.message}
             </p>
           )}
@@ -226,7 +226,7 @@ function ProjectsSection({ data, onChanged }: { data: IssueConnections; onChange
           }
         />
       ) : (
-        <ul className="divide-y divide-white/5">
+        <ul className="divide-y divide-line">
           {data.projects.map((p) => (
             <ProjectRow key={p.project_id} project={p} hasToken={p.host !== null && hosts.has(p.host)} onChanged={onChanged} />
           ))}

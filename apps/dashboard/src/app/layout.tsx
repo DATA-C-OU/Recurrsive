@@ -1,10 +1,12 @@
 export const dynamic = 'force-dynamic';
 
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import Sidebar from "@/components/sidebar";
 import { Providers } from "@/components/providers";
+import { THEME_SCRIPT } from "../../../../packages/brand/theme";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -26,26 +28,33 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0b0f15",
+  // The light canvas; the page sets it to its own once a theme is chosen (packages/brand/theme.ts)
+  themeColor: "#f9fafb",
   width: "device-width",
   initialScale: 1,
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  // The policy runs only scripts that carry this response's nonce (src/proxy.ts)
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
-    <html lang="en" className={`dark ${inter.variable}`}>
-      <body className="bg-base text-text-primary font-sans">
+    // The theme a person chose is on <html> before React reads it: that one attribute is the browser's to say
+    <html lang="en" className={inter.variable} suppressHydrationWarning>
+      <head>
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
+      <body className="bg-canvas font-sans text-ink">
         <Providers>
           <a href="#main-content" className="skip-nav">
             Skip to main content
           </a>
           <div className="flex min-h-screen">
             <Sidebar />
-            <main id="main-content" className="flex-1 min-w-0 overflow-y-auto">
+            <main id="main-content" className="min-w-0 flex-1">
               {children}
             </main>
           </div>

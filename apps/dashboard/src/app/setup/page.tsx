@@ -18,6 +18,7 @@ import { useApi } from '@/hooks/useApi';
 import { getSetupStatus } from '@/lib/api';
 import { DataView } from '@/components/data-state';
 import { AuthCard, AuthField, authButtonClass } from '@/components/auth-card';
+import { Callout } from '@/components/callout';
 import {
   EMAIL_MAX,
   PASSWORD_MAX,
@@ -101,8 +102,8 @@ function SetupForm({ tokenRequired }: { tokenRequired: boolean }) {
 
   return (
     <>
-      <h2 className="mb-1 text-lg font-semibold text-text-primary">Create the admin account</h2>
-      <p className="mb-6 text-sm text-text-secondary">This is the first account on this server. You can invite others afterwards.</p>
+      <h2 className="mb-1 text-lg font-semibold text-ink">Create the admin account</h2>
+      <p className="mb-6 text-sm text-muted">This is the first account on this server. You can invite others afterwards.</p>
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {tokenRequired && (
           <AuthField
@@ -161,9 +162,9 @@ function SetupForm({ tokenRequired }: { tokenRequired: boolean }) {
           inputProps={{ type: 'password', value: confirmPassword, onChange: (e) => setConfirmPassword(e.target.value), required: true, autoComplete: 'new-password' }}
         />
         {error && (
-          <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-200">
+          <Callout tone="danger" role="alert">
             {error}
-          </div>
+          </Callout>
         )}
         <button type="submit" disabled={submitting} className={authButtonClass}>
           {submitting ? 'Creating account…' : 'Create admin account'}
@@ -186,7 +187,7 @@ export default function SetupPage() {
   return (
     <AuthCard title="Set up" subtitle="First-run setup">
       <DataView state={status} loadingLabel="Checking setup status…" errorTitle="Could not check setup status">
-        {(s) => (s.setupRequired ? <SetupForm tokenRequired={s.tokenRequired} /> : <p className="text-sm text-text-secondary">Setup is complete. Redirecting to sign in…</p>)}
+        {(s) => (s.setupRequired ? <SetupForm tokenRequired={s.tokenRequired} /> : <p className="text-sm text-muted">Setup is complete. Redirecting to sign in…</p>)}
       </DataView>
     </AuthCard>
   );

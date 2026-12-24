@@ -105,7 +105,7 @@ export function isValidBranch(branch: string): boolean {
 }
 
 /**
- * Where the server analyses a repository (its clone directory for git URLs).
+ * Where the server analyzes a repository (its clone directory for git URLs).
  * One branch of a repository is its own project, so the branch is part of it.
  */
 export function analysedPathOf(repository: string, branch?: string | null): string {
@@ -114,7 +114,7 @@ export function analysedPathOf(repository: string, branch?: string | null): stri
   return path.join(cloneRoot(), createHash('sha256').update(key).digest('hex').slice(0, 12));
 }
 
-/** Where the server analyses a project. */
+/** Where the server analyzes a project. */
 export function analysedPathOfProject(record: Pick<ProjectRecord, 'repository' | 'branch'>): string {
   return analysedPathOf(record.repository, record.branch ?? null);
 }

@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import ScoreGauge, { healthScoreColor } from '../../components/score-gauge';
+import ScoreGauge from '../../components/score-gauge';
 
 describe('ScoreGauge', () => {
   it('renders the score value', () => {
@@ -27,28 +27,14 @@ describe('ScoreGauge', () => {
     expect(container.querySelector('svg')).toBeInTheDocument();
   });
 
-  it('applies different colors based on score ranges', () => {
-    // High score (>= 90) — green
-    const { unmount } = render(<ScoreGauge value={95} />);
-    expect(screen.getByText('95')).toBeInTheDocument();
-    unmount();
-
-    // Medium score (>= 75) — blue
-    render(<ScoreGauge value={80} />);
-    expect(screen.getByText('80')).toBeInTheDocument();
-  });
-
-  it.each([
-    [100, 'var(--rc-success)'],
-    [90, 'var(--rc-success)'],
-    [89, 'var(--rc-info)'],
-    [75, 'var(--rc-info)'],
-    [74, 'var(--rc-warning)'],
-    [40, 'var(--rc-warning)'],
-    [39, 'var(--rc-danger)'],
-    [0, 'var(--rc-danger)'],
-  ])('maps health score %i to semantic token %s', (score, token) => {
-    expect(healthScoreColor(score)).toBe(token);
+  it('takes one color at any score: a score is a number, not a state the product decides', () => {
+    const arcs = [0, 39, 74, 89, 100].map((value) => {
+      const { container, unmount } = render(<ScoreGauge value={value} />);
+      const color = container.querySelectorAll('circle')[1]!.getAttribute('stroke');
+      unmount();
+      return color;
+    });
+    expect(new Set(arcs)).toEqual(new Set(['var(--rc-brand)']));
   });
 
   it('renders with custom size', () => {

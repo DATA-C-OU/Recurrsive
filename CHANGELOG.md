@@ -27,6 +27,23 @@ they remain in the git history.
   (Markdown, HTML, JSON) and, as snippets, in SARIF. An analysis keeps those
   lines for it, credentials redacted: `output.code: false` in a repository's
   configuration keeps none, and an admin can turn it off for a server.
+- Light and dark. The product, the website and the HTML report are drawn from
+  one set of colors, each with a value in both themes: light by default,
+  dark or the same as the device by choice (the account menu, the website's
+  footer), kept in the browser. Text is computed to meet WCAG AA on every surface
+  in both, and the browser check draws every page in both.
+- Quieter pages. One button in the brand's color on a page, for the one thing
+  to do next; a notice is an icon and readable text instead of a paragraph in
+  the color of a warning; a category is a word, a severity a dot and a word;
+  a health score keeps one color at any value, because the product does not
+  judge what it does not measure. The sidebar's groups are plain headings and
+  the browser remembers when it is narrowed. The website's places are one
+  press away instead of behind three menus.
+- The MCP server's analytics resource no longer prints a "Level" of
+  `undefined` for each health dimension, and the HTML report's health table no
+  longer has a column too many: the levels were removed from the index, their
+  columns were not.
+- An impact no runtime data would quantify is said as that, on every surface.
 - A credential redacted on one line is redacted wherever else in the file it
   stands, no preview of one shows more than a quarter of it, and a template's
   expression (`password = '${hash(input)}'`) is not taken for one.

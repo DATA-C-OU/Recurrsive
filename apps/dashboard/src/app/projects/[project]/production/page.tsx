@@ -43,7 +43,7 @@ type Result = { ok: boolean; message: string } | null;
 function Feedback({ result }: { result: Result }) {
   if (!result) return null;
   return (
-    <p role={result.ok ? "status" : "alert"} className={`mt-3 text-sm ${result.ok ? "text-emerald-300" : "text-red-300"}`}>
+    <p role={result.ok ? "status" : "alert"} className={`mt-3 text-sm ${result.ok ? "text-success" : "text-danger"}`}>
       {result.message}
     </p>
   );
@@ -76,7 +76,7 @@ function SourceForm({ current, onSaved, onResult }: { current: Production["sourc
 
   return (
     <form onSubmit={save} aria-label="Production metrics source" className="grid gap-2 md:grid-cols-[2fr_1fr_auto] md:items-end">
-      <label className="text-xs text-text-secondary">
+      <label className="text-xs text-muted">
         <span className="mb-1 block">Metrics URL</span>
         <input
           required
@@ -88,7 +88,7 @@ function SourceForm({ current, onSaved, onResult }: { current: Production["sourc
           autoComplete="off"
         />
       </label>
-      <label className="text-xs text-text-secondary">
+      <label className="text-xs text-muted">
         <span className="mb-1 block">Bearer token {current?.has_token ? "(empty keeps the saved one)" : "(optional)"}</span>
         <input type="password" value={token} onChange={(e) => setToken(e.target.value)} className={inputClass} autoComplete="new-password" />
       </label>
@@ -110,33 +110,33 @@ function SeriesTable({ signals }: { signals: ProductionSignals }) {
       title="Series read"
       description={`${plural(signals.series_count, "series", "series")} at ${formatDateTime(signals.read_at)}${signals.series_truncated ? `; the first ${signals.series.length.toLocaleString("en-US")} by name are kept` : ""}${signals.unparsed_lines > 0 ? `; ${plural(signals.unparsed_lines, "line")} could not be read` : ""}.`}
     >
-      <label className="mb-3 block max-w-sm text-xs text-text-secondary">
+      <label className="mb-3 block max-w-sm text-xs text-muted">
         <span className="mb-1 block">Filter</span>
         <input value={filter} onChange={(e) => setFilter(e.target.value)} className={inputClass} placeholder="e.g. jobs or alert" />
       </label>
       {matching.length === 0 ? (
-        <p className="text-sm text-text-secondary">No series match.</p>
+        <p className="text-sm text-muted">No series match.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">Series read from production</caption>
-            <thead className="text-xs uppercase tracking-wider text-text-secondary">
+            <thead className="text-xs uppercase tracking-wider text-muted">
               <tr>
                 <th scope="col" className="py-2 pr-4 font-medium">Series</th>
                 <th scope="col" className="py-2 text-right font-medium">Value</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/5">
+            <tbody className="divide-y divide-line">
               {matching.slice(0, SHOWN_SERIES).map((s) => (
                 <tr key={s.key}>
-                  <td className="wrap-anywhere py-1.5 pr-4 font-mono text-xs text-text-primary">{s.key}</td>
-                  <td className="py-1.5 text-right font-mono text-xs tabular-nums text-text-primary">{formatValue(s.value)}</td>
+                  <td className="wrap-anywhere py-1.5 pr-4 font-mono text-xs text-ink">{s.key}</td>
+                  <td className="py-1.5 text-right font-mono text-xs tabular-nums text-ink">{formatValue(s.value)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           {matching.length > SHOWN_SERIES && (
-            <p className="mt-2 text-xs text-text-secondary">
+            <p className="mt-2 text-xs text-muted">
               Showing {SHOWN_SERIES} of {matching.length.toLocaleString("en-US")}; filter to narrow.
             </p>
           )}
@@ -151,7 +151,7 @@ function LatestRead({ signals }: { signals: ProductionSignals }) {
   if (!signals.ok) {
     return (
       <Section title="Latest read" description={`${signals.source} at ${formatDateTime(signals.read_at)}`}>
-        <p role="alert" className="flex items-start gap-2 text-sm text-red-200">
+        <p role="alert" className="flex items-start gap-2 text-sm text-danger">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{signals.error ?? "The read failed."} The analysis runs without production evidence until a read succeeds.</span>
         </p>
@@ -177,27 +177,27 @@ function LatestRead({ signals }: { signals: ProductionSignals }) {
 
       <Section title="Alerts" description="Read from ALERTS{alertname, alertstate} or from gauges named *_alert that are 1 while the alert fires.">
         {signals.alerts.length === 0 ? (
-          <p className="text-sm text-text-secondary">The metrics carry no alert series.</p>
+          <p className="text-sm text-muted">The metrics carry no alert series.</p>
         ) : (
           <>
             {firing.length === 0 ? (
-              <p className="flex items-center gap-2 text-sm text-emerald-300">
+              <p className="flex items-center gap-2 text-sm text-success">
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> None of the {plural(signals.alerts.length, "alert")} fires.
               </p>
             ) : (
               <ul className="space-y-1.5">
                 {firing.map((a) => (
                   <li key={a.name} className="flex flex-wrap items-center gap-2 text-sm">
-                    <BellRing className="h-4 w-4 text-red-300" aria-hidden="true" />
-                    <span className="font-medium text-text-primary">{a.name}</span>
-                    <span className="font-mono text-xs text-text-secondary">{a.series}</span>
+                    <BellRing className="h-4 w-4 text-danger" aria-hidden="true" />
+                    <span className="font-medium text-ink">{a.name}</span>
+                    <span className="font-mono text-xs text-muted">{a.series}</span>
                   </li>
                 ))}
               </ul>
             )}
             {quiet.length > 0 && (
-              <details className="mt-3 text-sm text-text-secondary">
-                <summary className="cursor-pointer text-text-primary">{plural(quiet.length, "alert")} not firing</summary>
+              <details className="mt-3 text-sm text-muted">
+                <summary className="cursor-pointer text-ink">{plural(quiet.length, "alert")} not firing</summary>
                 <p className="mt-1 break-words">{quiet.map((a) => a.name).join(", ")}</p>
               </details>
             )}
@@ -206,7 +206,7 @@ function LatestRead({ signals }: { signals: ProductionSignals }) {
       </Section>
 
       <Section title="How the analysis uses it">
-        <ul className="list-disc space-y-1.5 pl-5 text-sm text-text-secondary">
+        <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted">
           <li>
             {signals.ai_spend
               ? <>The measured AI spend (${signals.ai_spend.usd.toFixed(2)} over 24 h, from <code className="wrap-anywhere">{signals.ai_spend.series.join(" + ")}</code>) bounds the impact of any model calls without an output cap that the analysis finds: the money they are part of is between $0 and that amount per day. The share per call is not measured.</>
@@ -301,9 +301,9 @@ export default function ProductionPage() {
               }
             >
               {p.source && (
-                <p className="mb-4 text-sm text-text-primary">
+                <p className="mb-4 text-sm text-ink">
                   <span className="wrap-anywhere">{p.source.url}</span>{" "}
-                  <span className="text-xs text-text-secondary">
+                  <span className="text-xs text-muted">
                     · {p.source.has_token ? "with a token (stored encrypted, never shown)" : "no token"} · saved {formatDateTime(p.source.updated_at)} by {p.source.updated_by}
                   </span>
                 </p>
@@ -311,7 +311,7 @@ export default function ProductionPage() {
               {isAdmin ? (
                 <SourceForm key={p.source?.updated_at ?? "new"} current={p.source} onSaved={(saved) => setOverride(saved)} onResult={setResult} />
               ) : (
-                !p.source && <p className="text-sm text-text-secondary">No metrics source. An admin can connect one here.</p>
+                !p.source && <p className="text-sm text-muted">No metrics source. An admin can connect one here.</p>
               )}
               <Feedback result={result} />
             </Section>
@@ -319,7 +319,7 @@ export default function ProductionPage() {
             {p.signals ? (
               <LatestRead signals={p.signals} />
             ) : p.source ? (
-              <p className="text-sm text-text-secondary">Not read yet.</p>
+              <p className="text-sm text-muted">Not read yet.</p>
             ) : null}
           </>
         )}

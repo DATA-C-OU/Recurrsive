@@ -1,6 +1,6 @@
 # Recurrsive brand identity guidelines
 
-**Version:** 1.0 foundation  
+**Version:** 1.1: light and dark from one set of names  
 **Applies to:** the existing Recurrsive software-analyzer product UI, website, documentation, CLI, API references, MCP, reports, release notes and repository assets.
 
 This document defines how the existing Recurrsive software-analyzer product looks, sounds and identifies itself. The shared design tokens in packages/brand/tokens.css are the implementation source of truth for that product's interface values.
@@ -65,7 +65,7 @@ Do not use a gradient letter R, a text-only substitute where the full lockup fit
 - Use the symbol at 24 CSS pixels or larger in normal product UI.
 - The 64-unit source viewBox may be used down to 16 CSS pixels for a favicon; do not shrink it further for interface controls.
 - At small sizes, keep the complete silhouette and central dot visible. Never crop or animate away either arc.
-- The symbol may be used on the approved graphite surface or a plain, high-contrast neutral. Do not put it over busy photos, patterned textures or colored gradients.
+- The symbol carries its own dark tile, so it is the same on a light and on a dark page. Do not put it over busy photos, patterned textures or colored gradients.
 
 ### Logo misuse
 
@@ -73,38 +73,40 @@ Never stretch, skew, rotate, outline, bevel, add a drop shadow, change the arc c
 
 ## 3. Color system
 
-The exact values live in packages/brand/tokens.css. The table describes the semantic job; app code must consume the semantic token instead of repeating a hex value.
+The values live in packages/brand/tokens.css, once: each is a role with a value in each theme (`light-dark(…, …)`, in OKLCH), and a page is drawn by the names of roles alone. Nothing beside that file writes a color: not a hex value, not a class of a framework's own palette. apps/website/src/lib/brand.test.ts holds the website and the product to it, and the HTML report, which must carry its colors with it, is held to the same values (packages/presentation).
 
-| Role | Token | Value | Use |
-|---|---|---|---|
-| Canvas | --rc-bg-canvas | #0b0f15 | Main page background |
-| Sidebar | --rc-bg-sidebar | #0e141d | Persistent navigation |
-| Surface | --rc-bg-surface | #131b26 | Cards and primary panels |
-| Raised | --rc-bg-raised | #192433 | Hover, selected or nested surface |
-| Primary text | --rc-text-primary | #f2f5f9 | Main reading text |
-| Secondary text | --rc-text-secondary | #b0bdcc | Supporting information |
-| Tertiary text | --rc-text-tertiary | #8797aa | Lower emphasis, still readable |
-| Disabled text | --rc-text-disabled | #8190a4 | Disabled controls and content |
-| Brand violet | --rc-brand | #a99bff | Primary actions, focus and active state |
-| Brand cyan | --rc-brand-secondary | #70d4da | Secondary highlights and relationships |
+| Role | Token | Used for |
+|---|---|---|
+| Canvas, sidebar, surface | `--rc-bg-canvas`, `--rc-bg-sidebar`, `--rc-bg-surface` | The page, the navigation, a card |
+| Raised, overlay, input | `--rc-bg-raised`, `--rc-bg-overlay`, `--rc-bg-input` | Under the pointer; what floats over the page; a field |
+| Fill, strong fill | `--rc-fill`, `--rc-fill-strong` | A chip or a track; the row that is chosen |
+| Lines | `--rc-border-subtle`, `--rc-border`, `--rc-border-strong` | Inside a surface; around a control; around a field (3:1, so it is found) |
+| Text | `--rc-text-primary`, `-secondary`, `-tertiary`, `-disabled`, `-inverse` | Reading; supporting; least; what cannot be used; on a fill of the brand |
+| Brand | `--rc-brand`, `--rc-brand-hover`, `--rc-brand-pressed` | The one thing to press, links, focus, where one is |
+| State | `--rc-success`, `--rc-warning`, `--rc-danger`, `--rc-info` | What happened or needs care, always with a word or an icon |
+| Severity | `--rc-severity-critical` to `-info` | What a finding would cost, and nothing else |
+| Code | `--rc-code-*` | Words of code, and the mark on the lines a result points at |
+| Chart | `--rc-chart-1`, `--rc-chart-2` | The first and the second series of a chart |
 
 ### Color hierarchy
 
-1. Neutral graphite surfaces and text should occupy most of the interface.
-2. Violet is the primary brand/action color. Use it for primary actions, active navigation, text links where a link needs emphasis, and focus.
-3. Cyan is supporting, not a second primary action color. Use it sparingly for relationships and secondary highlights.
-4. Semantic state colors communicate success, warning, danger and information.
-5. Severity colors identify finding severity only.
+1. Neutral surfaces and text are most of every page.
+2. Violet is for the one thing to press here, for links, for focus and for where one is. A page has one primary button; what else can be done is drawn in neutral. A tint of violet is not a decoration.
+3. Teal is supporting, never a second color for actions.
+4. Colors of state say success, warning, danger and information, beside a word or an icon that says it too. The text of a notice is in the color of text: a paragraph in the color of a warning is harder to read, not more urgent.
+5. Colors of severity are for the severity of a finding only.
 
-Do not use category colors to imply urgency. Categories remain neutral labels. Do not use severity colors for confidence, rank, effort, health, analysis status or workflow outcome. Do not use green as a generic positive decoration.
-
-State must be identified by text or a meaningful icon as well as color. Never make color the only way a user can distinguish a status.
+A category is a plain word: it says nothing of urgency. A score is a number in the color of text, and its arc or bar in the brand's: a color that turned from red to green at values nobody measured would be a judgment. Do not use severity colors for confidence, rank, effort, health, analysis status or outcome, nor green as a pleasant color.
 
 ### Contrast and themes
 
-Core text and brand-action colors must meet at least 4.5:1 against the main canvas and surface backgrounds. The conformance test checks the shared core token pairs. Component-level combinations still require their own contrast review.
+There are two themes, and a page is complete in both:
 
-The current product foundation is dark-first. Do not display a theme selector or imply a light theme exists until a complete, tested light token set is implemented across the website and dashboard.
+- **Light is the default**, whatever the device prefers: the product is read beside code reviews, issues and documents, which are light, and long text is read faster dark on light.
+- **Dark, or the same as the device, is a person's choice**: in the account menu of the product, in the footer of the website. It is kept in their browser, sent nowhere, holds on every page and in every open tab, and is applied before the page is drawn (packages/brand/theme.ts).
+- **A report follows the device it is opened on**, because a file has no menu, and paper is always light.
+
+In both, text is read at 4.5:1 or more on every surface, on a tint of each state, on a fill and on a marked line of code; the edge of a field and a series of a chart stand out at 3:1. The brand test computes every pair. The two series of a chart are also told apart by people with any kind of color vision. `scripts/ui-check.mjs` draws every page of the product and the website in both themes and reads each with axe, on every pull request.
 
 ## 4. Typography
 
@@ -142,7 +144,7 @@ Avoid translucent glass, backdrop blur, glowing edges, gradients, excessive pill
 
 ## 6. Components and iconography
 
-- Use the existing shared primitives first: Page, Section, Stat, buttonClass, inputClass, DataView, LoadingState, ErrorState, EmptyState, NoAnalysisState, CategoryBadge, SeverityBadge and the typed opportunity status badge.
+- Use the existing shared primitives first: Page, Section, Stat, buttonClass, inputClass, Callout (something to know before what follows), ShownOnce (a secret or a link shown this once), Tag (a state in a word), DataView, LoadingState, ErrorState, EmptyState, NoAnalysisState, CategoryBadge, SeverityBadge and the typed opportunity status badge.
 - Introduce a new primitive only when it solves a recurring interaction or semantic pattern. A one-off page should compose existing primitives rather than define its own colors, buttons, states or cards.
 - Buttons have a clear hierarchy: primary, secondary and destructive. Use one primary action in a local context; destructive actions are visibly distinct.
 - Fields always have visible labels, instructions where needed, validation and error association.

@@ -7,8 +7,8 @@
  * a newer run failed and why, instead of showing the failed run's zeros.
  */
 
-import { AlertTriangle } from 'lucide-react';
 import type { AnalysisRun } from '@/lib/api';
+import { Callout } from '@/components/callout';
 import { formatDateTime } from '@/lib/format';
 
 /** The newest successful run, and the failed runs newer than it (history is newest first). */
@@ -23,17 +23,13 @@ export function latestRuns(history: readonly AnalysisRun[]): { lastSuccess: Anal
 /** Says that the newest analysis failed, why, and what the page shows instead. */
 export function FailedRunBanner({ failed, lastSuccess }: { failed: AnalysisRun; lastSuccess: AnalysisRun | undefined }) {
   return (
-    <div role="alert" className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/[0.08] px-4 py-3" data-testid="failed-run">
-      <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" aria-hidden="true" />
-      <div className="min-w-0 text-sm">
-        <p className="font-medium text-amber-100">The latest analysis, started {formatDateTime(failed.startedAt)}, failed.</p>
-        {failed.error && <p className="mt-0.5 break-words text-amber-100/90">{failed.error}</p>}
-        <p className="mt-0.5 text-text-secondary">
-          {lastSuccess
-            ? `Showing the last successful analysis, started ${formatDateTime(lastSuccess.startedAt)}.`
-            : 'No analysis of this project has succeeded yet.'}
-        </p>
-      </div>
-    </div>
+    <Callout tone="warning" role="alert" data-testid="failed-run" title={`The latest analysis, started ${formatDateTime(failed.startedAt)}, failed.`}>
+      {failed.error && <p className="mt-0.5">{failed.error}</p>}
+      <p className="mt-0.5 text-muted">
+        {lastSuccess
+          ? `Showing the last successful analysis, started ${formatDateTime(lastSuccess.startedAt)}.`
+          : 'No analysis of this project has succeeded yet.'}
+      </p>
+    </Callout>
   );
 }

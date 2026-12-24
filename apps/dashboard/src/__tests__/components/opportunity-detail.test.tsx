@@ -81,8 +81,15 @@ describe('OpportunityDetail', () => {
     render(<OpportunityDetail opportunity={makeOpportunity()} />);
     const block = screen.getByTestId('impact-not-quantified');
     expect(within(block).getByText('Impact not quantified')).toBeInTheDocument();
-    expect(within(block).getByText('No runtime data source measures this effect')).toBeInTheDocument();
+    expect(within(block).getByText('Dependency latency and error rates from APM or traces')).toBeInTheDocument();
     expect(screen.queryByTestId('impact-quantified')).not.toBeInTheDocument();
+  });
+
+  it('says that nothing measures the effect, where no data would', () => {
+    render(<OpportunityDetail opportunity={makeOpportunity({ expected_impact: { summary: 'Slower.', metrics: [], affected_services: [], quantification: { status: 'not_quantified', missing_data: [] } } })} />);
+    const block = screen.getByTestId('impact-not-quantified');
+    expect(block).toHaveTextContent('No runtime data measures this effect.');
+    expect(within(block).queryByRole('list')).not.toBeInTheDocument();
   });
 
   it('shows a quantified range with its formula and assumptions', () => {

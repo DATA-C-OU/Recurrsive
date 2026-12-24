@@ -44,15 +44,15 @@ const SECURITY = [
 export default function ProductPage() {
   return (
     <>
-      <section style={{ paddingTop: '140px', paddingBottom: 'var(--space-3xl)' }}>
+      <section className="section" style={{ paddingBottom: 'var(--rc-space-16)' }}>
         <div className="container" style={{ textAlign: 'center', maxWidth: 820 }}>
-          <span className="badge badge-accent" style={{ marginBottom: 'var(--space-md)' }}>
+          <span className="badge badge-accent" style={{ marginBottom: 'var(--rc-space-4)' }}>
             <Gauge size={14} /> Product
           </span>
-          <h1 style={{ marginBottom: 'var(--space-lg)' }}>
-            A short list of what to do, <span className="text-gradient">with the evidence attached</span>
+          <h1 style={{ marginBottom: 'var(--rc-space-6)' }}>
+            A short list of what to do, with the evidence attached
           </h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '1.15rem', lineHeight: 1.7 }}>
+          <p style={{ color: 'var(--rc-text-secondary)', fontSize: '1.15rem', lineHeight: 1.7 }}>
             Recurrsive turns a repository&apos;s findings into one ranked opportunity per rule instead of a list of warnings: on the four
             repositories it has been run on, 23 to 539 findings became 3 to 20 opportunities. It closes the loop by checking, on the next
             analysis, whether the rule that found each one still does.
@@ -60,20 +60,20 @@ export default function ProductPage() {
         </div>
       </section>
 
-      <section className="section" style={{ background: 'var(--bg-secondary)' }}>
+      <section className="section" style={{ background: 'var(--rc-bg-sidebar)' }}>
         <div className="container">
-          <h2 style={{ textAlign: 'center', marginBottom: 'var(--space-3xl)' }}>
-            Anatomy of an <span className="text-gradient">opportunity</span>
+          <h2 style={{ textAlign: 'center', marginBottom: 'var(--rc-space-16)' }}>
+            Anatomy of an opportunity
           </h2>
           <div className="grid-2">
             {ANATOMY.map(([title, text]) => (
-              <div key={title} className="glass-card" style={{ padding: 'var(--space-lg)' }}>
-                <h3 style={{ fontSize: '1.05rem', marginBottom: 'var(--space-sm)' }}>{title}</h3>
-                <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7 }}>{text}</p>
+              <div key={title} className="card" style={{ padding: 'var(--rc-space-6)' }}>
+                <h3 style={{ fontSize: '1.05rem', marginBottom: 'var(--rc-space-2)' }}>{title}</h3>
+                <p style={{ color: 'var(--rc-text-secondary)', lineHeight: 1.7 }}>{text}</p>
               </div>
             ))}
           </div>
-          <p style={{ color: 'var(--text-secondary)', textAlign: 'center', marginTop: 'var(--space-xl)', maxWidth: 760, marginInline: 'auto' }}>
+          <p style={{ color: 'var(--rc-text-secondary)', textAlign: 'center', marginTop: 'var(--rc-space-8)', maxWidth: 760, marginInline: 'auto' }}>
             Opportunities are ranked by the risk a fix removes per hour of work: the severity of each location it fixes ×
             the rule&apos;s confidence ÷ the effort, so a cheap fix of a serious, certain problem comes first.
           </p>
@@ -82,19 +82,19 @@ export default function ProductPage() {
 
       <section className="section">
         <div className="container">
-          <h2 style={{ textAlign: 'center', marginBottom: 'var(--space-3xl)' }}>
-            The outcome <span className="text-gradient">loop</span>
+          <h2 style={{ textAlign: 'center', marginBottom: 'var(--rc-space-16)' }}>
+            The outcome loop
           </h2>
           <div className="grid-4">
             {LOOP.map((s) => (
-              <div key={s.title} className="glass-card" style={{ padding: 'var(--space-lg)' }}>
-                <s.icon size={22} style={{ color: 'var(--text-accent)', marginBottom: 'var(--space-sm)' }} aria-hidden="true" />
-                <h3 style={{ fontSize: '1.05rem', marginBottom: 'var(--space-sm)' }}>{s.title}</h3>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', lineHeight: 1.6 }}>{s.text}</p>
+              <div key={s.title} className="card" style={{ padding: 'var(--rc-space-6)' }}>
+                <s.icon size={22} style={{ color: 'var(--rc-brand)', marginBottom: 'var(--rc-space-2)' }} aria-hidden="true" />
+                <h3 style={{ fontSize: '1.05rem', marginBottom: 'var(--rc-space-2)' }}>{s.title}</h3>
+                <p style={{ color: 'var(--rc-text-secondary)', fontSize: '0.92rem', lineHeight: 1.6 }}>{s.text}</p>
               </div>
             ))}
           </div>
-          <p style={{ color: 'var(--text-secondary)', textAlign: 'center', marginTop: 'var(--space-xl)', maxWidth: 760, marginInline: 'auto' }}>
+          <p style={{ color: 'var(--rc-text-secondary)', textAlign: 'center', marginTop: 'var(--rc-space-8)', maxWidth: 760, marginInline: 'auto' }}>
             An opportunity that stops being reported with no change to the code it was found in, and that nobody
             had accepted, is archived as “no longer detected”, never counted as a fix: something else made the rule
             stop, and for a rule that counts commits in a window of the history, time alone does. Two
@@ -104,17 +104,17 @@ export default function ProductPage() {
         </div>
       </section>
 
-      <section className="section" style={{ background: 'var(--bg-secondary)' }}>
+      <section className="section" style={{ background: 'var(--rc-bg-sidebar)' }}>
         <div className="container">
-          <h2 style={{ textAlign: 'center', marginBottom: 'var(--space-3xl)' }}>
-            One pipeline, <span className="text-gradient">every surface</span>
+          <h2 style={{ textAlign: 'center', marginBottom: 'var(--rc-space-16)' }}>
+            One pipeline, every surface
           </h2>
           <div className="grid-4">
             {SURFACES.map((s) => (
-              <div key={s.title} className="glass-card" style={{ padding: 'var(--space-lg)' }}>
-                <s.icon size={22} style={{ color: 'var(--text-accent)', marginBottom: 'var(--space-sm)' }} aria-hidden="true" />
-                <h3 style={{ fontSize: '1.05rem', marginBottom: 'var(--space-sm)' }}>{s.title}</h3>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', lineHeight: 1.6 }}>{s.text}</p>
+              <div key={s.title} className="card" style={{ padding: 'var(--rc-space-6)' }}>
+                <s.icon size={22} style={{ color: 'var(--rc-brand)', marginBottom: 'var(--rc-space-2)' }} aria-hidden="true" />
+                <h3 style={{ fontSize: '1.05rem', marginBottom: 'var(--rc-space-2)' }}>{s.title}</h3>
+                <p style={{ color: 'var(--rc-text-secondary)', fontSize: '0.92rem', lineHeight: 1.6 }}>{s.text}</p>
               </div>
             ))}
           </div>
@@ -123,14 +123,14 @@ export default function ProductPage() {
 
       <section className="section">
         <div className="container" style={{ maxWidth: 900 }}>
-          <h2 style={{ textAlign: 'center', marginBottom: 'var(--space-2xl)' }}>
+          <h2 style={{ textAlign: 'center', marginBottom: 'var(--rc-space-12)' }}>
             <Lock size={26} style={{ verticalAlign: '-3px', marginRight: 8 }} aria-hidden="true" />
             Security and operations
           </h2>
           <div className="grid-2">
             {SECURITY.map((item) => (
-              <div key={item} style={{ display: 'flex', gap: 'var(--space-sm)', alignItems: 'flex-start', color: 'var(--text-secondary)' }}>
-                <Scale size={18} style={{ color: 'var(--text-accent)', flexShrink: 0, marginTop: 3 }} aria-hidden="true" />
+              <div key={item} style={{ display: 'flex', gap: 'var(--rc-space-2)', alignItems: 'flex-start', color: 'var(--rc-text-secondary)' }}>
+                <Scale size={18} style={{ color: 'var(--rc-brand)', flexShrink: 0, marginTop: 3 }} aria-hidden="true" />
                 <span>{item}</span>
               </div>
             ))}
@@ -138,9 +138,9 @@ export default function ProductPage() {
         </div>
       </section>
 
-      <section className="section" style={{ background: 'var(--bg-secondary)' }}>
+      <section className="section" style={{ background: 'var(--rc-bg-sidebar)' }}>
         <div className="container" style={{ textAlign: 'center', maxWidth: 720 }}>
-          <h2 style={{ marginBottom: 'var(--space-md)' }}>See it on your code</h2>
+          <h2 style={{ marginBottom: 'var(--rc-space-4)' }}>See it on your code</h2>
           <a href="/docs/getting-started" className="btn btn-primary btn-lg">
             Get started <ArrowRight size={18} />
           </a>

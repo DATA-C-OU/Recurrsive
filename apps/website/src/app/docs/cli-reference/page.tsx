@@ -47,9 +47,9 @@ export default function CliReferencePage() {
         <p>Given before the command: <code>recurrsive --project web analytics summary</code>.</p>
         <Table head={['Option', 'Meaning']} rows={globalOptions.map(([flag, desc]) => [<code key="f">{flag}</code>, desc])} />
       </Section>
-      <h2 style={{ fontSize: '1.2rem', color: 'var(--text-primary)' }}>Local</h2>
+      <h2 style={{ fontSize: '1.2rem', color: 'var(--rc-text-primary)' }}>Local</h2>
       {local.map(render)}
-      <h2 style={{ fontSize: '1.2rem', color: 'var(--text-primary)' }}>Server</h2>
+      <h2 style={{ fontSize: '1.2rem', color: 'var(--rc-text-primary)' }}>Server</h2>
       {server.map(render)}
     </DocPage>
   );

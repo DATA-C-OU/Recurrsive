@@ -5,6 +5,7 @@ import { OpportunityStatusBadge } from "@/components/opportunity-status-badge";
 import { impactLabel } from "@/components/opportunity-detail";
 import type { Opportunity } from "@/lib/api";
 import { formatHours, formatPercent } from "@/lib/format";
+import { Tag } from '@/components/callout';
 import { useProjectHref } from '@/lib/projects-context';
 
 interface OpportunitiesListProps {
@@ -23,9 +24,9 @@ export default function OpportunitiesList({ opportunities, limit = 5, title = "T
   const top = opportunities.slice(0, limit);
 
   return (
-    <section className="glass-card p-5" aria-labelledby="top-opportunities-title">
+    <section className="card p-5" aria-labelledby="top-opportunities-title">
       <div className="mb-4 flex items-center justify-between">
-        <h3 id="top-opportunities-title" className="text-sm font-semibold text-text-primary">
+        <h3 id="top-opportunities-title" className="text-sm font-semibold text-ink">
           {title}
         </h3>
         <Link href={href("/opportunities")} className="flex items-center gap-1 text-xs font-medium text-link">
@@ -37,9 +38,9 @@ export default function OpportunitiesList({ opportunities, limit = 5, title = "T
       {top.length === 0 ? (
         <div className="py-8 text-center">
           {analyzed ? (
-            <p className="text-sm text-text-secondary">Nothing open: every opportunity of the latest analysis is decided or fixed.</p>
+            <p className="text-sm text-muted">Nothing open: every opportunity of the latest analysis is decided or fixed.</p>
           ) : (
-            <p className="text-sm text-text-secondary">Not analyzed yet: the first analysis lists what to do here.</p>
+            <p className="text-sm text-muted">Not analyzed yet: the first analysis lists what to do here.</p>
           )}
         </div>
       ) : (
@@ -48,21 +49,21 @@ export default function OpportunitiesList({ opportunities, limit = 5, title = "T
             <li key={opp.id}>
               <Link
                 href={href(`/opportunities/${encodeURIComponent(opp.id)}`)}
-                className="block rounded-xl border border-border bg-card p-4 hover:bg-card-hover"
+                className="block rounded-xl border border-line bg-surface p-4 hover:bg-raised"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <p className="line-clamp-2 text-sm font-medium leading-snug text-text-primary">{opp.title}</p>
+                  <p className="line-clamp-2 text-sm font-medium leading-snug text-ink">{opp.title}</p>
                   <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
                     <SeverityBadge severity={opp.severity} />
                     <OpportunityStatusBadge status={opp.status} />
                   </div>
                 </div>
                 {blocking?.has(opp.id) && (
-                  <p className="mt-2 inline-flex rounded-full border border-state-danger/30 bg-state-danger/10 px-2 py-0.5 text-[11px] font-medium text-state-danger">
+                  <Tag tone="danger" className="mt-2">
                     Fails the gate
-                  </p>
+                  </Tag>
                 )}
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-text-secondary">
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
                   <CategoryBadge category={opp.category} />
                   {opp.ranking.rank !== null && <span className="tabular-nums">#{opp.ranking.rank} of {opp.ranking.of}</span>}
                   <span>

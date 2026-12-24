@@ -37,7 +37,7 @@ describe('OpportunitiesList', () => {
   it('shows decision state independently from severity and rank', () => {
     render(<OpportunitiesList opportunities={[makeOpportunity({ status: 'implemented', severity: 'critical' })]} />);
     const item = screen.getByRole('listitem');
-    expect(within(item).getByText('critical')).toBeInTheDocument();
+    expect(within(item).getByText('Critical')).toBeInTheDocument();
     expect(within(item).getByText('Marked fixed')).toHaveAttribute('data-status', 'implemented');
     expect(within(item).queryByText('Fix verified')).not.toBeInTheDocument();
   });

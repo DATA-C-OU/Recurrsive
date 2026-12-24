@@ -283,7 +283,7 @@ the project's threshold for one run.
 
 ### GitHub Action
 
-This repository is a GitHub Action: it builds the CLI, analyses the checkout
+This repository is a GitHub Action: it builds the CLI, analyzes the checkout
 and writes `recurrsive.sarif` (CI runs it on this repository).
 
 ```yaml

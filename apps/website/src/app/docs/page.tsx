@@ -18,21 +18,21 @@ const PAGES = [
 
 export default function DocsPage() {
   return (
-    <div style={{ paddingTop: 'var(--nav-height)' }}>
-      <section className="section">
+    <div>
+      <section className="section-sm">
         <div className="container" style={{ maxWidth: 960 }}>
-          <h1 style={{ marginBottom: 'var(--space-md)' }}>
-            <span className="text-gradient">Documentation</span>
+          <h1 style={{ marginBottom: 'var(--rc-space-4)' }}>
+            Documentation
           </h1>
-          <p style={{ color: 'var(--text-secondary)', marginBottom: 'var(--space-2xl)', lineHeight: 1.7 }}>
+          <p style={{ color: 'var(--rc-text-secondary)', marginBottom: 'var(--rc-space-12)', lineHeight: 1.7 }}>
             Everything here describes the product as it is today. What is planned is in the roadmap on GitHub.
           </p>
           <div className="grid-2">
             {PAGES.map((p) => (
-              <Link key={p.href} href={p.href} className="glass-card" style={{ padding: 'var(--space-xl)', display: 'block' }}>
-                <p.icon size={22} style={{ color: 'var(--text-accent)', marginBottom: 'var(--space-sm)' }} aria-hidden="true" />
-                <h2 style={{ fontSize: '1.2rem', marginBottom: 'var(--space-sm)', color: 'var(--text-primary)' }}>{p.title}</h2>
-                <p style={{ color: 'var(--text-secondary)', lineHeight: 1.6 }}>{p.text}</p>
+              <Link key={p.href} href={p.href} className="card" style={{ padding: 'var(--rc-space-8)', display: 'block' }}>
+                <p.icon size={22} style={{ color: 'var(--rc-brand)', marginBottom: 'var(--rc-space-2)' }} aria-hidden="true" />
+                <h2 style={{ fontSize: '1.2rem', marginBottom: 'var(--rc-space-2)', color: 'var(--rc-text-primary)' }}>{p.title}</h2>
+                <p style={{ color: 'var(--rc-text-secondary)', lineHeight: 1.6 }}>{p.text}</p>
               </Link>
             ))}
           </div>

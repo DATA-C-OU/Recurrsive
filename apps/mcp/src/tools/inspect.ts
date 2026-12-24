@@ -300,7 +300,7 @@ export function registerInspectTools(server: McpServer): void {
     'analyze_impact',
     'List what depends on an entity in the knowledge graph: the files that import a file or module, and the files and ' +
     'manifests that use a dependency or a model, followed transitively. Calls between functions are not extracted, so ' +
-    'for a function, class or endpoint the tool analyses the file that contains it, and says so.',
+    'for a function, class or endpoint the tool analyzes the file that contains it, and says so.',
     {
       entity: z.string().describe(`The entity (a file, module, dependency or model; a function, class or endpoint is answered for its file): ${ENTITY}`),
     },

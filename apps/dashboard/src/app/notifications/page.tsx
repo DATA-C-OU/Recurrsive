@@ -38,17 +38,17 @@ function ChannelRow({ channel, canTest, onSent }: { channel: NotificationChannel
   }
 
   return (
-    <li className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+    <li className="rounded-lg border border-line p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold text-text-primary">
+          <p className="text-sm font-semibold text-ink">
             {channel.channel}{" "}
-            <span className={channel.configured ? "text-green-200" : "text-amber-200"}>
+            <span className={channel.configured ? "text-success" : "text-warning"}>
               · {channel.configured ? "configured" : "not configured"}
             </span>
           </p>
-          <p className="text-sm text-text-secondary">{channel.description}</p>
-          <p className="mt-1 text-xs text-text-secondary">{channel.config_hint}</p>
+          <p className="text-sm text-muted">{channel.description}</p>
+          <p className="mt-1 text-xs text-muted">{channel.config_hint}</p>
         </div>
         {canTest && (
           <div className="flex flex-wrap items-center gap-2">
@@ -65,7 +65,7 @@ function ChannelRow({ channel, canTest, onSent }: { channel: NotificationChannel
         )}
       </div>
       {result && (
-        <p role={result.ok ? "status" : "alert"} className={`mt-2 text-sm ${result.ok ? "text-green-200" : "text-red-200"}`}>
+        <p role={result.ok ? "status" : "alert"} className={`mt-2 text-sm ${result.ok ? "text-success" : "text-danger"}`}>
           {result.message}
         </p>
       )}
@@ -95,11 +95,11 @@ export default function NotificationsPage() {
       <Section title="Delivery log" description="The server keeps the most recent deliveries">
         <DataView state={history} loadingLabel="Loading deliveries…" isEmpty={(p) => p.data.length === 0} empty={<EmptyState title="No notifications sent yet" description="Each notification the server sends is listed here: after an analysis, and when an admin sends a test." />}>
           {(page) => (
-            <ul className="divide-y divide-white/5">
+            <ul className="divide-y divide-line">
               {page.data.map((n) => (
                 <li key={n.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2.5 text-sm">
-                  <span className="text-text-primary">{n.message}</span>
-                  <span className="text-xs text-text-secondary">
+                  <span className="text-ink">{n.message}</span>
+                  <span className="text-xs text-muted">
                     {n.channel} · {n.status} · {formatDateTime(n.sent_at)}
                   </span>
                 </li>

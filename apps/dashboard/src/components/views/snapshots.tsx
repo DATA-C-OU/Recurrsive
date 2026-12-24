@@ -24,10 +24,10 @@ export default function SnapshotsPage() {
         {(list) => (
           <Paged items={list} size={50} label="Snapshots" back="Newer" on="Older" className="mt-3">
             {(page) => (
-              <div className="glass-card overflow-x-auto p-0" tabIndex={0} role="region" aria-label="Snapshots table (scrolls sideways on small screens)">
+              <div className="card overflow-x-auto p-0" tabIndex={0} role="region" aria-label="Snapshots table (scrolls sideways on small screens)">
                 <table className="w-full text-left text-sm">
                   <caption className="sr-only">One row per completed analysis, newest first</caption>
-                  <thead className="border-b border-white/10 text-xs text-text-secondary">
+                  <thead className="border-b border-line text-xs text-muted">
                     <tr>
                       <th scope="col" className="px-4 py-3 font-medium">Analyzed</th>
                       <th scope="col" className="px-4 py-3 font-medium">Health</th>
@@ -37,7 +37,7 @@ export default function SnapshotsPage() {
                       <th scope="col" className="px-4 py-3 font-medium">Findings by dimension</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/5">
+                  <tbody className="divide-y divide-line">
                     {page.map((s) => {
                       const c = s.changes;
                       const outcomes = [
@@ -49,11 +49,11 @@ export default function SnapshotsPage() {
                       const dims = s.maturity_scores.filter((m) => m.findings > 0);
                       return (
                         <tr key={s.id}>
-                          <td className="whitespace-nowrap px-4 py-3 text-text-primary">
+                          <td className="whitespace-nowrap px-4 py-3 text-ink">
                             {formatDateTime(s.timestamp)}
                             {/* A run that did not check everything says so: its numbers are from the rules that ran */}
                             {s.coverage?.complete === false && s.coverage.rules && (
-                              <span className={`block text-xs ${s.coverage.failed.length > 0 ? "text-red-200" : "text-text-secondary"}`} title={s.coverage.summary}>
+                              <span className={`block text-xs ${s.coverage.failed.length > 0 ? "text-danger" : "text-muted"}`} title={s.coverage.summary}>
                                 {s.coverage.failed.length > 0
                                   ? "incomplete: an analyzer failed"
                                   : s.coverage.evidence_skipped.length > 0
@@ -62,15 +62,15 @@ export default function SnapshotsPage() {
                               </span>
                             )}
                           </td>
-                          <td className="px-4 py-3 tabular-nums text-text-primary">
+                          <td className="px-4 py-3 tabular-nums text-ink">
                             {s.overall_health}
                             {/* Not comparable with the latest: scored before the size of the code was counted */}
-                            {s.same_scale === false && <span className="block text-xs text-text-secondary">earlier scale, before the code&apos;s size was counted</span>}
+                            {s.same_scale === false && <span className="block text-xs text-muted">earlier scale, before the code&apos;s size was counted</span>}
                           </td>
-                          <td className="px-4 py-3 tabular-nums text-text-primary">{s.finding_count}</td>
-                          <td className="px-4 py-3 tabular-nums text-text-primary">{s.opportunity_count}</td>
-                          <td className="px-4 py-3 text-text-secondary">{outcomes.length > 0 ? outcomes.join(", ") : "None"}</td>
-                          <td className="px-4 py-3 text-text-secondary">
+                          <td className="px-4 py-3 tabular-nums text-ink">{s.finding_count}</td>
+                          <td className="px-4 py-3 tabular-nums text-ink">{s.opportunity_count}</td>
+                          <td className="px-4 py-3 text-muted">{outcomes.length > 0 ? outcomes.join(", ") : "None"}</td>
+                          <td className="px-4 py-3 text-muted">
                             {dims.length === 0 ? "None" : dims.map((m) => `${humanize(m.dimension)} ${m.findings}`).join(", ")}
                           </td>
                         </tr>

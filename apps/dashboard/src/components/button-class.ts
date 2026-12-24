@@ -10,15 +10,17 @@
 import clsx from 'clsx';
 
 const BUTTON_STYLES = {
-  primary: 'bg-accent-purple text-text-inverse hover:bg-accent-purple-hover border border-accent-purple',
-  secondary: 'bg-card text-text-primary hover:bg-card-hover border border-border',
-  danger: 'bg-state-danger/10 text-state-danger hover:bg-state-danger/15 border border-state-danger/30',
+  // The one thing to press here: the only button in the brand's color
+  primary: 'border border-brand bg-brand text-inverse hover:border-brand-hover hover:bg-brand-hover',
+  secondary: 'border border-edge bg-surface text-ink hover:bg-raised',
+  // Said by its words and its color; filled only once it is about to be pressed
+  danger: 'border border-edge bg-surface text-danger hover:border-danger/40 hover:bg-danger/10',
 } as const;
 
 export function buttonClass(variant: keyof typeof BUTTON_STYLES = 'secondary', size: 'sm' | 'md' = 'md'): string {
   return clsx(
     // Disabled looks disabled whatever its variant: a neutral fill, not a fainter primary that still reads as the action
-    'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors disabled:cursor-not-allowed disabled:border-border disabled:bg-card disabled:text-text-muted',
+    'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors disabled:cursor-not-allowed disabled:border-line disabled:bg-fill disabled:text-disabled',
     size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2 text-sm',
     BUTTON_STYLES[variant],
   );

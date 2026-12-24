@@ -172,7 +172,7 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
     const quantification: ImpactQuantification = options.estimators
       ?.map((e) => e(ruleId, group))
       .find((q): q is ImpactQuantification => q !== undefined)
-      ?? { status: 'not_quantified', missing_data: m.quantifiable_with ?? ['No runtime data source measures this effect'] };
+      ?? { status: 'not_quantified', missing_data: m.quantifiable_with ?? [] };
 
     const validation = validationPlanOf(ruleId, group, occurrences, quantification);
 

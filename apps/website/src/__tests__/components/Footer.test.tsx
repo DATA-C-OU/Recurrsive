@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, within, cleanup } from '@testing-library/react';
+import { fireEvent, render, screen, within, cleanup } from '@testing-library/react';
 
 // Ensure cleanup between tests
 afterEach(() => {
@@ -30,12 +30,9 @@ describe('Footer', () => {
   it('renders all footer section headings', () => {
     render(<Footer />);
     const footer = screen.getAllByRole('contentinfo')[0];
-    const headings = within(footer).getAllByRole('heading', { level: 4 });
+    const headings = within(footer).getAllByRole('heading', { level: 2 });
     const headingTexts = headings.map((h) => h.textContent);
-    expect(headingTexts).toContain('Product');
-    expect(headingTexts).toContain('Resources');
-    expect(headingTexts).not.toContain('Partners');
-    expect(headingTexts).toContain('Company');
+    expect(headingTexts).toEqual(['Product', 'Docs', 'Open source']);
   });
 
   it('renders key product links', () => {
@@ -52,7 +49,7 @@ describe('Footer', () => {
     const footer = container.querySelector('footer')!;
     const links = footer.querySelectorAll('a');
     const hrefs = Array.from(links).map((l) => l.getAttribute('href'));
-    expect(hrefs).toContain('/docs');
+    expect(hrefs).toContain('/docs/your-data');
     expect(hrefs).toContain('/docs/getting-started');
     expect(hrefs).toContain('/docs/api-reference');
     expect(hrefs).toContain('/docs/cli-reference');
@@ -81,9 +78,15 @@ describe('Footer', () => {
     expect(container.textContent).toContain(`© ${year} DATA C. Recurrsive is open source under the Apache License 2.0.`);
   });
 
-  it('renders the tagline about engineering teams', () => {
-    const { container } = render(<Footer />);
-    expect(container.textContent).toContain('for engineering teams');
+  it('draws the site in the theme chosen there, light until one is', () => {
+    render(<Footer />);
+    const themes = within(screen.getByRole('group', { name: 'Theme' }));
+    expect(themes.getByRole('radio', { name: 'Light' })).toBeChecked();
+    fireEvent.click(themes.getByRole('radio', { name: 'Dark' }));
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(localStorage.getItem('recurrsive-theme')).toBe('dark');
+    fireEvent.click(themes.getByRole('radio', { name: 'Light' }));
+    expect(document.documentElement).not.toHaveAttribute('data-theme');
   });
 
   it('renders social links with external targets', () => {

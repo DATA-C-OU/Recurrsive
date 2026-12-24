@@ -108,16 +108,16 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   const groups = [...new Set(items.map((i) => i.group))];
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-start justify-center bg-black/70 px-4 pt-[15vh]">
+    <div className="fixed inset-0 z-[70] flex items-start justify-center bg-scrim px-4 pt-[15vh]">
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="Go to page"
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl"
+        className="w-full max-w-xl overflow-hidden rounded-2xl border border-edge bg-overlay shadow-lg"
       >
-        <div className="flex items-center gap-3 border-b border-border px-4 py-3">
-          <Search className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
+        <div className="flex items-center gap-3 border-b border-line px-4 py-3">
+          <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
@@ -134,14 +134,14 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
             }}
             placeholder="Search pages…"
             onKeyDown={onKeyDown}
-            className="flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted"
+            className="flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-disabled"
           />
-          <kbd className="rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-text-secondary">Esc</kbd>
+          <kbd className="rounded bg-fill px-1.5 py-0.5 text-xs text-muted">Esc</kbd>
         </div>
         <ul id={listId} role="listbox" aria-label="Pages" className="max-h-[400px] overflow-y-auto py-2">
           {groups.map((group) => (
             <li key={group} role="presentation">
-              <div className="px-4 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-text-secondary" aria-hidden="true">
+              <div className="px-4 py-1.5 text-xs font-semibold uppercase tracking-widest text-muted" aria-hidden="true">
                 {group}
               </div>
               <ul role="group" aria-label={group}>
@@ -163,7 +163,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
                           onMouseEnter={() => setActive(i)}
                           className={clsx(
                             'flex w-full items-center gap-3 px-4 py-2 text-left text-sm',
-                            i === activeIndex ? 'bg-white/10 text-text-primary' : 'text-text-secondary',
+                            i === activeIndex ? 'bg-fill-strong text-ink' : 'text-muted',
                           )}
                         >
                           <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -176,7 +176,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
             </li>
           ))}
           {items.length === 0 && (
-            <li role="presentation" className="px-4 py-8 text-center text-sm text-text-secondary">
+            <li role="presentation" className="px-4 py-8 text-center text-sm text-muted">
               No pages match “{query}”
             </li>
           )}

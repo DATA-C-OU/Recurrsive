@@ -9,7 +9,7 @@ export function Inline({ text }: { text: string }) {
     <>
       {inlinePieces(text).map((piece, i) =>
         piece.code
-          ? <code key={i} className="rounded bg-white/[0.06] px-1 py-0.5 font-mono text-[0.9em] break-words">{piece.text}</code>
+          ? <code key={i} className="rounded bg-fill px-1 py-0.5 font-mono text-[0.9em] break-words">{piece.text}</code>
           : piece.text)}
     </>
   );

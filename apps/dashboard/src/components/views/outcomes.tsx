@@ -24,21 +24,21 @@ export default function OutcomesView() {
   const outcomes = useLiveApi(() => getOutcomes(50), []);
   return (
     <Page title="Outcomes">
-      <p className="text-sm text-text-secondary">Recorded when an analysis of this project is compared with the previous one.</p>
+      <p className="text-sm text-muted">Recorded when an analysis of this project is compared with the previous one.</p>
       <DataView
         state={outcomes}
         loadingLabel="Loading outcomes…"
         isEmpty={isEmptyList}
-        empty={<p className="text-sm text-text-secondary">No outcomes yet. They appear once the project is analyzed again.</p>}
+        empty={<p className="text-sm text-muted">No outcomes yet. They appear once the project is analyzed again.</p>}
       >
         {(list) => (
-          <ul className="glass-card divide-y divide-white/5 px-5">
+          <ul className="card divide-y divide-line px-5">
             {list.map((o, i) => (
               <li key={`${o.opportunityId}-${o.at}-${i}`} className="flex flex-wrap justify-between gap-2 py-2.5 text-sm">
-                <span className="text-text-primary">
+                <span className="text-ink">
                   <code>{o.ruleId}</code> · {OUTCOME_LABELS[o.kind] ?? humanize(o.kind)} · {o.counts}
                 </span>
-                <span className="text-xs text-text-secondary">{formatDateTime(o.at)}</span>
+                <span className="text-xs text-muted">{formatDateTime(o.at)}</span>
               </li>
             ))}
           </ul>

@@ -10,9 +10,11 @@
 
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, Inbox, Loader2, RefreshCw } from 'lucide-react';
+import { Inbox, Loader2, RefreshCw } from 'lucide-react';
 import type { ApiState } from '@/hooks/useApi';
 import { ApiError, errorMessage } from '@/lib/api/client';
+import { buttonClass } from '@/components/button-class';
+import { Callout } from '@/components/callout';
 import { useProjectHref } from '@/lib/projects-context';
 
 export function LoadingState({ label = 'Loading…', compact = false }: { label?: string; compact?: boolean }) {
@@ -20,9 +22,9 @@ export function LoadingState({ label = 'Loading…', compact = false }: { label?
     <div
       role="status"
       aria-live="polite"
-      className={`flex items-center justify-center gap-3 text-sm text-text-secondary ${compact ? 'py-6' : 'py-16'}`}
+      className={`flex items-center justify-center gap-3 text-sm text-muted ${compact ? 'py-6' : 'py-16'}`}
     >
-      <Loader2 className="h-5 w-5 animate-spin text-accent-purple" aria-hidden="true" />
+      <Loader2 className="h-5 w-5 animate-spin text-brand" aria-hidden="true" />
       <span>{label}</span>
     </div>
   );
@@ -56,32 +58,29 @@ export function ErrorState({
   const failure = failureOf(error);
   const status = error instanceof ApiError && error.status > 0 ? error.status : undefined;
   return (
-    <div role="alert" className="flex items-start gap-3 rounded-xl border border-state-danger/30 bg-state-danger/10 px-4 py-3">
-      <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-state-danger" aria-hidden="true" />
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-state-danger">{title && failure.retry ? title : failure.title}</p>
-        {failure.hint && <p className="mt-0.5 text-sm text-state-danger">{failure.hint}</p>}
-        <p className="mt-0.5 break-words text-sm text-state-danger">
-          {errorMessage(error)}
-          {status !== undefined && <span className="ml-1.5 text-xs text-state-danger">(HTTP {status})</span>}
-        </p>
-        {failure.signIn && (
-          <Link href="/login" className="mt-2 inline-block text-sm font-medium text-link">
+    <Callout
+      tone="danger"
+      role="alert"
+      title={title && failure.retry ? title : failure.title}
+      action={
+        failure.signIn ? (
+          <Link href="/login" className={buttonClass('secondary', 'sm')}>
             Sign in
           </Link>
-        )}
-      </div>
-      {onRetry && failure.retry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="flex shrink-0 items-center gap-1.5 rounded-lg border border-state-danger/30 bg-state-danger/10 px-2.5 py-1.5 text-xs font-medium text-state-danger hover:bg-state-danger/20"
-        >
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-          Retry
-        </button>
-      )}
-    </div>
+        ) : onRetry && failure.retry ? (
+          <button type="button" onClick={onRetry} className={buttonClass('secondary', 'sm')}>
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Retry
+          </button>
+        ) : undefined
+      }
+    >
+      {failure.hint && <p className="mt-0.5">{failure.hint}</p>}
+      <p className="mt-0.5 text-muted">
+        {errorMessage(error)}
+        {status !== undefined && <span className="ml-1.5 text-xs">(HTTP {status})</span>}
+      </p>
+    </Callout>
   );
 }
 
@@ -98,12 +97,12 @@ export function EmptyState({
   icon?: ReactNode;
 }) {
   return (
-    <div className="glass-card flex flex-col items-center justify-center px-6 py-12 text-center">
-      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-text-secondary">
+    <div className="card flex flex-col items-center justify-center px-6 py-12 text-center">
+      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-line bg-fill text-muted">
         {icon ?? <Inbox className="h-6 w-6" aria-hidden="true" />}
       </div>
-      <p className="text-base font-semibold text-text-primary">{title}</p>
-      <div className="mt-1.5 max-w-md text-sm text-text-secondary">{description}</div>
+      <p className="text-base font-semibold text-ink">{title}</p>
+      <div className="mt-1.5 max-w-md text-sm text-muted">{description}</div>
       {action && <div className="mt-5">{action}</div>}
     </div>
   );
@@ -126,7 +125,7 @@ export function NoAnalysisState({ what = 'this view' }: { what?: string }) {
       action={
         <Link
           href={href()}
-          className="inline-flex items-center gap-2 rounded-xl border border-accent-purple/30 bg-accent-purple/10 px-4 py-2 text-sm font-medium text-accent-purple hover:bg-accent-purple/20"
+          className={buttonClass('primary')}
         >
           Go to the Overview
         </Link>

@@ -11,12 +11,12 @@ import { formatDateTime, formatMonth, humanize, plural } from "@/lib/format";
 
 /** What each kind of event means, in the words the rest of the dashboard uses. */
 const EVENT_STYLE: Record<TimelineEventType, { label: string; dot: string }> = {
-  analysis: { label: "Analysis", dot: "bg-blue-400" },
-  analysis_failed: { label: "Analysis failed", dot: "bg-red-400" },
-  fix_verified: { label: "Fix verified", dot: "bg-emerald-400" },
-  progress: { label: "Progress", dot: "bg-teal-300" },
-  regression: { label: "Regression", dot: "bg-orange-400" },
-  no_longer_detected: { label: "No longer detected (not counted as a fix)", dot: "bg-slate-400" },
+  analysis: { label: "Analysis", dot: "bg-info" },
+  analysis_failed: { label: "Analysis failed", dot: "bg-danger" },
+  fix_verified: { label: "Fix verified", dot: "bg-success" },
+  progress: { label: "Progress", dot: "bg-brand-secondary" },
+  regression: { label: "Regression", dot: "bg-severity-high" },
+  no_longer_detected: { label: "No longer detected (not counted as a fix)", dot: "bg-disabled" },
 };
 
 const MONTHS_SHOWN = 12;
@@ -34,10 +34,10 @@ function monthNotes(m: TimelineMonth): string[] {
 /** Each month of the project, newest first: where it ended, and what was verified in it. */
 function Months({ months }: { months: readonly TimelineMonth[] }) {
   return (
-    <div className="glass-card overflow-x-auto p-0" tabIndex={0} role="region" aria-label="Months table (scrolls sideways on small screens)">
+    <div className="card overflow-x-auto p-0" tabIndex={0} role="region" aria-label="Months table (scrolls sideways on small screens)">
       <table className="w-full text-left text-sm">
         <caption className="sr-only">One row per month, newest first</caption>
-        <thead className="border-b border-white/10 text-xs text-text-secondary">
+        <thead className="border-b border-line text-xs text-muted">
           <tr>
             <th scope="col" className="px-4 py-3 font-medium">Month</th>
             <th scope="col" className="px-4 py-3 font-medium">Health at its end</th>
@@ -47,19 +47,19 @@ function Months({ months }: { months: readonly TimelineMonth[] }) {
             <th scope="col" className="px-4 py-3 font-medium">Time to a verified fix</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-white/5">
+        <tbody className="divide-y divide-line">
           {months.map((m) => (
             <tr key={m.month}>
-              <th scope="row" className="min-w-44 px-4 py-3 text-left font-normal text-text-primary">
+              <th scope="row" className="min-w-44 px-4 py-3 text-left font-normal text-ink">
                 {formatMonth(m.month)}
-                {monthNotes(m).map((note) => <span key={note} className="block text-xs text-text-secondary">{note}</span>)}
+                {monthNotes(m).map((note) => <span key={note} className="block text-xs text-muted">{note}</span>)}
               </th>
-              <td className="px-4 py-3 tabular-nums text-text-primary">{m.overall_health ?? <span className="text-text-secondary">No analysis</span>}</td>
-              <td className="px-4 py-3 tabular-nums text-text-primary">{m.opportunity_count ?? <span className="text-text-secondary">No analysis</span>}</td>
-              <td className="px-4 py-3 tabular-nums text-text-primary">{m.changes.validated}</td>
-              <td className="px-4 py-3 tabular-nums text-text-primary">{m.changes.regressed}</td>
-              <td className="whitespace-nowrap px-4 py-3 tabular-nums text-text-primary">
-                {m.days_to_fix === null ? <span className="text-text-secondary">None measured</span> : m.days_to_fix < 1 ? "Under a day" : plural(Math.round(m.days_to_fix), "day")}
+              <td className="px-4 py-3 tabular-nums text-ink">{m.overall_health ?? <span className="text-muted">No analysis</span>}</td>
+              <td className="px-4 py-3 tabular-nums text-ink">{m.opportunity_count ?? <span className="text-muted">No analysis</span>}</td>
+              <td className="px-4 py-3 tabular-nums text-ink">{m.changes.validated}</td>
+              <td className="px-4 py-3 tabular-nums text-ink">{m.changes.regressed}</td>
+              <td className="whitespace-nowrap px-4 py-3 tabular-nums text-ink">
+                {m.days_to_fix === null ? <span className="text-muted">None measured</span> : m.days_to_fix < 1 ? "Under a day" : plural(Math.round(m.days_to_fix), "day")}
               </td>
             </tr>
           ))}
@@ -99,8 +99,9 @@ export default function TimelinePage() {
       <DataView
         state={trends}
         loadingLabel="Loading trends…"
-        isEmpty={isEmptyList}
-        empty={<EmptyState title="No scores recorded yet" description="Each completed analysis records the health score and findings per dimension." />}
+        // One analysis is a point, not a trend: said once, not under every chart
+        isEmpty={(series) => series.every((s) => s.data_points.length < 2)}
+        empty={<EmptyState title="A trend appears after the second analysis" description="Each completed analysis records the health index and a score for each dimension; the latest are under Health." />}
       >
         {(series) => (
           <div className="grid gap-6 lg:grid-cols-2">
@@ -125,15 +126,15 @@ export default function TimelinePage() {
         >
           {(page) => (
             <>
-              <ol className="relative space-y-4 border-l border-white/10 pl-6">
+              <ol className="relative space-y-4 border-l border-line pl-6">
                 {page.data.map((e) => {
-                  const style = EVENT_STYLE[e.type] ?? { label: humanize(e.type), dot: "bg-blue-400" };
+                  const style = EVENT_STYLE[e.type] ?? { label: humanize(e.type), dot: "bg-info" };
                   return (
                     <li key={e.id} className="relative">
                       <span className={`absolute -left-[29px] top-1.5 h-2.5 w-2.5 rounded-full ${style.dot}`} aria-hidden="true" />
-                      <p className="text-sm font-medium text-text-primary">{e.title}</p>
-                      <p className="text-sm text-text-secondary">{e.description}</p>
-                      <p className="mt-0.5 text-xs text-text-secondary">
+                      <p className="text-sm font-medium text-ink">{e.title}</p>
+                      <p className="text-sm text-muted">{e.description}</p>
+                      <p className="mt-0.5 text-xs text-muted">
                         {style.label} · {formatDateTime(e.timestamp)}
                       </p>
                     </li>

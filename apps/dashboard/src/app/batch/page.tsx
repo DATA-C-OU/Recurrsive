@@ -54,24 +54,24 @@ function NewBatchForm({ onCreated }: { onCreated: () => void }) {
         {!projects && Boolean(projectsError) && <ErrorState error={projectsError} onRetry={reloadProjects} title="Could not load the projects" />}
         {projects && projects.length > 0 && (
           <fieldset>
-            <legend className="mb-2 flex w-full flex-wrap items-center justify-between gap-2 text-xs text-text-secondary">
+            <legend className="mb-2 flex w-full flex-wrap items-center justify-between gap-2 text-xs text-muted">
               <span>Projects</span>
               <button
                 type="button"
                 onClick={() => setChosen(chosen.length === projects.length ? [] : projects.map((p) => p.id))}
-                className="text-blue-200 underline underline-offset-2"
+                className="text-link"
               >
                 {chosen.length === projects.length ? "Clear" : "Select all"}
               </button>
             </legend>
-            <ul className="divide-y divide-white/5 rounded-lg border border-white/10">
+            <ul className="divide-y divide-line rounded-lg border border-line">
               {projects.map((p) => (
                 <li key={p.id}>
-                  <label className="flex cursor-pointer items-start gap-3 px-3 py-2.5 text-sm hover:bg-white/[0.03]">
+                  <label className="flex cursor-pointer items-start gap-3 px-3 py-2.5 text-sm hover:bg-fill">
                     <input type="checkbox" checked={chosen.includes(p.id)} onChange={() => toggle(p.id)} className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span className="min-w-0 text-text-primary">
+                    <span className="min-w-0 text-ink">
                       {p.name}
-                      <span className="block wrap-anywhere text-xs text-text-secondary">
+                      <span className="block wrap-anywhere text-xs text-muted">
                         {p.repository}
                         {p.branch ? ` · ${p.branch}` : ""}
                       </span>
@@ -82,7 +82,7 @@ function NewBatchForm({ onCreated }: { onCreated: () => void }) {
             </ul>
           </fieldset>
         )}
-        <label className="block text-xs text-text-secondary">
+        <label className="block text-xs text-muted">
           <span className="mb-1 block">
             {projects && projects.length > 0 ? "Other repositories (optional)" : "Repositories"}: git URLs, or directories on the API server, one per line. Each becomes a project.
           </span>
@@ -95,12 +95,12 @@ function NewBatchForm({ onCreated }: { onCreated: () => void }) {
           />
         </label>
         {count > MAX_PROJECTS && (
-          <p role="alert" className="text-sm text-red-200">
+          <p role="alert" className="text-sm text-danger">
             {count} chosen: a batch holds at most {MAX_PROJECTS}.
           </p>
         )}
         {error && (
-          <p role="alert" className="text-sm text-red-200">
+          <p role="alert" className="text-sm text-danger">
             {error}
           </p>
         )}
@@ -126,8 +126,8 @@ export default function BatchPage() {
         empty={<EmptyState icon={<Layers className="h-6 w-6" aria-hidden="true" />} title="No batch runs yet"
             description={
               hasRole(user?.role, "analyst")
-                ? "A batch analyses several projects one after another. Start one with the form above."
-                : "A batch analyses several projects one after another; an analyst or admin starts one."
+                ? "A batch analyzes several projects one after another. Start one with the form above."
+                : "A batch analyzes several projects one after another; an analyst or admin starts one."
             }
           />}
       >
@@ -140,17 +140,17 @@ export default function BatchPage() {
                 <li key={b.batch_id}>
                   <Link
                     href={`/batch/${encodeURIComponent(b.batch_id)}`}
-                    className="flex items-center gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 hover:bg-white/[0.06]"
+                    className="flex items-center gap-4 rounded-xl border border-line bg-fill p-4 hover:bg-fill"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-text-primary">
+                      <p className="text-sm font-medium text-ink">
                         {b.batch_id} · {b.status}
                       </p>
-                      <p className="mt-0.5 text-xs text-text-secondary">
+                      <p className="mt-0.5 text-xs text-muted">
                         {b.projects.length} project{b.projects.length === 1 ? "" : "s"} · {done} completed · {failed} failed · started {formatDateTime(b.created_at)}
                       </p>
                     </div>
-                    <ChevronRight className="h-4 w-4 text-text-secondary" aria-hidden="true" />
+                    <ChevronRight className="h-4 w-4 text-muted" aria-hidden="true" />
                   </Link>
                 </li>
               );

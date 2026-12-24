@@ -1,9 +1,10 @@
 /** How the model's verdict on a finding is said and shown, everywhere it is. */
 
+import type { Tone } from '@/components/callout';
 import type { FindingVerdict } from '@/lib/api';
 
-export const VERDICT: Record<FindingVerdict, { label: string; className: string }> = {
-  confirmed: { label: 'Confirmed', className: 'border-state-success/30 bg-state-success/10 text-state-success' },
-  likely_false_positive: { label: 'Likely false positive', className: 'border-state-warning/30 bg-state-warning/10 text-state-warning' },
-  unclear: { label: 'Unclear', className: 'border-border bg-card text-text-secondary' },
+export const VERDICT: Record<FindingVerdict, { label: string; tone: Tone | 'neutral' }> = {
+  confirmed: { label: 'Confirmed', tone: 'success' },
+  likely_false_positive: { label: 'Likely false positive', tone: 'warning' },
+  unclear: { label: 'Unclear', tone: 'neutral' },
 };

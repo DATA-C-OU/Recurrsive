@@ -20,7 +20,10 @@ The workspace and project are different scopes. They must never be silently merg
 
 - Persistent, collapsible workspace/project navigation.
 - Clear active item and section, with accessible names for icon-only collapsed navigation.
-- Page header with title, optional explanatory subtitle, relevant primary action and project breadcrumb.
+- A bar that stays at the top while a page is read: the project breadcrumb, the search, the live state and the account menu (your account, the theme, sign out).
+- Under it, the page's title, an explanatory subtitle where one helps, and the page's actions at the right.
+- One button in the brand's color on a page, for the one thing to do next there; every other action is neutral.
+- The sidebar can be narrowed to its icons; the browser remembers it.
 - Project breadcrumb links to the workspace and allows switching to another project at the equivalent section when that route exists.
 - Main content is centered within the shared content width; the header aligns to the same grid.
 - Mobile navigation is a drawer, closed by default, operable by touch and keyboard, and dismissible with Escape.
@@ -204,7 +207,10 @@ These are recurring design primitives, not independent page decorations.
 | Primitive | Contract |
 |---|---|
 | `Page` | One page header and one content grid; embedded pages do not add duplicate headers |
-| `Header` | Page title, project scope, breadcrumb, optional subtitle and actions |
+| `Header` | The bar at the top (project scope, breadcrumb, search, account and theme), and the page's title, subtitle and actions |
+| `Callout` | Something to know before what follows: an icon, a sentence, its explanation in the color of text, one action |
+| `ShownOnce` | A key, a secret or a link that is shown this once, with the button that copies it |
+| `Tag` | A state in a word or two, beside what it is the state of |
 | `Section` | Consistent heading/description/action grouping and surface |
 | `Stat` | Label, value, optional hint, optional link; absent data is not represented as a fabricated zero |
 | `buttonClass` | Primary, secondary and destructive hierarchy; consistent size, disabled and focus states |

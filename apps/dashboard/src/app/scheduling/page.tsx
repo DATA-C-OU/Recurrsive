@@ -81,8 +81,8 @@ function ScheduleForm({ schedule, onSaved, onCancel }: { schedule?: ReportSchedu
   if (!schedule && projects?.length === 0) {
     return (
       <Section title={title}>
-        <p className="text-sm text-text-secondary">
-          A schedule reports on a project. <Link href="/" className="text-blue-200 underline underline-offset-2">Add a project</Link> first.
+        <p className="text-sm text-muted">
+          A schedule reports on a project. <Link href="/" className="text-link">Add a project</Link> first.
         </p>
       </Section>
     );
@@ -91,11 +91,11 @@ function ScheduleForm({ schedule, onSaved, onCancel }: { schedule?: ReportSchedu
   return (
     <Section title={title}>
       <form onSubmit={submit} className="grid gap-3 md:grid-cols-4">
-        <label className="text-xs text-text-secondary md:col-span-2">
+        <label className="text-xs text-muted md:col-span-2">
           <span className="mb-1 block">Name</span>
           <input required value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
         </label>
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">When</span>
           <select
             value={custom ? "custom" : cron}
@@ -117,19 +117,19 @@ function ScheduleForm({ schedule, onSaved, onCancel }: { schedule?: ReportSchedu
           </select>
         </label>
         {custom && (
-          <label className="text-xs text-text-secondary">
+          <label className="text-xs text-muted">
             <span className="mb-1 block">Cron expression (UTC)</span>
             <input required value={cron} onChange={(e) => setCron(e.target.value)} className={inputClass} aria-describedby={cronHelp} />
-            <span id={cronHelp} className="mt-1 block text-[11px]">
+            <span id={cronHelp} className="mt-1 block text-xs">
               minute hour day month weekday; at most every 15 minutes. &ldquo;30 7 * * 1-5&rdquo; is weekdays at 07:30.
             </span>
           </label>
         )}
-        <fieldset className="text-xs text-text-secondary md:col-span-2">
+        <fieldset className="text-xs text-muted md:col-span-2">
           <legend className="mb-1 block">Formats (a run writes one file of each)</legend>
           <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1.5">
             {REPORT_FORMATS.map((f) => (
-              <label key={f} className="flex items-center gap-1.5 text-sm text-text-primary">
+              <label key={f} className="flex items-center gap-1.5 text-sm text-ink">
                 <input
                   type="checkbox"
                   checked={formats.includes(f)}
@@ -141,13 +141,13 @@ function ScheduleForm({ schedule, onSaved, onCancel }: { schedule?: ReportSchedu
           </div>
         </fieldset>
         {schedule ? (
-          <p className="text-xs text-text-secondary md:col-span-2">
+          <p className="text-xs text-muted md:col-span-2">
             <span className="mb-1 block">Project</span>
-            <span className="block py-2 text-sm text-text-primary">{projects?.find((p) => p.id === schedule.projectId)?.name ?? "…"}</span>
+            <span className="block py-2 text-sm text-ink">{projects?.find((p) => p.id === schedule.projectId)?.name ?? "…"}</span>
             A schedule keeps its project: its runs are reports of it.
           </p>
         ) : (
-          <label className="text-xs text-text-secondary md:col-span-2">
+          <label className="text-xs text-muted md:col-span-2">
             <span className="mb-1 block">Project</span>
             <select required value={projectId} onChange={(e) => setChosen(e.target.value)} className={inputClass}>
               <option value="" disabled>Choose a project</option>
@@ -157,15 +157,15 @@ function ScheduleForm({ schedule, onSaved, onCancel }: { schedule?: ReportSchedu
             </select>
           </label>
         )}
-        <label className="flex items-start gap-2 text-xs text-text-secondary md:col-span-2 md:self-end">
+        <label className="flex items-start gap-2 text-xs text-muted md:col-span-2 md:self-end">
           <input type="checkbox" checked={reanalyze} onChange={(e) => setReanalyze(e.target.checked)} className="mt-0.5" />
           <span>
-            <span className="block text-text-primary">Re-analyze first</span>
+            <span className="block text-ink">Re-analyze first</span>
             The report reflects the code at run time, and fixes made since the last analysis are verified.
           </span>
         </label>
         {error && (
-          <p role="alert" className="text-sm text-red-200 md:col-span-4">
+          <p role="alert" className="text-sm text-danger md:col-span-4">
             {error}
           </p>
         )}
@@ -218,14 +218,14 @@ function ScheduleRow({ schedule: s, canEdit, onChanged }: { schedule: ReportSche
   }
 
   return (
-    <li className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+    <li className="rounded-lg border border-line p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold text-text-primary">
-            {s.name} <span className={s.status === "active" ? "text-green-200" : "text-amber-200"}>· {s.status}</span>
+          <p className="text-sm font-semibold text-ink">
+            {s.name} <span className={s.status === "active" ? "text-success" : "text-warning"}>· {s.status}</span>
           </p>
-          <p className="text-xs text-text-secondary">
-            {project ? <Link href={`/projects/${encodeURIComponent(project.slug)}`} className="text-blue-200 underline underline-offset-2">{project.name}</Link> : "…"}
+          <p className="text-xs text-muted">
+            {project ? <Link href={`/projects/${encodeURIComponent(project.slug)}`} className="text-link">{project.name}</Link> : "…"}
             {s.reanalyze ? ", re-analyzed first" : ""} · {describeSchedule(s.schedule, s.timezone)} · {s.formats.join(", ")} · next run {formatDateTime(s.nextRunAt)} · {s.totalRuns} runs
           </p>
         </div>
@@ -257,7 +257,7 @@ function ScheduleRow({ schedule: s, canEdit, onChanged }: { schedule: ReportSche
         )}
       </div>
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-200">
+        <p role="alert" className="mt-2 text-sm text-danger">
           {error}
         </p>
       )}
@@ -311,7 +311,7 @@ export default function SchedulingPage() {
       )}
       <DataView state={schedules} loadingLabel="Loading schedules…" isEmpty={isEmptyList} empty={<EmptyState
             title="No schedules"
-            description={canEdit ? "A schedule re-analyses a project at the times you choose." : "A schedule re-analyses a project at the times an analyst or admin chooses."}
+            description={canEdit ? "A schedule re-analyzes a project at the times you choose." : "A schedule re-analyzes a project at the times an analyst or admin chooses."}
             action={
               canEdit && !creating ? (
                 <button type="button" onClick={() => setCreating(true)} className={buttonClass("primary", "sm")}>
@@ -331,29 +331,29 @@ export default function SchedulingPage() {
       </DataView>
 
       <Section title="Run history">
-        <DataView state={history} loadingLabel="Loading runs…" isEmpty={(p) => p.data.length === 0} empty={<p className="text-sm text-text-secondary">No runs yet.</p>}>
+        <DataView state={history} loadingLabel="Loading runs…" isEmpty={(p) => p.data.length === 0} empty={<p className="text-sm text-muted">No runs yet.</p>}>
           {(page) => {
             const names = new Map((schedules.data ?? []).map((s) => [s.id, s.name]));
             return (
-              <ul className="divide-y divide-white/5">
+              <ul className="divide-y divide-line">
                 {page.data.map((r) => (
                   <li key={r.id} className="flex flex-wrap justify-between gap-2 py-2.5 text-sm">
-                    <span className="text-text-primary">
+                    <span className="text-ink">
                       {names.get(r.scheduleId) ?? r.scheduleId} ({r.project.name}) · {r.status === "generating" ? "running…" : r.status}
-                      {r.reanalyzed && <span className="text-text-secondary"> · re-analyzed</span>}
-                      {r.error && <span className="text-red-200"> · {r.error}</span>}
+                      {r.reanalyzed && <span className="text-muted"> · re-analyzed</span>}
+                      {r.error && <span className="text-danger"> · {r.error}</span>}
                       {r.files.map((f) => (
                         <a
                           key={f.format}
                           href={f.downloadUrl}
-                          className="ml-2 text-blue-200 underline underline-offset-2 hover:text-blue-100"
+                          className="ml-2 text-link"
                           download
                         >
                           {f.format}
                         </a>
                       ))}
                     </span>
-                    <span className="text-xs text-text-secondary">
+                    <span className="text-xs text-muted">
                       {formatDateTime(r.startedAt)} · {formatDuration(r.durationMs)} · {formatBytes(r.sizeBytes)}
                     </span>
                   </li>

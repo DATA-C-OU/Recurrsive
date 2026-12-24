@@ -10,6 +10,7 @@ import Header, { switchProjectPath } from '../../components/header';
 import { goTo, nav } from '../navigation';
 import { PROJECT, answerProjects } from '../project-page';
 import { fetchMock, jsonResponse } from '../fixtures';
+import { THEME_SCRIPT } from '../../../../../packages/brand/theme';
 
 const logout = vi.fn();
 
@@ -86,12 +87,26 @@ describe('Header', () => {
 
   // WCAG 2.5.3, Label in Name: a person who says what they see ("click admin admin") reaches the button. The name and the
   // role were two boxes with nothing between them, so the words shown were "adminadmin", found by the browser sweep
-  it('says, in the name of the account button, the words it shows', () => {
+  it('says, in the name of the account button, any words it shows', () => {
     render(<Header title="Test" />, { wrapper: ProjectsProvider });
-    const button = screen.getByRole('button', { name: /account menu/i });
+    const button = screen.getByRole('button', { name: 'admin admin account menu' });
     const shown = (button.textContent ?? '').replace(/\s+/g, ' ').trim();
-    expect(shown).toBe('admin admin');
     expect(button.getAttribute('aria-label')).toContain(shown);
+  });
+
+  it('draws every page in the theme chosen in the account menu, and remembers it', () => {
+    render(<Header title="Test" />, { wrapper: ProjectsProvider });
+    fireEvent.click(screen.getByRole('button', { name: /account menu/ }));
+    expect(screen.getByRole('menuitemradio', { name: 'Light' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(screen.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true');
+    // what the page is told before it is drawn, on the next visit
+    delete document.documentElement.dataset['theme'];
+    new Function(THEME_SCRIPT)();
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Light' }));
+    expect(document.documentElement).not.toHaveAttribute('data-theme');
   });
 
   it('opens the account menu and moves focus into it', () => {

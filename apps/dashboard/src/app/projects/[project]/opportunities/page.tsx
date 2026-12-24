@@ -14,6 +14,7 @@ import OpportunityDetail, { impactLabel } from "@/components/opportunity-detail"
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import { useLiveApi } from "@/hooks/useApi";
 import { CLOSED_STATUSES, getOpportunities, getOpportunity, type Opportunity, type OpportunityWithCases } from "@/lib/api";
+import { Callout } from '@/components/callout';
 import { formatHours, formatPercent, humanize } from "@/lib/format";
 
 const PAGE_SIZE = 200;
@@ -60,16 +61,16 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
   return (
     <div className="grid gap-6 xl:grid-cols-[400px_1fr]">
       <div className="space-y-3">
-        <div className="glass-card space-y-3 p-4">
-          <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 focus-within:border-accent-blue/50">
-            <Search className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
+        <div className="card space-y-3 p-4">
+          <label className="flex items-center gap-2 rounded-lg border border-field bg-input px-3 py-2 focus-within:border-brand">
+            <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
             <span className="sr-only">Search opportunities</span>
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search opportunities…"
-              className="flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted"
+              className="flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-disabled"
             />
           </label>
           <div className="grid grid-cols-3 gap-2">
@@ -82,7 +83,7 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
             />
             <FilterSelect label="Status" value={status} onChange={setStatus} options={["open", "closed", ...statuses]} />
           </div>
-          <p className="text-xs text-text-secondary" aria-live="polite">
+          <p className="text-xs text-muted" aria-live="polite">
             {filtered.length} of {total} opportunities
             {total > items.length && ` (first ${items.length} loaded)`}
           </p>
@@ -109,19 +110,19 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
                     aria-current={active && !stacked ? "true" : undefined}
                     className={clsx(
                       "block w-full rounded-xl border p-3.5 text-left transition-colors",
-                      active && !stacked ? "border-accent-blue/50 bg-white/10" : "border-white/10 bg-white/[0.03] hover:bg-white/[0.06]",
+                      active && !stacked ? "border-brand bg-brand/6" : "border-line bg-surface hover:border-edge hover:bg-raised",
                     )}
                   >
-                    <p className="line-clamp-2 text-sm font-medium text-text-primary">{o.title}</p>
+                    <p className="line-clamp-2 text-sm font-medium text-ink">{o.title}</p>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <SeverityBadge severity={o.severity} />
                       <CategoryBadge category={o.category} />
-                      <span className="text-[11px] text-text-secondary">{humanize(o.status)}</span>
+                      <span className="text-xs text-muted">{humanize(o.status)}</span>
                       {o.ranking.rank !== null && (
-                        <span className="text-[11px] tabular-nums text-text-secondary">· rank {o.ranking.rank} of {o.ranking.of}</span>
+                        <span className="text-xs tabular-nums text-muted">· rank {o.ranking.rank} of {o.ranking.of}</span>
                       )}
                     </div>
-                    <dl className="mt-2 grid grid-cols-3 gap-2 text-[11px] text-text-secondary">
+                    <dl className="mt-2 grid grid-cols-3 gap-2 text-xs text-muted">
                       <div>
                         <dt className="sr-only">Effort</dt>
                         <dd>Effort {o.effort.estimated_hours !== undefined ? formatHours(o.effort.estimated_hours) : "n/a"}</dd>
@@ -143,13 +144,13 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
         )}
       </div>
 
-      <div className={clsx("glass-card min-w-0 p-5", stacked && "hidden")}>
+      <div className={clsx("card min-w-0 p-5", stacked && "hidden")}>
         {selected ? (
           <>
             {leftFilter && (
-              <p role="status" className="mb-4 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-sm text-blue-100">
+              <Callout tone="info" role="status" className="mb-4">
                 Now {humanize(selected.status).toLowerCase()}: no longer in this list. Choose another status above to find it again.
-              </p>
+              </Callout>
             )}
             <OpenOpportunity
               key={selected.id}
@@ -162,7 +163,7 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
             />
           </>
         ) : (
-          <p className="text-sm text-text-secondary">Select an opportunity to see its details.</p>
+          <p className="text-sm text-muted">Select an opportunity to see its details.</p>
         )}
       </div>
     </div>
@@ -195,12 +196,12 @@ function FilterSelect({
   options: string[];
 }) {
   return (
-    <label className="text-[11px] text-text-secondary">
+    <label className="text-xs text-muted">
       <span className="mb-1 block">{label}</span>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-lg border border-white/10 bg-base px-2 py-1.5 text-xs text-text-primary"
+        className="w-full rounded-lg border border-line bg-canvas px-2 py-1.5 text-xs text-ink"
       >
         <option value="">All</option>
         {options.map((o) => (

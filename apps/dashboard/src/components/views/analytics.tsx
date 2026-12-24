@@ -13,11 +13,11 @@ function Bars({ entries }: { entries: Array<{ name: string; count: number }> }) 
     <ul className="space-y-2.5">
       {entries.map((e) => (
         <li key={e.name} className="flex items-center gap-3 text-sm">
-          <span className="w-40 shrink-0 truncate text-text-secondary">{humanize(e.name)}</span>
-          <span className="h-5 flex-1 overflow-hidden rounded bg-white/5" aria-hidden="true">
-            <span className="block h-full rounded bg-blue-500/70" style={{ width: `${(e.count / max) * 100}%` }} />
+          <span className="w-40 shrink-0 truncate text-muted">{humanize(e.name)}</span>
+          <span className="h-5 flex-1 overflow-hidden rounded bg-fill" aria-hidden="true">
+            <span className="block h-full rounded bg-brand" style={{ width: `${(e.count / max) * 100}%` }} />
           </span>
-          <span className="w-10 text-right tabular-nums text-text-primary">{e.count}</span>
+          <span className="w-10 text-right tabular-nums text-ink">{e.count}</span>
         </li>
       ))}
     </ul>
@@ -57,14 +57,15 @@ export default function AnalyticsPage() {
               <Section title="Findings and open opportunities per run" description={`${ok.length > BARS ? `The newest ${BARS} successful` : "Successful"} analyses of this project, oldest to newest`}>
                 <div className="h-[260px]" role="img" aria-label={`Bar chart of findings and open opportunities for ${chronological.length} successful analysis runs`}>
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={chronological} accessibilityLayer={false} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
-                      <XAxis dataKey="date" tick={{ fill: "#a3b1c6", fontSize: 11 }} axisLine={false} tickLine={false} />
-                      <YAxis allowDecimals={false} tick={{ fill: "#a3b1c6", fontSize: 11 }} axisLine={false} tickLine={false} />
-                      <Tooltip contentStyle={{ background: "#0b0a1a", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 12 }} />
-                      <Legend wrapperStyle={{ fontSize: 12, color: "#a3b1c6" }} />
-                      <Bar dataKey="Findings" fill="#3b82f6" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="Open opportunities" fill="#a855f7" radius={[4, 4, 0, 0]} />
+                    <BarChart data={chronological} accessibilityLayer={false} barGap={2} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                      <CartesianGrid stroke="var(--rc-border-subtle)" vertical={false} />
+                      <XAxis dataKey="date" tick={{ fill: "var(--rc-text-tertiary)", fontSize: 12 }} axisLine={false} tickLine={false} />
+                      <YAxis allowDecimals={false} tick={{ fill: "var(--rc-text-tertiary)", fontSize: 12 }} axisLine={false} tickLine={false} />
+                      <Tooltip cursor={{ fill: "var(--rc-fill)" }} contentStyle={{ background: "var(--rc-bg-overlay)", border: "1px solid var(--rc-border)", borderRadius: 10, color: "var(--rc-text-primary)" }} />
+                      {/* The mark carries the series; its name is text, in the color of text */}
+                      <Legend wrapperStyle={{ fontSize: 12 }} formatter={(name: string) => <span className="text-muted">{name}</span>} />
+                      <Bar dataKey="Findings" fill="var(--rc-chart-2)" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="Open opportunities" fill="var(--rc-chart-1)" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -76,7 +77,7 @@ export default function AnalyticsPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Section title="Findings by category" description="Latest analysis">
-          <DataView state={categories} loadingLabel="Loading categories…" isEmpty={isEmptyList} empty={<p className="text-sm text-text-secondary">No findings.</p>}>
+          <DataView state={categories} loadingLabel="Loading categories…" isEmpty={isEmptyList} empty={<p className="text-sm text-muted">No findings.</p>}>
             {(list) => <Bars entries={list} />}
           </DataView>
         </Section>
@@ -84,7 +85,7 @@ export default function AnalyticsPage() {
           <DataView state={summary} loadingLabel="Loading analyzers…">
             {(s) =>
               Object.keys(s.by_analyzer).length === 0 ? (
-                <p className="text-sm text-text-secondary">No findings.</p>
+                <p className="text-sm text-muted">No findings.</p>
               ) : (
                 <Bars
                   entries={Object.entries(s.by_analyzer)

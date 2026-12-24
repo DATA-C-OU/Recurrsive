@@ -10,14 +10,10 @@ interface ScoreGaugeProps {
   showLabel?: boolean;
 }
 
-/** Health index color, distinct from finding severity and opportunity status. */
-export function healthScoreColor(value: number): string {
-  if (value >= 90) return "var(--rc-success)";
-  if (value >= 75) return "var(--rc-info)";
-  if (value >= 40) return "var(--rc-warning)";
-  return "var(--rc-danger)";
-}
-
+/**
+ * A score out of 100. The number says it: its color is the same at any value,
+ * because no score is a state (good, bad) that the product decides.
+ */
 export default function ScoreGauge({
   value,
   size = 120,
@@ -32,7 +28,6 @@ export default function ScoreGauge({
     () => circumference - (clamped / 100) * circumference,
     [clamped, circumference]
   );
-  const color = healthScoreColor(clamped);
 
   return (
     <div
@@ -47,7 +42,7 @@ export default function ScoreGauge({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="var(--rc-border)"
+          stroke="var(--rc-fill-strong)"
           strokeWidth={strokeWidth}
         />
         {/* Progress arc */}
@@ -56,7 +51,7 @@ export default function ScoreGauge({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke={color}
+          stroke="var(--rc-brand)"
           strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeDasharray={circumference}
@@ -68,17 +63,14 @@ export default function ScoreGauge({
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span
-          className="font-bold tabular-nums"
-          style={{
-            fontSize: size * 0.28,
-            color,
-          }}
+          className="font-semibold tabular-nums text-ink"
+          style={{ fontSize: size * 0.28 }}
         >
           {clamped}
         </span>
         {showLabel && label && (
           <span
-            className="text-text-muted mt-0.5"
+            className="mt-0.5 text-muted"
             style={{ fontSize: Math.max(size * 0.1, 10) }}
           >
             {label}
