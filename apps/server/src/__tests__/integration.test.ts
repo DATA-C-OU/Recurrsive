@@ -96,7 +96,6 @@ vi.mock('@recurrsive/opportunities', async (importOriginal) => ({
     getTopN: vi.fn().mockReturnValue([]),
     getById: vi.fn().mockReturnValue(undefined),
     get: vi.fn().mockReturnValue(undefined),
-    getScore: vi.fn().mockReturnValue(null),
     updateStatus: vi.fn().mockReturnValue(true),
     add: vi.fn(),
     export: vi.fn().mockReturnValue('{}'),
@@ -532,10 +531,7 @@ describe('Flow: Search (query → filter → verify)', async () => {
       expect(result).toHaveProperty('id');
       expect(result).toHaveProperty('name');
       expect(result).toHaveProperty('match');
-      expect(result).toHaveProperty('score');
-      expect(typeof result.score).toBe('number');
-      expect(result.score).toBeGreaterThan(0);
-      expect(result.score).toBeLessThanOrEqual(1);
+      expect(result).toHaveProperty('place');
       expect(['finding', 'opportunity', 'entity']).toContain(result.type);
     }
   });

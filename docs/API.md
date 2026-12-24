@@ -122,6 +122,24 @@ the project last analyzed. Anything else is 409 `REPOSITORY_ANALYSED`:
 another repository is a new project. Until the address is changed, pushes to
 the new address match no project and are recorded as ignored.
 
+What to do now: `GET /api/v1/inbox` answers `{ sections, next, open, gate,
+analyzed_at }`. Every opportunity that asks something is in `sections` once,
+in the first that fits it, in this order: `came_back` (verified as fixed, and
+found again), `fails_gate`, `to_decide`, `to_fix` (accepted), `to_verify`
+(marked fixed). After them stand what asks for nothing: `to_know` (of severity
+`info`), and what the latest analysis closed, `verified` as a fix or `gone`
+without anything showing one. Only sections that hold something are given,
+each `{ key, title, says, items }` in rank order. An item says `why` it stands
+there, its `action` (`decide`, `fix`, `analyze`, or null) and that in words
+(`next`), its `ranking`, how many `places` it was found in and the first of
+them by name. `next`, beside the sections, is the one thing to do next, null
+when nothing asks for anything; `open` is how many do. `gate` is the verdict
+in a sentence, with `not_judged`: why it fails beyond the opportunities (an
+analyzer that failed, source nothing could read, rules that could not be
+read), which no decision clears. A decision moves an opportunity at once. The
+project's Overview, `recurrsive next` and MCP (`get_inbox`; `what_next` for a
+local analysis) give the same answer.
+
 The gate: `GET /api/v1/gate` answers whether the project passes its gate as it
 stands: `{ verdict: 'pass' | 'fail', failing, warnings, reasons, notes, open,
 in_force, summary, rules_summary, analyzed_at }`. Its open opportunities, with
@@ -253,9 +271,12 @@ closest come first, in the same order on every run: a name or a path that is
 the query (`src/auth.ts`), a path that ends with it (`lib/auth.ts`), then the
 names holding more of its terms, a name that begins with it, the shorter name;
 any other match in a path or a description comes after every match in a name. It is the one search of the product: `GET /api/v1/search?q=…`
-(`scope`: `findings`, `opportunities`, `entities` or `all`) applies the same
-rule to the titles and texts of findings and opportunities and returns the 50
-closest entities, and the CLI (`search`, `graph --search`) and MCP
+(`scope`: `findings`, `opportunities`, `entities` or `all`; `limit`, how many
+of each, 50 at most) applies the same rule to findings and opportunities too:
+their titles, their texts and the files they are in, or an id, whole or its
+first part. Each result has its `type`, `id`, `name`, `place`, what holds the
+query (`match`), and its `severity`, its `status` (an opportunity's; a closed
+one comes just after its equals) or its `entity_type`. The CLI (`search`, `graph --search`) and MCP
 (`search_graph`, `query_graph`) call the same function on a local graph.
 `GET /api/v1/graph/entities/:id/neighbors?depth=1..3` (default 1) gives the
 entities within that many hops, each once with its distance (`hops`), nearest
@@ -287,13 +308,34 @@ Decisions: `GET /api/v1/opportunities?status=open` (or `closed`, or one status)
 lists opportunities; closed ones (validated, rejected, archived) rank last.
 Every opportunity the API returns (list, detail, a decision's answer) carries
 `ranking`: `{ rank, of, severity_total, confidence, occurrences, effort_hours,
-priority, score, formula }`, its rank among the open ones (`null` when closed)
+priority, formula }`, its rank among the open ones (`null` when closed)
 and the inputs of the one ranking formula, the severity weights of its
-problems summed (`severity_total`) × confidence ÷ max(1, effort hours), with
-score = 1 − e^(−priority/10). `formula` is that priority in one sentence with
+problems summed (`severity_total`) × confidence ÷ max(1, effort hours).
+`formula` is that priority in one sentence with
 its own numbers ("severity 42 (14 locations) × confidence 85% ÷ 3.8 hours of
-effort = 9.39"): what the dashboard, the CLI, the reports and MCP all show. Each location in `locations` carries its own finding's
-`severity`.
+effort = 9.39"): what the dashboard, the CLI, the reports and MCP all show.
+`GET /api/v1/opportunities/:id`, and a decision's answer, add what is wrong
+case by case: `cases`, each finding of its rule in the latest analysis, the most
+severe first (100 at most, `case_count` says how many there are), with its
+`finding_id`, its `statement`, its `severity`, its `locations` and the
+`evidence` it rests on besides them (the commits a rule counted). A location
+there has its `code` when it was kept (`lines`, each `{ n, text }`, and `gap`
+for the lines of a long construct left out), `url`, its address in the
+analyzed commit on the repository's host when that is a GitHub, GitLab,
+Bitbucket or Codeberg one, and `about` when it is not lines of a file: the whole
+of one (`{ kind: "file", lines }`), one the project does not have (`"missing"`)
+or the project itself (`"project"`). `code_note` says why some have no code
+(`null` when each has). `GET /api/v1/findings/:id` gives a finding's
+`locations` and `code_note` the same way; lists carry no code. The lines are
+those the analyzed commit had, credentials redacted, kept unless the analysis
+setting `keep_code` is off (`PATCH /api/v1/config`, admin; off deletes what was
+kept, and `GET /api/v1/config` shows it as `code: { kept }`) or the
+repository's configuration says `"output": { "code": false }`.
+`fix`, beside `cases`, hands the opportunity to a coding agent: `{ prompt,
+github }`, a text with the places, what is wrong at each, how to fix it and how
+to check the fix (no code but what a statement quotes; short enough for the
+links agents open), and `owner/name` of the repository when it is on
+github.com. It is `null` for a closed opportunity.
 `PATCH /api/v1/opportunities/:id` with `{ status, reason?, false_positive? }`
 moves one through its lifecycle (a move that is not allowed answers `409` with
 the `allowed` ones). `validated` is never set by hand (`400`): the next
@@ -305,6 +347,17 @@ stops being reported with neither is archived with `resolution:
 "no_longer_detected"`. `false_positive` goes with
 `rejected` only: `true` lowers the rule's confidence for the project at the
 next analysis.
+`POST /api/v1/opportunities/decisions` with `{ ids, status, reason?,
+false_positive? }` records one decision on up to 200 at once, and
+`POST /api/v1/opportunities/decisions/undo` with `{ ids }` takes the latest
+decision on each back: it is again as it was before it, its earlier reason
+included, and an issue that decision opened is closed. Both answer `{ changed,
+refused }`: the opportunities as they are now, and `{ id, message }` for each
+that could not be, which holds back none of the others. An opportunity that
+can be undone carries `before_decision` (what it was, and when it was
+decided); an analysis settles it, and there is nothing to undo after one. The
+audit trail has an entry for each opportunity, and keeps an undone decision
+beside its undoing.
 
 Suppressions: a location accepted on purpose is written in the repository, as
 a comment `recurrsive-ignore <rule-id>[,…] -- <reason>` on its line or the line
@@ -473,7 +526,9 @@ error? }`. A failed step never fails the analysis.
 
 Real-time events: a WebSocket at `/ws` streams `analysis:started`,
 `analysis:progress`, `analysis:finding`, `analysis:complete`, `analysis:error`,
-`opportunity:updated` and `opportunity:issue` (an opportunity's issue was
+`opportunity:updated` (its status changed: `from`, `to`, the `reason` when one
+was given, and `undone`, when the decision was made, if one was taken back)
+and `opportunity:issue` (an opportunity's issue was
 opened, closed or reopened), each as `{ type, timestamp, data, project: { id,
 name } }`. The first message is `{ type: "connected" }`. The stream is one-way:
 what a client sends is not read.

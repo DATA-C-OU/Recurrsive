@@ -20,13 +20,17 @@ The workspace and project are different scopes. They must never be silently merg
 
 - Persistent, collapsible workspace/project navigation.
 - Clear active item and section, with accessible names for icon-only collapsed navigation.
-- Page header with title, optional explanatory subtitle, relevant primary action and project breadcrumb.
+- A bar that stays at the top while a page is read: the project breadcrumb, the search, the live state and the account menu (your account, the theme, sign out).
+- Under it, the page's title, an explanatory subtitle where one helps, and the page's actions at the right.
+- One button in the brand's color on a page, for the one thing to do next there; every other action is neutral.
+- The sidebar can be narrowed to its icons; the browser remembers it.
 - Project breadcrumb links to the workspace and allows switching to another project at the equivalent section when that route exists.
 - Main content is centered within the shared content width; the header aligns to the same grid.
 - Mobile navigation is a drawer, closed by default, operable by touch and keyboard, and dismissible with Escape.
 - Account menu exposes the current person's identity and role; role labels do not use severity or health colors.
 - Live connection status is shown only when it needs attention. It describes this browser's event connection, not the health of the server.
-- Search and command navigation are distinct. A search field searches the current project; the command palette navigates to pages. Keyboard shortcuts must not intercept typing.
+- One place finds anything and does anything: the palette, from the header on every page, Ctrl K (⌘K) or `/`. It offers first what can be done on the page that is open, then pages and projects, and what is typed is searched for in the project: its opportunities, findings and code, a file or an id asked for by name first. What was known at once stays where it is while the server answers. The page of all results (System map, Search) is where it leads for the rest.
+- What can be done on a page is said once (`useActions`): its button does it, the palette offers it, and its single key, when it is done often, does it. Something added to a page is added there, not to the palette. What is done over and over (moving through a list) is its key's alone. A key never intercepts typing.
 
 The shared shell must not be reimplemented by individual routes.
 
@@ -80,20 +84,18 @@ The project list and project creation flow must not require an admin-only action
 
 #### 1. Overview — `/projects/[project]`
 
-**Job:** answer “What is the current state of this repository, what deserves attention, and what changed since the previous analysis?”
+**Job:** answer “What do I do now, and why that?” The state of the repository is one line above the answer, not the answer.
 
-The page should follow this order:
+The page is one column, in this order:
 
-1. **Project identity:** repository, branch, analyzed commit and analysis time. Make stale data visible.
-2. **Current analysis status:** complete, partial, failed, interrupted, queued or running, using server-returned state only.
-3. **Health index:** value, formula/meaning, comparable-history state and coverage caveat. A partial score must not look equivalent to a complete one.
-4. **Gate:** pass/fail and exact rule hits. Never imply the gate means overall quality or security is guaranteed.
-5. **Highest-ranked opportunities:** show a useful preview, not every finding. Each row separates severity, count, rank and decision status.
-6. **Coverage and external lookups:** disclose skipped/partial analyzers and external data transfers where applicable.
-7. **Model explanation:** when requested and available, clearly attributed to the model, identify its source analysis and state that it cannot change engine numbers/ranks.
-8. **Since the previous analysis:** verified, regressed, progress, untracked disappearance and suppressed outcomes remain distinct.
+1. **Project identity and analysis status:** repository, and a run that failed, waits or is under way, using server-returned state only.
+2. **One line of state:** whether the gate passes (opens the rules it is judged by), when and at which commit it was analyzed, how many findings, the health index; each leads to its own page. What was not read or could not run is one sentence under it that opens on the details; a gate that fails whatever is decided says so above everything.
+3. **The inbox:** every opportunity that asks something, once, in the first section it fits: came back, fails the gate, needs a decision, accepted, waiting for an analysis; then what is for information, what was verified as fixed and what is gone without a fix being shown. The one thing to do next is open where it stands, with its statement, the code of its first place, why it comes first and the page's one primary button. Every other is one line: severity, title, first place, effort.
+4. **What few people need at once, closed until opened:** the gate's rules and their source; the model's reading, attributed, changing no number or rank; how the analysis itself went.
 
-**Primary action:** Analyze when the role and server state permit it; otherwise open the highest-value opportunity or resolve the failed/partial state.
+Numbers over time, the dimensions of the health index and the findings by severity are on Health, History and Findings, not repeated here.
+
+**Primary action:** the button of the next thing to do (decide, fix, or open what waits). Analyze stands in the page's header when the role and server state permit it.
 
 **Empty state:** explain that the repository has not been analyzed and show the real first-analysis action. Do not show zero as a score or imply no issues.
 
@@ -106,7 +108,12 @@ The page should follow this order:
 - Filters expose their active values, result count and reset action. Search scope is explicit.
 - The list distinguishes open, closed, rejected, archived and other server-defined states.
 - Decision updates show the actor, time, reason and server-confirmed next state.
-- Detail content must include evidence, source locations, confidence basis, rank inputs, effort assumptions, quantified or explicitly unquantified impact, model explanation if present, decision history and later verification outcome.
+- An opportunity reads top to bottom, on its own page, beside the list and in the CLI: why it matters, what is wrong with the code of each place (the first open, each other a line that opens, or all at once), how to fix it, the decision with what was decided and measured so far, then what it rests on, one line each that opens: rank inputs, effort assumptions, confidence basis, quantified or explicitly unquantified impact, how a fix is verified, the risk of the change, the model's reading, labeled as one, and the rule.
+- "How to fix it" hands the opportunity to the person's own coding agent: opened there by the link the agent documents, with the prompt filled in and nothing sent, or copied for any other. What is handed over can be read first. An agent is named only when its link is documented.
+- Where there is room the decision stands beside the code and stays in sight while it is read; the opportunity open beside the list stays in sight wherever the list is scrolled to.
+- A person decides without leaving the list: `j` and `k` go through it, one key makes each decision its buttons make, `x` or a tick selects, and what is selected is decided on at once. Those a decision cannot be made on stay as they are, and it says how many. The list's head stands where it is whether or not something is selected: ticking one moves nothing.
+- Every decision is said once at the foot of the page with Undo (`u`), for ten seconds or as long as somebody is at it, and can be undone on the opportunity until the next analysis. Undone is as it was before, reason included, not a second decision; so a decision asks no confirmation.
+- Single keys: each page says its own, one listener runs them and `?` lists what they do there. Where two would have the same key, the narrower has it: the selection before the one that is open, that before the page. None acts while a person types or under a dialog, and each person can turn them off (WCAG 2.1.4).
 - A marked-fixed status is not a verified outcome. Only a later comparable analysis can validate according to the tracked rule.
 
 **Primary action:** record a valid human decision, inspect evidence, or open the exact work item. Do not make automatic acceptance the default.
@@ -204,11 +211,19 @@ These are recurring design primitives, not independent page decorations.
 | Primitive | Contract |
 |---|---|
 | `Page` | One page header and one content grid; embedded pages do not add duplicate headers |
-| `Header` | Page title, project scope, breadcrumb, optional subtitle and actions |
+| `Header` | The bar at the top (project scope, breadcrumb, search, account and theme), and the page's title, subtitle and actions |
+| `Callout` | Something to know before what follows: an icon, a sentence, its explanation in the color of text, one action |
+| `ShownOnce` | A key, a secret or a link that is shown this once, with the button that copies it |
+| `Tag` | A state in a word or two, beside what it is the state of |
 | `Section` | Consistent heading/description/action grouping and surface |
 | `Stat` | Label, value, optional hint, optional link; absent data is not represented as a fabricated zero |
 | `buttonClass` | Primary, secondary and destructive hierarchy; consistent size, disabled and focus states |
 | `inputClass` | Shared field border/surface, readable placeholder, label supplied by caller and visible focus |
+| `Dialog` | What stands over a page until it is closed: Escape or a press outside closes it, the focus stays in it and goes back |
+| `useActions` | What can be done on the page, for the palette, the keys and their list |
+| `say` | What was done, once, at the foot of the page, with Undo when there is a way back |
+| `ResultRow` | What a search found: what it is, its name, its place and how it stands, the same in the palette and on the page of results |
+| `Kbd` | A key as it is on the keyboard |
 | `DataView` | One predictable loading, error, empty and data state contract |
 | `LoadingState` | Communicates what is loading without fake progress |
 | `ErrorState` | Names what failed and offers retry only when retry is possible |

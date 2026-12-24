@@ -5,7 +5,7 @@
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
-import { GateRulesSchema, OpportunitySchema, type Opportunity } from '@recurrsive/core';
+import { GateRulesSchema, inlinePieces, OpportunitySchema, placeName, renderExcerpt, type Opportunity } from '@recurrsive/core';
 import { analyzeProject, COVERAGE_NOT_RECORDED, describeGateRules, describeGateVerdict, evaluateGate, scoreFindings, type AnalysisRun } from '@recurrsive/engine';
 import { rankingOf } from '@recurrsive/opportunities';
 import { buildReport, generateReport, type ReportInput } from '../../reports/index.js';
@@ -18,11 +18,15 @@ let partial: AnalysisRun;
 /** HTML escaping, to look for a sentence in the HTML report. */
 const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 
+/** An analysis that found nothing of these any more: what is wrong is said as it was stated, not case by case. */
+const NOTHING_NOW = { findings: [] };
+
 function input(r: AnalysisRun, overrides: Partial<ReportInput> = {}): ReportInput {
   return {
     project: { name: 'sample-app', repository: 'https://example.test/sample-app.git', branch: 'main', commit: '0123456789abcdef' },
     analyzedAt: '2026-12-08T05:30:00.000Z',
     findings: r.findings,
+    code: r.code,
     opportunities: r.opportunities,
     coverage: r.coverage,
     ...overrides,
@@ -82,9 +86,14 @@ describe('the report of an analysis', () => {
     const lines = ['2026-03-08 5f3a2b1c9d [fix] fix: upload fails for <docx>', '2026-02-27 0a1b2c3d4e Add retries'];
     const report = buildReport(input(run, { opportunities }));
     expect(report.opportunities.open.find((o) => o.id === lead.id)!.evidence.at(-1)).toEqual({ type: 'historical', description: history.description, commits: lines });
-    const markdown = generateReport(input(run, { opportunities }), 'markdown');
+    // Beside the case it was counted for
+    const findings = run.findings.map((f) => (f.metadata?.['rule_id'] === lead.tags![0] ? { ...f, evidence: [...f.evidence, history] } : f));
+    expect(generateReport(input(run, { opportunities, findings }), 'markdown')).toContain(`${history.description}\n\n- \`${lines[0]}\`\n- \`${lines[1]}\`\n`);
+    expect(generateReport(input(run, { opportunities, findings }), 'html')).toContain(`<p>${html(history.description)}</p><ul><li><code>${html(lines[0]!)}</code></li><li><code>${html(lines[1]!)}</code></li></ul>`);
+    // And as the opportunity's evidence, when the analysis found nothing of it now
+    const markdown = generateReport(input(run, { opportunities, ...NOTHING_NOW }), 'markdown');
     expect(markdown).toContain(`- _historical_: ${history.description}\n  - \`${lines[0]}\`\n  - \`${lines[1]}\``);
-    const page = generateReport(input(run, { opportunities }), 'html');
+    const page = generateReport(input(run, { opportunities, ...NOTHING_NOW }), 'html');
     expect(page).toContain(`<li><em>historical</em>: ${html(history.description)}<ul><li><code>${html(lines[0]!)}</code></li><li><code>${html(lines[1]!)}</code></li></ul></li>`);
     expect(generateReport(input(run, { opportunities }), 'json')).toContain(JSON.stringify(lines[0]));
   });
@@ -108,11 +117,17 @@ describe('the report of an analysis', () => {
       'Closed, not listed: 1 validated, 1 rejected.',
       `Open opportunities (${report.opportunities.open.length})`,
       'https://example.test/sample-app.git · branch main · commit 0123456789 · analyzed 2026-12-08T05:30:00.000Z',
-      ...report.opportunities.open.flatMap((o) => [priorityLine(o), ...problemStatements(o.problem), o.recommendation]),
+      ...report.opportunities.open.flatMap((o) => [priorityLine(o)]),
     ];
     for (const s of sentences) {
       expect(md, s).toContain(s);
       expect(page, s).toContain(html(s));
+    }
+    // What stands between backticks is code: as it is written in Markdown, an element in HTML
+    const asCode = (s: string) => inlinePieces(s).map((piece) => (piece.code ? `<code>${html(piece.text)}</code>` : html(piece.text))).join('');
+    for (const s of report.opportunities.open.flatMap((o) => [...o.cases.map((c) => c.statement), o.recommendation])) {
+      expect(md, s).toContain(s);
+      expect(page, s).toContain(asCode(s));
     }
     for (const d of report.health.dimensions) {
       if (d.score === null) {
@@ -130,17 +145,59 @@ describe('the report of an analysis', () => {
       { ...second!, problem: '`a` is exported from src/a.ts, and no product code uses it.\n`b` and `c` are exported from src/b.ts, and no product code uses them.\n…and 3 more.' },
       ...rest,
     ];
-    const md = generateReport(input(run, { opportunities }), 'markdown');
-    const page = generateReport(input(run, { opportunities }), 'html');
+    const md = generateReport(input(run, { opportunities, ...NOTHING_NOW }), 'markdown');
+    const page = generateReport(input(run, { opportunities, ...NOTHING_NOW }), 'html');
     expect(md).toContain('**Problem:** src/a.ts has 1,700 lines.');
     expect(md).toContain('**Problem:**\n\n- `a` is exported from src/a.ts, and no product code uses it.\n- `b` and `c` are exported from src/b.ts, and no product code uses them.\n- …and 3 more.\n');
     expect(page).toContain('<p><span class="label">Problem:</span> src/a.ts has 1,700 lines.</p>');
-    expect(page).toContain('<p><span class="label">Problem:</span></p>\n<ul><li>`a` is exported from src/a.ts, and no product code uses it.</li><li>`b` and `c` are exported from src/b.ts, and no product code uses them.</li><li>…and 3 more.</li></ul>');
+    expect(page).toContain('<p><span class="label">Problem:</span></p>\n<ul><li><code>a</code> is exported from src/a.ts, and no product code uses it.</li><li><code>b</code> and <code>c</code> are exported from src/b.ts, and no product code uses them.</li><li>…and 3 more.</li></ul>');
     // The statements themselves: lines of the problem, blank ones dropped
     expect(problemStatements('one\n\n  two  \n')).toEqual(['one', 'two']);
     expect(labelledStatements('Problem', '')).toEqual(['**Problem:** ']);
     // Every real opportunity of the analysis: each statement its finding wrote is in both formats
     for (const o of buildReport(input(run)).opportunities.open) expect(problemStatements(o.problem).length).toBeGreaterThan(0);
+  });
+
+  it('shows the code of the first cases, the lines they point at marked, and leads to it on the host, in every format', () => {
+    const from = input(run, { project: { name: 'sample-app', repository: 'https://github.com/o/sample-app.git', commit: '0123456789abcdef' } });
+    const o = buildReport(from).opportunities.open.find((x) => x.cases[0]?.locations[0]?.code && !x.cases[0].locations[0].code.gap)!;
+    const place = o.cases[0]!.locations[0]!;
+    const marked = place.code!.lines.find((l) => l.n === place.start_line)!;
+    const url = `https://github.com/o/sample-app/blob/0123456789abcdef/${place.file}`;
+    expect(place.url).toContain(url);
+    expect(o.cases.length).toBeLessThanOrEqual(3);
+
+    const md = generateReport(from, 'markdown');
+    expect(md).toContain(`[\`${placeName(place)}\`](${place.url})\n\n\`\`\`\n${renderExcerpt(place.code!)}\n\`\`\``);
+    const page = generateReport(from, 'html');
+    expect(page).toContain(`<a href="${html(place.url!)}"><code>${html(placeName(place))}</code></a>`);
+    expect(page).toContain(`<span class="marked"><i>${marked.n}</i>${html(marked.text)}\n</span>`);
+
+    const sarif = JSON.parse(generateReport(from, 'sarif')) as { runs: Array<{ versionControlProvenance: unknown; results: Array<{ properties: { opportunityId: string }; locations: Array<{ physicalLocation: { region: { startLine: number; snippet?: { text: string } }; contextRegion?: { startLine: number; endLine: number; snippet: { text: string } } } }> }> }> };
+    expect(sarif.runs[0]!.versionControlProvenance).toEqual([{ repositoryUri: 'https://github.com/o/sample-app', revisionId: '0123456789abcdef' }]);
+    const { region, contextRegion } = sarif.runs[0]!.results.find((r) => r.properties.opportunityId === o.id && r.locations[0]!.physicalLocation.region.startLine === place.start_line)!.locations[0]!.physicalLocation;
+    expect(region.snippet!.text.split('\n')[0]).toBe(marked.text);
+    expect(contextRegion!.snippet.text.split('\n')).toHaveLength(contextRegion!.endLine - contextRegion!.startLine + 1);
+
+    // Nothing kept: the same places, no code, and why
+    const without = generateReport({ ...from, code: { files: {}, off: 'repository' } }, 'markdown');
+    expect(without).toContain(`[\`${placeName(place)}\`](${place.url})`);
+    expect(without).toContain('No code is kept');
+    expect(without).not.toContain('\n```\n');
+  });
+
+  it('code that holds fences or markup stays inside its block', () => {
+    const [first] = run.opportunities;
+    const finding = run.findings.find((f) => f.metadata?.['rule_id'] === first!.tags![0])!;
+    const file = finding.locations[0]!.file;
+    const n = finding.locations[0]!.start_line!;
+    const text = ['# Title', '```', '</pre><script>alert(1)</script>', '`````'];
+    const code = { files: { [file]: { lines: n + 3, kept: [{ from: Math.max(1, n - 3), text: Array.from({ length: Math.min(n - 1, 3) }, () => '').concat(text) }] } } };
+    const md = generateReport(input(run, { findings: [finding], opportunities: [first!], code }), 'markdown');
+    expect(md).toMatch(/\n``````\n[^]*\| `````[^]*\n``````\n/);
+    const page = generateReport(input(run, { findings: [finding], opportunities: [first!], code }), 'html');
+    expect(page).toContain('&lt;/pre&gt;&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(page).not.toContain('<script>');
   });
 
   it('says what was not measured, in every format, when not every rule ran', () => {

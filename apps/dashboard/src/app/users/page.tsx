@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import clsx from 'clsx';
-import { Copy, KeyRound, Plus, Trash2, UserPlus } from 'lucide-react';
+import { KeyRound, Plus, Trash2, UserPlus } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 import { Page, Section, inputClass } from '@/components/page';
 import { ConfirmButton } from '@/components/confirm-button';
@@ -25,6 +25,7 @@ import { errorMessage } from '@/lib/api/client';
 import { useAuth, type Role } from '@/lib/auth-context';
 import { formatDateTime, humanize } from '@/lib/format';
 import { ROLES, ROLE_MEANING, aRole, roleOf } from '@/lib/navigation';
+import { ShownOnce } from '@/components/callout';
 import {
   PASSWORD_MAX,
   PASSWORD_MIN,
@@ -76,7 +77,7 @@ function CreateUserForm({ onDone }: { onDone: (created: boolean) => void }) {
   return (
     <Section title="New user">
       <form onSubmit={submit} className="grid gap-3 md:grid-cols-3" noValidate>
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">Username</span>
           <input
             required
@@ -89,15 +90,15 @@ function CreateUserForm({ onDone }: { onDone: (created: boolean) => void }) {
             className={inputClass}
           />
         </label>
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">Email</span>
           <input required type="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
         </label>
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">Display name (optional)</span>
           <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} className={inputClass} />
         </label>
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">Initial password ({PASSWORD_MIN}+ characters)</span>
           <input
             required
@@ -112,7 +113,7 @@ function CreateUserForm({ onDone }: { onDone: (created: boolean) => void }) {
         </label>
         <RoleField value={role} onChange={setRole} />
         {error && (
-          <p role="alert" className="text-sm text-red-200 md:col-span-3">
+          <p role="alert" className="text-sm text-danger md:col-span-3">
             {error}
           </p>
         )}
@@ -155,24 +156,24 @@ function UserRow({ user: u, isSelf, onChanged }: { user: User; isSelf: boolean; 
   }
 
   return (
-    <li className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+    <li className="rounded-lg border border-line p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-text-primary">
+          <p className="text-sm font-semibold text-ink">
             {u.displayName || u.username}{' '}
-            <span className="text-xs font-normal text-text-secondary">
+            <span className="text-xs font-normal text-muted">
               @{u.username} · {u.email}
             </span>
-            {isSelf && <span className="ml-2 text-xs font-normal text-blue-200">(you)</span>}
+            {isSelf && <span className="ml-2 text-xs font-normal text-muted">(you)</span>}
           </p>
-          <p className="text-xs text-text-secondary">
+          <p className="text-xs text-muted">
             {humanize(u.role)} · {u.status === 'disabled' ? 'disabled' : u.status === 'pending' ? 'not signed in yet' : 'active'} ·{' '}
             {u.authMethod === 'sso' ? 'single sign-on' : 'password'} · created {formatDateTime(u.createdAt)}
             {u.lastLoginAt ? ` · last login ${formatDateTime(u.lastLoginAt)}` : ''}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="text-xs text-text-secondary">
+          <label className="text-xs text-muted">
             <span className="sr-only">Role for {u.username}</span>
             <select
               value={pendingRole ?? u.role}
@@ -182,7 +183,7 @@ function UserRow({ user: u, isSelf, onChanged }: { user: User; isSelf: boolean; 
                 const next = roleOf(e.target.value);
                 setPendingRole(next && next !== u.role ? next : null);
               }}
-              className="rounded-lg border border-white/10 bg-base px-2 py-1.5 text-xs text-text-primary"
+              className="rounded-lg border border-line bg-canvas px-2 py-1.5 text-xs text-ink"
             >
               {ROLES.map((r) => (
                 <option key={r} value={r}>
@@ -228,8 +229,8 @@ function UserRow({ user: u, isSelf, onChanged }: { user: User; isSelf: boolean; 
         </div>
       </div>
       {pendingRole && (
-        <div role="group" aria-label={`Make ${name} ${aRole(pendingRole)}`} className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
-          <p className="text-text-primary">
+        <div role="group" aria-label={`Make ${name} ${aRole(pendingRole)}`} className="mt-3 rounded-lg border border-edge bg-fill p-3 text-sm">
+          <p className="text-ink">
             Make {name} {aRole(pendingRole)}? {humanize(pendingRole)}: {ROLE_MEANING[pendingRole]}
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -269,7 +270,7 @@ function UserRow({ user: u, isSelf, onChanged }: { user: User; isSelf: boolean; 
             }, 'Password reset.');
           }}
         >
-          <label className="text-xs text-text-secondary">
+          <label className="text-xs text-muted">
             <span className="mb-1 block">New password ({PASSWORD_MIN}+ characters)</span>
             <input
               required
@@ -288,12 +289,12 @@ function UserRow({ user: u, isSelf, onChanged }: { user: User; isSelf: boolean; 
         </form>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-sm text-red-200">
+        <p role="alert" className="mt-2 text-sm text-danger">
           {error}
         </p>
       )}
       {notice && !error && (
-        <p role="status" className="mt-2 text-sm text-green-200">
+        <p role="status" className="mt-2 text-sm text-success">
           {notice}
         </p>
       )}
@@ -333,7 +334,7 @@ function InviteForm({ onCreated }: { onCreated: (invite: Invite) => void }) {
 
   return (
     <form onSubmit={submit} className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)_auto] md:items-start" noValidate>
-      <label className="text-xs text-text-secondary">
+      <label className="text-xs text-muted">
         <span className="mb-1 block">Email</span>
         <input required type="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
       </label>
@@ -343,7 +344,7 @@ function InviteForm({ onCreated }: { onCreated: (invite: Invite) => void }) {
         {saving ? 'Inviting…' : 'Create invite'}
       </button>
       {error && (
-        <p role="alert" className="text-sm text-red-200 md:col-span-3">
+        <p role="alert" className="text-sm text-danger md:col-span-3">
           {error}
         </p>
       )}
@@ -353,19 +354,9 @@ function InviteForm({ onCreated }: { onCreated: (invite: Invite) => void }) {
 
 function InvitesPanel() {
   const invites = useApi(() => getInvites(), []);
-  const [copied, setCopied] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The invite just created, with its link: shown this once (the server keeps only a hash of the token). */
   const [created, setCreated] = useState<Invite | null>(null);
-
-  async function copy(token: string) {
-    try {
-      await navigator.clipboard.writeText(inviteLink(token));
-      setCopied(token);
-    } catch {
-      setError('Could not copy to the clipboard; copy the link manually.');
-    }
-  }
 
   return (
     <div className="space-y-4">
@@ -373,28 +364,24 @@ function InvitesPanel() {
         <InviteForm
           onCreated={(invite) => {
             setCreated(invite);
-            setCopied(null);
             invites.reload();
           }}
         />
         {created?.token && (
-          <div role="status" className="mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
-            <p className="text-sm text-text-primary">
-              Invite link for {created.email} ({created.role}). Copy it now: it is shown only once, and anyone with it can join as{' '}
-              {created.role} until {formatDateTime(created.expiresAt)}.
+          <ShownOnce
+            className="mt-4"
+            title={`Invite link for ${created.email} (${created.role}). Copy it now: it will not be shown again.`}
+            text={inviteLink(created.token)}
+            name="the invite link"
+          >
+            <p className="mt-0.5 text-muted">
+              Anyone with it can join as {created.role} until {formatDateTime(created.expiresAt)}.
             </p>
-            <p className="mt-2 wrap-anywhere text-xs text-text-secondary">
-              <code>{inviteLink(created.token)}</code>
-            </p>
-            <button type="button" onClick={() => copy(created.token!)} className={`${buttonClass('secondary', 'sm')} mt-2`}>
-              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-              {copied === created.token ? 'Copied' : 'Copy link'}
-            </button>
-          </div>
+          </ShownOnce>
         )}
       </Section>
       {error && (
-        <p role="alert" className="text-sm text-red-200">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       )}
@@ -402,17 +389,17 @@ function InvitesPanel() {
         {(list) => (
           <ul className="space-y-2">
             {list.map((i) => (
-              <li key={i.id} className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+              <li key={i.id} className="rounded-lg border border-line p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-text-primary">
-                      {i.email} <span className="text-xs font-normal text-text-secondary">as {i.role}</span>
+                    <p className="text-sm font-semibold text-ink">
+                      {i.email} <span className="text-xs font-normal text-muted">as {i.role}</span>
                     </p>
-                    <p className="text-xs text-text-secondary">
+                    <p className="text-xs text-muted">
                       {i.status} · created {formatDateTime(i.createdAt)} · expires {formatDateTime(i.expiresAt)}
                     </p>
                     {i.status === 'pending' && (
-                      <p className="mt-1 text-xs text-text-secondary">
+                      <p className="mt-1 text-xs text-muted">
                         The link was shown once, when the invite was created. Lost it? Revoke this invite and create a new one.
                       </p>
                     )}
@@ -467,7 +454,7 @@ export default function UsersPage() {
         ) : undefined
       }
     >
-      <div role="tablist" aria-label="Users and invites" className="flex gap-1 border-b border-white/10">
+      <div role="tablist" aria-label="Users and invites" className="flex gap-1 border-b border-line">
         {TABS.map((t) => (
           <button
             key={t}
@@ -479,7 +466,7 @@ export default function UsersPage() {
             onClick={() => setTab(t)}
             className={clsx(
               '-mb-px border-b-2 px-4 py-2.5 text-sm font-medium',
-              tab === t ? 'border-blue-400 text-text-primary' : 'border-transparent text-text-secondary hover:text-text-primary',
+              tab === t ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink',
             )}
           >
             {t}
@@ -498,7 +485,7 @@ export default function UsersPage() {
                 }}
               />
             )}
-            <p className="text-xs text-text-secondary">
+            <p className="text-xs text-muted">
               Accounts stored on the server.
             </p>
             <DataView state={users} loadingLabel="Loading users…" isEmpty={isEmptyList} empty={<EmptyState title="No user accounts" description="Accounts appear here once they are created or an invitation is accepted." />}>

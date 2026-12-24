@@ -20,6 +20,7 @@ import { validateInvite } from '@/lib/api';
 import { DataView } from '@/components/data-state';
 import { AuthCard, AuthField, authButtonClass } from '@/components/auth-card';
 import { formatDateTime } from '@/lib/format';
+import { Callout } from '@/components/callout';
 import {
   PASSWORD_MAX,
   PASSWORD_MIN,
@@ -100,15 +101,15 @@ export default function AcceptInvitePage() {
           user && !accepted ? (
             // Someone signed in opened the link: the invite makes a new account, it does not change theirs
             <div className="space-y-4" data-testid="invite-signed-in">
-              <h2 className="text-lg font-semibold text-text-primary">You are signed in as {user.username}</h2>
-              <p className="text-sm text-text-secondary">
-                This invite creates a new account for <span className="font-medium text-text-primary">{info.email}</span> with the{' '}
-                <span className="font-medium text-text-primary">{info.role}</span> role. To accept it, sign out first; your own account stays as it is.
+              <h2 className="text-lg font-semibold text-ink">You are signed in as {user.username}</h2>
+              <p className="text-sm text-muted">
+                This invite creates a new account for <span className="font-medium text-ink">{info.email}</span> with the{' '}
+                <span className="font-medium text-ink">{info.role}</span> role. To accept it, sign out first; your own account stays as it is.
               </p>
               <button type="button" onClick={() => void logout()} className={authButtonClass}>
                 Sign out and accept the invite
               </button>
-              <p className="text-center text-sm text-text-secondary">
+              <p className="text-center text-sm text-muted">
                 <Link href="/" className="text-link">
                   Stay signed in and go to the dashboard
                 </Link>
@@ -116,10 +117,10 @@ export default function AcceptInvitePage() {
             </div>
           ) : (
           <>
-            <h2 className="mb-2 text-lg font-semibold text-text-primary">Create your account</h2>
-            <p className="mb-6 text-sm text-text-secondary">
-              For <span className="font-medium text-text-primary">{info.email}</span> with the{' '}
-              <span className="font-medium text-text-primary">{info.role}</span> role. Expires {formatDateTime(info.expiresAt)}.
+            <h2 className="mb-2 text-lg font-semibold text-ink">Create your account</h2>
+            <p className="mb-6 text-sm text-muted">
+              For <span className="font-medium text-ink">{info.email}</span> with the{' '}
+              <span className="font-medium text-ink">{info.role}</span> role. Expires {formatDateTime(info.expiresAt)}.
             </p>
             <form onSubmit={handleSubmit} className="space-y-4" noValidate>
               <AuthField
@@ -167,9 +168,9 @@ export default function AcceptInvitePage() {
                 }}
               />
               {submitError && (
-                <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-200">
+                <Callout tone="danger" role="alert">
                   {submitError}
-                </div>
+                </Callout>
               )}
               <button type="submit" disabled={submitting} className={authButtonClass}>
                 {submitting ? 'Creating account…' : 'Accept invite and create account'}

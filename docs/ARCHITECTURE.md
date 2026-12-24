@@ -221,6 +221,22 @@ without an error).
   declares is named, and looked up when the files are joined. In complexity
   one break is not counted: a check that only hands an error on, which an
   exception does by itself in the other languages.
+- What a Go expression carries (`go-carried.ts`), on the same operations as
+  Python's and TypeScript's (`carried-values.ts`): what someone sent
+  (`go-input.ts`: a request is known by its type, the standard library's or
+  what Gin, Echo or Fiber hands a handler, and what is read into the address
+  it is given, `Decode(&order)`), and what the function was handed. What a
+  name holds where it is used, and what was checked on the way there, is
+  followed as the code runs (`go-flow.ts`, `go-conditions.ts`: `if err !=
+  nil { return }`, `value, ok := table[key]`, a pattern matched whole).
+  Where it ends: a query, by the type of what runs it, a builder's raw piece
+  or condition among them (`go-database.ts`, `go-sinks.ts`), a program
+  started, a server's request. What a type written down holds to a number
+  carries nothing, wherever the type is declared (`CarriedValue.readInto`).
+- What is SQL (`sql-text.ts`) is one question in every language, asked two
+  ways: a text given to what may be a database has to hold a statement
+  (`holdsSql`), one that a database runs has to begin like SQL
+  (`runsAsSql`), and in Go, where a type says it is one, not even that.
 - `go-packages.ts`: a Go package is a directory. Its files use each other's
   names with nothing written, and an import names a directory by the path of
   the module it is in (`go.mod`). Each use is led to the file that declares
@@ -346,7 +362,7 @@ without an error).
   or neither), whatever the question. A rule that reports what is missing
   speaks on a no, and names the files it could not judge. The graph's route
   carries the same answer (`body_checked`).
-- Where request data ends up. A file says what
+- Where request data ends up (TypeScript, JavaScript, Python, Go). A file says what
   its queries, commands and requests carry (`DangerousCallFact.carries`,
   `OutboundCallFact.targetCarries`), what its calls hand on
   (`ProjectFacts.handedOn`: request input, or what the caller was itself
@@ -748,8 +764,10 @@ In Python that class is known of an object a module keeps under a name
 (`ProjectFacts.objects`), of what a function gives (`SymbolFact.returns`) and
 of what a class holds in a field, wherever they are imported.
 In Go a name is any file's of the package, an import leads to all of them, a
-type's method is followed wherever the package declares it, and a method of
-an interface to the types that have all it asks for, when they are few.
+type's method is followed wherever the package declares it, a name declared
+once for each build (`fetch_linux.go`, `fetch_windows.go`) stands for each of
+them, and a method of an interface leads to every type that has all it asks
+for, which is no guess, unless they are a crowd (more than twenty).
 Where nothing says what it is called on it follows the method's name, when few
 functions of the project have it, and the edge says so (`guessed`). Request
 data is followed along both kinds, since what arrives there is checked on the
@@ -786,7 +804,7 @@ the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).
   impacts stay `not_quantified`, because aggregate metrics cannot be attributed
   to the code locations a finding names.
 - `ranking.ts`: priority = `Σ weight(severity) × problems of each finding × confidence ÷ max(1, effort hours)`, where a finding is one problem per location unless it says otherwise (an import cycle or a coupled pair is one), with weights critical 40, high 10, medium
-  3, low 1 and info 0.3: the risk a fix removes per hour of work, Weighted
+  3, low 1 and info 0 (nothing to do yet): the risk a fix removes per hour of work, Weighted
   Shortest Job First (Reinertsen, *The Principles of Product Development
   Flow*), with severity as the cost of delay and the effort estimate as the
   job's size. Each location counts with its own finding's severity, and since
@@ -838,8 +856,47 @@ the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).
   a line each: the first five, then how many more (six findings are all
   stated: a line saying "and 1 more" would take the place of the statement
   it hides). Every surface shows the lines as a list.
+- `cases.ts`: an opportunity's cases (`casesOf`): each finding of its rule,
+  what is wrong there, its places with their code and what else it rests on.
+  Every surface shows an opportunity by them: the dashboard, the CLI's
+  `--detail`, the MCP tools and the reports.
 - `sarif.ts`: the single SARIF 2.1.0 exporter, validated against the OASIS
-  schema in tests.
+  schema in tests. A result carries the code kept at its place (`snippet`,
+  `contextRegion`), and a run the repository and commit it is of.
+
+### The code a result points at (`core/src/code.ts`, `engine/src/checkout.ts`)
+
+A result says where it is; whoever reads it wants to see what is there. The
+checkout is gone by then (a server removes its clone), so an analysis keeps
+the lines its results point at (`AnalysisRun.code`), and one set of functions
+says what every surface shows of a place:
+
+- **Reading.** `Checkout` and `readCheckoutLines` are the one reader of a
+  checkout's lines, for the code kept and for what the model is given:
+  regular files inside the checkout, never through a symbolic link, 8 MB at
+  most, and every line redacted (`redactSecretLines`). A credential
+  recognized on one line is redacted wherever else in the file it stands (a
+  comment that repeats the password beside its hash), unless it is also a
+  word.
+- **Keeping.** `keepCode` takes the places in the order of the ranking (the
+  first 20 of each opportunity, then the rest), three lines either side of
+  each, 30 at most for one place (a longer construct by its beginning and
+  its end), two million characters in all, and stores each line of a file
+  once however many places share it. On a repository of 3,683 files with
+  2,819 places it kept 1.8 MB in 1.9 s of an analysis of 60 s; on one of 955
+  files with three places, 1 KB. Whatever a line holds is seen: control
+  characters and those that reorder text are written as their code points.
+- **Showing.** `placeName` names a place, `codeAt` gives its lines, and
+  `sourceUrl` its address in the analyzed commit on GitHub, GitLab,
+  Bitbucket, Codeberg or an own install named after its software. A place
+  that is the whole of a long file is about the file and shows its size; a
+  file that is missing (the README a rule asks for) has neither code nor
+  address; `whyNoCode` says why there is none in the other cases.
+- **Choosing.** Kept by default. A repository's `output.code: false` or a
+  server's `keep_code: false` keeps none: either no is enough, since both
+  are about what may be stored. The server keeps the lines in a table of
+  their own beside the analysis (`kept-code.ts`), so lists never load them
+  and turning the setting off deletes them at once.
 
 ### The gate (`engine/src/gate.ts`, `engine/src/project-config.ts`)
 
@@ -873,9 +930,32 @@ One primitive answers "may this project be said to pass?" on every surface:
 - Where it is asked: `analyze --gate` and `recurrsive gate` (exit code 2),
   `GET /api/v1/gate` (the stored rules over the opportunities as they are
   now, so a decision changes the answer at once), MCP's `check_gate` and
-  `get_gate`, the project's Overview, and the "Gate" part of the one report.
+  `get_gate`, the project's Overview (what fails it is the inbox's first section), and the "Gate" part of the one report.
   Each says the verdict and the rules in the same two sentences
   (`describeGateVerdict`, `describeGateRules`).
+
+### The inbox
+
+"What do I do now?" has one answer, `inboxOf` (`opportunities/src/inbox.ts`),
+a pure function of the opportunities, the gate's failing hits, when the latest
+analysis started and the code kept with it. `projectInbox`
+(`engine/src/inbox.ts`) asks the gate and adds its verdict, and the project's
+Overview (`GET /api/v1/inbox`), `recurrsive next` and MCP (`what_next`,
+`get_inbox`) print what it returns.
+
+- The sections are a list in the order they are worth a person's time
+  (`INBOX_SECTIONS`), and an opportunity is in the first that fits it, so it is
+  never counted twice. Within a section the ranking orders; nothing here
+  changes a rank.
+- `came_back_at` is on the opportunity itself: set when the analysis finds
+  again what it had verified as fixed, carried while nobody has decided, and
+  dropped by a decision. The words of a reason are never read for it.
+- Severity `info` means there is nothing to do yet (a version that cannot be
+  aligned until a package releases): such an opportunity is listed for
+  information and is never the next thing to do. Accepted, it is work like any
+  other; a project whose gate fails on it sees it there.
+- What closed is news once: `verified` and `gone` hold what was closed since
+  the latest analysis started, and the next analysis starts them again.
 
 ### Reasoning (`packages/reasoning`)
 
@@ -997,8 +1077,8 @@ requests it answers, and `performance.blocking-work` found it reading every
 file with `readFileSync` there. Every line it reads is redacted first
 (`redactSecretLines` in `@recurrsive/core`): a token of a known format (the
 `SECRET_PATTERNS` the engine's secret scanner reports, one list for both) and
-a quoted value assigned to a secret's name become their first four characters
-and their length (`AKIA… (20 chars)`), and a private key keeps its header while
+a quoted value assigned to a secret's name become their length and first
+characters, four at most and never more than a quarter (`AKIA… (20 chars)`), and a private key keeps its header while
 each line of its material is replaced. A secret finding points at the secret's
 own line, so without this its excerpt would hand the credential to the
 provider; a debater cannot look it up either, since lookups search the

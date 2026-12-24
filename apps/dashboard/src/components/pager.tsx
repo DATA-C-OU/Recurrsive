@@ -42,7 +42,7 @@ export function Pager({
   const last = Math.min(offset + size, total);
   const range = `${(offset + 1).toLocaleString("en")}–${last.toLocaleString("en")} of ${total.toLocaleString("en")}`;
   return (
-    <nav className={clsx("flex items-center justify-between gap-3 text-sm text-text-secondary", className)} aria-label={label}>
+    <nav className={clsx("flex items-center justify-between gap-3 text-sm text-muted", className)} aria-label={label}>
       <span className="tabular-nums" role="status">
         {loading ? `Loading ${range}…` : range}
       </span>

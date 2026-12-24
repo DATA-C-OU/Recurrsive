@@ -17,6 +17,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { getSetupStatus, getSsoSignInProviders, type SsoSignInProvider } from '@/lib/api';
 import { AuthCard, AuthField, authButtonClass } from '@/components/auth-card';
+import { Callout } from '@/components/callout';
 import { safeRedirectPath } from '@/lib/redirect';
 
 /** Why a sign-in through an identity provider did not complete (`?sso_error=`), as the person is told. */
@@ -89,7 +90,7 @@ export default function LoginPage() {
 
   return (
     <AuthCard title="Sign in" subtitle="Know what to fix next, with the evidence.">
-      <h2 className="mb-6 text-lg font-semibold text-text-primary">Sign in</h2>
+      <h2 className="mb-6 text-lg font-semibold text-ink">Sign in</h2>
       <form onSubmit={handleSubmit} className="space-y-4">
         <AuthField
           id="login-username"
@@ -108,40 +109,40 @@ export default function LoginPage() {
           }}
         />
         {error && (
-          <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-200">
+          <Callout tone="danger" role="alert">
             {error}
-          </div>
+          </Callout>
         )}
         {ssoError && !error && (
-          <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-200">
+          <Callout tone="danger" role="alert">
             {/* Only a provider the server has is named: the address must not be able to put words on this page */}
             {ssoErrorMessage(ssoError, providers.find((p) => p.displayName === params.get('sso_provider'))?.displayName ?? '')}
-          </div>
+          </Callout>
         )}
         {logoutError && !error && (
-          <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-100">
+          <Callout tone="warning" role="status">
             You are signed out in this browser, but the server could not confirm the session was revoked: {logoutError}
-          </div>
+          </Callout>
         )}
         {setupCheckError && !error && (
-          <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-100">
+          <Callout tone="warning" role="status">
             Could not reach the API server to check setup status: {setupCheckError}
-          </div>
+          </Callout>
         )}
         <button type="submit" disabled={submitting} className={authButtonClass}>
           {submitting ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
       {providers.length > 0 && (
-        <div className="mt-6 border-t border-white/10 pt-6" data-testid="sso-providers">
-          <p className="mb-3 text-center text-xs text-text-secondary">or with your organization&apos;s account</p>
+        <div className="mt-6 border-t border-line pt-6" data-testid="sso-providers">
+          <p className="mb-3 text-center text-xs text-muted">or with your organization&apos;s account</p>
           <ul className="space-y-2">
             {providers.map((p) => (
               <li key={p.id}>
                 {/* A navigation, not a fetch: the browser goes to the identity provider and comes back signed in */}
                 <a
                   href={`/api/auth/sso/${encodeURIComponent(p.id)}/start?redirect=${encodeURIComponent(redirect)}`}
-                  className="flex w-full items-center justify-center rounded-lg border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-medium text-text-primary hover:bg-white/10"
+                  className="flex w-full items-center justify-center rounded-lg border border-edge bg-fill px-4 py-2.5 text-sm font-medium text-ink hover:bg-fill-strong"
                 >
                   Sign in with {p.displayName}
                 </a>

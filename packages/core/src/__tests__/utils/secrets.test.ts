@@ -13,6 +13,8 @@ describe('redactSecrets', () => {
     expect(redactSecrets(`const key = '${AWS}'; // prod`)).toBe("const key = 'AKIA… (20 chars)'; // prod");
     expect(redactSecrets(`tokens: ${GITHUB}, ${AWS}`)).toBe(`tokens: ${secretPreview(GITHUB)}, AKIA… (20 chars)`);
     expect(secretPreview(AWS)).toBe('AKIA… (20 chars)');
+    // never more than a quarter of it: four characters of a short password are half of it
+    expect(secretPreview('Admin_123')).toBe('Ad… (9 chars)');
   });
 
   it('replaces a quoted value assigned to a secret\'s name, in code and in configuration', () => {
@@ -61,7 +63,7 @@ describe('redactSecretLines', () => {
 describe('what a review found the redaction missed', () => {
   it('redacts an unquoted value in a .env, YAML or properties line, and the names providers use', () => {
     expect(redactSecrets('AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY')).toBe('AWS_SECRET_ACCESS_KEY=wJal… (40 chars)');
-    expect(redactSecrets('export DB_PASSWORD=hunter2hunter2 # local only')).toBe('export DB_PASSWORD=hunt… (14 chars) # local only');
+    expect(redactSecrets('export DB_PASSWORD=hunter2hunter2 # local only')).toBe('export DB_PASSWORD=hun… (14 chars) # local only');
     expect(redactSecrets('  api_key: abcdefgh12345678')).toBe('  api_key: abcd… (16 chars)');
     expect(redactSecrets("SECRET_KEY = 'django-insecure-abcdefghijklmnop'")).toBe("SECRET_KEY = 'djan… (32 chars)'");
     expect(redactSecrets('aws_secret_access_key = "wJalrXUtnFEMI/K7MDENG"')).toBe('aws_secret_access_key = "wJal… (21 chars)"');
@@ -70,7 +72,7 @@ describe('what a review found the redaction missed', () => {
   it('redacts a long value, and the password in a connection string', () => {
     const jwt = `eyJ${'a'.repeat(300)}`;
     expect(redactSecrets(`accessToken = "${jwt}"`)).toBe('accessToken = "eyJa… (303 chars)"');
-    expect(redactSecrets('DATABASE_URL=postgres://app:s3cr3tpw@db:5432/app')).toBe('DATABASE_URL=postgres://app:s3cr… (8 chars)@db:5432/app');
+    expect(redactSecrets('DATABASE_URL=postgres://app:s3cr3tpw@db:5432/app')).toBe('DATABASE_URL=postgres://app:s3… (8 chars)@db:5432/app');
     expect(redactSecrets('url: "mongodb+srv://${USER}:${PASS}@cluster"')).toBe('url: "mongodb+srv://${USER}:${PASS}@cluster"');
   });
 
@@ -100,5 +102,38 @@ describe('what a review found the redaction missed', () => {
     for (const line of lines) redactSecrets(line);
     redactSecretLines(['-----BEGIN PRIVATE KEY-----', 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7', `${'+'.repeat(100_000)}!`]);
     expect(performance.now() - started).toBeLessThan(500); // quadratic, these took seconds to minutes
+  });
+});
+
+describe('a credential elsewhere in the file', () => {
+  it('is redacted wherever it stands, once it was recognized on one line', () => {
+    expect(redactSecretLines(['password: "Admin_123",', '// "password": "$2a$10$abcdefghijklmnop", // Admin_123', 'login("admin", "Admin_123")'])).toEqual([
+      'password: "Ad… (9 chars)",',
+      '// "password": "$2a$… (23 chars)", // Ad… (9 chars)',
+      'login("admin", "Ad… (9 chars)")',
+    ]);
+  });
+
+  it('is looked for only when it is not also a word: a password that reads "password" is everywhere in a file', () => {
+    expect(redactSecretLines(['password = "changeme"', 'if (value === "changeme") refuse("changeme");'])).toEqual(['password = "ch… (8 chars)"', 'if (value === "changeme") refuse("changeme");']);
+  });
+
+  it('one that begins another does not cut it', () => {
+    expect(redactSecretLines(['api_key = "abcd1234"', 'secret_key = "abcd1234efgh5678"', '// abcd1234efgh5678 abcd1234'])).toEqual([
+      'api_key = "ab… (8 chars)"', 'secret_key = "abcd… (16 chars)"', '// abcd… (16 chars) ab… (8 chars)',
+    ]);
+  });
+
+  it('takes time linear in the file, however many it holds', () => {
+    const lines = Array.from({ length: 20_000 }, (_, i) => `password = "Secret_${i}_value" // Secret_${i % 50}_value`);
+    const start = performance.now();
+    expect(redactSecretLines(lines)[7]).toBe('password = "Sec… (14 chars)" // Sec… (14 chars)');
+    expect(performance.now() - start).toBeLessThan(3_000);
+  });
+});
+
+describe('what is not a credential', () => {
+  it('a template\'s expression is code', () => {
+    for (const line of ["password = '${hash(input || \"\")}'", 'password: "{{ .Values.password }}"', "password: '%(password)s'", 'secret: "<%= ENV[:x] %>"']) expect(redactSecrets(line)).toBe(line);
   });
 });

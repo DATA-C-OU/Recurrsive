@@ -2,7 +2,7 @@
  * Security rules over code, configuration, CI and container facts.
  */
 
-import { plural } from '@recurrsive/core';
+import { inCode, plural } from '@recurrsive/core';
 import type { DangerousCallFact, SecretKind } from '@recurrsive/core';
 import type { Rule, RuleHit } from './framework.js';
 import { perFile } from './framework.js';
@@ -43,7 +43,7 @@ export const securityRules: Rule[] = [
       const strong = relevant.filter((s) => STRONG_SECRET.has(s.kind));
       const weak = relevant.filter((s) => !STRONG_SECRET.has(s.kind) && ix.isProduct(s.loc.file));
       return [
-        ...perFile(strong, (file, l) => `${file} contains ${l.map((s) => `${s.kind.replace(/_/g, ' ')} ${s.preview}`).join(', ')}.`),
+        ...perFile(strong, (file, l) => `${file} contains ${l.map((s) => (s.kind === 'private_key' ? 'a private key' : `${s.kind.replace(/_/g, ' ')} ${s.preview}`)).join(', ')}.`),
         ...perFile(weak, (file, l) => `${file} assigns ${plural(l.length, 'literal value')} to password/secret-named variables (${l.map((s) => s.preview).join(', ')}).`,
           () => ({ severity: 'high', confidence: 0.6 })),
       ].map((h) => ({ ...h, key: `${h.key}:${h.severity ?? 'critical'}` }));
@@ -51,28 +51,28 @@ export const securityRules: Rule[] = [
   },
   {
     id: 'security.sql-built-from-input',
-    languages: ['js', 'python'],
+    languages: ['js', 'python', 'go'],
     title: 'SQL built from request input',
     category: 'security',
     severity: 'high',
     precision: 0.6,
-    basis: 'AST data flow: request input (the body, query, params, headers) is written into the text of a query, where the query is run, in a variable first, or in a piece a query builder takes raw. Followed through variables, objects and lists, and from the function that reads it through the calls that hand it on, across files, with those calls shown. Not in the text: a placeholder, a number, a value escaped for SQL, a column looked up in the project\'s own table, a value found in a collection the code holds itself (a list, a table, the names a model has) or matched whole by a pattern, wherever that is known to hold, what a handler\'s types hold to a number, listed words or a pattern, or their class checks (FastAPI), and what a function of the project returns that carries nothing it was handed, or only what it found allowed. What a package made of a value another function handed on is not followed',
+    basis: 'AST data flow: request input (the body, query, params, headers) is written into the text of a query, where the query is run, in a variable first, or in a piece a query builder takes raw. Followed through variables, objects and lists, and from the function that reads it through the calls that hand it on, across files, with those calls shown. Not in the text: a placeholder, a number, a value escaped for SQL, a column looked up in the project\'s own table, a value found in a collection the code holds itself (a list, a table, the names a model has) or matched whole by a pattern, wherever that is known to hold, what the type it was read into holds to a number (Go, FastAPI), to listed words or a pattern, or its class checks (FastAPI), and what a function of the project returns that carries nothing it was handed, or only what it found allowed. What a package made of a value another function handed on is not followed, nor in Go a function kept in a table and called from there',
     rationale: 'Interpolating request data into SQL allows SQL injection: reading or modifying other tenants\' data, or the whole database.',
     fix: 'Pass values as bound parameters ($1, ?, :name); for identifiers (columns, sort keys) map input through an allow-list of known names.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
     check: (_facts, ix) => perFile(
       ix.requestData.queries((f) => ix.isProduct(f)),
-      (file, l) => `${plural(l.length, 'query', 'queries')} in ${file} ${l.length === 1 ? 'is' : 'are'} written with request data: ${l.map((d) => `\`${d.snippet.slice(0, 80)}\``).join('; ')}.${saysHow(l)}`,
+      (file, l) => `${plural(l.length, 'query', 'queries')} in ${file} ${l.length === 1 ? 'is' : 'are'} written with request data: ${l.map((d) => inCode(d.snippet)).join('; ')}.${saysHow(l)}`,
     ),
   },
   {
     id: 'security.request-chooses-server-url',
-    languages: ['js', 'python'],
+    languages: ['js', 'python', 'go'],
     title: 'Server requests to a URL the request chose',
     category: 'security',
     severity: 'high',
     precision: 0.75,
-    basis: 'AST data flow: request input (the body, query, params, headers) is what a server-side request\'s address starts with, so it decides the host: fetch, axios, got, ky, needle, superagent, request, undici, ofetch and Node\'s http and https; in Python requests, httpx, aiohttp, urllib and urllib3, and the clients made of them. Followed as the text of a query is, across functions and files, with the calls shown; and no function on the way shows a check of the host, or hands the address to one that does (an allow-list, a refusal of private addresses, a comparison of its host, in Python a client made with the project\'s own transport or connector). Not a path written after an address of the project\'s own, nor the server\'s own address (request.url)',
+    basis: 'AST data flow: request input (the body, query, params, headers) is what a server-side request\'s address starts with, so it decides the host: fetch, axios, got, ky, needle, superagent, request, undici, ofetch and Node\'s http and https; in Python requests, httpx, aiohttp, urllib and urllib3, and the clients made of them; in Go net/http and its clients. Followed as the text of a query is, across functions and files, with the calls shown; and no function on the way shows a check of the host, or hands the address to one that does (an allow-list, a refusal of private addresses, a comparison of its host, a client made with a transport, a connector or a dialer of the project\'s own). Not a path written after an address of the project\'s own, nor the server\'s own address (request.url)',
     rationale: 'Server-side request forgery: whoever sends the request picks where the server connects, from inside its network: cloud metadata endpoints (credentials), internal services and admin ports, with the server\'s own headers and credentials attached.',
     fix: 'Resolve the host and refuse private, loopback and link-local addresses at connect time (not only by name), or allow only a configured list of hosts; never forward headers the request chose.',
     effort: { baseHours: 1, perOccurrenceHours: 0.5 },
@@ -94,20 +94,20 @@ export const securityRules: Rule[] = [
     effort: { baseHours: 1, perOccurrenceHours: 1 },
     check: (facts, ix) => perFile(
       dangerous(['privileged_query'], (d) => d.inputDerived && !d.scopedToUser && !d.ownershipChecked && !ix.isClientCode(d.loc))(facts, (f) => ix.isProduct(f)),
-      (file, l) => `${plural(l.length, 'query', 'queries')} in ${file} ${l.length === 1 ? 'takes' : 'take'} request data through a client that bypasses row-level security${l.some((d) => !d.signedIn) ? ', in code that checks no sign-in' : ', and nothing ties the rows to the signed-in user'}: ${l.map((d) => `\`${d.snippet.slice(0, 70)}\``).join('; ')}.`,
+      (file, l) => `${plural(l.length, 'query', 'queries')} in ${file} ${l.length === 1 ? 'takes' : 'take'} request data through a client that bypasses row-level security${l.some((d) => !d.signedIn) ? ', in code that checks no sign-in' : ', and nothing ties the rows to the signed-in user'}: ${l.map((d) => inCode(d.snippet)).join('; ')}.`,
       (_f, l) => (l.some((d) => !d.signedIn) ? { severity: 'critical' } : {}),
     ),
   },
   {
     id: 'security.shell-command-from-input',
-    languages: ['js', 'python'],
+    languages: ['js', 'python', 'go'],
     title: 'Shell commands built from dynamic input',
     category: 'security',
     severity: 'high',
     precision: 0.7,
-    basis: 'AST: child_process exec/execSync, however the file binds it (in Python os.system, os.popen, subprocess with a shell), with a command that is not all the program\'s own text, or, in Python, quoted for the shell; and a program started without a shell (spawn, execFile, a subprocess\'s list) whose name, or whose text for a shell, comes from the request. Critical where request data is in it, read in the function or handed to it by others, with the calls shown',
+    basis: 'AST: child_process exec/execSync, however the file binds it (in Python os.system, os.popen, subprocess with a shell), with a command that is not all the program\'s own text, or, in Python, quoted for the shell; and a program started without a shell (spawn, execFile, a subprocess\'s list, Go\'s os/exec) whose name, or whose text for a shell, comes from the request. Critical where request data is in it, read in the function or handed to it by others, with the calls shown',
     rationale: 'A shell parses the whole string, so any attacker-influenced part can append commands (command injection), which means code execution on the server.',
-    fix: 'Use execFile/spawn (or subprocess with an argument list) so arguments are never parsed by a shell, and validate inputs against an allow-list.',
+    fix: 'Start the program itself with its arguments as a list (execFile or spawn, subprocess with a list, exec.Command without sh -c) so a shell never parses them, and check inputs against an allow-list.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
     check: (facts, ix) => {
       const product = (f: string): boolean => ix.isProduct(f);
@@ -117,7 +117,7 @@ export const securityRules: Rule[] = [
         const programs = l.filter((d) => d.kind === 'child_process_spawn');
         const says = [
           ...(shell.length > 0 ? [`${plural(shell.length, 'shell command')} in ${file} ${shell.length === 1 ? 'is' : 'are'} built dynamically.`] : []),
-          ...(programs.length > 0 ? [`${plural(programs.length, 'process', 'processes')} in ${file} ${programs.length === 1 ? 'is' : 'are'} started with request data: ${programs.map((d) => `\`${d.snippet.slice(0, 80)}\``).join('; ')}.`] : []),
+          ...(programs.length > 0 ? [`${plural(programs.length, 'process', 'processes')} in ${file} ${programs.length === 1 ? 'is' : 'are'} started with request data: ${programs.map((d) => inCode(d.snippet)).join('; ')}.`] : []),
         ];
         const reached = ix.requestData.reachesText(l);
         return `${says.join(' ')}${programs.length > 0 ? saysHow(reached) : saysWhich(reached, l.length)}`;
@@ -148,7 +148,7 @@ export const securityRules: Rule[] = [
     category: 'security',
     severity: 'medium',
     precision: 0.6,
-    basis: 'AST: innerHTML/outerHTML assignment or dangerouslySetInnerHTML with a value that is not text written in the file (a literal, a template or constant made only of such)',
+    basis: 'AST: innerHTML/outerHTML assignment or dangerouslySetInnerHTML with a value that is not text written in the code (a literal, a template made only of such, or a constant that is one, in that file or another)',
     rationale: 'Unescaped HTML from data is the classic stored/reflected XSS vector: it runs script in your users\' sessions.',
     fix: 'Render text instead of HTML, or sanitize with a maintained sanitizer (DOMPurify) at the point of insertion.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },

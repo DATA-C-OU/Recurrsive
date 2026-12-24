@@ -45,22 +45,22 @@ export default function EntityPage() {
             {connections.length > 1 && <OnThisPage items={connections.map((kind) => ({ id: anchorOf(kind), label: titleOf(kind) }))} />}
             <Section title="Properties" description={e.qualified_name ? <code>{e.qualified_name}</code> : undefined}>
               {Object.keys(e.properties ?? {}).length === 0 ? (
-                <p className="text-sm text-text-secondary">No properties recorded.</p>
+                <p className="text-sm text-muted">No properties recorded.</p>
               ) : (
                 <dl className="grid gap-x-6 gap-y-2 text-sm md:grid-cols-2">
                   {Object.entries(e.properties ?? {}).map(([k, v]) => (
                     <div key={k} className="flex gap-2">
-                      <dt className="shrink-0 text-text-secondary">{k}</dt>
-                      <dd className="min-w-0 wrap-anywhere text-text-primary">{formatValue(v)}</dd>
+                      <dt className="shrink-0 text-muted">{k}</dt>
+                      <dd className="min-w-0 wrap-anywhere text-ink">{formatValue(v)}</dd>
                     </div>
                   ))}
                 </dl>
               )}
-              {e.source && <p className="mt-3 text-xs text-text-secondary">Source: {e.source}</p>}
+              {e.source && <p className="mt-3 text-xs text-muted">Source: {e.source}</p>}
             </Section>
             {connections.length === 0 && (
               <Section title="Connections">
-                <p className="text-sm text-text-secondary">Nothing in the graph is connected to it.</p>
+                <p className="text-sm text-muted">Nothing in the graph is connected to it.</p>
               </Section>
             )}
             {connections.map((kind) => <Connections key={`${e.id}-${anchorOf(kind)}`} entityId={e.id} first={kind} />)}

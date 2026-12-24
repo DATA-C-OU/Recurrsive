@@ -69,6 +69,23 @@
    "subcommands": []
   },
   {
+   "name": "next",
+   "usage": "next [options]",
+   "scope": "local",
+   "description": "What to do now, and why: the one thing to do next with its code, then everything that asks for a decision, a fix or an analysis",
+   "options": [
+    [
+     "--all",
+     "List every opportunity of each section"
+    ],
+    [
+     "--json",
+     "Output it as JSON"
+    ]
+   ],
+   "subcommands": []
+  },
+  {
    "name": "opportunities|opps",
    "usage": "opportunities [options]",
    "scope": "local",
@@ -91,16 +108,24 @@
      "Show full detail for an opportunity"
     ],
     [
-     "--accept <id>",
-     "Accept an opportunity"
+     "--prompt <id>",
+     "Print the prompt that hands an opportunity to a coding agent, and nothing else"
     ],
     [
-     "--reject <id>",
-     "Reject an opportunity"
+     "--accept <id...>",
+     "Accept opportunities"
     ],
     [
-     "--reopen <id>",
-     "Reopen an opportunity that was rejected or archived: it is open again, and judged by the gate"
+     "--reject <id...>",
+     "Reject opportunities"
+    ],
+    [
+     "--reopen <id...>",
+     "Reopen opportunities that were rejected or archived: they are open again, and judged by the gate"
+    ],
+    [
+     "--undo <id...>",
+     "Undo the latest decision on opportunities: they are again as they were before it (until the next analysis)"
     ],
     [
      "--reason <reason>",

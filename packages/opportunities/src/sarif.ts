@@ -2,7 +2,8 @@
  * SARIF 2.1.0 export (the single implementation used by every surface).
  *
  * - one reporting descriptor per Recurrsive rule (stable `ruleId`),
- * - one result per location, with 1-based regions,
+ * - one result per location, with 1-based regions and the code kept there,
+ * - the repository and commit analyzed, when they are known,
  * - artifact URIs relative to `%SRCROOT%`, percent-encoded per RFC 3986,
  * - `security-severity` for security results (GitHub code scanning),
  * - confidence, effort and impact quantification status as properties.
@@ -10,8 +11,8 @@
  * Validated against the official OASIS schema in the test suite.
  */
 
-import type { Opportunity, Severity, SourceLocation } from '@recurrsive/core';
-import { VERSION, appendAll } from '@recurrsive/core';
+import type { CodeSource, KeptCode, Opportunity, Severity, SourceLocation } from '@recurrsive/core';
+import { VERSION, appendAll, codeAt, hostedRepository } from '@recurrsive/core';
 
 type SarifLevel = 'error' | 'warning' | 'note' | 'none';
 
@@ -19,12 +20,15 @@ interface SarifRegion {
   startLine: number;
   startColumn?: number;
   endLine?: number;
+  snippet?: { text: string };
 }
 
 interface SarifLocation {
   physicalLocation: {
     artifactLocation: { uri: string; uriBaseId: '%SRCROOT%' };
     region?: SarifRegion;
+    /** The lines around it, for a viewer without the file. */
+    contextRegion?: SarifRegion;
   };
 }
 
@@ -53,6 +57,8 @@ export interface SarifLog {
   version: '2.1.0';
   runs: Array<{
     tool: { driver: { name: string; version: string; semanticVersion: string; informationUri: string; rules: SarifRule[] } };
+    /** The commit analyzed, when the project is a repository with an address. */
+    versionControlProvenance?: Array<{ repositoryUri: string; revisionId?: string; branch?: string }>;
     originalUriBaseIds: Record<string, { description: { text: string } }>;
     results: SarifResult[];
   }>;
@@ -84,6 +90,21 @@ function region(loc: SourceLocation): SarifRegion | undefined {
   return r;
 }
 
+/** Where a result is: its file, its lines, and the code kept there when all of it was (a long construct's is cut, and a region says every line it has). */
+function physicalLocation(loc: SourceLocation, code: KeptCode | null | undefined): SarifLocation['physicalLocation'] {
+  const r = region(loc);
+  const kept = codeAt(code, loc);
+  const lines = kept && !kept.gap ? kept.lines : [];
+  const text = (from: number, to: number): string => lines.filter((l) => l.n >= from && l.n <= to).map((l) => l.text).join('\n');
+  const [first, last] = [lines[0]?.n, lines.at(-1)?.n];
+  const shown = r && first !== undefined && last !== undefined && last >= (r.endLine ?? r.startLine);
+  return {
+    artifactLocation: { uri: toSarifUri(loc.file), uriBaseId: '%SRCROOT%' },
+    ...(r ? { region: { ...r, ...(shown ? { snippet: { text: text(r.startLine, r.endLine ?? r.startLine) } } : {}) } } : {}),
+    ...(shown ? { contextRegion: { startLine: first, endLine: last, snippet: { text: text(first, last) } } } : {}),
+  };
+}
+
 /** A rule's description, from the first opportunity of it: its title without the count, its fix and why. */
 function sarifRule(o: Opportunity, id: string): SarifRule {
   const title = o.title.replace(/\s*\(\d+( in \d+ files)?\)$/, '');
@@ -104,17 +125,16 @@ function sarifRule(o: Opportunity, id: string): SarifRule {
 }
 
 /** One result per location of an opportunity; one without a location for a project-level opportunity. */
-function sarifResults(o: Opportunity, id: string, index: number): SarifResult[] {
+function sarifResults(o: Opportunity, id: string, index: number, code: KeptCode | null | undefined): SarifResult[] {
   const quant = o.expected_impact.quantification;
   const locations: Array<SourceLocation | undefined> = o.locations.length > 0 ? o.locations : [undefined];
   return locations.map((loc) => {
-    const r = loc ? region(loc) : undefined;
     return {
       ruleId: id,
       ruleIndex: index,
       level: LEVEL[o.severity],
       message: { text: `${o.title}: ${o.recommendation}` },
-      locations: loc ? [{ physicalLocation: { artifactLocation: { uri: toSarifUri(loc.file), uriBaseId: '%SRCROOT%' }, ...(r ? { region: r } : {}) } }] : [],
+      locations: loc ? [{ physicalLocation: physicalLocation(loc, code) }] : [],
       partialFingerprints: { 'recurrsive/v1': `${id}:${loc?.file ?? ''}:${loc?.start_line ?? 0}` },
       properties: {
         opportunityId: o.id,
@@ -131,7 +151,8 @@ function sarifResults(o: Opportunity, id: string, index: number): SarifResult[] 
 const CLOSED_FOR_SARIF = new Set(['rejected', 'archived', 'validated']);
 
 /** The open opportunities as a SARIF 2.1.0 log: one rule per Recurrsive rule, one result per location. */
-export function exportToSarif(opportunities: readonly Opportunity[]): string {
+export function exportToSarif(opportunities: readonly Opportunity[], from: Partial<CodeSource> & { branch?: string | null | undefined } = {}): string {
+  const host = from.repository ? hostedRepository(from.repository) : null;
   const rules: SarifRule[] = [];
   const ruleIndex = new Map<string, number>();
   const results: SarifResult[] = [];
@@ -142,7 +163,7 @@ export function exportToSarif(opportunities: readonly Opportunity[]): string {
       ruleIndex.set(id, rules.length);
       rules.push(sarifRule(o, id));
     }
-    appendAll(results, sarifResults(o, id, ruleIndex.get(id)!));
+    appendAll(results, sarifResults(o, id, ruleIndex.get(id)!, from.kept));
   }
 
   const log: SarifLog = {
@@ -159,6 +180,7 @@ export function exportToSarif(opportunities: readonly Opportunity[]): string {
           rules,
         },
       },
+      ...(host ? { versionControlProvenance: [{ repositoryUri: host.web, ...(from.commit ? { revisionId: from.commit } : {}), ...(from.branch ? { branch: from.branch } : {}) }] } : {}),
       originalUriBaseIds: { '%SRCROOT%': { description: { text: 'Root of the analyzed repository' } } },
       results,
     }],

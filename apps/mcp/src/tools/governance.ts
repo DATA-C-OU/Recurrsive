@@ -4,6 +4,7 @@
  * MCP tool definitions for the gate. Local: they work on the analysis run
  * in this process by `analyze_project`.
  *
+ * - `what_next`: what to do now, and why
  * - `check_gate`: whether the project passes its gate as it stands
  * - `check_change`: what a change does, against the branch it started from
  *
@@ -28,6 +29,20 @@ import { defineTool } from './define.js';
  * @param server - The MCP server instance to register tools on.
  */
 export function registerGovernanceTools(server: McpServer): void {
+  // ── what_next ──────────────────────────────────────────────────────────
+
+  defineTool(
+    server,
+    'what_next',
+    'What to do now in the analyzed project, and why: `next` is the one thing to do next (what a person or an agent should start with), ' +
+    'and `sections` holds every opportunity that asks something, each once, in the first section it fits: came back after a verified fix, ' +
+    'fails the gate, needs a decision, accepted, waiting for an analysis; then what is for information, what the latest analysis found fixed, and what is gone ' +
+    'without anything showing a fix. Each item says why it stands there, what it asks for (`action`: decide, fix or analyze) and the first ' +
+    'place it was found in. Read the code of one with get_opportunity_detail. The same answer as `recurrsive next` and the dashboard\'s Overview.',
+    {},
+    async () => (state.isInitialized() ? jsonResult(state.inbox()) : noAnalysisResult()),
+  );
+
   // ── check_gate ─────────────────────────────────────────────────────────
 
   defineTool(

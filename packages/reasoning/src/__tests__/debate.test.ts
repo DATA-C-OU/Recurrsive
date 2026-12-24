@@ -18,7 +18,7 @@ import type { LLMAdapter, LLMMessage, LLMResponse } from '../llm/adapter.js';
 import { codeContext, type CodeContext } from '../context.js';
 import { citationProblem, debatable, debateVerdicts, withoutStaleDebates } from '../debate.js';
 import { explainOpportunities, explanationInput, explanationInputHash, VERDICT_MEANINGS } from '../explain.js';
-import { Checkout, sourceExcerpt } from '../excerpt.js';
+import { Checkout, sourceExcerpt } from '@recurrsive/engine';
 import { filesTheStepReads, reasonOverAnalysis } from '../step.js';
 import { ShownLines } from '../context.js';
 

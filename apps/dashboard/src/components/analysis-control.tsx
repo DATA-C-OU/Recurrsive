@@ -19,6 +19,7 @@ import { getAnalysisQueue, getAnalysisStatus, triggerAnalysis, type AnalysisQueu
 import { errorMessage } from '@/lib/api/client';
 import { buttonClass } from '@/components/button-class';
 import { plural } from '@/lib/format';
+import { Callout } from '@/components/callout';
 import { useProjects } from '@/lib/projects-context';
 
 /** This project is being analyzed, or waits to be: asking for it again would change nothing. */
@@ -36,6 +37,9 @@ export function placeInLine(ahead: number): string {
 export function isGitUrl(repository: string): boolean {
   return /^(https?:\/\/|git@|ssh:\/\/)/.test(repository);
 }
+
+/** Ask for an analysis of a project: cloned from its address, or read where it is on the API server. */
+export const analyzeProject = (repository: string, branch?: string | null) => triggerAnalysis(isGitUrl(repository) ? { gitUrl: repository, ...(branch ? { branch } : {}) } : { path: repository });
 
 /** Poll a project's analysis status (the project shown, or `project`) while a run is in progress. */
 export function useAnalysisStatus(project?: string) {
@@ -89,12 +93,11 @@ export function useAnalysisQueue() {
 export function AnalysisQueueBar({ queue }: { queue: AnalysisQueue | undefined }) {
   if (!queue?.running) return null;
   return (
-    <p role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-state-info/30 bg-state-info/10 px-3 py-2 text-sm text-state-info">
-      <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+    <Callout tone="info" icon={Loader2} spin role="status" aria-live="polite">
       Analyzing {queue.running.name}.{' '}
       {queue.queued > 0 && <>{plural(queue.queued, 'more waits its turn', 'more wait their turn')}{queue.waiting.length > 0 ? `: ${queue.waiting.map((w) => w.name).join(', ')}` : ''}. </>}
       One analysis runs at a time.
-    </p>
+    </Callout>
   );
 }
 
@@ -103,48 +106,43 @@ export function AnalysisStatusBar({ status }: { status: AnalysisStatus | undefin
   const elsewhere = status.running && status.running.projectId !== status.project_id ? status.running : null;
   if (status.waiting) {
     return (
-      <p role="status" aria-live="polite" data-testid="analysis-waiting" className="flex items-center gap-2 rounded-lg border border-state-info/30 bg-state-info/10 px-3 py-2 text-sm text-state-info">
-        <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+      <Callout tone="info" icon={Loader2} spin role="status" aria-live="polite" data-testid="analysis-waiting">
         Waiting for its turn to be analyzed{elsewhere ? `, behind ${elsewhere.name}` : ''}. {placeInLine(status.waiting.ahead)}; one analysis runs at a time.
-      </p>
+      </Callout>
     );
   }
   if (elsewhere && (status.phase === 'idle' || status.phase === 'complete' || status.phase === 'error')) {
     return (
-      <p role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-state-info/30 bg-state-info/10 px-3 py-2 text-sm text-state-info">
-        <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+      <Callout tone="info" icon={Loader2} spin role="status" aria-live="polite">
         Analyzing {elsewhere.name}{status.queued > 0 ? ` (${plural(status.queued, 'more waits its turn', 'more wait their turn')})` : ''}. One analysis runs at a time; asked for now, this project waits its turn.
-      </p>
+      </Callout>
     );
   }
   if (status.phase === 'idle') return null;
   if (status.phase === 'error') {
     return (
-      <p role="alert" className="rounded-lg border border-state-danger/30 bg-state-danger/10 px-3 py-2 text-sm text-state-danger">
-        Last analysis failed: {status.error ?? status.message}
-      </p>
+      <Callout tone="danger" role="alert" title="The last analysis failed">
+        {status.error ?? status.message}
+      </Callout>
     );
   }
   if (status.phase === 'complete') return null;
   return (
-    <div role="status" aria-live="polite" className="rounded-lg border border-state-info/30 bg-state-info/10 px-3 py-2 text-sm text-state-info">
-      <div className="flex items-center gap-2">
-        <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
-        <span>
-          Analysis {status.phase}: {status.message} ({status.progress}%)
-        </span>
-      </div>
+    <Callout tone="info" icon={Loader2} spin role="status" aria-live="polite">
+      <p>
+        Analysis {status.phase}: {status.message} ({status.progress}%)
+      </p>
       <div
-        className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10"
+        className="mt-2 h-1.5 overflow-hidden rounded-full bg-fill-strong"
         role="progressbar"
         aria-label="Analysis progress"
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={status.progress}
       >
-        <div className="h-full bg-state-info" style={{ width: `${status.progress}%` }} />
+        <div className="h-full bg-info" style={{ width: `${status.progress}%` }} />
       </div>
-    </div>
+    </Callout>
   );
 }
 
@@ -154,6 +152,7 @@ export function AnalyzeButton({
   disabled,
   onStarted,
   size = 'md',
+  variant = 'secondary',
 }: {
   repository: string;
   /** The project's branch, or null for the repository's default branch (required, so no caller forgets it). */
@@ -161,6 +160,8 @@ export function AnalyzeButton({
   disabled?: boolean;
   onStarted: () => void;
   size?: 'sm' | 'md';
+  /** Primary where analyzing is the one thing to do: a project that was never analyzed. */
+  variant?: 'primary' | 'secondary';
 }) {
   const [starting, setStarting] = useState(false);
   const { reload: reloadProjects } = useProjects();
@@ -170,7 +171,7 @@ export function AnalyzeButton({
     setStarting(true);
     setError(null);
     try {
-      await triggerAnalysis(isGitUrl(repository) ? { gitUrl: repository, ...(branch ? { branch } : {}) } : { path: repository });
+      await analyzeProject(repository, branch);
       reloadProjects(); // a first analysis registers its project
       onStarted();
     } catch (err) {
@@ -182,12 +183,12 @@ export function AnalyzeButton({
 
   return (
     <span className="inline-flex flex-col gap-1">
-      <button type="button" onClick={start} disabled={disabled || starting} className={buttonClass('primary', size)}>
+      <button type="button" onClick={start} disabled={disabled || starting} className={buttonClass(variant, size)}>
         {starting ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
         Analyze
       </button>
       {error && (
-        <span role="alert" className="max-w-xs text-xs text-state-danger">
+        <span role="alert" className="max-w-xs text-xs text-danger">
           {error}
         </span>
       )}

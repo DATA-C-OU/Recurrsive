@@ -110,7 +110,7 @@ export function projectNavFor(ref: string, name?: string): NavSection[] {
   const base = `/projects/${encodeURIComponent(ref)}`;
   return PROJECT_GROUPS.map((g) => ({
     key: g.key,
-    label: g.label === null ? (name ?? 'Project') : name ? `${name}: ${g.label}` : g.label,
+    label: g.label ?? name ?? 'Project',
     items: g.hrefs.map((href) => PROJECT_NAV.find((i) => i.href === href)!).map((i) => ({ ...i, href: `${base}${i.href}` })),
   }));
 }
@@ -147,7 +147,6 @@ export function hasRole(role: Role | undefined, minRole: Role | undefined): bool
   return RANK[role] >= RANK[minRole];
 }
 
-/** Sections with only the items `role` may open. */
 /** The workspace's pages a role can open. */
 export function navFor(role: Role | undefined): NavSection[] {
   return WORKSPACE_NAV.map((s) => ({ ...s, items: s.items.filter((i) => hasRole(role, i.minRole)) })).filter(
@@ -165,7 +164,6 @@ export function requiredRole(pathname: string): Role | undefined {
   return undefined;
 }
 
-/** True when `href` is the active page for `pathname`. */
 /** Whether a nav item is the current page. A project's Overview (`/projects/<slug>`) matches itself only. */
 export function isActive(href: string, pathname: string, also: readonly string[] = []): boolean {
   if (also.some((a) => pathname === a || pathname.startsWith(`${a}/`))) return true;

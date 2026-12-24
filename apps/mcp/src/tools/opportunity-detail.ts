@@ -7,16 +7,22 @@
  */
 
 import type { Opportunity } from '@recurrsive/core';
-import { evidenceLines, plural } from '@recurrsive/core';
-import { debateLine, debateRoundLines, problemStatements, readingLine } from '@recurrsive/presentation';
-import { priorityFormula, rankingOf } from '@recurrsive/opportunities';
+import { evidenceLines, placeName, plural } from '@recurrsive/core';
+import { caseLines, debateLine, debateRoundLines, problemStatements, readingLine } from '@recurrsive/presentation';
+import { priorityFormula, rankingOf, type OpportunityCases } from '@recurrsive/opportunities';
 
 /** A titled list, or nothing when the list is empty. */
 const listed = (title: string, items: readonly string[], mark: (item: string, n: number) => string = (item) => `- ${item}`): string[] =>
   (items.length > 0 ? [title, '', ...items.map(mark), ''] : []);
 
-function head(opp: Opportunity): string[] {
+/** What is wrong: case by case with the code of each; as it was stated when the analysis found nothing of it now. */
+function problem(opp: Opportunity, cases: OpportunityCases): string[] {
+  if (cases.cases.length > 0) return ['## What is wrong, and where', '', ...caseLines(cases)];
   const statements = problemStatements(opp.problem);
+  return ['## Problem', '', ...(statements.length > 1 ? statements.map((s) => `- ${s}`) : [opp.problem]), ''];
+}
+
+function head(opp: Opportunity, cases: OpportunityCases): string[] {
   return [
     `# ${opp.title}`,
     '',
@@ -29,10 +35,7 @@ function head(opp: Opportunity): string[] {
     `**Created:** ${opp.created_at}`,
     `**Updated:** ${opp.updated_at}`,
     '',
-    '## Problem',
-    '',
-    ...(statements.length > 1 ? statements.map((s) => `- ${s}`) : [opp.problem]),
-    '',
+    ...problem(opp, cases),
     '## Recommendation',
     '',
     opp.recommendation,
@@ -112,9 +115,8 @@ function rollback({ rollback: r }: Opportunity): string[] {
 }
 
 function locations(opp: Opportunity): string[] {
-  const range = (loc: Opportunity['locations'][number]): string => (loc.start_line ? `:${loc.start_line}${loc.end_line ? `-${loc.end_line}` : ''}` : '');
   return [
-    ...listed('## Source Locations', opp.locations.map((loc) => `\`${loc.file}${range(loc)}\``)),
+    ...listed('## Source Locations', opp.locations.map((loc) => `\`${placeName(loc)}\``)),
     ...(opp.related.length > 0 ? ['## Related Opportunities', '', `IDs: ${opp.related.join(', ')}`, ''] : []),
   ];
 }
@@ -138,7 +140,7 @@ function priority(opp: Opportunity, all: readonly Opportunity[]): string[] {
     '## Priority',
     '',
     r.rank !== null
-      ? `Rank ${r.rank} of ${r.of} open, score ${r.score.toFixed(2)}: ${priorityFormula(r)}.`
+      ? `Rank ${r.rank} of ${r.of} open: ${priorityFormula(r)}.`
       : 'Not ranked: decided opportunities need no more work, so they rank below every open one.',
     '',
   ];
@@ -177,11 +179,13 @@ function explanation(opp: Opportunity, failure: string | undefined): string[] {
  *
  * @param opp - The opportunity.
  * @param all - Every opportunity of the analysis, for its rank among them.
+ * @param cases - What the analysis found of it, with the code.
  * @param failure - Why the model's explanation of it failed, when it did.
  */
-export function opportunityDetail(opp: Opportunity, all: readonly Opportunity[], failure: string | undefined): string {
+export function opportunityDetail(opp: Opportunity, all: readonly Opportunity[], cases: OpportunityCases, failure: string | undefined): string {
   return [
-    ...head(opp), ...evidence(opp), ...impact(opp), ...effort(opp), ...risk(opp), ...validation(opp), ...rollback(opp),
+    // A case says what it rests on beside its code
+    ...head(opp, cases), ...(cases.cases.length > 0 ? [] : evidence(opp)), ...impact(opp), ...effort(opp), ...risk(opp), ...validation(opp), ...rollback(opp),
     ...locations(opp), ...found(opp), ...priority(opp, all), ...explanation(opp, failure),
   ].join('\n');
 }

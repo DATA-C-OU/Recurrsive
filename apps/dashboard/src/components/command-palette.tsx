@@ -1,187 +1,228 @@
+"use client";
+
 /**
  * @module Command palette
  *
- * ⌘K / Ctrl+K page switcher. Implements the ARIA combobox + listbox
- * pattern: focus stays in the input, ↑/↓ move the active option, Enter
- * opens it, Escape closes the dialog and focus returns to where it was.
- * Clicking outside the dialog closes it (a document listener, so no
- * clickable non-interactive elements are needed).
+ * One place to find anything and do anything: what can be done on the page
+ * that is open (`useActions`), every page, every project, and what a search
+ * finds in the project (its opportunities, findings and code). The ARIA
+ * combobox + listbox pattern in a `Dialog`: the focus stays in the input,
+ * ↑/↓ move the active option, Enter takes it.
  */
 
-'use client';
-
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search } from 'lucide-react';
+import { ChevronRight, FolderGit2, Search, Zap } from 'lucide-react';
 import clsx from 'clsx';
+import { Dialog } from '@/components/dialog';
+import { Kbd } from '@/components/kbd';
+import { KIND_NAME, resultPath, ResultRow } from '@/components/search-result';
+import { useApi } from '@/hooks/useApi';
+import { useActionGroups } from '@/lib/actions';
+import { searchAll } from '@/lib/api';
+import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
-import { navFor, projectNavFor, type NavItem } from '@/lib/navigation';
+import { navFor, projectNavFor } from '@/lib/navigation';
 import { useProjects } from '@/lib/projects-context';
 
-interface PaletteItem extends NavItem {
-  readonly group: string;
+/** A row that can be taken. */
+interface Option {
+  key: string;
+  row: ReactNode;
+  take: () => void;
 }
 
-export function filterPaletteItems(items: readonly PaletteItem[], query: string): PaletteItem[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [...items];
-  return items.filter(
-    (i) =>
-      i.label.toLowerCase().includes(q) ||
-      i.group.toLowerCase().includes(q) ||
-      (i.keywords ?? []).some((k) => k.toLowerCase().includes(q)),
-  );
+interface Section {
+  name: string;
+  options: Option[];
 }
 
-export default function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
-  if (!open) return null;
-  return <PaletteDialog onClose={onClose} />;
+/** A row whose words are known before anything is asked of the server. */
+interface Known extends Option {
+  label: string;
+  /** Other words it is found by. */
+  words?: readonly string[] | undefined;
 }
 
-function PaletteDialog({ onClose }: { onClose: () => void }) {
+/** How closely words hold a query: its own name, a name that begins with it, one that holds it, found by another word, not at all. */
+export function closeness(query: string, label: string, words: readonly string[] = []): number {
+  const [q, name] = [query.trim().toLowerCase(), label.toLowerCase()];
+  if (name === q) return 4;
+  if (name.startsWith(q)) return 3;
+  const terms = q.split(/\s+/);
+  if (terms.every((t) => name.includes(t))) return 2;
+  const all = [name, ...words].join(' ').toLowerCase();
+  return terms.every((t) => all.includes(t)) ? 1 : 0;
+}
+
+/** The sections that hold the query, the closest first, in each the closest first; as they are when nothing is asked. */
+function matching(sections: ReadonlyArray<{ name: string; options: readonly Known[] }>, query: string): Section[] {
+  if (!query.trim()) return sections.filter((s) => s.options.length > 0).map((s) => ({ name: s.name, options: [...s.options] }));
+  return sections
+    .map(({ name, options }) => {
+      const found = options.map((o) => ({ o, near: closeness(query, o.label, [...(o.words ?? []), name]) })).filter(({ near }) => near > 0).sort((a, b) => b.near - a.near);
+      return { name, options: found.map(({ o }) => o), near: found[0]?.near ?? 0 };
+    })
+    .filter((s) => s.options.length > 0)
+    .sort((a, b) => b.near - a.near);
+}
+
+/** Found in the project, of each kind, at most: the page of all results has the rest. */
+const OF_A_KIND = 5;
+/** How long nobody types before the server is asked. */
+const PAUSE_MS = 150;
+
+/** A value once it has not changed for a while. */
+function useSettled(value: string): string {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [value]);
+  return settled;
+}
+
+const plain = (icon: ReactNode, text: string, end?: ReactNode) => (
+  <>
+    {icon}
+    <span className="min-w-0 flex-1 truncate">{text}</span>
+    {end}
+  </>
+);
+
+export function CommandPalette({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const { user } = useAuth();
-  const { current } = useProjects();
+  const { projects, current } = useProjects();
+  const groups = useActionGroups();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
   const listId = useId();
+  const list = useRef<HTMLDivElement>(null);
 
-  const allItems = useMemo<PaletteItem[]>(
-    // The current project's pages first (when one is open), then the workspace's
-    () => [...(current ? projectNavFor(current.slug, current.name) : []), ...navFor(user?.role)].flatMap((s) => s.items.map((i) => ({ ...i, group: s.label }))),
-    [user?.role, current],
-  );
-  const items = useMemo(() => filterPaletteItems(allItems, query), [allItems, query]);
-  const activeIndex = Math.min(active, Math.max(items.length - 1, 0));
+  const asked = useSettled(query.trim());
+  const found = useApi(() => searchAll(asked, { limit: OF_A_KIND }), [asked], { enabled: current != null && asked.length > 1 });
 
-  // Focus the input on open; restore focus to the opener on close.
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    inputRef.current?.focus();
-    return () => previous?.focus?.();
-  }, []);
+  const known = useMemo(() => {
+    const go = (href: string) => () => router.push(href);
+    const pages = (s: ReturnType<typeof navFor>[number]) => ({
+      name: s.label,
+      options: s.items.map((i): Known => ({ key: i.href, label: i.label, words: i.keywords, take: go(i.href), row: plain(<i.icon className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />, i.label) })),
+    });
+    const act = (g: (typeof groups)[number]) => ({
+      name: g.name,
+      options: g.actions
+        // What opens this is not offered in it, nor what is done over and over by its key
+        .filter((a) => a.key !== '/' && !a.repeats)
+        .map((a): Known => ({ key: `${g.name} ${a.says}`, label: a.says, take: a.run, row: plain(<Zap className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />, a.says, a.key && <Kbd>{a.key}</Kbd>) })),
+    });
+    const others = (projects ?? []).filter((p) => p.id !== current?.id);
+    return [
+      // What can be done here, then where to go, the nearest first, then what can be done anywhere
+      ...groups.filter((g) => g.scope !== 'anywhere').map(act),
+      ...(current ? projectNavFor(current.slug, current.name) : []).map(pages),
+      {
+        name: current ? 'Other projects' : 'Projects',
+        options: others.map((p): Known => ({ key: p.id, label: p.name, words: [p.slug, p.repository], take: go(`/projects/${encodeURIComponent(p.slug)}`), row: plain(<FolderGit2 className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />, p.name) })),
+      },
+      ...navFor(user?.role).map(pages),
+      ...groups.filter((g) => g.scope === 'anywhere').map(act),
+    ];
+  }, [groups, projects, current, user?.role, router]);
 
-  // Close when clicking outside the dialog.
-  useEffect(() => {
-    function onPointerDown(e: MouseEvent) {
-      if (dialogRef.current && !dialogRef.current.contains(e.target as Node)) onClose();
+  const base = current ? `/projects/${encodeURIComponent(current.slug)}` : null;
+  const typed = query.trim();
+  const waiting = base !== null && typed.length > 1 && (found.loading || asked !== typed);
+  const sections: Section[] = matching(known, query);
+  if (base && typed.length > 1) {
+    // What was found for what was typed before stays until the next is found: the list does not blink.
+    // The kind of the closest result comes first: a file asked for by its name before what only mentions it
+    const results = found.data ?? [];
+    for (const type of new Set(results.map((r) => r.type))) {
+      sections.push({ name: KIND_NAME[type], options: results.filter((r) => r.type === type).map((r): Option => ({ key: r.id, take: () => router.push(`${base}${resultPath(r)}`), row: <ResultRow result={r} /> })) });
     }
-    document.addEventListener('mousedown', onPointerDown);
-    return () => document.removeEventListener('mousedown', onPointerDown);
-  }, [onClose]);
+    if (waiting || results.length > 0) {
+      const all = `${base}/system-map?tab=search&q=${encodeURIComponent(typed)}`;
+      sections.push({ name: 'Search', options: [{ key: 'all', take: () => router.push(all), row: plain(<Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />, `Everything in ${current!.name} with “${typed}”`, <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />) }] });
+    }
+  }
+  const options = sections.flatMap((s) => s.options);
+  const at = Math.min(active, Math.max(options.length - 1, 0));
 
-  function select(item: PaletteItem | undefined) {
-    if (!item) return;
+  function take(option: Option | undefined) {
+    if (!option) return;
     onClose();
-    router.push(item.href);
+    option.take();
+  }
+
+  function move(step: 1 | -1) {
+    if (options.length === 0) return;
+    const next = (at + step + options.length) % options.length;
+    setActive(next);
+    list.current?.querySelectorAll('[role="option"]')[next]?.scrollIntoView({ block: 'nearest' });
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    switch (e.key) {
-      case 'Escape':
-        e.preventDefault();
-        onClose();
-        break;
-      case 'ArrowDown':
-        e.preventDefault();
-        setActive((i) => (items.length ? (Math.min(i, items.length - 1) + 1) % items.length : 0));
-        break;
-      case 'ArrowUp':
-        e.preventDefault();
-        setActive((i) => (items.length ? (Math.min(i, items.length - 1) - 1 + items.length) % items.length : 0));
-        break;
-      case 'Enter':
-        e.preventDefault();
-        select(items[activeIndex]);
-        break;
-      case 'Tab':
-        // Only the input is focusable inside the dialog; keep focus there.
-        e.preventDefault();
-        break;
-    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') move(e.key === 'ArrowDown' ? 1 : -1);
+    else if (e.key === 'Enter' && !e.nativeEvent.isComposing) take(options[at]);
+    else return;
+    e.preventDefault();
   }
 
-  const optionId = (i: number) => `${listId}-opt-${i}`;
-  let index = -1;
-  const groups = [...new Set(items.map((i) => i.group))];
-
+  const optionId = (i: number) => `${listId}-${i}`;
   return (
-    <div className="fixed inset-0 z-[70] flex items-start justify-center bg-black/70 px-4 pt-[15vh]">
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Go to page"
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl"
-      >
-        <div className="flex items-center gap-3 border-b border-border px-4 py-3">
-          <Search className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
-          <input
-            ref={inputRef}
-            type="text"
-            role="combobox"
-            aria-expanded="true"
-            aria-controls={listId}
-            aria-autocomplete="list"
-            aria-activedescendant={items.length ? optionId(activeIndex) : undefined}
-            aria-label="Search pages"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActive(0);
-            }}
-            placeholder="Search pages…"
-            onKeyDown={onKeyDown}
-            className="flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted"
-          />
-          <kbd className="rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-text-secondary">Esc</kbd>
-        </div>
-        <ul id={listId} role="listbox" aria-label="Pages" className="max-h-[400px] overflow-y-auto py-2">
-          {groups.map((group) => (
-            <li key={group} role="presentation">
-              <div className="px-4 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-text-secondary" aria-hidden="true">
-                {group}
-              </div>
-              <ul role="group" aria-label={group}>
-                {items
-                  .filter((i) => i.group === group)
-                  .map((item) => {
-                    index += 1;
-                    const i = index;
-                    const Icon = item.icon;
-                    return (
-                      <li key={item.href} role="presentation">
-                        <button
-                          type="button"
-                          id={optionId(i)}
-                          role="option"
-                          aria-selected={i === activeIndex}
-                          tabIndex={-1}
-                          onClick={() => select(item)}
-                          onMouseEnter={() => setActive(i)}
-                          className={clsx(
-                            'flex w-full items-center gap-3 px-4 py-2 text-left text-sm',
-                            i === activeIndex ? 'bg-white/10 text-text-primary' : 'text-text-secondary',
-                          )}
-                        >
-                          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          {item.label}
-                        </button>
-                      </li>
-                    );
-                  })}
-              </ul>
-            </li>
-          ))}
-          {items.length === 0 && (
-            <li role="presentation" className="px-4 py-8 text-center text-sm text-text-secondary">
-              No pages match “{query}”
-            </li>
-          )}
-        </ul>
+    <Dialog label="Search or go to" onClose={onClose}>
+      <div className="field-frame flex items-center gap-3 border-b border-line px-4 py-3">
+        <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+        <input
+          type="text"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={options.length ? optionId(at) : undefined}
+          aria-label={current ? `Search ${current.name}, go to a page, or do something` : 'Go to a project or a page, or do something'}
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActive(0);
+          }}
+          placeholder={current ? `Search ${current.name}, go to a page, or do something` : 'Go to a project or a page, or do something'}
+          onKeyDown={onKeyDown}
+          className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-muted"
+        />
+        <Kbd>Esc</Kbd>
       </div>
-    </div>
+      <p role="status" className="sr-only">{typed ? (waiting ? 'Searching…' : `${options.length} to choose from`) : ''}</p>
+      <div ref={list} id={listId} role="listbox" aria-label="Results" className="max-h-[min(26rem,55vh)] overflow-y-auto py-2">
+        {sections.map((section, s) => (
+          <div key={section.name} role="group" aria-label={section.name} className="pb-1">
+            <div className="px-4 py-1.5 text-xs font-medium text-muted" aria-hidden="true">{section.name}</div>
+            {section.options.map((option, o) => {
+              const i = sections.slice(0, s).reduce((n, before) => n + before.options.length, o);
+              return (
+                <button
+                  key={option.key}
+                  type="button"
+                  id={optionId(i)}
+                  role="option"
+                  aria-selected={i === at}
+                  tabIndex={-1}
+                  onClick={() => take(option)}
+                  onMouseMove={() => i !== at && setActive(i)}
+                  className={clsx('flex w-full items-center gap-3 px-4 py-2 text-left text-sm text-ink', i === at && 'bg-fill-strong')}
+                >
+                  {option.row}
+                </button>
+              );
+            })}
+          </div>
+        ))}
+        {options.length === 0 && !found.error && (
+          <p className="px-4 py-8 text-center text-sm text-muted">{current ? `Nothing in ${current.name} has “${typed}”, and no page is called that.` : `Nothing here is called “${typed}”. Open a project to search in it.`}</p>
+        )}
+        {found.error && <p role="alert" className="px-4 py-2 text-sm text-danger">The project could not be searched: {errorMessage(found.error)}</p>}
+      </div>
+    </Dialog>
   );
 }

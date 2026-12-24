@@ -1,136 +1,46 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { Github, Heart } from 'lucide-react';
+import { ThemeChoice } from './ThemeChoice';
 
 const FOOTER_LINKS = {
   Product: [
-    { label: 'Features', href: '/product' },
+    { label: 'What it does', href: '/product' },
     { label: 'Changelog', href: '/changelog' },
+    { label: 'Contact', href: '/contact' },
   ],
-  Resources: [
-    { label: 'Documentation', href: '/docs' },
-    { label: 'Getting Started', href: '/docs/getting-started' },
-    { label: 'API Reference', href: '/docs/api-reference' },
-    { label: 'CLI Reference', href: '/docs/cli-reference' },
+  Docs: [
+    { label: 'Getting started', href: '/docs/getting-started' },
+    { label: 'CLI reference', href: '/docs/cli-reference' },
+    { label: 'API reference', href: '/docs/api-reference' },
     { label: 'Deployment', href: '/docs/deployment' },
     { label: 'Your data', href: '/docs/your-data' },
     { label: 'How it works', href: '/docs/architecture' },
   ],
-  Company: [
-    { label: 'Contact', href: '/contact' },
+  'Open source': [
+    { label: 'GitHub', href: 'https://github.com/DATA-C-OU/Recurrsive' },
     { label: 'Apache 2.0 License', href: 'https://github.com/DATA-C-OU/Recurrsive/blob/main/LICENSE' },
   ],
 };
 
-const SOCIAL_LINKS = [
-  { icon: Github, href: 'https://github.com/DATA-C-OU/Recurrsive', label: 'GitHub' },
-];
-
 export function Footer() {
   return (
-    <footer
-      style={{
-        borderTop: '1px solid var(--border-subtle)',
-        background: 'var(--bg-secondary)',
-      }}
-    >
-      <div className="container" style={{ padding: 'var(--space-4xl) var(--space-lg) var(--space-2xl)' }}>
-        {/* Links Grid */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-            gap: 'var(--space-2xl)',
-            marginBottom: 'var(--space-3xl)',
-          }}
-        >
-          {/* Brand Column */}
-          <div style={{ gridColumn: 'span 1' }}>
-            <Link
-              href="/"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                fontWeight: 800,
-                fontSize: '1.15rem',
-                letterSpacing: '-0.03em',
-                marginBottom: 'var(--space-md)',
-              }}
-            >
-              <Image src="/icon.svg" alt="" width={28} height={28} unoptimized />
+    <footer className="site-footer">
+      <div className="container">
+        <div className="site-footer-columns">
+          <div>
+            <Link href="/" className="site-name">
+              <Image src="/icon.svg" alt="" width={24} height={24} unoptimized />
               Recurrsive
             </Link>
-            <p
-              style={{
-                fontSize: '0.85rem',
-                color: 'var(--text-tertiary)',
-                lineHeight: 1.6,
-                maxWidth: '240px',
-              }}
-            >
-              Know what to fix next, and check what a later analysis detects.
-            </p>
-            {/* Social */}
-            <div style={{ display: 'flex', gap: '12px', marginTop: 'var(--space-lg)' }}>
-              {SOCIAL_LINKS.map((s) => (
-                <a
-                  key={s.label}
-                  href={s.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={s.label}
-                  style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 'var(--radius-sm)',
-                    background: 'var(--bg-glass)',
-                    border: '1px solid var(--border-subtle)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'var(--text-tertiary)',
-                    transition: 'all var(--transition-fast)',
-                  }}
-                >
-                  <s.icon size={16} />
-                </a>
-              ))}
-            </div>
+            <p className="site-footer-line">Know what to fix next, and check what a later analysis detects.</p>
           </div>
-
-          {/* Link Columns */}
           {Object.entries(FOOTER_LINKS).map(([title, links]) => (
             <div key={title}>
-              <h4
-                style={{
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.06em',
-                  color: 'var(--text-tertiary)',
-                  marginBottom: 'var(--space-md)',
-                }}
-              >
-                {title}
-              </h4>
-              <ul style={{ listStyle: 'none' }}>
+              <h2 className="site-footer-title">{title}</h2>
+              <ul>
                 {links.map((link) => (
-                  <li key={link.label} style={{ marginBottom: '10px' }}>
-                    <Link
-                      href={link.href}
-                      {...(link.href.startsWith('http')
-                        ? { target: '_blank', rel: 'noopener noreferrer' }
-                        : {})}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        minHeight: 44,
-                        fontSize: '0.88rem',
-                        color: 'var(--text-secondary)',
-                        transition: 'color var(--transition-fast)',
-                      }}
-                    >
+                  <li key={link.label}>
+                    <Link href={link.href} {...(link.href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
                       {link.label}
                     </Link>
                   </li>
@@ -139,33 +49,9 @@ export function Footer() {
             </div>
           ))}
         </div>
-
-        {/* Bottom Bar */}
-        <div
-          style={{
-            borderTop: '1px solid var(--border-subtle)',
-            paddingTop: 'var(--space-xl)',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: 'var(--space-md)',
-          }}
-        >
-          <p style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)' }}>
-            © {new Date().getFullYear()} DATA C. Recurrsive is open source under the Apache License 2.0.
-          </p>
-          <p
-            style={{
-              fontSize: '0.8rem',
-              color: 'var(--text-tertiary)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-            }}
-          >
-            Made with <Heart size={12} style={{ color: 'var(--text-tertiary)' }} /> for engineering teams
-          </p>
+        <div className="site-footer-end">
+          <p className="site-footer-line">© {new Date().getFullYear()} DATA C. Recurrsive is open source under the Apache License 2.0.</p>
+          <ThemeChoice />
         </div>
       </div>
     </footer>

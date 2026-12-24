@@ -31,6 +31,13 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 /** The groups of response status a filter takes. */
 export const AUDIT_STATUS_GROUPS = ['2xx', '3xx', '4xx', '5xx'] as const;
 
+declare module 'fastify' {
+  interface FastifyRequest {
+    /** What a request that changes several things changed, by id: the trail then has an event for each, as if each had been changed alone. */
+    changedResources?: readonly string[];
+  }
+}
+
 /** A single audit log event. */
 export interface AuditEvent {
   /** Unique event identifier. */
@@ -268,6 +275,7 @@ export function extractResource(url: string): { resourceType?: string; resourceI
  * ```
  */
 export function registerAuditMiddleware(app: FastifyInstance): void {
+  app.decorateRequest('changedResources', undefined);
   app.addHook('onResponse', async (request: FastifyRequest, reply: FastifyReply) => {
     // Health probes (a container checks every few seconds) would push real events out of the capped trail
     const path = request.url.split('?')[0];
@@ -299,10 +307,11 @@ export function registerAuditMiddleware(app: FastifyInstance): void {
 
     // Reads and changes are kept apart, each with its own limit
     const table = isRead(event.method, event.url) ? READS_TABLE : AUDIT_TABLE;
-    await store.set(table, event.id, event);
+    const events = request.changedResources?.length ? request.changedResources.map((id) => ({ ...event, id: generateId(), resourceId: id })) : [event];
+    for (const e of events) await store.set(table, e.id, e);
 
     // Debounce trim: enforce the limit every TRIM_INTERVAL events
-    _sinceLastTrim[table] = (_sinceLastTrim[table] ?? 0) + 1;
+    _sinceLastTrim[table] = (_sinceLastTrim[table] ?? 0) + events.length;
     if (_sinceLastTrim[table] >= TRIM_INTERVAL) {
       _sinceLastTrim[table] = 0;
       await store.trim(table, table === READS_TABLE ? MAX_READS : MAX_EVENTS);

@@ -7,10 +7,12 @@
  */
 
 import { useEffect, type InputHTMLAttributes, type ReactNode } from 'react';
+import { buttonClass } from './button-class';
 import { LogoMark } from './logo';
+import { inputClass } from './page';
 
-export const authButtonClass =
-  'w-full rounded-lg border border-accent-purple bg-accent-purple py-2.5 text-sm font-semibold text-text-inverse transition-colors hover:bg-accent-purple-hover hover:border-accent-purple-hover disabled:cursor-not-allowed disabled:border-border disabled:bg-card disabled:text-text-muted';
+/** The one thing to press on a public page, as wide as its fields. */
+export const authButtonClass = `${buttonClass('primary')} w-full`;
 
 export function AuthCard({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   // The tab says which public page this is, as every signed-in page does (components/header.tsx)
@@ -18,16 +20,16 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
     document.title = `${title} · Recurrsive`;
   }, [title]);
   return (
-    <div className="flex min-h-screen items-center justify-center bg-base p-6">
+    <div className="flex min-h-screen items-center justify-center bg-canvas p-6">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <div className="mb-4 inline-flex items-center gap-3">
             <LogoMark size="lg" />
-            <h1 className="text-2xl font-bold text-text-primary">Recurrsive</h1>
+            <h1 className="text-2xl font-bold text-ink">Recurrsive</h1>
           </div>
-          <p className="text-sm text-text-secondary">{subtitle}</p>
+          <p className="text-sm text-muted">{subtitle}</p>
         </div>
-        <div className="rounded-2xl border border-border bg-surface p-8 shadow-2xl">{children}</div>
+        <div className="rounded-2xl border border-line bg-surface p-8 shadow-lg">{children}</div>
       </div>
     </div>
   );
@@ -49,23 +51,23 @@ export function AuthField({
   const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-text-secondary">
+      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-muted">
         {label}
       </label>
       <input
         id={id}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className="w-full rounded-lg border border-border bg-base px-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-purple/60 focus:outline-none"
+        className={inputClass}
         {...inputProps}
       />
       {hint && (
-        <p id={`${id}-hint`} className="mt-1 text-xs text-text-secondary">
+        <p id={`${id}-hint`} className="mt-1 text-xs text-muted">
           {hint}
         </p>
       )}
       {error && (
-        <p id={`${id}-error`} className="mt-1 text-xs text-state-danger">
+        <p id={`${id}-error`} className="mt-1 text-xs text-danger">
           {error}
         </p>
       )}

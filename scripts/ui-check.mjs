@@ -136,7 +136,7 @@ try {
   await answering('dashboard', `${at(PORTS.dashboard)}/login`);
   await answering('website', `${at(PORTS.website)}/`);
 
-  const passed = { SWEEP_VIEWS: process.env.SWEEP_VIEWS ?? '1440,390', ...(process.env.SWEEP_EXECUTABLE ? { SWEEP_EXECUTABLE: process.env.SWEEP_EXECUTABLE } : {}) };
+  const passed = Object.fromEntries(['SWEEP_VIEWS', 'SWEEP_EXECUTABLE'].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])));
   console.log(`\nThe dashboard, signed in as the admin first-run setup made:`);
   const dashboard = await sweep({ ...passed, SWEEP_URL: at(PORTS.dashboard), SWEEP_USER: ACCOUNT.username, SWEEP_PASSWORD: ACCOUNT.password, SWEEP_OUT: join(OUT, 'dashboard') });
   console.log(`\nThe website, every page its sitemap lists:`);

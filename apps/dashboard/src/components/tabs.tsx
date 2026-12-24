@@ -36,7 +36,7 @@ export function TabbedPage({ title, subtitle, tabs, label }: { title: string; su
 
   return (
     <Page title={title} subtitle={subtitle}>
-      <nav aria-label={label} className="-mt-2 flex gap-1 overflow-x-auto border-b border-white/10">
+      <nav aria-label={label} className="-mt-2 flex gap-1 overflow-x-auto border-b border-line">
         {tabs.map((t) => {
           const active = t.key === current.key;
           return (
@@ -46,7 +46,7 @@ export function TabbedPage({ title, subtitle, tabs, label }: { title: string; su
               aria-current={active ? 'page' : undefined}
               className={clsx(
                 '-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors',
-                active ? 'border-blue-400 text-text-primary' : 'border-transparent text-text-secondary hover:text-text-primary',
+                active ? 'border-brand text-ink' : 'border-transparent text-muted hover:text-ink',
               )}
             >
               {t.label}

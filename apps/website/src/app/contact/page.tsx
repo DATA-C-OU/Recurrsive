@@ -37,28 +37,28 @@ export default function ContactPage() {
   return (
     <section className="section">
       <div className="container" style={{ maxWidth: 820, marginInline: 'auto' }}>
-        <h1 style={{ marginBottom: 'var(--space-md)' }}>Contact</h1>
-        <p className="text-secondary" style={{ marginBottom: 'var(--space-2xl)' }}>
+        <h1 style={{ marginBottom: 'var(--rc-space-4)' }}>Contact</h1>
+        <p className="text-secondary" style={{ marginBottom: 'var(--rc-space-12)' }}>
           Recurrsive is an open-source project in active development. All contact happens on GitHub so that
           nothing you send is lost.
         </p>
-        <div style={{ display: 'grid', gap: 'var(--space-lg)' }}>
+        <div style={{ display: 'grid', gap: 'var(--rc-space-6)' }}>
           {channels.map((c) => (
             <a
               key={c.title}
               href={c.href}
               target="_blank"
               rel="noopener noreferrer"
-              className="glass-card"
-              style={{ display: 'flex', gap: 'var(--space-md)', alignItems: 'flex-start', textDecoration: 'none' }}
+              className="card"
+              style={{ display: 'flex', gap: 'var(--rc-space-4)', alignItems: 'flex-start', textDecoration: 'none' }}
             >
-              <c.icon size={22} aria-hidden="true" style={{ color: 'var(--text-accent)', flexShrink: 0, marginTop: 2 }} />
+              <c.icon size={22} aria-hidden="true" style={{ color: 'var(--rc-brand)', flexShrink: 0, marginTop: 2 }} />
               <div>
-                <h2 style={{ fontSize: '1.05rem', marginBottom: 'var(--space-xs)' }}>{c.title}</h2>
-                <p className="text-secondary" style={{ fontSize: '0.92rem', marginBottom: 'var(--space-sm)' }}>
+                <h2 style={{ fontSize: '1.05rem', marginBottom: 'var(--rc-space-1)' }}>{c.title}</h2>
+                <p className="text-secondary" style={{ fontSize: '0.92rem', marginBottom: 'var(--rc-space-2)' }}>
                   {c.description}
                 </p>
-                <span style={{ color: 'var(--text-accent)', fontSize: '0.9rem', fontWeight: 600 }}>{c.cta} →</span>
+                <span style={{ color: 'var(--rc-brand)', fontSize: '0.9rem', fontWeight: 600 }}>{c.cta} →</span>
               </div>
             </a>
           ))}

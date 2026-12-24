@@ -77,6 +77,9 @@ if (typeof window !== 'undefined') {
 
   Object.defineProperty(window, 'localStorage', { value: localStorageMock });
 
+  // jsdom lays nothing out, so there is nowhere to scroll to
+  Element.prototype.scrollIntoView = vi.fn();
+
   // ── Mock matchMedia ───────────────────────────────────────────────────────────
 
   Object.defineProperty(window, 'matchMedia', {

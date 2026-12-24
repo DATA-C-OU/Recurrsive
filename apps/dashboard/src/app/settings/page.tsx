@@ -1,16 +1,16 @@
 'use client';
 
 /**
- * Workspace settings: how this workspace analyses, reaches repositories and
+ * Workspace settings: how this workspace analyzes, reaches repositories and
  * is deployed, and (admins) every API key in it. Your own password, sessions
  * and keys are under Your account. Deployment values are shown read-only;
  * the reasoning default and the vulnerability lookup are editable (admin; which analyzers and rules run is on Rules), and every
  * change is saved to the server or reported as failed with its message.
  */
 
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Copy, DatabaseBackup, KeyRound, Plus, Trash2 } from 'lucide-react';
+import { DatabaseBackup, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 import { OnThisPage, Page, Section, Stat, inputClass } from '@/components/page';
 import { ConfirmButton } from '@/components/confirm-button';
@@ -30,17 +30,19 @@ import {
   setGitCredential,
   takeBackup,
   updateConfig,
+  type ConfigChanges,
   type EffectiveConfig,
 } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
+import { ShownOnce } from '@/components/callout';
 import { DASH, formatBytes, formatDateTime, formatMinutes, formatUptime, plural, humanize } from '@/lib/format';
 
 function Feedback({ result }: { result: { ok: boolean; message: string } | null }) {
   if (!result) return null;
   return (
-    <p role={result.ok ? 'status' : 'alert'} className={`text-sm ${result.ok ? 'text-green-200' : 'text-red-200'}`}>
+    <p role={result.ok ? 'status' : 'alert'} className={`text-sm ${result.ok ? 'text-success' : 'text-danger'}`}>
       {result.message}
     </p>
   );
@@ -85,15 +87,15 @@ function RepositoryAccessPanel() {
       description="Read-only tokens for cloning private repositories by URL, one per git host. Use a token limited to reading the repositories you analyze (for GitHub: a fine-grained token with Contents: read)."
     >
       <form onSubmit={save} className="mb-4 grid gap-2 md:grid-cols-4 md:items-end" aria-label="Add a repository token">
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">Host</span>
           <input required value={host} onChange={(e) => setHost(e.target.value)} className={inputClass} placeholder="github.com" />
         </label>
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">User name (optional)</span>
           <input value={username} onChange={(e) => setUsername(e.target.value)} className={inputClass} placeholder="x-access-token" autoComplete="off" />
         </label>
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">Token</span>
           <input required type="password" value={token} onChange={(e) => setToken(e.target.value)} className={inputClass} autoComplete="new-password" minLength={8} />
         </label>
@@ -103,15 +105,15 @@ function RepositoryAccessPanel() {
         </button>
       </form>
       <Feedback result={result} />
-      <DataView state={creds} loadingLabel="Loading repository tokens…" isEmpty={isEmptyList} empty={<p className="text-sm text-text-secondary">No tokens: only public repositories can be analyzed by URL.</p>}>
+      <DataView state={creds} loadingLabel="Loading repository tokens…" isEmpty={isEmptyList} empty={<p className="text-sm text-muted">No tokens: only public repositories can be analyzed by URL.</p>}>
         {(list) => (
-          <ul className="divide-y divide-white/5">
+          <ul className="divide-y divide-line">
             {list.map((c) => (
               <li key={c.host} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
-                <span className="text-text-primary">
-                  <KeyRound className="mr-2 inline h-4 w-4 text-text-secondary" aria-hidden="true" />
+                <span className="text-ink">
+                  <KeyRound className="mr-2 inline h-4 w-4 text-muted" aria-hidden="true" />
                   {c.host}{' '}
-                  <span className="text-xs text-text-secondary">
+                  <span className="text-xs text-muted">
                     as {c.username} · saved {formatDateTime(c.updatedAt)} by {c.createdBy} · last used {c.lastUsedAt ? formatDateTime(c.lastUsedAt) : 'never'}
                   </span>
                 </span>
@@ -166,34 +168,26 @@ function PushHookPanel() {
   return (
     <Section
       title="Re-analyze on push"
-      description="GitHub tells the server about pushes; a push to the default branch of a repository that is a project here re-analyses it, so fixes are verified as soon as they land."
+      description="GitHub tells the server about pushes; a push to the default branch of a repository that is a project here re-analyzes it, so fixes are verified as soon as they land."
     >
       <DataView state={hook} loadingLabel="Loading…">
         {(info) => (
           <div className="space-y-3 text-sm">
-            <p className="text-text-secondary">
+            <p className="text-muted">
               {info.configured
                 ? `On since ${formatDateTime(info.createdAt)} (secret generated by ${info.createdBy}).`
                 : 'Off. Generate a secret to turn it on.'}
             </p>
-            <ol className="list-decimal space-y-1 pl-5 text-text-secondary">
+            <ol className="list-decimal space-y-1 pl-5 text-muted">
               <li>
                 In the repository on GitHub: Settings → Webhooks → Add webhook. Payload URL{' '}
-                {info.url ? <code className="wrap-anywhere text-text-primary">{info.url}</code> : <>this server&apos;s public address followed by <code className="text-text-primary">{info.path}</code> (set PUBLIC_URL on the server to show it here)</>}
-                , content type <code className="text-text-primary">application/json</code>, the secret below, events: just the push event.
+                {info.url ? <code className="wrap-anywhere text-ink">{info.url}</code> : <>this server&apos;s public address followed by <code className="text-ink">{info.path}</code> (set PUBLIC_URL on the server to show it here)</>}
+                , content type <code className="text-ink">application/json</code>, the secret below, events: just the push event.
               </li>
               <li>The repository must be a project here (Projects), with the same URL.</li>
             </ol>
             {secret && (
-              <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-amber-100">
-                <p className="font-medium">Secret generated. Copy it into GitHub now: it will not be shown again, and the previous one no longer works.</p>
-                <div className="mt-2 flex items-center gap-2">
-                  <code className="wrap-anywhere text-text-primary">{secret}</code>
-                  <button type="button" onClick={() => void navigator.clipboard?.writeText(secret)} className={buttonClass('secondary', 'sm')} aria-label="Copy the secret">
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
+              <ShownOnce title="Secret generated. Copy it into GitHub now: it will not be shown again, and the previous one no longer works." text={secret} name="the secret" />
             )}
             <div className="flex flex-wrap gap-2">
               {info.configured ? (
@@ -229,14 +223,14 @@ function PushHookPanel() {
           </div>
         )}
       </DataView>
-      <h3 className="mt-5 text-xs font-semibold uppercase tracking-widest text-text-secondary">Recent deliveries</h3>
-      <DataView state={deliveries} loadingLabel="Loading deliveries…" isEmpty={isEmptyList} empty={<p className="mt-2 text-sm text-text-secondary">None yet. GitHub sends a ping when the webhook is added.</p>}>
+      <h3 className="mt-5 text-xs font-semibold uppercase tracking-widest text-muted">Recent deliveries</h3>
+      <DataView state={deliveries} loadingLabel="Loading deliveries…" isEmpty={isEmptyList} empty={<p className="mt-2 text-sm text-muted">None yet. GitHub sends a ping when the webhook is added.</p>}>
         {(list) => (
-          <ul className="mt-2 divide-y divide-white/5">
+          <ul className="mt-2 divide-y divide-line">
             {list.slice(0, 20).map((d) => (
               <li key={d.id} className="py-2 text-sm">
-                <span className="text-text-primary">{d.repository ?? d.event}</span>
-                <span className="text-text-secondary"> · {humanize(d.result)} · {d.message} · {formatDateTime(d.at)}</span>
+                <span className="text-ink">{d.repository ?? d.event}</span>
+                <span className="text-muted"> · {humanize(d.result)} · {d.message} · {formatDateTime(d.at)}</span>
               </li>
             ))}
           </ul>
@@ -248,25 +242,45 @@ function PushHookPanel() {
 
 // ─── Deployment configuration ────────────────────────────────────────────────
 
+/** What an admin chooses for every analysis on this server, as `PATCH /api/v1/config` takes it. */
+const choicesOf = (c: EffectiveConfig) => ({
+  enable_reasoning: c.reasoning.enabled_by_default,
+  lookup_vulnerabilities: c.vulnerabilities.lookup_by_default,
+  keep_code: c.code.kept,
+});
+
+/** One of those choices: a box, what it does, and what it means for the project's data. */
+function Choice({ title, does, checked, onChange, disabled, children }: { title: string; does: string; checked: boolean; onChange: (checked: boolean) => void; disabled: boolean; children: ReactNode }) {
+  return (
+    <fieldset>
+      <legend className="mb-2 text-sm font-medium text-ink">{title}</legend>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" disabled={disabled} checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <span className="text-ink">
+          {does}
+          <span className="block text-xs text-muted">{children}</span>
+        </span>
+      </label>
+    </fieldset>
+  );
+}
+
 function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfig; canEdit: boolean; onSaved: () => void }) {
-  const [reasoning, setReasoning] = useState(config.reasoning.enabled_by_default);
-  const [lookup, setLookup] = useState(config.vulnerabilities.lookup_by_default);
+  const saved = choicesOf(config);
+  const [chosen, setChosen] = useState(saved);
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
-
-  const reasoningChanged = reasoning !== config.reasoning.enabled_by_default;
-  const lookupChanged = lookup !== config.vulnerabilities.lookup_by_default;
+  const changes: ConfigChanges = Object.fromEntries(Object.entries(chosen).filter(([key, value]) => value !== saved[key as keyof typeof saved]));
+  const changed = Object.keys(changes).length > 0;
+  const choose = (choice: Partial<typeof chosen>) => setChosen((before) => ({ ...before, ...choice }));
 
   async function save(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
     setResult(null);
     try {
-      await updateConfig({
-        ...(reasoningChanged ? { enable_reasoning: reasoning } : {}),
-        ...(lookupChanged ? { lookup_vulnerabilities: lookup } : {}),
-      });
-      setResult({ ok: true, message: 'Saved. The next analysis uses these settings.' });
+      await updateConfig(changes);
+      setResult({ ok: true, message: changes.keep_code === false ? 'Saved, and the code kept until now is deleted.' : 'Saved. The next analysis uses these settings.' });
       onSaved();
     } catch (err) {
       setResult({ ok: false, message: errorMessage(err) });
@@ -290,61 +304,55 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
       }
     >
       <form onSubmit={save} className="space-y-4">
-        <fieldset>
-          <legend className="mb-2 text-sm font-medium text-text-primary">Language-model explanations</legend>
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="mt-1"
-              disabled={!canEdit}
-              checked={reasoning}
-              onChange={(e) => setReasoning(e.target.checked)}
-            />
-            <span className="text-text-primary">
-              After each analysis, ask the model to explain every open opportunity, debate the verdicts worth more evidence, and write a brief of the analysis
-              <span className="block text-xs text-text-secondary">
-                {config.reasoning.configured
-                  ? `Provider ${config.reasoning.provider} is configured on the server.`
-                  : 'No model is configured on the server (RECURRSIVE_LLM_API_KEY is not set), so no explanations are written even when this is on.'}{' '}
-                Each opportunity&apos;s evidence and the code at its first locations are sent to the provider, and for a debated
-                verdict the lines its lookups find in the repository; what was written for code that has not changed is reused without
-                asking again. The model never changes scores, impact or effort.
-              </span>
-            </span>
-          </label>
-        </fieldset>
+        <Choice
+          title="Code in results"
+          does="Keep the lines of code each result points at, so that whoever reads it sees the code"
+          checked={chosen.keep_code}
+          onChange={(keep_code) => choose({ keep_code })}
+          disabled={!canEdit}
+        >
+          A few lines around each place, as they were in the analyzed commit, with credentials in recognized forms redacted. They are kept on this
+          server with the project&apos;s latest analysis and seen by whoever may read its findings. Turning this off deletes those kept until now. A
+          repository can say no for itself with <code>output.code: false</code> in its configuration: either no is enough.
+        </Choice>
 
-        <fieldset>
-          <legend className="mb-2 text-sm font-medium text-text-primary">Known vulnerabilities</legend>
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="mt-1"
-              disabled={!canEdit}
-              checked={lookup}
-              onChange={(e) => setLookup(e.target.checked)}
-            />
-            <span className="text-text-primary">
-              In each analysis, ask {config.vulnerabilities.source} which package versions the project installs have known vulnerabilities
-              <span className="block text-xs text-text-secondary">
-                The names and versions in each project&apos;s lockfiles are sent to {config.vulnerabilities.source}, and nothing else: no code, no
-                paths, no project name. Names under a scope a project&apos;s <code>.npmrc</code> keeps on a registry of its own are never sent. This is the
-                workspace&apos;s default: a repository&apos;s own <code>vulnerabilities.lookup</code> (true or false) wins over it, and a project&apos;s
-                choice under its settings wins over both. A lookup that does not complete is said in the analysis, and its gate does not pass.
-              </span>
-            </span>
-          </label>
-        </fieldset>
+        <Choice
+          title="Language-model explanations"
+          does="After each analysis, ask the model to explain every open opportunity, debate the verdicts worth more evidence, and write a brief of the analysis"
+          checked={chosen.enable_reasoning}
+          onChange={(enable_reasoning) => choose({ enable_reasoning })}
+          disabled={!canEdit}
+        >
+          {config.reasoning.configured
+            ? `Provider ${config.reasoning.provider} is configured on the server.`
+            : 'No model is configured on the server (RECURRSIVE_LLM_API_KEY is not set), so no explanations are written even when this is on.'}{' '}
+          Each opportunity&apos;s evidence and the code at its first locations are sent to the provider, and for a debated
+          verdict the lines its lookups find in the repository; what was written for code that has not changed is reused without
+          asking again. The model never changes scores, impact or effort.
+        </Choice>
+
+        <Choice
+          title="Known vulnerabilities"
+          does={`In each analysis, ask ${config.vulnerabilities.source} which package versions the project installs have known vulnerabilities`}
+          checked={chosen.lookup_vulnerabilities}
+          onChange={(lookup_vulnerabilities) => choose({ lookup_vulnerabilities })}
+          disabled={!canEdit}
+        >
+          The names and versions in each project&apos;s lockfiles are sent to {config.vulnerabilities.source}, and nothing else: no code, no
+          paths, no project name. Names under a scope a project&apos;s <code>.npmrc</code> keeps on a registry of its own are never sent. This is the
+          workspace&apos;s default: a repository&apos;s own <code>vulnerabilities.lookup</code> (true or false) wins over it, and a project&apos;s
+          choice under its settings wins over both. A lookup that does not complete is said in the analysis, and its gate does not pass.
+        </Choice>
 
         {canEdit ? (
           <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" disabled={saving || (!reasoningChanged && !lookupChanged)} className={buttonClass('primary')}>
+            <button type="submit" disabled={saving || !changed} className={buttonClass('primary')}>
               {saving ? 'Saving…' : 'Save analysis settings'}
             </button>
             <Feedback result={result} />
           </div>
         ) : (
-          <p className="text-xs text-text-secondary">Only an admin can change these settings.</p>
+          <p className="text-xs text-muted">Only an admin can change these settings.</p>
         )}
       </form>
     </Section>
@@ -367,9 +375,9 @@ function DeploymentValues({ config: c }: { config: EffectiveConfig }) {
     <Section title="Deployment" description="Set through the server's environment; read-only here.">
       <dl className="grid gap-x-8 gap-y-2 text-sm md:grid-cols-2">
         {rows.map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-4 border-b border-white/5 py-1.5">
-            <dt className="text-text-secondary">{k}</dt>
-            <dd className="wrap-anywhere text-right text-text-primary">{v}</dd>
+          <div key={k} className="flex justify-between gap-4 border-b border-line py-1.5">
+            <dt className="text-muted">{k}</dt>
+            <dd className="wrap-anywhere text-right text-ink">{v}</dd>
           </div>
         ))}
       </dl>
@@ -410,16 +418,16 @@ function BackupsPanel() {
       <DataView state={backups} loadingLabel="Loading the backups…">
         {(b) => (
           <div className="space-y-3 text-sm">
-            <p className="text-text-secondary" data-testid="backup-settings">
+            <p className="text-muted" data-testid="backup-settings">
               {b.every_hours > 0 ? `The server takes one every ${plural(b.every_hours, 'hour')}` : 'The server takes none by itself'} and keeps the newest {b.keep}, in{' '}
-              <code className="wrap-anywhere text-text-primary">{b.directory}</code>.{' '}
+              <code className="wrap-anywhere text-ink">{b.directory}</code>.{' '}
               {b.data[0] ? `Last one: ${formatDateTime(b.data[0].taken_at)}.` : 'None has been taken yet.'}
             </p>
             {b.data.length > 0 && (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <caption className="sr-only">Backups kept, newest first</caption>
-                  <thead className="text-xs text-text-secondary">
+                  <thead className="text-xs text-muted">
                     <tr>
                       <th scope="col" className="py-1.5 pr-4 font-medium">Taken</th>
                       <th scope="col" className="py-1.5 pr-4 font-medium">Name</th>
@@ -431,13 +439,13 @@ function BackupsPanel() {
                     {b.data.map((backup) => {
                       const graphs = backup.files.filter((f) => f.file.startsWith('graphs/')).length;
                       return (
-                        <tr key={backup.name} className="border-t border-border">
-                          <td className="py-1.5 pr-4 text-text-primary">{formatDateTime(backup.taken_at)}</td>
-                          <td className="py-1.5 pr-4"><code className="text-text-secondary">{backup.name}</code></td>
-                          <td className="py-1.5 pr-4 text-text-secondary">
+                        <tr key={backup.name} className="border-t border-line">
+                          <td className="py-1.5 pr-4 text-ink">{formatDateTime(backup.taken_at)}</td>
+                          <td className="py-1.5 pr-4"><code className="text-muted">{backup.name}</code></td>
+                          <td className="py-1.5 pr-4 text-muted">
                             {backup.store === 'sqlite' ? 'The store' : 'No store (PostgreSQL: use pg_dump)'} and {plural(graphs, 'system map')}
                           </td>
-                          <td className="py-1.5 text-text-secondary">{formatBytes(backup.bytes)}</td>
+                          <td className="py-1.5 text-muted">{formatBytes(backup.bytes)}</td>
                         </tr>
                       );
                     })}
@@ -452,7 +460,7 @@ function BackupsPanel() {
               </button>
             </div>
             <Feedback result={result} />
-            <p className="text-xs text-text-secondary">
+            <p className="text-xs text-muted">
               A backup beside the data survives a bad write or a mistake, not the loss of the disk: copy the directory off the machine, or set{' '}
               <code>BACKUP_DIR</code> to storage kept elsewhere. Restoring is done on the server (stop it, put the files back, start it): the deployment guide, &quot;Backup and restore&quot;.
             </p>
@@ -491,7 +499,7 @@ export default function SettingsPage() {
   const config = useApi(() => getConfig(), []);
 
   return (
-    <Page title="Workspace settings" subtitle="How this workspace analyses, reaches repositories and is deployed. Your own password, sessions and API keys: Your account, in the menu at the top right.">
+    <Page title="Workspace settings" subtitle="How this workspace analyzes, reaches repositories and is deployed. Your own password, sessions and API keys: Your account, in the menu at the top right.">
       <OnThisPage
         items={[
           { id: 'analysis', label: 'Analysis' },

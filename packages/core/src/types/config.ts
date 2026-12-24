@@ -39,6 +39,13 @@ export const RecurrsiveConfigSchema = z.object({
       format: z.enum(['markdown', 'html', 'json', 'sarif']).default('markdown'),
       /** Output directory, relative to the project root: results, reports and graph.db. */
       directory: z.string().default('.recurrsive'),
+      /**
+       * Whether an analysis keeps the lines of code its results point at,
+       * credentials redacted, so that whoever reads a result sees the code:
+       * in the output directory here, with the project's analysis on a
+       * server. `false` keeps none anywhere.
+       */
+      code: z.boolean().default(true),
     })
     .prefault({}),
 

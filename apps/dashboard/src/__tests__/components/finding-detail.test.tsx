@@ -7,12 +7,12 @@ import { describe, it, expect, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import FindingDetail from '../../components/finding-detail';
 import { answerProjects, renderProjectPage } from '../project-page';
-import type { Finding } from '../../lib/api';
+import type { FindingWithCode } from '../../lib/api';
 import { fetchMock, jsonResponse, makeOpportunity } from '../fixtures';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ada', role: 'viewer' }, loading: false }) }));
 
-const finding = (rule: string): Finding => ({
+const finding = (rule: string): FindingWithCode => ({
   id: 'f1',
   analyzer_id: 'dependency',
   title: 'No lockfile',
@@ -25,6 +25,7 @@ const finding = (rule: string): Finding => ({
   tags: [rule],
   metadata: { rule_id: rule, occurrences: 1, effort: { baseHours: 1, perOccurrenceHours: 0.5 } },
   created_at: '2026-12-01T07:00:00.000Z',
+  code_note: null,
 });
 
 function serve() {

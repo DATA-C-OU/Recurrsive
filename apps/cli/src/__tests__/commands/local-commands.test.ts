@@ -104,10 +104,8 @@ describe('commands on real analyze output', () => {
     // One opportunity: the problem's severity and the fix's risk are told apart
     const id = /│ (\w{8})\s*$/m.exec(listed)![1]!;
     const detail = (await run(dir, 'opportunities', '--detail', id)).output;
-    expect(detail).toMatch(/Kind: {7}(risk|debt|improvement)\n/);
-    expect(detail).toMatch(/Severity: {3}(CRITICAL|HIGH|MEDIUM|LOW)/);
-    expect(detail).toMatch(/Fix risk: {3}(low|medium|high)/);
-    expect(detail).toContain('Risk of the Fix');
+    expect(detail).toMatch(/^ {2}(critical|high|medium|low) · [a-z_]+ · (risk|debt|improvement) · /im);
+    expect(detail).toMatch(/^ {2}Fix risk {5}(low|medium|high)\. /m);
     expect(detail).not.toMatch(/^\s*(Type|Risk):/m);
     expect(detail).not.toContain('Risk Assessment');
   }, 60_000);
@@ -217,14 +215,41 @@ describe('commands on real analyze output', () => {
     const opps = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
     const opp = opps.find((o) => o.expected_impact.quantification?.status === 'not_quantified')!;
     const { output } = await run(dir, 'opportunities', '--detail', opp.id.slice(0, 8));
-    expect(output).toContain('Quantified: no');
-    expect(output).toContain('Missing data:');
-    expect(output).toContain(`basis: ${opp.reasoning.reasoning_trace}`);
+    // what would quantify it, or that nothing would
+    expect(output).toMatch(/Impact {7}not quantified(; it needs |: no runtime data measures this effect)/);
+    expect(output).toContain(`Confidence   ${opp.reasoning.reasoning_trace}`);
     expect(output).toContain(`~${opp.effort.estimated_hours}h`);
     expect(output).toMatch(/Effort = .*rule estimate, not measured/);
   });
 
-  it('opportunity detail shows the problem as its statements, each on a line of its own', async () => {
+  it('opportunity detail reads as its page does: what is wrong, how to fix it, the decision, what it rests on', async () => {
+    const [opp] = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
+    const { output } = await run(dir, 'opportunities', '--detail', opp!.id.slice(0, 8));
+    const at = [opp!.expected_impact.summary, 'What Is Wrong, and Where', 'How to Fix It', `--accept ${opp!.id.slice(0, 8)}`, 'What It Rests On', 'How a Fix Is Verified'].map((part) => output.indexOf(part));
+    expect(at.every((i) => i >= 0), output).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+
+  it('--prompt prints what hands an opportunity to a coding agent and nothing else, and refuses for a closed one', async () => {
+    const opps = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
+    const opp = opps.find((o) => o.locations.length > 1)!;
+    const { output, exitCode } = await run(dir, 'opportunities', '--prompt', opp.id.slice(0, 8));
+    expect(exitCode).toBe(0);
+    expect(output).toMatch(/^Fix this in the repository you are in, and check the fix before you stop\.\n/);
+    expect(output).toContain(`# ${opp.title}\n`);
+    expect(output).toContain(opp.recommendation);
+    expect(output).toContain(`- ${opp.locations[0]!.file}`);
+    expect(output.trimEnd()).toMatch(/The next analysis verifies the fix\.$/);
+
+    const other = opps.find((o) => o.id !== opp.id)!.id.slice(0, 8);
+    await run(dir, 'opportunities', '--reject', other, '--reason', 'here for the test');
+    const closed = await run(dir, 'opportunities', '--prompt', other);
+    expect(closed.exitCode).toBe(1);
+    expect(closed.output).toContain(`It is rejected: there is nothing to fix. Reopen it first: recurrsive opportunities --reopen ${other}`);
+    await run(dir, 'opportunities', '--reopen', other);
+  });
+
+  it('opportunity detail shows what is wrong case by case, with the code of each place and the lines it points at marked', async () => {
     // The whole sample app (this file's own copy has lost app.py): rules that find something in two files say a statement for each
     const whole = join(root, 'whole');
     await cp(FIXTURE, whole, { recursive: true });
@@ -234,8 +259,20 @@ describe('commands on real analyze output', () => {
     const statements = several.problem.split('\n');
     expect(statements.length).toBeGreaterThan(1);
     const { output } = await run(whole, 'opportunities', '--detail', several.id.slice(0, 8));
-    for (const statement of statements) expect(output).toContain(`\n  ${statement}\n`);
-  }, 60_000);
+    statements.forEach((statement, i) => expect(output).toContain(`  ${i + 1}. ${statement}\n`));
+    const { file, start_line: line } = several.locations[0]!;
+    const written = (await readFile(join(whole, file), 'utf-8')).split('\n')[line! - 1]!;
+    expect(output).toContain(`     ${file}:${line}`);
+    expect(output).toContain(`     ▌ ${String(line).padStart(4)}  ${written}\n`);
+
+    // A project that keeps no code says so, and its places are still named
+    await writeFile(join(whole, '.recurrsive', 'config.json'), JSON.stringify({ output: { code: false } }));
+    expect((await run(whole, 'analyze', whole)).exitCode).toBe(0);
+    const without = (await run(whole, 'opportunities', '--detail', several.id.slice(0, 8))).output;
+    expect(without).toContain('No code is kept: the repository’s configuration says so');
+    expect(without).toContain(`     ${file}:${line}`);
+    expect(without).not.toContain('▌');
+  }, 90_000);
 
   it('accepts an opportunity by the 8-character ID shown in the list', async () => {
     const opps = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));

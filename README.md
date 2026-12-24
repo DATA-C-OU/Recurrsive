@@ -140,13 +140,14 @@ at `GET /api/v1/rules`. Rules can be disabled per deployment.
 Vue, Svelte and Astro components, at its lines in the component's file. A
 component's markup and styles are not: the rules that read markup say of each
 component that they did not judge it. Each rule says which languages it reads.
-Go is the newest, and 10 of the 38 rules that read code check it: HTTP
-requests that may wait without end, dropped errors, certificates that are not
-checked, complex functions, hotspots, files that change together, code only
-one person changes, undocumented variables, duplicate routes and drift from
-an OpenAPI description. Those that follow request data, or read calls to
-language models, do not read Go yet, and an analysis of a Go project names
-them as no part of it. Source in another programming language
+Go is the newest, and 13 of the 38 rules that read code check it: request
+data written into SQL, given to a shell or choosing the address the server
+connects to, HTTP requests that may wait without end, dropped errors,
+certificates that are not checked, complex functions, hotspots, files that
+change together, code only one person changes, undocumented variables,
+duplicate routes and drift from an OpenAPI description. Those that read calls
+to language models do not read Go yet, and an analysis of a Go project names
+what is no part of it. Source in another programming language
 (Java, C#, Rust and the others GitHub knows by a file's extension) is
 recognized and not read: an analysis says
 how many source files the rules that read code did not read, those rules say
@@ -234,7 +235,23 @@ a debate on those verdicts, and a brief of the analysis. It is kept in
 show it) and asked again only for what changed; an analysis without the flag
 asks no model, and drops what was written about code that has changed since.
 
-Outputs are `findings.json`, `opportunities.json`, `analysis.json`, `graph.db` and
+`recurrsive next` says what to do now and why: the one thing to do next with
+its code and the commands that decide it, then everything else that asks for a
+decision, a fix or an analysis, each once, and what the latest analysis found
+fixed. A project's Overview and MCP's `what_next` give the same answer.
+
+`recurrsive opportunities --prompt <id>` prints the prompt that hands one to a
+coding agent: the places, how to fix them and how to check the fix. An
+opportunity's page opens Claude Code or Cursor with it, or copies it for any
+other; nothing is sent until you send it there.
+
+`recurrsive opportunities --detail <id>` shows what is wrong case by case, with
+the code of each place and the lines it points at marked. An analysis keeps a
+few lines around each place for that, credentials redacted, in
+`.recurrsive/code.json`; `"output": { "code": false }` in
+`.recurrsive/config.json` keeps none.
+
+Outputs are `findings.json`, `opportunities.json`, `code.json`, `analysis.json`, `graph.db` and
 the report of the analysis in Markdown, HTML, JSON or SARIF 2.1.0 (validated against the OASIS
 schema). `recurrsive report --format html > report.html` prints it again in any format: the same report
 the server and MCP give, with the health index, what the analysis checked and every open opportunity
@@ -255,7 +272,8 @@ where it was made: on a server it is everyone's; a suppression written in
 the repository (a `recurrsive-ignore` comment or a line of
 `.recurrsiveignore`) reaches every checkout, CI's included; one recorded
 with `recurrsive opportunities --reject <id> --reason …` stays in the
-checkout it was made in, and `--reopen <id>` undoes it. A repository states its own thresholds in
+checkout it was made in. Each takes several ids at once, and `--undo <id...>`
+takes the latest decision back. A repository states its own thresholds in
 its configuration, committed with the code; the most specific statement wins
 (a rule's, then its category's, then the project's), and a key the schema
 does not know is an error, never ignored:
@@ -276,7 +294,7 @@ the project's threshold for one run.
 
 ### GitHub Action
 
-This repository is a GitHub Action: it builds the CLI, analyses the checkout
+This repository is a GitHub Action: it builds the CLI, analyzes the checkout
 and writes `recurrsive.sarif` (CI runs it on this repository).
 
 ```yaml

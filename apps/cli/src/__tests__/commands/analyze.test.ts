@@ -65,7 +65,8 @@ describe('recurrsive analyze', () => {
     expect(output).toContain('Analysis Summary');
     expect(output).toContain('AI providers:');
     expect(output).toContain('Top Opportunities');
-    expect(output).toContain('impact not quantified');
+    // What an opportunity gains is said where it is known; in full, with what is missing, in its detail
+    expect(output).not.toContain('impact not quantified');
 
     const out = join(dir, '.recurrsive');
     const findings = JSON.parse(await readFile(join(out, 'findings.json'), 'utf8')) as Finding[];

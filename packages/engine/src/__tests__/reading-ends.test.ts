@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { analyzeProject } from '../index.js';
 import type { AnalysisRun } from '../index.js';
+import { extractGo } from '../extract/go.js';
 import { extractPython } from '../extract/python.js';
 import { MAX_TREE_DEPTH } from '../extract/syntax-tree.js';
 
@@ -174,4 +175,24 @@ describe('a route whose path is made to cost the rules', () => {
     expect(run.facts.endpoints).toHaveLength(3);
     expect(run.facts.apiSpecs.flatMap((spec) => spec.operations)).toHaveLength(1);
   });
+});
+
+describe('a Go function made to cost its reader', () => {
+  const inHandler = (...body: string[]): string => lines(
+    'package a', 'import (', '"database/sql"', '"fmt"', '"net/http"', '"github.com/go-chi/chi/v5"', ')', 'type S struct { db *sql.DB }',
+    'func (s *S) f(w http.ResponseWriter, r *http.Request, m chi.Router) {', 'q := r.URL.Query().Get("q")', ...body, '}',
+  );
+
+  it.each<[string, number, string[]]>([
+    ['a text grown twelve thousand times, then run', 1, [...times(12_000, (i) => `q = q + "a${i}"`), 's.db.Query(q)']],
+    ['names made of the one before, twice each', 0, ['a0 := q', ...times(3_000, (i) => `a${i + 1} := a${i} + a${i}`)]],
+    ['a text doubled by its own format', 0, times(3_000, () => 'q = fmt.Sprintf("%s%s", q, q)')],
+    ['a router given again six thousand times', 0, times(6_000, (i) => `m = m.With(x)\nm.Get("/a${i}", h)`)],
+    ['a check and a return five thousand times over', 1, [...times(5_000, (i) => `if err := check${i}(q); err != nil { return }`), 's.db.Query("select " + q)']],
+    ['three thousand cases that each set a name and ask by it', 3_000, ['switch k {', ...times(3_000, (i) => `case "a${i}": q = q + "b"\ns.db.Query(q)`), '}']],
+    ['nine hundred blocks deep, thirty thousand names given', 0, ['{'.repeat(900), ...times(30_000, (i) => `w = b${i % 7}`), '}'.repeat(900)]],
+  ])('is read: %s', (_, queries, body) => {
+    const facts = extractGo('a/a.go', inHandler(...body));
+    expect(facts.dangerous.filter((d) => /^sql/.test(d.kind))).toHaveLength(queries);
+  }, 10_000);
 });

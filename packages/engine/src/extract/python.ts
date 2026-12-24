@@ -8,6 +8,7 @@ import type { CarriedValue, DangerousCallFact, EnvVarFact, FactLocation, LlmProv
 import { noFacts, type FileFacts } from './file-facts.js';
 import { assignsSecret, redact } from './secrets.js';
 import { awaitsParallelWork } from './python-loops.js';
+import { holdsSql, runsAsSql } from './sql-text.js';
 import type { SyntaxNode } from './syntax-tree.js';
 import { treeOf } from './tree-parser.js';
 import { chainOf, keywordArguments, positional, pythonCodeText, strValue, unwrapped } from './python-syntax.js';
@@ -715,7 +716,7 @@ class PythonFile {
     const query = queryRun(node, this.reading);
     if (query) {
       const values = this.carried.freeInText(query.text);
-      const built = this.top().sql.builtAs(query.text, node);
+      const built = this.top().sql.builtAs(query.text, node, query.database ? runsAsSql : holdsSql);
       if (built) record('sql_interpolation', true, values, built);
       // Run as it was handed over: whoever built it is asked
       else if (query.database && values.some((v) => v.itself && !v.through)) record('sql_handed', true, values);

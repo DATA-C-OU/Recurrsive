@@ -19,8 +19,8 @@ import {
 } from 'lucide-react';
 
 const DESCRIPTION =
-  'Recurrsive analyses TypeScript, JavaScript and Python repositories, including how they call language models, ' +
-  'and turns what it finds into a ranked list of opportunities, each with evidence, confidence and effort. ' +
+  'Recurrsive analyzes TypeScript, JavaScript, Python and Go repositories and turns what it finds ' +
+  'into a ranked list of opportunities, each with evidence, confidence and effort. ' +
   'A later analysis shows whether the same rule still detects the pattern.';
 
 export const metadata: Metadata = {
@@ -118,17 +118,17 @@ const NOT_YET = [
   'Use by a team other than its makers. It has been run on four repositories, by the people who built it; no outside team has used it yet. Nothing here says what it does for a team\'s delivery, defects or incidents, because that has not been observed.',
   'Precision you can rely on in advance. On three public projects the rules had never been run on, a separate AI reviewer (not a person, and not shown the rules\' code) read a sample of 116 findings against the code: 49 were true, 26 false and 41 debatable, so 49 of the 75 it could judge. On the first corpus it was 39 of 66 when first reviewed; the rules were then corrected on those very findings, and of what they still flag there 39 of 41 are true, which says the corrections held, not what to expect on your code. For 25 of the 53 rules the precision a finding shows is its author\'s estimate brought to what reviewers judged of the rule\'s findings; for the other 28 it is the author\'s estimate alone. What it misses is not measured: of 10 known misses (8 in the first corpus, 2 that Recurrsive had in itself), 3 are still missed.',
   'Effort hours checked against real work. They come from each rule\'s author, and have not been compared with the time fixes took.',
-  'Every rule in every language. Go is read as TypeScript, JavaScript and Python are, and 10 of the 38 rules that read code check it so far: HTTP requests that may wait without end, dropped errors, certificates that are not checked, complex functions, what the git history says of the code, undocumented variables, duplicate routes and drift from an OpenAPI description. Those that follow request data, or read calls to language models, do not read Go yet, and an analysis of a Go project says so. Of a Vue, Svelte or Astro component the script is read and the markup is not: the rules that read markup say of each component that they did not judge it. Source in another language (Java, C#, Rust and others) is recognized and not read: every analysis says how many source files the rules that read code did not read, and a project none of whose source was read cannot pass the gate.',
+  'Every rule in every language. Go is read as TypeScript, JavaScript and Python are, and 13 of the 38 rules that read code check it so far: request data written into SQL, given to a shell or choosing the address the server connects to, HTTP requests that may wait without end, dropped errors, certificates that are not checked, complex functions, what the git history says of the code, undocumented variables, duplicate routes and drift from an OpenAPI description. Those that read calls to language models do not read Go yet, and an analysis of a Go project says so. Of a Vue, Svelte or Astro component the script is read and the markup is not: the rules that read markup say of each component that they did not judge it. Source in another language (Java, C#, Rust and others) is recognized and not read: every analysis says how many source files the rules that read code did not read, and a project none of whose source was read cannot pass the gate.',
   'The routes of every web framework. Routes are read where they are registered with Express, Fastify, Hono, Koa, Next.js, NestJS, Flask, FastAPI, Django, Nuxt, Astro, Remix, React Router, SvelteKit, SolidStart, Starlette, aiohttp, Tornado, Falcon, net/http, Gin, Echo, chi, Fiber, gorilla/mux and HttpRouter. A project that answers requests with Pyramid is told that the rules about routes did not run on it, and what they found in a project that mixes both is said to be part.',
   'Impact in money or time for most rules: it needs runtime data. Today one is quantified from a production metrics endpoint (the AI spend that model calls without an output cap are part of); every other impact is marked "not quantified", with the data that would quantify it. Per-call LLM usage (Langfuse, Helicone, OpenTelemetry) is not read yet.',
 ];
 
 function SectionHeading({ badge, title, text }: { badge: string; title: React.ReactNode; text?: string }) {
   return (
-    <div style={{ textAlign: 'center', marginBottom: 'var(--space-3xl)', maxWidth: 760, marginInline: 'auto' }}>
-      <span className="badge badge-accent" style={{ marginBottom: 'var(--space-md)' }}>{badge}</span>
+    <div style={{ textAlign: 'center', marginBottom: 'var(--rc-space-16)', maxWidth: 760, marginInline: 'auto' }}>
+      <span className="badge badge-accent" style={{ marginBottom: 'var(--rc-space-4)' }}>{badge}</span>
       <h2>{title}</h2>
-      {text && <p style={{ color: 'var(--text-secondary)', marginTop: 'var(--space-md)', lineHeight: 1.7 }}>{text}</p>}
+      {text && <p style={{ color: 'var(--rc-text-secondary)', marginTop: 'var(--rc-space-4)', lineHeight: 1.7 }}>{text}</p>}
     </div>
   );
 }
@@ -137,26 +137,25 @@ export default function HomePage() {
   return (
     <>
       {/* ──────────── HERO ──────────── */}
-      <section style={{ position: 'relative', overflow: 'hidden', paddingTop: '120px', paddingBottom: '80px' }}>
-        <div className="container" style={{ position: 'relative', zIndex: 1 }}>
+      <section className="section">
+        <div className="container">
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', maxWidth: 820, margin: '0 auto' }}>
-            <span className="badge badge-accent animate-fade-in" style={{ marginBottom: 'var(--space-lg)' }}>
+            <span className="badge badge-accent" style={{ marginBottom: 'var(--rc-space-6)' }}>
               <Code2 size={14} />
               Open source · Apache-2.0 · runs on your servers
             </span>
-            <h1 className="animate-fade-in stagger-1" style={{ marginBottom: 'var(--space-lg)' }}>
-              Know what to fix next, <span className="text-gradient">and check what the next analysis detects</span>
+            <h1 style={{ marginBottom: 'var(--rc-space-6)' }}>
+              Know what to fix next, and check what the next analysis detects
             </h1>
             <p
-              className="animate-fade-in stagger-2"
-              style={{ fontSize: 'clamp(1.05rem, 2vw, 1.25rem)', color: 'var(--text-secondary)', maxWidth: 680, lineHeight: 1.7, marginBottom: 'var(--space-xl)' }}
+              style={{ fontSize: 'clamp(1.05rem, 2vw, 1.25rem)', color: 'var(--rc-text-secondary)', maxWidth: 680, lineHeight: 1.7, marginBottom: 'var(--rc-space-8)' }}
             >
               {DESCRIPTION}
             </p>
-            <p className="animate-fade-in stagger-2" style={{ color: 'var(--text-secondary)', maxWidth: 680, lineHeight: 1.7, marginBottom: 'var(--space-xl)', marginTop: 'calc(-1 * var(--space-md))' }}>
+            <p style={{ color: 'var(--rc-text-secondary)', maxWidth: 680, lineHeight: 1.7, marginBottom: 'var(--rc-space-8)', marginTop: 'calc(-1 * var(--rc-space-4))' }}>
               {AUDIENCE}
             </p>
-            <div className="animate-fade-in stagger-3" style={{ display: 'flex', gap: 'var(--space-md)', flexWrap: 'wrap', justifyContent: 'center' }}>
+            <div style={{ display: 'flex', gap: 'var(--rc-space-4)', flexWrap: 'wrap', justifyContent: 'center' }}>
               <a href="/docs/getting-started" className="btn btn-primary btn-lg">
                 Get started <ArrowRight size={18} />
               </a>
@@ -165,10 +164,9 @@ export default function HomePage() {
               </a>
             </div>
             <pre
-              className="animate-fade-in stagger-4"
               aria-label="Example command"
               tabIndex={0}
-              style={{ marginTop: 'var(--space-2xl)', textAlign: 'left', padding: 'var(--space-md) var(--space-lg)', borderRadius: 12, background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)', fontSize: '0.9rem', overflowX: 'auto', maxWidth: '100%' }}
+              style={{ marginTop: 'var(--rc-space-12)', textAlign: 'left', padding: 'var(--rc-space-4) var(--rc-space-6)', borderRadius: 12, background: 'var(--rc-bg-sidebar)', border: '1px solid var(--rc-border-subtle)', fontSize: '0.9rem', overflowX: 'auto', maxWidth: '100%' }}
             >
               <code>recurrsive analyze . --format sarif --gate</code>
             </pre>
@@ -179,19 +177,17 @@ export default function HomePage() {
       {/* ──────────── MEASURED ──────────── */}
       <section className="section-sm">
         <div className="container">
-          <div className="divider-gradient" />
-          <div className="grid-4" style={{ paddingTop: 'var(--space-3xl)', paddingBottom: 'var(--space-3xl)' }}>
+          <div className="grid-4" style={{ paddingTop: 'var(--rc-space-16)', paddingBottom: 'var(--rc-space-16)' }}>
             {STATS.map((stat) => (
               <div key={stat.label} style={{ textAlign: 'center' }}>
-                <stat.icon size={24} style={{ color: 'var(--text-accent)', marginBottom: 'var(--space-sm)' }} aria-hidden="true" />
+                <stat.icon size={24} style={{ color: 'var(--rc-brand)', marginBottom: 'var(--rc-space-2)' }} aria-hidden="true" />
                 <div style={{ fontSize: 'clamp(1.8rem, 4vw, 2.6rem)', fontWeight: 800, letterSpacing: '-0.03em' }}>
-                  <span className="text-gradient">{stat.value}</span>
+                  {stat.value}
                 </div>
-                <div style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>{stat.label}</div>
+                <div style={{ color: 'var(--rc-text-secondary)', fontSize: '0.95rem' }}>{stat.label}</div>
               </div>
             ))}
           </div>
-          <div className="divider-gradient" />
         </div>
       </section>
 
@@ -200,18 +196,18 @@ export default function HomePage() {
         <div className="container">
           <SectionHeading
             badge="How it works"
-            title={<>From code to a <span className="text-gradient">verified outcome</span></>}
+            title="From code to a verified outcome"
             text="The same commit always gives the same findings, ranking and IDs, so decisions carry over from one analysis to the next. The one exception is the optional lookup of known vulnerabilities, which asks a database that changes."
           />
           <div className="grid-3">
             {STEPS.map((step, i) => (
-              <div key={step.title} className="glass-card" style={{ padding: 'var(--space-xl)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-sm)', marginBottom: 'var(--space-md)' }}>
-                  <step.icon size={22} style={{ color: 'var(--text-accent)' }} aria-hidden="true" />
-                  <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Step {i + 1}</span>
+              <div key={step.title} className="card" style={{ padding: 'var(--rc-space-8)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--rc-space-2)', marginBottom: 'var(--rc-space-4)' }}>
+                  <step.icon size={22} style={{ color: 'var(--rc-brand)' }} aria-hidden="true" />
+                  <span style={{ color: 'var(--rc-text-secondary)', fontSize: '0.85rem' }}>Step {i + 1}</span>
                 </div>
-                <h3 style={{ marginBottom: 'var(--space-sm)' }}>{step.title}</h3>
-                <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7 }}>{step.text}</p>
+                <h3 style={{ marginBottom: 'var(--rc-space-2)' }}>{step.title}</h3>
+                <p style={{ color: 'var(--rc-text-secondary)', lineHeight: 1.7 }}>{step.text}</p>
               </div>
             ))}
           </div>
@@ -219,21 +215,21 @@ export default function HomePage() {
       </section>
 
       {/* ──────────── WHAT IT CHECKS ──────────── */}
-      <section className="section" style={{ background: 'var(--bg-secondary)' }}>
+      <section className="section" style={{ background: 'var(--rc-bg-sidebar)' }}>
         <div className="container">
           <SectionHeading
             badge="What it checks"
-            title={<>53 rules, each with its <span className="text-gradient">precision and basis</span></>}
+            title="53 rules, each with its precision and basis"
             text="The full catalog, with each rule's rationale, fix and effort model, is part of the product. Rules can be switched off per deployment."
           />
           <div className="grid-3">
             {ANALYZERS.map((a) => (
-              <div key={a.name} className="glass-card" style={{ padding: 'var(--space-lg)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 'var(--space-sm)' }}>
+              <div key={a.name} className="card" style={{ padding: 'var(--rc-space-6)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 'var(--rc-space-2)' }}>
                   <h3 style={{ fontSize: '1.05rem' }}>{a.name}</h3>
                   <span className="badge">{a.rules} {a.rules === 1 ? 'rule' : 'rules'}</span>
                 </div>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', lineHeight: 1.6 }}>{a.examples}</p>
+                <p style={{ color: 'var(--rc-text-secondary)', fontSize: '0.92rem', lineHeight: 1.6 }}>{a.examples}</p>
               </div>
             ))}
           </div>
@@ -243,7 +239,7 @@ export default function HomePage() {
       {/* ──────────── TRUST ──────────── */}
       <section className="section">
         <div className="container">
-          <SectionHeading badge="Built to be trusted" title={<>Every number says <span className="text-gradient">where it comes from</span></>} />
+          <SectionHeading badge="Built to be trusted" title="Every number says where it comes from" />
           <div className="grid-2">
             {[
               ['Confidence you can check', 'Every finding carries the rule’s precision and says where it comes from: its author’s estimate, brought to what reviewers judged of the rule’s findings where any were judged, then adjusted by your team’s own accept and reject decisions. The limits below say how far that goes.'],
@@ -251,9 +247,9 @@ export default function HomePage() {
               ['Impact only from evidence', 'When there is no data to measure an effect, the opportunity says “not quantified” and names the data that would quantify it.'],
               ['A model that reads, never invents', 'With a key configured, a language model checks each finding against the code, says what each priority and effort mean in your project, and writes a brief of where to start. It changes no number; any answer with a figure not in the evidence is rejected.'],
             ].map(([title, text]) => (
-              <div key={title} className="glass-card" style={{ padding: 'var(--space-xl)' }}>
-                <h3 style={{ marginBottom: 'var(--space-sm)' }}>{title}</h3>
-                <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7 }}>{text}</p>
+              <div key={title} className="card" style={{ padding: 'var(--rc-space-8)' }}>
+                <h3 style={{ marginBottom: 'var(--rc-space-2)' }}>{title}</h3>
+                <p style={{ color: 'var(--rc-text-secondary)', lineHeight: 1.7 }}>{text}</p>
               </div>
             ))}
           </div>
@@ -261,15 +257,15 @@ export default function HomePage() {
       </section>
 
       {/* ──────────── WHERE IT FITS ──────────── */}
-      <section className="section" style={{ background: 'var(--bg-secondary)' }}>
+      <section className="section" style={{ background: 'var(--rc-bg-sidebar)' }}>
         <div className="container">
-          <SectionHeading badge="Where it fits" title={<>One analysis, <span className="text-gradient">every surface</span></>} text="The CLI, the server and the MCP server run the same pipeline, so a finding means the same thing everywhere." />
+          <SectionHeading badge="Where it fits" title="One analysis, every surface" text="The CLI, the server and the MCP server run the same pipeline, so a finding means the same thing everywhere." />
           <div className="grid-4">
             {SURFACES.map((s) => (
-              <div key={s.title} className="glass-card" style={{ padding: 'var(--space-lg)' }}>
-                <s.icon size={22} style={{ color: 'var(--text-accent)', marginBottom: 'var(--space-sm)' }} aria-hidden="true" />
-                <h3 style={{ fontSize: '1.05rem', marginBottom: 'var(--space-sm)' }}>{s.title}</h3>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', lineHeight: 1.6 }}>{s.text}</p>
+              <div key={s.title} className="card" style={{ padding: 'var(--rc-space-6)' }}>
+                <s.icon size={22} style={{ color: 'var(--rc-brand)', marginBottom: 'var(--rc-space-2)' }} aria-hidden="true" />
+                <h3 style={{ fontSize: '1.05rem', marginBottom: 'var(--rc-space-2)' }}>{s.title}</h3>
+                <p style={{ color: 'var(--rc-text-secondary)', fontSize: '0.92rem', lineHeight: 1.6 }}>{s.text}</p>
               </div>
             ))}
           </div>
@@ -280,7 +276,7 @@ export default function HomePage() {
       <section className="section">
         <div className="container" style={{ maxWidth: 820 }}>
           <SectionHeading badge="Honest limits" title="What it does not do yet" />
-          <ul style={{ display: 'grid', gap: 'var(--space-md)', color: 'var(--text-secondary)', lineHeight: 1.7, paddingLeft: '1.2rem' }}>
+          <ul style={{ display: 'grid', gap: 'var(--rc-space-4)', color: 'var(--rc-text-secondary)', lineHeight: 1.7, paddingLeft: '1.2rem' }}>
             {NOT_YET.map((item) => <li key={item}>{item}</li>)}
           </ul>
         </div>
@@ -289,12 +285,12 @@ export default function HomePage() {
       {/* ──────────── WHAT IT COSTS ──────────── */}
       <section className="section">
         <div className="container">
-          <SectionHeading badge="What it costs" title={<>Open source, <span className="text-gradient">with nothing held back</span></>} />
+          <SectionHeading badge="What it costs" title="Open source, with nothing held back" />
           <div className="grid-3">
             {COST.map(([title, text]) => (
-              <div key={title} className="glass-card" style={{ padding: 'var(--space-xl)' }}>
-                <h3 style={{ marginBottom: 'var(--space-sm)' }}>{title}</h3>
-                <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7 }}>{text}</p>
+              <div key={title} className="card" style={{ padding: 'var(--rc-space-8)' }}>
+                <h3 style={{ marginBottom: 'var(--rc-space-2)' }}>{title}</h3>
+                <p style={{ color: 'var(--rc-text-secondary)', lineHeight: 1.7 }}>{text}</p>
               </div>
             ))}
           </div>
@@ -302,10 +298,10 @@ export default function HomePage() {
       </section>
 
       {/* ──────────── CTA ──────────── */}
-      <section className="section" style={{ background: 'var(--bg-secondary)' }}>
+      <section className="section" style={{ background: 'var(--rc-bg-sidebar)' }}>
         <div className="container" style={{ textAlign: 'center', maxWidth: 720 }}>
-          <h2 style={{ marginBottom: 'var(--space-md)' }}>Try it on your own repository</h2>
-          <p style={{ color: 'var(--text-secondary)', lineHeight: 1.7, marginBottom: 'var(--space-xl)' }}>
+          <h2 style={{ marginBottom: 'var(--rc-space-4)' }}>Try it on your own repository</h2>
+          <p style={{ color: 'var(--rc-text-secondary)', lineHeight: 1.7, marginBottom: 'var(--rc-space-8)' }}>
             Install, run one command, and read the ranked list. Nothing leaves your machine unless you configure a language model, point it at your deployment's metrics, or ask for the lookup of known vulnerabilities (the names and versions in your lockfiles, to osv.dev).
           </p>
           <a href="/docs/getting-started" className="btn btn-primary btn-lg">

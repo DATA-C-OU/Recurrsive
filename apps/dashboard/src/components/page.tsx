@@ -49,13 +49,13 @@ export function Page({
     return (
       <div className="flex min-h-screen flex-col">
         <Header title={title} subtitle={subtitle} />
-        <div className="flex-1 p-6">
-          <div className="glass-card mx-auto max-w-lg p-8 text-center">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-text-secondary">
+        <div className="flex-1 p-6 max-sm:p-4">
+          <div className="card mx-auto max-w-lg p-8 text-center">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-line bg-fill text-muted">
               <Lock className="h-6 w-6" aria-hidden="true" />
             </div>
-            <p className="text-base font-semibold text-text-primary">Only {needed === 'admin' ? 'an admin' : `an ${needed}`} can open this page</p>
-            <p className="mt-1.5 text-sm text-text-secondary">
+            <p className="text-base font-semibold text-ink">Only {needed === 'admin' ? 'an admin' : `an ${needed}`} can open this page</p>
+            <p className="mt-1.5 text-sm text-muted">
               You are signed in as {user.role === 'admin' ? 'an admin' : `a${user.role === 'analyst' ? 'n' : ''} ${user.role}`}. If you need it, ask an admin of this workspace.
             </p>
             <Link href="/" className={clsx(buttonClass('secondary'), 'mt-5')}>
@@ -77,9 +77,11 @@ export function Page({
   return (
     <div className="flex min-h-screen flex-col">
       <Header title={title} subtitle={subtitle} actions={actions} />
-      <div className={clsx('mx-auto w-full max-w-[var(--rc-content-max)] flex-1 space-y-6 p-6', className)}>
-        <EngineChangedNotice />
-        {children}
+      <div className="flex-1 p-6 max-sm:p-4">
+        <div className={clsx('mx-auto w-full max-w-[var(--rc-content-max)] space-y-6', className)}>
+          <EngineChangedNotice />
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -103,12 +105,12 @@ export function Section({
   className?: string;
 }) {
   return (
-    <section id={id} className={clsx('glass-card scroll-mt-6 p-5', className)}>
+    <section id={id} className={clsx('card scroll-mt-6 p-5', className)}>
       {(title || actions) && (
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
-            {title && <h2 className="text-sm font-semibold text-text-primary">{title}</h2>}
-            {description && <p className="mt-0.5 text-xs text-text-secondary">{description}</p>}
+            {title && <h2 className="text-sm font-semibold text-ink">{title}</h2>}
+            {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
           </div>
           {actions}
         </div>
@@ -124,8 +126,8 @@ export function Section({
  */
 export function OnThisPage({ items }: { items: ReadonlyArray<{ id: string; label: string }> }) {
   return (
-    <nav aria-label="On this page" className="glass-card flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-sm">
-      <span className="text-xs text-text-secondary">On this page</span>
+    <nav aria-label="On this page" className="card flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-sm">
+      <span className="text-xs text-muted">On this page</span>
       {items.map((i) => (
         <a key={i.id} href={`#${i.id}`} className="text-link">
           {i.label}
@@ -139,20 +141,20 @@ export function OnThisPage({ items }: { items: ReadonlyArray<{ id: string; label
 export function Stat({ label, value, hint, href }: { label: string; value: ReactNode; hint?: ReactNode; href?: string }) {
   const body = (
     <>
-      <p className="text-xs font-medium text-text-secondary">{label}</p>
-      <p className="mt-1 text-2xl font-bold tabular-nums text-text-primary">{value}</p>
-      {hint && <p className="mt-1 text-xs text-text-secondary">{hint}</p>}
+      <p className="text-xs font-medium text-muted">{label}</p>
+      <p className="mt-1 text-2xl font-bold tabular-nums text-ink">{value}</p>
+      {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
     </>
   );
   // A number that counts things a page lists leads to that list
   return href ? (
-    <Link href={href} className="glass-card block p-4 hover:bg-card-hover">
+    <Link href={href} className="card block p-4 hover:bg-raised">
       {body}
     </Link>
   ) : (
-    <div className="glass-card p-4">{body}</div>
+    <div className="card p-4">{body}</div>
   );
 }
 
 export const inputClass =
-  'w-full rounded-lg border border-border bg-base px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent-purple/60 focus:outline-none';
+  'w-full rounded-lg border border-field bg-input px-3 py-2 text-sm text-ink placeholder:text-faint focus:border-brand focus:outline-2 focus:outline-offset-0 focus:outline-brand/30';

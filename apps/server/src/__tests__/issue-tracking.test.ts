@@ -230,6 +230,26 @@ describe('opportunities tracked as issues', () => {
     expect(api.received).toEqual([]);
   }, 120_000);
 
+  it('closes the issue a decision opened when the decision is undone, and opens it again when undoing brings the decision back', async () => {
+    const projectId = await analyze();
+    await app.inject({ method: 'PUT', url: `/api/v1/connections/issues/projects/${projectId}`, headers: admin, payload: { enabled: true } });
+    const opportunity = (await randomToken(projectId))!;
+    const act = async (path: string, payload: Record<string, unknown>) => {
+      api.received.length = 0;
+      const res = await app.inject({ method: 'POST', url: `/api/v1/opportunities/decisions${path}?project=${projectId}`, headers: admin, payload: { ids: [opportunity.id], ...payload } });
+      expect(res.json().data.refused).toEqual([]);
+      await flushEventDispatch();
+      return { status: (await detail(projectId, opportunity.id)).status, issue: api.received.find((r) => r.method === 'PATCH')?.body, said: api.received.find((r) => r.path.endsWith('/comments'))?.body?.['body'] };
+    };
+    if (opportunity.status !== 'proposed') await act('', { status: 'proposed' });
+    await act('', { status: 'accepted' });
+    expect(await act('/undo', {})).toEqual({ status: 'proposed', issue: { state: 'closed', state_reason: 'not_planned' }, said: 'The decision to take it on was undone in Recurrsive.' });
+    await act('', { status: 'accepted' });
+    await act('', { status: 'rejected', false_positive: false });
+    expect(await act('/undo', {})).toMatchObject({ status: 'accepted', issue: { state: 'open', state_reason: 'reopened' } });
+    await app.inject({ method: 'PUT', url: `/api/v1/connections/issues/projects/${projectId}`, headers: admin, payload: { enabled: false } });
+  }, 120_000);
+
   it('turned on, brings the tracker to the record by the same rule: what was decided while it was off is said there, once', async () => {
     const projectId = await analyze(other.url);
     expect((await app.inject({ method: 'PUT', url: `/api/v1/connections/issues/hosts/${other.host}`, headers: admin, payload: { token: TOKEN, api_url: api.url } })).statusCode).toBe(200);

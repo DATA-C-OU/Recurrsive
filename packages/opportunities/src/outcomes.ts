@@ -150,7 +150,7 @@ export interface ReconcileResult {
 const WORKED_ON: ReadonlySet<OpportunityStatus> = new Set(['accepted', 'in_progress', 'implemented']);
 
 /** The rule that found an opportunity (each rule's findings make one opportunity). */
-export function ruleOf(o: Opportunity): string {
+export function ruleOf(o: Pick<Opportunity, 'tags' | 'reasoning'>): string {
   return o.tags?.[0] ?? o.reasoning.proposer.replace(/^rule:/, '');
 }
 
@@ -226,6 +226,7 @@ class Reconciliation {
       ...(old.status === 'rejected' && old.false_positive !== undefined ? { false_positive: old.false_positive } : {}),
       ...(old.implemented_at ? { implemented_at: old.implemented_at } : {}),
       ...(old.explanation && !cur.explanation ? { explanation: old.explanation } : {}),
+      ...(old.came_back_at && old.status === 'proposed' ? { came_back_at: old.came_back_at } : {}),
     };
     if (closedByAnalysis(old)) return this.detectedAgain(carried);
     // A person's decision stands while the rule still fires
@@ -260,6 +261,7 @@ class Reconciliation {
       opportunity: {
         ...carried,
         status: 'proposed',
+        came_back_at: this.now,
         decision_reason: `Regressed on ${this.day}: ${plural(after, 'occurrence')} after being validated.`,
         actual_impact: impact(`Regressed: rule fires again (${after}).`, 0, after),
       },
@@ -386,7 +388,8 @@ class Reconciliation {
 /** Merge the previous run's decisions into the current run and verify outcomes. */
 export function reconcileOpportunities(previous: readonly Opportunity[], current: readonly Opportunity[], now: string, scope: ReconcileScope = {}): ReconcileResult {
   const reconciliation = new Reconciliation(now, scope);
-  const prev = new Map(previous.map((o) => [o.id, o]));
+  // A decision is undone before an analysis judges it, not after
+  const prev = new Map(previous.map(({ before_decision: _undone, ...o }): [string, Opportunity] => [o.id, o]));
   const steps: Step[] = [];
   for (const cur of current) {
     const old = prev.get(cur.id);

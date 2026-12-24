@@ -117,6 +117,28 @@ describe('without deciding anything first', () => {
     expect(after.decision_reason).toMatch(/^Fixed on \d{4}-\d{2}-\d{2} \(1 → 0 occurrences\) before it was accepted: the rule no longer reports it, and src\/server\.ts changed since it did\.$/);
   });
 
+  it('several are decided at once, one that cannot be is said, and a decision is undone as if it had not been made', async () => {
+    const [first, second, third] = (await stored()).filter((o) => o.status === 'proposed');
+    const ids = [first!, second!].map((o) => o.id.slice(0, 8));
+    const taken = await run(app, 'opportunities', '--accept', ...ids, '--reason', 'this sprint');
+    expect(taken.exitCode, taken.output).toBe(0);
+    expect(taken.output).toContain(`By mistake? recurrsive opportunities --undo ${ids.join(' ')}`);
+    expect((await stored()).filter((o) => o.status === 'accepted').map((o) => [o.id, o.decision_reason])).toEqual([[first!.id, 'this sprint'], [second!.id, 'this sprint']]);
+
+    // The first moves on; then both and one nobody decided on are undone
+    await run(app, 'opportunities', '--reject', ids[0]!, '--reason', 'not now');
+    const undone = await run(app, 'opportunities', '--undo', ...ids, third!.id.slice(0, 8));
+    expect(undone.exitCode).toBe(1);
+    expect(undone.output).toContain(`Undone: ${first!.title} (accepted again)`);
+    expect(undone.output).toContain(`Undone: ${second!.title} (proposed again)`);
+    expect(undone.output).toContain('There is no decision to undo: none was made since the latest analysis, or it was undone.');
+    const after = await stored();
+    expect(after.find((o) => o.id === first!.id)).toMatchObject({ status: 'accepted', decision_reason: 'this sprint' });
+    const { updated_at: _then, ...before } = second!;
+    expect(after.find((o) => o.id === second!.id)).toEqual({ ...before, updated_at: expect.any(String) });
+    await run(app, 'opportunities', '--reopen', ids[0]!);
+  });
+
   it('a rejection made by mistake is reopened, and the way to it is said where a closed one is decided again', async () => {
     const open = (await stored()).find((o) => o.status === 'proposed')!;
     const id = open.id.slice(0, 8);

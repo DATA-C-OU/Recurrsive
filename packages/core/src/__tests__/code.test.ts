@@ -1,0 +1,177 @@
+/**
+ * The code a result points at: how a place is named, what is shown and kept
+ * of it, and where it is on the repository's host.
+ */
+
+import { describe, expect, it } from 'vitest';
+import {
+  codeAt, commitUrl, excerptOf, gitHubSlug, hostedRepository, inCode, inlinePieces, keepCode, KeptCodeSchema, placeName, placeShown, placesWithCode, sourceUrl, whyNoCode, type CodePlace,
+} from '../index.js';
+
+/** A file of `n` lines, each saying its number. */
+const file = (n: number): string[] => Array.from({ length: n }, (_, i) => `line ${i + 1}`);
+const FILES: Record<string, string[]> = { 'a.ts': file(20), 'long.ts': file(500), 'b.ts': file(5) };
+const linesOf = async (name: string): Promise<string[] | null> => FILES[name] ?? null;
+const numbers = (e: ReturnType<typeof codeAt>): number[] => e?.lines.map((l) => l.n) ?? [];
+
+describe('the name of a place', () => {
+  it('is its file, its line, or its lines', () => {
+    expect(placeName({ file: 'a.ts' })).toBe('a.ts');
+    expect(placeName({ file: 'a.ts', start_line: null, end_line: null })).toBe('a.ts');
+    expect(placeName({ file: 'a.ts', start_line: 12 })).toBe('a.ts:12');
+    expect(placeName({ file: 'a.ts', start_line: 12, end_line: 12 })).toBe('a.ts:12');
+    expect(placeName({ file: 'a.ts', start_line: 12, end_line: 14 })).toBe('a.ts:12–14');
+  });
+});
+
+describe('the code kept with an analysis', () => {
+  it('gives each place its lines with those around it, and is what its schema says', async () => {
+    const kept = await keepCode([{ file: 'a.ts', start_line: 10 }, { file: 'a.ts', start_line: 1, end_line: 2 }], linesOf);
+    expect(numbers(codeAt(kept, { file: 'a.ts', start_line: 10 }))).toEqual([7, 8, 9, 10, 11, 12, 13]);
+    expect(numbers(codeAt(kept, { file: 'a.ts', start_line: 1, end_line: 2 }))).toEqual([1, 2, 3, 4, 5]);
+    expect(codeAt(kept, { file: 'a.ts', start_line: 10 })).toEqual(excerptOf(FILES['a.ts']!, 10));
+    expect(KeptCodeSchema.parse(JSON.parse(JSON.stringify(kept)))).toEqual(kept);
+  });
+
+  it('keeps a line once however many places share it', async () => {
+    const kept = await keepCode([{ file: 'a.ts', start_line: 10 }, { file: 'a.ts', start_line: 11 }, { file: 'a.ts', start_line: 10 }], linesOf);
+    expect(kept.files['a.ts']).toEqual({ lines: 20, kept: [{ from: 7, text: ['line 7', 'line 8', 'line 9', 'line 10', 'line 11', 'line 12', 'line 13', 'line 14'] }] });
+  });
+
+  it('keeps a long construct by its beginning and its end, and says which lines are left out', async () => {
+    const place = { file: 'long.ts', start_line: 100, end_line: 300 };
+    const code = codeAt(await keepCode([place], linesOf), place)!;
+    expect(code.lines).toHaveLength(29);
+    expect([code.lines[0]!.n, code.lines.at(-1)!.n]).toEqual([97, 303]);
+    expect(code.gap).toEqual({ from: 119, to: 296 });
+    expect(numbers(code)).not.toContain(119);
+  });
+
+  it('a place that is the whole of a long file is about the file: its size, not its imports; a short file is shown', async () => {
+    const whole = { file: 'long.ts', start_line: 1, end_line: 500 };
+    const short = { file: 'b.ts', start_line: 1, end_line: 5 };
+    const kept = await keepCode([whole, short], linesOf);
+    const [a, b] = placesWithCode([whole, short], { kept });
+    expect(a).toEqual({ ...whole, about: { kind: 'file', lines: 500 } });
+    expect(placeShown(a!)).toEqual({ name: 'long.ts', note: '500 lines' });
+    expect(numbers(b!.code!)).toEqual([1, 2, 3, 4, 5]);
+    expect(whyNoCode([a!, b!], kept)).toBeNull();
+  });
+
+  it('keeps the first places while there is room, and a shorter one after one that did not fit', async () => {
+    const places: CodePlace[] = [{ file: 'a.ts', start_line: 10 }, { file: 'long.ts', start_line: 100, end_line: 300 }, { file: 'b.ts', start_line: 1 }];
+    const kept = await keepCode(places, linesOf, 100);
+    expect(places.map((p) => codeAt(kept, p) !== null)).toEqual([true, false, true]);
+    const shown = placesWithCode(places.map((p) => ({ file: p.file, start_line: p.start_line!, ...(p.end_line ? { end_line: p.end_line } : {}) })), { kept });
+    expect(whyNoCode(shown, kept)).toMatch(/^The code of 1 of 3 places was not kept/);
+  });
+
+  it('has none for a file it could not read, a line the file has not, or a place without a line', async () => {
+    const places: CodePlace[] = [{ file: 'gone.ts', start_line: 3 }, { file: 'a.ts', start_line: 99 }, { file: 'a.ts' }];
+    const kept = await keepCode(places, linesOf);
+    for (const p of places) expect(codeAt(kept, p)).toBeNull();
+    expect(codeAt(kept, { file: 'constructor', start_line: 1 })).toBeNull();
+    expect(codeAt(null, places[0]!)).toBeNull();
+  });
+
+  it('asks for each file once, and is the same whatever order the files are read in', async () => {
+    const asked: string[] = [];
+    const places = ['a.ts', 'long.ts', 'b.ts', 'a.ts'].map((name, i) => ({ file: name, start_line: i + 1 }));
+    const slow = async (name: string): Promise<string[] | null> => {
+      asked.push(name);
+      await new Promise((r) => setTimeout(r, name === 'a.ts' ? 15 : 1));
+      return linesOf(name);
+    };
+    expect(await keepCode(places, slow)).toEqual(await keepCode(places, linesOf));
+    expect(asked.sort()).toEqual(['a.ts', 'b.ts', 'long.ts']);
+  });
+
+  it('shows what a line holds: control characters and those that reorder text are written out, and a cut line says so', async () => {
+    const lines = ['\u001b[31mred\u0007', 'if (admin) { \u202e} \u2066// check\u2069', 'a\tb', 'x'.repeat(500)];
+    const code = excerptOf(lines, 1)!;
+    expect(code.lines.map((l) => l.text)).toEqual(['<U+001B>[31mred<U+0007>', 'if (admin) { <U+202E>} <U+2066>// check<U+2069>', 'a\tb', `${'x'.repeat(199)}…`]);
+  });
+});
+
+describe('why there is no code', () => {
+  const places = placesWithCode([{ file: 'a.ts', start_line: 1 }], { kept: null });
+  it('says who decided it, or that the analysis is from before', () => {
+    expect(whyNoCode(places, null)).toMatch(/Analyze again/);
+    expect(whyNoCode(places, { files: {}, off: 'repository' })).toMatch(/configuration says so/);
+    expect(whyNoCode(places, { files: {}, off: 'workspace' })).toMatch(/on this server/);
+    expect(whyNoCode(places, { files: {} })).toMatch(/^The code here was not kept/);
+  });
+
+  it('says nothing of a file the project does not have, or of a place that names no line', () => {
+    const kept = { files: {}, absent: ['SECURITY.md'] };
+    const source = { kept, repository: 'https://github.com/o/r', commit: 'abc' };
+    const [missing, project] = placesWithCode([{ file: 'SECURITY.md', start_line: 1 }, { file: 'package.json' }], source);
+    expect(missing!.url).toBeUndefined(); // its page would be a 404
+    expect(project!.url).toBe('https://github.com/o/r/blob/abc/package.json');
+    expect(whyNoCode([missing!, project!], kept)).toBeNull();
+    expect([placeShown(missing!), placeShown(project!)]).toEqual([{ name: 'SECURITY.md', note: 'missing' }, { name: 'package.json' }]);
+  });
+
+  it('says nothing of the project itself, which a rule about all of it points at', () => {
+    const [whole] = placesWithCode([{ file: '.', start_line: 1 }], { kept: null, repository: 'https://github.com/o/r', commit: 'abc' });
+    expect(whole).toEqual({ file: '.', start_line: 1, about: { kind: 'project' } });
+    expect(placeShown(whole!)).toEqual({ name: 'the whole project' });
+    expect(whyNoCode([whole!], null)).toBeNull();
+  });
+});
+
+describe('where a place is on its host', () => {
+  const at = { file: 'src/app/(shop)/[id]/a b.ts', start_line: 10, end_line: 12 };
+  const path = 'src/app/%28shop%29/%5Bid%5D/a%20b.ts';
+  it.each([
+    ['https://github.com/o/r.git', `https://github.com/o/r/blob/c0/${path}#L10-L12`, 'https://github.com/o/r/commit/c0'],
+    ['git@github.com:o/r.git', `https://github.com/o/r/blob/c0/${path}#L10-L12`, 'https://github.com/o/r/commit/c0'],
+    ['ssh://git@github.example.com:2222/o/r', `https://github.example.com/o/r/blob/c0/${path}#L10-L12`, 'https://github.example.com/o/r/commit/c0'],
+    ['https://gitlab.com/group/sub/r', `https://gitlab.com/group/sub/r/-/blob/c0/${path}#L10-12`, 'https://gitlab.com/group/sub/r/-/commit/c0'],
+    ['http://gitlab.example.com:8080/g/r', `http://gitlab.example.com:8080/g/r/-/blob/c0/${path}#L10-12`, 'http://gitlab.example.com:8080/g/r/-/commit/c0'],
+    ['https://bitbucket.org/o/r', `https://bitbucket.org/o/r/src/c0/${path}#lines-10:12`, 'https://bitbucket.org/o/r/commits/c0'],
+    ['https://codeberg.org/o/r', `https://codeberg.org/o/r/src/commit/c0/${path}#L10-L12`, 'https://codeberg.org/o/r/commit/c0'],
+  ])('%s', (address, place, commit) => {
+    const repository = hostedRepository(address)!;
+    expect(sourceUrl(repository, 'c0', at)).toBe(place);
+    expect(commitUrl(repository, 'c0')).toBe(commit);
+  });
+
+  it('names one line, or the file', () => {
+    const repository = hostedRepository('https://github.com/o/r')!;
+    expect(sourceUrl(repository, 'c0', { file: 'a.ts', start_line: 3 })).toBe('https://github.com/o/r/blob/c0/a.ts#L3');
+    expect(sourceUrl(repository, 'c0', { file: 'a.ts' })).toBe('https://github.com/o/r/blob/c0/a.ts');
+  });
+
+  it('is `owner/name` to GitHub\'s own tools, for a repository on github.com alone', () => {
+    for (const address of ['https://github.com/o/r.git', 'git@github.com:o/r.git', 'https://github.com/o/r/']) expect(gitHubSlug(address)).toBe('o/r');
+    for (const address of ['https://github.example.com/o/r', 'https://gitlab.com/o/r', '/srv/app']) expect(gitHubSlug(address)).toBeNull();
+  });
+
+  it.each([
+    '/srv/app', './app', 'C:\\app', 'https://example.com/o/r', 'https://github.com/o', 'https://github.com/o/r/tree/main', 'https://user:token@github.com/o/r',
+    'https://token@github.com/o/r', 'javascript:alert(1)//github.com/o/r', 'https://github.com/../r', '',
+  ])('has no address for %j', (address) => {
+    expect(hostedRepository(address)).toBeNull();
+  });
+});
+
+describe('code quoted in a sentence', () => {
+  it('is whole for whoever reads code spans, whatever it holds', () => {
+    for (const code of ['a + b', 'query(`select ${id}`)', '``x`', '`', 'a ``` b']) {
+      const pieces = inlinePieces(`It runs ${inCode(code)}, there.`);
+      expect(pieces).toEqual([{ text: 'It runs ', code: false }, { text: code, code: true }, { text: ', there.', code: false }]);
+    }
+  });
+
+  it('is on one line, cut when long, and shows no credential', () => {
+    expect(inCode('exec(\n  `a`,\n)')).toBe('``exec( `a`, )``');
+    expect(inCode('exec(\n  `a`,\n)', 11)).toBe('``exec( `a`,…``');
+    expect(inCode("connect({ password: 'Sup3r-S3cret-Value' })")).toBe("`connect({ password: 'Sup3… (18 chars)' })`");
+  });
+
+  it('leaves a backtick nothing closes as it is written', () => {
+    expect(inlinePieces('a ` b `` c')).toEqual([{ text: 'a ` b `` c', code: false }]);
+    expect(inlinePieces('')).toEqual([]);
+  });
+});

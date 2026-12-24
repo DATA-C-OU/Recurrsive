@@ -41,10 +41,10 @@ export default function SystemMapPage() {
                 <Stat label="Relationships" value={s.total_relationships} />
               </div>
               <Section title="Relationships by type">
-                <ul className="flex flex-wrap gap-2 text-xs text-text-secondary">
+                <ul className="flex flex-wrap gap-2 text-xs text-muted">
                   {Object.entries(s.relationships_by_type).map(([t, n]) => (
-                    <li key={t} className="rounded-full border border-white/10 px-2.5 py-1">
-                      {humanize(t)} <span className="tabular-nums text-text-primary">{n}</span>
+                    <li key={t} className="rounded-full border border-line px-2.5 py-1">
+                      {humanize(t)} <span className="tabular-nums text-ink">{n}</span>
                     </li>
                   ))}
                 </ul>
@@ -59,7 +59,7 @@ export default function SystemMapPage() {
                       <Download className="h-4 w-4" aria-hidden="true" />
                       {f.label}
                     </a>
-                    <span className="text-sm text-text-secondary">{f.about}</span>
+                    <span className="text-sm text-muted">{f.about}</span>
                   </li>
                 ))}
               </ul>
@@ -78,7 +78,7 @@ export default function SystemMapPage() {
             setOffset(0);
           }}
         >
-          <label className="text-xs text-text-secondary">
+          <label className="text-xs text-muted">
             <span className="mb-1 block">Type</span>
             <select
               value={type}
@@ -96,7 +96,7 @@ export default function SystemMapPage() {
               ))}
             </select>
           </label>
-          <label className="min-w-[220px] flex-1 text-xs text-text-secondary">
+          <label className="min-w-[220px] flex-1 text-xs text-muted">
             <span className="mb-1 block">Name, path or description contains (press Enter)</span>
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} className={inputClass} />
           </label>
@@ -107,7 +107,7 @@ export default function SystemMapPage() {
               <EntityList entities={list} label="Entities" />
               {total !== null && <Pager offset={offset} total={total} size={LISTED} loading={entities.loading} onChange={setOffset} className="mt-3" />}
               {total === null && list.length === LISTED && (
-                <p className="mt-3 text-xs text-text-secondary" role="status" data-testid="entities-note">
+                <p className="mt-3 text-xs text-muted" role="status" data-testid="entities-note">
                   The closest {LISTED} matches. Add to the search to narrow them.
                 </p>
               )}

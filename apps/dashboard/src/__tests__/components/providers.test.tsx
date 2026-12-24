@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { Providers } from '../../components/providers';
 
 // Mock AuthProvider and AuthGuard to isolate Providers component
@@ -35,6 +35,18 @@ describe('Providers', () => {
     );
     expect(screen.getByTestId('child')).toBeInTheDocument();
     expect(screen.getByText('Hello')).toBeInTheDocument();
+  });
+
+  it('follow the theme on every page, chosen in this tab or another', () => {
+    document.head.innerHTML = '<meta name="theme-color" content="#f9fafb">';
+    localStorage.setItem('recurrsive-theme', 'dark');
+    const { unmount } = render(<Providers><p>a page</p></Providers>);
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe(getComputedStyle(document.body).backgroundColor);
+    localStorage.removeItem('recurrsive-theme');
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'recurrsive-theme' })); });
+    expect(document.documentElement).not.toHaveAttribute('data-theme');
+    unmount();
   });
 
   it('wraps children in AuthProvider', () => {

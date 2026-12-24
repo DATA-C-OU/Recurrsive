@@ -1,15 +1,17 @@
 /**
  * The page header: title, the project breadcrumb and switcher on a project's
- * pages, project-scoped search, the account menu and the command palette.
+ * pages, and the account menu.
  */
 
 import { ProjectsProvider } from '@/lib/projects-context';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { WithActions } from '../../components/with-actions';
 import Header, { switchProjectPath } from '../../components/header';
 import { goTo, nav } from '../navigation';
 import { PROJECT, answerProjects } from '../project-page';
 import { fetchMock, jsonResponse } from '../fixtures';
+import { THEME_SCRIPT } from '../../../../../packages/brand/theme';
 
 const logout = vi.fn();
 
@@ -49,18 +51,6 @@ describe('Header', () => {
     expect(screen.queryByLabelText(/AI assistant/i)).not.toBeInTheDocument();
   });
 
-  it("searches the project's system map on Enter, on a project's pages only", async () => {
-    render(<Header title="Projects" />, { wrapper: ProjectsProvider });
-    expect(screen.queryByLabelText("Search this project's system map")).not.toBeInTheDocument();
-
-    goTo(`/projects/${PROJECT.slug}/findings`);
-    render(<Header title="Findings" />, { wrapper: ProjectsProvider });
-    const input = await screen.findByLabelText("Search this project's system map");
-    fireEvent.change(input, { target: { value: 'lockfile' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
-    expect(nav.push).toHaveBeenCalledWith(`/projects/${PROJECT.slug}/system-map?tab=search&q=lockfile`);
-  });
-
   it("names the project in a breadcrumb, and switches to the same page of another project", async () => {
     goTo(`/projects/${PROJECT.slug}/opportunities/opp-1`);
     render(<Header title="Opportunity" />, { wrapper: ProjectsProvider });
@@ -86,19 +76,33 @@ describe('Header', () => {
 
   // WCAG 2.5.3, Label in Name: a person who says what they see ("click admin admin") reaches the button. The name and the
   // role were two boxes with nothing between them, so the words shown were "adminadmin", found by the browser sweep
-  it('says, in the name of the account button, the words it shows', () => {
+  it('says, in the name of the account button, any words it shows', () => {
     render(<Header title="Test" />, { wrapper: ProjectsProvider });
-    const button = screen.getByRole('button', { name: /account menu/i });
+    const button = screen.getByRole('button', { name: 'admin admin account menu' });
     const shown = (button.textContent ?? '').replace(/\s+/g, ' ').trim();
-    expect(shown).toBe('admin admin');
     expect(button.getAttribute('aria-label')).toContain(shown);
+  });
+
+  it('draws every page in the theme chosen in the account menu, and remembers it', () => {
+    render(<Header title="Test" />, { wrapper: ProjectsProvider });
+    fireEvent.click(screen.getByRole('button', { name: /account menu/ }));
+    expect(screen.getByRole('menuitemradio', { name: 'Light' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(screen.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true');
+    // what the page is told before it is drawn, on the next visit
+    delete document.documentElement.dataset['theme'];
+    new Function(THEME_SCRIPT)();
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Light' }));
+    expect(document.documentElement).not.toHaveAttribute('data-theme');
   });
 
   it('opens the account menu and moves focus into it', () => {
     render(<Header title="Test" />, { wrapper: ProjectsProvider });
     fireEvent.click(screen.getByRole('button', { name: /account menu/i }));
     const items = screen.getAllByRole('menuitem');
-    expect(items).toHaveLength(2);
+    expect(items.map((i) => i.textContent)).toEqual(['Your account', 'Keyboard shortcuts', 'Sign out']);
     expect(document.activeElement).toBe(items[0]);
     expect(screen.getByRole('menuitem', { name: 'Your account' })).toHaveAttribute('href', '/account');
   });
@@ -120,27 +124,14 @@ describe('Header', () => {
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/login?logout_error=store%20unavailable'));
   });
 
-  it('opens the command palette with Ctrl+K and closes it with Escape', async () => {
-    goTo(`/projects/${PROJECT.slug}`);
-    render(<Header title="Test" />, { wrapper: ProjectsProvider });
-    await screen.findByRole('navigation', { name: 'Breadcrumb' });
-    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
-    expect(screen.getByRole('dialog', { name: 'Go to page' })).toBeInTheDocument();
-    const input = screen.getByRole('combobox', { name: 'Search pages' });
-    expect(document.activeElement).toBe(input);
-    fireEvent.change(input, { target: { value: 'opport' } });
-    expect(screen.getByRole('option', { name: 'Opportunities' })).toHaveAttribute('aria-selected', 'true');
-    fireEvent.keyDown(input, { key: 'Escape' });
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-
-  it('navigates to the active palette option on Enter', () => {
-    render(<Header title="Test" />, { wrapper: ProjectsProvider });
-    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
-    const input = screen.getByRole('combobox', { name: 'Search pages' });
-    fireEvent.change(input, { target: { value: 'rules' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
-    expect(nav.push).toHaveBeenCalledWith('/rules');
+  it('opens the palette, and the list of keys, from the header', () => {
+    render(<WithActions><Header title="Test" /></WithActions>, { wrapper: ProjectsProvider });
+    fireEvent.click(screen.getByRole('button', { name: /^Search or go to…/ }));
+    expect(screen.getByRole('dialog', { name: 'Search or go to' })).toBeInTheDocument();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: /account menu/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Keyboard shortcuts' }));
+    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument();
   });
 
   it('says when updates are paused (here: no connection) and what to do', () => {

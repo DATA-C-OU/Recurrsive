@@ -265,6 +265,24 @@ describe('OpportunityManager', () => {
       expect(updated.updated_at > opp.updated_at).toBe(true);
     });
 
+    it('is undone as if it had not been made, once, for each kind of move', () => {
+      const back: Opportunity = { ...makeOpp(), came_back_at: '2026-12-01T00:00:00.000Z', decision_reason: 'Regressed on 2026-12-01.' };
+      const mgr = new OpportunityManager([back]);
+      mgr.updateStatus(back.id, 'rejected', 'A test only', { falsePositive: true });
+      expect(mgr.undo(back.id)).toEqual({ ...back, updated_at: expect.any(String) });
+      expect(() => mgr.undo(back.id)).toThrow('There is no decision to undo');
+      expect(() => mgr.undo('nonexistent')).toThrow('Opportunity not found');
+
+      // Only the latest: what was decided before it stands
+      mgr.updateStatus(back.id, 'accepted', 'This sprint');
+      mgr.updateStatus(back.id, 'in_progress');
+      const done = mgr.updateStatus(back.id, 'implemented');
+      expect(done.implemented_at).toBeDefined();
+      const undone = mgr.undo(back.id);
+      expect(undone).toMatchObject({ status: 'in_progress', decision_reason: 'This sprint' });
+      expect(undone.implemented_at).toBeUndefined();
+    });
+
     it('stores the reason when provided', () => {
       const opp = makeOpp();
       const mgr = new OpportunityManager([opp]);
@@ -457,28 +475,6 @@ describe('OpportunityManager', () => {
       expect(result.imported).toBe(0);
       expect(result.skipped).toBe(1);
       expect(result.errors).toHaveLength(1);
-    });
-  });
-
-  // -----------------------------------------------------------------------
-  // getScore
-  // -----------------------------------------------------------------------
-
-  describe('getScore', () => {
-    it('returns a score for a known opportunity', () => {
-      const opp = makeOpp();
-      const mgr = new OpportunityManager([opp]);
-      const score = mgr.getScore(opp.id);
-
-      expect(score).toBeDefined();
-      expect(typeof score).toBe('number');
-      expect(score!).toBeGreaterThanOrEqual(0);
-      expect(score!).toBeLessThanOrEqual(1);
-    });
-
-    it('returns undefined for unknown id', () => {
-      const mgr = new OpportunityManager();
-      expect(mgr.getScore('nonexistent')).toBeUndefined();
     });
   });
 });

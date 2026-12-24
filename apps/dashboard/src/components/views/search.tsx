@@ -8,18 +8,12 @@ import { buttonClass } from "@/components/button-class";
 import { Page, inputClass } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { useLiveApi } from "@/hooks/useApi";
-import { searchAll, type SearchResult } from "@/lib/api";
+import { resultPath, ResultRow } from "@/components/search-result";
+import { searchAll } from "@/lib/api";
 import { humanize } from "@/lib/format";
 import { useProjectHref } from "@/lib/projects-context";
 
 const SCOPES = ["", "findings", "opportunities", "entities"] as const;
-
-function hrefFor(r: SearchResult, href: (sub?: string) => string): string {
-  const id = encodeURIComponent(r.id);
-  if (r.type === "finding") return href(`/findings/${id}`);
-  if (r.type === "opportunity") return href(`/opportunities/${id}`);
-  return href(`/system-map/${id}`);
-}
 
 export default function SearchPage() {
   const router = useRouter();
@@ -29,7 +23,7 @@ export default function SearchPage() {
   const q = params.get("q") ?? "";
   const scope = params.get("scope") ?? "";
   const [input, setInput] = useState(q);
-  const results = useLiveApi(() => searchAll(q, scope || undefined), [q, scope], { enabled: q.trim().length > 0 });
+  const results = useLiveApi(() => searchAll(q, { scope: scope || undefined }), [q, scope], { enabled: q.trim().length > 0 });
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -42,12 +36,12 @@ export default function SearchPage() {
 
   return (
     <Page title="Search" subtitle="Findings, opportunities and knowledge-graph entities">
-      <form onSubmit={submit} className="glass-card flex flex-wrap items-end gap-3 p-4" role="search">
-        <label className="min-w-[240px] flex-1 text-xs text-text-secondary">
+      <form onSubmit={submit} className="card flex flex-wrap items-end gap-3 p-4" role="search">
+        <label className="min-w-[240px] flex-1 text-xs text-muted">
           <span className="mb-1 block">Query</span>
           <input type="search" value={input} onChange={(e) => setInput(e.target.value)} className={inputClass} />
         </label>
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">In</span>
           <select
             value={scope}
@@ -82,18 +76,11 @@ export default function SearchPage() {
           empty={<EmptyState title={`No results for “${q}”`} description="Nothing in the latest analysis matches. Try a shorter term, or search everything." />}
         >
           {(list) => (
-            <ul className="space-y-2" aria-label="Search results">
+            <ul className="card divide-y divide-line overflow-hidden" aria-label="Search results">
               {list.map((r) => (
                 <li key={`${r.type}-${r.id}`}>
-                  <Link
-                    href={hrefFor(r, href)}
-                    className="block rounded-xl border border-white/10 bg-white/[0.03] p-3 hover:bg-white/[0.06]"
-                  >
-                    <p className="text-sm font-medium text-text-primary">{r.name}</p>
-                    <p className="text-xs text-text-secondary">
-                      {humanize(r.type)}
-                      {r.match && r.match !== r.name ? ` · ${r.match}` : ""}
-                    </p>
+                  <Link href={href(resultPath(r))} className="flex px-4 py-2.5 hover:bg-raised">
+                    <ResultRow result={r} />
                   </Link>
                 </li>
               ))}

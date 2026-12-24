@@ -56,7 +56,7 @@ alias recurrsive="node $PWD/apps/cli/dist/bin.js"`}</Code>
         <p>
           It parses TypeScript, JavaScript, Python and Go (and the script of Vue, Svelte and Astro components), builds the knowledge graph and prints the ranked opportunities. Results are
           written to <code>.recurrsive/</code> in the repository: <code>opportunities.json</code>, <code>findings.json</code>,{' '}
-          <code>analysis.json</code>, <code>graph.db</code> and a report. The first analysis also writes{' '}
+          <code>code.json</code> (the lines they point at), <code>analysis.json</code>, <code>graph.db</code> and a report. The first analysis also writes{' '}
           <code>.recurrsive/.gitignore</code>, which keeps those results out of git and leaves the project&apos;s configuration
           (<code>.recurrsive/config.json</code>, below) to be committed. <code>recurrsive init</code> writes that configuration and says
           what an analysis will read here.
@@ -64,10 +64,13 @@ alias recurrsive="node $PWD/apps/cli/dist/bin.js"`}</Code>
       </Section>
 
       <Section title="3. Read and decide">
-        <Code label="Review">{`recurrsive opportunities                       # ranked list
-recurrsive opportunities --detail <id>          # evidence, confidence, effort, validation plan
+        <Code label="Review">{`recurrsive next                                # what to do now, why, and its code
+recurrsive opportunities                       # ranked list
+recurrsive opportunities --detail <id>          # the code of each case, confidence, effort, validation plan
+recurrsive opportunities --prompt <id>          # hand it to your coding agent
 recurrsive opportunities --accept <id> --reason "this sprint"
 recurrsive opportunities --reject <id> --false-positive --reason "generated code"
+recurrsive opportunities --undo <id>            # take the latest decision back
 recurrsive report --format html > report.html   # the report of the latest analysis, to share`}</Code>
         <p>
           Each opportunity states the rule&apos;s precision and its basis, the effort formula, and either a quantified impact or the data
@@ -87,7 +90,7 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
 
       <Section title="4. Gate pull requests in CI">
         <p>
-          The repository is also a GitHub Action: it builds the CLI, analyses the checkout and writes <code>recurrsive.sarif</code>,
+          The repository is also a GitHub Action: it builds the CLI, analyzes the checkout and writes <code>recurrsive.sarif</code>,
           which code scanning shows inline on pull requests. Pin a commit or tag you have reviewed.
         </p>
         <Code label="GitHub Actions workflow">{CI_WORKFLOW}</Code>
@@ -135,8 +138,8 @@ docker compose -f docker/docker-compose.yml up --build -d
           deploy, to analyze that branch; each branch is its own project). The dashboard's home lists the projects; each opens on
           its own pages (<code>/projects/&lt;name&gt;/…</code>), and the breadcrumb switches to the same page of another project. To verify fixes without anyone clicking
           <em> Analyze</em>, turn on <em>Settings → Re-analyze on push</em> and add the GitHub webhook it describes (a push to
-          the branch a project tracks re-analyses it), or give the project a schedule (<em>Project settings → New schedule for this project</em>): it
-          re-analyses the project before writing its report. CLI
+          the branch a project tracks re-analyzes it), or give the project a schedule (<em>Project settings → New schedule for this project</em>): it
+          re-analyzes the project before writing its report. CLI
           server commands take <code>--project &lt;id or slug&gt;</code> (or <code>RECURRSIVE_PROJECT</code>).
         </p>
         <p>

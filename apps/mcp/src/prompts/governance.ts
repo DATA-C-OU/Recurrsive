@@ -12,6 +12,7 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { FIX_CONDUCT } from '@recurrsive/presentation';
 import { z } from 'zod';
 
 // ---------------------------------------------------------------------------
@@ -93,20 +94,19 @@ export function registerGovernancePrompts(server: McpServer): void {
                 : `Please fix the highest-ranked open opportunity of the analyzed project (the first that \`get_opportunities\` lists), and verify the fix before you stop.`,
               ``,
               `## 1. Understand it`,
-              `Use \`get_opportunity_detail\`: the problem, each place it is (files and lines), why it matters and the`,
-              `recommended fix. Read the code at those places before you change anything. If you find the finding is wrong`,
-              `here, stop and say why: it is decided as a false positive, with that reason, not suppressed to pass.`,
+              `Use \`get_opportunity_detail\`: what is wrong case by case with the code at each place, why it matters and the`,
+              `recommended fix. Read the code around those places before you change anything.`,
+              FIX_CONDUCT.wrong,
               ``,
               `When the team keeps this project on a Recurrsive server (\`list_server_opportunities\` answers), the opportunity`,
-              `has the same id there, and the decision belongs there: take it on with \`decide_opportunity\` (\`accepted\`, with`,
+              `has the same id there, and the decision belongs there: take it on with \`decide_opportunities\` (\`accepted\`, with`,
               `why) before you change the code, so the next analysis verifies the fix and a tracked project opens its issue. A`,
               `finding that is wrong here is recorded there as \`rejected\` with \`false_positive: true\` and the reason, and`,
               `the code is left alone.`,
               ``,
               `## 2. Change the code`,
-              `Make the smallest change that removes the problem where it is, in the project's own style. Do not add a`,
-              `\`recurrsive-ignore\` comment to make a finding go away: a suppression is a decision, and the change report`,
-              `counts it as one, never as a fix.`,
+              FIX_CONDUCT.smallest,
+              `${FIX_CONDUCT.suppression} The change report counts it as one.`,
               ``,
               `## 3. Check what the change does, after every edit`,
               `Use \`check_change\` with the project's path. Keep editing until:`,
@@ -116,12 +116,12 @@ export function registerGovernancePrompts(server: McpServer): void {
               `A finding in \`noLongerAssessed\` was not fixed: its rule can no longer see it. Do not report it as fixed.`,
               ``,
               `## 4. Run the project's tests`,
-              `Run the tests the project has. A fix that breaks them is not done.`,
+              FIX_CONDUCT.tests,
               ``,
               `## 5. Report`,
               `What you changed and why, the \`check_change\` summary as it stands, and the tests you ran. Say that the next`,
               `analysis verifies the fix: the opportunity is closed as verified only when its rule no longer finds it there.`,
-              `On a server, mark it \`implemented\` with \`decide_opportunity\` once the change is pushed.`,
+              `On a server, mark it \`implemented\` with \`decide_opportunities\` once the change is pushed.`,
             ].join('\n'),
           },
         },

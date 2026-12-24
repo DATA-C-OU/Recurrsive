@@ -1,7 +1,7 @@
 # Recurrsive MCP Server
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server, over stdio, that gives an AI assistant
-(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 31 tools, 11 resources and 12 prompts.
+(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 34 tools, 11 resources and 12 prompts.
 
 It works in two ways, and each tool says which one it uses:
 
@@ -97,7 +97,7 @@ Local (run `analyze_project` first):
 | --- | --- |
 | `analyze_project` | Analyze a directory of this machine; optionally add LLM explanations to every open opportunity and a brief of the analysis (where to start, likely noise, what drives the health index) |
 | `get_opportunities` | Ranked opportunities, filtered by category, severity or status |
-| `get_opportunity_detail` | One opportunity with evidence, impact, effort, risk, validation and rollback plan |
+| `get_opportunity_detail` | One opportunity: what is wrong case by case with the code at each place, impact, effort, risk, validation and rollback plan |
 | `list_findings` | Findings, filtered by severity, category or health dimension |
 | `query_graph` | Knowledge-graph entities by type or name, each with how many connections of each kind it has |
 | `search_graph` | Entities whose name, qualified name or description contains a term of the query, the closest first (a file's own path finds that file first) |
@@ -106,6 +106,7 @@ Local (run `analyze_project` first):
 | `analyze_impact` | Dependents of an entity (what a change could affect) |
 | `explain_entity` | LLM explanation grounded in the entity's graph context |
 | `get_health_score` | Health score and per-dimension maturity of the local run |
+| `what_next` | What to do now, and why: the one thing to do next, then every opportunity that asks for a decision, a fix or an analysis, each once, and what the latest analysis found fixed |
 | `check_gate` | Whether the project passes its gate as it stands: the verdict `recurrsive analyze --gate` exits with, what fails it and what warns, and the rules in force (the project's own, `gate` in its `.recurrsive/config.json`, or the defaults) |
 | `check_change` | What the working tree's change does against its base, before it lands: the findings it introduces (each judged by the gate), fixes and suppresses, with a pass or fail verdict, as `recurrsive change` says it. For an agent between two edits; the base's analysis is kept for the session |
 
@@ -118,12 +119,14 @@ Server-backed (role needed on the server):
 | `compare_project_health` | Projects ranked by latest health score, with the average of the analyzed ones | viewer |
 | `get_analysis_brief` | The brief of the project's latest analysis: where to start, likely noise, what drives the health index (null when it has none) | viewer |
 | `list_server_opportunities` | The project's opportunities on the server in rank order, with their decisions, filtered by status, category or severity | viewer |
-| `get_server_opportunity` | One of them with its evidence, rank and priority, the decision recorded and its reason, and the issue it is tracked in | viewer |
-| `decide_opportunity` | Record a decision as the key's owner (kept in the audit trail): `accepted` takes it on (the next analysis verifies the fix; a tracked project opens its issue), `in_progress`, `implemented`, `rejected` (saying whether the finding is wrong here), `archived`, `proposed`. Never `validated`: an analysis sets it | analyst |
+| `get_server_opportunity` | One of them: what is wrong case by case with the code at each place, rank and priority, the decision recorded and its reason, and the issue it is tracked in | viewer |
+| `decide_opportunities` | Record a decision on one or several as the key's owner (kept in the audit trail): `accepted` takes them on (the next analysis verifies the fix; a tracked project opens an issue for each), `in_progress`, `implemented`, `rejected` (saying whether the finding is wrong here), `archived`, `proposed`. Never `validated`: an analysis sets it | analyst |
+| `undo_decisions` | Take back the latest decision on one or several: each is again as it was before it, and an issue the decision opened is closed. Only a decision made since the latest analysis | analyst |
+| `get_inbox` | What to do now in the project, and why, with the decisions recorded on the server: what its Overview shows | viewer |
 | `get_gate` | Whether the project passes its gate as it stands, with the decisions recorded on the server: the verdict, what fails it and what warns, and the rules in force at its latest analysis | viewer |
 | `get_timeline` | One snapshot per completed analysis on record (health, findings, open opportunities, dimension scores, outcomes), the months one by one (where each ended, what was verified, how long fixes took) and the newest events | viewer |
 | `compare_analysis_runs` | Net change between two recorded runs and the outcomes recorded in between | viewer |
-| `search_codebase` | Keyword search over the latest analysis's findings, opportunities and graph entities | viewer |
+| `search_codebase` | Search the latest analysis: opportunities, findings, files, functions and other entities, by name, text, file or id, each with its place and how it stands | viewer |
 | `export_report` | The server's report as Markdown, JSON or SARIF 2.1.0 | viewer |
 | `start_batch_analysis` | Analyze up to 10 projects one after another: each a project on the server (slug or ID), a git URL or a server directory | analyst |
 | `get_batch_status` | A batch's status and, per entry, the project, its status and how many findings and opportunities its analysis found | viewer |
@@ -161,7 +164,7 @@ using the tools above, and asks only for what those tools can answer; a test che
 names exists. `fix_opportunity` is the loop an agent works in: read the opportunity, change the code, ask
 `check_change` after every edit until its findings are fixed and nothing the gate fails on is introduced,
 run the tests, and report, never counting a suppression or a finding its rule can no longer see as a fix.
-Where the team keeps the project on a Recurrsive server, it records the decision there with `decide_opportunity`:
+Where the team keeps the project on a Recurrsive server, it records the decision there with `decide_opportunities`:
 accepted before the code changes, so the next analysis verifies the fix, or rejected as a false positive with
 the reason, leaving the code alone.
 

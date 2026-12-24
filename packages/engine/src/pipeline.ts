@@ -22,14 +22,15 @@ import type {
   RuleFeedback,
   RuleExecutionResult,
 } from '@recurrsive/core';
-import { addUnder, nowISO, plural, type GateRulesInForce, appendAll } from '@recurrsive/core';
+import { addUnder, keepCode, nowISO, plural, type CodePlace, type GateRulesInForce, type KeptCode, appendAll } from '@recurrsive/core';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { allRules, ANALYZER_DEFINITIONS, codeRead, createDefaultAnalyzers, notAskedFor, partialEvidence, viewsOf } from '@recurrsive/analyzers';
+import { readCheckoutLines } from './checkout.js';
 import { applySuppressions, type SuppressionResult } from './suppressions.js';
 import { coverageOf, type AnalysisCoverage } from './coverage.js';
 import { FileFactCache } from './fact-cache.js';
-import { decideVulnerabilityLookup, gateRulesOf, vulnerabilityChoice } from './project-config.js';
+import { decideVulnerabilityLookup, gateRulesOf, projectConfigOf, vulnerabilityChoice } from './project-config.js';
 import { describeLookup, lookupVulnerabilities, osvSource, privateScopes, type AdvisorySource } from './vulnerabilities.js';
 import { buildOpportunities, rankOpportunities } from '@recurrsive/opportunities';
 import type { ImpactEstimator, ReconcileScope } from '@recurrsive/opportunities';
@@ -75,6 +76,13 @@ export interface AnalyzeOptions extends ExtractOptions {
   advisorySource?: AdvisorySource;
   /** The gate rules in force, when the caller has already read them; otherwise the project's own, read from its root. */
   gate?: GateRulesInForce;
+  /**
+   * Whether the workspace the project is analyzed in keeps the code its
+   * results point at (a server's setting; it does unless this says `false`).
+   * The project's own configuration (`output.code: false`) can say no as
+   * well: either no is enough.
+   */
+  keepCode?: boolean;
   onStage?: (stage: PipelineStage, detail: string) => void;
 }
 
@@ -105,6 +113,8 @@ export interface AnalysisRun {
   gate: GateRulesInForce;
   /** What suppressions written in the repository took out, and those that matched nothing or cannot apply. */
   suppressions: Pick<SuppressionResult, 'applied' | 'unused' | 'invalid'>;
+  /** The lines of code the results point at, credentials redacted, or who said to keep none. */
+  code: KeptCode;
   startedAt: string;
   durationMs: number;
 }
@@ -178,7 +188,21 @@ async function npmrcsOf(facts: ProjectFacts): Promise<string[]> {
   return read.filter((content): content is string => content !== undefined);
 }
 
-/** Analyze the project at `root` end to end. */
+/** Places of each opportunity whose code is kept before the rest of any other's: as many as a page of one shows. */
+const FIRST_PLACES = 20;
+
+/** The code to keep with the results: that of the opportunities ranked first, first; the places past an opportunity's first ones after all of those. */
+async function codeOf(facts: ProjectFacts, ranked: readonly Opportunity[], byWorkspace: boolean | undefined): Promise<KeptCode> {
+  const places: CodePlace[] = [];
+  for (const o of ranked) appendAll(places, o.locations.slice(0, FIRST_PLACES));
+  for (const o of ranked) appendAll(places, o.locations.slice(FIRST_PLACES));
+  const here = new Set(facts.files.map((f) => f.path));
+  const absent = [...new Set(places.map((p) => p.file))].filter((file) => file !== '.' && !here.has(file)).sort(); // `.` is the project itself
+  const off = byWorkspace === false ? 'workspace' : (await projectConfigOf(facts.root))?.output.code === false ? 'repository' : undefined;
+  const code = off ? { files: {}, off } as const : await keepCode(places, (file) => readCheckoutLines(facts.root, file));
+  return { ...code, ...(absent.length > 0 ? { absent } : {}) };
+}
+
 /** The project's facts, reading again only the files that changed since the cache was kept (when one is given), and saying so. */
 async function extractStage(root: string, options: AnalyzeOptions, stage: (stage: PipelineStage, detail: string) => void): Promise<ProjectFacts> {
   stage('extract', 'Extracting facts');
@@ -190,6 +214,7 @@ async function extractStage(root: string, options: AnalyzeOptions, stage: (stage
   return facts;
 }
 
+/** Analyze the project at `root` end to end. */
 export async function analyzeProject(root: string, options: AnalyzeOptions = {}): Promise<AnalysisRun> {
   const started = Date.now();
   const startedAt = nowISO();
@@ -313,6 +338,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     }),
     gate: options.gate ?? (await gateRulesOf(facts.root)),
     suppressions: { applied: suppressed.applied, unused: suppressed.unused, invalid: suppressed.invalid },
+    code: await codeOf(facts, opportunities, options.keepCode),
     startedAt,
     durationMs: Date.now() - started,
   };

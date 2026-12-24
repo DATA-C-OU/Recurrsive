@@ -50,6 +50,10 @@ const releases = [
       'MCP: server-backed tools authenticate with an API key, read the server’s real projects, timeline, reports and webhooks, and say what to do when the server is unreachable, refuses the key or has nothing analyzed yet',
       'What a change does, before it lands: recurrsive change, MCP check_change and the Action\'s base input say what a change introduces, fixes and suppresses against its base, judged by the gate; a file a rule could not judge is never counted as fixed',
       'Opportunities worked in the repository\'s own GitHub issues: accepted opens the issue, a verified fix closes it with the evidence, a regression reopens it, a rejection closes it as not planned; a security or privacy finding is never opened on a public repository',
+      'What to do now, on every surface: each opportunity once, in the first section it fits (came back, fails the gate, needs a decision, accepted, waiting for an analysis), the one to do next with its code and why it comes first; the Overview, recurrsive next, the API and MCP give the same answer',
+      'The code is on the page: an opportunity shows the lines of each place it points at, how to fix it, the decision, then what it rests on, and hands itself to your coding agent with a prompt you can read first',
+      'Decide by keyboard, on several at once, and take it back: every decision can be undone until the next analysis, from the page, the CLI, the API and MCP, and an issue it opened is closed',
+      'One place to find anything and do anything, on every page: what can be done there, every page and project, and the project’s opportunities, findings and code by name, text, file or id',
       'MCP prompt fix_opportunity: the loop an agent works an opportunity in, edit by edit, until the change passes',
       'Removed: simulations, forecasting, multi-agent debate, marketplace, plugins, multi-tenancy, data masking, GraphQL and the Apache AGE backend, which returned invented data or did nothing',
     ],
@@ -58,30 +62,28 @@ const releases = [
 
 export default function ChangelogPage() {
   return (
-    <div style={{ paddingTop: 'var(--nav-height)' }}>
+    <div>
       {/* ── Hero ───────────────────────────────────────────────────────── */}
       <section
-        className="section"
-        style={{ position: 'relative', overflow: 'hidden', textAlign: 'center' }}
+        className="section-sm"
+        style={{ textAlign: 'center' }}
       >
-        <div className="container" style={{ position: 'relative', zIndex: 1 }}>
-          <span className="badge badge-accent animate-fade-in">
+        <div className="container">
+          <span className="badge badge-accent">
             <History size={14} /> Releases
           </span>
           <h1
-            className="animate-fade-in-up stagger-1"
-            style={{ marginTop: 'var(--space-lg)', maxWidth: 600, marginInline: 'auto' }}
+            style={{ marginTop: 'var(--rc-space-6)', maxWidth: 600, marginInline: 'auto' }}
           >
-            <span className="text-gradient">Changelog</span>
+            Changelog
           </h1>
           <p
-            className="animate-fade-in-up stagger-2"
             style={{
-              color: 'var(--text-secondary)',
+              color: 'var(--rc-text-secondary)',
               fontSize: '1.15rem',
               maxWidth: 520,
               marginInline: 'auto',
-              marginTop: 'var(--space-lg)',
+              marginTop: 'var(--rc-space-6)',
             }}
           >
             What changed. Nothing has been released yet: the entry below is the work so far. Earlier entries
@@ -109,19 +111,19 @@ export default function ChangelogPage() {
               }}
             />
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3xl)' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--rc-space-16)' }}>
               {releases.map((release) => {
                 const Icon = release.icon;
                 return (
-                  <div key={release.version} style={{ display: 'flex', gap: 'var(--space-xl)', position: 'relative' }}>
+                  <div key={release.version} style={{ display: 'flex', gap: 'var(--rc-space-8)', position: 'relative' }}>
                     {/* Dot */}
                     <div
                       style={{
                         width: 40,
                         height: 40,
                         minWidth: 40,
-                        borderRadius: 'var(--radius-full)',
-                        background: 'var(--bg-primary)',
+                        borderRadius: 'var(--rc-radius-pill)',
+                        background: 'var(--rc-bg-canvas)',
                         border: `2px solid ${release.color}`,
                         display: 'flex',
                         alignItems: 'center',
@@ -133,14 +135,14 @@ export default function ChangelogPage() {
                     </div>
 
                     {/* Card */}
-                    <div className="glass-card" style={{ flex: 1 }}>
+                    <div className="card" style={{ flex: 1 }}>
                       {/* Header */}
                       <div
                         style={{
                           display: 'flex',
                           alignItems: 'center',
-                          gap: 'var(--space-md)',
-                          marginBottom: 'var(--space-md)',
+                          gap: 'var(--rc-space-4)',
+                          marginBottom: 'var(--rc-space-4)',
                           flexWrap: 'wrap',
                         }}
                       >
@@ -164,7 +166,7 @@ export default function ChangelogPage() {
                         )}
                         <span
                           style={{
-                            color: 'var(--text-tertiary)',
+                            color: 'var(--rc-text-tertiary)',
                             fontSize: '0.85rem',
                             marginLeft: 'auto',
                           }}
@@ -176,7 +178,7 @@ export default function ChangelogPage() {
                       <h3
                         style={{
                           fontSize: '1.2rem',
-                          marginBottom: 'var(--space-md)',
+                          marginBottom: 'var(--rc-space-4)',
                         }}
                       >
                         {release.title}
@@ -188,7 +190,7 @@ export default function ChangelogPage() {
                           listStyle: 'none',
                           display: 'flex',
                           flexDirection: 'column',
-                          gap: 'var(--space-sm)',
+                          gap: 'var(--rc-space-2)',
                         }}
                       >
                         {release.changes.map((change, i) => (
@@ -197,8 +199,8 @@ export default function ChangelogPage() {
                             style={{
                               display: 'flex',
                               alignItems: 'flex-start',
-                              gap: 'var(--space-sm)',
-                              color: 'var(--text-secondary)',
+                              gap: 'var(--rc-space-2)',
+                              color: 'var(--rc-text-secondary)',
                               fontSize: '0.92rem',
                               lineHeight: 1.6,
                             }}
@@ -208,7 +210,7 @@ export default function ChangelogPage() {
                                 width: 6,
                                 height: 6,
                                 minWidth: 6,
-                                borderRadius: 'var(--radius-full)',
+                                borderRadius: 'var(--rc-radius-pill)',
                                 background: release.color,
                                 marginTop: 8,
                                 opacity: 0.7,
@@ -228,24 +230,24 @@ export default function ChangelogPage() {
       </section>
 
       {/* ── Footer CTA ────────────────────────────────────────────────── */}
-      <section className="section" style={{ background: 'var(--bg-secondary)' }}>
+      <section className="section" style={{ background: 'var(--rc-bg-sidebar)' }}>
         <div className="container" style={{ textAlign: 'center' }}>
-          <h2 style={{ marginBottom: 'var(--space-md)' }}>
-            Want to <span className="text-gradient">Contribute</span>?
+          <h2 style={{ marginBottom: 'var(--rc-space-4)' }}>
+            Want to Contribute?
           </h2>
           <p
             style={{
-              color: 'var(--text-secondary)',
+              color: 'var(--rc-text-secondary)',
               fontSize: '1.05rem',
               maxWidth: 520,
               marginInline: 'auto',
-              marginBottom: 'var(--space-xl)',
+              marginBottom: 'var(--rc-space-8)',
             }}
           >
             Recurrsive is open source under Apache 2.0. Check out the repo, open an issue, or submit
             a pull request.
           </p>
-          <div style={{ display: 'flex', gap: 'var(--space-md)', justifyContent: 'center', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 'var(--rc-space-4)', justifyContent: 'center', flexWrap: 'wrap' }}>
             <a
               href="https://github.com/DATA-C-OU/Recurrsive"
               className="btn btn-primary btn-lg"

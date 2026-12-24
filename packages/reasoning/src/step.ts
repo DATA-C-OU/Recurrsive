@@ -14,7 +14,7 @@ import { TokenBudgetAdapter } from './llm/budget.js';
 import { excerptedFiles, explainOpportunities, withoutStaleExplanations } from './explain.js';
 import { debateVerdicts, withoutStaleDebates, type DebateResult } from './debate.js';
 import { codeContext, lookupFilesOf } from './context.js';
-import { Checkout, sourceExcerpt } from './excerpt.js';
+import { Checkout, sourceExcerpt } from '@recurrsive/engine';
 import { briefProject, briefStillStands, type BriefSource } from './brief.js';
 
 /** What the reasoning step of a run did. */

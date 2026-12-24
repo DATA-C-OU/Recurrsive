@@ -8,7 +8,7 @@
  */
 
 import { apiFetch, apiFetchPage, query, seg, type Page } from './client';
-import type { Evidence, Severity, SourceLocation } from './analysis';
+import type { Evidence, PlaceWithCode, Severity, SourceLocation } from './analysis';
 import type { IssueLinkInfo } from './connections';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -135,8 +135,6 @@ export interface Ranking {
   /** Effort hours as the formula uses them (at least 1). */
   effort_hours: number;
   priority: number;
-  /** 1 − e^(−priority/10), in [0, 1). */
-  score: number;
   /** The priority in one sentence with its own numbers, as the engine states it on every surface. */
   formula: string;
 }
@@ -179,6 +177,30 @@ export const STATUS_MOVES: Readonly<Record<OpportunityStatus, readonly Opportuni
   archived: ['proposed'],
 };
 
+/** One finding of an opportunity's rule: what is wrong there, the code, and what else it rests on. */
+export interface OpportunityCase {
+  finding_id: string;
+  statement: string;
+  severity: Severity;
+  locations: PlaceWithCode[];
+  /** What it rests on besides the places: the commits a rule counted. */
+  evidence: Evidence[];
+}
+
+/** What is wrong and where, in the latest analysis: given with one opportunity, never in a list of them. */
+export interface OpportunityCases {
+  /** The most severe first; none when the latest analysis found nothing of its rule. */
+  cases: OpportunityCase[];
+  case_count: number;
+  /** Why some places have no code; null when each has. */
+  code_note: string | null;
+}
+
+export interface OpportunityWithCases extends Opportunity, OpportunityCases {
+  /** What hands it to a coding agent: the prompt, and `owner/name` of its repository when it is on GitHub. Null when it is closed. */
+  fix: { prompt: string; github: string | null } | null;
+}
+
 export interface Opportunity {
   id: string;
   title: string;
@@ -214,6 +236,8 @@ export interface Opportunity {
   decision_reason?: string;
   /** On a rejection: true when rejected as a false positive, false when real but not worth doing. */
   false_positive?: boolean;
+  /** What its latest decision replaced, while that can still be undone (until the next analysis). */
+  before_decision?: { at: string; status: OpportunityStatus };
   /** How re-analysis closed it; absent when a person closed it. */
   resolution?: 'verified' | 'no_longer_detected' | 'suppressed';
   /** What re-analysis measured after the change. */
@@ -254,8 +278,8 @@ export function getOpportunities(params: OpportunitiesQuery = {}): Promise<Page<
 }
 
 /** `GET /api/v1/opportunities/:id` */
-export function getOpportunity(id: string): Promise<Opportunity> {
-  return apiFetch<Opportunity>(`/api/v1/opportunities/${seg(id)}`);
+export function getOpportunity(id: string): Promise<OpportunityWithCases> {
+  return apiFetch<OpportunityWithCases>(`/api/v1/opportunities/${seg(id)}`);
 }
 
 /**
@@ -267,8 +291,8 @@ export function updateOpportunityStatus(
   status: OpportunityStatus,
   reason?: string,
   falsePositive?: boolean,
-): Promise<Opportunity> {
-  return apiFetch<Opportunity>(`/api/v1/opportunities/${seg(id)}`, {
+): Promise<OpportunityWithCases> {
+  return apiFetch<OpportunityWithCases>(`/api/v1/opportunities/${seg(id)}`, {
     method: 'PATCH',
     body: {
       status,
@@ -276,4 +300,23 @@ export function updateOpportunityStatus(
       ...(status === 'rejected' && falsePositive !== undefined ? { false_positive: falsePositive } : {}),
     },
   });
+}
+
+/** What came of a change asked of several: each as it is now (without its cases), and those refused with why. */
+export interface Changed {
+  changed: Opportunity[];
+  refused: Array<{ id: string; message: string }>;
+}
+
+/** `POST /api/v1/opportunities/decisions` — one decision on several opportunities. */
+export function decideOpportunities(ids: readonly string[], status: OpportunityStatus, reason?: string, falsePositive?: boolean): Promise<Changed> {
+  return apiFetch<Changed>('/api/v1/opportunities/decisions', {
+    method: 'POST',
+    body: { ids, status, ...(reason ? { reason } : {}), ...(status === 'rejected' && falsePositive !== undefined ? { false_positive: falsePositive } : {}) },
+  });
+}
+
+/** `POST /api/v1/opportunities/decisions/undo` — each as it was before its latest decision. */
+export function undoDecisions(ids: readonly string[]): Promise<Changed> {
+  return apiFetch<Changed>('/api/v1/opportunities/decisions/undo', { method: 'POST', body: { ids } });
 }

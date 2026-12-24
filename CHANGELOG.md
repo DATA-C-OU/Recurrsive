@@ -19,6 +19,95 @@ they remain in the git history.
 - 53 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
 - `data.object-reconstruction-drops-fields`: a typed object copy that enumerates fields from a same-type source but silently omits others; deliberately limited to local, statically provable type/source evidence.
+- The code is on the page. A finding and each case of an opportunity show the
+  lines they point at, as they were in the analyzed commit, marked and
+  colored, with the way to them on the repository's host; the model's reading
+  of a place and the commits a rule counted stand beside it. The same cases
+  are in the CLI's `opportunities --detail`, the MCP tools, the reports
+  (Markdown, HTML, JSON) and, as snippets, in SARIF. An analysis keeps those
+  lines for it, credentials redacted: `output.code: false` in a repository's
+  configuration keeps none, and an admin can turn it off for a server.
+- Light and dark. The product, the website and the HTML report are drawn from
+  one set of colors, each with a value in both themes: light by default,
+  dark or the same as the device by choice (the account menu, the website's
+  footer), kept in the browser. Text is computed to meet WCAG AA on every surface
+  in both, and the browser check draws every page in both.
+- What to do now. A project's Overview is an inbox: every opportunity that
+  asks something, once, in the first section it fits (came back after a
+  verified fix, fails the gate, needs a decision, accepted, waiting for an
+  analysis), the one to do next open with its code and why it comes first,
+  then what is for information, what the latest analysis verified as fixed and
+  what is gone. The same answer from `recurrsive next`, `GET /api/v1/inbox`
+  and MCP's `what_next` and `get_inbox`. The numbers over time are on Health,
+  History and Findings.
+- An opportunity of severity `info` (nothing can be done about it yet, such as
+  a version that waits for another package's release) counts for nothing in
+  the ranking, as it already did in the health index: it ranks last, is listed
+  for information and is never the next thing to do. It ranked above real work
+  before, by being cheap. The model is told the weights, so its readings are
+  written again at the next analysis that asks for them.
+- An opportunity is handed to your own coding agent. Its page opens Claude Code
+  or Cursor with the prompt filled in (nothing is sent until you send it
+  there), or copies it for any other agent, and shows what is handed over:
+  each place, what is wrong there, how to fix it, how to work and how to check
+  the fix with `check_change` or `recurrsive change`. The same text from
+  `recurrsive opportunities --prompt <id>` and the API's `fix`.
+- One place to find anything and do anything. Ctrl K, `/` or the header opens
+  it on every page, a phone's too: what can be done on the page that is open
+  (accept this opportunity, hand it to an agent, analyze the project), every
+  page and project, and what a search finds in the project's opportunities,
+  findings and code. It opened pages only, and searching was a second field
+  that found by name on Enter.
+- A search says where each result is, its severity and where its decision
+  stands, and finds by file and by id as well (`GET /api/v1/search`, MCP's
+  `search_codebase`, which take a `limit` for each kind). The file asked for
+  comes first. `score`, two fixed numbers that measured nothing, is gone.
+- In a window too narrow to show an opportunity beside the list, the keys no
+  longer decide on one: it was hidden, and they still acted on it.
+- Decide by keyboard, on several at once, and take it back. In the list `j`
+  and `k` move, `a`, `r`, `e`, `s` and `f` make the decision their button
+  makes, `x` or a tick selects several to decide on at once, and `?` lists
+  the keys of the page that is open; each person can turn them off. Every
+  decision is said with an Undo (`u`), which puts the opportunity back as it
+  was, its earlier reason included, and closes an issue the decision opened,
+  until the next analysis. The same on every surface: `recurrsive
+  opportunities --accept <id...>` and `--undo <id...>`, the API's
+  `/opportunities/decisions` and `/decisions/undo`, and MCP's
+  `decide_opportunities` (in place of `decide_opportunity`) and
+  `undo_decisions`.
+- An opportunity reads top to bottom: why it matters, the code of each place,
+  how to fix it, the decision, then what it all rests on, one line each that
+  opens. Of many places the first is open and each other is a line with the
+  code it points at; one press opens every place. The decision stays in sight
+  beside the code, and the opportunity open beside the list stays in sight
+  wherever the list is scrolled to. `recurrsive opportunities --detail` has the
+  same order, and says how to decide it.
+- The page said a fix nobody accepted first is not counted as verified. It is,
+  when every file it was found in changed; the page says so now.
+- A priority is one number. Beside it stood a "score" between 0 and 1 made
+  from it, which `recurrsive analyze` and `health --json` printed as the
+  priority: it is gone from every surface and from the API's `ranking`.
+- Quieter pages. One button in the brand's color on a page, for the one thing
+  to do next; a notice is an icon and readable text instead of a paragraph in
+  the color of a warning; a category is a word, a severity a dot and a word;
+  a health score keeps one color at any value, because the product does not
+  judge what it does not measure. The sidebar's groups are plain headings and
+  the browser remembers when it is narrowed. The website's places are one
+  press away instead of behind three menus.
+- The MCP server's analytics resource no longer prints a "Level" of
+  `undefined` for each health dimension, and the HTML report's health table no
+  longer has a column too many: the levels were removed from the index, their
+  columns were not.
+- An impact no runtime data would quantify is said as that, on every surface.
+- Text a constant of another file holds is text written in the code: put into
+  a page, a shell or `eval`, it is no longer reported as built from dynamic
+  values (TypeScript and JavaScript). Found by Recurrsive on itself.
+- A credential redacted on one line is redacted wherever else in the file it
+  stands, no preview of one shows more than a quarter of it, and a template's
+  expression (`password = '${hash(input)}'`) is not taken for one.
+- Copying says that it was done, everywhere there is something to copy (a
+  path, an API key, an invite link, the push secret), and works on a server
+  reached without HTTPS, where a browser gives pages no clipboard.
 - A rule for waits and retries that give up without saying so
   (`reliability.silent-wait`): a loop bounded by a count of tries that
   sleeps and can stop early, after which nothing says it ran out, in product
@@ -35,12 +124,13 @@ they remain in the git history.
   functions and their complexity, calls followed through packages, types and
   interfaces, imports led to the files that declare what is used, the
   environment, HTTP requests, dropped errors, and the routes of net/http, Gin,
-  Echo, chi, Fiber, gorilla/mux and HttpRouter at their whole address. 10 of
-  the 38 rules that read code check it: requests that may wait without end,
-  dropped errors, certificates that are not checked, complex functions,
-  hotspots, files that change together, code only one person changes,
-  undocumented variables, duplicate routes and drift from an OpenAPI
-  description. The rest (request data, model calls and others) do not read Go
+  Echo, chi, Fiber, gorilla/mux and HttpRouter at their whole address. 13 of
+  the 38 rules that read code check it: request data that reaches a query, a
+  command or a host (below), requests that may wait without end, dropped
+  errors, certificates that are not checked, complex functions, hotspots,
+  files that change together, code only one person changes, undocumented
+  variables, duplicate routes and drift from an OpenAPI description. The rest
+  (model calls and others) do not read Go
   yet, and an analysis of a Go project names them as no part of it. On
   sixteen public Go projects of 21 to 1,578 files it reads 1,009 routes and
   leads 966 to the function that answers; a plain search of the code found
@@ -129,6 +219,22 @@ they remain in the git history.
   the 15 in the five nobody had looked at, 6 and then 10, before what they
   missed was read. What a handler's types and a model's class say counts: a
   number, listed words, a pattern, a method that checks the field.
+- The same for Go (net/http, Gin, Echo, Fiber, chi, gorilla/mux, HttpRouter;
+  the methods of a gRPC, Connect or GraphQL server): request data written
+  into SQL, by the types of database/sql, sqlx, pgx, GORM and the builders,
+  given to a shell, or choosing the address a server connects to. On 48
+  public projects the rules name 22 places, each read against the code: 19
+  are right and 3 debatable. Of 38 flaws in eight training projects nobody
+  had looked at, listed first, they found 19, and they say nothing of the 11
+  places those projects document as safe.
+- A text a database runs is SQL, whatever it looks like: `"select " +
+  columns`, `"vacuum " + name` and `"create database " + name` hold no whole
+  statement and were passed over, in every language. What only might be a
+  database's still has to look like SQL.
+- A Go function declared once for each build is followed in each of them; a
+  call led to the first alone, so what only one system's build does with
+  request data could be missed. A method of an interface is followed to
+  every type that has all it asks for, where it stopped at three.
 - "Work that holds the server's thread" follows Python as it follows
   TypeScript. It looked for an opened file or `time.sleep` written in an
   async function itself, and took a check of whether a file is there for one

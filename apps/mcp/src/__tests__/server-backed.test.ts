@@ -308,7 +308,7 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(result.projects[0]).toMatchObject({ repository: dir, language: 'typescript', healthScore: health.overall, engineChanged: false });
     expect(result.projects[0].lastAnalysis).toEqual(expect.any(String));
     expect(Object.keys(result.projects[0]).sort()).toEqual(
-      ['branch', 'createdAt', 'description', 'engineChanged', 'engineVersion', 'frameworks', 'healthScore', 'id', 'language', 'lastAnalysis', 'name', 'repository', 'slug', 'updatedAt'],
+      ['branch', 'commitsUrl', 'createdAt', 'description', 'engineChanged', 'engineVersion', 'frameworks', 'healthScore', 'id', 'language', 'lastAnalysis', 'name', 'repository', 'slug', 'updatedAt'],
     );
   });
 
@@ -331,6 +331,15 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(gate.failing.length).toBeGreaterThan(0);
   });
 
+  it('get_inbox gives what to do now in the project, as the server says it', async () => {
+    const inbox = await toolJson('get_inbox');
+    const direct = await (await fetch(`${apiUrl}/api/v1/inbox`, { headers: adminAuth })).json() as { data: unknown };
+    expect(inbox).toEqual(direct.data);
+    expect(inbox.next).toEqual(inbox.sections[0].items[0]);
+    // The fix the second analysis verified is the news of the latest one
+    expect(inbox.sections.find((s: { key: string }) => s.key === 'verified').items.map((i: { id: string }) => i.id)).toContain(fixedId);
+  });
+
   it('the server\'s opportunities: listed in rank order, read with their decision and issue, and decided as the key\'s owner', async () => {
     const listed = await toolJson('list_server_opportunities', { status: 'open', limit: 5 });
     const direct = await (await fetch(`${apiUrl}/api/v1/opportunities?status=open`, { headers: adminAuth })).json() as { data: Array<{ id: string }>; total: number };
@@ -344,27 +353,44 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(verified).toMatchObject({ id: fixedId, status: 'validated', resolution: 'verified', issue: null });
 
     const target = listed.opportunities[0];
-    const accepted = await toolJson('decide_opportunity', { id: target.id, status: 'accepted', reason: 'taken on by the agent' });
-    expect(accepted).toMatchObject({ id: target.id, status: 'accepted', decision_reason: 'taken on by the agent' });
-    // A rejection says whether the finding is wrong here; a move the server does not allow is its refusal
-    const unsaid = await callTool('decide_opportunity', { id: target.id, status: 'rejected' });
+    // One in full: each case with its places and their code as numbered text, said once
+    const inFull = await toolJson('get_server_opportunity', { id: target.id });
+    expect(inFull.cases).toHaveLength(inFull.case_count);
+    expect(inFull.cases[0].places[0].at).toMatch(/:\d+/);
+    expect(inFull.cases[0].places[0].code).toMatch(/^ +\d+ \| /);
+    expect(inFull).not.toHaveProperty('locations');
+    expect(inFull).not.toHaveProperty('evidence');
+    // The prompt for another agent repeats all of this
+    expect(inFull).not.toHaveProperty('fix');
+    const accepted = await toolJson('decide_opportunities', { ids: [target.id, 'no-such-id'], status: 'accepted', reason: 'taken on by the agent' });
+    expect(accepted.decided).toEqual([expect.objectContaining({ id: target.id, status: 'accepted', decision_reason: 'taken on by the agent' })]);
+    expect(accepted.refused).toEqual([{ id: 'no-such-id', message: expect.stringMatching(/not found/i) }]);
+    // A rejection says whether the finding is wrong here; a move none of them can make is an error with why
+    const unsaid = await callTool('decide_opportunities', { ids: [target.id], status: 'rejected' });
     expect(unsaid.isError).toBe(true);
     expect(unsaid.text).toContain('pass false_positive');
-    const refused = await callTool('decide_opportunity', { id: target.id, status: 'implemented' });
+    const refused = await callTool('decide_opportunities', { ids: [target.id], status: 'implemented' });
     expect(refused.isError).toBe(true);
-    expect(refused.text).toMatch(/HTTP 409/);
-    expect(await callTool('decide_opportunity', { id: target.id, status: 'validated' })).toMatchObject({ isError: true });
-    const rejected = await toolJson('decide_opportunity', { id: target.id, status: 'rejected', false_positive: true, reason: 'generated code' });
-    expect(rejected).toMatchObject({ status: 'rejected', false_positive: true, decision_reason: 'generated code' });
-    // A viewer reads, and may not decide
+    expect(refused.text).toContain(target.id);
+    expect(await callTool('decide_opportunities', { ids: [target.id], status: 'validated' })).toMatchObject({ isError: true });
+    const rejected = await toolJson('decide_opportunities', { ids: [target.id], status: 'rejected', false_positive: true, reason: 'generated code' });
+    expect(rejected.decided).toEqual([expect.objectContaining({ status: 'rejected', false_positive: true, decision_reason: 'generated code' })]);
+    // A viewer reads, and may neither decide nor undo
     await withEnv({ RECURRSIVE_API_KEY: undefined, RECURRSIVE_API_TOKEN: viewerToken }, async () => {
       expect((await toolJson('get_server_opportunity', { id: target.id })).status).toBe('rejected');
-      const { text, isError } = await callTool('decide_opportunity', { id: target.id, status: 'proposed' });
-      expect(isError).toBe(true);
-      expect(text).toContain('HTTP 403');
+      for (const [tool, args] of [['decide_opportunities', { ids: [target.id], status: 'proposed' }], ['undo_decisions', { ids: [target.id] }]] as const) {
+        const { text, isError } = await callTool(tool, args);
+        expect(isError).toBe(true);
+        expect(text).toContain('HTTP 403');
+      }
     });
+    // Rejected by mistake: it is taken on again, with the reason it had; once only
+    const undone = await toolJson('undo_decisions', { ids: [target.id] });
+    expect(undone.undone).toEqual([expect.objectContaining({ id: target.id, status: 'accepted', decision_reason: 'taken on by the agent', false_positive: null })]);
+    const again = await callTool('undo_decisions', { ids: [target.id] });
+    expect(again).toMatchObject({ isError: true, text: expect.stringContaining('no decision to undo') });
     // Back to where it was, for the tests after this one
-    await toolJson('decide_opportunity', { id: target.id, status: 'proposed' });
+    await toolJson('decide_opportunities', { ids: [target.id], status: 'proposed' });
   });
 
   it('compare_project_health ranks the projects with the average of the analyzed ones', async () => {
@@ -420,7 +446,9 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     const opp = (await opportunities()).find((o) => o.id !== fixedId)!;
     const query = opp.title.slice(0, 20);
     const all = await toolJson('search_codebase', { query });
-    expect(all.results.some((r: { id: string; type: string }) => r.id === opp.id && r.type === 'opportunity')).toBe(true);
+    expect(all.results.find((r: { id: string; type: string }) => r.id === opp.id && r.type === 'opportunity')).toMatchObject({ status: opp.status, severity: opp.severity, place: expect.any(String) });
+    // By the id a person was given, or the first part of it
+    expect((await toolJson('search_codebase', { query: opp.id.slice(0, 8), limit: 1 })).results[0]).toMatchObject({ id: opp.id });
     const scoped = await toolJson('search_codebase', { query, scope: 'findings' });
     expect(scoped.results.every((r: { type: string }) => r.type === 'finding')).toBe(true);
   });
@@ -428,7 +456,7 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
   it('export_report returns the server\'s report in each format', async () => {
     const markdown = await callTool('export_report', { format: 'markdown' });
     expect(markdown.isError).toBe(false);
-    // The one report every surface renders: titled for the project, the health index with its level and coverage
+    // The one report every surface renders: titled for the project, the health index with its coverage
     expect(markdown.text).toMatch(/^# Recurrsive report: /);
     expect(markdown.text).toMatch(/\*\*Health index \d+\/100\.\*\* All \d+ rules ran\./);
     const sarif = JSON.parse((await callTool('export_report', { format: 'sarif' })).text);
@@ -467,6 +495,9 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(analytics).toContain(`**Health score:** ${health.overall}/100 (${gained === 0 ? 'unchanged' : `+${gained}`} since the previous run)`);
     expect(analytics).toContain('**Fixes verified by re-analysis:** 1');
     expect(analytics).toContain('**Analysis runs on record:** 2 (2 completed)');
+    // every cell of a table is something the server sent
+    expect(analytics).toMatch(/\| Dimension \| Score \| Trend \| Basis \|/);
+    expect(analytics).not.toMatch(/undefined|null|NaN/);
 
     const status = await readResource('recurrsive://platform/status');
     expect(status).toContain(`**Health score:** ${health.overall}/100`);

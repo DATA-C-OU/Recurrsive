@@ -2,9 +2,8 @@
  * @module Configuration & rules API
  *
  * `GET /api/v1/config` reports the deployment's effective configuration;
- * every value is read-only except the two fields `PATCH /api/v1/config`
- * accepts (`enabled_analyzers`, `enable_reasoning`, `lookup_vulnerabilities`), which apply to the
- * next analysis. Individual rules are switched with `PUT /api/v1/rules/:id`.
+ * every value is read-only except the fields `PATCH /api/v1/config`
+ * accepts ({@link ConfigChanges}), which apply to the next analysis. Individual rules are switched with `PUT /api/v1/rules/:id`.
  */
 
 import { apiFetch, apiFetchPage, query, seg } from './client';
@@ -20,7 +19,7 @@ export interface AnalyzerConfig {
   rules_disabled: number;
 }
 
-/** `GET /api/v1/config`: effective values; only the analyzers, the reasoning default and the vulnerability lookup are editable. */
+/** `GET /api/v1/config`: effective values; only what {@link ConfigChanges} names is editable. */
 export interface EffectiveConfig {
   version: string;
   graph: { provider: string };
@@ -29,6 +28,8 @@ export interface EffectiveConfig {
   reasoning: { configured: boolean; provider: string; enabled_by_default: boolean };
   /** The advisory database asked about installed packages, and whether every analysis on this server asks it. */
   vulnerabilities: { source: string; lookup_by_default: boolean };
+  /** Whether an analysis keeps the lines of code its results point at. */
+  code: { kept: boolean };
   security: {
     session_max_age_minutes: number;
     /** Requests per window: `max` for an address that is not signed in, `account_max` for a signed-in account. */
@@ -44,6 +45,8 @@ export interface ConfigChanges {
   enabled_analyzers?: string[];
   enable_reasoning?: boolean;
   lookup_vulnerabilities?: boolean;
+  /** Off deletes what was kept, at once. */
+  keep_code?: boolean;
 }
 
 /** `GET /api/v1/config` */
@@ -52,7 +55,7 @@ export function getConfig(): Promise<EffectiveConfig> {
 }
 
 /** `PATCH /api/v1/config` (admin) — returns the stored analysis settings. */
-export function updateConfig(changes: ConfigChanges): Promise<{ enabled_analyzers?: string[]; enable_reasoning?: boolean; lookup_vulnerabilities?: boolean; updated_at?: string }> {
+export function updateConfig(changes: ConfigChanges): Promise<ConfigChanges & { updated_at?: string }> {
   return apiFetch('/api/v1/config', { method: 'PATCH', body: changes });
 }
 

@@ -6,10 +6,12 @@
  * @packageDocumentation
  */
 
-import type { FastifyInstance } from 'fastify';
-import { InvalidTransitionError, OpportunityNotFoundError, rankingOf } from '@recurrsive/opportunities';
-import type { OpportunityManager, Ranking } from '@recurrsive/opportunities';
-import type { Opportunity } from '@recurrsive/core';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { casesOf, InvalidTransitionError, OpportunityNotFoundError, rankingOf } from '@recurrsive/opportunities';
+import type { OpportunityCases, OpportunityManager, Ranking } from '@recurrsive/opportunities';
+import type { Changed, ServerState } from '../state.js';
+import { gitHubSlug, type Opportunity } from '@recurrsive/core';
+import { fixPrompt } from '@recurrsive/presentation';
 import type { OpportunityCategory, OpportunityStatus, Severity } from '@recurrsive/core';
 import { projectState } from '../project-states.js';
 import { sendNoAnalysis } from './errors.js';
@@ -29,6 +31,19 @@ function withRanking(manager: OpportunityManager, opportunities: Opportunity[]):
   return opportunities.map((o) => ({ ...o, ranking: ranking.get(o.id)! }));
 }
 
+/** What hands an opportunity to a coding agent: the prompt, and the repository on GitHub it is of, when it is there. */
+type Fix = { prompt: string; github: string | null };
+
+/** One opportunity as its page reads it: its rank, its cases in the latest analysis with their code, what hands it to a coding agent (null when it is closed), and the issue it is tracked in (null when it is not). */
+async function inFull(state: ServerState, opportunity: Opportunity): Promise<Opportunity & OpportunityCases & { ranking: Ranking; fix: Fix | null; issue: ReturnType<typeof issueJson> | null }> {
+  const projectId = state.getProjectId();
+  const link = projectId ? await linkOf(projectId, opportunity.id) : null;
+  const source = await state.codeSource();
+  const cases = casesOf(opportunity, state.getAnalysisCache()?.findings ?? [], source);
+  const prompt = fixPrompt(opportunity, cases, source.commit);
+  return { ...withRanking(state.getOpportunities(), [opportunity])[0]!, ...cases, fix: prompt === null ? null : { prompt, github: source.repository ? gitHubSlug(source.repository) : null }, issue: link ? issueJson(link) : null };
+}
+
 // ---------------------------------------------------------------------------
 // Query / Param schemas (type-safe request typing)
 // ---------------------------------------------------------------------------
@@ -44,6 +59,29 @@ interface ListOpportunitiesQuery {
 
 interface OpportunityParams {
   id: string;
+}
+
+interface DecisionBody {
+  status: OpportunityStatus;
+  reason?: string;
+  false_positive?: boolean;
+}
+
+/** What a decision may say, the same for one opportunity and for several. */
+const DECISION = {
+  status: { type: 'string', enum: ['proposed', 'accepted', 'rejected', 'in_progress', 'implemented', 'validated', 'archived'] },
+  reason: { type: 'string', maxLength: 2000 },
+  false_positive: { type: 'boolean' },
+} as const;
+
+/** Opportunities changed by one request, at most: a list's worth. */
+const IDS = { type: 'array', minItems: 1, maxItems: 200, items: { type: 'string', minLength: 1, maxLength: 64 } } as const;
+
+/** Why a decision cannot be one, whatever it is made on; null when it can. */
+function notADecision({ status, false_positive: falsePositive }: DecisionBody): string | null {
+  // Only a re-analysis validates, so a validation always rests on the rule no longer firing
+  if (status === 'validated') return '"validated" is set by re-analysis, when the rule no longer fires where it did; mark the change "implemented" and run an analysis.';
+  return falsePositive !== undefined && status !== 'rejected' ? '"false_positive" goes with status "rejected" only.' : null;
 }
 
 interface UpdateStatusBody {
@@ -105,7 +143,8 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
   /**
    * GET /api/v1/opportunities/:id
    *
-   * Retrieve a single opportunity by its UUID.
+   * Retrieve a single opportunity by its UUID, with its cases in the latest
+   * analysis: what is wrong, where, and the code there.
    */
   app.get<{ Params: OpportunityParams }>(
     '/api/v1/opportunities/:id',
@@ -123,10 +162,7 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
         });
       }
 
-      // The issue it is tracked in, when its project is tracked in the repository's issue tracker
-      const projectId = state.getProjectId();
-      const link = projectId ? await linkOf(projectId, id) : null;
-      return reply.status(200).send({ data: { ...withRanking(manager, [opportunity])[0], issue: link ? issueJson(link) : null } });
+      return reply.status(200).send({ data: await inFull(state, opportunity) });
     },
   );
 
@@ -144,11 +180,7 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
           type: 'object',
           required: ['status'],
           additionalProperties: false,
-          properties: {
-            status: { type: 'string', enum: ['proposed', 'accepted', 'rejected', 'in_progress', 'implemented', 'validated', 'archived'] },
-            reason: { type: 'string', maxLength: 2000 },
-            false_positive: { type: 'boolean' },
-          },
+          properties: DECISION,
         },
       },
     },
@@ -156,23 +188,15 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
       const state = await projectState(request);
       const { id } = request.params;
       const { status, reason, false_positive: falsePositive } = request.body;
-      if (status === 'validated') {
-        // Only a re-analysis validates, so a validation always rests on the rule no longer firing
-        return reply.status(400).send({
-          error: 'Bad Request',
-          message: '"validated" is set by re-analysis, when the rule no longer fires where it did; mark the change "implemented" and run an analysis.',
-        });
-      }
-      if (falsePositive !== undefined && status !== 'rejected') {
-        return reply.status(400).send({ error: 'Bad Request', message: '"false_positive" goes with status "rejected" only.' });
-      }
+      const problem = notADecision(request.body);
+      if (problem) return reply.status(400).send({ error: 'Bad Request', message: problem });
 
       // A project never analyzed has no opportunity to decide on
       if (!state.isInitialized()) return sendNoAnalysis(reply);
 
       try {
         const updated = await state.updateOpportunityStatus(id, status, reason, falsePositive);
-        return reply.status(200).send({ data: withRanking(state.getOpportunities(), [updated])[0] });
+        return reply.status(200).send({ data: await inFull(state, updated) });
       } catch (err) {
         if (err instanceof InvalidTransitionError) {
           return reply.status(409).send({ error: 'Conflict', message: err.message, allowed: err.allowed });
@@ -182,6 +206,47 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
         }
         return sendInternalError(request, reply, err, 'Failed to update opportunity status');
       }
+    },
+  );
+
+  /** What came of a change asked of several: each as it is now, and those refused with why. */
+  function several(request: FastifyRequest, state: ServerState, { changed, refused }: Changed) {
+    request.changedResources = changed.map((o) => o.id);
+    return { data: { changed: withRanking(state.getOpportunities(), changed), refused: refused.map((e) => ({ id: e.id, message: e.message })) } };
+  }
+
+  /**
+   * POST /api/v1/opportunities/decisions
+   *
+   * Record one decision on several opportunities. One it cannot be made on is
+   * refused with why, and the others are decided.
+   */
+  app.post<{ Body: DecisionBody & { ids: string[] } }>(
+    '/api/v1/opportunities/decisions',
+    { preHandler: [authMiddleware], schema: { body: { type: 'object', required: ['ids', 'status'], additionalProperties: false, properties: { ids: IDS, ...DECISION } } } },
+    async (request, reply) => {
+      const state = await projectState(request);
+      const { ids, status, reason, false_positive: falsePositive } = request.body;
+      const problem = notADecision(request.body);
+      if (problem) return reply.status(400).send({ error: 'Bad Request', message: problem });
+      if (!state.isInitialized()) return sendNoAnalysis(reply);
+      return reply.status(200).send(several(request, state, await state.decide(ids, status, reason, falsePositive)));
+    },
+  );
+
+  /**
+   * POST /api/v1/opportunities/decisions/undo
+   *
+   * Undo the latest decision on each of these opportunities: it is again as it
+   * was before it. One decided on before the latest analysis is refused.
+   */
+  app.post<{ Body: { ids: string[] } }>(
+    '/api/v1/opportunities/decisions/undo',
+    { preHandler: [authMiddleware], schema: { body: { type: 'object', required: ['ids'], additionalProperties: false, properties: { ids: IDS } } } },
+    async (request, reply) => {
+      const state = await projectState(request);
+      if (!state.isInitialized()) return sendNoAnalysis(reply);
+      return reply.status(200).send(several(request, state, await state.undoDecisions(request.body.ids)));
     },
   );
 }

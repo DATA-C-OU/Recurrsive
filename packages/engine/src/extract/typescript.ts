@@ -34,7 +34,7 @@ import { CallRecorder, calleeRef, resultIsKept } from './ts-calls.js';
 import { Carried, HANDS_ITEMS } from './ts-carried.js';
 import { UrlGuards } from './url-guard.js';
 import { distinctValues } from './carried-values.js';
-import { holdsSql } from './sql-text.js';
+import { holdsSql, runsAsSql } from './sql-text.js';
 import { codeText } from './ts-code-text.js';
 import { checkedParameters, takesBodyOf } from './ts-input.js';
 import { parseSource, scriptKindOf } from './ts-parse.js';
@@ -176,6 +176,14 @@ function isDynamicString(node: ts.Node | undefined): boolean {
     return !(isLiteralish(node.left) && isLiteralish(node.right));
   }
   return !isLiteralish(node);
+}
+
+/** Whether the text a sink is handed is made as the program runs, and the names of other files that would settle that it is not. */
+function madeAsItRuns(text: ts.Expression | undefined, isWritten: (e: ts.Expression, elsewhere: Set<string>) => boolean = isWrittenText): Pick<DangerousCallFact, 'dynamic' | 'writtenIf'> {
+  const elsewhere = new Set<string>();
+  if (!text) return { dynamic: false };
+  if (!isWritten(text, elsewhere)) return { dynamic: true };
+  return elsewhere.size === 0 ? { dynamic: false } : { dynamic: true, writtenIf: [...elsewhere].sort() };
 }
 
 /** The text a string is written with, each value put into it standing as one word (`select ? from users`). */
@@ -322,9 +330,9 @@ const PRIVILEGED_NAME = /^(supabaseAdmin|adminSupabase|supabaseService|serviceSu
 const EQUALITY = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
 
 /** Whether a string is built at run time (a template with parts, or a concatenation) and reads as SQL. */
-function interpolatesSql(a: ts.Expression): boolean {
+function interpolatesSql(a: ts.Expression, isSql: (text: string) => boolean): boolean {
   return (ts.isTemplateExpression(a) || (ts.isBinaryExpression(a) && a.operatorToken.kind === ts.SyntaxKind.PlusToken))
-    && isDynamicString(a) && holdsSql(templateText(a));
+    && isDynamicString(a) && isSql(templateText(a));
 }
 
 /** Each name a file's import statements bind, with the module it comes from. */
@@ -982,16 +990,16 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   /** Variables that hold SQL, with where a value was last written into it: `const sql = `select … ${sort}``, `sql += ` order by ${sort}``. */
   const sqlKept = new Map<Binding | undefined, ts.Node>();
   const keepsSql = (binding: Binding | undefined, text: ts.Expression, where: ts.Node): void => {
-    if (binding && (sqlKept.has(binding) ? carried.inText(text).length > 0 : holdsSql(templateText(text)))) sqlKept.set(binding, where);
+    if (binding && (sqlKept.has(binding) ? carried.inText(text).length > 0 : runsAsSql(templateText(text)))) sqlKept.set(binding, where);
   };
   /** The SQL an argument is, where it is built: written in place, or kept in a variable first and then told by what is known to be written into it. */
-  const sqlIn = (a: ts.Expression, call: ts.Node = a): ts.Node | undefined => (interpolatesSql(a) ? call : ts.isIdentifier(a) && carried.inText(a).length > 0 ? sqlKept.get(declarationOf(a)) : undefined);
+  const sqlIn = (a: ts.Expression, call: ts.Node = a, isSql = runsAsSql): ts.Node | undefined => (interpolatesSql(a, isSql) ? call : ts.isIdentifier(a) && carried.inText(a).length > 0 ? sqlKept.get(declarationOf(a)) : undefined);
 
   const queryCall = (call: ts.CallExpression): void => {
     const run = queryRun(call);
     if (!run) return;
     const values = inputIn(run.text);
-    const built = sqlIn(run.text, call) ?? (run.piece && run.database && values.carries ? call : undefined);
+    const built = sqlIn(run.text, call, run.database ? runsAsSql : holdsSql) ?? (run.piece && run.database && values.carries ? call : undefined);
     // Where its text is written is where it is fixed
     if (built) out.dangerous.push({ kind: 'sql_interpolation', dynamic: true, ...values, snippet: snippet(built), loc: loc(built) });
     else if (run.database && values.carries?.some((v) => v.itself && !v.through)) out.dangerous.push({ kind: 'sql_handed', dynamic: true, ...values, snippet: snippet(call), loc: loc(call) });
@@ -1000,13 +1008,12 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   const dangerousCall = ({ call, callee }: CallSite): void => {
     const a0 = call.arguments[0];
     if (ts.isIdentifier(callee) && callee.text === 'eval') {
-      out.dangerous.push({ kind: 'eval', dynamic: isDynamicString(a0), ...inputIn(a0), snippet: snippet(call), loc: loc(call) });
+      out.dangerous.push({ kind: 'eval', ...madeAsItRuns(a0), ...inputIn(a0), snippet: snippet(call), loc: loc(call) });
     }
     const command = commandRun(call, sf);
     if (command) {
       const values = inputIn(command.parts);
-      const dynamic = !isOwnText(command.parts[0]!);
-      if (command.kind === 'child_process_exec' || values.carries) out.dangerous.push({ kind: command.kind, dynamic, ...values, snippet: snippet(call), loc: loc(call) });
+      if (command.kind === 'child_process_exec' || values.carries) out.dangerous.push({ kind: command.kind, ...madeAsItRuns(command.parts[0], isOwnText), ...values, snippet: snippet(call), loc: loc(call) });
     }
     queryCall(call);
   };
@@ -1109,7 +1116,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
       : ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : undefined;
     if (cls === 'Function') {
       const lastArg = node.arguments?.[node.arguments.length - 1];
-      out.dangerous.push({ kind: 'new_function', dynamic: isDynamicString(lastArg), ...inputIn(lastArg), snippet: snippet(node), loc: loc(node) });
+      out.dangerous.push({ kind: 'new_function', ...madeAsItRuns(lastArg), ...inputIn(lastArg), snippet: snippet(node), loc: loc(node) });
     }
     // A known client class imported from a known SDK module.
     const fromModule = cls ? providerForIdentifier(cls, importedFrom) : undefined;
@@ -1143,9 +1150,9 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   const unsafeWrite = (node: ts.Node): void => {
     // x.innerHTML = nonLiteral
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
-      && ts.isPropertyAccessExpression(node.left) && (node.left.name.text === 'innerHTML' || node.left.name.text === 'outerHTML')
-      && !isWrittenText(node.right)) {
-      out.dangerous.push({ kind: 'inner_html', dynamic: true, ...inputIn(node.right), snippet: snippet(node), loc: loc(node) });
+      && ts.isPropertyAccessExpression(node.left) && (node.left.name.text === 'innerHTML' || node.left.name.text === 'outerHTML')) {
+      const made = madeAsItRuns(node.right);
+      if (made.dynamic) out.dangerous.push({ kind: 'inner_html', ...made, ...inputIn(node.right), snippet: snippet(node), loc: loc(node) });
     }
     // rejectUnauthorized: false
     if (ts.isPropertyAssignment(node) && propName(node.name) === 'rejectUnauthorized' && node.initializer.kind === ts.SyntaxKind.FalseKeyword && !uncheckedByChoice(node, sf)) {
@@ -1256,10 +1263,10 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     }
     if (attrs.has('dangerouslySetInnerHTML')) {
       const html = attrs.get('dangerouslySetInnerHTML')?.initializer;
-      // `{{ __html: … }}`: text written in the file (a constant script, a literal) carries no data into the page
+      // `{{ __html: … }}`: text written in the code (a constant script, a literal) carries no data into the page
       const markup = html && ts.isJsxExpression(html) && html.expression ? objectProps(html.expression).get('__html') : undefined;
-      const dynamic = !markup || !isWrittenText(markup);
-      out.dangerous.push({ kind: 'dangerously_set_inner_html', dynamic, ...inputIn(dynamic ? html : undefined), snippet: snippet(node), loc: loc(node) });
+      const made = markup ? madeAsItRuns(markup) : { dynamic: true };
+      out.dangerous.push({ kind: 'dangerously_set_inner_html', ...made, ...inputIn(made.dynamic ? html : undefined), snippet: snippet(node), loc: loc(node) });
     }
     // Attributes spread in may carry what is looked for: nothing is said about the element
     if (spread) return;

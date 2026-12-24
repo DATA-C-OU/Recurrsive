@@ -84,8 +84,17 @@ function changeRisk(occurrences: number, files: number): Pick<RiskAssessment, 'l
 /** How many of its findings an opportunity's problem states one by one (one statement a line); the rest are counted. */
 const STATEMENTS_SHOWN = 5;
 
-function firstParagraph(text: string): string {
-  return text.split('\n\n')[0] ?? text;
+/** What is wrong where a finding points, in one statement: the first paragraph of its description. */
+export function statementOf({ description }: Pick<Finding, 'description'>): string {
+  return description.split('\n\n')[0] ?? description;
+}
+
+/** The most severe first; those of one severity as the rule made them. */
+const bySeverity = (a: Finding, b: Finding): number => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity);
+
+/** The findings a rule made, in the order an opportunity states them. */
+export function findingsOfRule(findings: readonly Finding[], ruleId: string): Finding[] {
+  return findings.filter((f) => meta(f).rule_id === ruleId).sort(bySeverity);
 }
 
 /** The problem a group of findings states: one statement a line, a finding each, then how many more there are. */
@@ -93,7 +102,7 @@ function problemOf(group: readonly Finding[]): string {
   // One finding more than are stated is stated too: "…and 1 more" would take the line of the statement it hides
   const stated = group.length <= STATEMENTS_SHOWN + 1 ? group : group.slice(0, STATEMENTS_SHOWN);
   return [
-    ...stated.map((f) => firstParagraph(f.description)),
+    ...stated.map(statementOf),
     ...(group.length > stated.length ? [`…and ${group.length - stated.length} more.`] : []),
   ].join('\n');
 }
@@ -143,7 +152,7 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
 
   const out: Opportunity[] = [];
   for (const [ruleId, group] of groups) {
-    group.sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity));
+    group.sort(bySeverity);
     const lead = group[0]!;
     const m = meta(lead);
     const severity = lead.severity;
@@ -163,7 +172,7 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
     const quantification: ImpactQuantification = options.estimators
       ?.map((e) => e(ruleId, group))
       .find((q): q is ImpactQuantification => q !== undefined)
-      ?? { status: 'not_quantified', missing_data: m.quantifiable_with ?? ['No runtime data source measures this effect'] };
+      ?? { status: 'not_quantified', missing_data: m.quantifiable_with ?? [] };
 
     const validation = validationPlanOf(ruleId, group, occurrences, quantification);
 

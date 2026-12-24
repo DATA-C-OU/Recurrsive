@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import yaml from 'js-yaml';
-import { ConfigError, DEFAULT_GATE_RULES, RecurrsiveConfigSchema, type GateRulesInForce } from '@recurrsive/core';
+import { ConfigError, DEFAULT_GATE_RULES, RecurrsiveConfigSchema, type GateRulesInForce, type RecurrsiveConfig } from '@recurrsive/core';
 
 /** Where a project keeps its configuration, relative to its root, in the order they are looked for. */
 export const PROJECT_CONFIG_FILES: readonly string[] = [
@@ -86,20 +86,29 @@ export async function gateRulesOf(root: string): Promise<GateRulesInForce> {
 }
 
 /**
+ * What the project at `root` states in its configuration, defaults filled
+ * in; null when it has no file, or one that cannot be read or is not valid:
+ * such a file states nothing, and the gate says what is wrong with it.
+ */
+export async function projectConfigOf(root: string): Promise<RecurrsiveConfig | null> {
+  const file = projectConfigFileAt(root);
+  if (!file) return null;
+  try {
+    const config = RecurrsiveConfigSchema.safeParse(await readProjectConfigData(join(root, file)));
+    return config.success ? config.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * What the project at `root` says about the lookup of known vulnerabilities
  * (`vulnerabilities.lookup` in its configuration): true or false when it
  * says, undefined when it says nothing. A file that cannot be read or is not
  * valid says nothing here; the gate says what is wrong with it.
  */
 export async function vulnerabilityChoice(root: string): Promise<boolean | undefined> {
-  const file = projectConfigFileAt(root);
-  if (!file) return undefined;
-  try {
-    const config = RecurrsiveConfigSchema.safeParse(await readProjectConfigData(join(root, file)));
-    return config.success && config.data.vulnerabilities ? config.data.vulnerabilities.lookup : undefined;
-  } catch {
-    return undefined;
-  }
+  return (await projectConfigOf(root))?.vulnerabilities?.lookup;
 }
 
 /**

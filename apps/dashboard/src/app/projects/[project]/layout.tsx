@@ -12,10 +12,34 @@ import { useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import { FolderX } from 'lucide-react';
+import { analyzeProject } from '@/components/analysis-control';
 import { Page } from '@/components/page';
 import { EmptyState, ErrorState, LoadingState } from '@/components/data-state';
+import { useActions } from '@/lib/actions';
+import type { Project } from '@/lib/api';
+import { errorMessage } from '@/lib/api/client';
+import { useAuth } from '@/lib/auth-context';
+import { dataChanged } from '@/lib/data-changed';
+import { hasRole } from '@/lib/navigation';
+import { say } from '@/lib/said';
 import { findProject, useProjects } from '@/lib/projects-context';
 import { getProjectScope, setProjectScope, subscribeToProjectScope } from '@/lib/project-selection';
+
+/** What can be done with a project on each of its pages. */
+function ProjectActions({ project }: { project: Project }) {
+  const { user } = useAuth();
+  async function analyze() {
+    try {
+      await analyzeProject(project.repository, project.branch);
+      dataChanged();
+      say({ text: 'An analysis was asked for: the Overview says how far it is.' });
+    } catch (err) {
+      say({ text: `Not analyzed: ${errorMessage(err)}` });
+    }
+  }
+  useActions('page', 'This project', hasRole(user?.role, 'analyst') && project.repository ? [{ says: 'Analyze it now', run: () => void analyze() }] : []);
+  return null;
+}
 
 export default function ProjectLayout({ children }: { children: ReactNode }) {
   const params = useParams<{ project: string }>();
@@ -66,6 +90,7 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
   if (project === undefined || scope !== scopeRef) return <LoadingState label="Loading project…" />;
   return (
     <div key={project.id} className="contents">
+      <ProjectActions project={project} />
       {children}
     </div>
   );

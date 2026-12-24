@@ -1,33 +1,35 @@
 /**
  * @module Opportunity detail
  *
- * Shows an opportunity exactly as the engine stated it:
- * - impact as a quantified range with its formula and assumptions, or
- *   "Impact not quantified" with the data that would be needed;
- * - effort in hours with the effort assumption;
- * - confidence with its basis;
- * - the validation plan;
- * - the LLM explanation, labeled with its model, when present.
- * Nothing here is derived or estimated by the dashboard.
+ * An opportunity read top to bottom: what is wrong with its code, how to fix
+ * it, the decision (beside them where there is room), then what it all rests
+ * on, one line each that opens: rank and formula, effort and confidence with
+ * their basis, impact as a quantified range or what is missing to state one,
+ * how the fix is verified, the model's reading, labeled as one. Shown exactly
+ * as the engine stated it: nothing here is derived or estimated by the page.
  */
 
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Bot, CheckCircle2, CircleSlash, FileCode2 } from 'lucide-react';
-import clsx from 'clsx';
+import { Bot } from 'lucide-react';
+import { Cases, Reading, someClosed } from '@/components/cases';
+import { placeName } from '@/components/code-block';
+import { keyShown, moveKey, moveLabel, RejectForm, sayDecided, takeBack } from '@/components/decide';
 import { EvidenceCommits } from '@/components/evidence-commits';
+import { FixWith } from '@/components/fix-with';
+import { Opens, Rows, RowSummary } from '@/components/opens';
 import {
   CLOSED_STATUSES,
   STATUS_MOVES,
   getAnalysisHistory,
+  getOpportunity,
   updateOpportunityStatus,
   type AnalysisRun,
-  type Citation,
-  type FindingDebate,
-  type FindingVerdict,
+  type FindingReading,
   type Opportunity,
+  type OpportunityWithCases,
   type OpportunityExplanation,
   type Ranking,
   type OpportunityStatus,
@@ -38,12 +40,11 @@ import { useLiveApi } from '@/hooks/useApi';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { DASH, formatDateTime, formatHours, formatPercent, humanize, plural } from '@/lib/format';
+import { useActions } from '@/lib/actions';
 import { kindLabel } from '@/lib/opportunity-kinds';
 import { SeverityBadge } from './category-badge';
-import { OpportunityStatusBadge } from './opportunity-status-badge';
 import { Inline } from './inline';
 import { buttonClass } from '@/components/button-class';
-import { inputClass } from './page';
 import { useProjectHref } from '@/lib/projects-context';
 
 /** Split the engine's assumptions into the effort one, the confidence one, and the rest. */
@@ -71,10 +72,15 @@ export function impactLabel(o: Pick<Opportunity, 'expected_impact'>): string {
   return 'Impact not quantified';
 }
 
-function Block({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
+/** A part of the page under its name, with what can be done with all of it. `under` is the level of the title it stands under. */
+function Part({ title, under, action, children }: { title: string; under: 1 | 2; action?: ReactNode; children: ReactNode }) {
+  const Name = under === 1 ? 'h2' : 'h3';
   return (
-    <section className={clsx('rounded-xl border border-border bg-card p-4', className)}>
-      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-secondary">{title}</h3>
+    <section>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <Name className="text-sm font-semibold text-ink">{title}</Name>
+        {action}
+      </div>
       {children}
     </section>
   );
@@ -87,90 +93,81 @@ function Block({ title, children, className }: { title: string; children: React.
  */
 function Statements({ text }: { text: string }) {
   const statements = text.split('\n').map((line) => line.trim()).filter((line) => line !== '');
-  if (statements.length <= 1) return <p className="text-sm text-text-primary"><Inline text={statements[0] ?? ''} /></p>;
+  if (statements.length <= 1) return <p className="text-sm text-ink"><Inline text={statements[0] ?? ''} /></p>;
   return (
-    <ul className="list-disc space-y-2 pl-5 text-sm text-text-primary marker:text-text-secondary">
+    <ul className="list-disc space-y-2 pl-5 text-sm text-ink marker:text-muted">
       {statements.map((statement, i) => <li key={i} className="break-words"><Inline text={statement} /></li>)}
     </ul>
   );
 }
 
-export function ImpactBlock({ opportunity }: { opportunity: Opportunity }) {
-  const impact = opportunity.expected_impact;
-  const q = impact.quantification;
+/** Where it was found, by name: for an opportunity whose places the latest analysis no longer reports, or does not show yet. */
+function FoundAt({ places }: { places: Opportunity['locations'] }) {
+  const shown = places.slice(0, 20);
   return (
-    <Block title="Expected impact">
-      <p className="text-sm text-text-primary">{impact.summary}</p>
-      {q?.status === 'quantified' ? (
-        <div className="mt-3 space-y-2" data-testid="impact-quantified">
-          <p className="text-lg font-semibold text-text-primary">
-            {q.metric}: <span className="tabular-nums">{formatRange(q)}</span>
-          </p>
-          <p className="text-sm text-text-secondary">
-            <span className="font-medium text-text-primary">Formula:</span> <code className="break-words">{q.formula}</code>
-          </p>
-          {q.assumptions.length > 0 && (
-            <div>
-              <p className="text-sm font-medium text-text-primary">Assumptions</p>
-              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-text-secondary">
-                {q.assumptions.map((a) => (
-                  <li key={a}>{a}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="mt-3" data-testid="impact-not-quantified">
-          <p className="flex items-center gap-2 text-sm font-semibold text-amber-200">
-            <CircleSlash className="h-4 w-4" aria-hidden="true" />
-            Impact not quantified
-          </p>
-          {q?.missing_data && q.missing_data.length > 0 ? (
-            <>
-              <p className="mt-1 text-sm text-text-secondary">Data needed to quantify it:</p>
-              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-text-secondary">
-                {q.missing_data.map((m) => (
-                  <li key={m}>{m}</li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p className="mt-1 text-sm text-text-secondary">The server did not state which data is missing.</p>
-          )}
-        </div>
-      )}
-    </Block>
+    <ul className="mt-3 space-y-1 text-xs text-muted" aria-label="Where it was found">
+      {shown.map((l, i) => <li key={`${placeName(l)}-${i}`}><code className="wrap-anywhere">{placeName(l)}</code></li>)}
+      {places.length > shown.length && <li>and {plural(places.length - shown.length, 'more place')}</li>}
+    </ul>
   );
 }
 
-/** What a person sees for each move, by where it starts: going back is said as going back. */
-function moveLabel(from: OpportunityStatus, to: OpportunityStatus): string {
-  if (to === 'proposed') return from === 'accepted' ? 'Back to proposed' : 'Reopen';
-  if (to === 'accepted') return from === 'proposed' ? 'Accept' : 'Back to accepted';
-  if (to === 'in_progress') return from === 'implemented' ? 'Back to in progress' : 'Start work';
-  if (to === 'implemented') return 'Mark fixed';
-  if (to === 'rejected') return 'Reject…';
-  if (to === 'archived') return 'Archive';
-  return humanize(to);
+function ImpactRow({ opportunity }: { opportunity: Opportunity }) {
+  const q = opportunity.expected_impact.quantification;
+  if (q?.status === 'quantified') {
+    return (
+      <Opens summary={<RowSummary name="Impact">{q.metric}: <span className="tabular-nums">{formatRange(q)}</span></RowSummary>} data-testid="impact-quantified">
+        <p className="text-sm text-muted">
+          <span className="font-medium text-ink">Formula:</span> <code className="break-words">{q.formula}</code>
+        </p>
+        {q.assumptions.length > 0 && (
+          <div>
+            <p className="text-sm font-medium text-ink">Assumptions</p>
+            <Listed items={q.assumptions} />
+          </div>
+        )}
+      </Opens>
+    );
+  }
+  return (
+    <Opens summary={<RowSummary name="Impact">Not quantified</RowSummary>} data-testid="impact-not-quantified">
+      {q?.missing_data && q.missing_data.length > 0 ? (
+        <div>
+          <p className="text-sm text-muted">Data needed to quantify it:</p>
+          <Listed items={q.missing_data} />
+        </div>
+      ) : (
+        <p className="text-sm text-muted">No runtime data measures this effect.</p>
+      )}
+    </Opens>
+  );
+}
+
+/** Several short texts, one under the other. */
+function Listed({ items }: { items: readonly string[] }) {
+  return (
+    <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-muted">
+      {items.map((item) => <li key={item}>{item}</li>)}
+    </ul>
+  );
 }
 
 /** The move each status leads to: the one the button stands out for. */
 const NEXT_MOVE: Partial<Record<OpportunityStatus, OpportunityStatus>> = { proposed: 'accepted', in_progress: 'implemented' };
 
 /**
- * What each status means for the next analysis. The server verifies a fix only for an opportunity someone
- * decided to work on (accepted, in progress or marked fixed): what disappears without a decision may be code
- * deleted or moved, so it is shown as no longer detected, not as a verified fix. Said where the decision is made.
+ * What each status means for the next analysis, said where the decision is made. The server verifies a fix of an
+ * opportunity someone decided to work on (accepted, in progress or marked fixed), and of one nobody decided on when
+ * the code of every file it was found in changed; what else disappears is shown as no longer detected.
  * An opportunity made from the git history is verified by the history, not by the next analysis: its validation
  * plan says what has to change, and when, and this says so instead of promising the next analysis.
  */
 export function statusGuidance(o: Pick<Opportunity, 'status' | 'false_positive'> & { validation?: Pick<Opportunity['validation'], 'verified_by'> }): string {
   if (o.validation?.verified_by === 'history') {
-    const later = 'its rule reads the git history, so an analysis verifies the fix once the history it counted has changed: the validation plan below says what has to change, and when that can be';
+    const later = 'its rule reads the git history, so an analysis verifies the fix once the history it counted has changed: "How a fix is verified", below, says what has to change, and when that can be';
     switch (o.status) {
       case 'proposed':
-        return `Accept it before you fix it: ${later}. Fixed without a decision, it is shown as no longer detected, not as a verified fix.`;
+        return `Accept it to take it on, or reject it with the reason. When it is fixed, ${later}; one nobody accepted is then shown as no longer detected, not as a verified fix.`;
       case 'accepted':
       case 'in_progress':
         return `Fix the cause the plan names, and mark it fixed when the change is merged: ${later}.`;
@@ -182,7 +179,7 @@ export function statusGuidance(o: Pick<Opportunity, 'status' | 'false_positive'>
   }
   switch (o.status) {
     case 'proposed':
-      return 'Accept it before you fix it: the next analysis then checks the fix and records it as verified. Fixed without a decision, it is shown as no longer detected, not as a verified fix.';
+      return 'Accept it to take it on, or reject it with the reason. Fixed before anyone decides, the next analysis verifies it too, if every file it was found in has changed.';
     case 'accepted':
       return 'Fix it and analyze again: the next analysis records the fix as verified when the rule no longer fires where it did.';
     case 'in_progress':
@@ -203,46 +200,54 @@ export function statusGuidance(o: Pick<Opportunity, 'status' | 'false_positive'>
 }
 
 /**
- * The decision, at the top of the opportunity: one button for each move the server allows from its status,
- * the expected one standing out, and what the status means for the next analysis. Rejecting asks why first.
+ * The decision: one button for each move the server allows from its status, the expected one standing out, what
+ * the status means for the next analysis, and what was decided and measured so far. Rejecting asks why first.
  */
-function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onChanged?: (o: Opportunity) => void }) {
+function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onChanged?: (o: OpportunityWithCases) => void }) {
   const { user } = useAuth();
   const canDecide = hasRole(user?.role, 'analyst') && onChanged !== undefined;
   const moves = STATUS_MOVES[opportunity.status];
   const [rejecting, setRejecting] = useState(false);
-  const [falsePositive, setFalsePositive] = useState<boolean | null>(null);
-  const [reason, setReason] = useState('');
   const [saving, setSaving] = useState<OpportunityStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const from = opportunity.status;
+  const before = opportunity.before_decision;
 
-  async function move(to: OpportunityStatus, why?: { falsePositive: boolean; reason: string }) {
-    if (!onChanged) return;
-    setSaving(to);
+  /** Read it again, with its cases, and hand it to the page. */
+  const readAgain = async () => onChanged?.(await getOpportunity(opportunity.id));
+
+  async function save(status: OpportunityStatus, act: () => Promise<void>) {
+    setSaving(status);
     setError(null);
     try {
-      onChanged(await updateOpportunityStatus(opportunity.id, to, why?.reason.trim() || undefined, why ? why.falsePositive : undefined));
+      await act();
     } catch (err) {
       setError(errorMessage(err));
     } finally {
       setSaving(null);
     }
   }
+  const move = (to: OpportunityStatus, why?: { falsePositive: boolean; reason: string }) => save(to, async () => {
+    onChanged?.(await updateOpportunityStatus(opportunity.id, to, why?.reason.trim() || undefined, why?.falsePositive));
+    sayDecided(to, [opportunity], 0, () => void readAgain());
+  });
+  const undo = (to: OpportunityStatus) => save(to, () => takeBack([opportunity.id], () => void readAgain()));
+  const press = (to: OpportunityStatus) => (to === 'rejected' ? setRejecting((v) => !v) : void move(to));
 
-  function submitRejection(e: FormEvent) {
-    e.preventDefault();
-    if (falsePositive === null) return;
-    void move('rejected', { falsePositive, reason });
-  }
+  // Undone, it goes back by itself: the button that would only take it there is not needed beside it
+  const offered = moves.filter((to) => to !== before?.status || moveKey(from, to) !== undefined);
+  useActions('open', 'This opportunity', canDecide && saving === null ? offered.flatMap((to) => {
+    const key = moveKey(from, to);
+    return key ? [{ key, says: moveLabel(from, to), run: () => press(to) }] : [];
+  }) : []);
 
   return (
-    <section aria-label="Decision" className="rounded-xl border border-accent-purple/25 bg-accent-purple/[0.06] p-4">
-      <div className="mb-2"><OpportunityStatusBadge status={opportunity.status} /></div>
-      <p className="text-sm text-text-primary" data-testid="status-guidance">
-        <span className="font-semibold">{STATUS_NAME[opportunity.status]}.</span> {statusGuidance(opportunity)}
-      </p>
+    <section aria-label="Decision" className="rounded-lg border border-edge bg-raised p-4">
+      <p className="mb-1 text-sm font-semibold text-ink" data-testid="status">{STATUS_NAME[opportunity.status]}</p>
+      <p className="text-sm text-muted" data-testid="status-guidance">{statusGuidance(opportunity)}</p>
+      <Outcome opportunity={opportunity} />
       {opportunity.issue && (
-        <p className="mt-2 text-xs text-text-secondary" data-testid="issue-link">
+        <p className="mt-2 text-xs text-muted" data-testid="issue-link">
           Tracked as{' '}
           <a href={opportunity.issue.url} target="_blank" rel="noopener noreferrer" className="text-link">
             issue #{opportunity.issue.number}
@@ -250,63 +255,40 @@ function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onC
           ({opportunity.issue.state}) in the repository&apos;s tracker. Recurrsive keeps it to the decision and to what the next analysis verifies.
         </p>
       )}
-      {canDecide && moves.length > 0 && (
+      {canDecide && (offered.length > 0 || before) && (
         <div className="mt-3 flex flex-wrap gap-2">
-          {moves.map((to) => (
+          {offered.map((to) => (
             <button
               key={to}
               type="button"
               disabled={saving !== null}
               aria-expanded={to === 'rejected' ? rejecting : undefined}
-              onClick={() => (to === 'rejected' ? setRejecting((v) => !v) : void move(to))}
-              className={buttonClass(NEXT_MOVE[opportunity.status] === to ? 'primary' : to === 'rejected' ? 'danger' : 'secondary', 'sm')}
+              {...keyShown(moveKey(from, to))}
+              onClick={() => press(to)}
+              className={buttonClass(NEXT_MOVE[from] === to ? 'primary' : to === 'rejected' ? 'danger' : 'secondary', 'sm')}
             >
-              {saving === to ? 'Saving…' : moveLabel(opportunity.status, to)}
+              {saving === to ? 'Saving…' : moveLabel(from, to)}
             </button>
           ))}
+          {before && (
+            <button type="button" disabled={saving !== null} onClick={() => void undo(before.status)} className={buttonClass('secondary', 'sm')} title={`Back to ${STATUS_NAME[before.status].toLowerCase()}, as it was before the latest decision`}>
+              Undo
+            </button>
+          )}
         </div>
       )}
       {canDecide && rejecting && (
-        <form onSubmit={submitRejection} className="mt-3 space-y-3 rounded-lg border border-white/10 bg-base/60 p-3">
-          <fieldset className="space-y-1.5 text-sm">
-            <legend className="mb-1 text-xs text-text-secondary">Why reject it?</legend>
-            <label className="flex items-start gap-2 text-text-primary">
-              <input type="radio" name="why" checked={falsePositive === true} onChange={() => setFalsePositive(true)} className="mt-1" />
-              <span>
-                The finding is wrong here (false positive)
-                <span className="block text-xs text-text-secondary">Lowers this rule&apos;s confidence for the project.</span>
-              </span>
-            </label>
-            <label className="flex items-start gap-2 text-text-primary">
-              <input type="radio" name="why" checked={falsePositive === false} onChange={() => setFalsePositive(false)} className="mt-1" />
-              <span>
-                It is real, but not worth doing
-                <span className="block text-xs text-text-secondary">The rule&apos;s confidence is unchanged.</span>
-              </span>
-            </label>
-          </fieldset>
-          <label className="block text-xs text-text-secondary">
-            <span className="mb-1 block">Reason (optional)</span>
-            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={2000} placeholder="e.g. generated code; checked by hand" className={inputClass} />
-          </label>
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="submit" disabled={falsePositive === null || saving !== null} className={buttonClass('danger', 'sm')}>
-              {saving === 'rejected' ? 'Saving…' : 'Reject'}
-            </button>
-            <button type="button" onClick={() => setRejecting(false)} className={buttonClass('secondary', 'sm')}>
-              Cancel
-            </button>
-          </div>
-          <p className="text-xs text-text-secondary">
+        <RejectForm saving={saving === 'rejected'} onCancel={() => setRejecting(false)} onReject={(falsePositive, reason) => void move('rejected', { falsePositive, reason })}>
+          <p className="text-xs text-muted">
             To accept one location on purpose instead, put <code>recurrsive-ignore &lt;rule&gt; -- &lt;reason&gt;</code> on its line.
           </p>
-        </form>
+        </RejectForm>
       )}
       {!canDecide && moves.length > 0 && user && (
-        <p className="mt-2 text-xs text-text-secondary">Analysts and admins record decisions on opportunities.</p>
+        <p className="mt-2 text-xs text-muted">Analysts and admins record decisions on opportunities.</p>
       )}
       {error && (
-        <p role="alert" className="mt-2 text-sm text-state-danger">
+        <p role="alert" className="mt-2 text-sm text-danger">
           {error}
         </p>
       )}
@@ -332,194 +314,114 @@ const RESOLUTION_TEXT: Record<NonNullable<Opportunity['resolution']>, string> = 
 };
 
 /** What was decided and what re-analysis measured, when there is anything to say. */
-function OutcomeBlock({ opportunity: o }: { opportunity: Opportunity }) {
+function Outcome({ opportunity: o }: { opportunity: Opportunity }) {
   const rows: Array<[string, string]> = [];
   if (o.resolution) rows.push(['Closed by', RESOLUTION_TEXT[o.resolution]]);
   if (o.status === 'rejected' && o.false_positive !== undefined) {
     rows.push(['Rejected as', o.false_positive ? 'A false positive (lowers the rule\'s confidence)' : 'Real, but not worth doing']);
   }
   if (o.decision_reason) rows.push(['Reason', o.decision_reason]);
-  if (o.implemented_at) rows.push(['Implemented', formatDateTime(o.implemented_at)]);
-  if (o.validated_at) rows.push(['Validated', formatDateTime(o.validated_at)]);
+  if (o.implemented_at) rows.push(['Marked fixed', formatDateTime(o.implemented_at)]);
+  if (o.validated_at) rows.push(['Verified', formatDateTime(o.validated_at)]);
   if (o.actual_impact?.summary) rows.push(['Measured', o.actual_impact.summary]);
   if (rows.length === 0) return null;
   return (
-    <Block title="Outcome">
-      <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[max-content_1fr]" data-testid="outcome">
-        {rows.map(([k, v]) => (
-          <div key={k} className="contents">
-            <dt className="text-text-secondary">{k}</dt>
-            <dd className="break-words text-text-primary">{v}</dd>
-          </div>
-        ))}
-      </dl>
-    </Block>
-  );
-}
-
-const VERDICT: Record<FindingVerdict, { label: string; className: string }> = {
-  confirmed: { label: 'Confirmed', className: 'border-state-success/30 bg-state-success/10 text-state-success' },
-  likely_false_positive: { label: 'Likely false positive', className: 'border-state-warning/30 bg-state-warning/10 text-state-warning' },
-  unclear: { label: 'Unclear', className: 'border-border bg-card text-text-secondary' },
-};
-
-/** What a debater relied on: each cited line and the words quoted from it. */
-function Cites({ cites }: { cites: Citation[] }) {
-  if (cites.length === 0) return null;
-  return (
-    <ul className="mt-0.5 space-y-0.5">
-      {cites.map((c) => (
-        <li key={`${c.at}|${c.quote}`} className="break-words">
-          <code className="text-text-primary">{c.at}</code> “{c.quote}”
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/**
- * How a verdict was debated against more of the repository: how it ended,
- * and each round's lookups, evidence, challenge and answer. A changed or
- * disputed verdict says that the summary and plan around it were written
- * from the first reading.
- */
-export function DebateNote({ debate: d }: { debate: FindingDebate }) {
-  const rounds = `${plural(d.rounds.length, 'round')} that added code the first reading had not seen`;
-  const ending = {
-    upheld: `Debated: upheld after ${rounds}.`,
-    changed: `Debated: changed from ${VERDICT[d.first.verdict].label.toLowerCase()} after ${rounds}. The summary and plan above were written from the first reading.`,
-    disputed: `Debated: disputed after ${rounds}; the first reading found it ${VERDICT[d.first.verdict].label.toLowerCase()}. The summary and plan above were written from it.`,
-    unresolved: `The debate could not finish${d.error ? ` (${d.error})` : ''}; the first reading stands.`,
-  }[d.outcome];
-  return (
-    <div className="mt-1 text-xs text-text-secondary" data-testid="debate">
-      <p className={d.outcome === 'changed' || d.outcome === 'disputed' ? 'text-amber-200' : undefined}>{ending}</p>
-      {d.outcome !== 'upheld' ? <p>First reading ({VERDICT[d.first.verdict].label.toLowerCase()}): <Inline text={d.first.reason} /></p> : null}
-      <details className="mt-1">
-        <summary className="cursor-pointer text-text-primary">How it was debated</summary>
-        <ol className="mt-1 list-decimal space-y-2 pl-5">
-          {d.rounds.map((r, i) => (
-            <li key={`round-${i + 1}`}>
-              <p>
-                Looked up {r.lookups.map((l) => (l.kind === 'definition' ? `the definition of ${l.term}` : `where “${l.term}” appears`)).join(', ')}.
-              </p>
-              <ul className="list-disc pl-4">
-                {r.evidence.map((e) => (
-                  <li key={e} className="break-words">{e}</li>
-                ))}
-              </ul>
-              {r.challenge ? (
-                <div className="mt-1">
-                  <p>
-                    <span className="font-medium text-text-primary">Challenge: </span>
-                    {r.challenge.stands
-                      ? `the verdict stands${r.challenge.ungrounded ? ' (another verdict was proposed without citing a line shown, so it did not count)' : ''}. `
-                      : `${VERDICT[r.challenge.verdict].label.toLowerCase()}. `}
-                    <Inline text={r.challenge.reason} />
-                  </p>
-                  <Cites cites={r.challenge.cites} />
-                </div>
-              ) : (
-                <p className="mt-1">The exchange failed.</p>
-              )}
-              {r.defense ? (
-                <div className="mt-1">
-                  <p>
-                    <span className="font-medium text-text-primary">Answer: </span>
-                    {r.defense.concedes ? (r.defense.ungrounded ? 'held without citing a line shown, which counts as conceding. ' : 'conceded. ') : 'held. '}
-                    <Inline text={r.defense.reason} />
-                  </p>
-                  <Cites cites={r.defense.cites} />
-                </div>
-              ) : null}
-            </li>
-          ))}
-        </ol>
-      </details>
-    </div>
-  );
-}
-
-/** The model's reading of this opportunity: what is wrong here, each finding it checked, its priority and effort here, a fix plan. */
-export function ExplanationBlock({ explanation: e, locations }: { explanation: OpportunityExplanation; locations: number }) {
-  return (
-    <Block title="Explanation" className="border-purple-500/30 bg-purple-500/[0.06]">
-      <p className="mb-2 flex flex-wrap items-center gap-2 text-xs text-purple-100" data-testid="explanation-label">
-        <Bot className="h-4 w-4" aria-hidden="true" />
-        Written by a language model ({e.model}) on {formatDateTime(e.generated_at)}. It reads the rule&apos;s findings and numbers in
-        this project&apos;s context and changes none of them.
-      </p>
-      <p className="text-sm text-text-primary"><Inline text={e.summary} /></p>
-      {e.findings.length > 0 && (
-        <div className="mt-3">
-          <p className="text-sm font-medium text-text-primary">
-            Findings checked ({e.findings.length} of {plural(locations, 'location')}, those whose code the model read)
-          </p>
-          <ul className="mt-1 space-y-1.5" data-testid="explanation-findings">
-            {e.findings.map((f) => (
-              <li key={f.location} className="text-sm">
-                <span className={clsx('mr-2 inline-block rounded-full border px-2 py-0.5 text-xs', VERDICT[f.verdict].className)}>
-                  {VERDICT[f.verdict].label}
-                </span>
-                <code className="text-text-primary wrap-anywhere">{f.location}</code>
-                <span className="block text-text-secondary sm:ml-2 sm:inline"><Inline text={f.reason} /></span>
-                {f.debate ? <DebateNote debate={f.debate} /> : null}
-              </li>
-            ))}
-          </ul>
+    <dl className="mt-3 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 border-t border-line pt-3 text-sm" data-testid="outcome">
+      {rows.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt className="text-muted">{k}</dt>
+          <dd className="min-w-0 break-words text-ink">{v}</dd>
         </div>
-      )}
-      <p className="mt-3 text-sm text-text-primary" data-testid="explanation-priority">
-        <span className="font-medium">Priority here: </span>
-        {e.priority}
-      </p>
-      <p className="mt-2 text-sm text-text-primary" data-testid="explanation-effort">
-        <span className="font-medium">Effort here: </span>
-        {e.effort}
-      </p>
-      {e.steps.length > 0 && (
-        <div className="mt-3">
-          <p className="text-sm font-medium text-text-primary">Fix plan</p>
-          <ol className="mt-1 list-decimal space-y-1 pl-5 text-sm text-text-primary">
-            {e.steps.map((s) => (
-              <li key={s}>{s}</li>
-            ))}
+      ))}
+    </dl>
+  );
+}
+
+/** Who wrote what a model wrote, and what that changes: nothing. */
+function WrittenByModel({ explanation: e }: { explanation: OpportunityExplanation }) {
+  return (
+    <p className="text-xs text-muted" data-testid="explanation-label">
+      <Bot className="mr-1.5 inline h-4 w-4 align-text-bottom" aria-hidden="true" />
+      Written by a language model ({e.model}) on {formatDateTime(e.generated_at)}. It reads the rule&apos;s findings and numbers in
+      this project&apos;s context and changes none of them.
+    </p>
+  );
+}
+
+/** How to fix it: what the rule recommends, the model's plan for this project when it wrote one, and the way to hand it to a coding agent. */
+function HowToFix({ opportunity: o }: { opportunity: Opportunity & Partial<OpportunityWithCases> }) {
+  const plan = o.explanation?.steps ?? [];
+  return (
+    <>
+      <p className="max-w-[var(--rc-reading-max)] text-sm text-ink"><Inline text={o.recommendation} /></p>
+      {plan.length > 0 && (
+        <div className="mt-3 max-w-[var(--rc-reading-max)]" data-testid="explanation-plan">
+          <p className="text-sm text-muted">In this project, by the language model&apos;s reading of it:</p>
+          <ol className="mt-1 list-decimal space-y-1 pl-5 text-sm text-ink">
+            {plan.map((s) => <li key={s}><Inline text={s} /></li>)}
           </ol>
         </div>
       )}
-      {e.caveats.length > 0 && (
-        <div className="mt-3">
-          <p className="text-sm font-medium text-text-primary">Caveats</p>
-          <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-text-secondary">
-            {e.caveats.map((c) => (
-              <li key={c}>{c}</li>
-            ))}
-          </ul>
+      {o.fix && <FixWith {...o.fix} />}
+    </>
+  );
+}
+
+/** The model's reading of this opportunity: what is wrong here, each finding it checked, its priority and effort here. Open: somebody asked for it. */
+function ExplanationRow({ explanation: e, locations, apart }: { explanation: OpportunityExplanation; locations: number; /** The readings of places this page shows no code of. */ apart: readonly FindingReading[] }) {
+  return (
+    <Opens open summary={<RowSummary name="The model's reading">{plural(e.findings.length, 'finding')} checked</RowSummary>} data-testid="explanation">
+      <WrittenByModel explanation={e} />
+      <p className="text-sm text-ink"><Inline text={e.summary} /></p>
+      {e.findings.length > 0 && (
+        <div>
+          <p className="text-sm text-muted">
+            It checked {e.findings.length} of {plural(locations, 'location')}, those whose code it read{apart.length === 0 ? ': what it says of each stands beside its code, above.' : apart.length < e.findings.length ? '. What it says of the others stands beside their code, above:' : ':'}
+          </p>
+          {apart.length > 0 && (
+            <ul className="mt-1 space-y-1.5" data-testid="explanation-findings">
+              {apart.map((f) => (
+                <li key={f.location}>
+                  <code className="text-sm text-ink wrap-anywhere">{f.location}</code>
+                  <Reading reading={f} />
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
-    </Block>
+      <p className="text-sm text-ink" data-testid="explanation-priority">
+        <span className="font-medium">Priority here: </span>
+        {e.priority}
+      </p>
+      <p className="text-sm text-ink" data-testid="explanation-effort">
+        <span className="font-medium">Effort here: </span>
+        {e.effort}
+      </p>
+      {e.caveats.length > 0 && (
+        <div>
+          <p className="text-sm font-medium text-ink">Caveats</p>
+          <Listed items={e.caveats} />
+        </div>
+      )}
+    </Opens>
   );
 }
 
 /** Where it ranks and what its priority is made of: the rule engine's formula with this opportunity's numbers. */
-export function PriorityBlock({ ranking: r }: { ranking: Ranking }) {
+function PriorityRow({ ranking: r }: { ranking: Ranking }) {
   return (
-    <Block title="Priority">
-      <p className="text-lg font-semibold tabular-nums text-text-primary" data-testid="priority-rank">
-        {r.rank !== null ? `Rank ${r.rank} of ${r.of} open` : 'Not ranked (decided)'}
-        {r.rank !== null && <> <span className="ml-1 text-sm font-normal text-text-secondary">score {r.score.toFixed(2)}</span></>}
+    <Opens
+      id="priority"
+      summary={<RowSummary name="Priority"><span className="tabular-nums" data-testid="priority-rank">{r.rank !== null ? `Rank ${r.rank} of ${r.of} open` : 'Not ranked (decided)'}</span></RowSummary>}
+    >
+      {r.rank !== null
+        ? <p className="text-sm tabular-nums text-ink" data-testid="priority-formula">{r.formula}</p>
+        : <p className="text-sm text-muted">Decided opportunities need no more work, so they rank below every open one.</p>}
+      <p className="text-sm text-muted">
+        Open opportunities are ranked by this value, the risk a fix removes per hour of work: the severity weights of its locations (critical 40, high 10, medium 3, low 1, info 0) times the rule&apos;s confidence, divided by the hours of effort.
       </p>
-      {r.rank !== null ? (
-        <p className="mt-1 text-sm tabular-nums text-text-secondary" data-testid="priority-formula">
-          {r.formula}
-        </p>
-      ) : (
-        <p className="mt-1 text-sm text-text-secondary">Decided opportunities need no more work, so they rank below every open one.</p>
-      )}
-      <p className="mt-1 text-xs text-text-secondary">
-        Open opportunities are ranked by this value, the risk a fix removes per hour of work: the severity weights of its locations (critical 40, high 10, medium 3, low 1) times the rule&apos;s confidence, divided by the effort. The score is 1 − e^(−priority/10).
-      </p>
-    </Block>
+    </Opens>
   );
 }
 
@@ -541,190 +443,185 @@ function MissingExplanation({ opportunityId, isAdmin }: { opportunityId: string;
   if (history.loading || history.error || !history.data) return null;
   const reason = missingExplanationReason(history.data.find((r) => r.status === 'success'), opportunityId);
   return (
-    <Block title="Explanation">
-      <p className="text-sm text-text-secondary" data-testid="explanation-missing">
-        <Bot className="mr-1.5 inline h-4 w-4" aria-hidden="true" />
-        No explanation yet. {reason.text}
-        {reason.settings && isAdmin ? <> <Link href="/settings" className="underline underline-offset-2">Workspace settings</Link></> : null}
+    <Opens summary={<RowSummary name="The model's reading">None yet</RowSummary>}>
+      <p className="text-sm text-muted" data-testid="explanation-missing">
+        {reason.text}
+        {reason.settings && isAdmin ? <> <Link href="/settings" className="text-link">Workspace settings</Link></> : null}
       </p>
-    </Block>
+    </Opens>
+  );
+}
+
+/**
+ * What is wrong, and where: case by case with the code of each. Without
+ * cases (the latest analysis found nothing of it, or they are being read) as
+ * it was stated, with the places it was found at and the commits it counted.
+ */
+function WhatIsWrong({ opportunity: o, under }: { opportunity: Opportunity & Partial<OpportunityWithCases>; under: 1 | 2 }) {
+  const [all, setAll] = useState(false);
+  const cases = o.cases ?? [];
+  const count = o.case_count ?? cases.length;
+  if (cases.length > 0) {
+    return (
+      <Part
+        under={under}
+        title={count > 1 ? `What is wrong, and where (${count})` : 'What is wrong, and where'}
+        action={someClosed(cases) && <button type="button" aria-pressed={all} onClick={() => setAll((v) => !v)} className="text-sm text-link">{all ? 'Open the first alone' : 'Open every place'}</button>}
+      >
+        <Cases cases={cases} count={count} note={o.code_note ?? null} readings={o.explanation?.findings ?? []} all={all} />
+      </Part>
+    );
+  }
+  const counted = o.evidence.filter((ev) => ev.type !== 'code');
+  return (
+    <Part under={under} title="What is wrong, and where">
+      <Statements text={o.problem} />
+      {o.locations.length > 0 && <FoundAt places={o.locations} />}
+      {counted.map((ev) => (
+        <div key={ev.id} className="mt-3 text-sm text-muted">
+          <p>{ev.description}</p>
+          <EvidenceCommits evidence={ev} />
+        </div>
+      ))}
+    </Part>
+  );
+}
+
+/** What it is, at a glance: how grave, of what kind, where it ranks and what it takes; and why it matters. */
+function Head({ opportunity: o, titled }: { opportunity: Opportunity; titled: boolean }) {
+  return (
+    <header className="space-y-2">
+      {!titled && <h2 className="text-lg font-semibold leading-snug text-ink">{o.title}</h2>}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+        <SeverityBadge severity={o.severity} />
+        <span>{humanize(o.category)}</span>
+        <span>{kindLabel(o.type)}</span>
+        {o.ranking.rank !== null && <a href="#priority" className="tabular-nums text-link">Rank {o.ranking.rank} of {o.ranking.of}</a>}
+        {o.effort.estimated_hours !== undefined && <span className="tabular-nums">{formatHours(o.effort.estimated_hours)} of effort</span>}
+        <span className="tabular-nums">{formatPercent(o.confidence)} confidence</span>
+      </div>
+      <p className="max-w-[var(--rc-reading-max)] text-sm text-ink" data-testid="why-it-matters"><Inline text={o.expected_impact.summary} /></p>
+    </header>
+  );
+}
+
+/** How the fix is checked, and what has to hold then. */
+function ValidationRow({ validation: v }: { validation: Opportunity['validation'] }) {
+  return (
+    <Opens summary={<RowSummary name="How a fix is verified">{v.verified_by === 'history' ? 'By the git history, as it moves on' : 'By the next analysis'}</RowSummary>}>
+      {v.steps.length > 0 ? (
+        <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink" data-testid="validation-steps">
+          {v.steps.map((s, i) => (
+            <li key={`${i}-${s.description}`}>
+              {s.description} <span className="text-xs text-muted">({humanize(s.type)})</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="text-sm text-muted">No validation steps were provided.</p>
+      )}
+      {v.success_criteria.length > 0 && (
+        <div>
+          <p className="text-sm font-medium text-ink">Success criteria</p>
+          <Listed items={v.success_criteria} />
+        </div>
+      )}
+    </Opens>
+  );
+}
+
+/** Which rule and which opportunity this is, since when, and what it is related to. */
+function RecordRow({ opportunity: o }: { opportunity: Opportunity }) {
+  const href = useProjectHref();
+  return (
+    <Opens summary={<RowSummary name="Rule"><code className="wrap-anywhere">{o.reasoning.proposer.replace(/^rule:/, '')}</code></RowSummary>}>
+      <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-sm">
+        <dt className="text-muted">ID</dt>
+        <dd className="min-w-0"><code className="wrap-anywhere">{o.id}</code></dd>
+        <dt className="text-muted">First found</dt>
+        <dd>{formatDateTime(o.created_at) || DASH}</dd>
+        <dt className="text-muted">Updated</dt>
+        <dd>{formatDateTime(o.updated_at) || DASH}</dd>
+        {o.related.length > 0 && (
+          <>
+            <dt className="text-muted">Related</dt>
+            <dd className="flex flex-wrap gap-x-3">
+              {o.related.map((id) => <Link key={id} href={href(`/opportunities/${encodeURIComponent(id)}`)} className="text-link">{id.slice(0, 8)}</Link>)}
+            </dd>
+          </>
+        )}
+      </dl>
+    </Opens>
+  );
+}
+
+/** What the opportunity rests on, one line each that opens. */
+function RestsOn({ opportunity: o }: { opportunity: Opportunity & Partial<OpportunityWithCases> }) {
+  const { user } = useAuth();
+  const { effort, confidence, other } = splitAssumptions(o.assumptions);
+  const beside = new Set((o.cases ?? []).flatMap((c) => c.locations.map((l) => `${l.file}:${l.start_line ?? ''}`)));
+  const basis = confidence ?? (o.reasoning.reasoning_trace ? `Detection basis: ${o.reasoning.reasoning_trace}` : undefined);
+  return (
+    <Rows>
+      {o.explanation ? (
+        <ExplanationRow explanation={o.explanation} locations={o.locations.length} apart={o.explanation.findings.filter((f) => !beside.has(f.location))} />
+      ) : CLOSED_STATUSES.has(o.status) ? null : (
+        <MissingExplanation opportunityId={o.id} isAdmin={hasRole(user?.role, 'admin')} />
+      )}
+      <PriorityRow ranking={o.ranking} />
+      <Opens summary={<RowSummary name="Effort"><span className="tabular-nums" data-testid="effort-hours">{o.effort.estimated_hours !== undefined ? formatHours(o.effort.estimated_hours) : 'Not estimated'}, size {o.effort.t_shirt.toUpperCase()}</span></RowSummary>}>
+        <p className="text-sm text-muted">{effort ?? 'The server did not state how this estimate was made.'}</p>
+        {o.effort.skills_required.length > 0 && <p className="text-sm text-muted">Skills: {o.effort.skills_required.join(', ')}</p>}
+      </Opens>
+      <Opens summary={<RowSummary name="Confidence"><span className="tabular-nums" data-testid="confidence">{formatPercent(o.confidence)}</span></RowSummary>}>
+        <p className="text-sm text-muted">{basis ?? 'The server did not state a basis for this confidence.'}</p>
+      </Opens>
+      <ImpactRow opportunity={o} />
+      <ValidationRow validation={o.validation} />
+      {(o.risk.description || o.risk.mitigations.length > 0) && (
+        <Opens summary={<RowSummary name="Risk of the change">{humanize(o.risk.level)}</RowSummary>}>
+          <p className="text-sm text-ink">{o.risk.description}</p>
+          {o.risk.mitigations.length > 0 && <Listed items={o.risk.mitigations} />}
+        </Opens>
+      )}
+      {other.length > 0 && (
+        <Opens summary={<RowSummary name="Assumptions">{other.length}</RowSummary>}>
+          <Listed items={other} />
+        </Opens>
+      )}
+      <RecordRow opportunity={o} />
+    </Rows>
   );
 }
 
 export default function OpportunityDetail({
-  opportunity,
+  opportunity: o,
   onChanged,
-  showTitle = true,
+  titled = false,
 }: {
-  opportunity: Opportunity;
-  onChanged?: (o: Opportunity) => void;
-  showTitle?: boolean;
+  /** With its cases, once they are read: a list gives an opportunity without them. */
+  opportunity: Opportunity & Partial<OpportunityWithCases>;
+  onChanged?: (o: OpportunityWithCases) => void;
+  /** Whether its title is already the page's. */
+  titled?: boolean;
 }) {
-  const { user } = useAuth();
-  const href = useProjectHref();
-  const o = opportunity;
-  const { effort, confidence, other } = splitAssumptions(o.assumptions);
-  const confidenceBasis = confidence ?? (o.reasoning.reasoning_trace ? `Detection basis: ${o.reasoning.reasoning_trace}` : undefined);
-
+  const under = titled ? 1 : 2;
+  // Read in this order everywhere; where there is room the decision stands beside what it is about, and stays in sight
   return (
-    <article className="space-y-4" aria-label={o.title}>
-      {showTitle && (
-        <header>
-          <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-            <SeverityBadge severity={o.severity} />
-            <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-text-secondary">{humanize(o.category)}</span>
-            <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-text-secondary">{kindLabel(o.type)}</span>
-            {o.ranking.rank !== null && (
-              <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 tabular-nums text-text-secondary">
-                Rank {o.ranking.rank} of {o.ranking.of}
-              </span>
-            )}
-          </div>
-          <h2 className="text-xl font-bold leading-snug text-text-primary">{o.title}</h2>
-          <p className="mt-1 text-xs text-text-secondary">
-            Rule {o.reasoning.proposer.replace(/^rule:/, '')} · updated {formatDateTime(o.updated_at)}
-          </p>
-        </header>
-      )}
-
-      <DecisionBar key={`${o.id}-${o.status}`} opportunity={o} onChanged={onChanged} />
-
-      <div className="grid gap-4 md:grid-cols-2 [&>*]:min-w-0">
-        <Block title="Problem">
-          <Statements text={o.problem} />
-        </Block>
-        <Block title="Recommendation">
-          <p className="text-sm text-text-primary"><Inline text={o.recommendation} /></p>
-        </Block>
+    <article className="@container space-y-6" aria-label={o.title}>
+      <Head opportunity={o} titled={titled} />
+      <div className="grid gap-x-8 gap-y-6 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 space-y-6 @4xl:col-start-1">
+          <WhatIsWrong opportunity={o} under={under} />
+          <Part under={under} title="How to fix it"><HowToFix opportunity={o} /></Part>
+        </div>
+        <div className="min-w-0 @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1">
+          <div className="@4xl:sticky @4xl:top-[var(--stick,5rem)]"><DecisionBar key={`${o.id}-${o.status}`} opportunity={o} onChanged={onChanged} /></div>
+        </div>
+        <div className="min-w-0 @4xl:col-start-1">
+          <Part under={under} title="What it rests on"><RestsOn opportunity={o} /></Part>
+        </div>
       </div>
-
-      {o.explanation ? (
-        <ExplanationBlock explanation={o.explanation} locations={o.locations.length} />
-      ) : CLOSED_STATUSES.has(o.status) ? null : (
-        <MissingExplanation opportunityId={o.id} isAdmin={hasRole(user?.role, 'admin')} />
-      )}
-
-      <ImpactBlock opportunity={o} />
-
-      <PriorityBlock ranking={o.ranking} />
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <Block title="Effort">
-          <p className="text-lg font-semibold tabular-nums text-text-primary" data-testid="effort-hours">
-            {o.effort.estimated_hours !== undefined ? formatHours(o.effort.estimated_hours) : 'Not estimated'}
-            <span className="ml-2 text-sm font-normal text-text-secondary">size {o.effort.t_shirt.toUpperCase()}</span>
-          </p>
-          {effort ? (
-            <p className="mt-1 text-sm text-text-secondary">{effort}</p>
-          ) : (
-            <p className="mt-1 text-sm text-text-secondary">The server did not state how this estimate was made.</p>
-          )}
-          {o.effort.skills_required.length > 0 && (
-            <p className="mt-2 text-xs text-text-secondary">Skills: {o.effort.skills_required.join(', ')}</p>
-          )}
-        </Block>
-        <Block title="Confidence">
-          <p className="text-lg font-semibold tabular-nums text-text-primary" data-testid="confidence">
-            {formatPercent(o.confidence)}
-          </p>
-          <p className="mt-1 text-sm text-text-secondary">{confidenceBasis ?? 'The server did not state a basis for this confidence.'}</p>
-        </Block>
-      </div>
-
-      {other.length > 0 && (
-        <Block title="Other assumptions">
-          <ul className="list-disc space-y-1 pl-5 text-sm text-text-secondary">
-            {other.map((a) => (
-              <li key={a}>{a}</li>
-            ))}
-          </ul>
-        </Block>
-      )}
-
-      <Block title="Validation plan">
-        {o.validation.steps.length > 0 ? (
-          <ol className="list-decimal space-y-1.5 pl-5 text-sm text-text-primary" data-testid="validation-steps">
-            {o.validation.steps.map((s, i) => (
-              <li key={`${i}-${s.description}`}>
-                {s.description} <span className="text-xs text-text-secondary">({humanize(s.type)})</span>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="text-sm text-text-secondary">No validation steps were provided.</p>
-        )}
-        {o.validation.success_criteria.length > 0 && (
-          <div className="mt-3">
-            <p className="text-sm font-medium text-text-primary">Success criteria</p>
-            <ul className="mt-1 space-y-1 text-sm text-text-secondary">
-              {o.validation.success_criteria.map((c) => (
-                <li key={c} className="flex items-start gap-2">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-300" aria-hidden="true" />
-                  {c}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </Block>
-
-      {(o.risk.description || o.risk.mitigations.length > 0) && (
-        <Block title={`Risk of the change: ${o.risk.level}`}>
-          <p className="text-sm text-text-primary">{o.risk.description}</p>
-          {o.risk.mitigations.length > 0 && (
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-text-secondary">
-              {o.risk.mitigations.map((m) => (
-                <li key={m}>{m}</li>
-              ))}
-            </ul>
-          )}
-        </Block>
-      )}
-
-      <Block title={`Evidence (${o.evidence.length})`}>
-        {o.locations.length === 0 && o.evidence.length === 0 ? (
-          <p className="text-sm text-text-secondary">No evidence recorded.</p>
-        ) : (
-          <ul className="space-y-1.5">
-            {o.evidence.map((ev) => (
-              <li key={ev.id} className="flex items-start gap-2 text-sm">
-                <FileCode2 className="mt-0.5 h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
-                <span className="min-w-0">
-                  <code className="text-text-primary wrap-anywhere">{ev.description}</code>
-                  {/* The rule's own evidence carries the opportunity's confidence, said once above; only what differs is said here */}
-                  {(ev.source !== o.reasoning.proposer || ev.confidence !== o.confidence) && (
-                    <span className="ml-2 text-xs text-text-secondary">
-                      {ev.source} · detection confidence {formatPercent(ev.confidence)}
-                    </span>
-                  )}
-                  <EvidenceCommits evidence={ev} />
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Block>
-
-      <OutcomeBlock opportunity={o} />
-
-
-      <p className="text-xs text-text-secondary">
-        ID <code>{o.id}</code>
-        {o.related.length > 0 && (
-          <>
-            {' '}· related:{' '}
-            {o.related.map((id, i) => (
-              <span key={id}>
-                {i > 0 && ', '}
-                <Link href={href(`/opportunities/${encodeURIComponent(id)}`)} className="text-link">
-                  {id.slice(0, 8)}
-                </Link>
-              </span>
-            ))}
-          </>
-        )}
-        {o.related.length === 0 && ` · created ${formatDateTime(o.created_at) || DASH}`}
-      </p>
     </article>
   );
 }

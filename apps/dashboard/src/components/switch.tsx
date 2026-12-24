@@ -39,14 +39,14 @@ export function Switch({
       <span
         aria-hidden="true"
         className={clsx(
-          "relative h-5 w-9 rounded-full border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-accent-blue",
-          checked ? "border-accent-blue/60 bg-accent-blue/70" : "border-white/20 bg-white/10",
+          "relative h-5 w-9 rounded-full border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-brand",
+          checked ? "border-brand bg-brand" : "border-field bg-fill",
           (disabled || saving) && "opacity-50",
         )}
       >
-        <span className={clsx("absolute top-0.5 h-3.5 w-3.5 rounded-full bg-white transition-transform", checked ? "translate-x-4" : "translate-x-0.5")} />
+        <span className={clsx("absolute top-0.5 h-3.5 w-3.5 rounded-full transition-transform", checked ? "translate-x-4 bg-inverse" : "translate-x-0.5 bg-field")} />
       </span>
-      <span aria-hidden="true" className="w-12 text-text-secondary">{saving ? "Saving…" : checked ? "On" : "Off"}</span>
+      <span aria-hidden="true" className="w-12 text-muted">{saving ? "Saving…" : checked ? "On" : "Off"}</span>
     </label>
   );
 }

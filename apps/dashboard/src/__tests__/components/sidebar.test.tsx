@@ -27,11 +27,11 @@ describe('Sidebar on workspace pages', () => {
     fetchMock.mockImplementation((url: string) => Promise.resolve(answerProjects(String(url)) ?? jsonResponse({ data: [], total: 7, limit: 1, offset: 0 })));
   });
 
-  it('shows the workspace sections as operable headers, and no project page', () => {
+  it('shows the workspace sections by name, and no project page', () => {
     render(<Sidebar />, { wrapper: ProjectsProvider });
     expect(screen.getByText('Recurrsive')).toBeInTheDocument();
     for (const label of ['Workspace', 'Integrations', 'People']) {
-      expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: label })).toBeInTheDocument();
     }
     for (const label of ['Projects', 'Schedules', 'Rules', 'Settings', 'Webhooks', 'Notifications', 'Users', 'SSO', 'Audit trail']) {
       expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
@@ -43,13 +43,15 @@ describe('Sidebar on workspace pages', () => {
     expect(screen.getByRole('link', { name: 'Projects' })).toHaveAttribute('aria-current', 'page');
   });
 
-  it('collapses and expands a section from its header button', () => {
+  it('narrows to its icons, each still named, and stays so in this browser', () => {
+    const first = render(<Sidebar />, { wrapper: ProjectsProvider });
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(screen.queryByText('Recurrsive')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Users' })).toHaveAttribute('title', 'Users');
+    first.unmount();
     render(<Sidebar />, { wrapper: ProjectsProvider });
-    const header = screen.getByRole('button', { name: 'People' });
-    expect(header).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(header);
-    expect(header).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
+    expect(screen.getByText('Recurrsive')).toBeInTheDocument();
   });
 
   it('counts Batch as part of Projects', () => {
@@ -145,7 +147,7 @@ describe('a project\'s pages, grouped', () => {
   it('every page is in exactly one group, in the order of the job', async () => {
     const { PROJECT_NAV, projectNavFor } = await import('@/lib/navigation');
     const groups = projectNavFor('werhythm-production', 'WeRhythm');
-    expect(groups.map((g) => g.label)).toEqual(['WeRhythm', 'WeRhythm: Understand', 'WeRhythm: Share and set up']);
+    expect(groups.map((g) => g.label)).toEqual(['WeRhythm', 'Understand', 'Share and set up']);
     const hrefs = groups.flatMap((g) => g.items.map((i) => i.href.replace('/projects/werhythm-production', '')));
     expect([...hrefs].sort()).toEqual(PROJECT_NAV.map((i) => i.href).sort());
     expect(groups[0]!.items.map((i) => i.label)).toEqual(['Overview', 'Opportunities', 'Findings']);

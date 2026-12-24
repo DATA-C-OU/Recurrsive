@@ -1,10 +1,10 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
-import { SkipToContent } from '@/components/SkipToContent';
 import { SITE_URL } from '@/lib/site';
+import { THEME_SCRIPT } from '../../../../packages/brand/theme';
 
 // Downloaded when the site is built and served from this origin: visiting the site contacts nobody else
 const inter = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-inter' });
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     template: '%s | Recurrsive',
   },
   description:
-    'Recurrsive analyses TypeScript, JavaScript and Python repositories, including how they call language models, and turns its findings into ranked opportunities with evidence, confidence and effort estimates. A later analysis shows whether the rule still detects the pattern.',
+    'Recurrsive analyzes TypeScript, JavaScript, Python and Go repositories and turns its findings into ranked opportunities with evidence, confidence and effort estimates. A later analysis shows whether the rule still detects the pattern.',
   keywords: [
     'engineering intelligence',
     'software analysis',
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Recurrsive: engineering intelligence for your codebase',
     description:
-      'Know what to fix next in a TypeScript, JavaScript or Python repository, with the evidence, and check what a later analysis detects.',
+      'Know what to fix next in a TypeScript, JavaScript, Python or Go repository, with the evidence, and check what a later analysis detects.',
     type: 'website',
     locale: 'en_US',
     siteName: 'Recurrsive',
@@ -42,15 +42,22 @@ export const metadata: Metadata = {
   },
 };
 
+/** The browser's own bar, in the page's color; choosing another theme changes it with the page. */
+export const viewport: Viewport = { themeColor: '#f9fafb' };
+
 export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable}`}>
+    // The script below may have named a theme on this element before React reads it
+    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>
-        <SkipToContent />
+        <a href="#main-content" className="skip-nav">Skip to main content</a>
         <Navbar />
         <main id="main-content">{children}</main>
         <Footer />

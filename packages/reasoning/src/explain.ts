@@ -139,7 +139,7 @@ function ruleIdOf(o: Opportunity): string {
 function priorityText(o: Opportunity): string {
   // As computed while it is open: deciding it (priority 0) must not make its explanation stale
   const p = priorityBreakdown({ ...o, status: 'proposed' });
-  return `Priority (rule engine; open opportunities are ranked by it, the risk a fix removes per hour of work): ${priorityFormula(p)}; score ${p.score} (1 − e^(−priority/10)). Severity weights: ${SEVERITY_WEIGHTS_TEXT}.`;
+  return `Priority (rule engine; open opportunities are ranked by it, the risk a fix removes per hour of work): ${priorityFormula(p)}. Severity weights: ${SEVERITY_WEIGHTS_TEXT}.`;
 }
 
 /** The rule engine's effort estimate and how it was made. */

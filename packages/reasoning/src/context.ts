@@ -19,15 +19,15 @@
  */
 
 import type { FileRole, Lookup, ProjectFacts, SymbolFact } from '@recurrsive/core';
-import { addUnder, plural, inTextOrder } from '@recurrsive/core';
-import { excerptOf, renderExcerpt, type Checkout, type Excerpt } from './excerpt.js';
+import { addUnder, excerptOf, inTextOrder, plural, renderExcerpt, type CodeExcerpt } from '@recurrsive/core';
+import type { Checkout } from '@recurrsive/engine';
 
 /** A piece of evidence: what it is, and its numbered lines. */
 export interface Evidence {
   /** What it is, as the debaters and the people reading the debate see it. */
   label: string;
   file: string;
-  excerpt: Excerpt;
+  excerpt: CodeExcerpt;
   /** A note under the lines (what else was found and not shown). */
   note?: string;
 }
@@ -42,7 +42,7 @@ export function renderEvidence(e: Evidence): string {
 export class ShownLines {
   private readonly byFile = new Map<string, Map<number, string>>();
 
-  add(file: string, excerpt: Excerpt): void {
+  add(file: string, excerpt: CodeExcerpt): void {
     let lines = this.byFile.get(file);
     if (!lines) this.byFile.set(file, (lines = new Map()));
     for (const l of excerpt.lines) lines.set(l.n, l.text);
@@ -408,7 +408,7 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
   // Names the construct uses that resolve, from the line, to a few definitions not shown: the evidence line's
   // first. A member (`x.get`) resolves through a value's type, which the analysis does not know, and a key or a
   // parameter (`name: …`) is not a use: a debater may still ask for them.
-  const definitionLookups = (file: string, line: number, excerpt: Excerpt, shown: ShownLines): Lookup[] => {
+  const definitionLookups = (file: string, line: number, excerpt: CodeExcerpt, shown: ShownLines): Lookup[] => {
     if (!CODE_FILE.test(file)) return [];
     const out: Lookup[] = [];
     const ordered = [...excerpt.lines].sort((a, b) => Number(b.n === line) - Number(a.n === line) || a.n - b.n);

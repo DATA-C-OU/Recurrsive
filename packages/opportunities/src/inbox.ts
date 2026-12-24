@@ -1,0 +1,157 @@
+/**
+ * @module @recurrsive/opportunities/inbox
+ *
+ * What to do now. Every opportunity that asks something, or that the latest
+ * analysis closed, once: in the first section it fits, in the order they are
+ * worth a person's time, each with why it stands there and the one thing to
+ * do about it. The dashboard's Overview, the CLI, the API and MCP all read
+ * this, so "what is next" has one answer.
+ */
+
+import type { GateHit, KeptCode, Opportunity, OpportunityStatus, Severity } from '@recurrsive/core';
+import { inTextOrder, placeLine } from '@recurrsive/core';
+import { rankingOf, rankOpportunities, SEVERITY_WEIGHT, type Ranking } from './ranking.js';
+import { isClosed } from './status.js';
+
+/** The sections, the first that fits an opportunity being the one it is in. */
+export const INBOX_SECTIONS = {
+  came_back: { title: 'Came back', says: 'Verified as fixed before, and found again.' },
+  fails_gate: { title: 'Fails the gate', says: 'What stands between the project and passing.' },
+  to_decide: { title: 'Needs a decision', says: 'Accept it to take it on, or reject it with the reason.' },
+  to_fix: { title: 'Accepted', says: 'Decided. The analysis after the fix verifies it.' },
+  to_verify: { title: 'Waiting for an analysis', says: 'Marked fixed. The next analysis says whether it is.' },
+  to_know: { title: 'For information', says: 'Nothing to do about it now: it waits on something outside the project, or only tells you.' },
+  verified: { title: 'Fixed', says: 'Verified by the latest analysis.' },
+  gone: { title: 'Gone, not counted as fixed', says: 'The latest analysis no longer finds it, and nothing shows that somebody fixed it.' },
+} as const;
+
+export type InboxSectionKey = keyof typeof INBOX_SECTIONS;
+
+/** What an opportunity asks of a person now; nothing of one that is for information, or that the latest analysis closed. */
+export type InboxAction = 'decide' | 'fix' | 'analyze';
+
+export interface InboxItem {
+  id: string;
+  title: string;
+  severity: Severity;
+  category: Opportunity['category'];
+  status: OpportunityStatus;
+  /** Where it ranks among the open ones and what its priority is made of. */
+  ranking: Ranking;
+  confidence: number;
+  effort_hours: number | null;
+  /** How many places it was found in, and the first of them, named: `src/a.ts:12`, `SECURITY.md (missing)`. */
+  places: number;
+  first_place: string | null;
+  /** Why it stands in its section, in a sentence. */
+  why: string;
+  action: InboxAction | null;
+  /** The action in words, for a surface that has no button for it; empty when nothing is asked. */
+  next: string;
+}
+
+export interface InboxSection {
+  key: InboxSectionKey;
+  title: string;
+  says: string;
+  /** In rank order; the closed ones by severity. */
+  items: InboxItem[];
+}
+
+export interface Inbox {
+  /** The sections that hold something, in order. */
+  sections: InboxSection[];
+  /** The one thing to do next: the first item that asks something. Null when nothing does. */
+  next: InboxItem | null;
+  /** How many opportunities ask something. */
+  open: number;
+}
+
+export interface InboxInput {
+  /** Every opportunity of the project, closed ones included. */
+  opportunities: readonly Opportunity[];
+  /** Those the project's gate fails on. */
+  failing: readonly GateHit[];
+  /** When the latest analysis started: what was closed since is what it closed. */
+  since: string;
+  /** The code kept with that analysis: it knows a file the project does not have from a line in one. */
+  kept?: KeptCode | null;
+}
+
+const ACTION: Readonly<Record<OpportunityStatus, InboxAction | null>> = {
+  proposed: 'decide', accepted: 'fix', in_progress: 'fix', implemented: 'analyze', validated: null, rejected: null, archived: null,
+};
+
+/** The section an opportunity is in; none for one closed before the latest analysis, or by a person. */
+function sectionOf(o: Opportunity, fails: boolean, since: string): InboxSectionKey | undefined {
+  if (isClosed(o)) {
+    if (o.status === 'validated') return (o.validated_at ?? '') >= since ? 'verified' : undefined;
+    return o.status === 'archived' && o.resolution !== undefined && o.updated_at >= since ? 'gone' : undefined;
+  }
+  if (o.came_back_at) return 'came_back';
+  if (fails) return 'fails_gate';
+  // A finding of severity `info` says there is nothing to do yet; accepted, it is work like any other
+  if (o.status === 'proposed') return o.severity === 'info' ? 'to_know' : 'to_decide';
+  return o.status === 'implemented' ? 'to_verify' : 'to_fix';
+}
+
+/** What to do about an opportunity, in words. */
+function nextOf(o: Opportunity, action: InboxAction | null): string {
+  switch (action) {
+    case 'decide': return 'Decide: accept it, or reject it with the reason.';
+    case 'fix': return 'Fix it, then analyze again: the analysis verifies the fix.';
+    case 'analyze':
+      // A rule that reads the git history sees a fix only as the history moves: its own first step says when
+      return o.validation.verified_by === 'history' ? o.validation.steps[0]?.description ?? '' : 'Analyze again: the analysis verifies the fix.';
+    default: return '';
+  }
+}
+
+/** Why an opportunity stands in its section. */
+function whyThere(o: Opportunity, section: InboxSectionKey, ranking: Ranking, hit: GateHit | undefined): string {
+  const rank = `Rank ${ranking.rank} of ${ranking.of}: ${ranking.formula}.`;
+  switch (section) {
+    case 'came_back': return o.decision_reason ?? `Found again on ${o.came_back_at!.slice(0, 10)}, after it was verified as fixed.`;
+    case 'fails_gate': {
+      const whose = hit!.stated_by === 'rule' ? ` for ${hit!.rule ?? 'its rule'}` : hit!.stated_by === 'category' ? ` for ${o.category}` : '';
+      return `The gate fails at "${hit!.threshold}" or above${whose}. ${rank}`;
+    }
+    case 'to_verify': return o.implemented_at ? `Marked fixed on ${o.implemented_at.slice(0, 10)}.` : 'Marked fixed.';
+    case 'verified': return o.actual_impact?.summary ?? 'Verified by re-analysis.';
+    case 'gone': return o.decision_reason ?? 'No longer detected.';
+    case 'to_fix': return `${o.status === 'in_progress' ? 'Being worked on' : 'Accepted'}, not fixed yet. ${o.actual_impact ? `${o.actual_impact.summary} ` : ''}${rank}`;
+    // What ranks above it may be decided on already: that nobody decided on this one is why it stands here
+    case 'to_decide': return `Nobody has decided on it yet. ${rank}`;
+    case 'to_know': return 'Of severity "info": it counts for nothing in the ranking and the health index.';
+  }
+}
+
+/** What to do now, of all a project's opportunities. */
+export function inboxOf({ opportunities, failing, since, kept }: InboxInput): Inbox {
+  const rankings = rankingOf(opportunities);
+  const hits = new Map(failing.map((h) => [h.id, h]));
+  const held = new Map<InboxSectionKey, InboxItem[]>();
+  for (const o of rankOpportunities(opportunities)) {
+    const section = sectionOf(o, hits.has(o.id), since);
+    if (!section) continue;
+    const ranking = rankings.get(o.id)!;
+    const [first] = o.locations;
+    const action = section === 'to_know' ? null : ACTION[o.status];
+    const items = held.get(section) ?? [];
+    held.set(section, items);
+    items.push({
+      id: o.id, title: o.title, severity: o.severity, category: o.category, status: o.status, ranking,
+      confidence: o.confidence, effort_hours: o.effort.estimated_hours ?? null,
+      places: o.locations.length, first_place: first ? placeLine(first, kept) : null,
+      why: whyThere(o, section, ranking, hits.get(o.id)), action, next: nextOf(o, action),
+    });
+  }
+  // What is closed has no rank: the gravest first
+  for (const key of ['verified', 'gone'] as const) held.get(key)?.sort((a, b) => SEVERITY_WEIGHT[b.severity] - SEVERITY_WEIGHT[a.severity] || inTextOrder(a.title, b.title));
+  const sections = (Object.keys(INBOX_SECTIONS) as InboxSectionKey[]).flatMap((key) => {
+    const items = held.get(key);
+    return items ? [{ key, ...INBOX_SECTIONS[key], items }] : [];
+  });
+  const asking = sections.flatMap((s) => s.items).filter((i) => i.action !== null);
+  return { sections, next: asking[0] ?? null, open: asking.length };
+}

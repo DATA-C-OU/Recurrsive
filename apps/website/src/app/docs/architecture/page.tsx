@@ -57,7 +57,7 @@ export default function ArchitecturePage() {
         <p>
           One opportunity per rule, aggregating its findings, with effort from a per-rule model and impact quantified only from evidence.
           Ranking: <code>Σ weight(severity of each location) × confidence ÷ max(1, hours)</code>, the risk a fix removes per hour of
-          work (Weighted Shortest Job First), with weights critical 40, high 10, medium 3, low 1, info 0.3.
+          work (Weighted Shortest Job First), with weights critical 40, high 10, medium 3, low 1, and info 0 (nothing to do about it yet).
         </p>
       </Section>
 

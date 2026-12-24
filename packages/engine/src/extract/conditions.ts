@@ -6,6 +6,7 @@
  * reader's (./ts-carried.ts, ./python-carried.ts).
  */
 
+import type { ArgumentPlace } from '@recurrsive/core';
 import type { Limit } from './carried-values.js';
 
 /** What a check says of a value: an expression, and what is known of what it gives, or of each of the items it gives. */
@@ -15,6 +16,19 @@ export interface Check<N> {
   items?: true;
   /** The check is written as its opposite (`x not in ALLOWED`). */
   negated?: boolean;
+  /** A function of the project says it (`if err := validName(name); err != nil`): what the value may be then is for whoever reads that function to say, and `limit` says nothing. */
+  by?: { to: string; at: ArgumentPlace };
+}
+
+/** What is known as code runs, for whoever walks its statements. */
+export interface Known<N> {
+  /** What a condition says where it was true, or false. */
+  when(condition: N, is: boolean): ReadonlyArray<Check<N>>;
+  /** What checks say holds from here on. */
+  know(checks: ReadonlyArray<Check<N>>): void;
+  /** A round of a loop starts; and the loop is over, having gone through all it was given. */
+  roundStarts(loop: N): void;
+  roundEnds(loop: N): (() => void) | undefined;
 }
 
 /** How a language writes conditions. */
@@ -66,6 +80,6 @@ export class Said<N extends object> {
   }
 
   private same(a: Check<N>, b: Check<N>): boolean {
-    return a.limit === b.limit && a.items === b.items && this.conditions.text(a.value) === this.conditions.text(b.value);
+    return a.limit === b.limit && a.items === b.items && a.by?.to === b.by?.to && a.by?.at === b.by?.at && this.conditions.text(a.value) === this.conditions.text(b.value);
   }
 }

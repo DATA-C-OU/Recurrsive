@@ -15,7 +15,7 @@ import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager, rankOpportunities, reconcileOpportunities, type Outcome } from '@recurrsive/opportunities';
 import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
 import type { ReasoningRecord } from '@recurrsive/reasoning';
-import { analyzeProject, outputDirectoryOf, readStoredAnalysis, reconcileScopeOf, userFactCacheFile, describeCoverage, evaluateGate, healthIndex, healthOfPoints, productionEstimators, readProductionMetrics, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
+import { analyzeProject, outputDirectoryOf, readStoredAnalysis, reconcileScopeOf, userFactCacheFile, describeCoverage, evaluateGate, healthIndex, healthOfPoints, productionEstimators, projectInbox, readProductionMetrics, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, type AnalysisCoverage, type ProductionSignals, type ProjectInbox } from '@recurrsive/engine';
 import type {
   Finding,
   GateRulesInForce,
@@ -24,7 +24,7 @@ import type {
   ProjectBrief,
   ProjectInfo,
 } from '@recurrsive/core';
-import { createLogger, nowISO } from '@recurrsive/core';
+import { createLogger, nowISO, type KeptCode } from '@recurrsive/core';
 import type { ReportInput } from '@recurrsive/presentation';
 
 const logger = createLogger({ context: { component: 'mcp:state' } });
@@ -52,10 +52,12 @@ export interface AnalysisCache {
   explanations?: ReasoningRecord;
   /** The model's brief of this analysis (where to start, likely noise, what drives the health index), while it still describes it. */
   brief?: ProjectBrief;
-  /** ISO-8601 timestamp of when this cache was populated. */
   /** The commit analyzed, when the project is a git work tree. */
   commit?: string;
+  /** ISO-8601 timestamp of when this cache was populated. */
   analyzedAt: string;
+  /** When the analysis started: what it closed is dated then. */
+  startedAt: string;
   /** Duration of the analysis in milliseconds. */
   durationMs: number;
   /** Locations suppressed in the repository (recurrsive-ignore, .recurrsiveignore), and suppressions to fix. */
@@ -66,6 +68,8 @@ export interface AnalysisCache {
   coverage: AnalysisCoverage;
   /** The gate rules in force for the project: its own, read from its configuration, or the defaults. */
   gate: GateRulesInForce;
+  /** The lines of code the results point at. */
+  code: KeptCode;
 }
 
 // ---------------------------------------------------------------------------
@@ -216,10 +220,12 @@ export class ServerState {
         invalid: run.suppressions.invalid.map((i) => `${i.loc.file}:${i.loc.line}: ${i.problem}`),
       },
       analyzedAt: nowISO(),
+      startedAt: run.startedAt,
       durationMs: Date.now() - start,
       ...(production ? { production } : {}),
       coverage: run.coverage,
       gate: run.gate,
+      code: run.code,
       ...(run.facts.commit ? { commit: run.facts.commit } : {}),
     };
     this.analysisCache = cache;
@@ -284,6 +290,7 @@ export class ServerState {
       project: { name: this.getProjectInfo().name, commit: cache.commit ?? null },
       analyzedAt: cache.analyzedAt,
       findings: cache.findings,
+      code: cache.code,
       opportunities: this.getOpportunities().list(),
       coverage: cache.coverage,
       gate: cache.gate,
@@ -296,6 +303,13 @@ export class ServerState {
     const cache = this.getAnalysisCache();
     this.assertInitialized();
     return evaluateGate({ opportunities: this.getOpportunities().list(), coverage: cache!.coverage, inForce: cache!.gate });
+  }
+
+  /** What to do now in the analyzed project: the answer every surface gives. */
+  inbox(): ProjectInbox {
+    const cache = this.getAnalysisCache();
+    this.assertInitialized();
+    return projectInbox({ opportunities: this.getOpportunities().list(), coverage: cache!.coverage, inForce: cache!.gate, since: cache!.startedAt, kept: cache!.code });
   }
 
   getAnalysisCache(): AnalysisCache | null {

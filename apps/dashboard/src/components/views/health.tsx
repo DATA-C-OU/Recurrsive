@@ -1,6 +1,7 @@
 "use client";
 
 import { plural } from '@/lib/format';
+import { More } from "@/components/opens";
 import { Page, Section } from "@/components/page";
 import { DataView } from "@/components/data-state";
 import ScoreGauge from "@/components/score-gauge";
@@ -24,15 +25,14 @@ export default function HealthPage() {
             <Section title="Codebase health" description={h.analyzed_at ? `Analyzed ${formatDateTime(h.analyzed_at)}` : undefined}>
               <div className="flex flex-col items-center gap-4">
                 <ScoreGauge value={h.overall_health} size={150} label="Health" />
-                <p className="text-sm text-text-secondary">
+                <p className="text-sm text-muted">
                   {plural(h.finding_count, 'finding')} · {plural(h.opportunity_count, 'open opportunity', 'open opportunities')}
                 </p>
                 {h.formula && (
-                  <details className="w-full text-xs text-text-secondary">
-                    <summary className="cursor-pointer text-text-primary">How is this computed?</summary>
-                    <p className="mt-1">{h.formula} Each dimension: 100 × e^(−findings / (10 × size)).</p>
-                    <p className="mt-1">{sizeSentence(h.coverage.product_lines, h.size)}</p>
-                  </details>
+                  <More summary="How is this computed?" className="w-full text-xs text-muted">
+                    <p>{h.formula} Each dimension: 100 × e^(−findings / (10 × size)).</p>
+                    <p>{sizeSentence(h.coverage.product_lines, h.size)}</p>
+                  </More>
                 )}
               </div>
             </Section>
@@ -44,26 +44,26 @@ export default function HealthPage() {
             {(h) => (
               <Section title="Dimensions" description="Score per dimension (0–100); a score below 100 opens the findings it counts. A dimension none of whose rules ran is not measured.">
                 {Object.keys(h.dimensions).length === 0 ? (
-                  <p className="text-sm text-text-secondary">The server reported no dimension scores.</p>
+                  <p className="text-sm text-muted">The server reported no dimension scores.</p>
                 ) : (
                   <ul className="space-y-3">
                     {Object.entries(h.dimensions).map(([dim, value]) => (
                       <li key={dim}>
                         <div className="mb-1 flex justify-between text-sm">
-                          <span className="text-text-secondary">{humanize(dim)}</span>
+                          <span className="text-muted">{humanize(dim)}</span>
                           <DimensionScore dimension={dim} score={value} />
                         </div>
                         {/* None of its rules ran: there is no score to draw, and an empty bar would read as zero */}
                         {value !== null && (
                           <div
-                            className="h-2 overflow-hidden rounded-full bg-white/10"
+                            className="h-2 overflow-hidden rounded-full bg-fill-strong"
                             role="meter"
                             aria-label={humanize(dim)}
                             aria-valuemin={0}
                             aria-valuemax={100}
                             aria-valuenow={value}
                           >
-                            <div className="h-full rounded-full bg-blue-500" style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+                            <div className="h-full rounded-full bg-brand" style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
                           </div>
                         )}
                       </li>

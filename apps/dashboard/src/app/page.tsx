@@ -45,14 +45,14 @@ function CreateProjectForm({ onCreated, onCancel }: { onCreated: () => void; onC
   }
 
   return (
-    <form onSubmit={submit} className="glass-card space-y-3 p-5" aria-label="New project">
-      <h2 className="text-sm font-semibold text-text-primary">New project</h2>
+    <form onSubmit={submit} className="card space-y-3 p-5" aria-label="New project">
+      <h2 className="text-sm font-semibold text-ink">New project</h2>
       <div className="grid gap-3 md:grid-cols-2">
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">Name</span>
           <input required value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
         </label>
-        <label className="text-xs text-text-secondary">
+        <label className="text-xs text-muted">
           <span className="mb-1 block">Repository (path on the API server, or git URL)</span>
           <input
             required
@@ -63,7 +63,7 @@ function CreateProjectForm({ onCreated, onCancel }: { onCreated: () => void; onC
           />
         </label>
       </div>
-      <label className="block text-xs text-text-secondary">
+      <label className="block text-xs text-muted">
         <span className="mb-1 block">Branch (optional; git URLs only)</span>
         <input
           value={branch}
@@ -72,12 +72,12 @@ function CreateProjectForm({ onCreated, onCancel }: { onCreated: () => void; onC
           className={inputClass}
         />
       </label>
-      <label className="block text-xs text-text-secondary">
+      <label className="block text-xs text-muted">
         <span className="mb-1 block">Description (optional)</span>
         <input value={description} onChange={(e) => setDescription(e.target.value)} className={inputClass} />
       </label>
       {error && (
-        <p role="alert" className="text-sm text-red-200">
+        <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       )}
@@ -110,21 +110,21 @@ function ProjectRow({
 }) {
   const href = `/projects/${encodeURIComponent(project.slug)}`;
   return (
-    <li className="glass-card flex flex-wrap items-center gap-4 p-4">
-      <FolderGit2 className="h-5 w-5 shrink-0 text-accent-purple" aria-hidden="true" />
+    <li className="card flex flex-wrap items-center gap-4 p-4">
+      <FolderGit2 className="h-5 w-5 shrink-0 text-brand" aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        <Link href={href} className="text-sm font-semibold text-text-primary hover:underline">
+        <Link href={href} className="text-sm font-semibold text-ink hover:underline">
           {project.name}
         </Link>
-        <p className="truncate text-xs text-text-secondary">
+        <p className="truncate text-xs text-muted">
           <code>{project.repository}</code>{project.branch ? <> · branch <code>{project.branch}</code></> : null}
         </p>
-        <p className="mt-0.5 text-xs text-text-secondary">
+        <p className="mt-0.5 text-xs text-muted">
           {project.lastAnalysis ? `Last analyzed ${formatDateTime(project.lastAnalysis)} · health ${project.healthScore}${project.engineChanged ? ` · ${OTHER_ENGINE}` : ''}` : 'Not analyzed yet'}
           {project.language ? ` · ${humanize(project.language)}` : ''}{project.frameworks?.length ? ` · ${project.frameworks.join(', ')}` : ''}
         </p>
         {(analyzing || ahead !== null) && (
-          <p className="mt-0.5 text-xs text-state-info" data-testid="project-in-line">
+          <p className="mt-0.5 text-xs text-info" data-testid="project-in-line">
             {analyzing ? 'Being analyzed now.' : `Waits its turn to be analyzed. ${placeInLine(ahead ?? 0)}.`}
           </p>
         )}
@@ -188,7 +188,7 @@ function FirstAnalysis() {
       description={
         canAnalyze ? (
           <div className="space-y-3 text-left">
-            <p>Paste a repository&apos;s git URL: Recurrsive registers it as a project, clones and analyses it (usually under a minute) and opens it.</p>
+            <p>Paste a repository&apos;s git URL: Recurrsive registers it as a project, clones and analyzes it (usually under a minute) and opens it.</p>
             <form onSubmit={analyze} className="flex flex-col gap-2 sm:flex-row" aria-label="Analyze a repository">
               <label className="sr-only" htmlFor="first-repo">Git URL</label>
               <input
@@ -206,7 +206,7 @@ function FirstAnalysis() {
                 {starting ? 'Cloning…' : 'Analyze'}
               </button>
             </form>
-            {error && <p role="alert" className="text-sm text-red-200">{error}</p>}
+            {error && <p role="alert" className="text-sm text-danger">{error}</p>}
             {started && <AnalysisStatusBar status={status.data} />}
             <p className="text-xs">
               Private repository? {isAdmin ? <>Add a read-only token for its host under <Link href="/settings" className="underline">Settings → Repository access</Link> first.</> : 'An admin adds a read-only token for its host first.'}
@@ -233,7 +233,7 @@ export default function ProjectsPage() {
   return (
     <Page
       title="Projects"
-      subtitle="Every repository this workspace analyses; open one to see its results"
+      subtitle="Every repository this workspace analyzes; open one to see its results"
       actions={
         canEdit ? (
           <>

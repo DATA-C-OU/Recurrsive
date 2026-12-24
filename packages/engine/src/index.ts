@@ -5,6 +5,7 @@
  * {@link ProjectFacts}. Shared by the CLI, MCP server and API server.
  */
 
+export { Checkout, sourceExcerpt } from './checkout.js';
 export { extractFacts, isCheckedCode } from './facts.js';
 export { FileFactCache, userFactCacheFile } from './fact-cache.js';
 export { extractorVersion, engineVersion } from './code-version.js';
@@ -31,6 +32,8 @@ export type { AnalysisCoverage, CoverageReport, EvidenceCoverageSkip } from './c
 export { describeLookup, lookupVulnerabilities, osvSource, privateScopes, withoutDuplicates } from './vulnerabilities.js';
 export type { AdvisorySource } from './vulnerabilities.js';
 export { DEFAULT_GATE, describeGateRules, describeGateVerdict, evaluateGate, withFailOn } from './gate.js';
+export { projectInbox } from './inbox.js';
+export type { ProjectInbox } from './inbox.js';
 export { analyzeChange, changeLine, changeMarkdown, headDescription } from './change.js';
 export type { ChangeOptions, ChangeReport, FindingChange, SideAnalysis } from './change.js';
 export type { GateInput } from './gate.js';
@@ -41,5 +44,5 @@ export {
 export type { MetricSeries, ParsedMetrics, ProductionAlert, ProductionSignals, ReadMetricsOptions } from './runtime.js';
 export { applySuppressions, extractInlineSuppressions, parseIgnoreFile, IGNORE_FILE } from './suppressions.js';
 export type { SuppressedLocation, SuppressionResult } from './suppressions.js';
-export { outputDirectoryOf, readStoredAnalysis } from './stored-analysis.js';
+export { outputDirectoryOf, readStoredAnalysis, readStoredCode, writeStoredCode } from './stored-analysis.js';
 export type { StoredAnalysis } from './stored-analysis.js';

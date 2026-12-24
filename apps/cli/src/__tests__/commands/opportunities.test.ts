@@ -72,6 +72,7 @@ vi.mock('../../output/terminal.js', () => ({
   info: vi.fn(),
   bold: vi.fn((t: string) => t),
   cyan: vi.fn((t: string) => t),
+  withCode: vi.fn((t: string) => t),
   dim: vi.fn((t: string) => t),
   green: vi.fn((t: string) => t),
   yellow: vi.fn((t: string) => t),
@@ -130,6 +131,7 @@ function makeOpportunity(overrides: Record<string, unknown> = {}) {
     evidence: [],
     locations: [],
     validation: { steps: [], success_criteria: [] },
+    reasoning: { proposer: 'rule:architecture.test' },
     ...overrides,
   };
 }
@@ -364,7 +366,7 @@ describe('registerOpportunitiesCommand', () => {
       );
       // where it ranks among the open ones, and the formula with its numbers
       const printed = consoleSpy.mock.calls.map((c: unknown[]) => String(c[0])).join('\n');
-      expect(printed).toMatch(/Priority: {3}rank 1 of 1 open, score \d\.\d\d/);
+      expect(printed).toMatch(/rank 1 of 1 open/);
       expect(printed).toMatch(/severity [\d.]+ \(\d+ locations?\) × confidence \d+% ÷ [\d.]+ hours? of effort = [\d.]+/);
     });
 
@@ -404,13 +406,12 @@ describe('registerOpportunitiesCommand', () => {
       setOpportunities(opp);
 
       const { runAction } = createFakeProgram();
-      await runAction({ accept: 'opp-001' });
+      await runAction({ accept: ['opp-001'] });
 
       expect(mockManagerInstance.updateStatus).toHaveBeenCalledWith(
         'opp-001',
         'accepted',
         expect.any(String),
-        {},
       );
       expect(mockManagerInstance.save).toHaveBeenCalled();
       expect(success).toHaveBeenCalledWith(
@@ -423,7 +424,7 @@ describe('registerOpportunitiesCommand', () => {
       setOpportunities(opp);
 
       const { runAction } = createFakeProgram();
-      await runAction({ reject: 'opp-001', reason: 'Not needed' });
+      await runAction({ reject: ['opp-001'], reason: 'Not needed' });
 
       expect(mockManagerInstance.updateStatus).toHaveBeenCalledWith(
         'opp-001',
@@ -443,7 +444,7 @@ describe('registerOpportunitiesCommand', () => {
       });
 
       const { runAction } = createFakeProgram();
-      await runAction({ accept: 'bad-id' });
+      await runAction({ accept: ['bad-id'] });
 
       expect(termError).toHaveBeenCalledWith(
         expect.stringContaining('Opportunity not found'),

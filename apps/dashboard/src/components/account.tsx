@@ -16,12 +16,13 @@ import { useApi } from '@/hooks/useApi';
 import { changePassword, getSessions, revokeOtherSessions, revokeSession } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { formatDateTime, describeClient } from '@/lib/format';
+import { Tag } from '@/components/callout';
 import { PASSWORD_MAX, PASSWORD_MIN, validatePassword } from '@/lib/validation';
 
 function Feedback({ result }: { result: { ok: boolean; message: string } | null }) {
   if (!result) return null;
   return (
-    <p role={result.ok ? 'status' : 'alert'} className={`text-sm ${result.ok ? 'text-green-200' : 'text-red-200'}`}>
+    <p role={result.ok ? 'status' : 'alert'} className={`text-sm ${result.ok ? 'text-success' : 'text-danger'}`}>
       {result.message}
     </p>
   );
@@ -60,11 +61,11 @@ export function ChangePasswordForm() {
 
   return (
     <form onSubmit={submit} className="grid gap-3 md:grid-cols-3" noValidate aria-label="Change password">
-      <label className="text-xs text-text-secondary">
+      <label className="text-xs text-muted">
         <span className="mb-1 block">Current password</span>
         <input required type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={inputClass} />
       </label>
-      <label className="text-xs text-text-secondary">
+      <label className="text-xs text-muted">
         <span className="mb-1 block">New password ({PASSWORD_MIN}+ characters)</span>
         <input
           required
@@ -77,7 +78,7 @@ export function ChangePasswordForm() {
           className={inputClass}
         />
       </label>
-      <label className="text-xs text-text-secondary">
+      <label className="text-xs text-muted">
         <span className="mb-1 block">Confirm new password</span>
         <input required type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
       </label>
@@ -128,17 +129,17 @@ export function SessionsPanel() {
       }
     >
       <Feedback result={result} />
-      <DataView state={sessions} loadingLabel="Loading sessions…" isEmpty={isEmptyList} empty={<p className="text-sm text-text-secondary">No sessions.</p>}>
+      <DataView state={sessions} loadingLabel="Loading sessions…" isEmpty={isEmptyList} empty={<p className="text-sm text-muted">No sessions.</p>}>
         {(list) => (
-          <ul className="divide-y divide-white/5">
+          <ul className="divide-y divide-line">
             {list.map((s) => (
               <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                 <div className="min-w-0">
-                  <p className="text-text-primary" title={s.user_agent ?? undefined}>
+                  <p className="text-ink" title={s.user_agent ?? undefined}>
                     {describeClient(s.user_agent)}
-                    {s.current && <span className="ml-2 rounded-full bg-blue-500/15 px-2 py-0.5 text-xs text-blue-100">this browser</span>}
+                    {s.current && <Tag tone="info" className="ml-2">this browser</Tag>}
                   </p>
-                  <p className="text-xs text-text-secondary">
+                  <p className="text-xs text-muted">
                     {s.ip_address ?? 'unknown address'} · signed in {formatDateTime(s.created_at)} via {s.method ?? 'password'} · last seen{' '}
                     {formatDateTime(s.last_seen_at)} · expires {formatDateTime(s.expires_at)}
                   </p>

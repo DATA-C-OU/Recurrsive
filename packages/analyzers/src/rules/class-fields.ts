@@ -39,6 +39,12 @@ export class ClassFields {
     return cls === undefined || this.ix.symbol(cls)?.enumerates ? 'plain' : { cls, list: type.list };
   }
 
+  /** The object a type of the project names, where a program is held to its types (Go); undefined for a text, or a type nobody here can read. */
+  declared(file: string, type: string, list?: true): OfClass | undefined {
+    const cls = this.ix.callGraph.classNamed(file, type);
+    return cls === undefined ? undefined : { cls, list };
+  }
+
   /** What is at a path of an object: another object, `plain`, or undefined for a text, or what its class does not say. */
   at(of: OfClass, path: string): OfClass | 'plain' | undefined {
     let there: OfClass | 'plain' | undefined = of;

@@ -7,23 +7,28 @@
  */
 
 // Manager
-export { OpportunityManager, OpportunityNotFoundError, InvalidTransitionError, STATUS_TRANSITIONS } from './manager.js';
+export { OpportunityManager, OpportunityNotFoundError, InvalidTransitionError, NothingToUndoError, STATUS_TRANSITIONS } from './manager.js';
 export { CLOSED_STATUSES, isClosed } from './status.js';
 export type { OpportunityFilters } from './manager.js';
 
 // Ranking
-export { computeScore, priority, priorityBreakdown, priorityFormula, rankingOf, rankOpportunities, severityTotal, SEVERITY_WEIGHT, SEVERITY_WEIGHTS_TEXT } from './ranking.js';
+export { priority, priorityBreakdown, priorityFormula, rankingOf, rankOpportunities, severityTotal, SEVERITY_WEIGHT, SEVERITY_WEIGHTS_TEXT } from './ranking.js';
 
 // Deterministic builder (findings → opportunities)
 export { buildOpportunities, tShirt } from './builder.js';
 export type { BuildOptions, ImpactEstimator } from './builder.js';
 export type { PriorityBreakdown, Ranking } from './ranking.js';
 
+// What an opportunity is made of, case by case, with the code of each
+export { casesOf } from './cases.js';
+export type { CasesSize, OpportunityCase, OpportunityCases } from './cases.js';
+
+// What to do now
+export { INBOX_SECTIONS, inboxOf } from './inbox.js';
+export type { Inbox, InboxAction, InboxInput, InboxItem, InboxSection, InboxSectionKey } from './inbox.js';
+
 // SARIF export
 export { exportToSarif } from './sarif.js';
-
-// Markdown export
-
 
 // Outcome verification and calibration feedback
 export { describeOutcomes, outcomeCounts, reconcileOpportunities, ruleFeedback, ruleOf } from './outcomes.js';

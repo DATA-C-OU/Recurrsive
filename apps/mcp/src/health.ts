@@ -13,7 +13,7 @@ import { healthIndex, HEALTH_INDEX_EXPLANATION, type AnalysisCoverage, type Heal
 export { HEALTH_INDEX_EXPLANATION };
 
 /**
- * The full index: overall and each dimension with its score, level and
+ * The full index: overall and each dimension with its score and
  * finding count. A dimension none of whose rules ran has no score.
  */
 export function computeHealthIndex(findings: readonly Finding[], coverage: AnalysisCoverage): HealthIndex {

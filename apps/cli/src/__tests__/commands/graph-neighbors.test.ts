@@ -36,7 +36,6 @@ let written = '';
 async function run(...args: string[]): Promise<string> {
   out = [];
   await createProgram().parseAsync(['node', 'recurrsive', 'graph', ...args]);
-  // eslint-disable-next-line no-control-regex
   return out.join('\n').replace(/\u001b\[[0-9;]*m/g, '');
 }
 

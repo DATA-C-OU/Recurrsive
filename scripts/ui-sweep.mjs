@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Every page of the dashboard, signed in, at each width, in a real browser:
- * what a person sees and what an assistive technology reads.
+ * Every page of the dashboard, signed in, at each width and in both themes,
+ * in a real browser: what a person sees and what an assistive technology reads.
  *
  *   SWEEP_URL=https://app.example.com SWEEP_USER=… SWEEP_PASSWORD=… node scripts/ui-sweep.mjs
  *
- * For each page and width it records the page's title and main heading, the
+ * For each page and view it records the page's title and main heading, the
  * WCAG 2.1 A and AA violations axe finds, whether the page scrolls sideways,
  * console errors, requests the page made that failed, and a screenshot; and
  * it reports two pages that share a title (a tab, the history and a screen
@@ -14,13 +14,16 @@
  * workspace pages are visited for every role the account may see; project
  * pages for each project (SWEEP_PROJECTS: slugs, comma-separated; default all),
  * with the first opportunity, finding and system-map entity each lists links to.
+ * What opens over a page (the palette, the account's menu, a decision's form)
+ * is read open as well, in the first project (`OPENED`).
  *
  * A public site (the website) is swept the same way without an account:
  * SWEEP_PAGES lists its paths (comma-separated), or is `sitemap` for the
  * pages the site's own /sitemap.xml lists (so a page added to the site is
  * swept without anyone remembering to list it here); nothing is signed in to.
  *
- * SWEEP_VIEWS: widths, default "1440,390". SWEEP_OUT: where the report and
+ * SWEEP_VIEWS: widths, `-dark` after one for the dark theme (the choice a person
+ * makes in the page, kept as the page keeps it); default "1440,390,1440-dark". SWEEP_OUT: where the report and
  * screenshots go (default a temporary directory). SWEEP_EXECUTABLE: a browser
  * to launch instead of Playwright's own. The account is signed out at the end;
  * credentials are read from the environment and never printed.
@@ -41,7 +44,11 @@ const AXE = require.resolve('axe-core/axe.min.js');
 const BASE = (process.env.SWEEP_URL ?? 'http://localhost:3001').replace(/\/$/, '');
 const USER = process.env.SWEEP_USER;
 const PASSWORD = process.env.SWEEP_PASSWORD;
-const VIEWS = (process.env.SWEEP_VIEWS ?? '1440,390').split(',').map((w) => Number(w.trim())).filter((w) => w > 0);
+const VIEWS = (process.env.SWEEP_VIEWS ?? '1440,390,1440-dark').split(',').map((v) => {
+  const m = /^(\d+)(-dark)?$/.exec(v.trim());
+  if (!m) throw new Error(`SWEEP_VIEWS holds "${v}": a view is a width, or a width and -dark`);
+  return { name: m[0], width: Number(m[1]), theme: m[2] ? 'dark' : 'light' };
+});
 const ONLY = process.env.SWEEP_PROJECTS?.split(',').map((s) => s.trim()).filter(Boolean);
 const OUT = process.env.SWEEP_OUT ?? mkdtempSync(join(tmpdir(), 'recurrsive-sweep-'));
 
@@ -84,7 +91,7 @@ const PROJECT = navigationPages('PROJECT_NAV');
 /** The detail pages a project's lists link to: the first of each is visited. */
 const DETAILS = [['/opportunities', /\/opportunities\/[^/?#]+$/], ['/findings', /\/findings\/[^/?#]+$/], ['/system-map', /\/system-map\/[^/?#]+$/]];
 
-const shotName = (path, width) => `${(path.replace(/^\//, '').replace(/[^a-z0-9]+/gi, '_') || 'home').slice(0, 80)}-${width}.png`;
+const shotName = (path, view) => `${(path.replace(/^\//, '').replace(/[^a-z0-9]+/gi, '_') || 'home').slice(0, 80)}-${view}.png`;
 
 async function signIn(page) {
   await page.goto(`${BASE}/login`, { waitUntil: 'networkidle' });
@@ -100,13 +107,33 @@ async function linksMatching(page, pattern) {
   return [...new Set(hrefs.filter((h) => pattern.test(h)))];
 }
 
-/** What one page says and how it behaves at one width. */
-async function visit(page, path, width, errors, failed) {
+/** What a person opens on a page, which no address shows: each on a project's page, by the name it is reported under. */
+const OPENED = [
+  { on: '/opportunities', what: 'the palette open', open: (page) => page.getByRole('button', { name: 'Search or go to…' }).click() },
+  { on: '/opportunities', what: 'the palette searching', open: async (page) => {
+    await page.keyboard.press('Control+k');
+    await page.getByRole('combobox', { name: /go to a page/ }).fill('server');
+    await page.getByRole('group', { name: 'Code' }).waitFor();
+  } },
+  { on: '/opportunities', what: 'the keys listed', open: (page) => page.keyboard.press('?') },
+  { on: '/opportunities', what: 'the account menu open', open: (page) => page.getByRole('button', { name: /account menu/ }).click() },
+  { on: '/opportunities', what: 'several selected, to be rejected', open: async (page) => {
+    await page.getByRole('checkbox', { name: 'Select all' }).check();
+    await page.getByRole('group', { name: 'Decide on the selected opportunities' }).getByRole('button', { name: /^Reject/ }).click();
+  } },
+];
+
+/** What one page says and how it behaves in one view, as it is or with something opened on it. */
+async function visit(page, path, view, errors, failed, opened) {
   errors.length = 0;
   failed.length = 0;
   const response = await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle', timeout: 60_000 });
   // Pages that load in steps settle on their content, not on the first paint
   await page.waitForTimeout(400);
+  if (opened) {
+    await opened.open(page);
+    await page.waitForTimeout(200);
+  }
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   const title = await page.title();
   const h1 = (await page.locator('h1').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
@@ -116,10 +143,13 @@ async function visit(page, path, width, errors, failed) {
     const r = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }, resultTypes: ['violations'] });
     return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.length, targets: v.nodes.slice(0, 3).map((n) => n.target.join(' ')) }));
   });
-  const shot = shotName(path, width);
-  await page.screenshot({ path: join(OUT, 'shots', shot), fullPage: true });
+  const theme = await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+  if (theme !== view.theme) errors.push(`drawn in ${theme} where ${view.theme} was chosen`);
+  const shot = shotName(opened ? `${path} ${opened.what}` : path, view.name);
+  // What is open stands in the window, not on the length of the page
+  await page.screenshot({ path: join(OUT, 'shots', shot), fullPage: !opened });
   return {
-    path, width, status: response?.status() ?? null, title, h1, overflow, axe,
+    path, ...(opened ? { opened: opened.what } : {}), view: view.name, status: response?.status() ?? null, title, h1, overflow, axe,
     // A console error that only reports a refused request the page expects says nothing more than the request
     consoleErrors: errors.filter((e) => !(EXPECTED.length && failed.some((f) => EXPECTED.some((x) => x.test(f))) && /status of 4\d\d/.test(e))),
     failedRequests: failed.filter((f) => !EXPECTED.some((x) => x.test(f))),
@@ -131,8 +161,10 @@ const browser = await chromium.launch(process.env.SWEEP_EXECUTABLE ? { executabl
 const pages = [];
 let exit = 0;
 try {
-  for (const width of VIEWS) {
-    const context = await browser.newContext({ viewport: { width, height: width >= 1024 ? 900 : 844 }, deviceScaleFactor: 1 });
+  for (const view of VIEWS) {
+    const context = await browser.newContext({ viewport: { width: view.width, height: view.width >= 1024 ? 900 : 844 }, deviceScaleFactor: 1 });
+    // As a person's own choice in the page is kept (packages/brand/theme.ts)
+    if (view.theme !== 'light') await context.addInitScript((theme) => localStorage.setItem('recurrsive-theme', theme), view.theme);
     const page = await context.newPage();
     const errors = [];
     const failed = [];
@@ -145,23 +177,24 @@ try {
       if (why !== 'net::ERR_ABORTED') failed.push(`failed ${r.method()} ${new URL(r.url()).pathname}: ${why}`);
     });
     if (PUBLIC) {
-      for (const path of PUBLIC) pages.push(await visit(page, path, width, errors, failed));
+      for (const path of PUBLIC) pages.push(await visit(page, path, view, errors, failed));
       await context.close();
       continue;
     }
-    for (const path of SIGNED_OUT) pages.push(await visit(page, path, width, errors, failed));
+    for (const path of SIGNED_OUT) pages.push(await visit(page, path, view, errors, failed));
     await signIn(page);
-    for (const path of WORKSPACE) pages.push(await visit(page, path, width, errors, failed));
+    for (const path of WORKSPACE) pages.push(await visit(page, path, view, errors, failed));
     await page.goto(`${BASE}/projects`, { waitUntil: 'networkidle' });
     const projects = (await linksMatching(page, /^\/projects\/[^/]+$/)).filter((p) => !ONLY || ONLY.includes(p.split('/')[2]));
     for (const project of projects) {
-      for (const sub of PROJECT) pages.push(await visit(page, `${project}${sub}`, width, errors, failed));
+      for (const sub of PROJECT) pages.push(await visit(page, `${project}${sub}`, view, errors, failed));
       for (const [list, pattern] of DETAILS) {
         await page.goto(`${BASE}${project}${list}`, { waitUntil: 'networkidle' });
         const [first] = await linksMatching(page, pattern);
-        if (first) pages.push(await visit(page, first, width, errors, failed));
+        if (first) pages.push(await visit(page, first, view, errors, failed));
       }
     }
+    if (projects[0]) for (const opened of OPENED) pages.push(await visit(page, `${projects[0]}${opened.on}`, view, errors, failed, opened));
     // Leave no session behind: the dashboard's own sign-out revokes it on the server
     await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST' }));
     await context.close();
@@ -175,13 +208,13 @@ try {
 
 // Two different pages with one title cannot be told apart in a tab, the history or a screen reader's list
 const byTitle = new Map();
-for (const p of pages) byTitle.set(`${p.width} ${p.title}`, [...(byTitle.get(`${p.width} ${p.title}`) ?? []), p.path]);
+for (const p of pages) byTitle.set(`${p.view} ${p.title}`, [...(byTitle.get(`${p.view} ${p.title}`) ?? []), p.path]);
 for (const p of pages) {
-  const same = byTitle.get(`${p.width} ${p.title}`).filter((other) => other !== p.path);
+  const same = byTitle.get(`${p.view} ${p.title}`).filter((other) => other !== p.path);
   p.sharesTitleWith = [...new Set(same)];
 }
 const problems = pages.filter((p) => p.axe.length > 0 || p.overflow > 0 || p.consoleErrors.length > 0 || p.failedRequests.length > 0 || p.sharesTitleWith.length > 0);
-writeFileSync(join(OUT, 'report.json'), `${JSON.stringify({ url: BASE, views: VIEWS, pages }, null, 1)}\n`);
+writeFileSync(join(OUT, 'report.json'), `${JSON.stringify({ url: BASE, views: VIEWS.map((v) => v.name), pages }, null, 1)}\n`);
 for (const p of problems) {
   const said = [
     ...p.axe.map((v) => `axe ${v.impact} ${v.id} (${v.nodes}): ${v.help}`),
@@ -190,7 +223,7 @@ for (const p of problems) {
     ...p.consoleErrors.map((e) => `console: ${e}`),
     ...p.failedRequests.map((r) => `request: ${r}`),
   ];
-  console.log(`${p.path} @${p.width}\n  ${said.join('\n  ')}`);
+  console.log(`${p.path}${p.opened ? ` with ${p.opened}` : ''} @${p.view}\n  ${said.join('\n  ')}`);
 }
 console.log(`${pages.length} page views, ${problems.length} with a problem; report and screenshots in ${OUT}`);
 if (exit === 0 && problems.length > 0) exit = 1;

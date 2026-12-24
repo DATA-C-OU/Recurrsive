@@ -18,16 +18,16 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
 
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 p-6">
-      <div className="glass-card w-full max-w-lg p-8 text-center">
-        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-orange-400/10">
-          <AlertTriangle className="h-8 w-8 text-orange-300" aria-hidden="true" />
+      <div className="card w-full max-w-lg p-8 text-center">
+        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-danger/10">
+          <AlertTriangle className="h-8 w-8 text-danger" aria-hidden="true" />
         </div>
-        <h1 className="mb-2 text-xl font-semibold text-text-primary">This page could not be shown</h1>
-        <p className="mb-6 text-sm leading-relaxed text-text-secondary">
+        <h1 className="mb-2 text-xl font-semibold text-ink">This page could not be shown</h1>
+        <p className="mb-6 text-sm leading-relaxed text-muted">
           Something failed while drawing it. Trying again usually works; if it keeps failing, tell your administrator
           {error.digest ? (
             <>
-              {' '}and give them this reference: <code className="text-text-primary">{error.digest}</code>
+              {' '}and give them this reference: <code className="text-ink">{error.digest}</code>
             </>
           ) : null}
           .

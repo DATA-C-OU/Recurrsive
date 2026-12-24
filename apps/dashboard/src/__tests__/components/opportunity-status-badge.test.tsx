@@ -4,13 +4,13 @@ import { OpportunityStatusBadge } from '../../components/opportunity-status-badg
 import type { OpportunityStatus } from '../../lib/api';
 
 const CASES: Array<[OpportunityStatus, string, string]> = [
-  ['proposed', 'Proposed', 'text-accent-purple'],
-  ['accepted', 'Accepted', 'text-state-info'],
-  ['in_progress', 'In progress', 'text-state-info'],
-  ['implemented', 'Marked fixed', 'text-state-warning'],
-  ['validated', 'Fix verified', 'text-state-success'],
-  ['rejected', 'Rejected', 'text-text-secondary'],
-  ['archived', 'Archived', 'text-text-secondary'],
+  ['proposed', 'Proposed', 'text-muted'],
+  ['accepted', 'Accepted', 'text-info'],
+  ['in_progress', 'In progress', 'text-info'],
+  ['implemented', 'Marked fixed', 'text-warning'],
+  ['validated', 'Fix verified', 'text-success'],
+  ['rejected', 'Rejected', 'text-muted'],
+  ['archived', 'Archived', 'text-muted'],
 ];
 
 describe('OpportunityStatusBadge', () => {

@@ -1,6 +1,6 @@
 {
-  "about": "Flaws planted on purpose in public training projects, of the four kinds the rules follow request data to: a query, a command, code that is evaluated, and the address a server connects to. Listed from each project's own documentation and its code, whether or not a rule reports them; a query at the line its text is written. `held_out` marks the projects nobody had looked at while the rules for their language were built: their flaws were listed before the rules were run on them, and `held_out_first_run` is what the rules found there before anyone read what they missed.",
-  "held_out_first_run": { "JavaScript": { "found": 13, "planted": 16 }, "Python": { "found": 10, "planted": 15 } },
+  "about": "Flaws planted on purpose in public training projects, of the four kinds the rules follow request data to: a query, a command, code that is evaluated, and the address a server connects to. Listed from each project's own documentation and its code, whether or not a rule reports them; a query at the line its text is written. `held_out` marks the projects nobody had looked at while the rules for their language were built: their flaws were listed before the rules were run on them, and `held_out_first_run` is what the rules found there before anyone read what they missed. `safe` names places the project's own documentation, or its patched twin, says hold no flaw of that kind: the rule named is to say nothing there (with no line, nowhere in the file).",
+  "held_out_first_run": { "JavaScript": { "found": 13, "planted": 16 }, "Python": { "found": 10, "planted": 15 }, "Go": { "found": 19, "planted": 38 } },
   "repositories": [
     {
       "url": "https://github.com/NeuraLegion/brokencrystals",
@@ -203,6 +203,171 @@
         { "expects": "security.shell-command-from-input", "file": "main.py", "line": 172, "flaw": "POST /lookup writes the address into a shell command a helper runs" },
         { "expects": "security.dynamic-code-evaluation", "file": "main.py", "line": 379, "flaw": "POST /evaluate evaluates the expression it is sent" },
         { "expects": "security.sql-built-from-input", "file": "main.py", "line": 481, "flaw": "GET /listservices writes the category into a query's condition" }
+      ]
+    },
+    {
+      "url": "https://github.com/0c34/govwa",
+      "commit": "4058f79f31eeb4a36d8f1e64bba1f0c899646e6f",
+      "language": "Go",
+      "held_out": false,
+      "flaws": [
+        { "expects": "security.sql-built-from-input", "file": "vulnerability/sqli/function.go", "line": 37, "flaw": "GET /sqli1 writes the uid it is asked for into the query" }
+      ],
+      "safe": [
+        { "rule": "security.sql-built-from-input", "file": "vulnerability/sqli/function.go", "line": 69, "why": "the same lookup with the uid as a parameter" }
+      ]
+    },
+    {
+      "url": "https://github.com/sqreen/go-dvwa",
+      "commit": "822f4bf8d04972fc7af221e713726174a4ef10f4",
+      "language": "Go",
+      "held_out": false,
+      "flaws": [
+        { "expects": "security.sql-built-from-input", "file": "vulnerable/sql.go", "line": 69, "flaw": "/products writes the category it is asked for into the query" },
+        { "expects": "security.shell-command-from-input", "file": "vulnerable/system.go", "line": 9, "flaw": "/api/health runs the command it is given through a shell" }
+      ]
+    },
+    {
+      "url": "https://github.com/trailofbits/not-going-anywhere",
+      "commit": "3ea1a49de1c399633e513f0348752b7f0098b7c1",
+      "language": "Go",
+      "held_out": false,
+      "flaws": [
+        { "expects": "security.sql-built-from-input", "file": "cmd/friends_server_net/main.go", "line": 38, "flaw": "the call that adds a person writes the name into an INSERT" },
+        { "expects": "security.sql-built-from-input", "file": "cmd/friends_server_net/main.go", "line": 78, "flaw": "the call that finds a person writes the name into a LIKE" },
+        { "expects": "security.sql-built-from-input", "file": "cmd/friends_server_net/main.go", "line": 123, "flaw": "the call for a person's posts writes the name into the query" },
+        { "expects": "security.sql-built-from-input", "file": "cmd/friends_server_net/main.go", "line": 174, "flaw": "the call that adds a post writes the name and the post into an INSERT" }
+      ]
+    },
+    {
+      "url": "https://github.com/Contrast-Security-OSS/go-test-bench",
+      "commit": "92445700823205281369911a72b7127f18c8c9ed",
+      "language": "Go",
+      "held_out": false,
+      "flaws": [
+        { "expects": "security.request-chooses-server-url", "file": "internal/ssrf/ssrf.go", "line": 51, "flaw": "requests the address it is given, through a table of functions" },
+        { "expects": "security.shell-command-from-input", "file": "internal/injection/cmdi/cmd-injection.go", "line": 53, "flaw": "starts the program it is given, through a table of functions" },
+        { "expects": "security.shell-command-from-input", "file": "internal/injection/cmdi/cmd-injection.go", "line": 84, "flaw": "starts the program it is given with a context, through a table of functions" },
+        { "expects": "security.sql-built-from-input", "file": "internal/injection/sqli/sql-injection.go", "line": 56, "flaw": "writes what it is given into the query, through a table of functions" }
+      ]
+    },
+    {
+      "url": "https://github.com/synt0x-lab/gobreakx-vulnerable-go-web-app",
+      "commit": "1c8c0164027e25653c52552c08f45e7072658ff1",
+      "language": "Go",
+      "held_out": true,
+      "flaws": [
+        { "expects": "security.sql-built-from-input", "file": "internal/events/search_vuln.go", "line": 18, "flaw": "GET /orgs/{org}/events writes the term it is asked for into a LIKE" },
+        { "expects": "security.sql-built-from-input", "file": "internal/events/attendees.go", "line": 26, "flaw": "the attendee list is sorted by any name it is given that is not in its table of columns" },
+        { "expects": "security.sql-built-from-input", "file": "internal/reports/sales_vuln.go", "line": 17, "flaw": "the sales report writes the organization's stored name, which its owner chose, into the query" },
+        { "expects": "security.request-chooses-server-url", "file": "internal/events/fetch_vuln.go", "line": 20, "flaw": "the event import requests the address in the body" },
+        { "expects": "security.request-chooses-server-url", "file": "internal/webhooks/webhooks.go", "line": 146, "flaw": "a webhook is delivered to the stored address, checked only when it was registered" }
+      ],
+      "safe": [
+        { "rule": "security.sql-built-from-input", "file": "internal/events/public.go", "why": "ORDER BY from a table of column names, any other name refused" },
+        { "rule": "security.request-chooses-server-url", "file": "internal/events/partner.go", "why": "one path segment of a configured address, matched whole by a pattern" }
+      ]
+    },
+    {
+      "url": "https://github.com/rootxjs/grpc-goat",
+      "commit": "4aefc57e9df44d75fb92c0f8a2537b54213c51b7",
+      "language": "Go",
+      "held_out": true,
+      "flaws": [
+        { "expects": "security.sql-built-from-input", "file": "labs/grpc-007-sql-injection/server/main.go", "line": 89, "flaw": "the user directory writes the username of the call into a query" },
+        { "expects": "security.shell-command-from-input", "file": "labs/grpc-008-grpc-command-injection/server/main.go", "line": 42, "flaw": "the file listing gives the directory of the call to a shell" },
+        { "expects": "security.request-chooses-server-url", "file": "labs/grpc-009-ssrf/server/main.go", "line": 61, "flaw": "the image preview requests the address in the call" }
+      ]
+    },
+    {
+      "url": "https://github.com/Hardw01f/Vulnerability-goapp",
+      "commit": "6e51a892d449958074f216bb10e55e122d99440c",
+      "language": "Go",
+      "held_out": true,
+      "flaws": [
+        { "expects": "security.shell-command-from-input", "file": "pkg/admin/admin.go", "line": 53, "flaw": "the administrator's session cookie is written into a shell command that asks the database" },
+        { "expects": "security.shell-command-from-input", "file": "pkg/admin/admin.go", "line": 93, "flaw": "the administrator's sign-in writes the mail and the password into a shell command" },
+        { "expects": "security.shell-command-from-input", "file": "pkg/admin/admin.go", "line": 161, "flaw": "the list of users writes the user's name cookie into a shell command" },
+        { "expects": "security.shell-command-from-input", "file": "pkg/search/search.go", "line": 66, "flaw": "the search writes the word it is asked for into a shell command" }
+      ]
+    },
+    {
+      "url": "https://github.com/cokeBeer/go-sec-code",
+      "commit": "0e2709e693f9d0e46663ddb0545ed78fc2b2d4fd",
+      "language": "Go",
+      "held_out": true,
+      "flaws": [
+        { "expects": "security.shell-command-from-input", "file": "controllers/cmdi.go", "line": 30, "flaw": "lists the directory it is given through a shell" },
+        { "expects": "security.shell-command-from-input", "file": "controllers/cmdi.go", "line": 41, "flaw": "writes the request's Host header into a shell command" },
+        { "expects": "security.shell-command-from-input", "file": "controllers/cmdi.go", "line": 51, "flaw": "gives git an address that may be one of its options" },
+        { "expects": "security.sql-built-from-input", "file": "controllers/sqli.go", "line": 63, "flaw": "finds a user by an id written into the query" },
+        { "expects": "security.sql-built-from-input", "file": "controllers/sqli.go", "line": 87, "flaw": "finds a user by a name written into the query" },
+        { "expects": "security.sql-built-from-input", "file": "controllers/sqli.go", "line": 114, "flaw": "the field to search is written into a condition of a query builder" },
+        { "expects": "security.sql-built-from-input", "file": "controllers/sqli.go", "line": 133, "flaw": "the order asked for is handed to a query builder as it came" },
+        { "expects": "security.request-chooses-server-url", "file": "controllers/ssrf.go", "line": 29, "flaw": "requests the address it is given" },
+        { "expects": "security.request-chooses-server-url", "file": "controllers/ssrf.go", "line": 54, "flaw": "requests an address that a list of two forbidden names lets through" },
+        { "expects": "security.request-chooses-server-url", "file": "controllers/ssrf.go", "line": 74, "flaw": "requests an address that a filter of private addresses, checked by name, lets through" }
+      ],
+      "safe": [
+        { "rule": "security.shell-command-from-input", "file": "controllers/cmdi.go", "line": 67, "why": "the directory is matched by a filter first" },
+        { "rule": "security.request-chooses-server-url", "file": "controllers/ssrf.go", "line": 95, "why": "the address is matched with a list of allowed hosts first" }
+      ]
+    },
+    {
+      "url": "https://github.com/ShawkyZ/insecure-go-app",
+      "commit": "f77da533b872b5b8ce1e861cbb02bb020bdd4de9",
+      "language": "Go",
+      "held_out": true,
+      "flaws": [
+        { "expects": "security.sql-built-from-input", "file": "main.go", "line": 75, "flaw": "finds a user by a name written into the query" },
+        { "expects": "security.shell-command-from-input", "file": "main.go", "line": 99, "flaw": "gives the command it is asked for to a shell" }
+      ]
+    },
+    {
+      "url": "https://github.com/v0lka/ShopVault",
+      "commit": "7a0e9e8c8f499ffc8e6ba83a6cada96009849426",
+      "language": "Go",
+      "held_out": true,
+      "flaws": [
+        { "expects": "security.sql-built-from-input", "file": "backend/internal/handlers/admin.go", "line": 30, "flaw": "the orders of a user are found by an id written into the query" },
+        { "expects": "security.sql-built-from-input", "file": "backend/internal/handlers/admin.go", "line": 36, "flaw": "the orders in a state are found by a state written into the query" },
+        { "expects": "security.sql-built-from-input", "file": "backend/internal/handlers/products.go", "line": 104, "flaw": "the product search writes the word it is asked for into two LIKEs" },
+        { "expects": "security.request-chooses-server-url", "file": "backend/internal/handlers/admin.go", "line": 208, "flaw": "the webhook calls back the address in the body" },
+        { "expects": "security.request-chooses-server-url", "file": "backend/internal/handlers/products.go", "line": 135, "flaw": "the image proxy requests the address it is given" },
+        { "expects": "security.request-chooses-server-url", "file": "backend/internal/handlers/import.go", "line": 33, "flaw": "the import requests the address in the body" }
+      ]
+    },
+    {
+      "url": "https://github.com/manuelarte/gowasp",
+      "commit": "8fa794cc264ccbec596ce6f07be9510f99147b6f",
+      "language": "Go",
+      "held_out": true,
+      "flaws": [
+        { "expects": "security.sql-built-from-input", "file": "internal/users/repository.go", "line": 53, "flaw": "the sign-in writes the username into the query" }
+      ]
+    },
+    {
+      "url": "https://github.com/j3ssie/dynast-bench",
+      "commit": "b541c84865da7ba13846ec831814841b2ea7f334",
+      "language": "Go",
+      "held_out": true,
+      "flaws": [
+        { "expects": "security.sql-built-from-input", "file": "vulnerable-apps/golang/vuln/main.go", "line": 527, "flaw": "the post search writes the word it is asked for into two ILIKEs" },
+        { "expects": "security.sql-built-from-input", "file": "vulnerable-apps/golang/vuln/main.go", "line": 677, "flaw": "a report's results are found by its stored name, which its author chose, written into the query" },
+        { "expects": "security.shell-command-from-input", "file": "vulnerable-apps/golang/vuln/main.go", "line": 650, "flaw": "the export writes the name in the body into a shell command" },
+        { "expects": "security.request-chooses-server-url", "file": "vulnerable-apps/golang/vuln/main.go", "line": 696, "flaw": "requests the address it is given" },
+        { "expects": "security.sql-built-from-input", "file": "vulnerable-apps/gin/vuln/main.go", "line": 576, "flaw": "the timeline is found by the user's stored name, which the user chose, written into the query" },
+        { "expects": "security.shell-command-from-input", "file": "vulnerable-apps/gin/vuln/main.go", "line": 627, "flaw": "the thumbnail writes the size in the body into a shell command" },
+        { "expects": "security.request-chooses-server-url", "file": "vulnerable-apps/gin/vuln/main.go", "line": 674, "flaw": "a browser the server starts opens the address in the body" }
+      ],
+      "safe": [
+        { "rule": "security.sql-built-from-input", "file": "vulnerable-apps/golang/safe/main.go", "why": "the patched twin" },
+        { "rule": "security.shell-command-from-input", "file": "vulnerable-apps/golang/safe/main.go", "why": "the patched twin" },
+        { "rule": "security.request-chooses-server-url", "file": "vulnerable-apps/golang/safe/main.go", "why": "the patched twin: private addresses refused" },
+        { "rule": "security.shell-command-from-input", "file": "vulnerable-apps/gin/vuln/main.go", "line": 643, "why": "the size is an argument of its own, and no shell reads it" },
+        { "rule": "security.request-chooses-server-url", "file": "vulnerable-apps/gin/vuln/main.go", "line": 698, "why": "private addresses are refused first" },
+        { "rule": "security.sql-built-from-input", "file": "vulnerable-apps/gin/safe/main.go", "why": "the patched twin" },
+        { "rule": "security.shell-command-from-input", "file": "vulnerable-apps/gin/safe/main.go", "why": "the patched twin" }
       ]
     }
   ]

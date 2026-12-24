@@ -18,7 +18,7 @@ import type {
   Impact,
 } from '@recurrsive/core';
 import { OpportunitySchema } from '@recurrsive/core';
-import { computeScore, rankOpportunities } from './ranking.js';
+import { rankOpportunities } from './ranking.js';
 import { CLOSED_STATUSES } from './status.js';
 
 // ---------------------------------------------------------------------------
@@ -49,6 +49,14 @@ export class OpportunityNotFoundError extends Error {
   }
 }
 
+/** Nothing was decided on it since the latest analysis, or its latest decision was undone already. */
+export class NothingToUndoError extends Error {
+  constructor(readonly id: string) {
+    super('There is no decision to undo: none was made since the latest analysis, or it was undone.');
+    this.name = 'NothingToUndoError';
+  }
+}
+
 export { CLOSED_STATUSES } from './status.js';
 
 /**
@@ -70,7 +78,7 @@ export const STATUS_TRANSITIONS: Readonly<Record<OpportunityStatus, readonly Opp
 
 /** The requested status change is not allowed from the current status. */
 export class InvalidTransitionError extends Error {
-  constructor(readonly from: OpportunityStatus, readonly to: OpportunityStatus, readonly allowed: OpportunityStatus[]) {
+  constructor(readonly id: string, readonly from: OpportunityStatus, readonly to: OpportunityStatus, readonly allowed: OpportunityStatus[]) {
     super(
       to === 'validated'
         ? `"validated" is set by re-analysis, when the rule no longer fires where it did; mark the change "implemented" and run an analysis.`
@@ -137,7 +145,7 @@ export class OpportunityManager {
 
     const allowed = STATUS_TRANSITIONS[opp.status];
     if (!allowed.includes(status)) {
-      throw new InvalidTransitionError(opp.status, status, [...allowed]);
+      throw new InvalidTransitionError(id, opp.status, status, [...allowed]);
     }
     if (options.falsePositive !== undefined && status !== 'rejected') {
       throw new Error('Only a rejection can say whether the finding is a false positive.');
@@ -148,11 +156,19 @@ export class OpportunityManager {
     // decision it leaves does not follow it; other moves keep the last reason unless given a new one.
     const given = reason?.trim() ? reason : undefined;
     const decisionReason = given ?? (status === 'proposed' ? undefined : opp.decision_reason);
-    const { false_positive: _previous, decision_reason: _reason, ...rest } = opp;
+    const { false_positive, decision_reason, came_back_at, before_decision: _replaced, ...rest } = opp;
     const updated: Opportunity = {
       ...rest,
       status,
       updated_at: now,
+      before_decision: {
+        at: now,
+        status: opp.status,
+        ...(decision_reason !== undefined ? { decision_reason } : {}),
+        ...(false_positive !== undefined ? { false_positive } : {}),
+        ...(came_back_at !== undefined ? { came_back_at } : {}),
+        ...(opp.implemented_at !== undefined ? { implemented_at: opp.implemented_at } : {}),
+      },
       ...(decisionReason ? { decision_reason: decisionReason } : {}),
       implemented_at: status === 'implemented' ? now : opp.implemented_at,
       ...(status === 'rejected' ? { false_positive: options.falsePositive ?? false } : {}),
@@ -160,6 +176,23 @@ export class OpportunityManager {
 
     this.store.set(id, updated);
     return updated;
+  }
+
+  /**
+   * Undo the latest decision on an opportunity: it is again as it was before
+   * it, its earlier reason and its news of having come back included.
+   *
+   * @throws {NothingToUndoError} If nothing was decided since the latest analysis.
+   */
+  undo(id: string): Opportunity {
+    const opp = this.store.get(id);
+    if (!opp) throw new OpportunityNotFoundError(id);
+    if (!opp.before_decision) throw new NothingToUndoError(id);
+    const { before_decision, status: _status, decision_reason: _reason, false_positive: _wrong, came_back_at: _back, implemented_at: _done, ...rest } = opp;
+    const { at: _at, ...before } = before_decision;
+    const undone: Opportunity = { ...rest, ...before, updated_at: new Date().toISOString() };
+    this.store.set(id, undone);
+    return undone;
   }
 
   /**
@@ -306,16 +339,5 @@ export class OpportunityManager {
    */
   get count(): number {
     return this.store.size;
-  }
-
-  /**
-   * Get the composite score for a specific opportunity.
-   *
-   * @param id - Opportunity UUID
-   * @returns The composite score, or undefined if not found
-   */
-  getScore(id: string): number | undefined {
-    const opp = this.store.get(id);
-    return opp ? computeScore(opp) : undefined;
   }
 }

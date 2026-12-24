@@ -14,7 +14,7 @@ const fullConfig = {
   version: '1',
   project: { name: 'my-project' },
   analyzers: { enabled: ['security', 'ai'], disabled: ['docs'] },
-  output: { format: 'sarif' as const, directory: 'out' },
+  output: { format: 'sarif' as const, directory: 'out', code: false },
 };
 
 describe('RecurrsiveConfigSchema', () => {
@@ -23,7 +23,7 @@ describe('RecurrsiveConfigSchema', () => {
       version: '1',
       project: { name: 'test-project' },
       analyzers: { enabled: ['*'], disabled: [] },
-      output: { format: 'markdown', directory: '.recurrsive' },
+      output: { format: 'markdown', directory: '.recurrsive', code: true },
     });
   });
 
@@ -53,7 +53,7 @@ describe('RecurrsiveConfigSchema', () => {
   it('every part has a default: a file states only what it changes', () => {
     // An empty file is a valid one: the project is named after its package or directory by whoever loads it
     expect(RecurrsiveConfigSchema.parse({})).toEqual({
-      version: '1', analyzers: { enabled: ['*'], disabled: [] }, output: { format: 'markdown', directory: '.recurrsive' },
+      version: '1', analyzers: { enabled: ['*'], disabled: [] }, output: { format: 'markdown', directory: '.recurrsive', code: true },
     });
     // Its gate rules alone, say: the thresholds it leaves out are the defaults
     expect(RecurrsiveConfigSchema.parse({ gate: { fail_on: 'critical' } }).gate).toEqual({ fail_on: 'critical', warn_on: 'medium', categories: {}, rules: {} });

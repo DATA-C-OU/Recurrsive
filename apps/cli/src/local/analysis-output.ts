@@ -6,6 +6,7 @@
  *
  * - `findings.json`      — `Finding[]`
  * - `opportunities.json` — `OpportunityManager.save()` format
+ * - `code.json`          — the lines of code they point at (`KeptCode`)
  * - `analysis.json`      — run summary (project, commit, stats, counts…)
  * - `history.jsonl`      — one {@link RunRecord} per analyze run (appended)
  * - `graph.db`           — knowledge graph (SQLite)
@@ -21,7 +22,7 @@ import type { ReasoningRecord } from '@recurrsive/reasoning';
 import { OpportunityManager } from '@recurrsive/opportunities';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import type { RecurrsiveConfig } from '@recurrsive/core';
-import { engineVersion, type AnalysisCoverage } from '@recurrsive/engine';
+import { engineVersion, readStoredCode, type AnalysisCoverage } from '@recurrsive/engine';
 import type { ReportInput } from '@recurrsive/presentation';
 import { inTextOrder } from '@recurrsive/core';
 
@@ -163,6 +164,7 @@ export async function readReportInput(outputDir: string, gate: GateRulesInForce,
     project: { name: summary.project, commit: summary.commit ?? null },
     analyzedAt: summary.analyzed_at,
     findings,
+    code: await readStoredCode(outputDir),
     opportunities: manager.list(),
     coverage: summary.coverage ?? null,
     gate,

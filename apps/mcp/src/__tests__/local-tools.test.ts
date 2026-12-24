@@ -15,7 +15,7 @@ import type { AddressInfo } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { plural, VERSION, type GateVerdict } from '@recurrsive/core';
-import { analyzeProject, describeGateRules, describeGateVerdict, evaluateGate, scoreFindings } from '@recurrsive/engine';
+import { analyzeProject, describeGateRules, describeGateVerdict, evaluateGate, projectInbox, scoreFindings, type ProjectInbox } from '@recurrsive/engine';
 import { generateReport } from '@recurrsive/presentation';
 import { createServer } from '../server.js';
 import { state } from '../state.js';
@@ -64,16 +64,19 @@ describe('local tools on a real analysis', () => {
     const detail = await callTool('get_opportunity_detail', { id });
     expect(detail.isError).toBe(false);
     expect(detail.text).toContain(`**ID:** ${id}`);
-    expect(detail.text).toContain('## Evidence');
+    expect(detail.text).toContain('## What is wrong, and where');
 
-    // A problem of several statements (one per finding) is a list, in the detail and in the list of opportunities
+    // Every finding is a case, with the code of its places; the list of opportunities states them
     const run = await analyzeProject(dir);
     const several = run.opportunities.find((o) => o.problem.includes('\n'))!;
     const bullets = several.problem.split('\n').map((s) => `- ${s}`).join('\n');
-    expect((await callTool('get_opportunity_detail', { id: several.id })).text).toContain(`## Problem\n\n${bullets}\n`);
+    const cases = (await callTool('get_opportunity_detail', { id: several.id })).text;
+    several.problem.split('\n').forEach((statement, i) => expect(cases).toContain(`\n${i + 1}. ${statement}\n`));
+    const { file, start_line: line } = several.locations[0]!;
+    expect(cases).toMatch(new RegExp(`\n\`${file.replace(/[.]/g, '\\.')}:${line}[^\n]*\`\n\n\`\`\`\n[^]*\n +${line} \\| `));
     expect((await callTool('get_opportunities', { top_n: run.opportunities.length })).text).toContain(`**Problem:**\n\n${bullets}\n`);
     const one = run.opportunities.find((o) => !o.problem.includes('\n'))!;
-    expect((await callTool('get_opportunity_detail', { id: one.id })).text).toContain(`## Problem\n\n${one.problem}\n`);
+    expect((await callTool('get_opportunity_detail', { id: one.id })).text).toContain(`\n1. ${one.problem}\n`);
   });
 
   it('list_findings, query_graph and search_graph read the run\'s findings and graph', async () => {
@@ -145,6 +148,16 @@ describe('local tools on a real analysis', () => {
     expect(gate.rules_summary).toBe('Fails on an open opportunity at "high" or above, warns at "medium" or above (the default rules).');
     expect(gate.failing.length).toBeGreaterThan(0);
     expect(gate.warnings.length).toBeGreaterThan(0);
+  });
+
+  it('what_next names the first thing to do, and puts every open opportunity in one section', async () => {
+    const cache = state.getAnalysisCache()!;
+    const inbox = JSON.parse((await callTool('what_next')).text) as ProjectInbox;
+    expect(inbox).toEqual(projectInbox({ opportunities: cache.opportunities, coverage: cache.coverage, inForce: cache.gate, since: cache.startedAt, kept: cache.code }));
+    expect(inbox.sections[0]!.key).toBe('fails_gate');
+    expect(inbox.next).toEqual(inbox.sections[0]!.items[0]);
+    expect(inbox.next).toMatchObject({ action: 'decide', ranking: { rank: 1 } });
+    expect(inbox.sections.flatMap((s) => s.items)).toHaveLength(cache.opportunities.length);
   });
 
   it('check_gate reads the project\'s own rules from its configuration', async () => {
@@ -452,7 +465,7 @@ describe('local tools on a real analysis', () => {
 
       const detail = await callTool('get_opportunity_detail', { id: top.id });
       expect(detail.text).toContain('## How it was found');
-      expect(detail.text).toMatch(/## Priority\n\nRank 1 of \d+ open, score \d\.\d\d: severity [\d.]+ \(\d+ locations?\) × confidence \d+% ÷ [\d.]+ hours? of effort = [\d.]+\./);
+      expect(detail.text).toMatch(/## Priority\n\nRank 1 of \d+ open: severity [\d.]+ \(\d+ locations?\) × confidence \d+% ÷ [\d.]+ hours? of effort = [\d.]+\./);
       expect(detail.text).toContain('## Explanation');
       expect(detail.text).toContain('Written by a language model (claude-opus-5-5)');
       expect(detail.text).toContain('**Priority here:** Its weight comes from its severity and confidence');
