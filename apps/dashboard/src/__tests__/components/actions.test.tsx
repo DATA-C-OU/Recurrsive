@@ -6,7 +6,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { WithActions } from '../../components/with-actions';
 import { useActions } from '../../lib/actions';
 
@@ -39,6 +39,19 @@ describe('Keyboard shortcuts', () => {
     fireEvent.keyDown(screen.getByLabelText('Text'), { key: 'j' });
     for (const held of ['ctrlKey', 'metaKey', 'altKey']) fireEvent.keyDown(document.body, { key: 'j', [held]: true });
     expect(pressed).toHaveBeenCalledTimes(2);
+  });
+
+  it('answers from the moment the page is drawn', () => {
+    const atOnce = vi.fn();
+    // Runs as this is put on the page: nobody can press sooner
+    const Shown = () => {
+      useActions('page', 'This page', [{ key: 'j', says: 'Count', run: atOnce }]);
+      useLayoutEffect(() => { fireEvent.keyDown(document.body, { key: 'j' }); }, []);
+      return null;
+    };
+    const { rerender } = render(<WithActions>{null}</WithActions>);
+    rerender(<WithActions><Shown /></WithActions>);
+    expect(atOnce).toHaveBeenCalledOnce();
   });
 
   it('lists them with `?`, the page\'s own first, and nothing acts under the list', () => {

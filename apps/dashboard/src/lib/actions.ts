@@ -11,7 +11,7 @@
  * control that sends letters of its own (WCAG 2.1.4).
  */
 
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { useKept } from '@/hooks/useKept';
 
 export interface Action {
@@ -87,11 +87,12 @@ export function useKeysOn(): [boolean, (on: boolean) => void] {
 export function useActions(scope: ActionScope, name: string, actions: readonly Action[]): void {
   // The list changes when what it says does, not each time a page draws; what one runs is always the latest
   const latest = useRef(actions);
-  useEffect(() => {
+  // Said as the page is drawn, not a moment after: a key pressed the instant its list shows does what the list says
+  useLayoutEffect(() => {
     latest.current = actions;
   });
   const words = JSON.stringify(actions.map((a) => [a.says, a.key ?? null, a.repeats === true]));
-  useEffect(() => {
+  useLayoutEffect(() => {
     const named: ReadonlyArray<[string, string | null, boolean]> = JSON.parse(words);
     if (named.length === 0) return;
     const group: ActionGroup = {

@@ -107,9 +107,9 @@ describe('what the server keeps', () => {
 describe('the page', () => {
   it('shows every line of both tables', () => {
     render(<DataPage />);
-    const sent = within(screen.getByRole('region', { name: 'What Recurrsive sends' }));
+    const sent = within(screen.getByRole('group', { name: 'What Recurrsive sends' }));
     for (const s of SENT) expect(sent.getByText(s.to)).toBeInTheDocument();
-    const kept = within(screen.getByRole('region', { name: 'What the server keeps' }));
+    const kept = within(screen.getByRole('group', { name: 'What the server keeps' }));
     for (const k of KEPT) expect(kept.getByText(k.what)).toBeInTheDocument();
   });
 });

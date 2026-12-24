@@ -51,7 +51,7 @@ describe('Landing page', () => {
     const view = within(container);
     const rules = ANALYZER_DEFINITIONS.reduce((n, a) => n + a.rules.length, 0);
     expect(view.getByRole('heading', { level: 2, name: `${rules} rules in ${ANALYZER_DEFINITIONS.length} analyzers` })).toBeInTheDocument();
-    const rows = within(view.getByRole('region', { name: 'What each analyzer looks for' })).getAllByRole('row');
+    const rows = within(view.getByRole('group', { name: 'What each analyzer looks for' })).getAllByRole('row');
     for (const a of ANALYZER_DEFINITIONS) {
       const row = rows.find((r) => r.textContent?.startsWith(a.name));
       expect(within(row!).getAllByRole('cell')[1], a.name).toHaveTextContent(String(a.rules.length));
