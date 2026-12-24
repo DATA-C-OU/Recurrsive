@@ -149,12 +149,13 @@ function setOpportunities(...opps: any[]) {
  */
 function createFakeProgram() {
   let actionHandler:
-    | ((opts: Record<string, unknown>) => Promise<void>)
+    | ((id: string | undefined, opts: Record<string, unknown>) => Promise<void>)
     | null = null;
 
   const commandChain = {
     description: vi.fn().mockReturnThis(),
     alias: vi.fn().mockReturnThis(),
+    argument: vi.fn().mockReturnThis(),
     option: vi.fn().mockReturnThis(),
     action: vi.fn((fn: typeof actionHandler) => {
       actionHandler = fn;
@@ -173,7 +174,7 @@ function createFakeProgram() {
     commandChain,
     runAction: (opts: Record<string, unknown> = {}) => {
       if (!actionHandler) throw new Error('action not registered');
-      return actionHandler(opts);
+      return actionHandler(undefined, opts);
     },
   };
 }

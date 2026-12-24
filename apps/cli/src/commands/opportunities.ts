@@ -330,7 +330,7 @@ async function showPrompt(manager: OpportunityManager, ref: string, outputDir: s
   console.log(prompt);
 }
 
-/** --detail: one opportunity in full. */
+/** An id given: one opportunity in full. */
 async function showDetail(manager: OpportunityManager, ref: string, outputDir: string): Promise<void> {
   const opp = named(manager, ref);
   if (!opp) return;
@@ -377,7 +377,7 @@ function listOpportunities(manager: OpportunityManager, opts: OpportunitiesOptio
   ]);
   console.log(table(['', 'Title', 'Category', 'Kind', 'Status', 'Conf', 'ID'], rows));
   console.log('');
-  console.log(dim('  Use ') + cyan(`recurrsive opportunities --detail <id>`) + dim(' for full details.'));
+  console.log(dim('  Use ') + cyan(`recurrsive opportunities <id>`) + dim(' for full details.'));
   console.log(dim('  Use ') + cyan(`recurrsive opportunities --accept <id>`) + dim(' to accept an opportunity.'));
   console.log('');
 }
@@ -392,10 +392,11 @@ export function registerOpportunitiesCommand(program: Command): void {
     .command('opportunities')
     .alias('opps')
     .description('View and manage opportunities')
+    .argument('[id]', 'Show this opportunity in full: its id, or the first characters of it that the list shows')
     .option('--filter <category>', 'Filter by category')
     .option('--status <status>', 'Filter by status')
     .option('--top <n>', 'Show top N opportunities', wholeNumber())
-    .option('--detail <id>', 'Show full detail for an opportunity')
+    .option('--detail <id>', 'The same as giving the id alone')
     .option('--prompt <id>', 'Print the prompt that hands an opportunity to a coding agent, and nothing else')
     .option('--accept <id...>', 'Accept opportunities')
     .option('--reject <id...>', 'Reject opportunities')
@@ -404,7 +405,7 @@ export function registerOpportunitiesCommand(program: Command): void {
     .option('--reason <reason>', 'Reason for the decision')
     .option('--false-positive', 'With --reject: the finding is wrong here (lowers the rule\'s confidence for this project)')
     .option('--json', 'Output the list as JSON (with --filter, --status and --top)')
-    .action(async (opts: OpportunitiesOptions) => {
+    .action(async (id: string | undefined, opts: OpportunitiesOptions) => {
       const { config, projectRoot } = await loadConfig();
       const manager = await loadOpportunities(projectRoot, config.output.directory);
       // No analysis output is a failure (as for `health` and `gate`); an analysis that found none is not
@@ -426,9 +427,15 @@ export function registerOpportunitiesCommand(program: Command): void {
       const summary = await readAnalysisSummary(join(projectRoot, config.output.directory));
       if (!opts.json && !opts.prompt && summary && madeByAnotherEngine(summary)) warning(OTHER_ENGINE_NOTE);
       const decision = decisionIn(opts);
+      // An id beside a decision was meant as one more to decide on: say where it goes, decide on nothing
+      if (decision && id) {
+        error(`To ${decision} several, name them after the option: recurrsive opportunities --${decision} ${[...opts[decision]!, id].join(' ')}`);
+        process.exitCode = 1;
+        return;
+      }
       if (decision) await decide(manager, decision, opts, projectRoot, config.output.directory);
       else if (opts.prompt) await showPrompt(manager, opts.prompt, join(projectRoot, config.output.directory), summary?.commit);
-      else if (opts.detail) await showDetail(manager, opts.detail, join(projectRoot, config.output.directory));
+      else if (opts.detail ?? id) await showDetail(manager, (opts.detail ?? id)!, join(projectRoot, config.output.directory));
       else listOpportunities(manager, opts);
     });
 }

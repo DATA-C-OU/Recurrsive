@@ -569,7 +569,10 @@ export const OpportunitySchema = z.object({
    * closed it.
    */
   resolution: z.enum(['verified', 'no_longer_detected', 'suppressed']).optional(),
-  /** When an analysis found it again after it had been verified as fixed; kept until somebody decides on it. */
+  /**
+   * When an analysis opened it again after it had been closed: found again after it was verified as fixed, or
+   * found in more places than when it was rejected as a false positive. Kept until somebody decides on it.
+   */
   came_back_at: z.iso.datetime().optional(),
   /**
    * What the latest decision replaced and when, so that it can be undone as if

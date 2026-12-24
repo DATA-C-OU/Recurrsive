@@ -123,6 +123,16 @@ describe('inboxOf', () => {
     expect(why('fails')).toMatch(/^The gate fails at "high" or above\. Grew on 2026-12-20: 2 → 3 occurrences\. Rank \d of 2: /);
   });
 
+  it('what was rejected as a false positive and has more places stands first, with why it is open again', () => {
+    const rejected = opp('wrong', 'rejected', { false_positive: true, decision_reason: 'a constant' });
+    const more = { ...opp('wrong'), locations: [...rejected.locations, { file: 'src/new.ts', start_line: 3, start_column: 1 }] };
+    const { opportunities } = reconcileOpportunities([rejected, opp('other')], [more, opp('other')], AFTER, { sameEngine: true });
+    const inbox = inboxOf({ opportunities, failing: [], since: SINCE });
+    expect(inbox.sections.map((s) => [s.key, s.items.map((i) => i.id)])).toEqual([['came_back', ['wrong']], ['to_decide', ['other']]]);
+    expect(inbox.next).toMatchObject({ id: 'wrong', action: 'decide' });
+    expect(inbox.next!.why).toMatch(/^Open again on 2026-12-20: found in 1 more place than when it was rejected as a false positive \(2 → 3 occurrences\)\./);
+  });
+
   it('is empty when there is nothing', () => {
     expect(inboxOf({ opportunities: [], failing: [], since: SINCE })).toEqual({ sections: [], next: null, open: 0 });
   });

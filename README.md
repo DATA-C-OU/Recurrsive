@@ -232,7 +232,7 @@ it names.
 `--explain` is the model's reading, the same step the server and MCP run: an
 explanation of each open opportunity with a verdict on the locations it read,
 a debate on those verdicts, and a brief of the analysis. It is kept in
-`.recurrsive/` with the results (`opportunities --detail <id>` and the report
+`.recurrsive/` with the results (`opportunities <id>` and the report
 show it) and asked again only for what changed; an analysis without the flag
 asks no model, and drops what was written about code that has changed since.
 
@@ -246,7 +246,7 @@ coding agent: the places, how to fix them and how to check the fix. An
 opportunity's page opens Claude Code or Cursor with it, or copies it for any
 other; nothing is sent until you send it there.
 
-`recurrsive opportunities --detail <id>` shows what is wrong case by case, with
+`recurrsive opportunities <id>` shows what is wrong case by case, with
 the code of each place and the lines it points at marked. Where a rule followed
 calls to it, the steps from the request that starts them come first, each with
 its line. An analysis keeps a few lines around each of these for that, credentials redacted, in

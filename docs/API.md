@@ -132,8 +132,9 @@ the new address match no project and are recorded as ignored.
 
 What to do now: `GET /api/v1/inbox` answers `{ sections, next, open, gate,
 analyzed_at }`. Every opportunity that asks something is in `sections` once,
-in the first that fits it, in this order: `came_back` (verified as fixed, and
-found again), `fails_gate`, `to_decide`, `to_fix` (accepted), `to_verify`
+in the first that fits it, in this order: `came_back` (closed before and open
+again: verified as fixed and found again, or found in more places than when it
+was rejected as a false positive), `fails_gate`, `to_decide`, `to_fix` (accepted), `to_verify`
 (marked fixed). After them stand what asks for nothing: `to_know` (of severity
 `info`), and what the latest analysis closed, `verified` as a fix or `gone`
 without anything showing one. Only sections that hold something are given,
@@ -394,8 +395,15 @@ it is `recounted`, with its `cause`: `rule_changed`, `engine_changed` (another
 version of Recurrsive made the analysis before), `suppressed`, `not_judged`
 (its rule could not judge every file this time) or `code_unchanged` (the
 places left code nobody touched: a change elsewhere, or time for a rule that
-reads the history). `counts` says the cause in words. An opportunity a person
-closed (rejected, archived) is theirs: its count is not followed.
+reads the history). `counts` says the cause in words.
+
+A person's decision stands for what it was a decision about. An opportunity
+set aside as real but not worth doing, or archived, is theirs whatever is
+added to it: its count is not followed. One rejected as a false positive was
+judged by the places it had: found in more of them by the same rule and the
+same version of Recurrsive, it is open again (`grown`, with the reason on the
+opportunity), and the gate judges it. A single place accepted on purpose is
+written in the repository (`recurrsive-ignore`), where it stays accepted.
 
 Users: `POST /api/v1/invites` (admin) answers with the invitation link's token
 once; the server keeps only its hash, so a lost link is replaced by a new

@@ -138,4 +138,34 @@ describe('a count that moves between two analyses', () => {
     await analyze();
     expect(((await get('/api/v1/outcomes')) as Recorded[]).length).toBe(recorded);
   });
+
+  it('a rejection as a false positive covers the places it was made about; one as not worth doing covers the rule', async () => {
+    const reject = async (rule: string, falsePositive: boolean): Promise<Listed> => {
+      const o = await opportunityOf(rule);
+      const res = await app.inject({ method: 'PATCH', url: `/api/v1/opportunities/${o.id}`, headers: auth, payload: { status: 'rejected', reason: 'judged', false_positive: falsePositive } });
+      expect(res.statusCode, res.body).toBe(200);
+      return o;
+    };
+    const wrong = await reject(CREDENTIALS, true);
+    const unwanted = await reject(TOKENS, false);
+    net.calls.length = 0;
+
+    // One more of each is written
+    await writeFile(join(dir, 'src/third.ts'), `export const thirdKey = '${'AKIA'}${'W8ND2KV6PX4J'}${'TR5B'}';\nexport const inviteToken = Math.random().toString(36);\n`);
+    await analyze();
+
+    // What was judged wrong where it stood is open again, first in what to do, with why; the gate judges it
+    const reopened = await opportunityOf(CREDENTIALS);
+    expect(reopened).toMatchObject({ id: wrong.id, status: 'proposed' });
+    expect((reopened as Listed & { decision_reason: string }).decision_reason).toMatch(/^Open again on \d{4}-\d{2}-\d{2}: found in 1 more place than when it was rejected as a false positive \(2 → 3 occurrences\)\./);
+    expect((await outcomesOf(CREDENTIALS))[0]).toMatchObject({ kind: 'grown', before: 2, after: 3 });
+    const inbox = (await get('/api/v1/inbox')) as { sections: Array<{ key: string; items: Array<{ id: string }> }>; next: { id: string } };
+    expect(inbox.sections[0]).toMatchObject({ key: 'came_back', items: [expect.objectContaining({ id: wrong.id })] });
+    expect(inbox.next.id).toBe(wrong.id);
+    expect(net.calls.filter((c) => c.body['event'] === 'outcome.grown').map((c) => (c.body['data'] as Record<string, unknown>)['ruleId'])).toContain(CREDENTIALS);
+
+    // What was set aside as real but not worth doing stays set aside, and nothing is recorded of it
+    expect(await opportunityOf(TOKENS)).toMatchObject({ id: unwanted.id, status: 'rejected' });
+    expect((await outcomesOf(TOKENS))[0]).toMatchObject({ kind: 'progress' });
+  });
 });

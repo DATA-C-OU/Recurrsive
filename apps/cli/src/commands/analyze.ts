@@ -454,7 +454,7 @@ function printOpportunities({ run, open, reasoned }: Result, outputDir: string, 
   info(`What to do now, with the code: ${cyan('recurrsive next')}  ·  every one of them: ${cyan('recurrsive opportunities')}`);
   info(`Details: ${dim(join(outputDir, 'opportunities.json'))}`);
   const explained = open.filter((o) => o.explanation).length;
-  if (explained > 0) info(`${explained} of ${open.length} open ${open.length === 1 ? 'opportunity has' : 'opportunities have'} the model's reading: ${cyan('recurrsive opportunities --detail <id>')}`);
+  if (explained > 0) info(`${explained} of ${open.length} open ${open.length === 1 ? 'opportunity has' : 'opportunities have'} the model's reading: ${cyan('recurrsive opportunities <id>')}`);
 }
 
 /** The model's brief of the analysis: where to start, what looks like noise here, what drives the health index. */
