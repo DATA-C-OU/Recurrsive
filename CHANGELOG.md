@@ -19,6 +19,11 @@ they remain in the git history.
 - 53 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
 - `data.object-reconstruction-drops-fields`: a typed object copy that enumerates fields from a same-type source but silently omits others; deliberately limited to local, statically provable type/source evidence.
+- The website is text an assistant reads: every page is Markdown at its own
+  address with `.md` after it, or for whoever asks for `text/markdown`, made
+  from what the page is drawn from. `/llms.txt` lists them and
+  `/llms-full.txt` is all of them in one file. The documentation's pages stand
+  beside each other, each with its own contents and the page before and after.
 - The code is on the page. A finding and each case of an opportunity show the
   lines they point at, as they were in the analyzed commit, marked and
   colored, with the way to them on the repository's host; the model's reading

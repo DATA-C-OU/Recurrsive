@@ -1,12 +1,9 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Code, DocPage, Section } from '@/components/DocPage';
 import { INSTALL } from '@/lib/site';
+import { pageMetadata } from '@/lib/pages';
 
-export const metadata: Metadata = {
-  title: 'Getting started · Docs',
-  description: 'Analyze a repository with the CLI, gate pull requests in CI, run the server and dashboard, and connect an AI assistant over MCP.',
-};
+export const metadata = pageMetadata('/docs/getting-started');
 
 const CI_WORKFLOW = `name: recurrsive
 on: [pull_request]
@@ -39,7 +36,7 @@ const GATE_CONFIG = `{
 export default function GettingStartedPage() {
   return (
     <DocPage
-      badge="Getting started"
+      path="/docs/getting-started"
       title="Your first analysis"
       intro={<p>Recurrsive runs on Node.js 22. You need git and pnpm. Analysis is local: nothing leaves your machine unless you configure a language model for explanations, pass a metrics URL (one read of your deployment's metrics) or ask for the lookup of known vulnerabilities (the names and versions in your lockfiles, sent to osv.dev).</p>}
     >
@@ -165,7 +162,7 @@ docker compose -f docker/docker-compose.yml up --build -d
         </p>
       </Section>
 
-      <Section title="6. Give your AI assistant the analysis (MCP)">
+      <Section id="mcp" title="6. Give your AI assistant the analysis (MCP)">
         <Code label="Claude Code">{`claude mcp add recurrsive -- node /path/to/Recurrsive/apps/mcp/dist/bin.js`}</Code>
         <p>
           The assistant can then analyze a directory of your machine, query the knowledge graph and read findings and opportunities, so its
@@ -183,13 +180,6 @@ docker compose -f docker/docker-compose.yml up --build -d
           The key acts as you, never above your current role. When the server cannot be reached, refuses the key or has not analyzed
           anything yet, the tool says so and what to do. Every tool, resource and prompt is listed in <code>apps/mcp/README.md</code> in
           the repository.
-        </p>
-      </Section>
-
-      <Section title="Next">
-        <p>
-          <Link href="/docs/cli-reference">CLI reference</Link> · <Link href="/docs/api-reference">API reference</Link> ·{' '}
-          <Link href="/docs/architecture">How it works</Link>
         </p>
       </Section>
     </DocPage>

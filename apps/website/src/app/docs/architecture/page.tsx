@@ -1,15 +1,12 @@
-import type { Metadata } from 'next';
 import { Code, DocPage, Section } from '@/components/DocPage';
+import { pageMetadata } from '@/lib/pages';
 
-export const metadata: Metadata = {
-  title: 'How it works · Docs',
-  description: 'The analysis pipeline: inventory, AST extraction, knowledge graph, rules with stated precision, ranked opportunities and outcome verification.',
-};
+export const metadata = pageMetadata('/docs/architecture');
 
 export default function ArchitecturePage() {
   return (
     <DocPage
-      badge="How it works"
+      path="/docs/architecture"
       title="One deterministic pipeline"
       intro={<p>The CLI, the server and the MCP server all run the same function on the same input, so a finding means the same thing everywhere and re-running gives identical results.</p>}
     >

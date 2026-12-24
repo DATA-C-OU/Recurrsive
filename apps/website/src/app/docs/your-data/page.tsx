@@ -1,17 +1,14 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { DocPage, Section, Table } from '@/components/DocPage';
 import { KEPT, SENT } from '@/lib/data-handling';
+import { pageMetadata } from '@/lib/pages';
 
-export const metadata: Metadata = {
-  title: 'Your data · Docs',
-  description: 'What Recurrsive sends, to whom and when, and what its server keeps and for how long. Each line is held to the code by a test.',
-};
+export const metadata = pageMetadata('/docs/your-data');
 
 export default function DataPage() {
   return (
     <DocPage
-      badge="Your data"
+      path="/docs/your-data"
       title="What it sends, and what it keeps"
       intro={
         <p>

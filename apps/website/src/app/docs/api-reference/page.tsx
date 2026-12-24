@@ -1,10 +1,7 @@
-import type { Metadata } from 'next';
 import { Code, DocPage, Section, Table } from '@/components/DocPage';
+import { pageMetadata } from '@/lib/pages';
 
-export const metadata: Metadata = {
-  title: 'API reference · Docs',
-  description: 'Authentication, roles, errors, the generated OpenAPI description, real-time events and signed webhooks.',
-};
+export const metadata = pageMetadata('/docs/api-reference');
 
 const VERIFY = `import { createHmac, timingSafeEqual } from 'node:crypto';
 
@@ -19,7 +16,7 @@ export function verify(rawBody: Buffer, signatureHeader: string, secret: string)
 export default function ApiReferencePage() {
   return (
     <DocPage
-      badge="API reference"
+      path="/docs/api-reference"
       title="REST API"
       intro={
         <p>

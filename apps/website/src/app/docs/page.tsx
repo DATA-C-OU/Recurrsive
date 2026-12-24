@@ -1,12 +1,8 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BookOpen, CircleSlash, Code2, Database, ListChecks, Network, Server, Terminal, type LucideIcon } from 'lucide-react';
-import { DOCS } from '@/lib/pages';
+import { DOC_GROUPS, DOCS, pageMetadata } from '@/lib/pages';
 
-export const metadata: Metadata = {
-  title: 'Documentation',
-  description: 'Get started with Recurrsive, the CLI and API references, self-hosting, and how the analysis works.',
-};
+export const metadata = pageMetadata('/docs');
 
 const ICON: Readonly<Record<string, LucideIcon>> = {
   '/docs/getting-started': BookOpen, '/docs/rules': ListChecks, '/docs/cli-reference': Terminal, '/docs/api-reference': Code2,
@@ -15,28 +11,36 @@ const ICON: Readonly<Record<string, LucideIcon>> = {
 
 export default function DocsPage() {
   return (
-    <div>
-      <section className="section-sm">
-        <div className="container" style={{ maxWidth: 960 }}>
-          <h1 style={{ marginBottom: 'var(--rc-space-4)' }}>
-            Documentation
-          </h1>
-          <p style={{ color: 'var(--rc-text-secondary)', marginBottom: 'var(--rc-space-12)', lineHeight: 1.7 }}>
-            Everything here describes the product as it is today. What is planned is in the roadmap on GitHub.
-          </p>
+    <div className="container doc-index">
+      <header className="band-head">
+        <h1>Documentation</h1>
+        <p>Everything here describes the product as it is today. What is planned is in the roadmap on GitHub.</p>
+      </header>
+      {DOC_GROUPS.map((group) => (
+        <section key={group} className="doc-group">
+          <h2>{group}</h2>
           <div className="grid-2">
-            {DOCS.map((p) => {
+            {DOCS.filter((p) => p.group === group).map((p) => {
               const Icon = ICON[p.path] ?? BookOpen;
               return (
-                <Link key={p.path} href={p.path} className="card" style={{ padding: 'var(--rc-space-6)', display: 'block' }}>
-                  <Icon size={22} style={{ color: 'var(--rc-brand)', marginBottom: 'var(--rc-space-2)' }} aria-hidden="true" />
-                  <h2 style={{ fontSize: '1.15rem', marginBottom: 'var(--rc-space-2)', color: 'var(--rc-text-primary)' }}>{p.title}</h2>
-                  <p style={{ color: 'var(--rc-text-secondary)', lineHeight: 1.6 }}>{p.says}</p>
+                <Link key={p.path} href={p.path} className="card doc-card">
+                  <Icon size={20} aria-hidden="true" />
+                  <div>
+                    <h3>{p.title}</h3>
+                    <p>{p.says}</p>
+                  </div>
                 </Link>
               );
             })}
           </div>
-        </div>
+        </section>
+      ))}
+      <section className="doc-group">
+        <h2>For your assistant</h2>
+        <p className="text-secondary">
+          Every page is Markdown at its own address with <code>.md</code> after it. <a href="/llms.txt">llms.txt</a> lists them
+          and <a href="/llms-full.txt">llms-full.txt</a> is all of them in one file. To give an assistant your own analysis, <Link href="/docs/getting-started#mcp">connect it over MCP</Link>.
+        </p>
       </section>
     </div>
   );

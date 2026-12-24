@@ -9,13 +9,15 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { analyzeProject } from '@recurrsive/engine';
 import { generateReport } from '../../reports/index.js';
-import { REPORT_COLORS } from '../../reports/theme.js';
+import { REPORT_COLORS, REPORT_MARK } from '../../reports/theme.js';
 
-const TOKENS = readFileSync(resolve(__dirname, '../../../../brand/tokens.css'), 'utf8');
+const brand = (file: string): string => readFileSync(resolve(__dirname, '../../../../brand', file), 'utf8');
+const TOKENS = brand('tokens.css');
 
 describe('the theme of a report', () => {
   it('is the product\'s: every role has the value it has there', () => {
     for (const [role, color] of Object.entries(REPORT_COLORS)) expect(TOKENS, role).toContain(`--rc-${role}: ${color};`);
+    expect(REPORT_MARK).toBe(brand('mark.svg'));
   });
 
   it('is all a page is drawn in: it names only roles it carries, and writes no color beside them', async () => {
@@ -25,6 +27,8 @@ describe('the theme of a report', () => {
     expect(named.length).toBeGreaterThan(10);
     expect(named.filter((role) => !(role in REPORT_COLORS))).toEqual([]);
     expect(Object.keys(REPORT_COLORS).filter((role) => !named.includes(role))).toEqual([]);
+    // The mark in the browser's tab is written into the page, which asks for nothing
+    expect(page).toContain(`<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(REPORT_MARK)}">`);
     const style = /<style>([\s\S]*?)<\/style>/.exec(page)![1]!.replace(/:root \{[^}]*\}/g, '');
     expect(style).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|oklch\(/i);
     // the same number of cells under every table's head

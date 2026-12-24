@@ -1,15 +1,15 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Change, Facts, Inline, PlaceShown, Printed } from '@/components/Result';
 import { Code } from '@/components/DocPage';
 import { dated, EXAMPLE, MADE, type ShownOpportunity } from '@/lib/results';
+import { pageMetadata } from '@/lib/pages';
 
 const { project, opportunities, fixed } = EXAMPLE;
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata('/example', {
   title: `A real result: ${project.name}`,
   description: `Everything Recurrsive found in ${project.name}, a public project: ${opportunities.length} opportunities with the code of each place, how to fix it and why it ranks where it does, and a fix followed to its check.`,
-};
+});
 
 /** Places shown with their code before the others are one press away. */
 const OPEN_AT_FIRST = 1;

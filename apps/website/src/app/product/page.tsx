@@ -1,15 +1,11 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { Table } from '@/components/DocPage';
 import { LEAVES_ONLY_WHEN_TURNED_ON } from '@/lib/data-handling';
 import { PROJECTS } from '@/lib/results';
+import { pageMetadata } from '@/lib/pages';
 
-export const metadata: Metadata = {
-  title: 'Product',
-  description:
-    'What Recurrsive gives you: ranked opportunities with evidence, stated confidence and effort, a decision and outcome loop that checks what a later analysis detects, and the same analysis in the CLI, CI, dashboard, API and MCP.',
-};
+export const metadata = pageMetadata('/product');
 
 const ANATOMY = [
   ['Problem and evidence', 'What the rule found and the code of each place, as it was in the commit analyzed, leading to it on the repository’s host.'],

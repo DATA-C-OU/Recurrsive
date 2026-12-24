@@ -1,12 +1,9 @@
-import type { Metadata } from 'next';
 import { Severity, Inline } from '@/components/Result';
 import { DocPage, Section } from '@/components/DocPage';
 import { ANALYZERS, JUDGED, percent, RULES, type Rule } from '@/lib/results';
+import { pageMetadata } from '@/lib/pages';
 
-export const metadata: Metadata = {
-  title: 'The rules · Docs',
-  description: `The ${RULES.length} rules Recurrsive checks: what each finds, how sure it is and why, the languages it reads and how to fix what it finds.`,
-};
+export const metadata = pageMetadata('/docs/rules');
 
 function RuleEntry({ rule: r }: { rule: Rule }) {
   return (
@@ -28,7 +25,7 @@ function RuleEntry({ rule: r }: { rule: Rule }) {
 export default function RulesPage() {
   return (
     <DocPage
-      badge="The rules"
+      path="/docs/rules"
       title={`${RULES.length} rules, each with how sure it is and why`}
       intro={
         <p>
@@ -38,9 +35,6 @@ export default function RulesPage() {
         </p>
       }
     >
-      <nav aria-label="Analyzers">
-        <ul className="jump">{ANALYZERS.map((a) => <li key={a.id}><a href={`#${a.id}`}>{a.name}</a> <span>{a.rules.length}</span></li>)}</ul>
-      </nav>
       {ANALYZERS.map((a) => (
         <Section key={a.id} id={a.id} title={a.name}>
           <p>{a.description}</p>
