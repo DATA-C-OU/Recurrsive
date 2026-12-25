@@ -94,7 +94,11 @@ they remain in the git history.
   ("1,307 depend on it"), on every surface: `GET /api/v1/graph/entities`
   (`dependents`), the dashboard's System map, MCP's `query_graph` and the
   CLI's `graph --type`. A map of 288,271 entities opened with two decision
-  records and the classes of CI scripts.
+  records and the classes of CI scripts. The count is kept with each entity
+  as its relationships are written, and an index holds that order: a page
+  takes a few milliseconds however far into the graph it is, and an analysis
+  written again is a third faster, since an unchanged entity is no longer
+  indexed again for search.
 - What was found in a file, or by a rule, can be asked on every surface. A
   listing of findings takes one filter everywhere: how severe, the category,
   a health dimension, the analyzer, a rule, and where (a text a place's path

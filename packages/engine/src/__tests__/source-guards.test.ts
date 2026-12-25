@@ -90,8 +90,7 @@ const BOUNDED: Array<{ file: string; text: string; why: string }> = [
   { file: 'packages/graph/src/providers/sqlite.ts', text: '.all(...of, limit, offset)', why: 'the values of one statement the code writes: at most three' },
   { file: 'packages/graph/src/providers/sqlite.ts', text: '.all(...params)', why: 'the values of one statement the code writes: one or two' },
   { file: 'packages/graph/src/providers/sqlite.ts', text: '.get(...type)', why: 'the type a listing is asked for: none or one' },
-  { file: 'packages/graph/src/providers/sqlite.ts', text: '.all(...asked)', why: 'the kinds of dependence, three, and the type asked for: at most four' },
-  { file: 'packages/graph/src/providers/sqlite.ts', text: '.all(...asked, limit - data.length', why: 'the kinds of dependence, three, the type asked for and a page: at most six' },
+  { file: 'packages/graph/src/providers/sqlite.ts', text: '.all(...type, limit, offset)', why: 'the type a listing is asked for, none or one, and a page: at most three' },
   { file: 'packages/graph/src/providers/sqlite.ts', text: '.all(...bindParams)', why: 'the values a query binds: SQLite takes at most 32,766 and refuses more itself' },
   { file: 'packages/graph/src/providers/sqlite.ts', text: '.run(...bindParams)', why: 'the values a query binds: SQLite takes at most 32,766 and refuses more itself' },
 ];
