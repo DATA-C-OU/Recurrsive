@@ -32,7 +32,10 @@ export default function LimitsPage() {
         <p>What it misses is not measured. Not measured, but known: of 10 known misses (8 in the first corpus, 2 that Recurrsive had in itself), 3 are still missed.</p>
       </Section>
       <Section title="Effort is an estimate nobody has checked">
-        <p>Hours come from each rule&apos;s author, and have not been compared with the time fixes took.</p>
+        <p>
+          Hours come from each rule&apos;s author, as a start and an amount for each occurrence, and have not been compared with the time fixes took. The sum
+          is given to two figures, the precision such an estimate has: 348.5 hours is written 350 h on every surface, and the ranking uses that figure.
+        </p>
       </Section>
       <Section title="Not every rule reads every language">
         <p>

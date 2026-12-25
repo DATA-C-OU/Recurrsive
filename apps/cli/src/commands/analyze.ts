@@ -32,7 +32,7 @@ import { writeFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, resolve, join } from 'node:path';
 import type { Command } from 'commander';
 import type { Finding, ProjectBrief, Severity } from '@recurrsive/core';
-import { formatDuration, SeveritySchema, plural } from '@recurrsive/core';
+import { effortSaid, formatDuration, SeveritySchema, plural, counted } from '@recurrsive/core';
 import {
   analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, describeUnreadable, evaluateGate, healthIndex, healthOfPoints, productionEstimators,
   readProductionMetrics, readStoredAnalysis, reconcileScopeOf, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, userFactCacheFile, withFailOn,
@@ -209,9 +209,9 @@ async function readByModel(request: Request, run: Run, ranked: Opportunity[], pr
   const index = healthIndex(findings, run.coverage);
   const reading = llm ? new Spinner(`Asking ${llm.model} to read ${plural(ranked.filter((o) => !CLOSED_STATUSES.has(o.status)).length, 'open opportunity', 'open opportunities')}...`).start() : null;
   const progress = (stage: string, done: number, total: number): string => (stage === 'explaining'
-    ? `Explained ${done} of ${plural(total, 'open opportunity', 'open opportunities')}`
+    ? `Explained ${counted(done)} of ${plural(total, 'open opportunity', 'open opportunities')}`
     : stage === 'debating'
-      ? `Debating verdicts against more of the code: ${done} of ${plural(total, 'opportunity', 'opportunities')} done`
+      ? `Debating verdicts against more of the code: ${counted(done)} of ${plural(total, 'opportunity', 'opportunities')} done`
       : 'Writing the brief of this analysis');
   const reasoned = await reasonOverAnalysis(
     {
@@ -432,7 +432,7 @@ function printOpportunity(o: Opportunity): void {
   // Said when it is known; that it is not, and what would tell, is in the opportunity's detail
   const impact = q?.status === 'quantified' ? `${q.metric}: ${q.low}–${q.high} ${q.unit}${q.period ? ` per ${q.period}` : ''}` : null;
   console.log(`  ${severityBadge(o.severity)} ${bold(o.title)}`);
-  console.log(dim(`     priority ${priority(o).toFixed(2)} · ${Math.round(o.confidence * 100)}% confidence · ~${o.effort.estimated_hours}h (${o.effort.t_shirt})${impact ? ` · ${impact}` : ''}`));
+  console.log(dim(`     priority ${priority(o).toFixed(2)} · ${Math.round(o.confidence * 100)}% confidence · ~${effortSaid(o.effort)}${impact ? ` · ${impact}` : ''}`));
 }
 
 /** The findings by severity and the open opportunities in rank order, or why there are none. */
@@ -454,7 +454,7 @@ function printOpportunities({ run, open, reasoned }: Result, outputDir: string, 
   info(`What to do now, with the code: ${cyan('recurrsive next')}  ·  every one of them: ${cyan('recurrsive opportunities')}`);
   info(`Details: ${dim(join(outputDir, 'opportunities.json'))}`);
   const explained = open.filter((o) => o.explanation).length;
-  if (explained > 0) info(`${explained} of ${open.length} open ${open.length === 1 ? 'opportunity has' : 'opportunities have'} the model's reading: ${cyan('recurrsive opportunities <id>')}`);
+  if (explained > 0) info(`${counted(explained)} of ${counted(open.length)} open ${open.length === 1 ? 'opportunity has' : 'opportunities have'} the model's reading: ${cyan('recurrsive opportunities <id>')}`);
 }
 
 /** The model's brief of the analysis: where to start, what looks like noise here, what drives the health index. */

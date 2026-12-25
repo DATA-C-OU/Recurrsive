@@ -19,7 +19,7 @@ import { Inline } from '@/components/inline';
 import { OpportunityStatusBadge } from '@/components/opportunity-status-badge';
 import { useLiveApi } from '@/hooks/useApi';
 import { getOpportunity, type Inbox, type InboxItem, type InboxSection } from '@/lib/api';
-import { formatHours, plural } from '@/lib/format';
+import { formatCount, formatHours, plural } from '@/lib/format';
 import { useProjectHref } from '@/lib/projects-context';
 
 /** How many of a section are listed before the rest are one press away. */
@@ -98,7 +98,7 @@ function SectionOf({ section, next }: { section: InboxSection; next: InboxItem |
     <section className="card overflow-hidden" aria-labelledby={heading}>
       <div className="border-b border-line px-5 py-3">
         <h2 id={heading} className="text-sm font-semibold text-ink">
-          {section.title} <span className="font-normal tabular-nums text-muted">{section.items.length}</span>
+          {section.title} <span className="font-normal tabular-nums text-muted">{formatCount(section.items.length)}</span>
         </h2>
         <p className="text-xs text-muted">{section.says}</p>
       </div>

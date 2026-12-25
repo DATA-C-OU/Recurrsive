@@ -21,7 +21,7 @@ import type {
   Severity,
   ValidationPlan,
 } from '@recurrsive/core';
-import { addUnder, stableId, nowISO, plural, type KnownName } from '@recurrsive/core';
+import { addUnder, counted, estimated, stableId, nowISO, plural, type KnownName } from '@recurrsive/core';
 import { SEVERITY_WEIGHT } from './ranking.js';
 
 const SEVERITY_ORDER: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
@@ -104,7 +104,7 @@ function problemOf(group: readonly Finding[]): string {
   const stated = group.length <= STATEMENTS_SHOWN + 1 ? group : group.slice(0, STATEMENTS_SHOWN);
   return [
     ...stated.map(statementOf),
-    ...(group.length > stated.length ? [`…and ${group.length - stated.length} more.`] : []),
+    ...(group.length > stated.length ? [`…and ${counted(group.length - stated.length)} more.`] : []),
   ].join('\n');
 }
 
@@ -169,7 +169,9 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
     const occurrences = group.reduce((n, f) => n + (Number((f.metadata as { occurrences?: number } | undefined)?.occurrences) || f.locations.length), 0);
     const files = new Set(locations.map((l) => l.file));
     const effortModel = m.effort ?? { baseHours: 1, perOccurrenceHours: 0.5 };
-    const hours = Math.round((effortModel.baseHours + effortModel.perOccurrenceHours * occurrences) * 10) / 10;
+    // The sum the rule's author's terms give, and the estimate it is: said at an estimate's precision, once, here
+    const summed = effortModel.baseHours + effortModel.perOccurrenceHours * occurrences;
+    const hours = estimated(summed);
     // Weighted by occurrences: one high-confidence hit should not be diluted by many weak ones.
     const confidence = Math.round((group.reduce((s, f) => s + f.confidence * f.locations.length, 0) / Math.max(1, locations.length)) * 100) / 100;
 
@@ -184,7 +186,7 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
     const rationale = rationaleOf(lead.description);
     out.push({
       id: stableId('opportunity', options.project, ruleId),
-      title: `${lead.title}${files.size > 1 ? ` (${occurrences} in ${files.size} files)` : occurrences > 1 ? ` (${occurrences})` : ''}`,
+      title: `${lead.title}${files.size > 1 ? ` (${counted(occurrences)} in ${counted(files.size)} files)` : occurrences > 1 ? ` (${counted(occurrences)})` : ''}`,
       type: TYPE_BY_CATEGORY[lead.category] ?? 'debt',
       category: lead.category,
       severity,
@@ -227,7 +229,7 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
       ...(m.rule_basis ? { rule_basis: m.rule_basis } : {}),
       ...(m.known_as ? { known_as: m.known_as } : {}),
       assumptions: [
-        `Effort = ${effortModel.baseHours}h + ${effortModel.perOccurrenceHours}h × ${plural(occurrences, 'occurrence')} = ${hours}h (rule estimate, not measured).`,
+        `Effort = ${effortModel.baseHours}h + ${effortModel.perOccurrenceHours}h × ${plural(occurrences, 'occurrence')} ${Math.abs(hours - summed) < 1e-9 ? '=' : '≈'} ${hours}h (rule estimate, not measured).`,
         `Confidence = detection precision of the rule (${m.confidence_basis ?? 'see rule'}), weighted by occurrences.`,
       ],
       tags: [ruleId, lead.category],

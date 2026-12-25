@@ -11,7 +11,7 @@
  * @packageDocumentation
  */
 
-import { plural, type Entity, type RelationType } from '@recurrsive/core';
+import { plural, type Entity, type RelationType, counted } from '@recurrsive/core';
 import type { ExtendedGraphClient, Reach } from '@recurrsive/graph';
 
 const TRACKED = new Set(['file', 'module', 'dependency', 'model']);
@@ -51,19 +51,19 @@ function reachedLines(reached: Reach, title: string): string[] {
     `## ${title} (${shown.length}${others.length > SHOWN ? ` of ${others.length}` : ''}, nearest first)`,
     '',
     ...shown.map((e) => `- **${e.qualified_name}** (${e.type}, ${reached.hops[e.id] === 1 ? 'direct' : `${reached.hops[e.id]} steps away`}) — \`${e.id}\``),
-    ...(others.length > SHOWN ? ['', `*… and ${others.length - SHOWN} more*`] : []),
+    ...(others.length > SHOWN ? ['', `*… and ${counted(others.length - SHOWN)} more*`] : []),
   ];
 }
 
 /** How many entities were reached, directly and in all. */
-const counted = (reached: Reach): { direct: number; all: number } => {
+const reachOf = (reached: Reach): { direct: number; all: number } => {
   const steps = Object.values(reached.hops).filter((n) => n > 0);
   return { direct: steps.filter((n) => n === 1).length, all: steps.length };
 };
 
 /** The answer: the entity, how many depend on it directly and in all, and which. */
 export function impactReport(entity: Entity, notes: readonly string[], dependents: Reach): string {
-  const { direct, all } = counted(dependents);
+  const { direct, all } = reachOf(dependents);
   return [
     `# What depends on ${entity.name}`,
     '',
@@ -95,7 +95,7 @@ function chainTo(reached: Reach, target: string): Entity[] {
 
 /** What an entity depends on, directly and through others; and, for a target, the shortest chain that leads to it. */
 export function dependencyReport(source: Entity, notes: readonly string[], dependencies: Reach, target?: Entity): string {
-  const { direct, all } = counted(dependencies);
+  const { direct, all } = reachOf(dependencies);
   const chain = target && dependencies.hops[target.id] !== undefined ? chainTo(dependencies, target.id) : [];
   return [
     `# What ${source.name} depends on`,

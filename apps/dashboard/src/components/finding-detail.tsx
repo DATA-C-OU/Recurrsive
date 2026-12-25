@@ -18,7 +18,7 @@ import { AlsoCalled } from "@/components/also-called";
 import { EvidenceCommits } from "@/components/evidence-commits";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import type { FindingWithCode } from "@/lib/api";
-import { formatDateTime, formatHours, formatPercent, plural } from "@/lib/format";
+import { formatCount, formatDateTime, formatHours, formatPercent, plural } from "@/lib/format";
 
 export default function FindingDetail({ finding: f }: { finding: FindingWithCode }) {
   const m = f.metadata ?? {};
@@ -29,10 +29,13 @@ export default function FindingDetail({ finding: f }: { finding: FindingWithCode
   const occurrences = typeof m.occurrences === "number" ? m.occurrences : f.locations.length;
   // The places in the code are shown with their code; what is left is what the finding rests on besides them
   const evidence = f.evidence.filter((ev) => ev.type !== "code");
-  const estimatedHours =
-    effort && typeof effort.baseHours === "number" && typeof effort.perOccurrenceHours === "number"
-      ? effort.baseHours + effort.perOccurrenceHours * occurrences
-      : undefined;
+  // What fixing it takes is estimated for the opportunity, where the decision is made: the figure and the sentence
+  // on how it was made are that one's, so a finding never states an effort of its own beside it
+  const estimate = opportunity?.effort.estimated_hours;
+  const made = opportunity?.assumptions?.find((a) => /^effort\b/i.test(a.trim()));
+  const terms = effort && typeof effort.baseHours === "number" && typeof effort.perOccurrenceHours === "number"
+    ? `The rule estimates ${formatHours(effort.baseHours)} to start and ${formatHours(effort.perOccurrenceHours)} for each occurrence; not measured.`
+    : undefined;
 
   return (
     <div className="max-w-5xl space-y-4">
@@ -73,18 +76,18 @@ export default function FindingDetail({ finding: f }: { finding: FindingWithCode
           </p>
         </Section>
         <Section title="Occurrences">
-          <p className="text-lg font-semibold tabular-nums text-ink">{occurrences}</p>
+          <p className="text-lg font-semibold tabular-nums text-ink">{formatCount(occurrences)}</p>
           <p className="mt-1 text-sm text-muted">Places in the code where the rule matched.</p>
         </Section>
         <Section title="Effort">
-          <p className="text-lg font-semibold tabular-nums text-ink">
-            {estimatedHours !== undefined ? formatHours(estimatedHours) : "Not estimated"}
-          </p>
-          {effort && estimatedHours !== undefined && (
-            <p className="mt-1 text-sm text-muted">
-              {formatHours(effort.baseHours)} + {formatHours(effort.perOccurrenceHours)} × {plural(occurrences, "occurrence")}; rule estimate, not measured.
+          {(estimate !== undefined || !terms) && (
+            <p className="text-lg font-semibold tabular-nums text-ink" data-testid="finding-effort">
+              {estimate !== undefined ? formatHours(estimate) : "Not estimated"}
             </p>
           )}
+          {estimate !== undefined
+            ? <p className="mt-1 text-sm text-muted">For its whole opportunity. {made ?? terms}</p>
+            : terms && <p className="text-sm text-muted">{terms}</p>}
         </Section>
       </div>
 

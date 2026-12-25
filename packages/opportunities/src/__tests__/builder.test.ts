@@ -41,6 +41,25 @@ describe('the problem an opportunity states', () => {
   });
 });
 
+describe('the effort an opportunity estimates', () => {
+  const withEffort = (count: number): Finding[] => Array.from({ length: count }, (_, i) => ({ ...finding(i + 1), metadata: { ...finding(i + 1).metadata, effort: { baseHours: 1, perOccurrenceHours: 0.5 } } }));
+  const effortOf = (count: number) => { const [o] = buildOpportunities(withEffort(count), { project: 'sample', now: at }); return { ...o!.effort, made: o!.assumptions?.[0] }; };
+
+  it('is the sum of the rule\'s terms, given at the precision an estimate has: the figure every surface and the ranking then carry', () => {
+    // 1 h + 0.5 h × 695 = 348.5 h: an estimate of 350 h, and said to be about that
+    expect(effortOf(695)).toMatchObject({ estimated_hours: 350, t_shirt: 'xl', made: 'Effort = 1h + 0.5h × 695 occurrences ≈ 350h (rule estimate, not measured).' });
+    expect(effortOf(23)).toMatchObject({ estimated_hours: 13, t_shirt: 'm', made: 'Effort = 1h + 0.5h × 23 occurrences ≈ 13h (rule estimate, not measured).' });
+  });
+
+  it('is the sum itself where the sum already has that precision, and its size is the figure\'s', () => {
+    expect(effortOf(1)).toMatchObject({ estimated_hours: 1.5, t_shirt: 'xs', made: 'Effort = 1h + 0.5h × 1 occurrence = 1.5h (rule estimate, not measured).' });
+    expect(effortOf(4)).toMatchObject({ estimated_hours: 3, t_shirt: 's', made: 'Effort = 1h + 0.5h × 4 occurrences = 3h (rule estimate, not measured).' });
+    // 80.5 h is an estimate of 81 h (XL); 159.5 h of 160 h
+    expect(effortOf(159)).toMatchObject({ estimated_hours: 81, t_shirt: 'xl' });
+    expect(effortOf(317)).toMatchObject({ estimated_hours: 160 });
+  });
+});
+
 describe('how severe each place of an opportunity is', () => {
   const two = (n: number, severity: Finding['severity'], locations: Finding['locations']): Finding => ({ ...finding(n), severity, locations, metadata: { ...finding(n).metadata, occurrences: locations.length, problems: locations.length } });
 

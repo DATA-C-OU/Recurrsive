@@ -5,7 +5,7 @@
  * (Markdown, HTML): the same analysis reads the same in both.
  */
 
-import { plural } from '@recurrsive/core';
+import { effortSaid, plural, counted } from '@recurrsive/core';
 import { priorityFormula } from '@recurrsive/opportunities';
 import type { FindingDebate, FindingReading, FindingVerdict, GateHit } from '@recurrsive/core';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
@@ -71,18 +71,17 @@ export function impactLines(o: ReportOpportunity): string[] {
   return lines;
 }
 
-/** "XS · 1.75 hours · skills: typescript" */
+/** "1.8 h, size XS · skills: typescript" */
 export function effortLine(o: ReportOpportunity): string {
   return [
-    o.effort.t_shirt.toUpperCase(),
-    o.effort.hours !== null ? plural(o.effort.hours, 'hour') : 'hours not estimated',
+    effortSaid({ t_shirt: o.effort.t_shirt, ...(o.effort.hours !== null ? { estimated_hours: o.effort.hours } : {}) }),
     o.effort.skills.length > 0 ? `skills: ${o.effort.skills.join(', ')}` : null,
   ].filter((x): x is string => x !== null).join(' · ');
 }
 
 /** "The first 10 of 16 are shown in detail; the table lists every one." */
 export function detailedLine(shown: number, open: number): string {
-  return `The first ${shown} of ${open} are shown in detail; the table lists every one.`;
+  return `The first ${counted(shown)} of ${counted(open)} are shown in detail; the table lists every one.`;
 }
 
 /** Locations listed in a text report before "and N more". */

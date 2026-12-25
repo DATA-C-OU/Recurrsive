@@ -13,7 +13,7 @@ import type {
   ProjectFacts,
   PackageFact,
 } from '@recurrsive/core';
-import { COMPONENT_LANGUAGES, turn, appendAll } from '@recurrsive/core';
+import { COMPONENT_LANGUAGES, turn, appendAll, counted } from '@recurrsive/core';
 import { readHistory, type HistoryOptions } from './history.js';
 import { codeLines, embeddedCode } from './extract/embedded.js';
 import { gitHead, inventory, LOCKFILE, PARSED_LANGUAGES } from './inventory.js';
@@ -518,7 +518,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   // The routes past as many as a project is read to have are left out, and the file they start in is named
   const firstLeftOut = all.endpoints[MAX_ROUTES];
   if (firstLeftOut) {
-    reading.notRead.push({ file: firstLeftOut.loc.file, error: `the project is read to have more than ${MAX_ROUTES.toLocaleString('en')} routes: those from this file on were not read` });
+    reading.notRead.push({ file: firstLeftOut.loc.file, error: `the project is read to have more than ${counted(MAX_ROUTES)} routes: those from this file on were not read` });
     all.endpoints.length = MAX_ROUTES;
   }
 

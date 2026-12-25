@@ -7,7 +7,7 @@ import HealthChart from "@/components/health-chart";
 import { Paged, Pager } from "@/components/pager";
 import { useLiveApi } from "@/hooks/useApi";
 import { getTimelineEvents, getTimelineMonths, getTimelineTrends, type TimelineEventType, type TimelineMonth, type TrendSeries } from "@/lib/api";
-import { formatDateTime, formatMonth, formatSpan, humanize, plural } from "@/lib/format";
+import { formatCount, formatDateTime, formatMonth, formatSpan, humanize, plural } from "@/lib/format";
 
 /** What each kind of event means, in the words the rest of the dashboard uses. */
 const EVENT_STYLE: Record<TimelineEventType, { label: string; dot: string }> = {
@@ -59,9 +59,9 @@ function Months({ months }: { months: readonly TimelineMonth[] }) {
               </th>
               <td className="px-4 py-3 tabular-nums text-ink">{m.overall_health ?? <span className="text-muted">No analysis</span>}</td>
               <td className="px-4 py-3 tabular-nums text-ink">{m.opportunity_count ?? <span className="text-muted">No analysis</span>}</td>
-              <td className="px-4 py-3 tabular-nums text-ink">{m.changes.validated}</td>
-              <td className="px-4 py-3 tabular-nums text-ink">{m.changes.regressed}</td>
-              <td className="px-4 py-3 tabular-nums text-ink">{m.changes.grown ?? 0}</td>
+              <td className="px-4 py-3 tabular-nums text-ink">{formatCount(m.changes.validated)}</td>
+              <td className="px-4 py-3 tabular-nums text-ink">{formatCount(m.changes.regressed)}</td>
+              <td className="px-4 py-3 tabular-nums text-ink">{formatCount(m.changes.grown ?? 0)}</td>
               <td className="whitespace-nowrap px-4 py-3 tabular-nums text-ink">
                 {m.days_to_fix === null ? <span className="text-muted">None measured</span> : m.days_to_fix < 1 ? "Under a day" : plural(Math.round(m.days_to_fix), "day")}
               </td>

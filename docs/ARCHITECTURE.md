@@ -809,7 +809,10 @@ the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).
 ### Opportunities (`packages/opportunities`)
 
 - `builder.ts`: one opportunity per rule, aggregating its findings. Effort is
-  `base + per-occurrence × n` hours, shown as a t-shirt size. Impact is
+  `base + per-occurrence × n` hours, given once at the precision an estimate
+  has (`estimated` in core: two significant figures, no finer than a tenth),
+  with the t-shirt size of that figure; every surface writes it through
+  `hoursSaid` or `effortSaid`, and a guard in core refuses another way. Impact is
   `quantified` (metric, range, formula, assumptions, evidence IDs) when an
   estimator has evidence. Otherwise it is `not_quantified`, naming the missing
   data.

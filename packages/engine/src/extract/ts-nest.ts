@@ -3,7 +3,7 @@
  */
 
 import ts from 'typescript';
-import { appendAll, stableId } from '@recurrsive/core';
+import { appendAll, stableId, counted } from '@recurrsive/core';
 import type { KeptStepsFact, PassedFact } from '@recurrsive/core';
 import { MAX_ROUTES } from '../reading.js';
 import { checkedParameters, checksInput, handsBodyTo } from './ts-input.js';
@@ -172,7 +172,7 @@ function methodRoutes(sf: ts.SourceFile, path: string, reader: StepReader, out: 
     const method = info.name.toUpperCase();
     const owns = nestPaths(info.arg) ?? [];
     // A controller's paths multiply by each method's: past what a whole project is read to have, the file is not one to read route by route
-    if (out.endpoints.length + ctrl.prefixes.length * owns.length > MAX_ROUTES) throw new Error(`its controllers lead to more than ${MAX_ROUTES.toLocaleString('en')} routes`);
+    if (out.endpoints.length + ctrl.prefixes.length * owns.length > MAX_ROUTES) throw new Error(`its controllers lead to more than ${counted(MAX_ROUTES)} routes`);
     for (const prefix of ctrl.prefixes) {
       for (const own of owns) {
         const route = `/${[prefix, own].filter(Boolean).join('/')}`.replace(/\/+/g, '/');

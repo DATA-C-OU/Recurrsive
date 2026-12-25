@@ -9,7 +9,7 @@ import { EntityList } from "@/components/entity-list";
 import { DataView, EmptyState } from "@/components/data-state";
 import { useLiveApi } from "@/hooks/useApi";
 import { getGraphEntities, getGraphStats, GRAPH_EXPORT_FORMATS, graphExportUrl, searchGraphEntities } from "@/lib/api";
-import { humanize } from "@/lib/format";
+import { formatCount, humanize } from "@/lib/format";
 
 /** Entities one page of the map lists. */
 const LISTED = 100;
@@ -44,7 +44,7 @@ export default function SystemMapPage() {
                 <ul className="flex flex-wrap gap-2 text-xs text-muted">
                   {Object.entries(s.relationships_by_type).map(([t, n]) => (
                     <li key={t} className="rounded-full border border-line px-2.5 py-1">
-                      {humanize(t)} <span className="tabular-nums text-ink">{n}</span>
+                      {humanize(t)} <span className="tabular-nums text-ink">{formatCount(n)}</span>
                     </li>
                   ))}
                 </ul>

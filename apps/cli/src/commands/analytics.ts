@@ -13,7 +13,7 @@
  * @packageDocumentation
  */
 
-import { largest, plural } from '@recurrsive/core';
+import { largest, plural, counted } from '@recurrsive/core';
 import type { Command } from 'commander';
 import { apiGet, ApiError } from '../config.js';
 import { reportApiError } from '../api-errors.js';
@@ -93,7 +93,7 @@ export function registerAnalyticsCommand(program: Command): void {
         ])));
         console.log('');
         const total = summary.trends.length;
-        info(dim(total > RUNS_LISTED ? `The newest ${RUNS_LISTED} of ${total} successful runs on record; --json gives them all` : plural(total, 'successful run')));
+        info(dim(total > RUNS_LISTED ? `The newest ${counted(RUNS_LISTED)} of ${counted(total)} successful runs on record; --json gives them all` : plural(total, 'successful run')));
       }
     });
 

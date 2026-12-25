@@ -7,6 +7,7 @@
  */
 
 import { createContext, useContext, type ReactNode } from 'react';
+import { formatCount } from '@/lib/format';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Lock } from 'lucide-react';
@@ -139,12 +140,12 @@ export function OnThisPage({ items }: { items: ReadonlyArray<{ id: string; label
   );
 }
 
-/** A labeled number. `value` is shown as given; pass DASH for missing data. */
+/** A labeled number. A number is written as a count, with its separators; anything else as given (pass DASH for missing data). */
 export function Stat({ label, value, hint, href }: { label: string; value: ReactNode; hint?: ReactNode; href?: string }) {
   const body = (
     <>
       <p className="text-xs font-medium text-muted">{label}</p>
-      <p className="mt-1 text-2xl font-bold tabular-nums text-ink">{value}</p>
+      <p className="mt-1 text-2xl font-bold tabular-nums text-ink">{typeof value === 'number' ? formatCount(value) : value}</p>
       {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
     </>
   );

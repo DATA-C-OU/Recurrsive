@@ -81,6 +81,14 @@ describe('Overview: what to do now', () => {
     expect(screen.getAllByRole('link', { name: 'SQL built from request input' })).toHaveLength(1);
   });
 
+  it('says when the project was analyzed by the moment the analysis completed, as Health, History and the header do', async () => {
+    // Thirteen minutes of analysis: its start is another moment than every other page names
+    serve(makeInbox([section('to_decide', 'Needs a decision', [item('o2', 'No security policy')])]), { runs: [{ ...run('r1', '2026-12-23T11:36:00'), completedAt: '2026-12-23T11:49:00' }] });
+    renderProjectPage(<OverviewPage />);
+    expect(await screen.findByText(/Analyzed 23 Dec 2026, 11:49/)).toBeInTheDocument();
+    expect(screen.queryByText(/11:36/)).toBeNull();
+  });
+
   it('each other opportunity is one line under its section: how grave, where, how long, and the way to it', async () => {
     serve(makeInbox([
       section('fails_gate', 'Fails the gate', [item(SQL, 'SQL built from request input')]),

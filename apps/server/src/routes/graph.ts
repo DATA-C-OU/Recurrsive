@@ -8,7 +8,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { EntityTypeSchema, RelationTypeSchema, type RelationType } from '@recurrsive/core';
+import { EntityTypeSchema, RelationTypeSchema, type RelationType, counted } from '@recurrsive/core';
 import { CONNECTIONS_SHOWN, type ConnectionDirection, exportGraphSnapshot, graphExportFormatOf, GRAPH_EXPORT_FILE_TYPES, GRAPH_EXPORT_FORMATS, renderGraphExport } from '@recurrsive/graph';
 import { sendNoAnalysis } from './errors.js';
 import * as Q from './query.js';
@@ -263,7 +263,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
             limit: MAX_NEIGHBORS,
             truncated: neighborhood.truncated,
             ...(neighborhood.truncated
-              ? { note: `The neighbourhood is larger than shown: the ${MAX_NEIGHBORS} nearest entities (by distance, then id) and at most ${(MAX_NEIGHBORS * 10).toLocaleString('en-US')} relationships between them. Ask for a smaller depth to see all of a nearer one.` }
+              ? { note: `The neighbourhood is larger than shown: the ${MAX_NEIGHBORS} nearest entities (by distance, then id) and at most ${counted(MAX_NEIGHBORS * 10)} relationships between them. Ask for a smaller depth to see all of a nearer one.` }
               : {}),
           },
         });

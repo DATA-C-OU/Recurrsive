@@ -5,7 +5,7 @@ import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { Paged } from "@/components/pager";
 import { useLiveApi } from "@/hooks/useApi";
 import { getTimelineSnapshots } from "@/lib/api";
-import { formatDateTime, formatDuration, humanize } from "@/lib/format";
+import { formatCount, formatDateTime, formatDuration, humanize } from "@/lib/format";
 
 export default function SnapshotsPage() {
   const snapshots = useLiveApi(() => getTimelineSnapshots(), []);
@@ -61,7 +61,7 @@ export default function SnapshotsPage() {
                                   ? "incomplete: an analyzer failed"
                                   : s.coverage.evidence_skipped.length > 0
                                     ? "incomplete: required evidence unavailable"
-                                    : `${s.coverage.rules.run} of ${s.coverage.rules.total} rules`}
+                                    : `${formatCount(s.coverage.rules.run)} of ${formatCount(s.coverage.rules.total)} rules`}
                               </span>
                             )}
                           </td>
@@ -70,8 +70,8 @@ export default function SnapshotsPage() {
                             {/* Not comparable with the latest: scored before the size of the code was counted */}
                             {s.same_scale === false && <span className="block text-xs text-muted">earlier scale, before the code&apos;s size was counted</span>}
                           </td>
-                          <td className="px-4 py-3 tabular-nums text-ink">{s.finding_count}</td>
-                          <td className="px-4 py-3 tabular-nums text-ink">{s.opportunity_count}</td>
+                          <td className="px-4 py-3 tabular-nums text-ink">{formatCount(s.finding_count)}</td>
+                          <td className="px-4 py-3 tabular-nums text-ink">{formatCount(s.opportunity_count)}</td>
                           <td className="whitespace-nowrap px-4 py-3 tabular-nums text-muted">
                             {formatDuration(s.duration_ms)}
                             {/* What a run's time went on, where it asked the model and recorded how long that took */}

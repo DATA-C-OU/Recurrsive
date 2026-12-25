@@ -21,6 +21,7 @@
  */
 
 import type { Finding, MaturityDimension } from '@recurrsive/core';
+import { plural } from '@recurrsive/core';
 
 /** Points per finding by severity. */
 export const SEVERITY_HEALTH_POINTS: Readonly<Record<string, number>> = { critical: 10, high: 5, medium: 2, low: 0.5, info: 0 };
@@ -143,6 +144,6 @@ export const HEALTH_INDEX_EXPLANATION =
 export function describeHealthSize(productLines: number | undefined): string {
   if (productLines === undefined) return 'This analysis did not record the size of its product code, so its size is 1.';
   const size = sizeFactor(productLines);
-  const lines = `${productLines.toLocaleString('en-US')} ${productLines === 1 ? 'line' : 'lines'}`;
+  const lines = plural(productLines, 'line');
   return `This project has ${lines} of product code, so its size is ${size === 1 ? '1' : size.toFixed(1)}.`;
 }

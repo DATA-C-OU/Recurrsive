@@ -21,11 +21,7 @@ import type {
   Entity,
   Finding,
 } from '@recurrsive/core';
-import {
-  OpportunityCategorySchema,
-  SeveritySchema,
-  OpportunityStatusSchema,
-  EntityTypeSchema, appendAll, OPPORTUNITY_KINDS, formatRunTime, placeName, plural } from '@recurrsive/core';
+import { OpportunityCategorySchema, SeveritySchema, OpportunityStatusSchema, EntityTypeSchema, appendAll, OPPORTUNITY_KINDS, formatRunTime, placeName, plural, counted } from '@recurrsive/core';
 import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, HEALTH_INDEX_EXPLANATION } from '../health.js';
 import { buildReport, labelledStatements, reasoningLines } from '@recurrsive/presentation';
@@ -358,7 +354,7 @@ export function registerAnalyzeTools(server: McpServer): void {
         }
 
         const output = [
-          `# Opportunities (${limited.length} of ${opportunities.length} total)`,
+          `# Opportunities (${counted(limited.length)} of ${counted(opportunities.length)} total)`,
           '',
         ];
 
@@ -477,7 +473,7 @@ export function registerAnalyzeTools(server: McpServer): void {
           '',
           `**Query:** ${query}`,
           `**Results:** ${plural(entities.length, 'entity', 'entities')}${
-            listed ? (listed.total > entities.length ? ` of ${listed.total.toLocaleString('en-US')}` : '') : entities.length === maxResults ? ' (the closest; more may match)' : ''}`,
+            listed ? (listed.total > entities.length ? ` of ${counted(listed.total)}` : '') : entities.length === maxResults ? ' (the closest; more may match)' : ''}`,
           '',
           ...(await Promise.all(entities.map(async (e) => entityLines(e, await graph.connections(e.id, { limit: 0 }))))).flat(),
         ];
@@ -543,7 +539,7 @@ export function registerAnalyzeTools(server: McpServer): void {
           // None of its rules ran: not measured, which is not 100
           output.push(dim.score === null
             ? `| ${dim.dimension} | not measured | — | 0 of ${dim.rules.total} | ${risks} |`
-            : `| ${dim.dimension} | ${dim.score}/100 | ${dim.issueCount} | ${dim.rules.run} of ${dim.rules.total} | ${risks} |`);
+            : `| ${dim.dimension} | ${dim.score}/100 | ${dim.issueCount} | ${counted(dim.rules.run)} of ${counted(dim.rules.total)} | ${risks} |`);
         }
 
         output.push('');

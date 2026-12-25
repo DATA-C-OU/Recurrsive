@@ -3,7 +3,7 @@
  * for one opportunity in full and for the one to do next.
  */
 
-import { evidenceLines, placeCount, placeShown, plural, pointsAt, type PlaceWithCode } from '@recurrsive/core';
+import { evidenceLines, placeCount, placeShown, plural, pointsAt, type PlaceWithCode, counted } from '@recurrsive/core';
 import type { OpportunityCase, OpportunityCases } from '@recurrsive/opportunities';
 import { bold, cyan, dim, header, withCode, yellow } from './terminal.js';
 
@@ -52,7 +52,7 @@ export function printCases({ cases, case_count: count, code_note: note }: Opport
   }
   const others = cases.slice(CASES_SHOWN).flatMap((c) => c.locations);
   if (count <= CASES_SHOWN) return;
-  console.log(`\n  ${bold(`${count - Math.min(CASES_SHOWN, cases.length)} more:`)}`);
+  console.log(`\n  ${bold(`${counted(count - Math.min(CASES_SHOWN, cases.length))} more:`)}`);
   for (const place of others.slice(0, 20)) console.log(`  ${dim('→')} ${placeShown(place).name}`);
   if (others.length > 20) console.log(dim(`  and ${plural(placeCount(others.slice(20)), 'more place')}; \`recurrsive opportunities --json\` lists them all`));
 }

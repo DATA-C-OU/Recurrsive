@@ -8,7 +8,7 @@
  * @packageDocumentation
  */
 
-import { appendAll, OPPORTUNITY_KINDS, placeCount, placeName, plural } from '@recurrsive/core';
+import { appendAll, OPPORTUNITY_KINDS, placeCount, placeName, plural, counted } from '@recurrsive/core';
 import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
 import { caseLines } from '../cases.js';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
@@ -29,7 +29,7 @@ function health(report: AnalysisReport): string[] {
   for (const d of report.health.dimensions) {
     lines.push(d.score === null
       ? `| ${d.dimension} | not measured | — | 0 of ${d.rules.total} |`
-      : `| ${d.dimension} | ${d.score} | ${d.findings} | ${d.rules.run} of ${d.rules.total} |`);
+      : `| ${d.dimension} | ${d.score} | ${d.findings} | ${counted(d.rules.run)} of ${counted(d.rules.total)} |`);
   }
   lines.push('');
   return lines;
@@ -87,7 +87,7 @@ function whereLines(o: ReportOpportunity): string[] {
   const more = o.locations.length - LOCATIONS_SHOWN;
   return block(`**Where** (${plural(o.locations.length, 'location')}):`, [
     ...o.locations.slice(0, LOCATIONS_SHOWN).map((l) => `- \`${placeName(l)}\``),
-    ...(more > 0 ? [`- and ${more} more`] : []),
+    ...(more > 0 ? [`- and ${counted(more)} more`] : []),
   ]);
 }
 
@@ -98,7 +98,7 @@ function explanationLines(o: ReportOpportunity): string[] {
   return [
     `**Explanation** _(${EXPLANATION_ATTRIBUTION} Model: ${e.model}.)_`, '', `> ${e.summary}`, '',
     ...block(
-      `Findings checked (${e.findings.length} of ${plural(o.locations.length, 'location')}, those whose code the model read):`,
+      `Findings checked (${counted(e.findings.length)} of ${plural(o.locations.length, 'location')}, those whose code the model read):`,
       e.findings.map((f) => {
         const debate = debateLine(f);
         return `- ${readingLine(f)}${debate ? ` _${debate}_` : ''}`;
@@ -120,7 +120,7 @@ function opportunity(o: ReportOpportunity): string[] {
     `**Priority:** ${priorityLine(o)}`,
     '',
     // With its cases, what is wrong is said beside the code; without them (nothing found now), as it was stated
-    ...(o.cases.length > 0 ? [`**What is wrong**${o.case_count > o.cases.length ? ` (${o.cases.length} of ${o.case_count})` : ''}`, '', ...caseLines(o)] : [...labelledStatements('Problem', o.problem), '']),
+    ...(o.cases.length > 0 ? [`**What is wrong**${o.case_count > o.cases.length ? ` (${counted(o.cases.length)} of ${counted(o.case_count)})` : ''}`, '', ...caseLines(o)] : [...labelledStatements('Problem', o.problem), '']),
     `**Recommendation:** ${o.recommendation}`,
     '',
     ...(o.locations.length > o.cases.reduce((n, c) => n + placeCount(c.locations), 0) ? whereLines(o) : []),

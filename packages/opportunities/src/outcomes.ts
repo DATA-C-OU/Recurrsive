@@ -52,7 +52,7 @@
  *   every remaining location was suppressed is closed as `suppressed`.
  */
 
-import { plural } from '@recurrsive/core';
+import { plural, counted } from '@recurrsive/core';
 import type { Impact, Opportunity, OpportunityStatus, RuleFeedback } from '@recurrsive/core';
 import { rankOpportunities } from './ranking.js';
 
@@ -201,7 +201,7 @@ const OUTCOMES_NAMED = 10;
 export function outcomeLines(outcomes: readonly Outcome[], titleOf: (opportunityId: string) => string | undefined): string[] {
   const inOrder = OUTCOME_KINDS.flatMap((kind) => outcomes.filter((o) => o.kind === kind));
   const lines = inOrder.slice(0, OUTCOMES_NAMED).map((o) => `${KIND_SAYS[o.kind]}: ${titleOf(o.opportunityId) ?? o.ruleId}: ${outcomeCounts(o)}`);
-  return inOrder.length > OUTCOMES_NAMED ? [...lines, `and ${inOrder.length - OUTCOMES_NAMED} more`] : lines;
+  return inOrder.length > OUTCOMES_NAMED ? [...lines, `and ${counted(inOrder.length - OUTCOMES_NAMED)} more`] : lines;
 }
 
 /** Whether a value read from outside (an event, a stored row) names a kind of outcome, or a cause of a recount. */

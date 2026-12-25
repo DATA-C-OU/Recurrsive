@@ -5,7 +5,7 @@ import { Page, Section, Stat } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { useLiveApi } from "@/hooks/useApi";
 import { getAnalysisHistory, getFindingsSummary, getTopCategories } from "@/lib/api";
-import { engineTime, formatDate, formatDuration, humanize } from "@/lib/format";
+import { engineTime, formatCount, formatDate, formatDuration, humanize } from "@/lib/format";
 
 function Bars({ entries }: { entries: Array<{ name: string; count: number }> }) {
   const max = entries.reduce((most, e) => Math.max(most, e.count), 1);
@@ -17,7 +17,7 @@ function Bars({ entries }: { entries: Array<{ name: string; count: number }> }) 
           <span className="h-5 flex-1 overflow-hidden rounded bg-fill" aria-hidden="true">
             <span className="block h-full rounded bg-brand" style={{ width: `${(e.count / max) * 100}%` }} />
           </span>
-          <span className="w-10 text-right tabular-nums text-ink">{e.count}</span>
+          <span className="w-10 text-right tabular-nums text-ink">{formatCount(e.count)}</span>
         </li>
       ))}
     </ul>
@@ -39,7 +39,7 @@ export default function AnalyticsPage() {
           const ok = list.filter((r) => r.status === "success");
           // Successful runs only: a failed run found nothing, it did not find zero
           const chronological = ok.slice(0, BARS).reverse().map((r) => ({
-            date: formatDate(r.startedAt),
+            date: formatDate(r.completedAt),
             Findings: r.findingCount,
             "Open opportunities": r.opportunityCount,
           }));

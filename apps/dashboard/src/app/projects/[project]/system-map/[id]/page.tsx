@@ -10,7 +10,7 @@ import { Pager } from "@/components/pager";
 import { useLiveApi } from "@/hooks/useApi";
 import { useRouteParam } from '@/hooks/useRouteParam';
 import { getEntity, getEntityConnections, type GraphConnections } from "@/lib/api";
-import { humanize } from "@/lib/format";
+import { formatCount, humanize } from "@/lib/format";
 import { useProjectHref } from '@/lib/projects-context';
 
 function formatValue(v: unknown): string {
@@ -20,7 +20,7 @@ function formatValue(v: unknown): string {
 }
 
 const anchorOf = (kind: GraphConnections): string => `${kind.type}-${kind.direction}`;
-const titleOf = (kind: GraphConnections): string => `${kind.label} (${kind.total.toLocaleString("en")})`;
+const titleOf = (kind: GraphConnections): string => `${kind.label} (${formatCount(kind.total)})`;
 
 /** One entity of the graph: what the analysis recorded of it, and what it is connected to, a kind at a time. */
 export default function EntityPage() {

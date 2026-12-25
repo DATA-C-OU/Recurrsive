@@ -19,7 +19,7 @@
  */
 
 import type { FileRole, Lookup, ProjectFacts, SymbolFact } from '@recurrsive/core';
-import { addUnder, excerptOf, inTextOrder, plural, renderExcerpt, type CodeExcerpt } from '@recurrsive/core';
+import { addUnder, excerptOf, inTextOrder, plural, renderExcerpt, type CodeExcerpt, counted } from '@recurrsive/core';
 import type { Checkout } from '@recurrsive/engine';
 
 /** A piece of evidence: what it is, and its numbered lines. */
@@ -310,7 +310,7 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
     }
     const others = fresh.slice(MAX_DEFINITIONS);
     if (others.length > 0 && pieces.length > 0) {
-      pieces[pieces.length - 1]!.note = `${others.length} more ${others.length === 1 ? 'definition' : 'definitions'} named ${term}, not shown: ${others.slice(0, MAX_LISTED_FILES).map((d) => `${d.file}:${d.line}`).join(', ')}${others.length > MAX_LISTED_FILES ? ', …' : ''}`;
+      pieces[pieces.length - 1]!.note = `${counted(others.length)} more ${others.length === 1 ? 'definition' : 'definitions'} named ${term}, not shown: ${others.slice(0, MAX_LISTED_FILES).map((d) => `${d.file}:${d.line}`).join(', ')}${others.length > MAX_LISTED_FILES ? ', …' : ''}`;
     }
     return pieces;
   };
@@ -400,7 +400,7 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
     const rest = hits.map((h) => ({ file: h.file, more: h.lines.length - (take.get(h.file)?.length ?? 0) })).filter((h) => h.more > 0);
     const more = rest.reduce((sum, h) => sum + h.more, 0);
     pieces[pieces.length - 1]!.note = rest.length > 0
-      ? `"${term}" appears on ${more} more ${more === 1 ? 'line' : 'lines'} than the ${shownCount} shown: ${rest.slice(0, MAX_LISTED_FILES).map((h) => `${h.file} (${h.more})`).join(', ')}${rest.length > MAX_LISTED_FILES ? ', …' : ''}`
+      ? `"${term}" appears on ${counted(more)} more ${more === 1 ? 'line' : 'lines'} than the ${shownCount} shown: ${rest.slice(0, MAX_LISTED_FILES).map((h) => `${h.file} (${h.more})`).join(', ')}${rest.length > MAX_LISTED_FILES ? ', …' : ''}`
       : `These are all the lines that contain "${term}", besides those already shown, in ${searched}.`;
     return pieces;
   };

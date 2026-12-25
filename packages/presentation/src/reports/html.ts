@@ -10,7 +10,7 @@
  * @packageDocumentation
  */
 
-import { appendAll, evidenceLines, OPPORTUNITY_KINDS, placeCount, placeName, placeShown, plural, pointsAt, type PlaceWithCode } from '@recurrsive/core';
+import { appendAll, evidenceLines, OPPORTUNITY_KINDS, placeCount, placeName, placeShown, plural, pointsAt, type PlaceWithCode, counted } from '@recurrsive/core';
 import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
@@ -57,7 +57,7 @@ ${SEVERITIES.map((s) => `.sev-${s} { color: var(--rc-severity-${s}); }`).join('\
 function health(report: AnalysisReport): string {
   const rows = report.health.dimensions.map((d) => d.score === null
     ? [esc(d.dimension), '<span class="muted">not measured</span>', '—', `0 of ${d.rules.total}`]
-    : [esc(d.dimension), String(d.score), String(d.findings), `${d.rules.run} of ${d.rules.total}`]);
+    : [esc(d.dimension), String(d.score), String(d.findings), `${counted(d.rules.run)} of ${counted(d.rules.total)}`]);
   return `<h2>Health</h2>
 <div class="health">${gauge(report.health.overall)}<div><p class="label">${esc(healthLine(report))}.</p><p>${esc(report.coverage.summary)}</p><p class="muted">${esc(report.health.formula)} ${esc(report.health.size_description)}</p></div></div>
 ${table(['Dimension', 'Score', 'Findings', 'Rules run'], rows)}`;
@@ -124,7 +124,7 @@ function placeHtml(place: PlaceWithCode): string {
 
 /** What is wrong, case by case, with the code of each. */
 function casesHtml(o: ReportOpportunity): string[] {
-  const more = o.case_count > o.cases.length ? ` (${o.cases.length} of ${o.case_count})` : '';
+  const more = o.case_count > o.cases.length ? ` (${counted(o.cases.length)} of ${counted(o.case_count)})` : '';
   return [
     `<p class="label">What is wrong${esc(more)}</p>`,
     ...(o.code_note ? [`<p class="muted">${inline(o.code_note)}</p>`] : []),
@@ -146,7 +146,7 @@ function opportunity(o: ReportOpportunity): string {
     `<p><span class="label">Recommendation:</span> ${inline(o.recommendation)}</p>`,
   ];
   if (o.locations.length > o.cases.reduce((n, c) => n + placeCount(c.locations), 0)) {
-    parts.push(`<p class="label">Where (${esc(plural(o.locations.length, 'location'))})</p><ul>${o.locations.slice(0, LOCATIONS_SHOWN).map((l) => `<li><code>${esc(placeName(l))}</code></li>`).join('')}${o.locations.length > LOCATIONS_SHOWN ? `<li>and ${o.locations.length - LOCATIONS_SHOWN} more</li>` : ''}</ul>`);
+    parts.push(`<p class="label">Where (${esc(plural(o.locations.length, 'location'))})</p><ul>${o.locations.slice(0, LOCATIONS_SHOWN).map((l) => `<li><code>${esc(placeName(l))}</code></li>`).join('')}${o.locations.length > LOCATIONS_SHOWN ? `<li>and ${counted(o.locations.length - LOCATIONS_SHOWN)} more</li>` : ''}</ul>`);
   }
   const [summary, ...detail] = impactLines(o);
   parts.push(`<p><span class="label">Impact:</span> ${esc(summary)}${detail.map((d) => `<br>${esc(d)}`).join('')}</p>`);
@@ -157,7 +157,7 @@ function opportunity(o: ReportOpportunity): string {
   if (e) {
     parts.push(`<div class="by-model"><p class="attribution">Explanation. ${esc(EXPLANATION_ATTRIBUTION)} Model: ${esc(e.model)}.</p><p>${inline(e.summary)}</p>`);
     if (e.findings.length > 0) {
-      parts.push(`<p>Findings checked (${e.findings.length} of ${esc(plural(o.locations.length, 'location'))}, those whose code the model read):</p><ul>${e.findings.map((f) => {
+      parts.push(`<p>Findings checked (${counted(e.findings.length)} of ${esc(plural(o.locations.length, 'location'))}, those whose code the model read):</p><ul>${e.findings.map((f) => {
         const debate = debateLine(f);
         return `<li>${esc(verdictWords(f.verdict))}: <code>${esc(f.location)}</code>: ${inline(f.reason)}${debate ? ` <em>${esc(debate)}</em>` : ''}</li>`;
       }).join('')}</ul>`);

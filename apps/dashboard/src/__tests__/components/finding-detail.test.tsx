@@ -42,7 +42,16 @@ describe('Finding detail', () => {
     renderProjectPage(<FindingDetail finding={finding('dependency.missing-lockfile')} />, '/findings/f1');
     const link = await screen.findByRole('link', { name: 'Dependencies without a lockfile' });
     expect(link.getAttribute('href')).toBe(`/projects/werhythm-production/opportunities/${opportunity.id}`);
-    expect(screen.getByText(/1 h \+ 30 min × 1 occurrence;|× 1 occurrence;/)).toBeInTheDocument();
+  });
+
+  it('states the effort its opportunity states, with how that one was made: it computes none of its own', async () => {
+    const opportunity = serve();
+    // The finding's rule would give 1.5 h by its own terms; what is shown is the opportunity's estimate and sentence
+    renderProjectPage(<FindingDetail finding={finding('dependency.missing-lockfile')} />, '/findings/f1');
+    await screen.findByRole('link', { name: 'Dependencies without a lockfile' });
+    expect(screen.getByTestId('finding-effort')).toHaveTextContent(`${opportunity.effort.estimated_hours} h`);
+    expect(screen.getByText(/^For its whole opportunity\. Effort = 0\.5h \+ 0\.1h × 1 occurrence = 0\.6h/)).toBeInTheDocument();
+    expect(screen.queryByText(/1\.5 h/)).not.toBeInTheDocument();
   });
 
   it('says where a finding is decided on when no opportunity of its rule is listed', async () => {
@@ -50,5 +59,8 @@ describe('Finding detail', () => {
     renderProjectPage(<FindingDetail finding={finding('security.other')} />, '/findings/f1');
     expect(await screen.findByText(/decided on through the opportunity of its rule/)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Dependencies without a lockfile' })).not.toBeInTheDocument();
+    // No opportunity to take the estimate from: the rule's terms are said, and no figure is made up from them
+    expect(screen.getByText('The rule estimates 1 h to start and 0.5 h for each occurrence; not measured.')).toBeInTheDocument();
+    expect(screen.queryByTestId('finding-effort')).not.toBeInTheDocument();
   });
 });

@@ -13,7 +13,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, resolve } from 'node:path';
 import type { Command } from 'commander';
-import { plural, type Entity, type EntityType } from '@recurrsive/core';
+import { plural, type Entity, type EntityType, counted } from '@recurrsive/core';
 import { CONNECTIONS_SHOWN, exportGraphSnapshot, graphExportFormatOf, GRAPH_EXPORT_FORMATS, renderGraphExport, type ExtendedGraphClient, type GraphStats } from '@recurrsive/graph';
 import { loadConfig } from '../config/loader.js';
 import { openProjectGraph, outputDirOf } from '../local/analysis-output.js';
@@ -165,7 +165,7 @@ async function showStats(client: ExtendedGraphClient): Promise<void> {
     console.log('');
     const relRows = relationshipTypes.sort((a, b) => b[1] - a[1]).slice(0, 15).map(([type, count]) => [type, String(count)]);
     console.log(table(['Type', 'Count'], relRows));
-    if (relRows.length < relationshipTypes.length) console.log(dim(`  ... and ${relationshipTypes.length - relRows.length} more relationship types`));
+    if (relRows.length < relationshipTypes.length) console.log(dim(`  ... and ${counted(relationshipTypes.length - relRows.length)} more relationship types`));
     console.log('');
   }
 }
@@ -215,10 +215,10 @@ async function showConnections(client: ExtendedGraphClient, entity: Entity, limi
   const kinds = await client.connections(entity.id, { limit });
   if (kinds.length === 0) info('Nothing in the graph is connected to it.');
   for (const kind of kinds) {
-    console.log(`  ${bold(kind.label)} (${kind.total.toLocaleString('en-US')})\n`);
+    console.log(`  ${bold(kind.label)} (${counted(kind.total)})\n`);
     console.log(table(['Name', 'Type', 'Qualified Name', 'ID'], kind.connections.map(({ entity: e }) => [e.name, e.type, cut(e.qualified_name, 60), e.id.slice(0, 8)])));
     const more = kind.total - kind.connections.length;
-    if (more > 0) console.log(dim(`  ... and ${more.toLocaleString('en-US')} more (list more with --limit <n>)`));
+    if (more > 0) console.log(dim(`  ... and ${counted(more)} more (list more with --limit <n>)`));
     console.log('');
   }
 }

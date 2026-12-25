@@ -19,7 +19,7 @@ import { Callout } from '@/components/callout';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import type { Coverage } from '@/lib/api';
-import { humanize, plural } from '@/lib/format';
+import { formatCount, humanize, plural } from '@/lib/format';
 import { useProjectHref, useProjects } from '@/lib/projects-context';
 
 /** What a notice opens on: one name, wherever something was not checked. */
@@ -83,7 +83,7 @@ function SkippedNotice({ coverage }: { coverage: Coverage }) {
             {[...byReason].map(([reason, rules]) => (
               <li key={reason}>
                 <code>{(rules.length > RULES_NAMED + 1 ? rules.slice(0, RULES_NAMED) : rules).join(', ')}</code>
-                {rules.length > RULES_NAMED + 1 ? ` and ${rules.length - RULES_NAMED} more` : ''}: {reason}
+                {rules.length > RULES_NAMED + 1 ? ` and ${formatCount(rules.length - RULES_NAMED)} more` : ''}: {reason}
               </li>
             ))}
           </ul>
@@ -162,7 +162,7 @@ export function CoverageNotice({ coverage }: { coverage: Coverage | undefined })
       tone="warning"
       role="status"
       title={unread > 0 && coverage.rules?.run === coverage.rules?.total
-        ? `${unread.toLocaleString('en')} of ${plural(coverage.code!.files, 'source file')} ${one(unread) ? 'was' : 'were'} not read: the numbers here are of the others.`
+        ? `${formatCount(unread)} of ${plural(coverage.code!.files, 'source file')} ${one(unread) ? 'was' : 'were'} not read: the numbers here are of the others.`
         : 'Not every rule ran: the numbers here are from those that did.'}
       detail={{ summary: LEFT_OUT, body: <p>{coverage.summary}</p> }}
     />

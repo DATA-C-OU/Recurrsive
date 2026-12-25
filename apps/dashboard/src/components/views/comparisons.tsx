@@ -1,6 +1,6 @@
 "use client";
 
-import { plural } from '@/lib/format';
+import { formatCount, plural } from '@/lib/format';
 import { useState } from "react";
 import { Page, Section, Stat } from "@/components/page";
 import { DataView, EmptyState, isEmptyList, NoAnalysisState } from "@/components/data-state";
@@ -10,7 +10,7 @@ import { compareWithBaseline, getAnalysisHistory, type AnalysisRun } from "@/lib
 import { formatDateTime, formatDuration } from "@/lib/format";
 
 function signed(n: number): string {
-  return n > 0 ? `+${n}` : String(n);
+  return n > 0 ? `+${formatCount(n)}` : formatCount(n);
 }
 
 /**
@@ -48,7 +48,8 @@ function Comparison({ runs }: { runs: AnalysisRun[] }) {
           >
             {baselines.map((r) => (
               <option key={r.id} value={r.id}>
-                {formatDateTime(r.startedAt)} ({plural(r.findingCount, 'finding')})
+                {/* A run is named by when it completed, as Snapshots and the timeline name it */}
+                {formatDateTime(r.completedAt)} ({plural(r.findingCount, 'finding')})
               </option>
             ))}
           </select>
@@ -63,11 +64,11 @@ function Comparison({ runs }: { runs: AnalysisRun[] }) {
                 Run of {formatDateTime(c.current.analyzed_at)} against the run of {formatDateTime(c.baseline.analyzed_at)}.
               </p>
               <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-                <Stat label="Findings (baseline → latest)" value={`${c.baseline.finding_count} → ${c.current.finding_count}`} />
+                <Stat label="Findings (baseline → latest)" value={`${formatCount(c.baseline.finding_count)} → ${formatCount(c.current.finding_count)}`} />
                 <Stat label="Change in findings" value={signed(c.comparison.finding_delta)} />
                 <Stat
                   label="Opportunities (baseline → latest)"
-                  value={`${c.baseline.opportunity_count} → ${c.current.opportunity_count}`}
+                  value={`${formatCount(c.baseline.opportunity_count)} → ${formatCount(c.current.opportunity_count)}`}
                 />
                 <Stat label="Change in opportunities" value={signed(c.comparison.opportunity_delta)} />
               </div>
@@ -102,7 +103,7 @@ export default function ComparisonsPage() {
                     <table className="w-full text-left text-sm">
                       <thead className="border-b border-line text-xs text-muted">
                         <tr>
-                          <th scope="col" className="px-3 py-2 font-medium">Started</th>
+                          <th scope="col" className="px-3 py-2 font-medium">Analyzed</th>
                           <th scope="col" className="px-3 py-2 font-medium">Status</th>
                           <th scope="col" className="px-3 py-2 font-medium">Duration</th>
                           <th scope="col" className="px-3 py-2 font-medium">Findings</th>
@@ -112,14 +113,14 @@ export default function ComparisonsPage() {
                       <tbody className="divide-y divide-line">
                         {page.map((r) => (
                           <tr key={r.id}>
-                            <td className="px-3 py-2 text-ink">{formatDateTime(r.startedAt)}</td>
+                            <td className="px-3 py-2 text-ink">{formatDateTime(r.completedAt)}</td>
                             <td className="px-3 py-2 text-muted">{r.status === "error" ? `error: ${r.error ?? "unknown"}` : r.status}</td>
                             <td className="px-3 py-2 tabular-nums text-muted">
                               {formatDuration(r.durationMs)}
                               {r.explanations?.duration_ms !== undefined ? <span className="block text-xs">{formatDuration(r.explanations.duration_ms)} of it explanations</span> : null}
                             </td>
-                            <td className="px-3 py-2 tabular-nums text-ink">{r.findingCount}</td>
-                            <td className="px-3 py-2 tabular-nums text-ink">{r.opportunityCount}</td>
+                            <td className="px-3 py-2 tabular-nums text-ink">{formatCount(r.findingCount)}</td>
+                            <td className="px-3 py-2 tabular-nums text-ink">{formatCount(r.opportunityCount)}</td>
                           </tr>
                         ))}
                       </tbody>

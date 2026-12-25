@@ -3,7 +3,7 @@
  */
 
 import { posix } from 'node:path';
-import { listed, addUnder, packageIsDirectory, COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, plural, repairsItsFiles, SCREEN_LINES, routeName, stepAt, inTextOrder } from '@recurrsive/core';
+import { listed, addUnder, packageIsDirectory, COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, plural, repairsItsFiles, SCREEN_LINES, routeName, stepAt, inTextOrder, counted } from '@recurrsive/core';
 import type { FactLocation, PerformanceFact, ProjectFacts, WayStep } from '@recurrsive/core';
 import type { FactIndex, Rule, RuleHit } from './framework.js';
 import { commitEvidence, fileLoc, listedCommits, perFile, quantile, wholeFile } from './framework.js';
@@ -557,7 +557,7 @@ export const architectureRules: Rule[] = [
     effort: { baseHours: 2, perOccurrenceHours: 4 },
     check: (facts, ix) => facts.files
       .filter((f) => f.lines >= 1500 && ix.isProduct(f.path) && f.language !== 'sql')
-      .map((f): RuleHit => ({ key: f.path, message: `${f.path} has ${f.lines.toLocaleString('en-US')} lines.`, locations: [wholeFile(f.path, f.lines)], data: { lines: f.lines } })),
+      .map((f): RuleHit => ({ key: f.path, message: `${f.path} has ${counted(f.lines)} lines.`, locations: [wholeFile(f.path, f.lines)], data: { lines: f.lines } })),
   },
   {
     id: 'architecture.unused-export',
@@ -600,7 +600,7 @@ export const architectureRules: Rule[] = [
         const more = own.length - shown.length;
         const what = own.length === 0
           ? 'which only passes on what other modules export'
-          : `which exports ${listed(more > 0 ? [...shown, `${more} more`] : shown)}`;
+          : `which exports ${listed(more > 0 ? [...shown, `${counted(more)} more`] : shown)}`;
         hits.push({
           key: f.path,
           message: `No product code imports ${f.path}, ${what}${tested(use.testsOf(f.path))}.`,

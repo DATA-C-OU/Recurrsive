@@ -27,7 +27,7 @@ export function FailedRunBanner({ failed, lastSuccess }: { failed: AnalysisRun; 
       {failed.error && <p className="mt-0.5">{failed.error}</p>}
       <p className="mt-0.5 text-muted">
         {lastSuccess
-          ? `Showing the last successful analysis, started ${formatDateTime(lastSuccess.startedAt)}.`
+          ? `Showing the last successful analysis, completed ${formatDateTime(lastSuccess.completedAt)}.`
           : 'No analysis of this project has succeeded yet.'}
       </p>
     </Callout>

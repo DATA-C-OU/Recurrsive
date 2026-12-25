@@ -28,7 +28,7 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { hasRole } from "@/lib/navigation";
-import { formatDateTime, plural } from "@/lib/format";
+import { formatCount, formatDateTime, plural } from "@/lib/format";
 import { useProjectHref } from '@/lib/projects-context';
 
 const SHOWN_SERIES = 200;
@@ -36,7 +36,7 @@ const SHOWN_SERIES = 200;
 function formatValue(v: number | null): string {
   if (v === null || Number.isNaN(v)) return "NaN";
   if (!Number.isFinite(v)) return v > 0 ? "+Inf" : "-Inf";
-  return Number.isInteger(v) ? v.toLocaleString("en-US") : v.toLocaleString("en-US", { maximumFractionDigits: 6 });
+  return formatCount(v, 6);
 }
 
 type Result = { ok: boolean; message: string } | null;
@@ -109,7 +109,7 @@ function SeriesTable({ signals }: { signals: ProductionSignals }) {
   return (
     <Section
       title="Series read"
-      description={`${plural(signals.series_count, "series", "series")} at ${formatDateTime(signals.read_at)}${signals.series_truncated ? `; the first ${signals.series.length.toLocaleString("en-US")} by name are kept` : ""}${signals.unparsed_lines > 0 ? `; ${plural(signals.unparsed_lines, "line")} could not be read` : ""}.`}
+      description={`${plural(signals.series_count, "series", "series")} at ${formatDateTime(signals.read_at)}${signals.series_truncated ? `; the first ${formatCount(signals.series.length)} by name are kept` : ""}${signals.unparsed_lines > 0 ? `; ${plural(signals.unparsed_lines, "line")} could not be read` : ""}.`}
     >
       <label className="mb-3 block max-w-sm text-xs text-muted">
         <span className="mb-1 block">Filter</span>
@@ -138,7 +138,7 @@ function SeriesTable({ signals }: { signals: ProductionSignals }) {
           </table>
           {matching.length > SHOWN_SERIES && (
             <p className="mt-2 text-xs text-muted">
-              Showing {SHOWN_SERIES} of {matching.length.toLocaleString("en-US")}; filter to narrow.
+              Showing {SHOWN_SERIES} of {formatCount(matching.length)}; filter to narrow.
             </p>
           )}
         </div>
@@ -165,7 +165,7 @@ function LatestRead({ signals }: { signals: ProductionSignals }) {
     <>
       <Section title="Latest read" description={`${signals.source} at ${formatDateTime(signals.read_at)}, in ${signals.duration_ms} ms`}>
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          <Stat label="Series" value={signals.series_count.toLocaleString("en-US")} />
+          <Stat label="Series" value={signals.series_count} />
           <Stat label="Alerts firing" value={signals.alerts.length > 0 ? firing.length : "—"} hint={signals.alerts.length > 0 ? `of ${signals.alerts.length} alerts` : "No alert series found"} />
           <Stat
             label="AI spend, last 24 h"

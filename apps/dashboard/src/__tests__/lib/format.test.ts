@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { describeClient, engineTime } from '@/lib/format';
+import { describeClient, engineTime, formatHours } from '@/lib/format';
 
 describe('engineTime', () => {
   it('is a run without what the model took of it, so runs that asked it and runs that did not compare', () => {
@@ -10,6 +10,13 @@ describe('engineTime', () => {
 
   it('is not known for a run that asked the model before its time was recorded', () => {
     expect(engineTime({ durationMs: 287_000, explanations: { requested: true } })).toBeNull();
+  });
+});
+
+describe('formatHours', () => {
+  it('writes hours as every surface does (the examples of hoursSaid in @recurrsive/core hold the two together)', () => {
+    expect([0.6, 1, 13, 350, 2800, 28_000].map(formatHours)).toEqual(['0.6 h', '1 h', '13 h', '350 h', '2,800 h', '28,000 h']);
+    expect(formatHours(null)).toBe('—');
   });
 });
 

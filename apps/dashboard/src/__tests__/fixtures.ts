@@ -55,7 +55,7 @@ export function makeOpportunity(overrides: Partial<Opportunity> = {}): Opportuni
     related: [],
     status: 'proposed',
     assumptions: [
-      'Effort = 0.5h + 0.1h × 1 occurrence(s) = 0.6h (rule estimate, not measured).',
+      'Effort = 0.5h + 0.1h × 1 occurrence = 0.6h (rule estimate, not measured).',
       'Confidence = detection precision of the rule (Manifest with dependencies and no lockfile), weighted by occurrences.',
     ],
     tags: ['dependency.missing-lockfile', 'security'],

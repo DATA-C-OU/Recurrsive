@@ -127,7 +127,7 @@ describe('analysis coverage', () => {
     const many = coverageOf({ ...every, unreadable: Array.from({ length: 4000 }, (_, i) => ({ file: `data/${String(i).padStart(4, '0')}.json`, error: 'it is not JSON' })) });
     expect(many.unreadable?.count).toBe(4000);
     expect(many.unreadable?.files).toHaveLength(UNREADABLE_KEPT);
-    expect(describeUnreadable(many)).toBe('4000 files could not be read: data/0000.json (it is not JSON), data/0001.json (it is not JSON), data/0002.json (it is not JSON) and 3997 more');
+    expect(describeUnreadable(many)).toBe('4,000 files could not be read: data/0000.json (it is not JSON), data/0001.json (it is not JSON), data/0002.json (it is not JSON) and 3,997 more');
 
     expect(coverageOf({ ...every, unreadable: [] }).unreadable).toBeUndefined();
     expect(coverageReport(fullCoverage()).unreadable).toBeNull();

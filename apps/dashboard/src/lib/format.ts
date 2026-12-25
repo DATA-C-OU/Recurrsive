@@ -101,10 +101,26 @@ export function formatPercent(ratio: number | null | undefined): string {
   return `${Math.round(ratio * 100)}%`;
 }
 
-/** Hours with one decimal: `0.6 h`. */
+/**
+ * Hours as every surface writes them: `0.6 h`, `13 h`, `2,800 h` (`hoursSaid`
+ * in `@recurrsive/core`; a test holds the two to the same examples). The
+ * server gives an estimate at the precision an estimate has, so nothing is
+ * rounded here beyond the tenth every figure is given to.
+ */
 export function formatHours(hours: number | null | undefined): string {
   if (hours === null || hours === undefined || !Number.isFinite(hours)) return DASH;
-  return `${Number.isInteger(hours) ? hours : hours.toFixed(1)} h`;
+  return `${hours.toLocaleString('en', { maximumFractionDigits: 1 })} h`;
+}
+
+/**
+ * A count as every page writes one, with its separators: `1,450`; a dash for
+ * what is missing. `fraction` is for a measured value that is not a whole
+ * number. No page formats a number itself: a card said "1450" beside a
+ * sentence that said "1,450 findings".
+ */
+export function formatCount(n: number | null | undefined, fraction?: number): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return DASH;
+  return n.toLocaleString('en', fraction === undefined ? undefined : { maximumFractionDigits: fraction });
 }
 
 /** snake_case / kebab-case → `Sentence case`. */
@@ -121,7 +137,7 @@ export function humanize(value: string): string {
 
 /** "1 rule", "3 rules". */
 export function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
+  return `${formatCount(n)} ${n === 1 ? one : many}`;
 }
 
 /** Minutes → the largest whole unit that fits ("7 days", "12 hours", "45 minutes"). */

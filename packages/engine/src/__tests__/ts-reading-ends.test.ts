@@ -342,7 +342,7 @@ describe('a project made to cost what joins its files', () => {
     expect(run.facts.endpoints).toHaveLength(10_001);
     // the one route the description leaves out is the one reported
     const drift = run.findings.filter((f) => f.metadata?.['rule_id'] === 'api.spec-drift');
-    expect(drift.map((f) => f.description.split('\n')[0])).toEqual(['1 of 10001 routes in code is missing from openapi.json.']);
+    expect(drift.map((f) => f.description.split('\n')[0])).toEqual(['1 of 10,001 routes in code is missing from openapi.json.']);
   });
 
   it('says nothing of a version range too long to be one, and still tells two ranges apart', async () => {
