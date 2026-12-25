@@ -2,8 +2,9 @@ name: CI
 
 on:
   pull_request:
+  # A branch is checked by its pull request, once; before there is one, by hand (workflow_dispatch)
   push:
-    branches: [main, 'claude/**']
+    branches: [main]
   workflow_dispatch:
   # A release runs these same checks on the commit it publishes (release.yml)
   workflow_call:
