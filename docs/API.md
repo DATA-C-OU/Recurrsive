@@ -126,9 +126,9 @@ recorded about it, its schedules and their reports included.
 
 A project also says whether its latest analysis was made by another version
 of the engine than the server runs (`engineChanged`): each analysis records
-the code that made its findings (`engineVersion`, a hash of the engine, the
-rules and the builder of opportunities as built; also on each run of
-`/api/v1/analysis/history`), and the server compares it with its own. When it
+the code that made its findings (`engineVersion`, a hash of the modules that
+can change them and of no other, so a release that changes only pages or words
+is not another version; also on each run of `/api/v1/analysis/history`), and the server compares it with its own. When it
 is `true`, what the project shows is what that version found: a finding a
 rule no longer makes is still listed until the project is analyzed again. The
 dashboard says so on every page of the project, `recurrsive projects` and the

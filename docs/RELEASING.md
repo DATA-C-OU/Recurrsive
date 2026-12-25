@@ -39,7 +39,7 @@ tests):
 2. A published package depends on no private one.
 3. Each manifest says what the registry and a reader need: license,
    repository and directory, engines, public access, a README.
-4. Each tarball holds its manifest, README, LICENSE and compiled files, and
+4. Each tarball holds its manifest, README, LICENSE and what the build writes, and
    nothing else (no sources, tests or source maps); what the manifest points
    at is in it; no `workspace:` range is left.
 5. Installed with npm from the tarballs, outside the workspace, the CLI and the

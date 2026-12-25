@@ -884,7 +884,11 @@ the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).
   changed rule (never "regressed"), one being worked on that no longer fires
   is not credited as a fix, and a count that moved is recounted, neither
   progress nor growth. A change in how
-  facts are extracted that a rule's words do not state is not seen this way.
+  facts are extracted that a rule's words do not state is not seen this way,
+  but by the version of the code that makes findings (`engineVersion`): a hash
+  of the modules reached from the pipeline, found when the engine is built
+  (`packages/engine/scripts/made-by.mjs`), so a release that changes only
+  pages or words is not another one.
   An opportunity is validated when its rule stops reporting it after it was
   accepted, and also when nobody had accepted it and the code changed: each
   opportunity keeps the hash of every file it was found in (`found_in`; a

@@ -8,7 +8,7 @@
 export { Checkout, sourceExcerpt } from './checkout.js';
 export { extractFacts, isCheckedCode } from './facts.js';
 export { FileFactCache, userFactCacheFile } from './fact-cache.js';
-export { extractorVersion, engineVersion } from './code-version.js';
+export { extractorVersion, engineVersion, standingVersion } from './code-version.js';
 export type { FactCache } from './fact-cache.js';
 export type { ExtractOptions } from './facts.js';
 export { inventory, languageOf, roleOf, gitHead, MAX_PARSE_BYTES, PARSED_LANGUAGES } from './inventory.js';

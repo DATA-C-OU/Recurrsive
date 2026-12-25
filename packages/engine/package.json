@@ -30,7 +30,7 @@
     "!dist/**/*.map"
   ],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/made-by.mjs",
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist *.tsbuildinfo",

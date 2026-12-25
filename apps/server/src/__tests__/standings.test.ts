@@ -97,8 +97,8 @@ describe('where each project stands', () => {
   });
 
   it('made by another version of the engine is not shown, and is read again from the results when the server starts', async () => {
-    const [[path, kept]] = (await store.entries<{ engineVersion: string; standing: ProjectStanding }>(STANDINGS)).filter(([key]) => key.endsWith('zeta')) as [[string, { engineVersion: string; standing: ProjectStanding }]];
-    await store.set(STANDINGS, path, { engineVersion: 'an earlier one', standing: { ...kept.standing, summary: 'as it was read then' } });
+    const [[path, kept]] = (await store.entries<{ madeBy: string; standing: ProjectStanding }>(STANDINGS)).filter(([key]) => key.endsWith('zeta')) as [[string, { engineVersion: string; standing: ProjectStanding }]];
+    await store.set(STANDINGS, path, { madeBy: 'an earlier one', standing: { ...kept.standing, summary: 'as it was read then' } });
     expect((await one(busy.id)).standing).toBeNull();
     await refreshStandings();
     expect((await one(busy.id)).standing).toEqual(kept.standing);
