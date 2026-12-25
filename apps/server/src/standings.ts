@@ -4,13 +4,14 @@
  * are (an analysis, a decision, one undone), so a list of projects says it
  * without opening any of them, and says what each one's own pages say.
  *
- * It is what this version of the engine makes of the results. After an
- * upgrade, those another version made are made again when the server starts.
+ * It is what this version of the inbox and the gate makes of the results.
+ * After an upgrade, those another version made are made again when the server
+ * starts.
  */
 
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { createLogger, plural } from '@recurrsive/core';
-import { engineVersion, projectInbox, standingOf, storedCoverage, type ProjectStanding } from '@recurrsive/engine';
+import { projectInbox, standingOf, standingVersion, storedCoverage, type ProjectStanding } from '@recurrsive/engine';
 import { analysedPathOfProject, type ProjectRecord } from './project-records.js';
 import type { AnalysisCache } from './state.js';
 import { store } from './store.js';
@@ -21,11 +22,12 @@ const logger = createLogger({ context: { component: 'server:standings' } });
 export const STANDINGS = 'standings';
 
 interface KeptStanding {
-  engineVersion: string;
+  /** The code that made it (the engine's `standingVersion`). */
+  madeBy: string;
   standing: ProjectStanding;
 }
 
-const current = (kept: KeptStanding | null | undefined): ProjectStanding | null => (kept?.engineVersion === engineVersion() ? kept.standing : null);
+const current = (kept: KeptStanding | null | undefined): ProjectStanding | null => (kept?.madeBy === standingVersion() ? kept.standing : null);
 
 /** Keep where a project stands with these results. */
 export async function keepStanding(analysedPath: string, results: Pick<AnalysisCache, 'opportunities' | 'coverage' | 'gate' | 'analyzedAt'>): Promise<void> {
@@ -35,7 +37,7 @@ export async function keepStanding(analysedPath: string, results: Pick<AnalysisC
     ...(results.gate ? { inForce: results.gate } : {}),
     since: results.analyzedAt,
   });
-  await store.set(STANDINGS, analysedPath, { engineVersion: engineVersion(), standing: standingOf(inbox) } satisfies KeptStanding);
+  await store.set(STANDINGS, analysedPath, { madeBy: standingVersion(), standing: standingOf(inbox) } satisfies KeptStanding);
 }
 
 /** Where a project stands; null before its first analysis (and, just after an upgrade, until it is read again). */

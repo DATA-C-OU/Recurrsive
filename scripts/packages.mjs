@@ -19,8 +19,8 @@
  *   3. Each manifest says what the registry and a reader need (license,
  *      repository and directory, engines, public access, a README) and ships
  *      `dist` without source maps, whose sources are not shipped.
- *   4. Each tarball holds its manifest, README, LICENSE and compiled files and
- *      nothing else; what the manifest points at (bin, main, types, exports)
+ *   4. Each tarball holds its manifest, README, LICENSE and what the build
+ *      writes, and nothing else; what the manifest points at (bin, main, types, exports)
  *      is in it; no `workspace:` range is left in it.
  *   5. Installed from the tarballs outside the workspace, with npm, the CLI
  *      and the MCP server answer as this checkout's builds do: the same
@@ -40,8 +40,8 @@ const VERSION_SOURCE = 'packages/core/src/constants/index.ts';
 const VERSION_LINE = /export const VERSION = '([^']+)';/;
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 const DEPENDENCY_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
-/** What a tarball may hold: the three files npm always adds, and compiled code with its types. */
-const SHIPPED = /^package\/(package\.json|README\.md|LICENSE|dist\/.+\.(js|d\.ts))$/;
+/** What a tarball may hold: the three files npm always adds, compiled code with its types, and the data the build writes beside it. */
+const SHIPPED = /^package\/(package\.json|README\.md|LICENSE|dist\/.+\.(js|d\.ts|json))$/;
 
 /** The workspace packages a manifest needs at run time. */
 function workspaceDependencies(manifest) {

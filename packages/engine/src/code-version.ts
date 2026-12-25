@@ -1,52 +1,34 @@
 /**
- * Which code made a result: a short hash of modules as built. One mechanism
- * for the two questions asked of it: may a file's kept facts be reused (the
- * code that extracts them is the same), and were a project's findings made
- * by the engine running now.
+ * Which code made a kept result: a short hash of the modules that can change
+ * it, and of no other, which the build works out from what each question's
+ * answer is made of (`scripts/made-by.mjs`). A release that words a report
+ * differently has not analyzed anything differently, and does not say so.
  */
 
-import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 
-/** What the code is read with: another version of one may read a file another way. */
-const PARSERS = ['typescript', 'tree-sitter', 'tree-sitter-python', 'tree-sitter-go'];
+/** The questions a kept result raises after an upgrade. */
+type Question = 'findings' | 'facts' | 'standing';
 
-/** A hash of every module under the directories, by name and content, and of the parsers' versions. */
-function hashOfCode(dirs: readonly string[]): string {
-  const hash = createHash('sha256');
-  for (const dir of dirs) {
-    for (const name of readdirSync(dir, { recursive: true, encoding: 'utf8' }).sort()) {
-      if (/\.(js|ts)$/.test(name) && !name.endsWith('.d.ts') && !/(^|[\\/])__tests__[\\/]/.test(name)) hash.update(name).update(readFileSync(join(dir, name)));
-    }
-  }
-  const require = createRequire(import.meta.url);
-  for (const parser of PARSERS) hash.update(`${parser}@${(require(`${parser}/package.json`) as { version: string }).version}`);
-  return hash.digest('hex').slice(0, 16);
+let read: Record<Question, string> | undefined;
+
+/** The version of the code that answers a question, read the first time one is asked (importing the engine reads nothing). */
+function madeBy(question: Question): string {
+  read ??= JSON.parse(readFileSync(new URL('../dist/made-by.json', import.meta.url), 'utf8')) as Record<Question, string>;
+  return read[question];
 }
 
-const here = dirname(fileURLToPath(import.meta.url));
-const packageDir = (name: string): string => dirname(fileURLToPath(import.meta.resolve(name)));
-const once = (make: () => string): (() => string) => {
-  let value: string | undefined;
-  return () => (value ??= make());
-};
+/** The code a file's facts come from: with the same value, the facts kept of an unchanged file are the ones it would be read as now. */
+export const extractorVersion = (): string => madeBy('facts');
 
 /**
- * The code a file's facts come from: every module of the extractors and of
- * the core they use, hashed the first time it is asked (importing the engine
- * reads nothing).
+ * The code an analysis's findings and opportunities come from. Two analyses
+ * that carry the same value were made by the same code. A project whose
+ * latest analysis carries another value than the code running now shows what
+ * that version found: a rule corrected since still reports there. It says
+ * which code, not which rules a project has turned off.
  */
-export const extractorVersion = once(() => hashOfCode([join(here, 'extract'), packageDir('@recurrsive/core')]));
+export const engineVersion = (): string => madeBy('findings');
 
-/**
- * The code an analysis's findings and opportunities come from: the engine,
- * the rules, the builder of opportunities and the core, as built. Two
- * analyses that carry the same value were made by the same code. A project
- * whose latest analysis carries another value than the code running now
- * shows what that version found: a rule corrected since still reports there.
- * It says which code, not which rules a project has turned off.
- */
-export const engineVersion = once(() => hashOfCode([here, packageDir('@recurrsive/analyzers'), packageDir('@recurrsive/opportunities'), packageDir('@recurrsive/core')]));
+/** The code that says where a project stands with its results: the inbox and the gate. */
+export const standingVersion = (): string => madeBy('standing');

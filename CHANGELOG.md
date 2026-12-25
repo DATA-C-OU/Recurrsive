@@ -42,6 +42,10 @@ they remain in the git history.
   whole. Gone: the Notifications page, `/api/v1/notifications/*`,
   `recurrsive notifications` and `SLACK_WEBHOOK_URL` (add the same address as
   a webhook); a JSON delivery has `project` and `url` beside `data`.
+- "Analyzed by a different version of Recurrsive" is said when the code that
+  makes findings has changed, and not when a page or a sentence has: after such
+  a release nothing asks to be analyzed again, and the next analysis credits
+  the fixes it verifies.
 - The System map shows how a project is made: its packages, or the folders of
   a single one, what imports above what it imports, the circles among them
   with the files that close them, and what is open in each. Any part opens

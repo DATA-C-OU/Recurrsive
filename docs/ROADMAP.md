@@ -775,6 +775,12 @@ The owner asked for the entire product to be understood, not only the code (ever
 
     *Seen on the way*: `docker/.env.example` offers some twenty settings that nothing reads (Datadog, Sentry, New Relic and others), and the compose file passes a few of those that are read. Next.
 
+93. **A version is the code that makes findings** (2026-12-25, branch `claude/which-code-made-it`). Seen in production after #277: all six projects read "analyzed by a different version of Recurrsive", after a release that reordered a list. A version was a hash of every module of four packages, whatever they do. It cost more than a notice and an analysis of everything: where another version made the analysis before, a fix nobody had accepted is not credited, and a count that grew is "counted differently", as they should be when the rules may have changed, and should not when they have not.
+
+    *Decided*: a kept result raises a question after an upgrade, and the code that can change the answer is its version. Three are asked: would the same findings be made (`engineVersion`), would the same facts be read of a file (the cache of facts), would the same be said of where a project stands (its inbox and gate, which a list of projects keeps). The modules are found, not listed: from the module that gives the answer, every imported name is followed to where it is declared, through whatever re-exports it, types and comments left out (`packages/engine/scripts/made-by.mjs`, a step of the engine's build, 4 s). A test holds that every rule and every reader of code is in, that the gate, the inbox and SARIF are not, and what a change to each does.
+
+    *Measured* on the last fifteen merges into `main`: eight versions by every module, three by the code that makes findings, which has not changed since #271. *Not in it*: a dependency's version other than the parsers' (`typescript`, the tree-sitter grammars), as before.
+
 ## Phase 0 — Stop the bleeding (now)
 
 - [x] CI workflow: install, build, typecheck, lint, hermetic tests on every PR
