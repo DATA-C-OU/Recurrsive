@@ -24,6 +24,9 @@ const hit = (id: string, overrides: Partial<GateHit> = {}): GateHit => ({
   id, title: id, severity: 'high', category: 'security', rule: id, threshold: 'high', stated_by: 'project', ...overrides,
 });
 
+/** What a rule that reads the history makes: it leaves as the history moves, not at the next analysis. */
+const JUDGED_BY_HISTORY: Partial<Opportunity> = { validation: { steps: [{ description: 'It leaves once 90 days pass without a fix of the file.', type: 'automated_test' }], success_criteria: [], verified_by: 'history' } };
+
 /** The sections as `key: ids`, which is what most of these tests are about. */
 const shape = (opportunities: Opportunity[], failing: GateHit[] = []) =>
   Object.fromEntries(inboxOf({ opportunities, failing, since: SINCE }).sections.map((s) => [s.key, s.items.map((i) => i.id)]));
@@ -40,15 +43,16 @@ describe('inboxOf', () => {
       // Both came back and fails the gate: that it came back is the news
       opp('back', 'proposed', { severity: 'high', came_back_at: AFTER }),
       opp('waits', 'proposed', { severity: 'info' }),
+      opp('slow', 'implemented', JUDGED_BY_HISTORY),
     ];
     const inbox = inboxOf({ opportunities: all, failing: [hit('back'), hit('fails')], since: SINCE });
     expect(inbox.sections.map((s) => s.key)).toEqual(Object.keys(INBOX_SECTIONS));
     expect(shape(all, [hit('back'), hit('fails')])).toEqual({
       came_back: ['back'], fails_gate: ['fails'], to_decide: ['decide'], to_fix: ['accepted', 'started'], to_verify: ['marked'],
-      to_know: ['waits'], verified: ['fixed'], gone: ['gone'],
+      to_wait: ['slow'], to_know: ['waits'], verified: ['fixed'], gone: ['gone'],
     });
     expect(inbox.next?.id).toBe('back');
-    // What asks something: not what is for information, nor what the analysis closed
+    // What asks something: not what waits for time, what is for information, nor what the analysis closed
     expect(inbox.open).toBe(6);
   });
 
@@ -88,12 +92,19 @@ describe('inboxOf', () => {
     expect(shape([opp('waits', 'proposed', waits)], [hit('waits', { severity: 'info', threshold: 'info' })])).toEqual({ fails_gate: ['waits'] });
   });
 
-  it('a fix marked done says when, and what a rule that reads the history waits for', () => {
-    const marked = opp('marked', 'implemented', { implemented_at: BEFORE });
-    const slow = opp('slow', 'implemented', { validation: { steps: [{ description: 'It leaves once 90 days pass without a fix of the file.', type: 'automated_test' }], success_criteria: [], verified_by: 'history' } });
-    const items = inboxOf({ opportunities: [marked, slow], failing: [], since: SINCE }).sections[0]!.items;
-    expect(items.find((i) => i.id === 'marked')).toMatchObject({ action: 'analyze', why: 'Marked fixed on 2026-12-01.', next: 'Analyze again: the analysis verifies the fix.' });
-    expect(items.find((i) => i.id === 'slow')).toMatchObject({ why: 'Marked fixed.', next: 'It leaves once 90 days pass without a fix of the file.' });
+  it('a fix marked done says when, and is what to do next: the analysis that verifies it', () => {
+    const { next } = inboxOf({ opportunities: [opp('marked', 'implemented', { implemented_at: BEFORE })], failing: [], since: SINCE });
+    expect(next).toMatchObject({ action: 'analyze', why: 'Marked fixed on 2026-12-01.', next: 'Analyze again: the analysis verifies the fix.' });
+  });
+
+  it('one that only time can judge asks nothing, and says when it can be known; before it is marked fixed it is work like any other', () => {
+    const slow = inboxOf({ opportunities: [opp('slow', 'implemented', { ...JUDGED_BY_HISTORY, implemented_at: BEFORE })], failing: [], since: SINCE });
+    expect(slow).toMatchObject({ next: null, open: 0, sections: [{ key: 'to_wait', title: 'Waiting for time' }] });
+    expect(slow.sections[0]!.items[0]).toMatchObject({ action: null, why: 'Marked fixed on 2026-12-01.', next: 'It leaves once 90 days pass without a fix of the file.' });
+    expect(shape([opp('slow', 'accepted', JUDGED_BY_HISTORY)])).toEqual({ to_fix: ['slow'] });
+    // The gate may go on failing on it: that is said, and there is still nothing to do about it
+    const failing = inboxOf({ opportunities: [opp('slow', 'implemented', JUDGED_BY_HISTORY)], failing: [hit('slow')], since: SINCE });
+    expect(failing).toMatchObject({ next: null, open: 0, sections: [{ key: 'fails_gate', items: [{ action: null, next: 'It leaves once 90 days pass without a fix of the file.' }] }] });
   });
 
   it('names the first place as every surface does: a file the project does not have is missing, not a line of one', () => {

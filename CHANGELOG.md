@@ -62,6 +62,9 @@ they remain in the git history.
 - Lockfiles that were read as empty are read: pnpm's since version 11 (two
   documents in one file), npm's first version, and yarn's with every key in
   quotes. One that does not parse is named among the files not read.
+- What is marked fixed and only time can judge (its rule reads the history of
+  the code) asks for nothing: it is under *Waiting for time*, with when it can
+  be known, and is no longer the thing to do next.
 - The lookup of known vulnerabilities asks about Go's modules (`go.mod`) and
   about what bun installs (`bun.lock`). An advisory that names the packages of
   a Go module at fault counts in full only where the product imports one of

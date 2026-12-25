@@ -131,6 +131,14 @@ describe('Overview: what to do now', () => {
     expect(screen.getByRole('list', { name: 'For information' })).toHaveTextContent('src/db.ts:12 and 2 more places');
   });
 
+  it('says when it can be known of a fix that only time can judge, and does not call it the next thing to do', async () => {
+    serve(makeInbox([section('to_wait', 'Waiting for time', [item('o6', 'Files that keep needing fixes', { status: 'implemented', action: null, why: 'Marked fixed on 2026-12-12.', next: 'It leaves once 90 days pass without a fix.' })])], { verdict: 'pass', summary: 'The gate passes.' }));
+    renderProjectPage(<OverviewPage />);
+    expect(await screen.findByRole('list', { name: 'Waiting for time' })).toHaveTextContent('Marked fixed on 2026-12-12. It leaves once 90 days pass without a fix.');
+    expect(screen.getByText(/^Nothing to do:/)).toBeInTheDocument();
+    expect(screen.queryByText('Do this next')).toBeNull();
+  });
+
   it('says of the analysis before that nothing came of it, and of a first one what the next brings', async () => {
     const quiet = makeInbox([section('to_decide', 'Needs a decision', [item(SQL, 'SQL built from request input')])]);
     serve(quiet);

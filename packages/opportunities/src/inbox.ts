@@ -20,6 +20,7 @@ export const INBOX_SECTIONS = {
   to_decide: { title: 'Needs a decision', says: 'Accept it to take it on, or reject it with the reason.' },
   to_fix: { title: 'Accepted', says: 'Decided. The analysis after the fix verifies it.' },
   to_verify: { title: 'Waiting for an analysis', says: 'Marked fixed. The next analysis says whether it is.' },
+  to_wait: { title: 'Waiting for time', says: 'Marked fixed. Its rule reads the history of the code, so time says whether it is, not the next analysis.' },
   to_know: { title: 'For information', says: 'Nothing to do about it now: it waits on something outside the project, or only tells you.' },
   verified: { title: 'Fixed', says: 'Verified by the latest analysis.' },
   gone: { title: 'Gone, not counted as fixed', says: 'The latest analysis no longer finds it, and nothing shows that somebody fixed it.' },
@@ -27,7 +28,7 @@ export const INBOX_SECTIONS = {
 
 export type InboxSectionKey = keyof typeof INBOX_SECTIONS;
 
-/** What an opportunity asks of a person now; nothing of one that is for information, or that the latest analysis closed. */
+/** What an opportunity asks of a person now; nothing of one that is for information, that only time can judge, or that the latest analysis closed. */
 export type InboxAction = 'decide' | 'fix' | 'analyze';
 
 export interface InboxItem {
@@ -46,7 +47,7 @@ export interface InboxItem {
   /** Why it stands in its section, in a sentence. */
   why: string;
   action: InboxAction | null;
-  /** The action in words, for a surface that has no button for it; empty when nothing is asked. */
+  /** The action in words, for a surface that has no button for it; of one that waits for time, when it can be known. Empty otherwise when nothing is asked. */
   next: string;
 }
 
@@ -82,6 +83,9 @@ const ACTION: Readonly<Record<OpportunityStatus, InboxAction | null>> = {
   proposed: 'decide', accepted: 'fix', in_progress: 'fix', implemented: 'analyze', validated: null, rejected: null, archived: null,
 };
 
+/** Marked fixed, and judged by the history of the code: no analysis made today can say more, and nobody has anything to do. */
+const waitsForTime = (o: Opportunity): boolean => o.status === 'implemented' && o.validation.verified_by === 'history';
+
 /** The section an opportunity is in; none for one closed before the latest analysis, or by a person. */
 function sectionOf(o: Opportunity, fails: boolean, since: string): InboxSectionKey | undefined {
   if (isClosed(o)) {
@@ -92,6 +96,7 @@ function sectionOf(o: Opportunity, fails: boolean, since: string): InboxSectionK
   if (fails) return 'fails_gate';
   // A finding of severity `info` says there is nothing to do yet; accepted, it is work like any other
   if (o.status === 'proposed') return o.severity === 'info' ? 'to_know' : 'to_decide';
+  if (waitsForTime(o)) return 'to_wait';
   return o.status === 'implemented' ? 'to_verify' : 'to_fix';
 }
 
@@ -100,10 +105,9 @@ function nextOf(o: Opportunity, action: InboxAction | null): string {
   switch (action) {
     case 'decide': return 'Decide: accept it, or reject it with the reason.';
     case 'fix': return 'Fix it, then analyze again: the analysis verifies the fix.';
-    case 'analyze':
-      // A rule that reads the git history sees a fix only as the history moves: its own first step says when
-      return o.validation.verified_by === 'history' ? o.validation.steps[0]?.description ?? '' : 'Analyze again: the analysis verifies the fix.';
-    default: return '';
+    case 'analyze': return 'Analyze again: the analysis verifies the fix.';
+    // Its rule sees a fix only as the history moves: its own first step says when
+    default: return waitsForTime(o) ? o.validation.steps[0]?.description ?? '' : '';
   }
 }
 
@@ -118,7 +122,8 @@ function whyThere(o: Opportunity, section: InboxSectionKey, ranking: Ranking, hi
       const whose = hit!.stated_by === 'rule' ? ` for ${hit!.rule ?? 'its rule'}` : hit!.stated_by === 'category' ? ` for ${o.category}` : '';
       return `The gate fails at "${hit!.threshold}" or above${whose}. ${measured}${rank}`;
     }
-    case 'to_verify': return o.implemented_at ? `Marked fixed on ${o.implemented_at.slice(0, 10)}.` : 'Marked fixed.';
+    case 'to_verify':
+    case 'to_wait': return o.implemented_at ? `Marked fixed on ${o.implemented_at.slice(0, 10)}.` : 'Marked fixed.';
     case 'verified': return o.actual_impact?.summary ?? 'Verified by re-analysis.';
     case 'gone': return o.decision_reason ?? 'No longer detected.';
     case 'to_fix': return `${o.status === 'in_progress' ? 'Being worked on' : 'Accepted'}, not fixed yet. ${measured}${rank}`;
@@ -138,7 +143,7 @@ export function inboxOf({ opportunities, failing, since, kept }: InboxInput): In
     if (!section) continue;
     const ranking = rankings.get(o.id)!;
     const [first] = o.locations;
-    const action = section === 'to_know' ? null : ACTION[o.status];
+    const action = section === 'to_know' || waitsForTime(o) ? null : ACTION[o.status];
     const items = held.get(section) ?? [];
     held.set(section, items);
     items.push({

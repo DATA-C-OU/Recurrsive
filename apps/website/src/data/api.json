@@ -11071,7 +11071,7 @@
      "name": "next",
      "takes": "text",
      "required": true,
-     "says": "The action in words, for a surface that has no button for it; empty when nothing is asked."
+     "says": "The action in words, for a surface that has no button for it; of one that waits for time, when it can be known. Empty otherwise when nothing is asked."
     }
    ]
   },
@@ -11081,7 +11081,7 @@
    "fields": [
     {
      "name": "key",
-     "takes": "verified, came_back, fails_gate, to_decide, to_fix, to_verify, to_know or gone",
+     "takes": "verified, came_back, fails_gate, to_decide, to_fix, to_verify, to_wait, to_know or gone",
      "required": true
     },
     {
@@ -12504,7 +12504,7 @@
     },
     {
      "name": "asks[].key",
-     "takes": "verified, came_back, fails_gate, to_decide, to_fix, to_verify, to_know or gone",
+     "takes": "verified, came_back, fails_gate, to_decide, to_fix, to_verify, to_wait, to_know or gone",
      "required": true
     },
     {

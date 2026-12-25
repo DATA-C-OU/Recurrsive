@@ -151,8 +151,9 @@ analyzed_at }`. Every opportunity that asks something is in `sections` once,
 in the first that fits it, in this order: `came_back` (closed before and open
 again: verified as fixed and found again, or found in more places than when it
 was rejected as a false positive), `fails_gate`, `to_decide`, `to_fix` (accepted), `to_verify`
-(marked fixed). After them stand what asks for nothing: `to_know` (of severity
-`info`), and what the latest analysis closed, `verified` as a fix or `gone`
+(marked fixed). After them stand what asks for nothing: `to_wait` (marked fixed,
+and its rule reads the history of the code, so time says whether it is, and its
+`next` says when), `to_know` (of severity `info`), and what the latest analysis closed, `verified` as a fix or `gone`
 without anything showing one. Only sections that hold something are given,
 each `{ key, title, says, items }` in rank order. An item says `why` it stands
 there, its `action` (`decide`, `fix`, `analyze`, or null) and that in words

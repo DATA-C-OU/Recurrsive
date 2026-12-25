@@ -9,7 +9,7 @@ import { apiFetch } from './client';
 import type { Severity } from './analysis';
 import type { OpportunityStatus, Ranking } from './opportunities';
 
-export type InboxSectionKey = 'came_back' | 'fails_gate' | 'to_decide' | 'to_fix' | 'to_verify' | 'to_know' | 'verified' | 'gone';
+export type InboxSectionKey = 'came_back' | 'fails_gate' | 'to_decide' | 'to_fix' | 'to_verify' | 'to_wait' | 'to_know' | 'verified' | 'gone';
 
 /** One opportunity that asks something, or that the latest analysis closed. */
 export interface InboxItem {

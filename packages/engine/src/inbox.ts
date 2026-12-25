@@ -55,7 +55,7 @@ export function standingOf({ gate, sections, open, next }: ProjectInbox): Projec
   const fails = gate.verdict === 'fail';
   const asks = sections.filter((s) => s.items.some((i) => i.action !== null)).map(({ key, title, items }) => ({ key, title, count: items.length }));
   // What the analysis could not judge comes first: deciding everything else leaves the gate failing
-  const asked = [...gate.not_judged, asks.map(({ key, count }) => `${count} ${ASKED[key]}`).join(', ')].filter(Boolean).join(' ') || 'nothing to do';
+  const asked = [...gate.not_judged, asks.map(({ key, count }) => `${count} ${ASKED[key]}`).join(', ')].filter(Boolean).join(' ') || (fails ? 'what fails it is marked fixed, and time says whether it is' : 'nothing to do');
   return {
     gate, asks, asked, summary: `${fails ? 'Fails' : 'Passes'} the gate: ${asked}`, open,
     next: next && { id: next.id, title: next.title, severity: next.severity, action: next.action },

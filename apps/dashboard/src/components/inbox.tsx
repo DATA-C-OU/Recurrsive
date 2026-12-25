@@ -81,9 +81,9 @@ function Row({ item }: { item: InboxItem }) {
         <span className="w-20 shrink-0 max-sm:order-2 max-sm:w-auto"><SeverityBadge severity={item.severity} /></span>
         <span className="min-w-0 flex-1 max-sm:order-1 max-sm:basis-full">
           <span className="block text-sm font-medium text-ink">{item.title}</span>
-          {/* Of one the analysis closed, what became of it is all there is to say */}
-          {closed
-            ? <span className="block text-xs text-muted">{item.why}</span>
+          {/* Of one the analysis closed, what became of it is all there is to say; of one that waits for time, when it can be known */}
+          {closed || (item.action === null && item.next !== '')
+            ? <span className="block text-xs text-muted">{item.why}{item.next !== '' && <> <Inline text={item.next} /></>}</span>
             : item.first_place && (
               <span className="block font-mono text-xs text-muted wrap-anywhere" data-testid="row-place">
                 <PlaceText name={item.first_place} />{more && <span className="font-sans"> {more}</span>}

@@ -936,6 +936,8 @@ The owner asked for the entire product to be understood, not only the code (ever
 
     *Next*: Go's standard library, from the toolchain a repository pins; the other formats the database knows (Cargo, Composer, RubyGems) once their languages are read.
 
+107. **What only time can judge asks for nothing** (2026-12-25, branch `claude/what-waits-for-time`; part of item 60, the whole experience). Read in production as a person, Recurrsive's own Overview said *Do this next* over a file marked fixed on 12 December, under "The next analysis says whether it is", with the text beside it saying that it cannot be known before March: twenty analyses had said nothing, and nothing was to be done. Its rule reads the history of the code, so it is time that says whether the fix holds. Such an opportunity has a section of its own, *Waiting for time*, with when it can be known; it asks nothing, so a project with nothing else has nothing to do, in the inbox, the list of projects, the command line, the API and MCP, which read one inbox. Also, on a phone, the address on *Agents* stands whole: the button beside it took its room.
+
 ## Phase 0 — Stop the bleeding (now)
 
 - [x] CI workflow: install, build, typecheck, lint, hermetic tests on every PR
