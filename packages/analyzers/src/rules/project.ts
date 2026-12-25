@@ -359,7 +359,7 @@ function declaringSteps(facts: RepositoryFacts, manifest: string, names: readonl
  * dependency that needs it as a peer, or that a framework loads it. Undefined
  * for a package that imports nothing: its imports were then not seen.
  */
-function usesIn(facts: RepositoryFacts, ix: FactIndex): (p: PackageFact) => ((dependency: string) => boolean) | undefined {
+function usesIn(facts: ProjectFacts, ix: FactIndex): (p: PackageFact) => ((dependency: string) => boolean) | undefined {
   const dirOf = (file: string): string => ix.files.get(file)?.packageDir ?? '';
   const under = (pairs: ReadonlyArray<readonly [dir: string, name: string]>): Map<string, Set<string>> => {
     const out = new Map<string, Set<string>>();
