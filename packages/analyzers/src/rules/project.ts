@@ -4,8 +4,8 @@
  */
 
 import { posix } from 'node:path';
-import { addUnder, appendAll, inVersionRanges, isProgrammingLanguage, largest, packageIsDirectory, plural, routeName, versionBefore, inTextOrder, counted } from '@recurrsive/core';
-import type { AdvisoryFact, EndpointFact, EnvVarFact, FactLocation, FileFact, PackageFact, ProjectFacts, Severity } from '@recurrsive/core';
+import { addUnder, appendAll, inVersionRanges, isProgrammingLanguage, largest, packageIsDirectory, plural, routeName, versionBefore, inTextOrder, counted, listed } from '@recurrsive/core';
+import type { AdvisoryFact, EndpointFact, EnvVarFact, FactLocation, FileFact, PackageFact, ProjectFacts, Severity, UnreadSettingFact } from '@recurrsive/core';
 import type { FactIndex, NotAssessed, RepositoryFacts, Rule, RuleHit } from './framework.js';
 import { answers, byLanguage, dependencyLoc, fileLoc, IMPORTING_LANGUAGES, perFile, SERVER_FRAMEWORKS, unreadFiles, wholeFile } from './framework.js';
 import { BODY_CHECKS_READ, bodyChecked, type Answer } from './passes.js';
@@ -19,7 +19,9 @@ const IMPLICIT_RUNTIME_DEPS = new Set([
 
 /** Variables nobody has to be told of: those a runtime, a host, a shell, a terminal, an operating system or a service manager sets for every program. */
 const STANDARD_ENV = new RegExp(`^(${[
-  'NODE_ENV|PORT|HOST|HOSTNAME|CI|HOME|PATH|TZ|DEBUG|PWD|USER|SHELL|LANG|TERM|NODE_OPTIONS|NEXT_RUNTIME|VERCEL(_.*)?|npm_.*|GITHUB_.*|RUNNER_.*|PYTHONPATH|VIRTUAL_ENV|LOG_LEVEL|NO_COLOR|FORCE_COLOR',
+  'NODE_ENV|PORT|HOST|HOSTNAME|CI|HOME|PATH|TZ|DEBUG|PWD|USER|SHELL|LANG|TERM|NEXT_RUNTIME|VERCEL(_.*)?|npm_.*|GITHUB_.*|RUNNER_.*|PYTHONPATH|VIRTUAL_ENV|LOG_LEVEL|NO_COLOR|FORCE_COLOR',
+  // Node's own
+  'NODE_(OPTIONS|PATH|DEBUG|EXTRA_CA_CERTS|TLS_REJECT_UNAUTHORIZED|USE_ENV_PROXY|NO_WARNINGS|PENDING_DEPRECATION|REDIRECT_WARNINGS|DISABLE_COLORS|ICU_DATA|V8_COVERAGE|COMPILE_CACHE|REPL_HISTORY)|UV_THREADPOOL_SIZE',
   // Go's own, and what every HTTP client reads
   'GO(PATH|ROOT|BIN|OS|ARCH|CACHE|FLAGS|DEBUG|MAXPROCS|MEMLIMIT|GC|PROXY)|CGO_.*|(HTTPS?|NO|ALL)_PROXY|(https?|no|all)_proxy|SSL_CERT_(FILE|DIR)',
   // Shells, terminals and desktops
@@ -683,6 +685,12 @@ function notWrittenDown(dir: string, missing: readonly string[], firstRead: Read
   }];
 }
 
+/** The settings nothing reads, each with the name the code reads in its place when one is near. */
+function namesWithTheirs(settings: readonly UnreadSettingFact[]): string {
+  const said = settings.slice(0, 20).map(({ name, instead }) => (instead ? `${name} (the code reads ${listed(instead, 'or')})` : name));
+  return `${said.join(', ')}${settings.length > 20 ? ', …' : ''}`;
+}
+
 export const docsRules: Rule[] = [
   {
     id: 'docs.missing-readme',
@@ -741,6 +749,29 @@ export const docsRules: Rule[] = [
         const missing = [...variables].filter(([name, read]) => !isWritten(name, read)).map(([name]) => name).sort();
         return notWrittenDown(dir, missing, variables, covering.filter((example) => example.kind === 'env_example').map((example) => example.path));
       });
+    },
+  },
+  {
+    id: 'docs.unread-settings',
+    reads: 'repository',
+    title: 'Settings written down that nothing reads',
+    knownAs: ['stale .env.example', 'configuration drift'],
+    category: 'documentation',
+    severity: 'low',
+    precision: 0.85,
+    basis: 'Names the .env example files give, taken or commented out, that stand in no other file of the repository but its documents. Not reported where something may read a setting without writing its name: a dependency whose name it begins with (OTEL_, AWS_), a name put together at run time, a field of a configuration class or file in another case, an image built elsewhere that is given the file whole; nor in a repository that expands ${NAME} references of a person\'s own configuration, has submodules, or has code that could not be read',
+    rationale: 'Whoever configures the project sets it and nothing happens: what read it is gone, or the code reads it by another name than the one written down. Neither says so.',
+    fix: 'Remove each from the example, or write down the name the code reads. A test that compares the two keeps the list true.',
+    effort: { baseHours: 0.25, perOccurrenceHours: 0.05 },
+    check: (facts) => {
+      const byExample = new Map<string, UnreadSettingFact[]>();
+      for (const setting of facts.unreadSettings) if (!STANDARD_ENV.test(setting.name)) addUnder(byExample, setting.loc.file, setting);
+      return [...byExample].map(([file, settings]) => ({
+        key: file,
+        message: `${plural(settings.length, 'setting')} in ${file} ${settings.length === 1 ? 'is' : 'are'} read by nothing in the repository: ${namesWithTheirs(settings)}.`,
+        locations: settings.map((s) => s.loc),
+        data: { settings: settings.map((s) => s.name) },
+      }));
     },
   },
 ];

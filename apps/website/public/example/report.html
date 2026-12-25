@@ -54,15 +54,15 @@ a { color: var(--rc-brand); }
 <body>
 <main>
 <h1>Recurrsive report: owasp-nodejs-goat</h1>
-<p class="subtitle">owasp-nodejs-goat · commit c5cb68a708 · analyzed 2026-12-24T15:11:20.784Z</p>
+<p class="subtitle">owasp-nodejs-goat · commit c5cb68a708 · analyzed 2026-12-25T13:57:09.088Z</p>
 <h2>Health</h2>
 <div class="health"><svg width="180" height="180" viewBox="0 0 200 200" role="img" aria-label="Health index 81 of 100">
 <circle cx="100" cy="100" r="80" fill="none" stroke="var(--rc-fill)" stroke-width="12"/>
 <circle cx="100" cy="100" r="80" fill="none" stroke="var(--rc-brand)" stroke-width="12" stroke-dasharray="502.65" stroke-dashoffset="95.50" stroke-linecap="round" transform="rotate(-90 100 100)"/>
 <text x="100" y="98" text-anchor="middle" fill="var(--rc-text-primary)" font-size="40" font-weight="bold">81</text>
 <text x="100" y="124" text-anchor="middle" fill="var(--rc-text-secondary)" font-size="15">/ 100</text>
-</svg><div><p class="label">Health index 81/100.</p><p>All 52 rules ran. 1 more rule was no part of this analysis (the lookup of known vulnerabilities was not asked for): dependency.known-vulnerability.</p><p class="muted">Health index: 100 × e^(−points / (200 × size)), where each finding adds severity points (critical 10, high 5, medium 2, low 0.5) and size is the product code in units of 20,000 lines, at least 1: a large project is judged by how dense its findings are, not how many. The weights are a choice, not a measurement: use it to compare a project with itself over time. A dimension&#039;s score is 100 × e^(−findings / (10 × size)): it counts that dimension&#039;s findings whatever their severity, so it is a number of its own, not a part of the index, and the two are not on one scale. This project has 1,837 lines of product code, so its size is 1.</p></div></div>
-<div class="scroll" tabindex="0" role="group" aria-label="Dimension, Score, Findings, Rules run"><table><thead><tr><th scope="col">Dimension</th><th scope="col">Score</th><th scope="col">Findings</th><th scope="col">Rules run</th></tr></thead><tbody><tr><td>security</td><td>55</td><td>6</td><td>14 of 14</td></tr><tr><td>reliability</td><td>100</td><td>0</td><td>12 of 12</td></tr><tr><td>architecture</td><td>100</td><td>0</td><td>6 of 6</td></tr><tr><td>ai</td><td>100</td><td>0</td><td>2 of 2</td></tr><tr><td>operational</td><td>100</td><td>0</td><td>3 of 3</td></tr><tr><td>data</td><td>100</td><td>0</td><td>3 of 3</td></tr><tr><td>documentation</td><td>90</td><td>1</td><td>4 of 4</td></tr><tr><td>developer_experience</td><td>90</td><td>1</td><td>5 of 5</td></tr><tr><td>product</td><td>100</td><td>0</td><td>3 of 3</td></tr></tbody></table></div>
+</svg><div><p class="label">Health index 81/100.</p><p>All 53 rules ran. 1 more rule was no part of this analysis (the lookup of known vulnerabilities was not asked for): dependency.known-vulnerability.</p><p class="muted">Health index: 100 × e^(−points / (200 × size)), where each finding adds severity points (critical 10, high 5, medium 2, low 0.5) and size is the product code in units of 20,000 lines, at least 1: a large project is judged by how dense its findings are, not how many. The weights are a choice, not a measurement: use it to compare a project with itself over time. A dimension&#039;s score is 100 × e^(−findings / (10 × size)): it counts that dimension&#039;s findings whatever their severity, so it is a number of its own, not a part of the index, and the two are not on one scale. This project has 1,837 lines of product code, so its size is 1.</p></div></div>
+<div class="scroll" tabindex="0" role="group" aria-label="Dimension, Score, Findings, Rules run"><table><thead><tr><th scope="col">Dimension</th><th scope="col">Score</th><th scope="col">Findings</th><th scope="col">Rules run</th></tr></thead><tbody><tr><td>security</td><td>55</td><td>6</td><td>14 of 14</td></tr><tr><td>reliability</td><td>100</td><td>0</td><td>12 of 12</td></tr><tr><td>architecture</td><td>100</td><td>0</td><td>6 of 6</td></tr><tr><td>ai</td><td>100</td><td>0</td><td>2 of 2</td></tr><tr><td>operational</td><td>100</td><td>0</td><td>3 of 3</td></tr><tr><td>data</td><td>100</td><td>0</td><td>3 of 3</td></tr><tr><td>documentation</td><td>90</td><td>1</td><td>5 of 5</td></tr><tr><td>developer_experience</td><td>90</td><td>1</td><td>5 of 5</td></tr><tr><td>product</td><td>100</td><td>0</td><td>3 of 3</td></tr></tbody></table></div>
 <h2>Gate</h2>
 <p><span class="label">The gate fails: 3 open opportunities fail the gate (at or above &quot;high&quot;).</span> Fails on an open opportunity at &quot;high&quot; or above, warns at &quot;medium&quot; or above (the default rules).</p>
 
@@ -89,7 +89,7 @@ a { color: var(--rc-brand); }
 </span></pre></div>
 <p><span class="label">Recommendation:</span> Replace with explicit parsing (JSON.parse, a lookup table, or a sandboxed expression evaluator with a fixed grammar).</p>
 <p><span class="label">Impact:</span> Evaluating strings as code turns any influence over that string into remote code execution, and defeats CSP and static analysis.<br>Not quantified: no runtime data measures this effect.</p>
-<p><span class="label">Effort:</span> S · 7 hours · skills: application security</p>
+<p><span class="label">Effort:</span> 7 h, size S · skills: application security</p>
 <p class="label">Done when</p><ul><li>security.dynamic-code-evaluation: 0 occurrences</li><li>Existing test suite passes</li></ul>
 </article>
 <article class="card" id="o-338fe904-28b5-587e-907d-86d04f2c6e10">
@@ -135,7 +135,7 @@ a { color: var(--rc-brand); }
 <p><span class="label">Recommendation:</span> Rotate the credential now, then load it from a secret store or environment variable and add a secret scanner (e.g. gitleaks) to CI.</p>
 <p class="label">Where (6 locations)</p><ul><li><code>artifacts/cert/server.key:1</code></li><li><code>artifacts/db-reset.js:18</code></li><li><code>artifacts/db-reset.js:27</code></li><li><code>artifacts/db-reset.js:35</code></li><li><code>config/env/development.js:6</code></li><li><code>config/env/test.js:6</code></li></ul>
 <p><span class="label">Impact:</span> Anyone with read access to the repository or its history can use these credentials. Removing the line does not help: the secret stays in git history until it is rotated.<br>Not quantified: no runtime data measures this effect.</p>
-<p><span class="label">Effort:</span> S · 7 hours · skills: application security</p>
+<p><span class="label">Effort:</span> 7 h, size S · skills: application security</p>
 <p class="label">Done when</p><ul><li>security.hardcoded-credential: 0 occurrences</li><li>Existing test suite passes</li></ul>
 </article>
 <article class="card" id="o-e92bbd9a-d9db-507b-ae29-edb3eab57036">
@@ -165,7 +165,7 @@ a { color: var(--rc-brand); }
 </span></pre></div>
 <p><span class="label">Recommendation:</span> Resolve the host and refuse private, loopback and link-local addresses at connect time (not only by name), or allow only a configured list of hosts; never forward headers the request chose.</p>
 <p><span class="label">Impact:</span> Server-side request forgery: whoever sends the request picks where the server connects, from inside its network: cloud metadata endpoints (credentials), internal services and admin ports, with the server&#039;s own headers and credentials attached.<br>Not quantified: no runtime data measures this effect.</p>
-<p><span class="label">Effort:</span> XS · 1.5 hours · skills: application security</p>
+<p><span class="label">Effort:</span> 1.5 h, size XS · skills: application security</p>
 <p class="label">Done when</p><ul><li>security.request-chooses-server-url: 0 occurrences</li><li>Existing test suite passes</li></ul>
 </article>
 <article class="card" id="o-4524ed05-0a18-52fb-adca-304301ad8b4c">
@@ -188,7 +188,7 @@ a { color: var(--rc-brand); }
 </span></pre></div>
 <p><span class="label">Recommendation:</span> Remove them (confirm with a clean install and test run), or move build-only tools to devDependencies.</p>
 <p><span class="label">Impact:</span> Unused dependencies add install time, image size and supply-chain exposure (every package can run install scripts) for no benefit.<br>Not quantified: no runtime data measures this effect.</p>
-<p><span class="label">Effort:</span> XS · 0.7 hours · skills: build &amp; CI</p>
+<p><span class="label">Effort:</span> 0.7 h, size XS · skills: build &amp; CI</p>
 <p class="label">Done when</p><ul><li>dependency.unused-runtime-dependency: 0 occurrences</li><li>Existing test suite passes</li></ul>
 </article>
 <article class="card" id="o-c011d413-3c5c-5e92-8c59-7d4b3dfd5e5f">
@@ -199,7 +199,7 @@ a { color: var(--rc-brand); }
 <div class="case"><p>No SECURITY.md found.</p><p><code>SECURITY.md</code> (missing)</p></div>
 <p><span class="label">Recommendation:</span> Add SECURITY.md with how to report privately (e.g. GitHub private vulnerability reporting), supported versions and response times.</p>
 <p><span class="label">Impact:</span> Researchers who find a vulnerability have no private channel to report it, so reports arrive as public issues or not at all.<br>Not quantified: no runtime data measures this effect.</p>
-<p><span class="label">Effort:</span> XS · 1 hour · skills: technical writing</p>
+<p><span class="label">Effort:</span> 1 h, size XS · skills: technical writing</p>
 <p class="label">Done when</p><ul><li>docs.missing-security-policy: 0 occurrences</li><li>Existing test suite passes</li></ul>
 </article>
 </main>

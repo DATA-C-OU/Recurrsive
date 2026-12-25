@@ -1036,6 +1036,25 @@
      "Python",
      "Go"
     ]
+   },
+   {
+    "id": "docs.unread-settings",
+    "title": "Settings written down that nothing reads",
+    "severity": "low",
+    "precision": 0.85,
+    "judged": false,
+    "basis": "Names the .env example files give, taken or commented out, that stand in no other file of the repository but its documents. Not reported where something may read a setting without writing its name: a dependency whose name it begins with (OTEL_, AWS_), a name put together at run time, a field of a configuration class or file in another case, an image built elsewhere that is given the file whole; nor in a repository that expands ${NAME} references of a person's own configuration, has submodules, or has code that could not be read",
+    "knownAs": [
+     {
+      "name": "stale .env.example"
+     },
+     {
+      "name": "configuration drift"
+     }
+    ],
+    "why": "Whoever configures the project sets it and nothing happens: what read it is gone, or the code reads it by another name than the one written down. Neither says so.",
+    "fix": "Remove each from the example, or write down the name the code reads. A test that compares the two keeps the list true.",
+    "languages": null
    }
   ]
  },

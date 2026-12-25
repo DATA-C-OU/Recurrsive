@@ -33,7 +33,7 @@ const LOOKS_FOR: Readonly<Record<string, string>> = {
   performance: 'Independent awaits run one by one, and blocking work a request reaches through the call graph.',
   architecture: 'Complex code that changes often, files that always change together, code one person alone changes, import cycles, functions too complex to change safely, exported code nothing uses.',
   dependency: 'Imports that are not declared, dependencies nothing imports, version drift, no lockfile; installed versions with known vulnerabilities when you ask for the lookup.',
-  docs: 'No README, no security policy, environment variables written down nowhere.',
+  docs: 'No README, no security policy, environment variables written down nowhere, settings written down that nothing reads.',
   devex: 'No CI, no tests, CI that never runs the tests.',
   data: 'Destructive schema migrations, copies of an object that drop some of its fields, data that a failed read would erase.',
   ux: 'Images without a text alternative, and click handlers a keyboard cannot reach.',

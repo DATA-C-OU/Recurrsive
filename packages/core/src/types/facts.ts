@@ -991,6 +991,15 @@ export interface DocFact {
   keys?: string[];
 }
 
+/** A setting an environment's example offers, and nothing in the repository reads. */
+export interface UnreadSettingFact {
+  name: string;
+  /** The line that offers it. */
+  loc: FactLocation;
+  /** The settings the code reads that it may be an earlier or a mistaken name of, the nearest first; absent when none is near. */
+  instead?: string[];
+}
+
 /** An API description checked into the repository (OpenAPI/Swagger). */
 export interface ApiSpecFact {
   path: string;
@@ -1200,6 +1209,8 @@ export interface ProjectFacts {
   /** Known vulnerabilities of what the lockfiles install; absent when the lookup was not asked for. */
   vulnerabilities?: VulnerabilityLookup;
   docs: DocFact[];
+  /** What the examples of its environment offer and nothing reads. */
+  unreadSettings: UnreadSettingFact[];
   ci: CiFact[];
   containers: ContainerFact[];
   migrations: MigrationFact[];

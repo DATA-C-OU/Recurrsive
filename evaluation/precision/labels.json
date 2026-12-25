@@ -1279,6 +1279,134 @@
           "label": "true_positive",
           "reason": "A barrel of schemas that nothing imports and the package does not expose: the entry point takes them from types/index.js.",
           "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "docs.unread-settings",
+          "file": "docker/.env.example",
+          "line": 87,
+          "label": "true_positive",
+          "reason": "`GITLAB_TOKEN` is written nowhere else in the repository.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "docs.unread-settings",
+          "file": "docker/.env.example",
+          "line": 88,
+          "label": "true_positive",
+          "reason": "`GITLAB_URL` is written nowhere else in the repository.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "docs.unread-settings",
+          "file": "docker/.env.example",
+          "line": 91,
+          "label": "true_positive",
+          "reason": "`SENTRY_AUTH_TOKEN` is written nowhere else in the repository.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "docs.unread-settings",
+          "file": "docker/.env.example",
+          "line": 92,
+          "label": "true_positive",
+          "reason": "`SENTRY_ORG` is written nowhere else in the repository.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "docs.unread-settings",
+          "file": "docker/.env.example",
+          "line": 93,
+          "label": "true_positive",
+          "reason": "`SENTRY_PROJECT` is written nowhere else in the repository.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "docs.unread-settings",
+          "file": "docker/.env.example",
+          "line": 96,
+          "label": "true_positive",
+          "reason": "`DATADOG_API_KEY` is written nowhere else in the repository.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "docs.unread-settings",
+          "file": "docker/.env.example",
+          "line": 97,
+          "label": "true_positive",
+          "reason": "`DATADOG_APP_KEY` is written nowhere else in the repository.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "docs.unread-settings",
+          "file": "docker/.env.example",
+          "line": 100,
+          "label": "true_positive",
+          "reason": "`NEWRELIC_API_KEY` is written nowhere else in the repository.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "docs.unread-settings",
+          "file": "docker/.env.example",
+          "line": 103,
+          "label": "true_positive",
+          "reason": "`GRAFANA_API_KEY` is written nowhere else in the repository.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "docs.unread-settings",
+          "file": "docker/.env.example",
+          "line": 104,
+          "label": "true_positive",
+          "reason": "`GRAFANA_URL` is written nowhere else in the repository.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "docs.unread-settings",
+          "file": "docker/.env.example",
+          "line": 107,
+          "label": "true_positive",
+          "reason": "`LANGFUSE_PUBLIC_KEY` is written nowhere else in the repository.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "docs.unread-settings",
+          "file": "docker/.env.example",
+          "line": 108,
+          "label": "true_positive",
+          "reason": "`LANGFUSE_SECRET_KEY` is written nowhere else in the repository.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "docs.unread-settings",
+          "file": "docker/.env.example",
+          "line": 112,
+          "label": "true_positive",
+          "reason": "`ARIZE_API_KEY` is written nowhere else in the repository.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "docs.unread-settings",
+          "file": "docker/.env.example",
+          "line": 113,
+          "label": "true_positive",
+          "reason": "`ARIZE_SPACE_KEY` is written nowhere else in the repository.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "docs.unread-settings",
+          "file": "docker/.env.example",
+          "line": 120,
+          "label": "true_positive",
+          "reason": "`AWS_SECRET_ACCESS_KEY` is written nowhere else in the repository.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "docs.unread-settings",
+          "file": "docker/.env.example",
+          "line": 121,
+          "label": "true_positive",
+          "reason": "`CLOUD_COST_CSV_PATH` is written nowhere else in the repository.",
+          "by": "the rule's author, by searching the repository at the commit for every mention of the name"
         }
       ]
     },
