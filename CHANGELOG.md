@@ -65,6 +65,9 @@ they remain in the git history.
 - A project with a line such as `module.exports = { home: home.home }` is
   analyzed: following the name failed the whole analysis ("Maximum call stack
   size exceeded").
+- `recurrsive change` stopped in the middle (Ctrl+C, a job that is cancelled)
+  leaves nothing: it left the base's checkout in the temporary directory and
+  a worktree in the repository.
 - The System map shows how a project is made: its packages, or the folders of
   a single one, what imports above what it imports, the circles among them
   with the files that close them, and what is open in each. Any part opens

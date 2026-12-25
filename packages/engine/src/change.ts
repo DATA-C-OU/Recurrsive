@@ -17,20 +17,15 @@
  */
 
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { VERSION, inTextOrder, keepCode, knownName, placeNames, plural, wayPlaces, whyNoCode, type CodePlace, type Finding, type GateRulesInForce, type KeptCode, type KnownName, type Severity, counted } from '@recurrsive/core';
 import { allRules } from '@recurrsive/analyzers';
 import { caseOf, type OpportunityCase } from '@recurrsive/opportunities';
+import { atCommit } from './at-commit.js';
 import { readCheckoutLines } from './checkout.js';
 import { describeGateRules, gateLevelOf } from './gate.js';
-import { git } from './git.js';
+import { git, gitLine } from './git.js';
 import { analyzeProject, type AnalyzeOptions } from './pipeline.js';
 import type { SuppressedLocation } from './suppressions.js';
-
-/** The one line git answers with. */
-const gitLine = async (root: string, args: readonly string[]): Promise<string> => (await git(root, args)).trim();
 
 /** One finding as a change moves it: its occurrences at the base and at the head. */
 export interface FindingChange {
@@ -288,21 +283,10 @@ async function analyzeSide(dir: string, options: ChangeOptions['analyze']): Prom
   return { findings: run.findings, suppressions: run.suppressions.applied, notAssessed, failed: run.analyzers.failed.map((f) => f.id), gate: run.gate, codeOff: run.code.off };
 }
 
-/** Analyze a commit of the repository at `root` in a temporary worktree, removed afterwards whatever happens. */
+/** Analyze a commit of the repository at `root`. */
 async function analyzeCommit(root: string, commit: string, options: ChangeOptions['analyze']): Promise<SideAnalysis> {
-  const top = await gitLine(root, ['rev-parse', '--show-toplevel']);
-  const prefix = await gitLine(root, ['rev-parse', '--show-prefix']);
-  const holder = await mkdtemp(join(tmpdir(), 'recurrsive-base-'));
-  const tree = join(holder, 'tree');
-  try {
-    await git(top, ['worktree', 'add', '--detach', '--quiet', tree, commit]);
-    const { findings, suppressions, notAssessed, failed } = await analyzeSide(join(tree, prefix), options);
-    return { findings, suppressions, notAssessed, failed };
-  } finally {
-    await git(top, ['worktree', 'remove', '--force', tree]).catch(() => undefined);
-    await rm(holder, { recursive: true, force: true });
-    await git(top, ['worktree', 'prune']).catch(() => undefined);
-  }
+  const { findings, suppressions, notAssessed, failed } = await atCommit(root, commit, (dir) => analyzeSide(dir, options));
+  return { findings, suppressions, notAssessed, failed };
 }
 
 /**
