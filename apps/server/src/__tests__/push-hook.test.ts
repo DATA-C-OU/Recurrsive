@@ -15,7 +15,7 @@ vi.hoisted(() => {
 });
 
 import { createServer } from '../index.js';
-import { canonicalRepository } from '../project-records.js';
+import { canonicalRepository } from '@recurrsive/core';
 import { projects } from '../project-states.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';

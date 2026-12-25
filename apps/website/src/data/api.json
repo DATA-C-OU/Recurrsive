@@ -2823,7 +2823,7 @@
        "name": "resource",
        "takes": "text, at most 4000 characters",
        "required": true,
-       "says": "What it is to act on: the address of this server for agents"
+       "says": "What it is to use: this server’s address with `/mcp`, or with `/api/v1` for a program on the person’s own computer"
       },
       {
        "name": "state",
@@ -2858,6 +2858,11 @@
         {
          "name": "data.site",
          "takes": "text or null",
+         "required": true
+        },
+        {
+         "name": "data.opens",
+         "takes": "tools or api",
          "required": true
         },
         {
@@ -2936,7 +2941,7 @@
        "name": "resource",
        "takes": "text, at most 4000 characters",
        "required": true,
-       "says": "What it is to act on: the address of this server for agents"
+       "says": "What it is to use: this server’s address with `/mcp`, or with `/api/v1` for a program on the person’s own computer"
       },
       {
        "name": "role",
@@ -13698,6 +13703,11 @@
      "takes": "text",
      "required": true,
      "says": "What it calls itself, and the site that says so when one does."
+    },
+    {
+     "name": "opens",
+     "takes": "tools or api",
+     "required": true
     },
     {
      "name": "site",

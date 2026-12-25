@@ -13,8 +13,9 @@
  * Credentials, in priority order:
  * 1. `RECURRSIVE_API_KEY` → `X-API-Key` header
  * 2. `RECURRSIVE_API_TOKEN` → `Authorization: Bearer`
- * 3. the token saved by `recurrsive login` — sent only to the server it was
- *    issued by, so pointing the CLI at another server never leaks it.
+ * 3. what `recurrsive login` saved — sent only to the server it was issued
+ *    by, so pointing the CLI at another server never leaks it, and traded for
+ *    the next before it ends: a person signs in once.
  *
  * Every server response uses a `{ data: ... }` envelope; the helpers return the
  * unwrapped `data` and turn non-2xx responses into {@link ApiError}s carrying
@@ -23,10 +24,12 @@
  * @packageDocumentation
  */
 
-import { VERSION } from '@recurrsive/core';
-import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync } from 'node:fs';
+import { canonicalRepository, VERSION } from '@recurrsive/core';
+import { repositoryAddress } from '@recurrsive/engine';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
+import { dim } from './output/terminal.js';
 
 /** Fallback server URL when nothing else is configured. */
 export const DEFAULT_SERVER_URL = 'http://localhost:3000';
@@ -39,11 +42,35 @@ export const DEFAULT_SERVER_URL = 'http://localhost:3000';
 export interface UserConfig {
   /** Server the saved token was issued by. */
   server?: string;
-  /** Session token from `recurrsive login`. */
+  /** What `recurrsive login` gets in with, for an hour. */
   token?: string;
+  /** What is traded for the next, by the program it was given to. */
+  refresh?: string;
+  clientId?: string;
+  /** When the token ends, in milliseconds since 1970. */
+  until?: number;
   /** Username the token belongs to. */
   username?: string;
   [key: string]: unknown;
+}
+
+/** What a sign-in gives: to be kept with the server it is for. */
+export interface Login { server: string; token: string; refresh?: string; clientId?: string; until?: number }
+
+/** What `recurrsive login` saved; null when nobody is signed in. */
+export function savedLogin(): Login | null {
+  const { server, token, refresh, clientId, until } = readUserConfig();
+  if (typeof token !== 'string' || !token) return null;
+  return {
+    server: normalizeServerUrl(typeof server === 'string' ? server : DEFAULT_SERVER_URL), token,
+    ...(typeof refresh === 'string' && typeof clientId === 'string' && typeof until === 'number' ? { refresh, clientId, until } : {}),
+  };
+}
+
+/** Keeps a sign-in in place of the one before it; null forgets it. The server stays the one that is asked. */
+export function keepLogin(login: Login | null, username?: string): void {
+  const { token: _token, refresh: _refresh, clientId: _clientId, until: _until, ...rest } = readUserConfig();
+  writeUserConfig({ ...rest, ...(login ?? {}), ...(username ? { username } : {}) });
 }
 
 /** Directory holding the user config (`RECURRSIVE_CONFIG_DIR` overrides `~/.recurrsive`). */
@@ -56,29 +83,33 @@ export function userConfigPath(): string {
   return join(userConfigDir(), 'config');
 }
 
-/** Read the user config; returns `{}` when it is missing or unreadable. */
+/**
+ * Read the user config: `{}` when there is none. One that is there and cannot
+ * be read is an error, not an empty one: what is saved next would erase it.
+ */
 export function readUserConfig(): UserConfig {
+  const path = userConfigPath();
+  if (!existsSync(path)) return {};
   try {
-    const path = userConfigPath();
-    if (!existsSync(path)) return {};
     const parsed: unknown = JSON.parse(readFileSync(path, 'utf-8'));
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as UserConfig) : {};
-  } catch {
-    return {};
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as UserConfig;
+    throw new Error('it holds no settings');
+  } catch (err) {
+    throw new Error(`${path} cannot be read (${err instanceof Error ? err.message : String(err)}). Correct it, or delete it and sign in again.`, { cause: err });
   }
 }
 
 /**
- * Write the user config with owner-only permissions (directory 0700, file 0600).
- * The mode is enforced with chmod as well, because `writeFileSync`'s `mode`
- * only applies when the file is created.
+ * Write the user config with owner-only permissions (directory 0700, file
+ * 0600): beside it first and then in its place, so that another command that
+ * reads it meanwhile finds it whole.
  */
 export function writeUserConfig(config: UserConfig): void {
-  const dir = userConfigDir();
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  mkdirSync(userConfigDir(), { recursive: true, mode: 0o700 });
   const path = userConfigPath();
-  writeFileSync(path, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
-  chmodSync(path, 0o600);
+  const beside = `${path}.${process.pid}`;
+  writeFileSync(beside, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+  renameSync(beside, path);
 }
 
 /** Normalize a server URL (no trailing slash). */
@@ -118,14 +149,27 @@ export function resolveAuth(serverUrl: string): ResolvedAuth {
   const envToken = process.env['RECURRSIVE_API_TOKEN'];
   if (envToken) return { headers: { Authorization: `Bearer ${envToken}` }, source: 'RECURRSIVE_API_TOKEN' };
 
-  const config = readUserConfig();
-  if (typeof config.token === 'string' && config.token) {
-    const issuedBy = normalizeServerUrl(typeof config.server === 'string' ? config.server : DEFAULT_SERVER_URL);
-    if (issuedBy === normalizeServerUrl(serverUrl)) {
-      return { headers: { Authorization: `Bearer ${config.token}` }, source: 'login' };
-    }
-  }
+  const login = savedLogin();
+  if (login?.server === normalizeServerUrl(serverUrl)) return { headers: { Authorization: `Bearer ${login.token}` }, source: 'login' };
   return { headers: {}, source: 'none' };
+}
+
+/** How long before its end a token is traded: a long answer still arrives within it. */
+const TRADED_BEFORE_MS = 2 * 60_000;
+
+/**
+ * Trades what was saved for the next when it is about to end. One that the
+ * server takes no more is sent as it is: the refusal says to sign in again.
+ */
+async function renewLogin(server: string): Promise<void> {
+  const login = resolveAuth(server).source === 'login' ? savedLogin() : null;
+  if (!login?.refresh || !login.clientId || (login.until ?? 0) - Date.now() > TRADED_BEFORE_MS) return;
+  try {
+    const next = await plainRequest<{ access_token: string; refresh_token: string; expires_in: number }>(`${login.server}/oauth/token`, new URLSearchParams({ grant_type: 'refresh_token', refresh_token: login.refresh, client_id: login.clientId }));
+    keepLogin({ ...login, token: next.access_token, refresh: next.refresh_token, until: Date.now() + next.expires_in * 1000 });
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -171,7 +215,7 @@ export class ApiConnectionError extends Error {
 export function describeApiError(err: unknown): string {
   if (err instanceof ApiConnectionError) {
     if (err.reason.startsWith('no complete answer')) return `${err.message}. It is reachable but slow, or busy; try again.`;
-    return `${err.message}. Is the server running? Set RECURRSIVE_API_URL or use \`recurrsive login --server <url>\`.`;
+    return `${err.message}. Is the server running? Set RECURRSIVE_API_URL, or sign in with \`recurrsive login <address>\`.`;
   }
   if (err instanceof ApiError) {
     const msg = (err.serverMessage || err.serverError || 'no details').replace(/\.+$/, '');
@@ -235,9 +279,35 @@ export interface ApiResponse {
   body: unknown;
 }
 
-/** The path with the project the command names (--project / RECURRSIVE_PROJECT): a server with several refuses a request that names none. */
+/** The list of projects: the one question that is about none. */
+const PROJECTS = '/api/v1/projects';
+
+/** The project the command names (--project, RECURRSIVE_PROJECT), or the one it was found to be about. */
+export const namedProject = (): string | undefined => process.env['RECURRSIVE_PROJECT']?.trim() || undefined;
+
+/**
+ * The project of the repository the command runs in, by the address it comes
+ * from: what is meant when several are there and nobody names one. Its branch
+ * decides between projects of one repository. Said on stderr, since the
+ * answer that follows is about it; undefined when it is none of them.
+ */
+export async function projectHere(server: string): Promise<string | undefined> {
+  const here = await repositoryAddress(process.cwd());
+  const wanted = here && canonicalRepository(here.address);
+  if (!wanted) return undefined;
+  // Which there are is asked for its own sake: what goes wrong here is not what the command was about
+  const all = await apiGet<Array<{ slug: string; name: string; repository: string; branch?: string | null }>>(PROJECTS, { server }).catch(() => []);
+  const its = all.filter((p) => canonicalRepository(p.repository) === wanted);
+  const project = its.find((p) => p.branch && p.branch === here.branch) ?? its.find((p) => !p.branch) ?? its[0];
+  if (!project) return undefined;
+  process.stderr.write(dim(`  Project: ${project.name}, the repository you are in\n`));
+  process.env['RECURRSIVE_PROJECT'] = project.slug;
+  return project.slug;
+}
+
+/** The path with the project the command names: a server with several refuses a request that names none. */
 function withProject(path: string): string {
-  const project = process.env['RECURRSIVE_PROJECT']?.trim();
+  const project = namedProject();
   if (!project || !path.startsWith('/api/v1/') || /[?&]project=/.test(path)) return path;
   return `${path}${path.includes('?') ? '&' : '?'}project=${encodeURIComponent(project)}`;
 }
@@ -269,19 +339,68 @@ function refusal(res: Response, method: string, url: string, parsed: unknown): A
     const value: unknown = Reflect.get(parsed, name);
     return typeof value === 'string' ? value : undefined;
   };
-  const message = typeof parsed === 'string' ? parsed.slice(0, 500) : field('message') ?? '';
+  const message = typeof parsed === 'string' ? parsed.slice(0, 500) : field('message') ?? field('error_description') ?? '';
   return new ApiError(res.status, method, url, message, field('error') ?? (res.statusText || undefined), field('code'));
+}
+
+/** A request with no credentials to an address the server gave, and its answer as it is. Fields are sent as a form, anything else as JSON. */
+export async function plainRequest<T>(address: string, body?: URLSearchParams | object): Promise<T> {
+  const kind = body instanceof URLSearchParams ? 'application/x-www-form-urlencoded' : 'application/json';
+  const { body: answer } = await sent(new URL(address).origin, address, body ? 'POST' : 'GET', {
+    headers: { Accept: 'application/json', 'User-Agent': `recurrsive-cli/${VERSION}`, ...(body ? { 'Content-Type': kind } : {}) },
+    ...(body ? { body: body instanceof URLSearchParams ? body.toString() : JSON.stringify(body) } : {}),
+  }, REQUEST_TIMEOUT_MS);
+  return answer as T;
 }
 
 /** Perform a request and return the raw (not unwrapped) response. Throws on non-2xx. */
 export async function apiFetch(path: string, options: ApiOptions = {}): Promise<ApiResponse> {
   const base = resolveServerUrl(options.server);
-  const url = `${base}${withProject(path)}`;
-  const method = (options.method ?? 'GET').toUpperCase();
-  const { headers, body } = requestInit(base, options);
+  if (options.auth !== false && !options.token) await renewLogin(base);
+  const send = () => sent(base, `${base}${withProject(path)}`, (options.method ?? 'GET').toUpperCase(), requestInit(base, options), options.timeoutMs ?? REQUEST_TIMEOUT_MS);
+  try {
+    return await send();
+  } catch (err) {
+    // Several projects and none named: the one of the repository the person is in
+    if (err instanceof ApiError && err.serverCode === 'PROJECT_REQUIRED' && path !== PROJECTS && await projectHere(base)) return send();
+    throw err;
+  }
+}
 
-  // The wait covers the whole answer, body included: a server that sends headers and then stalls is not an answer
-  const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
+/**
+ * Asks for an answer that is told as it is made, as events of a stream, and
+ * hands each on. It takes as long as it takes, but a server that says
+ * nothing for as long as a request may wait (it marks the time while it
+ * works) is taken to be gone.
+ */
+export async function apiStream<T>(path: string, body: object, onEvent: (event: T) => void): Promise<void> {
+  const base = resolveServerUrl();
+  await renewLogin(base);
+  const url = `${base}${path}`;
+  const { headers, body: text } = requestInit(base, { body });
+  const silent = new AbortController();
+  const heard = (): NodeJS.Timeout => setTimeout(() => silent.abort(new DOMException('No answer in time', 'TimeoutError')), REQUEST_TIMEOUT_MS);
+  let quiet = heard();
+  try {
+    const res = await fetch(url, { method: 'POST', headers: { ...headers, Accept: 'text/event-stream' }, signal: silent.signal, ...(text === undefined ? {} : { body: text }) });
+    if (!res.ok || !res.body) throw refusal(res, 'POST', url, parseBody(await res.text()));
+    let left = '';
+    for await (const piece of res.body.pipeThrough(new TextDecoderStream())) {
+      clearTimeout(quiet);
+      quiet = heard();
+      const lines = `${left}${piece}`.split('\n');
+      left = lines.pop() ?? '';
+      for (const line of lines) if (line.startsWith('data: ')) onEvent(JSON.parse(line.slice('data: '.length)));
+    }
+  } catch (err) {
+    throw err instanceof ApiError ? err : new ApiConnectionError(base, whyUnanswered(err, REQUEST_TIMEOUT_MS));
+  } finally {
+    clearTimeout(quiet);
+  }
+}
+
+/** Sends a request and reads its answer whole: the wait covers the body too, since a server that sends headers and then stalls is not an answer. */
+async function sent(base: string, url: string, method: string, { headers, body }: { headers: Record<string, string>; body?: string }, timeoutMs: number): Promise<ApiResponse> {
   let res: Response;
   let text: string;
   try {

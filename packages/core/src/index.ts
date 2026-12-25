@@ -227,6 +227,7 @@ export {
   knownName,
   namesOf,
   type KnownName,
+  canonicalRepository,
 } from './utils/index.js';
 
 // ─── Constants ───────────────────────────────────────────────────────────────

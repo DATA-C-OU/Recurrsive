@@ -41,3 +41,4 @@ export { ANY_ITEM, ANY_NAME, isItem, leftAfterReading } from './value-path.js';
 export { calibratedPrecision, judgedPrecision } from './calibration.js';
 export type { Judged, RuleFeedback } from './calibration.js';
 export { knownName, namesOf, type KnownName } from './known-as.js';
+export { canonicalRepository } from './repository.js';

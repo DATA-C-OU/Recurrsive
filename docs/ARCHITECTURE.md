@@ -1400,8 +1400,10 @@ Fastify 5. `createServer()` in `src/index.ts`:
   answers on the dashboard's `/connect`. A code is spent once, by the program
   that can show what its challenge was made of; the pass it gets lasts an hour
   and is traded for the next, and a traded one that comes back later ends the
-  agent. A pass opens `/mcp` alone: the requests the server makes of itself
-  carry a mark that nothing outside has (`within.ts`). What is given is given
+  agent. A pass opens what was asked for: `/mcp` alone (the requests the server
+  makes of itself carry a mark that nothing outside has, `within.ts`), or the
+  whole API, for a program that is answered on the person's own computer: the
+  command line (`apps/cli/src/sign-in.ts`). What is given is given
   for an address that is known to be this server's (`isOwnAddress`), whatever a
   request says of itself. The dashboard passes `/mcp`, `/oauth/*` and the two
   documents under `/.well-known` on, never with the browser's session.

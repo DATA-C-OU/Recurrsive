@@ -14,10 +14,10 @@
  */
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { nowISO } from '@recurrsive/core';
+import { canonicalRepository, nowISO } from '@recurrsive/core';
 import { store } from './store.js';
 import { decryptSecret, encryptSecret } from './secret-box.js';
-import { canonicalRepository, type ProjectRecord } from './project-records.js';
+import type { ProjectRecord } from './project-records.js';
 
 const CONFIG_TABLE = 'push_hook';
 const CONFIG_ID = 'github';

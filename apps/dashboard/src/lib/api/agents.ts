@@ -15,6 +15,8 @@ export interface Agent {
   name: string;
   /** The site that describes it; null when only it says who it is. */
   site: string | null;
+  /** What it may use: an agent's tools, or all of the server (the command line). */
+  opens: 'tools' | 'api';
   /** The most it may do, and never more than its person. */
   role: Role;
   createdAt: string;
@@ -28,6 +30,7 @@ export type AgentAsks = Readonly<Record<string, string>>;
 export interface AgentAsking {
   name: string;
   site: string | null;
+  opens: Agent['opens'];
   /** Where the answer goes: a program on this computer (`localhost`, or the kind of address it opens), or a site. */
   answered_at: { kind: 'computer' | 'site'; name: string };
   /** What it may be let do, the least first: no more than who is asked. */

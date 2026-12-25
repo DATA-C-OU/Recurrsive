@@ -7,8 +7,10 @@
  * for the next. Both are shown once and kept as hashes. A person sees each of
  * their agents and can end it; one that is not used ends by itself.
  *
- * What it gets is for `/mcp` and nothing else: an agent may use the tools,
- * as many as the role it was given has, and not the API behind them.
+ * What it gets opens what it asked for and its person said yes to: the tools
+ * at `/mcp`, as many as the role it was given has, and not the API behind
+ * them; or that API, for a program on the person's own computer that is
+ * another way to use this server (the command line).
  */
 
 import { createHash, randomBytes } from 'node:crypto';
@@ -37,6 +39,9 @@ export const MOST_AGENTS = 50;
 /** How often a use is written down. */
 const USED_EVERY_MS = MINUTE_MS;
 
+/** What a program may use: the tools for agents, or the whole API. */
+export type Opens = 'tools' | 'api';
+
 /** A program that may act for a person. */
 export interface Agent {
   id: string;
@@ -45,6 +50,7 @@ export interface Agent {
   name: string;
   site: string | null;
   clientId: string;
+  opens: Opens;
   /** The most it may do; never more than its person may, whenever it is used. */
   role: Role;
   createdAt: string;
@@ -52,7 +58,7 @@ export interface Agent {
 }
 
 /** What a person agreed to, until the program collects it. */
-interface Agreed { userId: string; role: Role; client: Pick<Client, 'id' | 'name' | 'site'>; redirect: string; challenge: string }
+interface Agreed { userId: string; opens: Opens; role: Role; client: Pick<Client, 'id' | 'name' | 'site'>; redirect: string; challenge: string }
 
 type Pass = { until: number } & (
   | { is: 'code'; agreed: Agreed }
@@ -93,9 +99,9 @@ export async function collect({ code, clientId, redirect, verifier }: { code: st
   const pass = await store.get<Pass>(PASSES, key);
   // Deleting is the claim: of two that come with one code, one deletes it
   if (pass?.is !== 'code' || !(await store.delete(PASSES, key)) || pass.until <= Date.now()) return null;
-  const { userId, role, client, redirect: agreed, challenge } = pass.agreed;
+  const { userId, opens, role, client, redirect: agreed, challenge } = pass.agreed;
   if (client.id !== clientId || agreed !== redirect || !answersChallenge(verifier, challenge)) return null;
-  const agent: Agent = { id: generateId(), userId, name: client.name, site: client.site, clientId, role, createdAt: new Date().toISOString(), lastUsedAt: null };
+  const agent: Agent = { id: generateId(), userId, name: client.name, site: client.site, clientId, opens, role, createdAt: new Date().toISOString(), lastUsedAt: null };
   await makeRoom(userId);
   await store.set(AGENTS, agent.id, agent);
   logger.info(`Agent ${agent.id} may act for account '${userId}' as ${role}`);

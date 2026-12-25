@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import type { ProjectFacts } from '@recurrsive/core';
-import { commitUrl, generateId, hostedRepository, inTextOrder, nowISO } from '@recurrsive/core';
+import { canonicalRepository, commitUrl, generateId, hostedRepository, inTextOrder, nowISO } from '@recurrsive/core';
 import { engineVersion, type ProjectStanding } from '@recurrsive/engine';
 import { store } from './store.js';
 import { cloneRoot } from './security/paths.js';
@@ -116,36 +116,6 @@ export function repositoryProblem(repository: string): string | null {
 export function isValidBranch(branch: string): boolean {
   return /^[A-Za-z0-9._/-]{1,200}$/.test(branch) && !branch.startsWith('-') && !branch.includes('..')
     && !branch.endsWith('/') && !branch.endsWith('.lock') && !branch.startsWith('/');
-}
-
-/**
- * A repository's address in one comparable form: host and path, lower case,
- * no scheme, credentials, ".git" or trailing slash, so that
- * "git@github.com:Org/App.git" and "https://github.com/org/app/" are the
- * same. Null for what is no address (a directory). The one comparison
- * wherever an address is matched to a project: an analysis asked for, a
- * project created or moved, a push. Letter case is no part of it: the hosts
- * people use do not tell two repositories apart by it.
- */
-export function canonicalRepository(url: string): string | null {
-  const trimmed = url.trim();
-  const scp = /^[\w.-]+@([^:/]+):(.+)$/.exec(trimmed);
-  let host: string;
-  let path: string;
-  if (scp) {
-    host = scp[1]!;
-    path = scp[2]!;
-  } else {
-    try {
-      const parsed = new URL(trimmed);
-      host = parsed.hostname;
-      path = parsed.pathname;
-    } catch {
-      return null;
-    }
-  }
-  const clean = path.replace(/^\/+/, '').replace(/\/+$/, '').replace(/\.git$/i, '');
-  return clean ? `${host.toLowerCase()}/${clean.toLowerCase()}` : null;
 }
 
 /**

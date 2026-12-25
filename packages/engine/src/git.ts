@@ -89,3 +89,13 @@ export async function git(root: string, args: readonly string[], input?: string)
 
 /** The one line `git <args>` answers with. */
 export const gitLine = async (root: string, args: readonly string[]): Promise<string> => (await git(root, args)).trim();
+
+/** Where a repository comes from: the address of its `origin`, and the branch it is on (null when on none). Null for what is no repository, or has no origin. */
+export async function repositoryAddress(root: string): Promise<{ address: string; branch: string | null } | null> {
+  try {
+    const address = (await git(root, ['remote', 'get-url', 'origin'])).trim();
+    return { address, branch: (await git(root, ['branch', '--show-current'])).trim() || null };
+  } catch {
+    return null; // no repository here, or one that came from nowhere
+  }
+}

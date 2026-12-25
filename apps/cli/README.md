@@ -59,17 +59,26 @@ on for a log that renders it.
 | `analytics summary/categories` | `/api/v1/analytics/summary`, `/api/v1/analytics/top-categories` |
 | `webhooks list/add/change/remove/enable/disable/test/deliveries/events` (admin) | `/api/v1/webhooks…` (`webhooks add <address>` is enough: a channel in Slack, Microsoft Teams, Google Chat or Discord is told what somebody has something to do about, a system everything, as JSON) |
 | `audit list/export` (admin) | `/api/v1/audit` |
+| `ask <question>` | `/api/v1/ask`: the assistant, in your own words. What it proposes is done when you say yes; `--continue` goes on with the last conversation |
 
 ### Server and credentials
 
-- Server URL: `--server` on `login`/`whoami`, else `RECURRSIVE_API_URL`, else the
-  server saved by `login`, else `http://localhost:3000`.
+- `recurrsive login <address>`, with the address of your dashboard, opens it: sign
+  in there the way you always do (single sign-on too) and allow it. It stays
+  signed in as long as you use it, and is listed in the dashboard under *Agents*,
+  where you can end it. `--no-browser` shows the address and opens nothing; when
+  the browser is on another computer, paste the address it ends at.
+- Without a browser: `recurrsive login <address> -u <name>` asks for a password,
+  and `--password-stdin` reads it from stdin. A pipeline is better given an API key.
+- Server address: the one given to `login`, else `RECURRSIVE_API_URL`, else the
+  server of the last sign-in, else `http://localhost:3000`.
+- Project: `--project` or `RECURRSIVE_PROJECT`; else, on a server with several, the
+  one of the repository you are in, by the address of its `origin`.
 - Credentials: `RECURRSIVE_API_KEY` (sent as `X-API-Key`), else
-  `RECURRSIVE_API_TOKEN` (bearer), else the token saved by `recurrsive login` in
+  `RECURRSIVE_API_TOKEN` (bearer), else what `recurrsive login` saved in
   `~/.recurrsive/config` (mode 0600; only sent to the server that issued it).
-- `recurrsive login --password-stdin` reads the password from stdin for scripts.
-- `recurrsive logout` revokes the session on the server before deleting the
-  token (`--force` deletes it even when the server is unreachable).
+- `recurrsive logout` ends the sign-in on the server before forgetting it here
+  (`--force` forgets it even when the server cannot be reached).
 - Errors show the HTTP status and the server's message (401/403/404 explained).
 
 ## Scripts

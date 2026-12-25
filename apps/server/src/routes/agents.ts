@@ -12,8 +12,8 @@
  */
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { agree, collect, endAgents, agentsOf, findAgent, giveBack, trade, type Agent, type Passes } from '../agents/grants.js';
-import { ClientError, clientOf, isRegistered, registerClient, type Client } from '../agents/clients.js';
+import { agree, collect, endAgents, agentsOf, findAgent, giveBack, trade, type Agent, type Opens, type Passes } from '../agents/grants.js';
+import { ClientError, clientOf, isRegistered, registerClient, staysHere, type Client } from '../agents/clients.js';
 import { dashboardLink } from '../dashboard-links.js';
 import type { AuthUser } from '../middleware/auth.js';
 import { hasMinRole, type Role } from '../middleware/rbac.js';
@@ -51,27 +51,31 @@ const ASKS = {
   code_challenge: { ...TEXT, description: 'What shows, later, that the program that collects is the one that asked (S256)' },
   code_challenge_method: { ...TEXT, description: '`S256`' },
   state: { ...TEXT, description: 'Its own mark, given back as it is' },
-  resource: { ...TEXT, description: 'What it is to act on: the address of this server for agents' },
+  resource: { ...TEXT, description: 'What it is to use: this server’s address with `/mcp`, or with `/api/v1` for a program on the person’s own computer' },
   scope: { ...TEXT, description: 'Not used: its person says what it may do' },
 } as const;
 const REQUIRED = ['response_type', 'client_id', 'redirect_uri', 'code_challenge', 'code_challenge_method', 'resource'] as const;
 
 /** The program that asks, once everything it asks with is in order. @throws {ClientError} when something is not, in words for its person. */
-async function asking(asks: Asks): Promise<Client> {
+async function asking(asks: Asks): Promise<{ client: Client; opens: Opens }> {
   const client = await clientOf(asks.client_id);
   if (!isRegistered(asks.redirect_uri, client.redirects)) throw new ClientError('It asks to be answered at an address it did not say was its own.');
   if (asks.response_type !== 'code' || asks.code_challenge_method !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(asks.code_challenge)) {
     throw new ClientError('It asks in a way that is not safe (it has to use a code with an S256 challenge). A newer version of it may.');
   }
-  if (!isThisServer(asks.resource)) throw new ClientError(`It asks for ${asks.resource}, which is not this server.`);
-  return client;
+  const opens = whatOpens(asks.resource);
+  if (!opens) throw new ClientError(`It asks for ${asks.resource}, which this server does not know as its own. Its dashboard's address is one it knows, and PUBLIC_URL says another.`);
+  // All of the API is for the person's own computer: a site would have it from anywhere
+  if (opens === 'api' && !staysHere(asks.redirect_uri)) throw new ClientError('It asks to use all of this server, which only a program on your own computer may.');
+  return { client, opens };
 }
 
-/** Whether a program names this server. One that names another would hand the pass to it. */
-function isThisServer(resource: string): boolean {
-  if (!URL.canParse(resource)) return false;
+/** What of this server a program names; null for anything that is not known as its own. One that names another server would hand what it gets to that one. */
+function whatOpens(resource: string): Opens | null {
+  if (!URL.canParse(resource)) return null;
   const { origin, pathname } = new URL(resource);
-  return pathname === '/mcp' && isOwnAddress(origin);
+  if (!isOwnAddress(origin)) return null;
+  return pathname === '/mcp' ? 'tools' : pathname === '/api/v1' ? 'api' : null;
 }
 
 /** The answer an agent waits for, at the address it is waiting on. */
@@ -202,11 +206,11 @@ export async function registerAgentRoutes(app: FastifyInstance): Promise<void> {
   }, async (request, reply) => {
     const { role } = userOf(request);
     try {
-      const { name, site } = await asking(request.body);
+      const { client: { name, site }, opens } = await asking(request.body);
       const to = new URL(request.body.redirect_uri);
       return await reply.status(200).send({
         data: {
-          name, site,
+          name, site, opens,
           /** Where the answer goes: a program on the person's own computer, or a site. */
           answered_at: to.protocol === 'https:' ? { kind: 'site' as const, name: to.hostname } : { kind: 'computer' as const, name: to.protocol === 'http:' ? to.hostname : to.protocol.replace(/:$/, '') },
           /** What it may be let do: no more than who is asked. */
@@ -228,8 +232,8 @@ export async function registerAgentRoutes(app: FastifyInstance): Promise<void> {
     if (user.authMethod !== 'jwt') return reply.status(403).send({ error: 'Forbidden', message: 'A person says this, signed in to the dashboard: not a key, and not another agent.' });
     if (role !== null && !hasMinRole(user.role, role)) return reply.status(403).send({ error: 'Forbidden', message: `You are ${user.role} here, and an agent does no more than you may.` });
     try {
-      const { id, name, site } = await asking(asks);
-      const said: Record<string, string> = role === null ? { error: 'access_denied' } : { code: await agree({ userId: user.id, role, client: { id, name, site }, redirect: asks.redirect_uri, challenge: asks.code_challenge }) };
+      const { client: { id, name, site }, opens } = await asking(asks);
+      const said: Record<string, string> = role === null ? { error: 'access_denied' } : { code: await agree({ userId: user.id, opens, role, client: { id, name, site }, redirect: asks.redirect_uri, challenge: asks.code_challenge }) };
       return await reply.status(200).send({ data: { goes_to: answered(asks, said) } });
     } catch (err) {
       if (err instanceof ClientError) return reply.status(400).send({ error: 'Bad Request', message: err.message, code: 'AGENT_REFUSED' });

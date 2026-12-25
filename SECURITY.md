@@ -82,7 +82,9 @@ What the code does today:
   than they may do. The page says which site describes the program, or that its
   name is only its own word, and where the answer goes, which has to be an
   address it registered. What an agent gets in with is random, stored as a
-  hash, good for an hour, and opens its tools and nothing else; the pass that
+  hash, good for an hour, and opens its tools and nothing else (the command
+  line, which is answered on the person's own computer only, asks for the whole
+  API); the pass that
   gets the next one ends the agent when a copy of it comes back. Each is ended
   by its person or an admin, at once.
 - **Errors** answer what failed and a request id, never the internal error's
