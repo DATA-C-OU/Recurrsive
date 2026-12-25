@@ -218,6 +218,47 @@
    "subcommands": []
   },
   {
+   "name": "findings",
+   "usage": "findings [options]",
+   "scope": "local",
+   "description": "List what the rules found in the latest analysis, the most severe first: asked by severity, category, rule, or where (a file or a directory)",
+   "options": [
+    [
+     "--severity <severity>",
+     "Only findings of this severity (critical, high, medium, low, info)"
+    ],
+    [
+     "--category <category>",
+     "Only findings of this category"
+    ],
+    [
+     "--dimension <dimension>",
+     "Only the findings a health dimension is scored from (security, reliability, architecture, ai, operational, data, documentation, developer_experience, product)"
+    ],
+    [
+     "--analyzer <id>",
+     "Only the findings of this analyzer, by its ID"
+    ],
+    [
+     "--rule <id>",
+     "Only the findings of this rule, by its ID: what its opportunity is made of"
+    ],
+    [
+     "--path <text>",
+     "Only findings with a place whose path contains this text: a file or a directory"
+    ],
+    [
+     "--limit <n>",
+     "How many to list (default: 50)"
+    ],
+    [
+     "--json",
+     "Output as JSON"
+    ]
+   ],
+   "subcommands": []
+  },
+  {
    "name": "report",
    "usage": "report [options]",
    "scope": "local",

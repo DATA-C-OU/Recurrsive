@@ -11,7 +11,7 @@ import { DataView, EmptyState } from "@/components/data-state";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import { useLiveApi } from "@/hooks/useApi";
 import { getFindings, getFindingsSummary, getSuppressions, type Finding } from "@/lib/api";
-import { formatPercent, humanize, plural } from "@/lib/format";
+import { formatCount, formatPercent, humanize, plural } from "@/lib/format";
 import { useOpportunityByRule } from "@/hooks/useOpportunityByRule";
 import { useQueryState } from "@/lib/query-state";
 import { useProjectHref } from '@/lib/projects-context';
@@ -26,13 +26,18 @@ export default function FindingsPage() {
   const [category, setCategory] = useQueryState("category");
   // A health dimension's score links here: the findings in the categories it scores
   const [dimension, setDimension] = useQueryState("dimension");
+  // An opportunity links here with its rule, a file of the system map with its path
+  const [rule, setRule] = useQueryState("rule");
+  const [path, setPath] = useQueryState("path");
+  const [typed, setTyped] = useState(path);
   const [offset, setOffset] = useState(0);
   const summary = useLiveApi(() => getFindingsSummary(), []);
   const findings = useLiveApi(
-    () => getFindings({ severity: severity || undefined, category: category || undefined, dimension: dimension || undefined, limit: PAGE_SIZE, offset }),
-    [severity, category, dimension, offset],
+    () => getFindings({ severity: severity || undefined, category: category || undefined, dimension: dimension || undefined, rule: rule || undefined, path: path || undefined, limit: PAGE_SIZE, offset }),
+    [severity, category, dimension, rule, path, offset],
   );
   const categories = Object.keys(summary.data?.by_category ?? {}).sort();
+  const rules = summary.data?.by_rule ?? [];
   const opportunityOf = useOpportunityByRule();
 
   return (
@@ -88,6 +93,45 @@ export default function FindingsPage() {
             ))}
           </select>
         </label>
+        <label className="min-w-0 text-xs text-muted">
+          <span className="mb-1 block">Rule</span>
+          <select
+            value={rule}
+            onChange={(e) => {
+              setRule(e.target.value);
+              setOffset(0);
+            }}
+            className="max-w-full rounded-lg border border-line bg-canvas px-2 py-1.5 text-sm text-ink sm:max-w-xs"
+          >
+            <option value="">All</option>
+            {/* A rule the address names is offered even when the summary does not list it, so the filter in force is always the one shown */}
+            {rule && !rules.some((r) => r.rule === rule) && <option value={rule}>{rule}</option>}
+            {rules.map((r) => (
+              <option key={r.rule} value={r.rule}>
+                {r.title} ({formatCount(r.findings)})
+              </option>
+            ))}
+          </select>
+        </label>
+        <form
+          className="min-w-[200px] flex-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setPath(typed.trim());
+            setOffset(0);
+          }}
+        >
+          <label className="text-xs text-muted">
+            <span className="mb-1 block">Path contains (press Enter)</span>
+            <input
+              type="search"
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              placeholder="src/billing or invoice.ts"
+              className="w-full rounded-lg border border-line bg-canvas px-2 py-1.5 text-sm text-ink"
+            />
+          </label>
+        </form>
         {dimension && (
           <p className="flex items-center gap-2 text-sm text-muted">
             <span>
@@ -112,48 +156,52 @@ export default function FindingsPage() {
         state={findings}
         loadingLabel="Loading findings…"
         isEmpty={(p) => p.data.length === 0}
-        empty={<EmptyState title="No findings" description={severity || category || dimension ? "No findings match these filters." : "The latest analysis reported no findings."} />}
+        empty={<EmptyState title="No findings" description={severity || category || dimension || rule || path ? "No findings match these filters." : "The latest analysis reported no findings."} />}
       >
         {(page) => (
           <div className="space-y-3">
-            <ul className="space-y-2" aria-label="Findings">
-              {page.data.map((f) => {
-                const opportunity = f.metadata?.rule_id ? opportunityOf?.get(f.metadata.rule_id) : undefined;
-                const where = firstPlace(f);
+            {/* A rule's findings stand under its name once: what is the same down a page is said once */}
+            <ul className="space-y-3" aria-label="Findings">
+              {underTheirRule(page.data).map((group) => {
+                const opportunity = opportunityOf?.get(group.rule);
                 return (
-                  <li
-                    key={f.id}
-                    className="group relative flex items-center gap-4 rounded-xl border border-line bg-fill p-4 hover:bg-fill"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <Link
-                        href={href(`/findings/${encodeURIComponent(f.id)}`)}
-                        className="block truncate text-sm font-medium text-ink after:absolute after:inset-0 after:rounded-xl group-hover:underline"
-                      >
-                        {f.title}
-                      </Link>
-                      {where && (
-                        <p className="mt-1 truncate font-mono text-xs text-muted" title={where.full}>
-                          {where.label}
-                        </p>
-                      )}
+                  <li key={group.key} className="overflow-hidden rounded-xl border border-line bg-fill" data-testid="findings-of-rule">
+                    <div className="px-4 pb-2.5 pt-3">
+                      <h2 className="text-sm font-medium text-ink">{group.title}</h2>
                       <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted">
-                        <SeverityBadge severity={f.severity} />
-                        <CategoryBadge category={f.category} />
-                        {f.metadata?.rule_id && <code>{f.metadata.rule_id}</code>}
-                        <span>{plural(occurrencesOf(f), "occurrence")}</span>
-                        <span>confidence {formatPercent(f.confidence)}</span>
+                        <SeverityBadge severity={group.severity} />
+                        <CategoryBadge category={group.category} />
+                        <code>{group.rule}</code>
                         {opportunity && (
-                          <Link
-                            href={href(`/opportunities/${encodeURIComponent(opportunity.id)}`)}
-                            className="relative z-10 text-link"
-                          >
+                          <Link href={href(`/opportunities/${encodeURIComponent(opportunity.id)}`)} className="text-link">
                             Opportunity: {opportunity.title}
                           </Link>
                         )}
                       </div>
                     </div>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                    <ul className="divide-y divide-line border-t border-line" aria-label={`${group.title}: where`}>
+                      {group.findings.map((f) => {
+                        const where = firstPlace(f, path);
+                        return (
+                          <li key={f.id} className="group relative flex items-center gap-3 px-4 py-2.5 hover:bg-raised">
+                            {/* On a narrow screen the counts stand under the place, and the arrow stays at the row's end */}
+                            <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-4">
+                              <Link
+                                href={href(`/findings/${encodeURIComponent(f.id)}`)}
+                                className="block min-w-0 flex-1 font-mono text-xs text-ink wrap-anywhere after:absolute after:inset-0 group-hover:underline"
+                              >
+                                {where ?? f.title}
+                              </Link>
+                              <p className="mt-0.5 flex shrink-0 flex-wrap gap-x-4 text-xs text-muted sm:mt-0">
+                                <span>{plural(occurrencesOf(f), "occurrence")}</span>
+                                <span>confidence {formatPercent(f.confidence)}</span>
+                              </p>
+                            </div>
+                            <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                          </li>
+                        );
+                      })}
+                    </ul>
                   </li>
                 );
               })}
@@ -171,13 +219,56 @@ function occurrencesOf(f: Finding): number {
   return typeof f.metadata?.occurrences === "number" ? f.metadata.occurrences : f.locations.length;
 }
 
-/** The first place a finding names, and how many more there are. */
-function firstPlace(f: Finding): { label: string; full: string } | undefined {
-  const first = f.locations[0];
+/**
+ * The places of a finding that lie where a listing was asked for: every one
+ * when nothing was asked. As the server reads `path` (`placesIn` in
+ * @recurrsive/engine): the text a place's path contains, letter case aside.
+ */
+function placesAsked<P extends { file: string }>(finding: { locations: P[] }, path: string | undefined): P[] {
+  const text = (path ?? '').trim().replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+  return text === '' ? finding.locations : finding.locations.filter((l) => l.file.toLowerCase().includes(text));
+}
+
+/**
+ * The first place a finding names, and how many more there are. Asked where,
+ * the first of its places there, how many more it has there, and how many elsewhere.
+ */
+function firstPlace(f: Finding, path: string): string | undefined {
+  const there = placesAsked(f, path);
+  const first = there[0];
   if (!first) return undefined;
   const at = placeName(first);
-  const more = occurrencesOf(f) - 1;
-  return { label: more > 0 ? `${at} and ${plural(more, "more place")}` : at, full: at };
+  if (!path) {
+    const more = occurrencesOf(f) - 1;
+    return more > 0 ? `${at} and ${plural(more, "more place")}` : at;
+  }
+  const elsewhere = f.locations.length - there.length;
+  return `${at}${there.length > 1 ? ` and ${plural(there.length - 1, "more place")} there` : ""}${elsewhere > 0 ? ` (${plural(elsewhere, "place")} elsewhere)` : ""}`;
+}
+
+interface FindingsOfRule {
+  key: string;
+  rule: string;
+  title: string;
+  severity: Finding["severity"];
+  category: Finding["category"];
+  findings: Finding[];
+}
+
+/**
+ * The findings of a page under their rules, in the order they came: findings
+ * that follow one another and are of one rule, as severe as one another,
+ * stand under its name together (the listing's order puts them side by side).
+ */
+function underTheirRule(findings: readonly Finding[]): FindingsOfRule[] {
+  const groups: FindingsOfRule[] = [];
+  for (const f of findings) {
+    const rule = f.metadata?.rule_id ?? f.analyzer_id;
+    const last = groups.at(-1);
+    if (last && last.rule === rule && last.severity === f.severity && last.title === f.title) last.findings.push(f);
+    else groups.push({ key: f.id, rule, title: f.title, severity: f.severity, category: f.category, findings: [f] });
+  }
+  return groups;
 }
 
 /** What the repository suppresses (recurrsive-ignore comments, .recurrsiveignore), with each reason, so it is reviewed like code. */

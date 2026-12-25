@@ -10,8 +10,8 @@ import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import * as Q from './query.js';
 import { projectState } from '../project-states.js';
-import { createLogger, inListingOrder, placesWithCode, whyNoCode } from '@recurrsive/core';
-import { CATEGORY_DIMENSION, HEALTH_DIMENSIONS } from '@recurrsive/engine';
+import { createLogger, placesWithCode, whyNoCode } from '@recurrsive/core';
+import { findingsWhere, HEALTH_DIMENSIONS, rulesFound } from '@recurrsive/engine';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendError } from '../middleware/error-handler.js';
 
@@ -27,6 +27,10 @@ interface FindingsQuery {
   /** A health dimension: the findings in the categories it scores. */
   dimension?: string;
   analyzer?: string;
+  /** A rule's ID: the findings its opportunity is made of. */
+  rule?: string;
+  /** A text the path of one of a finding's places contains. */
+  path?: string;
   limit: number;
   offset: number;
 }
@@ -48,14 +52,15 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
   /**
    * GET /api/v1/findings
    *
-   * List all findings from the latest analysis with optional filtering
-   * by severity, category, and analyzer.
+   * The findings of the latest analysis, the most severe first, narrowed by
+   * how severe, category, health dimension, analyzer, rule and where (a text
+   * a place's path contains): the one filter every surface lists findings by.
    */
   app.get<{ Querystring: FindingsQuery }>(
     '/api/v1/findings',
     {
       preHandler: [authMiddleware],
-      schema: { querystring: Q.queryOf({ severity: Q.severity, category: Q.category, dimension: Q.oneOf(HEALTH_DIMENSIONS, 'Health dimension: the findings in the categories it scores'), analyzer: Q.text('Analyzer ID, as GET /api/v1/rules lists it', 100), ...Q.page(50, 500) }) },
+      schema: { querystring: Q.queryOf({ severity: Q.severity, category: Q.category, dimension: Q.oneOf(HEALTH_DIMENSIONS, 'Health dimension: the findings in the categories it scores'), analyzer: Q.text('Analyzer ID, as GET /api/v1/rules lists it', 100), rule: Q.text('Rule ID, as GET /api/v1/rules lists it: the findings its opportunity is made of', 100), path: Q.text('Where: a text the path of one of the finding\'s places contains, so a file or a directory (letter case aside)', 500), ...Q.page(50, 500) }) },
     },
     async (request, reply) => {
       const state = await projectState(request);
@@ -65,22 +70,8 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
           return sendNoAnalysis(reply);
         }
 
-        let findings = inListingOrder(cache.findings);
-        const { severity, category, dimension, analyzer, limit, offset } = request.query;
-
-        // Apply filters
-        if (severity) {
-          findings = findings.filter((f) => f.severity === severity);
-        }
-        if (category) {
-          findings = findings.filter((f) => f.category === category);
-        }
-        if (dimension) {
-          findings = findings.filter((f) => CATEGORY_DIMENSION[f.category] === dimension);
-        }
-        if (analyzer) {
-          findings = findings.filter((f) => f.analyzer_id === analyzer);
-        }
+        const { limit, offset, ...filter } = request.query;
+        const findings = findingsWhere(cache.findings, filter);
 
         const total = findings.length;
         const paginated = findings.slice(offset, offset + limit);
@@ -157,6 +148,8 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
           by_severity: bySeverity,
           by_category: byCategory,
           by_analyzer: byAnalyzer,
+          // The rules that found something, the one with the most findings first: what a listing can be asked for by `rule`
+          by_rule: rulesFound(findings),
         },
       });
     } catch (err) {

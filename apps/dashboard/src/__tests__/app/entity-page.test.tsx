@@ -12,7 +12,7 @@ import { fetchMock, jsonResponse } from '../fixtures';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ana', role: 'analyst' }, loading: false }) }));
 
-const DB = { id: 'db', type: 'file', name: 'db.ts', qualified_name: 'src/db.ts', properties: { lines: 740 } };
+const DB = { id: 'db', type: 'file', name: 'db.ts', qualified_name: 'src/db.ts', properties: { lines: 740 }, source_location: { file: 'src/db.ts' } };
 const user = (n: number) => ({ id: `u${n}`, type: 'file', name: `user-${n}.ts`, qualified_name: `src/users/user-${n}.ts` });
 const connection = (entity: { id: string }) => ({ relationship: { id: `r-${entity.id}`, type: 'imports', source_id: entity.id, target_id: 'db' }, entity });
 const importers = (offset: number, limit: number, total: number) => ({
@@ -56,6 +56,9 @@ describe('an entity of the system map', () => {
     expect(within(screen.getByRole('list', { name: 'Contains' })).getAllByRole('link')).toHaveLength(1);
     // The kinds are named at the top, each a link to its list
     expect(within(screen.getByRole('navigation', { name: 'On this page' })).getAllByRole('link').map((a) => a.textContent)).toEqual(['Contains (1)', 'Imported by (1,307)']);
+    // What the rules found where it lies is one link away: the Findings page, asked for its file
+    expect(screen.getByTestId('findings-there')).toHaveAttribute('href', `/projects/${PROJECT.slug}/findings?path=src%2Fdb.ts`);
+    expect(screen.getByTestId('findings-there')).toHaveTextContent('What the rules found in src/db.ts');
     // One request for the page: nothing is read that is not shown
     expect(asked.filter((u) => u.startsWith('/api/v1/graph'))).toHaveLength(1);
     // A kind that is all here has no pages

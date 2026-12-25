@@ -14,7 +14,7 @@ import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { ANALYZER_DEFINITIONS, standingRules } from '@recurrsive/analyzers';
 
-import { CATEGORY_DIMENSION, dimensionScore } from '@recurrsive/engine';
+import { CATEGORY_DIMENSION, dimensionScore, FINDINGS_FILTERS, findingsWhere, rulesFound } from '@recurrsive/engine';
 import { createServer } from '../index.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually } from './helpers/eventually.js';
@@ -103,6 +103,42 @@ describe('what an analysis checked', () => {
       expect(listed.data.every((f) => CATEGORY_DIMENSION[f.category] === dimension), dimension).toBe(true);
       expect(dimensionScore(listed.total), dimension).toBe(score);
     }
+  });
+
+  it('lists findings by the one filter every surface has: each name narrows it as the engine does, and the summary names the rules to ask by', async () => {
+    await analyze({ include_reasoning: false });
+    type Listed = { total: number; data: Array<Parameters<typeof findingsWhere>[0][number]> };
+    const listed = async (query: string): Promise<Listed> => {
+      const res = await app.inject({ method: 'GET', url: `/api/v1/findings?limit=500${query}`, headers: auth });
+      expect(res.statusCode, query).toBe(200);
+      return res.json() as Listed;
+    };
+    const all = (await listed('')).data;
+    expect(all.length).toBeGreaterThan(3);
+
+    // Each name the filter has, asked with what one real finding has: the route answers what the engine's filter leaves
+    const one = all.find((f) => f.locations.length > 0)!;
+    const asked: Record<(typeof FINDINGS_FILTERS)[number], string> = {
+      severity: one.severity, category: one.category, dimension: CATEGORY_DIMENSION[one.category]!, analyzer: one.analyzer_id,
+      rule: String(one.metadata?.['rule_id']), path: one.locations[0]!.file,
+    };
+    for (const name of FINDINGS_FILTERS) {
+      const answer = await listed(`&${name}=${encodeURIComponent(asked[name])}`);
+      expect(answer.data.map((f) => f.id), name).toEqual(findingsWhere(all, { [name]: asked[name] }).map((f) => f.id));
+      expect(answer.total, name).toBeGreaterThan(0);
+    }
+    // A directory, in another letter case: what was found under it
+    const directory = one.locations[0]!.file.split('/').slice(0, -1).join('/');
+    if (directory) expect((await listed(`&path=${encodeURIComponent(directory.toUpperCase())}`)).data.map((f) => f.id)).toEqual(findingsWhere(all, { path: directory }).map((f) => f.id));
+    expect((await listed('&path=no/such/place')).total).toBe(0);
+    // A name the filter does not have is refused, never ignored
+    expect((await app.inject({ method: 'GET', url: '/api/v1/findings?where=src', headers: auth })).statusCode).toBe(400);
+
+    // The summary names the rules that found something: each can be asked for, and together they are every finding
+    const summary = await get<{ total: number; by_rule: ReturnType<typeof rulesFound> }>('/api/v1/findings/summary');
+    expect(summary.by_rule).toEqual(rulesFound(all));
+    expect(summary.by_rule.reduce((n, r) => n + r.findings, 0)).toBe(summary.total);
+    for (const r of summary.by_rule.slice(0, 3)) expect((await listed(`&rule=${encodeURIComponent(r.rule)}`)).total, r.rule).toBe(r.findings);
   });
 
   it('an analysis limited to one analyzer scores only what it measured and says the rest was not', async () => {

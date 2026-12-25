@@ -198,7 +198,13 @@ larger size, and each point of the history and of the trends says so in
 `same_scale` (on the latest analysis's scale). A dimension none of whose rules ran
 scores `null`, "not measured", never 100. A dimension's score is computed from
 the findings in the categories it covers, and `GET /api/v1/findings?dimension=<dimension>`
-lists exactly those (an unknown dimension is a `400` that names the known ones). `evidence_skipped` lists each rule
+lists exactly those (an unknown dimension is a `400` that names the known ones). A listing of findings is
+asked by one filter on every surface (`findingsWhere` in `@recurrsive/engine`; the CLI's `findings` and MCP's
+`list_findings` take the same names): `severity`, `category`, `dimension`, `analyzer`, `rule` (a rule's ID: the
+findings its opportunity is made of) and `path` (a text the path of one of a finding's places contains, letter
+case aside: `src/billing` is a directory, `invoice.ts` a file wherever it lies). `GET /api/v1/findings/summary`
+names the rules that found something in `by_rule` (`{ rule, title, findings, places }`, the one with the most
+findings first). `evidence_skipped` lists each rule
 not run because evidence it reads was unavailable, as `{ rule_id, need_id,
 state, reason }` (`need_id` is `code`, `code.importers.npm`, `code.routes`, `git.history`,
 `git.history.complete-window` or `vulnerabilities.lookup`; `state` is
