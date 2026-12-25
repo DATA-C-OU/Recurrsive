@@ -1341,8 +1341,9 @@ Fastify 5. `createServer()` in `src/index.ts`:
 ## Deployment
 
 `docker/Dockerfile` builds the server with `pnpm deploy` onto `node:22-alpine`,
-running as a non-root user. `docker/docker-compose.yml` runs PostgreSQL for
-server state, plus the server, dashboard and website. `easypanel.json` is the
+running as a non-root user. `compose.yaml` runs PostgreSQL for server state,
+the server and the dashboard (and the website, as a profile), with the settings
+of `.env`; CI runs it as docs/DEPLOYMENT.md says to (`scripts/self-host.mjs`). `easypanel.json` is the
 EasyPanel template. See [DEPLOYMENT.md](DEPLOYMENT.md).
 
 `docker/Dockerfile.package` builds the two things people install, the CLI and

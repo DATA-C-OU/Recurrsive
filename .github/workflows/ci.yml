@@ -119,19 +119,20 @@ jobs:
           path: ${{ runner.temp }}/ui-check
           retention-days: 7
 
-  # Each production image built as EasyPanel builds it (docker/Dockerfile*): an image that cannot be built is
-  # found on its pull request, not at deploy time. On 2026-12-18 both frontends' images had failed to build for
-  # five days (their Dockerfiles did not copy the shared brand tokens their stylesheets import) with CI green.
-  images:
+  # Hosting it as docs/DEPLOYMENT.md says: its own commands, run as they are written there (scripts/self-host.mjs),
+  # which build each production image as EasyPanel does (docker/Dockerfile*), then used as the person who hosts it
+  # does: the first admin, the live updates, a first analysis. An image that cannot be built is found on its pull
+  # request, not at deploy time (on 2026-12-18 both frontends' had failed to build for five days with CI green), and
+  # so are instructions that do not work (on 2026-12-25 the README's stopped at the first secret).
+  self-host:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        dockerfile: [docker/Dockerfile, docker/Dockerfile.dashboard, docker/Dockerfile.website]
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build --file ${{ matrix.dockerfile }} --build-arg GIT_SHA=${{ github.sha }} .
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: node scripts/self-host.mjs
 
   # Recurrsive as images, for a person without a checkout (docker/Dockerfile.package): the CLI and the MCP server,
   # built on each architecture they are published for and checked there as a person runs them, on a mounted
@@ -189,7 +190,7 @@ jobs:
   # main as `latest` and under its own hash (what the hosted product runs), a release under its version.
   tool-images-publish:
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'release'
-    needs: [verify, action, pages, images, tool-images, tool-images-rehearsal]
+    needs: [verify, action, pages, self-host, tool-images, tool-images-rehearsal]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

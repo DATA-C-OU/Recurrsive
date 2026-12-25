@@ -48,20 +48,11 @@ pnpm test
 pnpm typecheck
 ```
 
-### Environment Variables (Optional)
+### Settings (optional)
 
-```bash
-# Graph backend (default: sqlite)
-GRAPH_PROVIDER=sqlite
-
-# Optional plain-language explanations of opportunities (never used for findings or ranking)
-RECURRSIVE_LLM_PROVIDER=anthropic        # or an OpenAI-compatible provider
-RECURRSIVE_LLM_MODEL=                    # empty: the provider's default (claude-opus-5-5)
-RECURRSIVE_LLM_API_KEY=
-
-# PostgreSQL store for the server (default: SQLite at DATABASE_PATH)
-DATABASE_URL=postgresql://user:pass@localhost:5432/recurrsive
-```
+Everything has a default. `.env.example` lists every setting with what it does;
+copy it to `.env` and take the `#` off those you want: `pnpm dev` and
+`pnpm start` read it for the server.
 
 ---
 
@@ -88,13 +79,13 @@ pnpm test --filter @recurrsive/analyzers
 # Type check everything
 pnpm typecheck
 
-# Watch mode — rebuild on changes
+# Watch mode: rebuild on changes, with the server and the dashboard running
 pnpm dev
 
-# Start the API server in dev mode
+# Start the API server (port 3000), restarted as it is rebuilt
 pnpm dev --filter @recurrsive/server
 
-# Start the dashboard in dev mode
+# Start the dashboard (port 3100)
 pnpm dev --filter @recurrsive/dashboard
 
 # Format code

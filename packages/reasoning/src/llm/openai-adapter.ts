@@ -84,7 +84,7 @@ interface OpenAIErrorResponse {
  * @example
  * ```ts
  * const adapter = new OpenAIAdapter({
- *   apiKey: process.env.OPENAI_API_KEY ?? '',
+ *   apiKey: process.env.RECURRSIVE_LLM_API_KEY ?? '',
  *   model: 'gpt-4.1-mini',
  *   provider: 'openai',
  * });

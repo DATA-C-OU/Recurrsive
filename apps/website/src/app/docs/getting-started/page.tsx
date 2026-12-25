@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Code, DocPage, Section } from '@/components/DocPage';
 import { INSTALL } from '@/lib/site';
 import { pageMetadata } from '@/lib/pages';
+import { SELF_HOST } from '@/lib/self-hosting';
 
 export const metadata = pageMetadata('/docs/getting-started');
 
@@ -118,10 +119,7 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
           For a team: decisions shared across people, outcomes over time, the rule catalog, scheduled reports, webhooks, SSO and an
           audit trail.
         </p>
-        <Code label="Docker Compose">{`export POSTGRES_PASSWORD=$(openssl rand -hex 24) JWT_SECRET=$(openssl rand -hex 32)
-export SECRETS_ENCRYPTION_KEY=$(openssl rand -hex 32) SETUP_TOKEN=$(openssl rand -hex 24)
-docker compose -f docker/docker-compose.yml up --build -d
-# open http://localhost:3100, enter SETUP_TOKEN, create the first admin`}</Code>
+        <Code label="Docker Compose">{SELF_HOST}</Code>
         <p>
           Add a project with its git URL and click <em>Analyze</em>. Public repositories work by URL. For private ones, an admin first adds a
           read-only token for the host under <em>Settings → Repository access</em>. You can also run the CLI in your CI, or mount the

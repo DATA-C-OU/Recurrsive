@@ -1,5 +1,6 @@
 import { Code, DocPage, Section, Table } from '@/components/DocPage';
 import { pageMetadata } from '@/lib/pages';
+import { SELF_HOST } from '@/lib/self-hosting';
 
 export const metadata = pageMetadata('/docs/deployment');
 
@@ -17,15 +18,16 @@ export default function DeploymentPage() {
       }
     >
       <Section title="Docker Compose">
-        <Code>{`git clone https://github.com/DATA-C-OU/Recurrsive.git && cd Recurrsive
-export POSTGRES_PASSWORD=$(openssl rand -hex 24) JWT_SECRET=$(openssl rand -hex 32)
-export SECRETS_ENCRYPTION_KEY=$(openssl rand -hex 32) SETUP_TOKEN=$(openssl rand -hex 24)
-docker compose -f docker/docker-compose.yml up --build -d
-curl http://localhost:3000/health`}</Code>
+        <Code>{SELF_HOST}</Code>
         <p>
-          Open the dashboard on port 3100, enter <code>SETUP_TOKEN</code> and create the first admin. Without the token nobody who merely
-          reaches a fresh deployment can claim it.
+          Open the dashboard on port 3100, enter the <code>SETUP_TOKEN</code> and create the first admin. Without the token nobody who merely
+          reaches a fresh deployment can claim it. Every setting goes in <code>.env</code>, and <code>docker compose up -d</code> applies a
+          change. Keep the file: what the server stores is read with its <code>SECRETS_ENCRYPTION_KEY</code>.
         </p>
+        <Code label="On a domain, behind a proxy that serves HTTPS (.env)">{`CORS_ORIGIN=https://app.example.com            # the dashboard
+PUBLIC_URL=https://api.example.com             # the server
+RECURRSIVE_WS_URL=wss://api.example.com/ws     # live updates, from the browser
+TRUST_PROXY=1`}</Code>
       </Section>
 
       <Section title="EasyPanel">
@@ -39,7 +41,7 @@ curl http://localhost:3000/health`}</Code>
 
       <Section title="Configuration">
         <p>
-          <code>.env.example</code> lists every variable the code reads. In production the server refuses to start when{' '}
+          <code>.env.example</code> lists every setting the code reads, with its default. In production the server refuses to start when{' '}
           <code>JWT_SECRET</code> is missing, short or a placeholder, when <code>SECRETS_ENCRYPTION_KEY</code> (which encrypts repository
           tokens and the push webhook secret) is missing or weak. There are no built-in accounts: first-run setup makes the first admin.
         </p>

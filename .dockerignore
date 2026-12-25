@@ -56,8 +56,7 @@ eslint.config.*
 .recurrsive/
 
 # Docker meta (avoid recursive context issues)
-docker/docker-compose*.yml
-docker/.env*
+compose.yaml
 
 # EasyPanel schema
 easypanel.json

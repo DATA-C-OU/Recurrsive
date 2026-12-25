@@ -9,24 +9,44 @@ knowledge graph is a SQLite file of its own.
 
 ```bash
 git clone https://github.com/DATA-C-OU/Recurrsive.git && cd Recurrsive
-export POSTGRES_PASSWORD=$(openssl rand -hex 24)
-export JWT_SECRET=$(openssl rand -hex 32)
-export SECRETS_ENCRYPTION_KEY=$(openssl rand -hex 32)
-export SETUP_TOKEN=$(openssl rand -hex 24)
-docker compose -f docker/docker-compose.yml up --build -d
-curl http://localhost:3000/health
+# Every setting, and four secrets of your own. Made once: what is stored cannot be read with others
+test -f .env || (umask 077; {
+  cat .env.example
+  for name in POSTGRES_PASSWORD JWT_SECRET SECRETS_ENCRYPTION_KEY SETUP_TOKEN; do echo "$name=$(openssl rand -hex 32)"; done
+} > .env)
+docker compose up --build -d --wait
+grep ^SETUP_TOKEN= .env    # open http://localhost:3100 and make the first admin with it
 ```
 
 | Service | Port | What |
 | --- | --- | --- |
 | `postgres` | 127.0.0.1:5432 | PostgreSQL 17 for server state (never exposed publicly). Its data is on the `pgdata` volume, mounted at `/var/lib/postgresql/data` |
 | `server` | 3000 | API and WebSocket. Knowledge graphs (one per project) are in `/app/data/graphs/` on the `server-data` volume |
-| `dashboard` | 3100 | Next.js dashboard |
-| `website` | 3200 | Public website and docs |
+| `dashboard` | 3100 | The dashboard: open this one |
+| `website` | 3200 | The public website and its documentation, with `docker compose --profile website up` |
 
-Open the dashboard, enter `SETUP_TOKEN` in the setup wizard and create the first
-admin (12+ character password). The token is required in production, so
+Open the dashboard, enter the `SETUP_TOKEN` in the setup wizard and create the
+first admin (12+ character password). The token is required in production, so
 nobody who merely reaches a fresh deployment can claim it.
+
+`.env` is where every setting goes: what `.env.example` lists reaches the
+server as you write it there, and `docker compose up -d` applies a change. Keep
+the file: the database was made with its `POSTGRES_PASSWORD`, and the tokens
+the server stores are read with its `SECRETS_ENCRYPTION_KEY`.
+
+On a domain, behind a proxy that serves HTTPS, tell it the addresses it has
+outside:
+
+```bash
+# in .env, for a dashboard at app.example.com and a server at api.example.com
+CORS_ORIGIN=https://app.example.com
+PUBLIC_URL=https://api.example.com
+RECURRSIVE_WS_URL=wss://api.example.com/ws
+TRUST_PROXY=1
+```
+
+CI runs the commands above as they are written here (`scripts/self-host.mjs`),
+then makes the first admin, opens the live updates and analyzes a repository.
 
 ## EasyPanel
 
@@ -73,7 +93,7 @@ argument of its image. EasyPanel passes it to every build made from a
 repository; with Docker Compose, pass it yourself:
 
 ```bash
-GIT_SHA=$(git rev-parse HEAD) docker compose -f docker/docker-compose.yml up -d --build
+GIT_SHA=$(git rev-parse HEAD) docker compose up -d --build
 ```
 
 A build without the argument reports nothing (`commit: null`, no header): the
@@ -175,11 +195,12 @@ CDN to connect to the origin over HTTPS and to verify its certificate
 
 ## Configuration
 
-`.env.example` lists every variable the code reads, with its default. Production
+`.env.example` lists every setting the code reads, with what it does and its
+default; a test holds the list to the code, both ways. Production
 (`NODE_ENV=production`) refuses to start when:
 
 - `JWT_SECRET` is missing, shorter than 32 characters or a known placeholder;
-- `SECRETS_ENCRYPTION_KEY` (encrypts repository tokens and the push webhook secret) is missing or weak;
+- `SECRETS_ENCRYPTION_KEY` (encrypts the tokens, secrets and webhook addresses the server keeps) is missing or weak;
 - `JWT_SECRET` and `SECRETS_ENCRYPTION_KEY` are the same value (one signs
   sessions, the other encrypts stored secrets: a leak of one must not be a leak
   of both);
@@ -356,8 +377,8 @@ What holds state, and what a restore needs:
   `graphs/` in place of `/app/data/graphs/`; start the server. What happened
   after the backup was taken is gone; a project's graph is also rebuilt by its
   next analysis.
-- **PostgreSQL**: `pg_dump` the database (`docker compose -f
-  docker/docker-compose.yml exec postgres pg_dump -U recurrsive recurrsive >
+- **PostgreSQL**: `pg_dump` the database (`docker compose
+  exec postgres pg_dump -U recurrsive recurrsive >
   recurrsive.sql`); the server's own backups then hold the knowledge graphs
   only, and say so. Restore with `psql` into an empty database, then start
   the server.

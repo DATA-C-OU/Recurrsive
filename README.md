@@ -351,12 +351,18 @@ description at `/api/v1/openapi.json` is generated from the registered routes
 and the code that answers them, down to each field of an answer.
 
 ```bash
-cp .env.example .env            # every variable the code reads, documented
-docker compose -f docker/docker-compose.yml up --build
+git clone https://github.com/DATA-C-OU/Recurrsive.git && cd Recurrsive
+# Every setting, and four secrets of your own. Made once: what is stored cannot be read with others
+test -f .env || (umask 077; {
+  cat .env.example
+  for name in POSTGRES_PASSWORD JWT_SECRET SECRETS_ENCRYPTION_KEY SETUP_TOKEN; do echo "$name=$(openssl rand -hex 32)"; done
+} > .env)
+docker compose up --build -d --wait
+grep ^SETUP_TOKEN= .env    # open http://localhost:3100 and make the first admin with it
 ```
 
-In production the server refuses to start with weak secrets, and the first
-admin can only be created with the operator's `SETUP_TOKEN`. See
+The server refuses to start with weak secrets, and the first admin can only be
+created with the operator's `SETUP_TOKEN`. `.env` holds every setting. See
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ### MCP server

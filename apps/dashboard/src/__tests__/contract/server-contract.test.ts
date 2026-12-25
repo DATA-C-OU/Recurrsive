@@ -34,7 +34,7 @@ const ROOT = resolve(__dirname, '../../..');
 const ENTRY = join(ROOT, 'src/lib/api/index.ts');
 const FIXTURE = resolve(ROOT, '../../packages/engine/src/__tests__/fixtures/sample-app');
 const PASSWORD = 'A-long-enough-passw0rd!';
-const ENV = ['JWT_SECRET', 'RECURRSIVE_ALLOWED_PATHS', 'OUTBOUND_ALLOWED_HOSTS', 'OUTBOUND_ALLOW_PRIVATE', 'SLACK_WEBHOOK_URL', 'PUBLIC_URL', 'DASHBOARD_URL'];
+const ENV = ['JWT_SECRET', 'RECURRSIVE_ALLOWED_PATHS', 'OUTBOUND_ALLOWED_HOSTS', 'OUTBOUND_ALLOW_PRIVATE', 'BACKUP_DIR', 'PUBLIC_URL', 'DASHBOARD_URL'];
 
 /** Functions of the client that are not a call to the server, or that this scenario cannot make, and why. */
 const NOT_CALLED: Record<string, string> = {
@@ -102,6 +102,7 @@ beforeAll(async () => {
   execFileSync('git', ['add', '--all'], { cwd: dir });
   execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'seed'], { cwd: dir, env: gitEnv });
   process.env['RECURRSIVE_ALLOWED_PATHS'] = dir;
+  process.env['BACKUP_DIR'] = join(dir, 'backups'); // not beside the store: a test leaves nothing in the repository
 
   // What the server calls out to: webhooks, a Prometheus endpoint
   receiver = createHttpServer((req, res) => {
