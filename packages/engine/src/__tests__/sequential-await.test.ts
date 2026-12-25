@@ -211,3 +211,69 @@ describe('a loop that only waits between its iterations awaits no work', () => {
     expect(flaggedIn('app/paced.py')).toEqual(lines(PYTHON, 'work of the iteration', 'its value is used', 'what the body binds'));
   });
 });
+
+describe('a loop that puts a question to a person', () => {
+  const reported = async (file: string, source: string): Promise<string[]> => {
+    const root = await mkdtemp(join(tmpdir(), 'recurrsive-questions-'));
+    try {
+      await writeFile(join(root, file), source);
+      const facts = await extractFacts(root);
+      const lines = source.split('\n');
+      return facts.performance.filter((p) => p.kind === 'await_in_loop').map((p) => lines[p.loc.line - 1]!.trim());
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  };
+
+  it('waits for each answer: there is one person, at one terminal, whichever package asks them', async () => {
+    expect(await reported('wizard.ts', [
+      "import { createInterface } from 'node:readline/promises';",
+      "import prompts from 'prompts';",
+      "import { confirm } from '@inquirer/prompts';",
+      'declare const store: { save(row: unknown): Promise<void>; question(id: string): Promise<string> };',
+      'declare const vscode: { window: { showInputBox(o: object): Promise<string> } };',
+      'const lines = createInterface({ input: process.stdin });',
+      'async function settle(card: string) { const yes = await lines.question(card); await store.save([card, yes]); }',
+      'const ask = (card: string) => new Promise<string>((resolve) => { lines.question(card).then(resolve); });',
+      'export async function wizard(cards: string[]) {',
+      '  for (const c of cards) await settle(c);',
+      '  for (const c of cards) store.save(await ask(c));',
+      '  for (const c of cards) store.save(await prompts({ message: c }));',
+      '  for (const c of cards) if (await confirm({ message: c })) store.save(c);',
+      '  for (const c of cards) store.save(await vscode.window.showInputBox({ prompt: c }));',
+      '  for (const c of cards) await store.save(c);',
+      '}',
+    ].join('\n'))).toEqual(['for (const c of cards) await store.save(c);']);
+  });
+
+  it('is told from one that only has the name: a file that reads no terminal asks nobody', async () => {
+    expect(await reported('quiz.ts', [
+      'declare const api: { question(id: string): Promise<string> };',
+      'export async function load(ids: string[]) {',
+      '  const all = [];',
+      '  for (const id of ids) all.push(await api.question(id));',
+      '  return all;',
+      '}',
+    ].join('\n'))).toEqual(['for (const id of ids) all.push(await api.question(id));']);
+  });
+
+  it('in Python as well', async () => {
+    expect(await reported('wizard.py', [
+      'import asyncio',
+      'from aioconsole import ainput',
+      '',
+      'async def ask(card):',
+      '    return await asyncio.to_thread(input, card)',
+      '',
+      'async def wizard(cards, session, store):',
+      '    for card in cards:',
+      '        await store.save(await ask(card))',
+      '    for c in cards:',
+      '        await store.save(await ainput(c))',
+      '    for item in cards:',
+      '        await store.save(await session.prompt_async(item))',
+      '    for row in cards:',
+      '        await store.save(row)',
+    ].join('\n'))).toEqual(['for row in cards:']);
+  });
+});

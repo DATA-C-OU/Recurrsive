@@ -32,6 +32,16 @@ function* within(n: SyntaxNode): Generator<SyntaxNode> {
   for (const child of n.namedChildren) if (!runsElsewhere(child)) yield* within(child);
 }
 
+/** The first node under one, wherever in it, that is what is looked for. */
+function first(n: SyntaxNode, is: (n: SyntaxNode) => boolean): SyntaxNode | undefined {
+  if (is(n)) return n;
+  for (const child of n.namedChildren) {
+    const found = first(child, is);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 const identifiers = (n: SyntaxNode | null): string[] => (!n ? [] : n.type === 'identifier' ? [n.text] : n.namedChildren.flatMap(identifiers));
 
 /** What a statement binds or writes to: the target of an assignment, of a loop, of `:=` or of `as`. */
@@ -75,6 +85,27 @@ function handedNames(call: SyntaxNode): string[] {
   }
   call.childForFieldName('arguments')?.namedChildren.forEach(held);
   return names;
+}
+
+/** A question put to the person at the terminal and awaited: aioconsole's, prompt_toolkit's, questionary's. */
+const ASKS = /(?:^|\.)(?:ainput|prompt_async|(?:unsafe_)?ask_async)$/;
+
+/** Whether a call puts a question to a person: one of those, or the runtime's own `input` handed to a thread or called where it is written. */
+const isQuestion = (call: SyntaxNode): boolean => {
+  const name = call.childForFieldName('function')?.text ?? '';
+  return ASKS.test(name) || name === 'input' || (/(?:^|\.)(?:to_thread|run_sync|run_in_executor)$/.test(name) && handedNames(call).includes('input'));
+};
+
+/** Whether a call puts a question to a person, itself or by a function of its file. */
+function asksAPerson(call: SyntaxNode): boolean {
+  if (isQuestion(call)) return true;
+  const named = call.childForFieldName('function');
+  const name = named?.type === 'identifier' ? named.text : named?.type === 'attribute' && named.childForFieldName('object')?.text === 'self' ? named.childForFieldName('attribute')?.text : undefined;
+  if (name === undefined) return false;
+  let file = call;
+  while (file.parent) file = file.parent;
+  const its = first(file, (n) => n.type === 'function_definition' && n.childForFieldName('name')?.text === name);
+  return its !== undefined && first(its, (n) => n.type === 'call' && isQuestion(n)) !== undefined;
 }
 
 /** The function a node is written in (the module when in none), and the names its parameters bind. */
@@ -122,7 +153,8 @@ function awaitsIterationWork(body: SyntaxNode, bound: ReadonlySet<string>): bool
  * awaits work of its iterations, and no iteration depends on the one before:
  * no `break`, `continue`, `return` or `yield`, no write to a name of the enclosing
  * function or through one, no change in place of an outer collection, no
- * awaited call on one connection or transaction, and no batching already.
+ * awaited call on one connection or transaction, no question to a person
+ * (there is one of them, who answers one at a time), and no batching already.
  */
 export function awaitsParallelWork(loop: SyntaxNode): boolean {
   const body = loop.childForFieldName('body');
@@ -154,7 +186,7 @@ export function awaitsParallelWork(loop: SyntaxNode): boolean {
     if (n.type === 'await') {
       const call = n.namedChildren.find((c) => c.type === 'call');
       if (!call) continue;
-      if (BATCHING.test(call.childForFieldName('function')?.text ?? '')) return false;
+      if (BATCHING.test(call.childForFieldName('function')?.text ?? '') || asksAPerson(call)) return false;
       if (handedNames(call).some((name) => SHARED_CONNECTION.test(name) || connections.has(name))) return false;
     }
   }

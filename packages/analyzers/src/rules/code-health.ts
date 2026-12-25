@@ -168,9 +168,9 @@ export const performanceRules: Rule[] = [
     category: 'performance',
     severity: 'low',
     precision: 0.6,
-    basis: 'In TypeScript, JavaScript and Python. AST: await inside a for/for-of loop whose iterations do not depend on each other (no break/return/yield, no writes to outer variables except array pushes, no shared connection), where an await does work of the iteration: its value is used, or it is given something the iteration binds. A loop that only waits between iterations (a pause, a turn, a limiter) is not reported',
+    basis: 'In TypeScript, JavaScript and Python. AST: await inside a for/for-of loop whose iterations do not depend on each other (no break/return/yield, no writes to outer variables except array pushes, no shared connection, no question to a person, who answers one at a time), where an await does work of the iteration: its value is used, or it is given something the iteration binds. A loop that only waits between iterations (a pause, a turn, a limiter) is not reported',
     rationale: 'Total latency is the sum of every call instead of the slowest one. For N items over the network this is often the dominant cost of the request.',
-    fix: 'Run iterations concurrently with Promise.all (bounded with a pool such as p-limit when N is large or the callee is rate-limited). Keep sequential order only where it is required (transactions, ordering).',
+    fix: 'Run iterations concurrently with Promise.all (bounded with a pool such as p-limit when N is large or the callee is rate-limited). Keep sequential order only where it is required (transactions, ordering, questions to a person).',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
     quantifiableWith: ['Endpoint latency traces showing the loop span'],
     check: (facts, ix) => perFile(

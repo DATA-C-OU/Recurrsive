@@ -28,7 +28,7 @@ import { defaultHandlerOf, routeConfigOf, routeModuleOf } from './placed-routes.
 import { asksForUnchecked, MOST_BEFORE, offersUnchecked } from './tls-choice.js';
 import { noFacts, type FileFacts } from './file-facts.js';
 import { assignsSecret, redact, scanSecrets } from './secrets.js';
-import { awaitsIterationWork, countedBy, endsOnLastTry, iterationsIndependent, saysItRanOut, statementsAfter } from './ts-loops.js';
+import { asksAPerson, awaitsIterationWork, countedBy, endsOnLastTry, iterationsIndependent, saysItRanOut, statementsAfter } from './ts-loops.js';
 import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, reexportedNames, takenFrom } from './ts-module.js';
 import { CallRecorder, calleeRef, resultIsKept } from './ts-calls.js';
 import { Carried, HANDS_ITEMS } from './ts-carried.js';
@@ -871,14 +871,15 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
    * pagination: only for/for-of/for-in whose iterations are independent are
    * parallelisable, and only over more than a few items (three awaits over a
    * written-out list gain nothing). A loop that only waits between its
-   * iterations (a pause, a turn given to the runtime) awaits no work.
+   * iterations (a pause, a turn given to the runtime) awaits no work, and
+   * one that asks a person puts one question at a time.
    */
   const awaitInLoop = (node: ts.ForStatement | ts.ForOfStatement | ts.ForInStatement): void => {
     const forAwait = ts.isForOfStatement(node) && !!node.awaitModifier;
     // a list written out in the loop, however it is typed (`[a, b] as const`)
     const listed = ts.isForOfStatement(node) ? unwrap(node.expression) : undefined;
     const fewItems = !!listed && ts.isArrayLiteralExpression(listed) && listed.elements.length <= 3 && !listed.elements.some(ts.isSpreadElement);
-    if (forAwait || fewItems || !awaitsIterationWork(node) || !iterationsIndependent(node)) return;
+    if (forAwait || fewItems || !awaitsIterationWork(node) || !iterationsIndependent(node) || asksAPerson(node)) return;
     out.performance.push({ kind: 'await_in_loop', detail: snippet(node).slice(0, 80), loc: loc(node), ...enclosing() });
   };
 

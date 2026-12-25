@@ -906,6 +906,8 @@ The owner asked for the entire product to be understood, not only the code (ever
 
     *Next*: the program beside an agent (`apps/mcp`) takes what `recurrsive login` saved, so that nobody copies a key there either; a link that installs the server in an editor, where the editor has one.
 
+103. **A question waits for its answer** (2026-12-25, branch `claude/questions-one-at-a-time`; a recursive cycle). `recurrsive change` on item 102 (3), before its pull request, said that `recurrsive ask` awaits one thing after the other in a loop. It does: it puts what the assistant proposed to the person at the terminal, one card at a time, and there is one person and one place to answer at. The rule was wrong, not the code, so the rule knows it now, of every way a loop asks somebody: lines read from the terminal, the packages of prompts, an editor's own boxes, in TypeScript, JavaScript and Python, asked in the loop itself or by a function of the same file. On the labeled public repositories nothing moved (87 findings right, 8 wrong, before and after).
+
 ## Phase 0 — Stop the bleeding (now)
 
 - [x] CI workflow: install, build, typecheck, lint, hermetic tests on every PR
