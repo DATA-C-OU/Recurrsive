@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { OnThisPage, Page, Section } from "@/components/page";
+import { PlaceText } from "@/components/code-block";
 import { DataView } from "@/components/data-state";
 import { EntityList } from "@/components/entity-list";
 import { Pager } from "@/components/pager";
@@ -43,7 +44,7 @@ export default function EntityPage() {
         {({ entity: e, connections }) => (
           <>
             {connections.length > 1 && <OnThisPage items={connections.map((kind) => ({ id: anchorOf(kind), label: titleOf(kind) }))} />}
-            <Section title="Properties" description={e.qualified_name ? <code>{e.qualified_name}</code> : undefined}>
+            <Section title="Properties" description={e.qualified_name ? <code className="wrap-anywhere"><PlaceText name={e.qualified_name} /></code> : undefined}>
               {Object.keys(e.properties ?? {}).length === 0 ? (
                 <p className="text-sm text-muted">No properties recorded.</p>
               ) : (
@@ -61,7 +62,7 @@ export default function EntityPage() {
               {e.source_location?.file && (
                 <p className="mt-3 text-sm">
                   <Link href={href(`/findings?path=${encodeURIComponent(e.source_location.file)}`)} className="text-link" data-testid="findings-there">
-                    What the rules found in {e.source_location.file}
+                    What the rules found in <span className="wrap-anywhere"><PlaceText name={e.source_location.file} /></span>
                   </Link>
                 </p>
               )}

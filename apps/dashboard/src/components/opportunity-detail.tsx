@@ -15,7 +15,7 @@ import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Bot } from 'lucide-react';
 import { Cases, Reading, someClosed } from '@/components/cases';
-import { placeName } from '@/components/code-block';
+import { placeName, PlaceText } from '@/components/code-block';
 import { keyShown, moveKey, moveLabel, RejectForm, sayDecided, takeBack } from '@/components/decide';
 import { EvidenceCommits } from '@/components/evidence-commits';
 import { FixWith } from '@/components/fix-with';
@@ -108,7 +108,7 @@ function FoundAt({ places }: { places: Opportunity['locations'] }) {
   const shown = places.slice(0, 20);
   return (
     <ul className="mt-3 space-y-1 text-xs text-muted" aria-label="Where it was found">
-      {shown.map((l, i) => <li key={`${placeName(l)}-${i}`}><code className="wrap-anywhere">{placeName(l)}</code></li>)}
+      {shown.map((l, i) => <li key={`${placeName(l)}-${i}`}><code className="wrap-anywhere"><PlaceText name={placeName(l)} /></code></li>)}
       {places.length > shown.length && <li>and {plural(places.length - shown.length, 'more place')}</li>}
     </ul>
   );
@@ -384,7 +384,7 @@ function ExplanationRow({ explanation: e, locations, apart }: { explanation: Opp
             <ul className="mt-1 space-y-1.5" data-testid="explanation-findings">
               {apart.map((f) => (
                 <li key={f.location}>
-                  <code className="text-sm text-ink wrap-anywhere">{f.location}</code>
+                  <code className="text-sm text-ink wrap-anywhere"><PlaceText name={f.location} /></code>
                   <Reading reading={f} />
                 </li>
               ))}

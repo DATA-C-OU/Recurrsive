@@ -6,7 +6,7 @@ import { ChevronRight } from "lucide-react";
 import { buttonClass } from "@/components/button-class";
 import { Page, Stat } from "@/components/page";
 import { Pager } from "@/components/pager";
-import { placeName } from "@/components/code-block";
+import { placeName, PlaceText } from "@/components/code-block";
 import { DataView, EmptyState } from "@/components/data-state";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import { useLiveApi } from "@/hooks/useApi";
@@ -190,7 +190,7 @@ export default function FindingsPage() {
                                 href={href(`/findings/${encodeURIComponent(f.id)}`)}
                                 className="block min-w-0 flex-1 font-mono text-xs text-ink wrap-anywhere after:absolute after:inset-0 group-hover:underline"
                               >
-                                {where ?? f.title}
+                                {where ? <><PlaceText name={where.name} />{where.note && <>{" "}<span className="font-sans text-muted">{where.note}</span></>}</> : f.title}
                               </Link>
                               <p className="mt-0.5 flex shrink-0 flex-wrap gap-x-4 text-xs text-muted sm:mt-0">
                                 <span>{plural(occurrencesOf(f), "occurrence")}</span>
@@ -233,17 +233,18 @@ function placesAsked<P extends { file: string }>(finding: { locations: P[] }, pa
  * The first place a finding names, and how many more there are. Asked where,
  * the first of its places there, how many more it has there, and how many elsewhere.
  */
-function firstPlace(f: Finding, path: string): string | undefined {
+function firstPlace(f: Finding, path: string): { name: string; note: string } | undefined {
   const there = placesAsked(f, path);
   const first = there[0];
   if (!first) return undefined;
-  const at = placeName(first);
+  const name = placeName(first);
   if (!path) {
     const more = occurrencesOf(f) - 1;
-    return more > 0 ? `${at} and ${plural(more, "more place")}` : at;
+    return { name, note: more > 0 ? `and ${plural(more, "more place")}` : "" };
   }
   const elsewhere = f.locations.length - there.length;
-  return `${at}${there.length > 1 ? ` and ${plural(there.length - 1, "more place")} there` : ""}${elsewhere > 0 ? ` (${plural(elsewhere, "place")} elsewhere)` : ""}`;
+  const said = [there.length > 1 ? `and ${plural(there.length - 1, "more place")} there` : "", elsewhere > 0 ? `(${plural(elsewhere, "place")} elsewhere)` : ""];
+  return { name, note: said.filter(Boolean).join(" ") };
 }
 
 interface FindingsOfRule {
@@ -287,7 +288,7 @@ function SuppressedSection() {
         <ul className="mt-3 space-y-1 text-sm text-warning" aria-label="Suppressions not applied">
           {s.invalid.map((i) => (
             <li key={`${i.at}-${i.problem}`}>
-              Not applied at <code className="wrap-anywhere">{i.at}</code>: {i.problem}
+              Not applied at <code className="wrap-anywhere"><PlaceText name={i.at} /></code>: {i.problem}
             </li>
           ))}
         </ul>
@@ -296,7 +297,7 @@ function SuppressedSection() {
         <ul className="mt-3 divide-y divide-line text-sm">
           {s.applied.map((a) => (
             <li key={`${a.rule_id}-${a.file}-${a.line ?? ""}`} className="py-2">
-              <span className="font-mono text-xs text-ink wrap-anywhere">{a.file}{a.line ? `:${a.line}` : ""}</span>{" "}
+              <span className="font-mono text-xs text-ink wrap-anywhere"><PlaceText name={`${a.file}${a.line ? `:${a.line}` : ""}`} /></span>{" "}
               <span className="text-xs text-muted">· {a.rule_id} · by <code className="wrap-anywhere">{a.by}</code></span>
               <span className="block text-muted">{a.reason}</span>
             </li>

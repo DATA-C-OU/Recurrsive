@@ -179,7 +179,8 @@ describe('the cases of an opportunity', () => {
   it('a place with no code is not hidden behind a row that would open on its name alone', () => {
     const { container } = render(<Places places={[1, 2, 3, 4, 5].map((i) => ({ ...(i === 5 ? place() : bare), file: `src/${i}.ts` }))} />);
     expect(container.querySelectorAll('details')).toHaveLength(1);
-    expect(screen.getByText('4.ts:8')).toBeVisible();
+    // its name is written in pieces (a path wraps after a slash, its lines stay whole): read as one
+    expect(screen.getByText((_, el) => el?.tagName === 'SPAN' && el.textContent === '4.ts:8')).toBeVisible();
   });
 
   it('a case with no line of code says on its row what is wrong there', () => {

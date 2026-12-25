@@ -36,7 +36,7 @@
     "test:watch": "vitest",
     "clean": "rm -rf dist *.tsbuildinfo",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src/"
+    "lint": "eslint --max-warnings 0 src/"
   },
   "dependencies": {
     "@recurrsive/core": "workspace:*",

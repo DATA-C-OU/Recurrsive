@@ -18,7 +18,7 @@ import { AlsoCalled } from "@/components/also-called";
 import { EvidenceCommits } from "@/components/evidence-commits";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import type { FindingWithCode } from "@/lib/api";
-import { formatCount, formatDateTime, formatHours, formatPercent, plural } from "@/lib/format";
+import { formatCount, formatDateTime, formatHours, formatPercent } from "@/lib/format";
 
 export default function FindingDetail({ finding: f }: { finding: FindingWithCode }) {
   const m = f.metadata ?? {};

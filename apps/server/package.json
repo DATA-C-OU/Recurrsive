@@ -19,7 +19,7 @@
     "test": "vitest run",
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src/"
+    "lint": "eslint --max-warnings 0 src/"
   },
   "dependencies": {
     "@fastify/compress": "^9.4.2",
