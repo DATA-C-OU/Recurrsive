@@ -1,15 +1,16 @@
 "use client";
 
+import Link from 'next/link';
 import { plural } from '@/lib/format';
 import { More } from "@/components/opens";
 import { Page, Section } from "@/components/page";
 import { DataView } from "@/components/data-state";
 import ScoreGauge from "@/components/score-gauge";
-import HealthChart from "@/components/health-chart";
 import { CoverageNotice, DimensionScore } from "@/components/coverage-notice";
 import { useLiveApi } from "@/hooks/useApi";
-import { getHealthScore, getHealthScoreHistory } from "@/lib/api";
-import { formatDateTime, humanize } from "@/lib/format";
+import { getHealthScore, getHealthScoreHistory, type HealthScorePoint } from "@/lib/api";
+import { formatDate, formatDateTime, humanize } from "@/lib/format";
+import { useProjectHref } from "@/lib/projects-context";
 
 
 export default function HealthPage() {
@@ -17,7 +18,7 @@ export default function HealthPage() {
   const history = useLiveApi(() => getHealthScoreHistory(), []);
 
   return (
-    <Page title="Health" subtitle="Codebase health from the latest analysis, and how it moved">
+    <Page title="Health" subtitle="Codebase health from the latest analysis">
       <CoverageNotice coverage={score.data?.coverage} />
       <div className="grid gap-6 @3xl/page:grid-cols-3">
         <DataView state={score} loadingLabel="Loading health score…">
@@ -28,6 +29,7 @@ export default function HealthPage() {
                 <p className="text-sm text-muted">
                   {plural(h.finding_count, 'finding')} · {plural(h.opportunity_count, 'open opportunity', 'open opportunities')}
                 </p>
+                {history.data && <Before points={history.data} />}
                 {h.formula && (
                   <More summary="How is this computed?" className="w-full text-xs text-muted">
                     <p>{h.formula} Each dimension: 100 × e^(−findings / (10 × size)).</p>
@@ -75,12 +77,21 @@ export default function HealthPage() {
           </DataView>
         </div>
       </div>
-
-      <DataView state={history} loadingLabel="Loading history…">
-        {(points) => <HealthChart data={points} />}
-      </DataView>
-
     </Page>
+  );
+}
+
+/** Where the index was at the analysis before, in a line: how it moved over all of them is what History shows. */
+function Before({ points }: { points: readonly HealthScorePoint[] }) {
+  const href = useProjectHref();
+  const [before, latest] = points.slice(-2);
+  if (!before || !latest) return null;
+  // Scored on another scale, the number before says nothing beside this one
+  const said = before.same_scale === false ? null : `${before.score === latest.score ? 'The same' : before.score} at the analysis before, on ${formatDate(before.timestamp)}.`;
+  return (
+    <p className="text-center text-sm text-muted">
+      {said && <>{said} </>}<Link href={href('/history')} className="text-link">How it moved</Link>
+    </p>
   );
 }
 

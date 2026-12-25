@@ -65,6 +65,8 @@ they remain in the git history.
 - What is marked fixed and only time can judge (its rule reads the history of
   the code) asks for nothing: it is under *Waiting for time*, with when it can
   be known, and is no longer the thing to do next.
+- *Health* says where a project stands and where it stood at the analysis
+  before; the chart of how it moved is on *History* alone.
 - The lookup of known vulnerabilities asks about Go's modules (`go.mod`) and
   about what bun installs (`bun.lock`). An advisory that names the packages of
   a Go module at fault counts in full only where the product imports one of

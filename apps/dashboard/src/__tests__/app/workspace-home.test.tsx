@@ -139,3 +139,25 @@ describe("the API server's status", () => {
     expect(urls.some((u) => u.startsWith('/api/v1/health/detailed'))).toBe(false);
   });
 });
+
+describe("a project's health", () => {
+  const score = { data: { overall_health: 83, dimensions: { security: 97 }, finding_count: 2, opportunity_count: 1, analyzed_at: '2026-12-23T11:49:00', formula: null, coverage: null } };
+  const point = (timestamp: string, value: number, same_scale?: boolean) => ({ timestamp, score: value, complete: true, ...(same_scale === undefined ? {} : { same_scale }) });
+  const shown = async (points: unknown[]) => {
+    cleanup();
+    goTo(`/projects/${PROJECT.slug}/health`);
+    serve({ '/api/v1/health-score/history': { data: points }, '/api/v1/health-score': score });
+    render(<HealthView />, { wrapper: ProjectsProvider });
+    await screen.findByText(/2 findings/);
+    return screen.findByRole('link', { name: 'How it moved' }).then((link) => link.closest('p')!);
+  };
+
+  it('says where it was at the analysis before, and leaves how it moved to History', async () => {
+    const said = await shown([point('2026-12-01T10:00:00', 60), point('2026-12-21T13:48:00', 81), point('2026-12-23T11:49:00', 83)]);
+    expect(said).toHaveTextContent('81 at the analysis before, on 21 Dec 2026. How it moved');
+    expect(within(said).getByRole('link')).toHaveAttribute('href', `/projects/${PROJECT.slug}/history`);
+    expect(await shown([point('2026-12-21T13:48:00', 83), point('2026-12-23T11:49:00', 83)])).toHaveTextContent('The same at the analysis before, on 21 Dec 2026.');
+    expect((await shown([point('2026-12-21T13:48:00', 40, false), point('2026-12-23T11:49:00', 83)])).textContent).toBe('How it moved');
+  });
+});
+
