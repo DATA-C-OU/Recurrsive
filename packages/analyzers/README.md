@@ -1,6 +1,6 @@
 # @recurrsive/analyzers
 
-The rule framework and the 55 rules of Recurrsive, in 11 analyzers. A rule
+The rule framework and the 56 rules of Recurrsive, in 11 analyzers. A rule
 reads only the typed `ProjectFacts` the engine extracts (never the raw files),
 states its detection precision and the basis for it, and says why it matters,
 how to fix it and how the effort is estimated.
@@ -27,7 +27,7 @@ console.log(run.findings.length, run.opportunities.length);
 | --- | --- |
 | `ai`: AI systems | llm-call-without-timeout, llm-call-without-output-cap, unvalidated-structured-output, retired-model, model-hardcoded-in-many-places, no-llm-observability, llm-call-unhandled |
 | `security` | hardcoded-credential, sql-built-from-input, request-chooses-server-url, privileged-query-from-request, shell-command-from-input, dynamic-code-evaluation, html-injection, tls-verification-disabled, insecure-random-token, unpinned-ci-actions, container-runs-as-root, unpinned-base-image |
-| `reliability` | http-call-without-timeout, swallowed-error, silent-wait, defect-prone-file, client-function-called-on-server |
+| `reliability` | http-call-without-timeout, swallowed-error, silent-wait, defect-prone-file, fix-missed-copy, client-function-called-on-server |
 | `performance` | sequential-await-in-loop, blocking-work |
 | `architecture` | import-cycle, complex-function, hotspot, change-coupling, knowledge-concentration, oversized-module, copied-function, unused-export |
 | `dependency` | known-vulnerability, undeclared-import, unused-runtime-dependency, version-drift, missing-lockfile |

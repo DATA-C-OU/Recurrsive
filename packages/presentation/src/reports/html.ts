@@ -122,13 +122,20 @@ function placeHtml(place: PlaceWithCode): string {
   return `<p>${linked}${note ? ` (${esc(note)})` : ''}</p><pre class="code" tabindex="0" role="region" aria-label="Code at ${esc(placeName(place))}">${rows.join('')}</pre>`;
 }
 
+/** The place to read beside another, with its code. */
+function besideHtml({ beside }: PlaceWithCode): string {
+  if (!beside) return '';
+  const { says, ...place } = beside;
+  return `<p>Beside it, ${esc(says)}:</p>${placeHtml(place)}`;
+}
+
 /** What is wrong, case by case, with the code of each. */
 function casesHtml(o: ReportOpportunity): string[] {
   const more = o.case_count > o.cases.length ? ` (${counted(o.cases.length)} of ${counted(o.case_count)})` : '';
   return [
     `<p class="label">What is wrong${esc(more)}</p>`,
     ...(o.code_note ? [`<p class="muted">${inline(o.code_note)}</p>`] : []),
-    ...o.cases.map((c) => `<div class="case"><p>${inline(c.statement)}</p>${c.locations.slice(0, LOCATIONS_SHOWN).map((l) => wayHtml(l) + placeHtml(l)).join('')}${c.evidence.map((e) => {
+    ...o.cases.map((c) => `<div class="case"><p>${inline(c.statement)}</p>${c.locations.slice(0, LOCATIONS_SHOWN).map((l) => wayHtml(l) + placeHtml(l) + besideHtml(l)).join('')}${c.evidence.map((e) => {
       const [description = e.description, ...rest] = evidenceLines(e);
       return `<p>${esc(description)}</p>${rest.length > 0 ? `<ul>${rest.map((line) => `<li><code>${esc(line)}</code></li>`).join('')}</ul>` : ''}`;
     }).join('')}</div>`),

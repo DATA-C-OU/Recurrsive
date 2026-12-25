@@ -12,7 +12,7 @@ export { extractorVersion, engineVersion, standingVersion } from './code-version
 export type { FactCache } from './fact-cache.js';
 export type { ExtractOptions } from './facts.js';
 export { inventory, languageOf, roleOf, gitHead, MAX_PARSE_BYTES, PARSED_LANGUAGES } from './inventory.js';
-export { readHistory, historyOf, parseLog, type HistoryOptions } from './history.js';
+export { readHistory, historyOf, parseLog, versionsToFetch, FETCH_VERSIONS, type HistoryOptions } from './history.js';
 export type { InventoryEntry } from './inventory.js';
 export { extractTypeScript } from './extract/typescript.js';
 export { packageNameOf } from './extract/frameworks.js';

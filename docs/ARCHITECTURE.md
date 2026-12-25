@@ -550,6 +550,21 @@ without an error).
   the commits it counted. A subject is kept without the credentials and
   e-mail addresses it may hold (`shownSubject`: the same redaction as code,
   read up to 1,000 characters and cut to 200); an author is never kept.
+- `repairs.ts`: which repairs of that year did not reach every copy of what
+  they repaired (`HistoryFact.missedRepairs`). The lines a repair wrote anew
+  are looked for, as they were before it, in the files as they are now, with
+  the lines around them; as text, so in every language (after ReDeBug: Jang,
+  Agrawal and Brumley, 2012). Both halves of what is said stand in the
+  checkout: the repaired place still has the repair, the other still has the
+  code from before. Its header says what is left out and why, and the numbers
+  that decide when two places are copies are constants at its top. One
+  `git diff-tree` reads the changes of 64 files at a time: 0.1 to 6 s on 32
+  public histories of a year.
+  It is the one reader of older versions of files. A clone made without them
+  (`--filter=blob:none`) lacks some; an analysis asks no remote for anything,
+  so there the rule says it could not run. Whoever clones for an analysis asks
+  `versionsToFetch` which are missing and fetches them in one request
+  (`FETCH_VERSIONS`): a server after each clone, the evaluation corpus too.
 
 Complexity is cognitive complexity (Campbell, SonarSource 2017) in both
 languages: each break in the flow adds one plus its nesting, else and else-if
@@ -733,7 +748,7 @@ rule keeps both numbers (`stated`, `judged`). Every finding's
 findings, or the estimate alone. `rule_basis` stays what the rule detects, so
 a change of judged counts is not a change of rule.
 
-There are 55 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
+There are 56 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
 Every rule that reads code names the languages it reads (`languages`; the
 compiler refuses one that does not), and a test finds something with each rule
 in each language it names. In a project with no code in any of them the rule is
@@ -751,7 +766,7 @@ arrive, such as a lookup the network cut short): coverage names it, and the
 gate does not pass, as for an analyzer that failed. Or it was **not asked
 for**: evidence that leaves the machine is gathered only when an analysis
 asks, and a rule that reads it is then no part of that analysis, so its
-coverage counts the 48 others and "all rules ran" stays true of it.
+coverage counts the others and "all rules ran" stays true of it.
 
 One rule reads such evidence. "Installed packages with known vulnerabilities"
 (`dependency.known-vulnerability`) reads what the lockfiles install
@@ -923,7 +938,8 @@ the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).
   `--detail`, the MCP tools and the reports.
 - `sarif.ts`: the single SARIF 2.1.0 exporter, validated against the OASIS
   schema in tests. A result carries the code kept at its place (`snippet`,
-  `contextRegion`) and how it is reached (`codeFlows`, ending at the place),
+  `contextRegion`), how it is reached (`codeFlows`, ending at the place) and
+  the place it is read beside (`relatedLocations`),
   and a run the repository and commit it is of.
 
 ### The code a result points at (`core/src/code.ts`, `engine/src/checkout.ts`)
@@ -941,8 +957,8 @@ says what every surface shows of a place:
   comment that repeats the password beside its hash), unless it is also a
   word.
 - **Keeping.** `keepCode` takes the places in the order of the ranking (the
-  first 20 of each opportunity with the steps that lead to them, then the
-  rest), three lines either side of
+  first 20 of each opportunity with the steps that lead to them and the
+  places they are read beside, then the rest), three lines either side of
   each, 30 at most for one place (a longer construct by its beginning and
   its end), two million characters in all, and stores each line of a file
   once however many places share it. On a repository of 3,683 files with
@@ -1286,7 +1302,11 @@ Fastify 5. `createServer()` in `src/index.ts`:
   analysis itself, move with it and go with it. `timeline.ts` reads the two
   together: runs, events and months.
 - **Checkout** (`checkout.ts`): the clone an analysis reads, and what a remote
-  holds now, over the transports and addresses allowed. A clone larger than
+  holds now, over the transports and addresses allowed. It is made without the
+  older contents of files; the few the analysis compares are fetched after it,
+  in one request with the same token (1 to 6 s on the public histories
+  measured, a tenth more to keep), and where that fails the analysis goes on
+  and names the rule that could not run. A clone larger than
   `RECURRSIVE_MAX_REPOSITORY_FILES` files or `RECURRSIVE_MAX_REPOSITORY_MB`
   megabytes (measured without `.git`, never following a link) is removed and
   refused before anything reads it.

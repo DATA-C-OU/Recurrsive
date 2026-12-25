@@ -1126,6 +1126,16 @@ export interface ChangeCoupling {
   degree: number;
 }
 
+/** A repair that did not reach every copy of what it repaired: the code from before it is still written elsewhere. */
+export interface MissedRepairFact {
+  /** The commit that made the repair, as an index into the history's `commits`. */
+  commit: number;
+  /** The lines it wrote, where they stand today. */
+  repaired: FactLocation;
+  /** The lines from before it, where they still stand, in the order of the files. */
+  left: FactLocation[];
+}
+
 /** What the repository's git history says, over a window of commits that ends at HEAD. */
 export interface HistoryFact {
   window: {
@@ -1154,6 +1164,12 @@ export interface HistoryFact {
   uncommitted: string[];
   /** File pairs that change together, strongest first, from commits small enough to say something (a mass edit says nothing). */
   coupling: ChangeCoupling[];
+  /**
+   * The repairs in the window whose code from before them is still written
+   * elsewhere, newest first. Absent where the clone does not hold the older
+   * versions of the files (`git clone --filter=blob:none`): then it is not known.
+   */
+  missedRepairs?: MissedRepairFact[];
 }
 
 /** A same-type record reconstructed from most of another record's named fields. */

@@ -67,6 +67,9 @@ describe('fixPrompt', () => {
     const mixed = caseOf(1, 2);
     mixed.locations[0]!.severity = 'critical';
     mixed.locations[1]!.severity = 'high';
+    const beside = { says: 'the same code since the fix in c0', file: 'src/routes/9.ts', start_line: 4 };
+    const left = { ...caseOf(1), locations: [{ ...caseOf(1).locations[0]!, beside }] };
+    expect(fixPrompt(opportunity(), found([left]))).toContain('\n  Read it beside src/routes/9.ts:4: the same code since the fix in c0.');
     expect(fixPrompt(opportunity(), found([mixed]))).toContain('- src/routes/1.ts:10 (critical), src/routes/1.ts:11 (high): Query 1 is written with request data.');
   });
 

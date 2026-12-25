@@ -176,6 +176,15 @@ describe('the report of an analysis', () => {
     expect(hostilePage).not.toContain(evil);
   });
 
+  it('shows the place another is read beside after it, with its code, in every format for a person', () => {
+    const [first, second] = run.findings.flatMap((f) => f.locations).filter((l) => l.start_line !== undefined && l.file !== '.' && run.code.files[l.file]);
+    const beside = { says: 'the same code since the fix in c0', file: second!.file, start_line: second!.start_line! };
+    const findings = run.findings.map((f) => ({ ...f, locations: f.locations.map((l) => (l === first ? { ...l, beside } : l)) }));
+    const from = { ...input(run), findings };
+    expect(generateReport(from, 'markdown')).toContain(`Beside it, the same code since the fix in c0: \`${beside.file}:${beside.start_line}\`\n\n\`\`\``);
+    expect(generateReport(from, 'html')).toContain(`<p>Beside it, the same code since the fix in c0:</p><p><code>${html(beside.file)}:${beside.start_line}</code></p><pre class="code"`);
+  });
+
   it('says how severe a place is beside its name when the place says so, in every format for a person', () => {
     const from = input(run);
     const target = buildReport(from).opportunities.open.find((o) => o.cases[0]?.locations[0]?.code && o.severity !== 'info')!;

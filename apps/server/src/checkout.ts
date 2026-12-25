@@ -9,6 +9,7 @@ import { execFile } from 'node:child_process';
 import { access, lstat, mkdir, readdir, rm } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { createLogger, HISTORY_DEFAULTS, plural, counted } from '@recurrsive/core';
+import { FETCH_VERSIONS, versionsToFetch } from '@recurrsive/engine';
 import { limit } from './config/limits.js';
 import { explainCloneFailure, gitAuthEnv } from './git-credentials.js';
 import { analysedPathOf, gitUrlProblem } from './project-records.js';
@@ -101,8 +102,9 @@ export async function assertFetchable(gitUrl: string, branch: string | null): Pr
  *
  * The files of the commit analyzed, and the history the analysis reads
  * (HISTORY_DEFAULTS.maxCommits commits) without the contents of older
- * versions: a blobless clone holds commits and trees, which is what history
- * needs, and fetches no file but the checkout's.
+ * versions: a blobless clone holds commits and trees, which is most of what
+ * history needs, and fetches no file but the checkout's. The few older
+ * versions the analysis compares are fetched after it ({@link fetchOlderVersions}).
  * Returns the local path where the repo was cloned. A checkout larger than
  * RECURRSIVE_MAX_REPOSITORY_FILES files or RECURRSIVE_MAX_REPOSITORY_MB
  * megabytes (without .git) is removed and refused ({@link RepositoryTooLargeError}).
@@ -161,7 +163,30 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
     throw new RepositoryTooLargeError(`The repository has ${over}. Its clone was removed; an operator can raise the limit.`);
   }
 
+  await fetchOlderVersions(cloneDir, authEnv);
   return cloneDir;
+}
+
+/**
+ * Fetches the older versions of files that the analysis reads from the
+ * history (what the repairs of the last year changed), all in one request:
+ * left to git, each would be a request of its own, from an analysis that
+ * asks no remote for anything. Where they cannot be fetched the analysis
+ * goes on, and says which rule it could not run.
+ */
+async function fetchOlderVersions(cloneDir: string, authEnv: Record<string, string>): Promise<void> {
+  try {
+    const startTime = Date.now();
+    const versions = await versionsToFetch(cloneDir);
+    if (versions.length === 0) return;
+    const fetching = execFileAsync('git', ['-C', cloneDir, ...gitTransport(), ...FETCH_VERSIONS], { timeout: 120_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, ...authEnv } });
+    fetching.child.stdin?.on('error', () => undefined); // a git that ended early says why itself
+    fetching.child.stdin?.end(`${versions.join('\n')}\n`);
+    await fetching;
+    logger.info(`Fetched ${plural(versions.length, 'older version')} of files in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
+  } catch (err) {
+    logger.warn(`Older versions of files could not be fetched: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 /** A clone larger than the server analyzes (RECURRSIVE_MAX_REPOSITORY_FILES, RECURRSIVE_MAX_REPOSITORY_MB). */

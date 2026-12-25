@@ -47,7 +47,8 @@ export default function LimitsPage() {
         <p>
           Of a Vue, Svelte or Astro component the script is read and the markup is not: the rules that read markup say of each component that they did
           not judge it. Source in another language (Java, C#, Rust and others) is recognized and not read: every analysis says how many source files
-          the rules did not read, and a project none of whose source was read cannot pass the gate.
+          the rules did not read, and a project none of whose source was read cannot pass the gate. What is found without reading code is found in
+          every language: credentials written in a file, files that keep needing fixes, a fix that other copies of the code did not get.
         </p>
       </Section>
       <Section title="Not every web framework's routes are known">

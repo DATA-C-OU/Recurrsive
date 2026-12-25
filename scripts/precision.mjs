@@ -89,7 +89,7 @@ const auditOf = (repo) => {
 const runs = new Map();
 const analyzed = async (url, commit) => {
   const key = `${url}@${commit}`;
-  if (!runs.has(key)) runs.set(key, await analyzeProject(checkout(cache, url, commit)));
+  if (!runs.has(key)) runs.set(key, await analyzeProject(await checkout(cache, url, commit)));
   return runs.get(key);
 };
 

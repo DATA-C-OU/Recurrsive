@@ -30,6 +30,14 @@ function printWay({ way }: PlaceWithCode): void {
   }
 }
 
+/** The place to read beside another, with its code. */
+function printBeside({ beside }: PlaceWithCode): void {
+  if (!beside) return;
+  const { says, ...place } = beside;
+  console.log(`     ${dim(`Beside it, ${says}:`)} ${cyan(placeShown(place).name)}`);
+  printCode(place);
+}
+
 /** What stands under a case's statement: its first places with their code, and what else it rests on. */
 export function printCaseBody(c: OpportunityCase): void {
   for (const place of c.locations.slice(0, 3)) {
@@ -37,6 +45,7 @@ export function printCaseBody(c: OpportunityCase): void {
     printWay(place);
     console.log(`     ${cyan(name)}${note ? dim(` (${note})`) : ''}`);
     printCode(place);
+    printBeside(place);
   }
   if (c.locations.length > 3) console.log(dim(`     and ${plural(placeCount(c.locations.slice(3)), 'more place')}`));
   for (const e of c.evidence) for (const [n, line] of evidenceLines(e).entries()) console.log(`     ${n > 0 ? '  ' : ''}${line}`);

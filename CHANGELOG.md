@@ -16,7 +16,7 @@ they remain in the git history.
   TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used
   by the CLI, the server and MCP: the same code gives the same IDs, ranking
   and output.
-- 55 rules in 11 analyzers, each stating its detection precision and basis;
+- 56 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
 - The list of projects says which one needs someone first, and why: whether
   each passes its gate, what it asks ("2 came back, 5 to decide") and the one
@@ -54,6 +54,15 @@ they remain in the git history.
   documented commands and uses what they host. **Upgrading** a machine that ran
   the earlier file: its volumes are those of the project `docker`, so add
   `COMPOSE_PROJECT_NAME=docker` to `.env` to go on with them.
+- A rule for a fix that missed a copy (`reliability.fix-missed-copy`), in every
+  language: a line that a fix commit of the last year wrote anew, still as it
+  was before in another place with the same code around it. The finding shows
+  the two side by side, on every surface; SARIF names the repaired one as a
+  related location. A server's clone now fetches, in one request, the older
+  versions of files this compares.
+- A file whose first lines say "This file is auto generated" or "was
+  automatically generated" is told as generated, as one that says
+  "auto-generated" was: no rule reports what a tool wrote in it.
 - A rule for copied code: a function written the same in several product files
   of TypeScript, JavaScript, Python or Go (`architecture.copied-function`),
   whatever each copy is called and however it is laid out. What the names in

@@ -36,7 +36,7 @@ const { repositories, held_out_first_run: firstRun } = JSON.parse(readFileSync(j
 
 const results = [];
 for (const { url, commit, language, held_out, flaws, safe = [] } of repositories) {
-  const { findings } = await analyzeProject(checkout(cache, url, commit), { gitHistory: false });
+  const { findings } = await analyzeProject(await checkout(cache, url, commit), { gitHistory: false });
   const reported = findings.flatMap((f) => (f.locations ?? []).map((l) => ({ rule: f.metadata?.rule_id, file: l.file, line: l.start_line, severity: f.severity })));
   const at = (rule, { file, line }) => reported.find((r) => r.rule === rule && r.file === file && (line === undefined || Math.abs(r.line - line) <= 3));
   results.push({

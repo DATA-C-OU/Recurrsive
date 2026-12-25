@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Opportunity } from '@recurrsive/core';
 import type { LLMAdapter, LLMMessage, LLMOptions, LLMResponse } from '../llm/adapter.js';
-import { explainOpportunities, explainEntity, explanationInput, ungroundedFigures, withoutStaleExplanations } from '../explain.js';
+import { explainOpportunities, explainEntity, excerptedFiles, explanationInput, ungroundedFigures, withoutStaleExplanations } from '../explain.js';
 
 function adapter(replies: string[]): LLMAdapter & { calls: number } {
   let i = 0;
@@ -132,6 +132,17 @@ describe('what the model is given of a place', () => {
     const way = [{ says: 'GET /cats', file: 'src/app.ts', start_line: 5 }, { says: 'ask()', file: 'src/app.ts', start_line: 6 }];
     expect(explanationInput(o)).toContain('Locations (1 total):\nsrc/ai.ts:42\n');
     expect(explanationInput({ ...o, locations: [{ ...o.locations[0]!, way }] })).toContain('Locations (1 total):\nsrc/ai.ts:42, reached by GET /cats (src/app.ts:5) → ask() (src/app.ts:6)\n');
+  });
+});
+
+describe('what the model is given of a place read beside another', () => {
+  it('is the code of both, the one after the other, and the fix the rule read', () => {
+    const o = opp('a');
+    const beside = { says: 'the same code since the fix in c0', file: 'src/orders.ts', start_line: 6 };
+    const left = { ...o, locations: [{ ...o.locations[0]!, beside }] };
+    expect(excerptedFiles(left)).toEqual(['src/ai.ts', 'src/orders.ts']);
+    const input = explanationInput(left, (file, line) => `${line} | code of ${file}`);
+    expect(input).toContain('Code at src/ai.ts:42:\n```\n42 | code of src/ai.ts\n```\n\nBeside it, the same code since the fix in c0 (src/orders.ts:6):\n```\n6 | code of src/orders.ts\n```');
   });
 });
 

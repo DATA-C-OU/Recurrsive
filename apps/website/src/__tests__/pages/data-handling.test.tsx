@@ -40,8 +40,8 @@ const CONNECTS = [
   /\b(?:createConnection|new WebSocket)\(/,
   /from ['"](?:axios|got|ky|node-fetch|openai|nodemailer)['"]/,
 ];
-/** Connects for others, who are the ones to list: the guard every outbound request of the server goes through. */
-const ON_BEHALF_OF_OTHERS = ['apps/server/src/security/outbound.ts'];
+/** Connects for others, who are the ones to list: the guard every outbound request of the server goes through, and how git is asked for older versions of files (by the server's checkout). */
+const ON_BEHALF_OF_OTHERS = ['apps/server/src/security/outbound.ts', 'packages/engine/src/history.ts'];
 /** Names http's status texts, and opens nothing. */
 const OPENS_NOTHING = /^import \{ STATUS_CODES \} from 'node:http';$/m;
 

@@ -34,6 +34,13 @@ function wayLines({ way }: PlaceWithCode): string[] {
   }), ''];
 }
 
+/** The place to read beside another, with its code. */
+function besideLines({ beside }: PlaceWithCode): string[] {
+  if (!beside) return [];
+  const { says, ...place } = beside;
+  return [`Beside it, ${says}: ${placeLine(place)}`, ...(place.code ? ['', ...fenced(renderExcerpt(place.code))] : []), ''];
+}
+
 /** Places of one case written out, at most; the others are counted. */
 const PLACES_SHOWN = 5;
 
@@ -42,7 +49,7 @@ export function caseBody(c: OpportunityCase): string[] {
   const places = c.locations.slice(0, PLACES_SHOWN);
   const more = placeCount(c.locations.slice(PLACES_SHOWN));
   return [
-    ...places.flatMap((place) => [...wayLines(place), placeLine(place), ...(place.code ? ['', ...fenced(renderExcerpt(place.code))] : []), '']),
+    ...places.flatMap((place) => [...wayLines(place), placeLine(place), ...(place.code ? ['', ...fenced(renderExcerpt(place.code))] : []), '', ...besideLines(place)]),
     ...(more > 0 ? [`and ${plural(more, 'more place')}`, ''] : []),
     // What it rests on besides the code: the commits a rule counted
     ...c.evidence.flatMap((e) => {

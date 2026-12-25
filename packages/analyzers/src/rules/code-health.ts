@@ -3,8 +3,8 @@
  */
 
 import { posix } from 'node:path';
-import { listed, addUnder, packageIsDirectory, COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, plural, repairsItsFiles, SCREEN_LINES, routeName, stepAt, inTextOrder, counted } from '@recurrsive/core';
-import type { FactLocation, PerformanceFact, ProjectFacts, WayStep } from '@recurrsive/core';
+import { listed, addUnder, packageIsDirectory, COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, placeNames, plural, repairsItsFiles, SCREEN_LINES, routeName, stepAt, inTextOrder, counted } from '@recurrsive/core';
+import type { CommitFact, FactLocation, MissedRepairFact, PerformanceFact, ProjectFacts, WayStep } from '@recurrsive/core';
 import type { FactIndex, Rule, RuleHit } from './framework.js';
 import { commitEvidence, fileLoc, listedCommits, perFile, quantile, wholeFile } from './framework.js';
 import { CallGraph } from './call-graph.js';
@@ -113,7 +113,48 @@ export const reliabilityRules: Rule[] = [
       });
     },
   },
+  {
+    id: 'reliability.fix-missed-copy',
+    reads: 'repository',
+    needs: ['git.history.versions'],
+    title: 'A fix that other copies of the code did not get',
+    knownAs: ['unpatched code clone', 'inconsistent bug fix', 'missed copy'],
+    category: 'reliability',
+    severity: 'medium',
+    precision: 0.65,
+    basis: `Git history, in every language, compared as text: a line that a fix commit wrote anew in the ${plural(HISTORY_DEFAULTS.days, 'day')} before HEAD, which still stands as it was before in another place of the project, while the repaired place still has the fix. Both have the same code around it: 9 lines or more one after another, and 6 in 10 of the 20 on each side. A fix commit is one whose subject says it repairs something, that changed ${plural(HISTORY_DEFAULTS.maxChangeset, 'file')} or fewer and does not say that it repaired a build, a test or what a linter says. Not reported: a fix that only added or only removed lines, comments, imports and what is logged; tests, generated and copied-in files, migrations and translations; parts written for different databases or systems; and code left in more than 10 places, which is how the project writes it`,
+    rationale: 'The fault was found once and is known; where the code was copied before that, it is still there, and nothing at either place says that the other exists. Where it was measured, changes that reached some copies and not others were very frequent, and a significant number of them were faults (Juergens et al. 2009).',
+    fix: 'Read the two places side by side. Where the fault is the same, make the same change there, and keep one of them where both can use it, so that the next fix reaches both. Where they differ on purpose, suppress it with the reason.',
+    effort: { baseHours: 0.25, perOccurrenceHours: 0.25 },
+    check: (facts) => {
+      const history = facts.history;
+      const byCommit = new Map<number, MissedRepairFact[]>();
+      for (const missed of history?.missedRepairs ?? []) addUnder(byCommit, missed.commit, missed);
+      return [...byCommit].map(([index, missed]) => {
+        const commit = history!.commits[index]!;
+        return {
+          key: commit.id,
+          message: missedInWords(commit, missed),
+          // Lines that two changes of the fix would have changed are one place
+          locations: [...new Map(missed.flatMap(({ repaired, left }) => left.map((l) => [`${l.file}:${l.line}`, {
+            ...l, beside: { says: `the same code since the fix in ${commit.id}`, file: repaired.file, start_line: repaired.line, ...(repaired.endLine === undefined ? {} : { end_line: repaired.endLine }) },
+          }] as const))).values()],
+          data: { commit: commit.id, fixed_at: commit.at },
+          history: [commitEvidence(history!, missed[0]!.repaired.file, [index], (e) => `The fix that changed ${e.file}`)],
+        };
+      });
+    },
+  },
 ];
+
+/** What a fix that missed a copy says: which commit, what it changed, and where the code is as it was before. */
+function missedInWords({ id, subject }: CommitFact, missed: readonly MissedRepairFact[]): string {
+  const named = (places: readonly FactLocation[]): string => {
+    const { names, more } = placeNames(places.map((l) => ({ file: l.file, start_line: l.line, ...(l.endLine === undefined ? {} : { end_line: l.endLine }) })), 3);
+    return listed([...names, ...(more > 0 ? [plural(more, 'more place')] : [])]);
+  };
+  return `The fix in ${id} (“${subject}”) changed ${named(missed.map((m) => m.repaired))}. In ${named(missed.flatMap((m) => m.left))} the same code is still as it was before.`;
+}
 
 /** Frameworks that run an async view on an event loop of its own, in the thread of its request: nobody else waits with it. */
 const OWN_LOOP_EACH: ReadonlySet<string> = new Set(['flask']);

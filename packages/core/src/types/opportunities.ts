@@ -314,6 +314,11 @@ export const WayStepSchema = z.object({ says: z.string(), file: z.string(), star
 
 export type WayStep = z.infer<typeof WayStepSchema>;
 
+/** A place another is read beside: what stands there, as it follows a colon (`the same code since that fix`), and on which lines. */
+export const PlaceBesideSchema = z.object({ says: z.string(), file: z.string(), start_line: z.number(), end_line: z.number().optional() });
+
+export type PlaceBeside = z.infer<typeof PlaceBesideSchema>;
+
 /**
  * Precise source-code location for a finding or opportunity.
  */
@@ -328,6 +333,8 @@ export const SourceLocationSchema = z.object({
   commit: z.string().optional(),
   /** How what is wrong there is reached: the calls that hand a request's data on, or that lead to the work. Absent when it all happens at the place itself. */
   way: z.array(WayStepSchema).optional(),
+  /** Another place to read beside it, where what is wrong shows only next to what is right: the copy of the code that was repaired. */
+  beside: PlaceBesideSchema.optional(),
   /**
    * How severe it is there, when that is not what it is listed under says:
    * of three shell commands in a file, the one request data reaches. A place

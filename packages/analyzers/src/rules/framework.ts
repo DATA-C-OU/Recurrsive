@@ -28,7 +28,7 @@ import type {
   Severity,
 } from '@recurrsive/core';
 import { addUnder, ecosystemOf, knownName, HISTORY_DEFAULTS, PROGRAMMING_LANGUAGES, listed, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, isUnknownKind, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks, inTextOrder } from '@recurrsive/core';
-import type { Judged, RuleFeedback, WayStep } from '@recurrsive/core';
+import type { Judged, PlaceBeside, RuleFeedback, WayStep } from '@recurrsive/core';
 import { SeveritySchema } from '@recurrsive/core';
 import { CallGraph } from './call-graph.js';
 import { RequestData } from './request-data.js';
@@ -39,8 +39,8 @@ export interface RuleHit {
   key: string;
   /** Specific message for this hit; the rule title is used for the headline. */
   message: string;
-  /** Where it is; for each how it is reached, when that is not at the place itself, and how severe it is there, when that is not the rule's severity. */
-  locations: Array<FactLocation & { way?: WayStep[]; severity?: Severity }>;
+  /** Where it is; for each how it is reached, when that is not at the place itself, what to read beside it, and how severe it is there, when that is not the rule's severity. */
+  locations: Array<FactLocation & { way?: WayStep[]; beside?: PlaceBeside; severity?: Severity }>;
   /** Overrides the rule severity for this hit. Left out, a hit is as severe as the most severe of its places. */
   severity?: Severity;
   /**
@@ -110,7 +110,7 @@ export function listedCommits(evidence: HistoryEvidence, noun = 'commit'): strin
  * framework it answers requests with is one whose routes are read
  * (`WEB_FRAMEWORKS` in the core).
  */
-export type EvidenceNeedId = 'code' | `code.importers.${Ecosystem}` | 'code.routes' | 'git.history' | 'git.history.complete-window' | 'vulnerabilities.lookup';
+export type EvidenceNeedId = 'code' | `code.importers.${Ecosystem}` | 'code.routes' | 'git.history' | 'git.history.complete-window' | 'git.history.versions' | 'vulnerabilities.lookup';
 
 /** The facts that come from reading code: functions, calls, imports, routes and what else an extractor finds in a parsed file. */
 const CODE_FACTS = [
@@ -838,6 +838,7 @@ export function hitToFinding(analyzerId: string, rule: Rule, hit: RuleHit, colle
       start_column: l.column,
       ...(l.endLine ? { end_line: l.endLine } : {}),
       ...(l.way ? { way: l.way } : {}),
+      ...(l.beside ? { beside: l.beside } : {}),
       ...(apart ? { severity: ofPlaces[i]! } : {}),
     })),
     suggested_fix: hit.fix ?? rule.fix,
@@ -881,7 +882,8 @@ const HISTORY_SHORT = 'the git history read is shorter than its window (a shallo
  */
 export function partialEvidence(rule: RuleEvidence, facts: ProjectFacts): { needId: EvidenceNeedId; reason: string } | undefined {
   const needs = needsOf(rule);
-  if (needs.includes('git.history') && facts.history?.window.truncated) return { needId: 'git.history', reason: HISTORY_SHORT };
+  const history = needs.find((need) => need === 'git.history' || need === 'git.history.versions');
+  if (history && facts.history?.window.truncated) return { needId: history, reason: HISTORY_SHORT };
   // Some routes were read, and some are registered with a framework whose routes are not: what the rule found is there, the rest it did not see
   const unread = frameworksWithUnreadRoutes(facts.frameworks);
   if (needs.includes('code.routes') && unread.length > 0 && facts.endpoints.length > 0) {
@@ -943,6 +945,9 @@ function evidenceFor(need: EvidenceNeedId, facts: ProjectFacts, rule: RuleEviden
   if (!facts.history) return { id: need, state: 'unavailable', reason: NO_HISTORY };
   if (need === 'git.history.complete-window' && facts.history.window.truncated) {
     return { id: need, state: 'unavailable', reason: HISTORY_SHORT };
+  }
+  if (need === 'git.history.versions' && !facts.history.missedRepairs) {
+    return { id: need, state: 'unavailable', reason: 'the clone does not hold the older versions of its files (it was made with --filter=blob:none)' };
   }
   return { id: need, state: 'available' };
 }

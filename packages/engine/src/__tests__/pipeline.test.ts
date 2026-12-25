@@ -204,6 +204,7 @@ describe('what an analysis checked', () => {
     const withoutHistory = await analyzeProject(FIXTURE, { gitHistory: false });
     const expected = [
       'reliability.defect-prone-file',
+      'reliability.fix-missed-copy',
       'architecture.hotspot',
       'architecture.change-coupling',
       'architecture.knowledge-concentration',
@@ -222,7 +223,7 @@ describe('what an analysis checked', () => {
     expect(withoutHistory.coverage.complete).toBe(false);
     expect(isConclusive(withoutHistory.coverage)).toBe(false);
     expect(describeCoverage(withoutHistory.coverage)).toBe(
-      `${withoutHistory.coverage.rules.total - 4} of ${withoutHistory.coverage.rules.total} rules ran; no git history was read: architecture.change-coupling, architecture.hotspot, architecture.knowledge-concentration, reliability.defect-prone-file. 1 more rule was no part of this analysis (the lookup of known vulnerabilities was not asked for): dependency.known-vulnerability.`,
+      `${withoutHistory.coverage.rules.total - expected.length} of ${withoutHistory.coverage.rules.total} rules ran; no git history was read: architecture.change-coupling, architecture.hotspot, architecture.knowledge-concentration, reliability.defect-prone-file, reliability.fix-missed-copy. 1 more rule was no part of this analysis (the lookup of known vulnerabilities was not asked for): dependency.known-vulnerability.`,
     );
   });
 

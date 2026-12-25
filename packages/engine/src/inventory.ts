@@ -556,7 +556,8 @@ const TAKES_A_GO_TEST = /\btesting\.(TB|[TBFM])\b/;
 /** A file of Go that is run by itself, or by a tool, and is no part of what the project builds: `//go:build ignore`. */
 const RUN_BY_ITSELF = /^\/\/(?:go:build|[ \t]*\+build)[ \t]+(?:ignore|mage|tools?)\b/m;
 
-const GENERATED_BANNER = /@generated|DO NOT EDIT|auto-?generated/i;
+/** What a tool writes at the top of its output. Without the hyphen the words are said of much else (the commands in a migration, a name made up for a user): then only of the file itself. */
+const GENERATED_BANNER = /@generated|DO NOT EDIT|auto-?generated|\bthis (?:file|code|content|module) (?:is|was|has been) auto(?:matically)? generated\b/i;
 /** How a comment starts a line in the languages read, and how a line inside a block comment goes on. */
 const COMMENT_LINE = /^\s*(\/\/|\/\*|\*|#|--|<!--|;|%)/;
 /** The triple quotes a text starts a line with, as a Python module's docstring does. */

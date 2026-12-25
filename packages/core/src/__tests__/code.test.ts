@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  codeAt, commitUrl, excerptOf, gitHubSlug, hostedRepository, inCode, inlinePieces, keepCode, KeptCodeSchema, placeCount, placeName, placeNames, placeShown, placesWithCode, pointsAt, sourceUrl, stepAt, wayPlaces, wayShown, whyNoCode, type CodePlace,
+  codeAt, commitUrl, excerptOf, gitHubSlug, hostedRepository, inCode, inlinePieces, keepCode, KeptCodeSchema, placeCount, placeName, placeNames, placeShown, placesWithCode, pointsAt, sourceUrl, stepAt, placesShownWith, wayShown, whyNoCode, type CodePlace,
 } from '../index.js';
 
 /** A file of `n` lines, each saying its number. */
@@ -143,7 +143,7 @@ describe('how a place is reached', () => {
   const reached = { file: 'a.ts', start_line: 8, way };
 
   it('is each step with its line and its address, and one line of words', async () => {
-    const kept = await keepCode([reached, ...wayPlaces([reached])], linesOf);
+    const kept = await keepCode([reached, ...placesShownWith([reached])], linesOf);
     const [place] = placesWithCode([reached], { kept, repository: 'https://github.com/o/r', commit: 'abc' });
     expect(place!.way).toEqual([
       { says: 'GET /cats', file: 'long.ts', start_line: 200, text: 'line 200', url: 'https://github.com/o/r/blob/abc/long.ts#L200' },
@@ -154,7 +154,7 @@ describe('how a place is reached', () => {
 
   it('shows a line once when two steps are on it', async () => {
     const one = { file: 'a.ts', start_line: 8, way: [stepAt('GET /cats', { file: 'b.ts', line: 2 }), stepAt('find()', { file: 'b.ts', line: 2 }), stepAt('run()', { file: 'b.ts', line: 3 })] };
-    const [place] = placesWithCode([one], { kept: await keepCode([one, ...wayPlaces([one])], linesOf) });
+    const [place] = placesWithCode([one], { kept: await keepCode([one, ...placesShownWith([one])], linesOf) });
     expect(place!.way!.map((step) => step.text)).toEqual(['line 2', undefined, 'line 3']);
   });
 
@@ -179,6 +179,26 @@ describe('how a place is reached', () => {
     const [both, ...others] = placesWithCode([reached, { ...next, way }], { kept });
     expect(others).toEqual([]);
     expect(both).toMatchObject({ start_line: 8, end_line: 9, places: 2, way: [{ says: 'GET /cats' }, { says: 'find()' }] });
+  });
+});
+
+describe('a place read beside another', () => {
+  const beside = { says: 'the same code since the fix in c0', file: 'b.ts', start_line: 2, end_line: 3 };
+  const left = { file: 'a.ts', start_line: 8, beside };
+
+  it('has its code and its address, as the place itself has', async () => {
+    const kept = await keepCode([left, ...placesShownWith([left])], linesOf);
+    const [place] = placesWithCode([left], { kept, repository: 'https://github.com/o/r', commit: 'abc' });
+    expect(place!.beside).toMatchObject({ ...beside, url: 'https://github.com/o/r/blob/abc/b.ts#L2-L3' });
+    expect(place!.beside!.code!.lines.map((l) => l.text)).toContain('line 2');
+    expect(placesWithCode([left], { kept: null })[0]!.beside).toEqual(beside);
+  });
+
+  it('keeps neighbors apart when they are not read beside the same', async () => {
+    const next = { file: 'a.ts', start_line: 9 };
+    const kept = await keepCode([left, next], linesOf);
+    expect(placesWithCode([left, next], { kept })).toHaveLength(2);
+    expect(placesWithCode([left, { ...next, beside }], { kept })).toHaveLength(1);
   });
 });
 

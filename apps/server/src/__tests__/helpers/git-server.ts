@@ -40,6 +40,9 @@ export async function startGitServer(files: Record<string, string>, auth?: { use
   git(['commit', '-q', '-m', 'init'], work);
   git(['clone', '-q', '--bare', work, join(dir, 'repos', path)], dir);
   git(['remote', 'add', 'origin', join(dir, 'repos', path)], work);
+  // As GitHub and GitLab serve one: clones without older contents, and the contents a clone names
+  git(['config', 'uploadpack.allowFilter', 'true'], join(dir, 'repos', path));
+  git(['config', 'uploadpack.allowAnySHA1InWant', 'true'], join(dir, 'repos', path));
 
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=127.0.0.1',
     '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', join(dir, 'key.pem'), '-out', join(dir, 'cert.pem')], { stdio: 'pipe' });
