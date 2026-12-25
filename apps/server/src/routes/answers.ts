@@ -3094,60 +3094,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
      "data": {
       "type": "array",
       "items": {
-       "allOf": [
-        {
-         "$ref": "#/components/schemas/ProjectRecord"
-        },
-        {
-         "type": "object",
-         "properties": {
-          "commitsUrl": {
-           "type": [
-            "string",
-            "null"
-           ]
-          },
-          "engineChanged": {
-           "type": "boolean"
-          },
-          "lastFailure": {
-           "type": [
-            "object",
-            "null"
-           ],
-           "properties": {
-            "at": {
-             "type": "string"
-            },
-            "error": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "at",
-            "error"
-           ]
-          },
-          "standing": {
-           "anyOf": [
-            {
-             "$ref": "#/components/schemas/ProjectStanding"
-            },
-            {
-             "type": "null"
-            }
-           ],
-           "description": "Whether it passes its gate and what its inbox asks, counted; null until it has been analyzed."
-          }
-         },
-         "required": [
-          "commitsUrl",
-          "engineChanged",
-          "lastFailure",
-          "standing"
-         ]
-        }
-       ]
+       "$ref": "#/components/schemas/ShownProject"
       }
      },
      "total": {
@@ -3170,60 +3117,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     "type": "object",
     "properties": {
      "data": {
-      "allOf": [
-       {
-        "$ref": "#/components/schemas/ProjectRecord"
-       },
-       {
-        "type": "object",
-        "properties": {
-         "commitsUrl": {
-          "type": [
-           "string",
-           "null"
-          ]
-         },
-         "engineChanged": {
-          "type": "boolean"
-         },
-         "lastFailure": {
-          "type": [
-           "object",
-           "null"
-          ],
-          "properties": {
-           "at": {
-            "type": "string"
-           },
-           "error": {
-            "type": "string"
-           }
-          },
-          "required": [
-           "at",
-           "error"
-          ]
-         },
-         "standing": {
-          "anyOf": [
-           {
-            "$ref": "#/components/schemas/ProjectStanding"
-           },
-           {
-            "type": "null"
-           }
-          ],
-          "description": "Whether it passes its gate and what its inbox asks, counted; null until it has been analyzed."
-         }
-        },
-        "required": [
-         "commitsUrl",
-         "engineChanged",
-         "lastFailure",
-         "standing"
-        ]
-       }
-      ]
+      "$ref": "#/components/schemas/ShownProject"
      }
     },
     "required": [
@@ -5738,60 +5632,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     "type": "object",
     "properties": {
      "data": {
-      "allOf": [
-       {
-        "$ref": "#/components/schemas/ProjectRecord"
-       },
-       {
-        "type": "object",
-        "properties": {
-         "commitsUrl": {
-          "type": [
-           "string",
-           "null"
-          ]
-         },
-         "engineChanged": {
-          "type": "boolean"
-         },
-         "lastFailure": {
-          "type": [
-           "object",
-           "null"
-          ],
-          "properties": {
-           "at": {
-            "type": "string"
-           },
-           "error": {
-            "type": "string"
-           }
-          },
-          "required": [
-           "at",
-           "error"
-          ]
-         },
-         "standing": {
-          "anyOf": [
-           {
-            "$ref": "#/components/schemas/ProjectStanding"
-           },
-           {
-            "type": "null"
-           }
-          ],
-          "description": "Whether it passes its gate and what its inbox asks, counted; null until it has been analyzed."
-         }
-        },
-        "required": [
-         "commitsUrl",
-         "engineChanged",
-         "lastFailure",
-         "standing"
-        ]
-       }
-      ]
+      "$ref": "#/components/schemas/ShownProject"
      }
     },
     "required": [
@@ -6634,60 +6475,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     "type": "object",
     "properties": {
      "data": {
-      "allOf": [
-       {
-        "$ref": "#/components/schemas/ProjectRecord"
-       },
-       {
-        "type": "object",
-        "properties": {
-         "commitsUrl": {
-          "type": [
-           "string",
-           "null"
-          ]
-         },
-         "engineChanged": {
-          "type": "boolean"
-         },
-         "lastFailure": {
-          "type": [
-           "object",
-           "null"
-          ],
-          "properties": {
-           "at": {
-            "type": "string"
-           },
-           "error": {
-            "type": "string"
-           }
-          },
-          "required": [
-           "at",
-           "error"
-          ]
-         },
-         "standing": {
-          "anyOf": [
-           {
-            "$ref": "#/components/schemas/ProjectStanding"
-           },
-           {
-            "type": "null"
-           }
-          ],
-          "description": "Whether it passes its gate and what its inbox asks, counted; null until it has been analyzed."
-         }
-        },
-        "required": [
-         "commitsUrl",
-         "engineChanged",
-         "lastFailure",
-         "standing"
-        ]
-       }
-      ]
+      "$ref": "#/components/schemas/ShownProject"
      }
     },
     "required": [
@@ -11356,117 +11144,6 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "error"
   ]
  },
- "ProjectRecord": {
-  "type": "object",
-  "properties": {
-   "id": {
-    "type": "string"
-   },
-   "name": {
-    "type": "string"
-   },
-   "slug": {
-    "type": "string"
-   },
-   "description": {
-    "type": "string"
-   },
-   "repository": {
-    "type": "string",
-    "description": "Git URL or local path, as given."
-   },
-   "branch": {
-    "type": [
-     "string",
-     "null"
-    ],
-    "description": "The branch analyzed (git URLs only); null = the repository's default branch."
-   },
-   "language": {
-    "type": [
-     "string",
-     "null"
-    ],
-    "description": "Dominant source language of the latest analysis (null before one)."
-   },
-   "frameworks": {
-    "type": "array",
-    "items": {
-     "type": "string"
-    },
-    "description": "Frameworks detected by the latest analysis."
-   },
-   "healthScore": {
-    "type": [
-     "number",
-     "null"
-    ],
-    "description": "Health score of the latest analysis (null before one)."
-   },
-   "lookupVulnerabilities": {
-    "type": [
-     "boolean",
-     "null"
-    ],
-    "description": "An admin's choice for this project's lookup of known vulnerabilities (true: always ask, false: never); null or absent: the repository's own configuration decides, then the workspace's setting."
-   },
-   "modelReads": {
-    "type": "boolean",
-    "description": "Whether a model may read it. false, an admin's choice: no analysis of it is explained by one, and the assistant cannot look into it. Absent or true: it may, where the workspace has a model."
-   },
-   "lastAnalysis": {
-    "type": [
-     "string",
-     "null"
-    ]
-   },
-   "lastFailure": {
-    "type": [
-     "object",
-     "null"
-    ],
-    "properties": {
-     "at": {
-      "type": "string"
-     },
-     "error": {
-      "type": "string"
-     }
-    },
-    "required": [
-     "at",
-     "error"
-    ],
-    "description": "The analysis after it failed, and why: what the project shows is what the one before found. Null or absent once one completes."
-   },
-   "engineVersion": {
-    "type": [
-     "string",
-     "null"
-    ],
-    "description": "The code that made the latest analysis's findings (the engine's `engineVersion`); absent on a project analyzed before runs recorded it."
-   },
-   "createdAt": {
-    "type": "string"
-   },
-   "updatedAt": {
-    "type": "string"
-   }
-  },
-  "required": [
-   "id",
-   "name",
-   "slug",
-   "description",
-   "repository",
-   "language",
-   "frameworks",
-   "healthScore",
-   "lastAnalysis",
-   "createdAt",
-   "updatedAt"
-  ]
- },
  "ProjectStanding": {
   "description": "Where a project stands: its gate's verdict and what its inbox asks, counted.",
   "type": "object",
@@ -12794,6 +12471,152 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "site",
    "role",
    "lastUsedAt"
+  ]
+ },
+ "ShownProject": {
+  "description": "A project as the API gives it: its record, with what is known of it now.",
+  "type": "object",
+  "properties": {
+   "commitsUrl": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "Where its commits are on its repository's host: a commit's id follows it. Null for a directory and a host whose addresses are not known."
+   },
+   "engineChanged": {
+    "type": "boolean",
+    "description": "Whether its latest analysis was made by another version of the engine than the one running: what the project shows is what that version found, and only a new analysis says what this one finds. So was one made before runs recorded their engine."
+   },
+   "lastFailure": {
+    "type": [
+     "object",
+     "null"
+    ],
+    "properties": {
+     "at": {
+      "type": "string"
+     },
+     "error": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "at",
+     "error"
+    ],
+    "description": "The analysis after it failed, and why: what the project shows is what the one before found. Null or absent once one completes."
+   },
+   "commit": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "The commit the latest analysis read: a repository that has it is this one, whatever address it was cloned from. Null or absent before one, for a directory without git, and where it was not kept yet."
+   },
+   "standing": {
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/ProjectStanding"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "description": "Whether it passes its gate and what its inbox asks, counted; null until it has been analyzed."
+   },
+   "id": {
+    "type": "string"
+   },
+   "name": {
+    "type": "string"
+   },
+   "slug": {
+    "type": "string"
+   },
+   "description": {
+    "type": "string"
+   },
+   "repository": {
+    "type": "string",
+    "description": "Git URL or local path, as given."
+   },
+   "branch": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "The branch analyzed (git URLs only); null = the repository's default branch."
+   },
+   "language": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "Dominant source language of the latest analysis (null before one)."
+   },
+   "frameworks": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Frameworks detected by the latest analysis."
+   },
+   "healthScore": {
+    "type": [
+     "number",
+     "null"
+    ],
+    "description": "Health score of the latest analysis (null before one)."
+   },
+   "lookupVulnerabilities": {
+    "type": [
+     "boolean",
+     "null"
+    ],
+    "description": "An admin's choice for this project's lookup of known vulnerabilities (true: always ask, false: never); null or absent: the repository's own configuration decides, then the workspace's setting."
+   },
+   "modelReads": {
+    "type": "boolean",
+    "description": "Whether a model may read it. false, an admin's choice: no analysis of it is explained by one, and the assistant cannot look into it. Absent or true: it may, where the workspace has a model."
+   },
+   "lastAnalysis": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "engineVersion": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "The code that made the latest analysis's findings (the engine's `engineVersion`); absent on a project analyzed before runs recorded it."
+   },
+   "createdAt": {
+    "type": "string"
+   },
+   "updatedAt": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "commitsUrl",
+   "engineChanged",
+   "lastFailure",
+   "commit",
+   "standing",
+   "id",
+   "name",
+   "slug",
+   "description",
+   "repository",
+   "language",
+   "frameworks",
+   "healthScore",
+   "lastAnalysis",
+   "createdAt",
+   "updatedAt"
   ]
  },
  "SourceLocation": {

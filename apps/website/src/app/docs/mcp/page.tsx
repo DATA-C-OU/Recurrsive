@@ -40,7 +40,7 @@ export default function McpPage() {
       <Section title="Connect it to your server">
         <p>
           Nothing to install and no key to copy. <em>Agents</em>, in your dashboard, has the line for your agent with your own address in it: the address of
-          the dashboard with <code>/mcp</code> after it.
+          the dashboard with <code>/mcp</code> after it. For Cursor and VS Code it has a button that opens the editor with the server filled in.
         </p>
         <Code label="Claude Code">{`claude mcp add --transport http recurrsive https://recurrsive.example.com/mcp`}</Code>
         <p>
@@ -88,7 +88,7 @@ url = "https://recurrsive.example.com/mcp"`}</Code>
 }`}</Code>
         <p>
           Where you signed in with <code>recurrsive login</code>, it asks your server too, as you: nothing to add to the lines above, and one of the two
-          connections is enough. Without being told, it means the project of the repository it runs in. It reads and decides; what administers a
+          connections is enough. Without being told, it means the project of the repository it runs in, also when that was renamed or moved since you cloned it. It reads and decides; what administers a
           server is left out unless you give it a key made for that.
         </p>
         <Table

@@ -49,8 +49,8 @@ const NAMES_A_PROGRAM: ReadonlyArray<readonly [setting: RegExp, answer: (key: st
 ];
 
 /** Runs git with these settings over every file's. In the environment: a `-c` option ends a name at its first "=", which a filter's can hold. */
-async function run(root: string, args: readonly string[], settings: readonly Setting[], input?: string): Promise<string> {
-  const env: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_COUNT: String(settings.length) };
+async function run(root: string, args: readonly string[], settings: readonly Setting[], input?: string, more: NodeJS.ProcessEnv = {}): Promise<string> {
+  const env: NodeJS.ProcessEnv = { ...process.env, ...more, GIT_CONFIG_COUNT: String(settings.length) };
   settings.forEach(([key, value], i) => {
     env[`GIT_CONFIG_KEY_${i}`] = key;
     env[`GIT_CONFIG_VALUE_${i}`] = value;
@@ -82,20 +82,34 @@ async function answersTo(root: string): Promise<Setting[]> {
   return [...answers];
 }
 
-/** The answer of `git <args>` in a directory, with nothing run that the repository names. @param input - What it reads from its standard input, where it reads any. */
-export async function git(root: string, args: readonly string[], input?: string): Promise<string> {
-  return run(root, args, [...ALWAYS, ...(await answersTo(root))], input);
+/**
+ * The answer of `git <args>` in a directory, with nothing run that the repository names.
+ *
+ * @param input - What it reads from its standard input, where it reads any.
+ * @param more - Variables of its environment.
+ */
+export async function git(root: string, args: readonly string[], input?: string, more?: NodeJS.ProcessEnv): Promise<string> {
+  return run(root, args, [...ALWAYS, ...(await answersTo(root))], input, more);
 }
 
 /** The one line `git <args>` answers with. */
 export const gitLine = async (root: string, args: readonly string[]): Promise<string> => (await git(root, args)).trim();
 
-/** Where a repository comes from: the address of its `origin`, and the branch it is on (null when on none). Null for what is no repository, or has no origin. */
-export async function repositoryAddress(root: string): Promise<{ address: string; branch: string | null } | null> {
+/** A repository as it is on this machine: every address it knows, that of its `origin` first, and the branch it is on (null when on none). Null for what is no repository. */
+export async function repositoryHere(root: string): Promise<{ addresses: string[]; branch: string | null } | null> {
   try {
-    const address = (await git(root, ['remote', 'get-url', 'origin'])).trim();
-    return { address, branch: (await git(root, ['branch', '--show-current'])).trim() || null };
+    const remotes = [...(await git(root, ['remote', '-v'])).matchAll(/^(.+)\t(.+) \(fetch\)(?: \[[^\]]*\])?$/gm)].map(([, name, address]) => ({ name, address: address! }));
+    const [origin, others] = [remotes.filter((r) => r.name === 'origin'), remotes.filter((r) => r.name !== 'origin')];
+    return { addresses: [...origin, ...others].map((r) => r.address), branch: (await git(root, ['branch', '--show-current'])).trim() || null };
   } catch {
-    return null; // no repository here, or one that came from nowhere
+    return null; // no repository here
   }
+}
+
+/** Those of these commits that a repository has: it, or a copy of it, is where they were made. Nothing is fetched to find out. */
+export async function commitsHere(root: string, commits: readonly string[]): Promise<Set<string>> {
+  const asked = commits.filter((c) => /^[0-9a-f]{40,64}$/.test(c));
+  if (asked.length === 0) return new Set();
+  const answer = await git(root, ['cat-file', '--batch-check=%(objectname) %(objecttype)'], `${asked.join('\n')}\n`, { GIT_NO_LAZY_FETCH: '1' });
+  return new Set([...answer.matchAll(/^([0-9a-f]+) commit$/gm)].map((m) => m[1]!));
 }

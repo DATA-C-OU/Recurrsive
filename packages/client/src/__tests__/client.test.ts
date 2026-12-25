@@ -182,12 +182,17 @@ describe('about which project', () => {
     { slug: 'web', name: 'Web', repository: 'https://github.com/acme/web.git', branch: null },
     { slug: 'web-next', name: 'Web, next', repository: 'https://github.com/acme/web', branch: 'next' },
   ];
+  const git = (...args: string[]): string => execFileSync('git', ['-C', home, ...args], { encoding: 'utf8' }).trim();
   /** A repository that came from an address, on a branch, where the program runs. */
   const runIn = (origin: string | null, branch = 'main'): void => {
-    const git = (...args: string[]) => execFileSync('git', ['-C', home, ...args], { stdio: 'pipe' });
     git('init', '--quiet', '--initial-branch', branch);
     if (origin) git('remote', 'add', 'origin', origin);
     vi.spyOn(process, 'cwd').mockReturnValue(home);
+  };
+  /** A commit of it. */
+  const committed = (): string => {
+    git('-c', 'user.name=A', '-c', 'user.email=a@example.test', 'commit', '--quiet', '--allow-empty', '-m', 'one');
+    return git('rev-parse', 'HEAD');
   };
   beforeEach(() => {
     answers = { 'GET /api/v1/projects': { body: { data: projects } }, 'GET /api/v1/inbox': (r) => (r.query ? { body: { data: r.query } } : several) };
@@ -213,6 +218,26 @@ describe('about which project', () => {
   it('is told by the branch between projects of one repository', async () => {
     runIn('https://github.com/acme/web', 'next');
     expect(await projectHere({ program })).toBe('web-next');
+  });
+
+  it('is that of the repository a fork was made of, when the fork is none', async () => {
+    runIn('git@work:someone/web.git');
+    git('remote', 'add', 'upstream', 'https://github.com/acme/web');
+    expect(await projectHere({ program })).toBe('web');
+  });
+
+  it('is known by the commit it was analyzed at, when the repository goes by another address since', async () => {
+    runIn('https://github.com/old-name/api');
+    const moved = { ...projects[0], commit: committed() };
+    answers['GET /api/v1/projects'] = { body: { data: [moved, { ...projects[1], commit: 'f'.repeat(40) }, { ...projects[2], commit: null }] } };
+    expect(await projectHere({ program })).toBe('api');
+  });
+
+  it('is asked for between copies of one repository that are projects of their own', async () => {
+    runIn('https://github.com/old-name/api');
+    const commit = committed();
+    answers['GET /api/v1/projects'] = { body: { data: projects.map((p) => ({ ...p, commit })) } };
+    expect(await projectHere({ program })).toBeUndefined();
   });
 
   it.each([['a repository the server does not know', 'https://github.com/acme/other'], ['one that came from nowhere', null]])('is asked for in %s', async (_where, origin) => {

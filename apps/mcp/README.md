@@ -75,7 +75,7 @@ claude mcp add recurrsive \
 | `RECURRSIVE_API_URL` | server-backed tools | The server's address (default: the one signed in to on this computer, else `http://localhost:3000`) |
 | `RECURRSIVE_API_KEY` | server-backed tools | An API key, sent as `X-API-Key`, in place of the sign-in. Each person creates their own in the dashboard under Your account (the menu at the top right) → API keys. A key acts as its owner: never above the owner's current role, and not at all once the owner is disabled. |
 | `RECURRSIVE_API_TOKEN` | server-backed tools | A session token, sent as `Authorization: Bearer`, used when no API key is set. Session tokens expire. |
-| `RECURRSIVE_PROJECT` | server-backed tools | The project, by id or slug, a tool is about when it is not told one with `project`. Left out: the one of the repository the program runs in, by the address of its `origin`, or the server's only one; `list_projects` lists them. |
+| `RECURRSIVE_PROJECT` | server-backed tools | The project, by id or slug, a tool is about when it is not told one with `project`. Left out: the one of the repository the program runs in (by its remotes, or by the commit the project was last analyzed at), or the server's only one; `list_projects` lists them. |
 | `RECURRSIVE_LLM_API_KEY` | `analyze_project` with `include_reasoning`, `explain_entity` | Key for the LLM that writes explanations (`RECURRSIVE_LLM_PROVIDER`, `RECURRSIVE_LLM_MODEL` and `RECURRSIVE_LLM_BASE_URL` optional). Without it `explain_entity` returns the graph context only. |
 
 Requests to the server identify themselves as `recurrsive-mcp/<version>`, which the server's audit log

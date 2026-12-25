@@ -73,7 +73,9 @@ on for a log that renders it.
 - Server address: the one given to `login`, else `RECURRSIVE_API_URL`, else the
   server of the last sign-in, else `http://localhost:3000`.
 - Project: `--project` or `RECURRSIVE_PROJECT`; else, on a server with several, the
-  one of the repository you are in, by the address of its `origin`.
+  one of the repository you are in: by an address it knows (`origin` first), else by
+  having the commit the project was last analyzed at, since a clone goes on naming the
+  old address of a repository that was renamed or moved.
 - Credentials: `RECURRSIVE_API_KEY` (sent as `X-API-Key`), else
   `RECURRSIVE_API_TOKEN` (bearer), else what `recurrsive login` saved in
   `~/.recurrsive/config` (mode 0600; only sent to the server that issued it).

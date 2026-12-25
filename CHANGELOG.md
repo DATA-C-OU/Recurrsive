@@ -51,6 +51,10 @@ they remain in the git history.
   nothing in its configuration, about the project of the repository it runs in.
   It reads and decides; the tools that administer a server are offered when it
   is given a key.
+- The repository you are in is recognized by any of its remotes, and when it was
+  renamed or moved since it was cloned, by having the commit its project was
+  last analyzed at (`commit` in `GET /api/v1/projects`).
+- *Agents* opens Cursor and VS Code with the server filled in.
 - `recurrsive ask "why does the gate fail?"`: the assistant at the command line.
   A change it proposes is asked about, and done when you say yes.
 - A command of the CLI that needs a project, on a server with several, takes the

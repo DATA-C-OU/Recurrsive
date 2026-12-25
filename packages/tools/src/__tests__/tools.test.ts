@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { connection, defineTool, describeApiError, ofProject, onServer, serverTools, textResult, through, type Connection, type ServerAnswer, type ServerRequest, type Tool } from '../index.js';
 
@@ -91,6 +91,12 @@ describe('what went wrong', () => {
     expect(over).toContain('The sign-in kept on this computer is over: the person runs `recurrsive login` in a terminal again.');
     const revoked = await through(answering(refused(401, 'UNAUTHORIZED', 'Sign in'), { as: 'RECURRSIVE_API_KEY' }), () => said(named('list_projects').run({})));
     expect(revoked).toContain('The server rejected the credentials in RECURRSIVE_API_KEY');
+  });
+
+  it('is never asked as the computer it runs on, where the work was given no connection', async () => {
+    vi.stubEnv('RECURRSIVE_API_KEY', 'rk_of_this_computer');
+    await expect(named('list_projects').run({})).rejects.toThrow('This work was given no connection to a server.');
+    vi.unstubAllEnvs();
   });
 
   it('names the address when nothing answers there', async () => {

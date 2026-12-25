@@ -12,9 +12,9 @@
 
 import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
-import { hasOwnKey } from '@recurrsive/client';
+import { connectionFrom, hasOwnKey } from '@recurrsive/client';
 import { VERSION } from '@recurrsive/core';
-import type { ToolRole } from '@recurrsive/tools';
+import { askThrough, type ToolRole } from '@recurrsive/tools';
 import { CAPABILITIES, INSTRUCTIONS, registerPrompts } from '@recurrsive/tools/mcp';
 import { registerTools } from './tools/index.js';
 import { registerResources } from './resources/index.js';
@@ -23,6 +23,9 @@ import { state } from './state.js';
 // ---------------------------------------------------------------------------
 // Server Factory
 // ---------------------------------------------------------------------------
+
+// Everything here is asked for the person whose computer this is
+askThrough(() => connectionFrom({ program: 'recurrsive-mcp' }));
 
 /** What an agent is told of the tools of this machine, before what it is told of a server's. */
 const HERE = `These tools work in two places. Those that analyze a directory of this machine need no server: analyze_project first, then what_next says what to do and get_opportunity_detail gives it; check_change says after an edit what the change introduces and fixes, and whether it passes the gate. The others ask the Recurrsive server your person is signed in to on this computer, where a team keeps its projects and its decisions: left out, \`project\` is that of the repository you are in. Where they are signed in to none, work here.`;

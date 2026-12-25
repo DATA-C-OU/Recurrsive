@@ -14,9 +14,11 @@ stable interface: any release may change it.
 ## Usage
 
 ```typescript
-import { serverTools, through } from '@recurrsive/tools';
+import { askThrough, serverTools, through } from '@recurrsive/tools';
+import { connectionFrom } from '@recurrsive/client';
 
 // Asked over the network, as whoever is signed in on this computer
+askThrough(() => connectionFrom({ program: 'my-program' }));
 const tools = serverTools();
 const inbox = tools.find((tool) => tool.name === 'get_inbox')!;
 await inbox.run({ project: 'my-app' });
@@ -36,9 +38,11 @@ await through({ address: 'here', as: 'person', send }, () => inbox.run({}));
 - **It answers text**: JSON, or a sentence that says what went wrong and what
   to do about it.
 
-A connection is the server's address, how a request reaches it and as whom. By
-default it is this computer's (`@recurrsive/client`): the server and the
-sign-in `recurrsive login` kept, or what the environment names.
+A connection is the server's address, how a request reaches it and as whom. There
+is none unless a program says which: one on a person's computer has that
+computer's (`@recurrsive/client`: the server and the sign-in `recurrsive login`
+kept, or what the environment names), and a server gives each piece of work its
+own.
 
 ## On an MCP server
 

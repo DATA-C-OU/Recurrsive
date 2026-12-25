@@ -13,6 +13,8 @@ export interface AgentKind {
   where: string;
   /** What goes there. */
   text: (address: string) => string;
+  /** The address that opens it with the server filled in, for its person to agree to, where it has one. */
+  opens?: (address: string) => string;
   /** What is left to do then. */
   then: string;
 }
@@ -30,12 +32,16 @@ export const AGENT_KINDS: readonly AgentKind[] = [
     // https://docs.grok.com/build/agents-window/mcp, where Cursor's own page leads
     key: 'cursor', name: 'Cursor', where: 'In .cursor/mcp.json of the repository, or ~/.cursor/mcp.json for all of them',
     text: (url) => json({ url }),
+    // https://docs.grok.com/build/agents-window/mcp/install-links: what mcp.json says of the server, as base64
+    opens: (url) => `cursor://anysphere.cursor-deeplink/mcp/install?name=recurrsive&config=${encodeURIComponent(btoa(JSON.stringify({ url })))}`,
     then: 'Then sign in where Cursor lists its MCP servers.',
   },
   {
     // https://code.visualstudio.com/docs/agents/reference/mcp-configuration
     key: 'vs-code', name: 'VS Code', where: 'In .mcp.json of the repository',
     text: (url) => json({ type: 'http', url }),
+    // https://code.visualstudio.com/api/extension-guides/ai/mcp
+    opens: (url) => `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: 'recurrsive', type: 'http', url }))}`,
     then: 'Then start the server where VS Code lists it, and sign in.',
   },
   {

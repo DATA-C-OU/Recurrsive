@@ -34,8 +34,16 @@ describe('the page of agents', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cursor' }));
     expect(screen.getByRole('button', { name: 'Cursor' })).toHaveAttribute('aria-pressed', 'true');
     expect(JSON.parse(screen.getByLabelText('For Cursor').textContent!)).toEqual({ mcpServers: { recurrsive: { url: address } } });
+    // An editor that has an address for it is opened with the server filled in: Cursor takes base64, VS Code the text itself
+    const cursor = new URL(screen.getByRole('link', { name: 'Add to Cursor' }).getAttribute('href')!);
+    expect([cursor.protocol, cursor.host, cursor.pathname, cursor.searchParams.get('name')]).toEqual(['cursor:', 'anysphere.cursor-deeplink', '/mcp/install', 'recurrsive']);
+    expect(JSON.parse(atob(cursor.searchParams.get('config')!))).toEqual({ url: address });
+    fireEvent.click(screen.getByRole('button', { name: 'VS Code' }));
+    const [before, server] = screen.getByRole('link', { name: 'Add to VS Code' }).getAttribute('href')!.split('?');
+    expect([before, JSON.parse(decodeURIComponent(server!))]).toEqual(['vscode:mcp/install', { name: 'recurrsive', type: 'http', url: address }]);
     fireEvent.click(screen.getByRole('button', { name: 'Codex' }));
     expect(screen.getByLabelText('For Codex').textContent).toBe(`[mcp_servers.recurrsive]\nurl = "${address}"`);
+    expect(screen.queryByRole('link', { name: /^Add to/ })).toBeNull();
     expect(await screen.findByText('None acts for you yet.')).toBeInTheDocument();
   });
 

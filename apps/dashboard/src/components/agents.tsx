@@ -54,7 +54,10 @@ export function ConnectAgent() {
           </button>
         ))}
       </div>
-      <p className="mb-2 text-sm text-muted">{kind.where}:</p>
+      {kind.opens && (
+        <p className="mb-4"><a href={kind.opens(address)} className={buttonClass('primary', 'sm')}>Add to {kind.name}</a></p>
+      )}
+      <p className="mb-2 text-sm text-muted">{kind.opens ? `Or by hand, ${kind.where.charAt(0).toLowerCase()}${kind.where.slice(1)}` : kind.where}:</p>
       <div className="flex items-start gap-2 rounded-lg border border-line bg-canvas py-2 pl-3 pr-2">
         <pre className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere py-1.5 text-sm text-ink" aria-label={`For ${kind.name}`}><code>{text}</code></pre>
         <CopyButton text={text} name={`what ${kind.name} is given`} label="Copy" />

@@ -19,7 +19,7 @@
  */
 
 import { canonicalRepository, VERSION } from '@recurrsive/core';
-import { repositoryAddress } from '@recurrsive/engine';
+import { commitsHere, repositoryHere } from '@recurrsive/engine';
 import { DEFAULT_SERVER_URL, keepLogin, normalizeServerUrl, readUserConfig, savedLogin } from './kept.js';
 import { ApiConnectionError, ApiError, ask, PROJECTS, refusal, REQUEST_TIMEOUT_MS, unanswered, unwrap, type AuthSource, type Connection } from './request.js';
 
@@ -119,21 +119,41 @@ export function connectionFrom(asker: Asker): Connection {
   };
 }
 
+/** What a project says of its repository. */
+interface Known { slug: string; name: string; repository: string; branch?: string | null; commit?: string | null }
+
 /**
- * The project of the repository a program runs in, by the address it comes
- * from: what is meant when several are there and nobody names one. Its branch
- * decides between projects of one repository. Undefined when it is none of them.
+ * The projects whose repository is the one here: by an address it knows, its
+ * `origin` before another (a fork's `upstream`); else, since a clone goes on
+ * naming the address it was made from when the repository is renamed or moves,
+ * by having the commit a project was last analyzed at.
+ */
+async function ofThisRepository(root: string, here: { addresses: string[] }, projects: readonly Known[]): Promise<Known[]> {
+  for (const address of here.addresses.map(canonicalRepository)) {
+    const its = address === null ? [] : projects.filter((p) => canonicalRepository(p.repository) === address);
+    if (its.length > 0) return its;
+  }
+  const has = await commitsHere(root, projects.flatMap((p) => p.commit ?? []));
+  const its = projects.filter((p) => p.commit && has.has(p.commit));
+  // Copies of one repository can be projects of their own: which one is meant is the person's to say
+  return new Set(its.map((p) => canonicalRepository(p.repository) ?? p.repository)).size === 1 ? its : [];
+}
+
+/**
+ * The project of the repository a program runs in: what is meant when several
+ * are there and nobody names one. Its branch decides between projects of one
+ * repository. Undefined when it is none of them.
  */
 export async function projectHere(asker: Asker): Promise<string | undefined> {
   const { address } = connectionFrom(asker);
   const known = meantFor(address);
   if (known) return known;
-  const here = await repositoryAddress(process.cwd());
-  const wanted = here && canonicalRepository(here.address);
-  if (!wanted) return undefined;
+  const root = process.cwd();
+  const here = await repositoryHere(root);
+  if (!here) return undefined;
   // Which there are is asked for its own sake: what goes wrong here is not what was asked
-  const all = await ask(connectionFrom(asker), PROJECTS).then(unwrap<Array<{ slug: string; name: string; repository: string; branch?: string | null }>>).catch(() => []);
-  const its = all.filter((p) => canonicalRepository(p.repository) === wanted);
+  const all = await ask(connectionFrom(asker), PROJECTS).then(unwrap<Known[]>).catch(() => []);
+  const its = await ofThisRepository(root, here, all);
   const project = its.find((p) => p.branch && p.branch === here.branch) ?? its.find((p) => !p.branch) ?? its[0];
   if (!project) return undefined;
   meant.set(placeOf(address), { slug: project.slug, until: Date.now() + MEANT_FOR_MS });
