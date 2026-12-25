@@ -16,7 +16,7 @@ they remain in the git history.
   TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used
   by the CLI, the server and MCP: the same code gives the same IDs, ranking
   and output.
-- 53 rules in 11 analyzers, each stating its detection precision and basis;
+- 54 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
 - The list of projects says which one needs someone first, and why: whether
   each passes its gate, what it asks ("2 came back, 5 to decide") and the one
@@ -57,6 +57,10 @@ they remain in the git history.
 - One list of settings, `.env.example`, held to the code both ways.
   `docker/.env.example` offered some twenty that nothing read; `GRAPH_PROVIDER`
   is gone (it had one legal value).
+- A rule for what that list was: settings an environment's example
+  (`.env.example` and the like) offers and nothing in the repository reads,
+  each with the name the code reads instead where one is near
+  (`docs.unread-settings`).
 - `pnpm dev` starts the server, and reads `.env`.
 - A project with a line such as `module.exports = { home: home.home }` is
   analyzed: following the name failed the whole analysis ("Maximum call stack

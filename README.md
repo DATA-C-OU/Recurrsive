@@ -8,7 +8,7 @@ that call language models and teams that work with coding agents. Apache-2.0,
 self-hosted, nothing held back for a paid plan. A product of DATA C.
 
 Recurrsive reads a codebase, builds a knowledge graph of it, checks it against
-53 evidence-based rules and turns what it finds into a short, ranked list of
+54 evidence-based rules and turns what it finds into a short, ranked list of
 opportunities. Each opportunity states its confidence and the basis for it, an
 effort estimate with its formula, and an impact that is either quantified from
 evidence or explicitly marked as not quantified. When you act on an opportunity
@@ -61,10 +61,10 @@ Shown, by something that ran:
   of them this repository) it was 39 of 66 when first reviewed; the rules
   were then corrected on those very findings, and of what they still flag
   there 39 of 41 are true. That figure says the corrections held, not what
-  to expect on new code. For 25 of the 53 rules the precision a finding shows is
+  to expect on new code. For 25 of the 54 rules the precision a finding shows is
   its author's estimate brought to what reviewers judged of the rule's
   findings (a debatable one counts half as true and half as false); for the
-  other 28 it is the author's estimate alone, and each finding says which. What it misses is not measured: of 10 known misses (8 in the first
+  other 29 it is the author's estimate alone, and each finding says which. What it misses is not measured: of 10 known misses (8 in the first
   corpus, 2 that Recurrsive had in itself), 3 are still missed. (A miss counts as caught only when a rule
   about that problem reports it there; a finding of another rule at the same
   line does not.) The labels are kept as they were given, so the first
@@ -93,7 +93,7 @@ Not shown, and so not promised:
 ## How it works
 
 ```
-git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 53 rules ─► findings ─► opportunities ─► outcomes
+git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 54 rules ─► findings ─► opportunities ─► outcomes
                (AST)     (SQLite)                                      (ranked)      (verified on re-analysis)
 ```
 
@@ -128,7 +128,7 @@ git ls-files ─► facts ─► knowledge graph ─► 11 analyzers / 53 rules 
 | Performance | 2 | independent awaits in loops, blocking work (synchronous I/O, queries and requests that are not awaited, compilers, key derivation) that a route or request hook reaches, in Node.js and in Python's async handlers, with the calls that lead there |
 | Architecture | 7 | hotspots (complex code that changes often), files that always change together and code only one person changes, from git history; import cycles, complex functions, oversized modules, exported code nothing uses |
 | Dependencies | 5 | undeclared imports, unused runtime deps, version drift, missing lockfile; installed versions with known vulnerabilities (when the analysis asks for the lookup) |
-| Documentation | 3 | README, security policy, undocumented env vars |
+| Documentation | 4 | README, security policy, undocumented env vars, settings written down that nothing reads |
 | Delivery | 3 | no CI, no tests, CI that skips tests |
 | Data | 3 | destructive migrations; object copies that omit fields from their source; data that a failed read would erase |
 | Accessibility | 3 | images without alt, mouse-only click handlers, links without href |
@@ -380,7 +380,7 @@ projects, timeline, reports, webhooks and audit log. See
 | --- | --- |
 | `packages/core` | Types and schemas (entities, facts, findings, opportunities), IDs, calibration |
 | `packages/engine` | The pipeline: inventory, extraction (TS compiler, tree-sitter), graph build, `analyzeProject()` |
-| `packages/analyzers` | The rule framework and the 53 rules |
+| `packages/analyzers` | The rule framework and the 54 rules |
 | `packages/opportunities` | Opportunity building, ranking, outcome reconciliation, SARIF |
 | `packages/graph` | SQLite knowledge graph: what each entity is connected to, what depends on it, search |
 | `packages/reasoning` | Optional LLM explanations, debates on their verdicts and the brief, with a grounding guard |

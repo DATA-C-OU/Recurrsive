@@ -1,7 +1,7 @@
 {
  "made": {
-  "on": "2026-12-24",
-  "by": "62d3853445",
+  "on": "2026-12-25",
+  "by": "2399223d39",
   "cores": 4
  },
  "example": {
@@ -12,9 +12,9 @@
    "repository": "https://github.com/OWASP/NodeGoat",
    "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8"
   },
-  "analyzed_at": "2026-12-24T15:11:20.784Z",
+  "analyzed_at": "2026-12-25T13:57:09.088Z",
   "findings": 8,
-  "rules": 52,
+  "rules": 53,
   "gate": {
    "verdict": "fail",
    "says": "3 open opportunities fail the gate (at or above \"high\")."
@@ -1801,7 +1801,7 @@
    "commit": "c5cb68a708",
    "files": 111,
    "lines": 1837,
-   "seconds": 1.8,
+   "seconds": 1.5,
    "findings": 8,
    "opportunities": 5
   },
@@ -1813,7 +1813,7 @@
    "commit": "9244570082",
    "files": 162,
    "lines": 3064,
-   "seconds": 1.5,
+   "seconds": 1.4,
    "findings": 8,
    "opportunities": 7
   },
@@ -1825,7 +1825,7 @@
    "commit": "ade9cd1f91",
    "files": 536,
    "lines": 7653,
-   "seconds": 1.8,
+   "seconds": 1.7,
    "findings": 82,
    "opportunities": 16
   },
@@ -1837,7 +1837,7 @@
    "commit": "2ce4a9b3f6",
    "files": 1500,
    "lines": 71304,
-   "seconds": 7.2,
+   "seconds": 7,
    "findings": 108,
    "opportunities": 27
   },
@@ -1846,11 +1846,11 @@
    "what": "this product, by itself",
    "language": "TypeScript",
    "repository": "https://github.com/DATA-C-OU/Recurrsive",
-   "commit": "62d3853445",
-   "files": 1059,
-   "lines": 92711,
-   "seconds": 14.3,
-   "findings": 9,
+   "commit": "2399223d39",
+   "files": 1110,
+   "lines": 95390,
+   "seconds": 13.5,
+   "findings": 6,
    "opportunities": 3
   }
  ]

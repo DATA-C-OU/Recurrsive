@@ -22,6 +22,7 @@ import type { InventoryEntry } from './inventory.js';
 import { namedByPath } from './extract/named-paths.js';
 import { extractTypeScript, forgetTypeScriptParse } from './extract/typescript.js';
 import { noFacts, type FileFacts } from './extract/file-facts.js';
+import { extractUnreadSettings, namesStanding } from './extract/unread-settings.js';
 import type { FactCache } from './fact-cache.js';
 import { extractGo } from './extract/go.js';
 import { GoPackages, heldByTypes } from './extract/go-packages.js';
@@ -535,8 +536,16 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   // What only describes the repository, each read file by file
   const docs = [...reading.each(entries, extractDocs), ...reading.each(entries, (some) => extractEnvReferences(some, new Set(all.envVars.filter((e) => !e.sets).map((e) => e.name))))];
   const declared = declaredNames(packages);
+  const projectName = options.name ?? (rootPkg?.name || basename(root));
+  const unreadSettings = extractUnreadSettings(entries, packages, {
+    locked: lockedPackages,
+    standing: (names) => reading.each(entries, (some) => namesStanding(some, names)),
+    read: new Set(all.envVars.map((e) => e.name)),
+    project: projectName,
+  });
   const described = {
     docs,
+    unreadSettings,
     ci: reading.each(entries, (some) => extractCi(some, rootPkg?.scripts ?? {})),
     containers: reading.each(entries, extractContainers),
     migrations: reading.each(entries, extractMigrations),
@@ -550,7 +559,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
 
   return {
     root,
-    name: options.name ?? (rootPkg?.name || basename(root)),
+    name: projectName,
     ...(commit ? { commit } : {}),
     files,
     symbols: all.symbols,
@@ -579,6 +588,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     packages,
     lockedPackages,
     docs: described.docs,
+    unreadSettings: described.unreadSettings,
     ci: described.ci,
     containers: described.containers,
     migrations: described.migrations,
