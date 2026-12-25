@@ -99,6 +99,10 @@ they remain in the git history.
   takes a few milliseconds however far into the graph it is, and an analysis
   written again is a third faster, since an unchanged entity is no longer
   indexed again for search.
+- A place's name reads whole at any width. A long path wraps after a slash
+  and never inside its line numbers (a page had "…form.tsx:92" and, on the
+  next row, "9–936"), on every page of the dashboard; on a phone the header
+  gives its room to the project's name.
 - What was found in a file, or by a rule, can be asked on every surface. A
   listing of findings takes one filter everywhere: how severe, the category,
   a health dimension, the analyzer, a rule, and where (a text a place's path

@@ -4,6 +4,7 @@
  * How a verdict of the model was checked against more of the repository.
  */
 
+import { PlaceText } from '@/components/code-block';
 import { More } from '@/components/opens';
 import { Inline } from '@/components/inline';
 import { VERDICT } from '@/components/verdict';
@@ -17,7 +18,7 @@ function Cites({ cites }: { cites: Citation[] }) {
     <ul className="mt-0.5 space-y-0.5">
       {cites.map((c) => (
         <li key={`${c.at}|${c.quote}`} className="break-words">
-          <code className="text-ink">{c.at}</code> “{c.quote}”
+          <code className="text-ink"><PlaceText name={c.at} /></code> “{c.quote}”
         </li>
       ))}
     </ul>

@@ -60,8 +60,10 @@ export default [
     },
   },
   {
-    // A CLI's job is to write to stdout.
-    files: ['apps/cli/src/**/*.ts'],
+    // A CLI's job is to write to stdout, and the logger is where every other
+    // package's lines are written. A warning is refused like an error: each
+    // package lints with --max-warnings 0, so none collects unseen.
+    files: ['apps/cli/src/**/*.ts', 'packages/core/src/utils/logger.ts'],
     rules: {
       'no-console': 'off',
     },

@@ -8,7 +8,7 @@
  * on the repository's host. The one way code is shown on every page.
  */
 
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import clsx from 'clsx';
 import { CopyButton } from '@/components/copy-button';
@@ -32,6 +32,41 @@ export function placeName(place: Pick<PlaceWithCode, 'file' | 'start_line' | 'en
   if (!first || !last || place.about) return place.file;
   const named = lines.length <= STRETCHES_NAMED ? lines : [{ from: first.from, to: last.to }];
   return `${place.file}:${named.map(({ from, to }) => (to > from ? `${from}–${to}` : `${from}`)).join(', ')}`;
+}
+
+/**
+ * A place's name, or any path, as text that wraps where a path may and never
+ * within a line number: after a slash first, and each stretch of lines it
+ * ends with (":929–936", then "15–17") stays whole, so four stretches of a
+ * long file still fit a phone. Seen in production: a long path wrapped as
+ * "…/add_agent_form.tsx:92" and "9–936", which reads as line 92. Every page
+ * writes a place through this; `strong` sets the file's own name and its
+ * lines apart from the directories before it.
+ */
+export function PlaceText({ name, strong = false }: { name: string; strong?: boolean }) {
+  const at = name.search(/:\d[\d–\-, ]*$/);
+  const [path, lines] = at < 0 ? [name, ''] : [name.slice(0, at), name.slice(at)];
+  const cut = path.lastIndexOf('/') + 1;
+  const directories = path.slice(0, cut).split('/').slice(0, -1);
+  const stretches = lines ? lines.split(', ') : [];
+  return (
+    <>
+      {directories.map((part, i) => <Fragment key={`${i}-${part}`}>{part}/<wbr /></Fragment>)}
+      <span className={strong ? 'font-semibold text-ink' : undefined}>
+        {path.slice(cut)}
+        {stretches.length > 0 && (
+          <span data-testid="place-lines">
+            {stretches.map((stretch, i) => (
+              <Fragment key={`${i}-${stretch}`}>
+                <span className="whitespace-nowrap">{stretch}{i < stretches.length - 1 && ','}</span>
+                {i < stretches.length - 1 && ' '}
+              </Fragment>
+            ))}
+          </span>
+        )}
+      </span>
+    </>
+  );
 }
 
 /** How many places of a result these show: neighbors shown as one are counted each. */
@@ -85,12 +120,10 @@ function PlaceBar({ place }: { place: PlaceWithCode }) {
   const note = place.about?.kind === 'file' ? plural(place.about.lines, 'line') : place.about?.kind === 'missing' ? 'missing' : null;
   // What an editor opens: the first line, without the range
   const opens = place.start_line === undefined || place.about ? place.file : `${place.file}:${place.start_line}`;
-  const cut = name.lastIndexOf('/') + 1;
   return (
     <div className="flex items-center gap-1 py-1 pl-3 pr-1.5">
       <code className="min-w-0 flex-1 py-1 text-xs wrap-anywhere text-muted">
-        {name.slice(0, cut)}
-        <span className="font-semibold text-ink">{name.slice(cut)}</span>
+        <PlaceText name={name} strong />
         {note && <span className="font-sans"> · {note}</span>}
       </code>
       {/* Its own severity, when it is not what it is listed under says: of three commands, the one request data reaches */}

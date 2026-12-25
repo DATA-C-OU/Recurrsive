@@ -45,3 +45,19 @@ describe('how long a test may take', () => {
     expect(/\bhookTimeout:\s*([\d_]+)/.exec(text)?.[1], 'hookTimeout').toBe(LIMIT);
   });
 });
+
+/**
+ * A lint warning is refused like an error, in every package. A warning that
+ * passes is read by nobody: an import nothing used landed on main that way
+ * (2026-12-24), seen only when one package was linted by hand.
+ */
+describe('what the lint lets pass', () => {
+  const linted = ['apps', 'packages'].flatMap((top) => readdirSync(join(ROOT, top)).map((dir) => join(top, dir)))
+    .filter((dir) => existsSync(join(ROOT, dir, 'package.json')))
+    .map((dir) => [dir, String((JSON.parse(readFileSync(join(ROOT, dir, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }).scripts?.['lint'] ?? '')] as const);
+
+  it('is nothing: every package lints, and none lets a warning through', () => {
+    expect(linted.length).toBeGreaterThan(10);
+    expect(linted.filter(([, script]) => !/^eslint --max-warnings 0\b/.test(script)).map(([dir]) => dir)).toEqual([]);
+  });
+});

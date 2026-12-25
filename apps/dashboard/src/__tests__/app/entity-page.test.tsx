@@ -51,7 +51,8 @@ describe('an entity of the system map', () => {
     const used = await screen.findByRole('list', { name: 'Imported by' });
     expect(within(used).getAllByRole('link')).toHaveLength(20);
     expect(within(used).getByRole('link', { name: /user-1\.ts/ })).toHaveAttribute('href', `/projects/${PROJECT.slug}/system-map/u1`);
-    expect(within(used).getByText('src/users/user-1.ts')).toBeInTheDocument();
+    // its path is written whole, in pieces that wrap after a slash
+    expect(within(used).getAllByRole('link')[0]!.querySelector('code')).toHaveTextContent('src/users/user-1.ts');
     expect(screen.getByRole('heading', { name: 'Imported by (1,307)' })).toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'Contains' })).getAllByRole('link')).toHaveLength(1);
     // The kinds are named at the top, each a link to its list
@@ -69,19 +70,19 @@ describe('an entity of the system map', () => {
     serve([importers(0, 20, 45)], 45);
     renderProjectPage(<EntityPage />, '/system-map/db');
     const pages = () => screen.getByRole('navigation', { name: 'Imported by: pages' });
-    await screen.findByText('user-1.ts');
+    await screen.findAllByText('user-1.ts');
     expect(pages()).toHaveTextContent('1–20 of 45');
     expect(within(pages()).getByRole('button', { name: 'Previous' })).toBeDisabled();
     fireEvent.click(within(pages()).getByRole('button', { name: 'Next' }));
-    expect(await screen.findByText('user-21.ts')).toBeInTheDocument();
+    expect((await screen.findAllByText('user-21.ts')).length).toBeGreaterThan(0);
     expect(asked.at(-1)).toMatch(/\/connections\?direction=in&type=imports&limit=20&offset=20/);
     fireEvent.click(within(pages()).getByRole('button', { name: 'Next' }));
-    expect(await screen.findByText('user-45.ts')).toBeInTheDocument();
+    expect((await screen.findAllByText('user-45.ts')).length).toBeGreaterThan(0);
     expect(pages()).toHaveTextContent('41–45 of 45');
     expect(within(pages()).getByRole('button', { name: 'Next' })).toBeDisabled();
     fireEvent.click(within(pages()).getByRole('button', { name: 'Previous' }));
     fireEvent.click(within(pages()).getByRole('button', { name: 'Previous' }));
-    await waitFor(() => expect(screen.getByText('user-1.ts')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText('user-1.ts').length).toBeGreaterThan(0));
   });
 
   it('says when nothing is connected to it', async () => {

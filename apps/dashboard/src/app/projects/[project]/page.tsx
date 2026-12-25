@@ -11,6 +11,7 @@
 import Link from 'next/link';
 import { Rocket } from 'lucide-react';
 import { Page, Stat } from '@/components/page';
+import { PlaceText } from '@/components/code-block';
 import { Inline } from '@/components/inline';
 import { InboxView } from '@/components/inbox';
 import { Opens, Rows } from '@/components/opens';
@@ -218,7 +219,7 @@ function GateRules() {
       <p className="text-sm text-muted">
         {g.failing.length > 0 ? 'A verified fix or a recorded decision clears it. ' : ''}
         {g.in_force.source === 'repository'
-          ? <>The rules are the project&apos;s own, read from <code>{g.in_force.file}</code> at its latest analysis.</>
+          ? <>The rules are the project&apos;s own, read from {g.in_force.file ? <code className="wrap-anywhere"><PlaceText name={g.in_force.file} /></code> : 'its repository'} at its latest analysis.</>
           : <>These are the default rules: the project states its own under <code>gate</code> in <code>.recurrsive/config.json</code>, in its repository.</>}
         {' '}<code>recurrsive analyze --gate</code> exits with the same verdict.
       </p>

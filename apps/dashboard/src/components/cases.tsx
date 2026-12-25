@@ -10,7 +10,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { CodeBlock, placeCount, placeName } from '@/components/code-block';
+import { CodeBlock, placeCount, placeName, PlaceText } from '@/components/code-block';
 import { SeverityBadge } from '@/components/category-badge';
 import { DebateNote } from '@/components/debate-note';
 import { Tag } from '@/components/callout';
@@ -45,7 +45,7 @@ function PlaceLine({ place, more = 0, otherwise }: { place: PlaceWithCode; more?
   return (
     <span className="flex flex-wrap items-baseline gap-x-3">
       <code className="max-w-full text-xs wrap-anywhere">
-        {placeName(place)}
+        <PlaceText name={placeName(place)} />
         {more > 0 && <span className="font-sans text-muted"> and {plural(more, 'more place')}</span>}
       </code>
       {place.severity && <SeverityBadge severity={place.severity} />}
@@ -69,8 +69,8 @@ function Way({ way }: { way: readonly WayStep[] }) {
               <span className="flex flex-wrap items-baseline gap-x-3">
                 <code className="text-xs font-semibold wrap-anywhere text-ink">{step.says}</code>
                 {step.url
-                  ? <a href={step.url} target="_blank" rel="noopener noreferrer" className="font-mono text-xs wrap-anywhere text-link">{at}</a>
-                  : <code className="text-xs wrap-anywhere text-muted">{at}</code>}
+                  ? <a href={step.url} target="_blank" rel="noopener noreferrer" className="font-mono text-xs wrap-anywhere text-link"><PlaceText name={at} /></a>
+                  : <code className="text-xs wrap-anywhere text-muted"><PlaceText name={at} /></code>}
               </span>
               {step.text && <code className="block truncate text-xs text-muted">{step.text}</code>}
             </li>

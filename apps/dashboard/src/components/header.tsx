@@ -39,10 +39,11 @@ function ProjectBreadcrumb() {
   if (!currentRef || !current) return null;
   return (
     <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm text-muted">
-      <Link href="/" className="shrink-0 hover:text-ink hover:underline">
+      {/* On a phone the project's name has the room (at 320 it was cut to its first letter): "All projects" is in the menu */}
+      <Link href="/" className="shrink-0 hover:text-ink hover:underline max-sm:hidden">
         Projects
       </Link>
-      <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+      <ChevronRight className="h-3 w-3 shrink-0 max-sm:hidden" aria-hidden="true" />
       <label className="min-w-0">
         <span className="sr-only">Project (switch to another project)</span>
         <select
