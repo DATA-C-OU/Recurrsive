@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { collectedNames, filesRunByHand, fitsPattern, inventory, linterExclusions, packageRootsOf, roleOf, scriptOutputs } from '../inventory.js';
+import { collectedNames, filesRunByHand, fitsPattern, inventory, linterExclusions, packageRootsOf, roleOf, scriptOutputs, SINGLE_PACKAGE } from '../inventory.js';
 
 describe('file roles', () => {
   it.each([
@@ -74,10 +74,10 @@ describe('scripts are scripts only at the root of the repository or of a package
   const roots = packageRootsOf(['package.json', 'apps/mcp/package.json', 'packages/core/package.json', 'app/api/chat/tools/route.ts']);
 
   it('a scripts/, tools/, bin/ or hack/ folder at a root holds scripts', () => {
-    expect(roleOf('scripts/release.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), runByHand: new Set(), productPackages: new Set() })).toBe('script');
-    expect(roleOf('tools/gen.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), runByHand: new Set(), productPackages: new Set() })).toBe('script');
-    expect(roleOf('packages/core/scripts/build.mjs', 'javascript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), runByHand: new Set(), productPackages: new Set() })).toBe('script');
-    expect(roleOf('apps/mcp/bin/run.js', 'javascript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), runByHand: new Set(), productPackages: new Set() })).toBe('script');
+    expect(roleOf('scripts/release.ts', 'typescript', '', { ...SINGLE_PACKAGE, packageRoots: roots })).toBe('script');
+    expect(roleOf('tools/gen.ts', 'typescript', '', { ...SINGLE_PACKAGE, packageRoots: roots })).toBe('script');
+    expect(roleOf('packages/core/scripts/build.mjs', 'javascript', '', { ...SINGLE_PACKAGE, packageRoots: roots })).toBe('script');
+    expect(roleOf('apps/mcp/bin/run.js', 'javascript', '', { ...SINGLE_PACKAGE, packageRoots: roots })).toBe('script');
   });
 
   it('one deeper is a script when a script of its package runs it, and so is what builds or releases the package, wherever it is', () => {
@@ -114,9 +114,9 @@ describe('scripts are scripts only at the root of the repository or of a package
   });
 
   it('the same names deeper in a tree are product code: a Next.js route, an MCP server\'s tools', () => {
-    expect(roleOf('app/api/chat/tools/route.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), runByHand: new Set(), productPackages: new Set() })).toBe('source');
-    expect(roleOf('apps/mcp/src/tools/analyze.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), runByHand: new Set(), productPackages: new Set() })).toBe('source');
-    expect(roleOf('src/bin/main.ts', 'typescript', '', { packageRoots: roots, generated: new Set(), notLinted: new Set(), runByHand: new Set(), productPackages: new Set() })).toBe('source');
+    expect(roleOf('app/api/chat/tools/route.ts', 'typescript', '', { ...SINGLE_PACKAGE, packageRoots: roots })).toBe('source');
+    expect(roleOf('apps/mcp/src/tools/analyze.ts', 'typescript', '', { ...SINGLE_PACKAGE, packageRoots: roots })).toBe('source');
+    expect(roleOf('src/bin/main.ts', 'typescript', '', { ...SINGLE_PACKAGE, packageRoots: roots })).toBe('source');
   });
 });
 
@@ -383,5 +383,52 @@ describe('the Python files a test runner collects', () => {
     expect(fitsPattern('', '*')).toBe(true);
     // fifty stars against a name that almost fits: made into a regular expression, this pattern does not end
     expect(fitsPattern(`${'a'.repeat(250)}.py`, `${'*a'.repeat(49)}*b`)).toBe(false);
+  });
+});
+
+describe('a test is known by what it is written with, wherever it is and whatever it is called', () => {
+  const js = (text: string, path = 'src/checkout/harness.tsx') => roleOf(path, 'typescript', text);
+  const py = (text: string, path = 'shop/checks.py') => roleOf(path, 'python', text);
+
+  it('by a runner, or what renders or calls the product to look at it, however it is taken', () => {
+    expect(js("import { cart } from './cart';\nimport {\n  expect,\n  vi,\n} from \"vitest\";\n")).toBe('test');
+    expect(js("import '@testing-library/jest-dom';")).toBe('test');
+    expect(js("import { render } from '@testing-library/react';")).toBe('test');
+    expect(js("const test = require('node:test');")).toBe('test');
+    expect(py('"""Prices."""\nimport os\nimport pytest\n')).toBe('test');
+    expect(py('from django.test import TestCase\n')).toBe('test');
+    expect(py('import unittest\n\nclass Prices(unittest.TestCase):\n    pass\n')).toBe('test');
+  });
+
+  it('and not by a type of one, by a name like one, by a text that has one, or by running others\'', () => {
+    expect(js("import type { Mock } from 'vitest';")).toBe('source');
+    expect(js("import { Mocked, type MockInstance as M } from 'vitest';\nimport { z } from 'zod';")).toBe('source');
+    expect(js("import { defineConfig } from 'vitest/config';")).toBe('source');
+    expect(js("import { template } from './vitest';\nexport const code = `const a = 'vitest'`;")).toBe('source');
+    expect(py('from unittest.mock import MagicMock\n')).toBe('source');
+    expect(py('import unittest\n\ndef run(suite):\n    return unittest.TextTestRunner().run(suite)\n')).toBe('source');
+    expect(py('def plugin():\n    import pytest\n    return pytest\n')).toBe('source');
+    // What configures the runner is a configuration
+    expect(js("import { defineConfig, devices } from '@playwright/test';", 'playwright.config.ts')).toBe('config');
+  });
+
+  it('and not where the package is made with it: it asks for it to run, or is a plugin of it', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'recurrsive-made-with-'));
+    try {
+      const write = async (path: string, text: string) => { await mkdir(join(root, path, '..'), { recursive: true }); await writeFile(join(root, path), text); };
+      await write('package.json', JSON.stringify({ name: 'shop', devDependencies: { vitest: '1' } }));
+      await write('src/harness.ts', "import { vi } from 'vitest';\n");
+      await write('packages/matchers/package.json', JSON.stringify({ name: 'matchers', peerDependencies: { vitest: '>=1' } }));
+      await write('packages/matchers/src/index.ts', "import { expect } from 'vitest';\n");
+      await write('packages/matchers/src/harness.ts', "import { render } from '@testing-library/react';\n");
+      await write('packages/pytest-shop/pyproject.toml', '[project.entry-points.pytest11]\nshop = "shop_plugin"\n');
+      await write('packages/pytest-shop/shop_plugin/hooks.py', 'import pytest\n');
+      const roles = Object.fromEntries((await inventory(root)).map((e) => [e.path, e.role]));
+      expect(roles).toMatchObject({
+        'src/harness.ts': 'test', 'packages/matchers/src/index.ts': 'source', 'packages/matchers/src/harness.ts': 'test', 'packages/pytest-shop/shop_plugin/hooks.py': 'source',
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
