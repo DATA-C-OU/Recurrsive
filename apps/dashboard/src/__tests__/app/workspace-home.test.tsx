@@ -49,6 +49,17 @@ describe('the workspace home', () => {
     expect(places.sort()).toEqual(['Being analyzed now.', 'Waits its turn to be analyzed. 1 analysis runs before it.']);
   });
 
+  it('writes a project\'s address whole, to wrap after a slash: cut where the row ended, it lost the repository\'s own name', async () => {
+    serve({ '/api/v1/analysis/queue': { data: { running: null, queued: 0, waiting: [] } } });
+    render(<ProjectsPage />, { wrapper: ProjectsProvider });
+    const addresses = await screen.findAllByTestId('project-repository');
+    const other = addresses.find((a) => a.textContent?.includes(OTHER.repository))!;
+    expect(other).toHaveTextContent('https://github.com/org/caime');
+    expect(other.className).not.toMatch(/\btruncate\b/);
+    // a place to break after "https://", after the host and after the owner
+    expect([...other.querySelectorAll('wbr')].map((b) => b.previousSibling?.textContent)).toEqual(['https://', 'github.com/', 'org/']);
+  });
+
   it('lets a project be asked for while another is analyzed: only the one running or waiting is held', async () => {
     serve({ '/api/v1/analysis/queue': { data: { running: { projectId: OTHER.id, name: OTHER.name, trigger: 'manual' }, queued: 0, waiting: [] } } });
     render(<ProjectsPage />, { wrapper: ProjectsProvider });

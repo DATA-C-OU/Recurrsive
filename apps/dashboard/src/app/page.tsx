@@ -12,6 +12,7 @@ import { useProjects } from '@/lib/projects-context';
 import { ArrowRight, FolderGit2, Layers, Play, Plus, Rocket } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 import { Page, inputClass } from '@/components/page';
+import { afterSlashes } from '@/components/inline';
 import { DataView, EmptyState, isEmptyList } from '@/components/data-state';
 import { aheadIn, AnalysisQueueBar, AnalysisStatusBar, AnalyzeButton, placeInLine, useAnalysisQueue, useAnalysisStatus } from '@/components/analysis-control';
 import { useLiveApi } from '@/hooks/useApi';
@@ -116,8 +117,9 @@ function ProjectRow({
         <Link href={href} className="text-sm font-semibold text-ink hover:underline">
           {project.name}
         </Link>
-        <p className="truncate text-xs text-muted">
-          <code>{project.repository}</code>{project.branch ? <> · branch <code>{project.branch}</code></> : null}
+        {/* Whole, wrapped after a slash: cut where the row ended, an address lost the repository's own name on a phone */}
+        <p className="text-xs text-muted wrap-anywhere" data-testid="project-repository">
+          <code>{afterSlashes(project.repository)}</code>{project.branch ? <> · branch <code>{project.branch}</code></> : null}
         </p>
         <p className="mt-0.5 text-xs text-muted">
           {project.lastAnalysis ? `Last analyzed ${formatDateTime(project.lastAnalysis)} · health ${project.healthScore}${project.engineChanged ? ` · ${OTHER_ENGINE}` : ''}` : 'Not analyzed yet'}

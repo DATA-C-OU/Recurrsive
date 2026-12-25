@@ -10,6 +10,7 @@
 
 import { Braces, Lightbulb, ShieldAlert } from 'lucide-react';
 import { SeverityBadge } from '@/components/category-badge';
+import { PlaceText } from '@/components/code-block';
 import { Inline } from '@/components/inline';
 import { OpportunityStatusBadge } from '@/components/opportunity-status-badge';
 import type { SearchResult } from '@/lib/api';
@@ -35,12 +36,12 @@ export function ResultRow({ result: r }: { result: SearchResult }) {
     <span className="flex min-w-0 flex-1 items-start gap-3">
       <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm text-ink">{r.name}</span>
+        <span className="block text-sm text-ink wrap-anywhere">{r.name}</span>
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 text-xs text-muted">
           {r.severity && <SeverityBadge severity={r.severity} />}
           {r.entity_type && <span>{humanize(r.entity_type)}</span>}
           {r.status && r.status !== 'proposed' && <OpportunityStatusBadge status={r.status} />}
-          {r.place && <span className="min-w-0 truncate font-mono">{r.place}</span>}
+          {r.place && <span className="min-w-0 font-mono wrap-anywhere"><PlaceText name={r.place} /></span>}
         </span>
         {why && <span className="line-clamp-1 text-xs text-muted"><Inline text={why} /></span>}
       </span>
