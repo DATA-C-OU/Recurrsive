@@ -50,25 +50,11 @@ export default function SystemMapPage() {
                 </ul>
               </Section>
             </div>
-            {/* The whole graph as one file: the one way it leaves the server, in each of its formats */}
-            <Section title="Download the graph">
-              <ul className="space-y-3">
-                {GRAPH_EXPORT_FORMATS.map((f) => (
-                  <li key={f.format} className="flex flex-wrap items-center gap-3">
-                    <a href={graphExportUrl(f.format)} download className={buttonClass("secondary")}>
-                      <Download className="h-4 w-4" aria-hidden="true" />
-                      {f.label}
-                    </a>
-                    <span className="text-sm text-muted">{f.about}</span>
-                  </li>
-                ))}
-              </ul>
-            </Section>
           </>
         )}
       </DataView>
 
-      <Section title="Entities">
+      <Section title="Entities" description="What the most depends on comes first: the files most imported, the packages and models most used.">
         <form
           className="mb-4 flex flex-wrap items-end gap-3"
           role="search"
@@ -115,6 +101,25 @@ export default function SystemMapPage() {
           )}
         </DataView>
       </Section>
+
+      {stats.data && (
+        <>
+          {/* The whole graph as one file: the one way it leaves the server, in each of its formats */}
+          <Section title="Download the graph">
+            <ul className="space-y-3">
+              {GRAPH_EXPORT_FORMATS.map((f) => (
+                <li key={f.format} className="flex flex-wrap items-center gap-3">
+                  <a href={graphExportUrl(f.format)} download className={buttonClass("secondary")}>
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    {f.label}
+                  </a>
+                  <span className="text-sm text-muted">{f.about}</span>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        </>
+      )}
     </Page>
   );
 }

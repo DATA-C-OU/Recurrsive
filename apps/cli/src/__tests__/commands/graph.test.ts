@@ -19,12 +19,14 @@ import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vite
 const {
   mockGetStats,
   mockGetEntities,
+  mockListEntities,
   mockSearchEntities,
   mockGetEntity,
   mockDispose,
 } = vi.hoisted(() => ({
   mockGetStats: vi.fn(),
   mockGetEntities: vi.fn(),
+  mockListEntities: vi.fn(),
   mockSearchEntities: vi.fn(),
   mockGetEntity: vi.fn(),
   mockDispose: vi.fn(),
@@ -40,6 +42,7 @@ vi.mock('@recurrsive/graph', async (importOriginal) => ({
   createGraphClient: vi.fn().mockResolvedValue({
     getStats: mockGetStats,
     getEntities: mockGetEntities,
+    listEntities: mockListEntities,
     searchEntities: mockSearchEntities,
     getEntity: mockGetEntity,
     dispose: mockDispose,
@@ -176,6 +179,7 @@ describe('registerGraphCommand', () => {
     (loadConfig as Mock).mockResolvedValue(defaultConfigResult);
     mockGetStats.mockResolvedValue(sampleStats);
     mockGetEntities.mockResolvedValue(sampleEntities);
+    mockListEntities.mockResolvedValue({ data: sampleEntities.map((e, i) => ({ ...e, dependents: i === 0 ? 1307 : 0 })), total: sampleEntities.length });
     mockGetEntity.mockResolvedValue(null);
     mockDispose.mockResolvedValue(undefined);
     consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -281,15 +285,18 @@ describe('registerGraphCommand', () => {
       await runAction({ type: 'class' });
 
       expect(header).toHaveBeenCalledWith('Entities: class');
-      expect(mockGetEntities).toHaveBeenCalledWith('class');
+      // the listing a person reads: what the most depends on first, with how many depend on each
+      expect(mockListEntities).toHaveBeenCalledWith({ type: 'class', limit: 50 });
       expect(table).toHaveBeenCalledWith(
-        ['Name', 'Qualified Name', 'Source', 'ID'],
+        ['Name', 'Qualified Name', 'Depend on it', 'ID'],
         expect.any(Array),
       );
+      const rows = (table as Mock).mock.calls.at(-1)![1] as string[][];
+      expect(rows.map((r) => r[2])).toEqual(['1,307', '']);
     });
 
     it('shows info when no entities of given type', async () => {
-      mockGetEntities.mockResolvedValue([]);
+      mockListEntities.mockResolvedValue({ data: [], total: 0 });
 
       const { runAction } = createFakeProgram();
       await runAction({ type: 'endpoint' });
@@ -376,6 +383,7 @@ describe('registerGraphCommand', () => {
       (createGraphClient as Mock).mockResolvedValue({
         getStats: mockGetStats,
         getEntities: mockGetEntities,
+        listEntities: mockListEntities,
         searchEntities: mockSearchEntities,
         getEntity: mockGetEntity,
             dispose: mockDispose,

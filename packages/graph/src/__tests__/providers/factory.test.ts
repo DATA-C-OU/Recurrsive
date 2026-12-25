@@ -35,6 +35,7 @@ describe('providers barrel export', () => {
       const runtimeKeys = Object.keys(providers).sort();
       expect(runtimeKeys).toEqual([
         'CONNECTIONS_SHOWN',
+        'DEPENDENCE',
         'SqliteGraphClient',
         'createSqliteClient',
       ]);

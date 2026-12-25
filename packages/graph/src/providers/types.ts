@@ -58,6 +58,18 @@ export interface ConnectionOptions {
   offset?: number;
 }
 
+/**
+ * The relationships that say one entity depends on another: a package or a
+ * service it needs, a file it imports, a model it calls. What "depends on"
+ * and "what depends on it" mean on every surface (an entity's reach, the
+ * order entities are listed in). `contains` is where a thing lies, not what
+ * it needs; calls between functions are not extracted.
+ */
+export const DEPENDENCE: readonly RelationType[] = ['depends_on', 'imports', 'uses_model'];
+
+/** An entity as a listing gives it: with how many entities depend on it directly. */
+export type ListedEntity = Entity & { dependents: number };
+
 /** An entity's connections of one kind: the relationships of one type, one way. */
 export interface ConnectionGroup {
   direction: ConnectionDirection;
@@ -208,12 +220,14 @@ export interface ExtendedGraphClient extends GraphClient {
   ): Promise<Entity[]>;
 
   /**
-   * The graph's entities, optionally of one type: a page of them (`limit`,
-   * `offset`; all of them without a limit) in a stable order (by type, then
-   * as they were stored), and how many there are in all. Two queries,
-   * however many entities the graph holds.
+   * The graph's entities as a person reads a list of them, optionally of one
+   * type: a page of them (`limit`, `offset`; all of them without a limit),
+   * what the most depends on first, each with how many entities depend on it
+   * directly ({@link DEPENDENCE}), then by type and as they were stored; and
+   * how many there are in all. Two queries, however many entities the graph
+   * holds.
    */
-  listEntities(options?: GraphListOptions): Promise<{ data: Entity[]; total: number }>;
+  listEntities(options?: GraphListOptions): Promise<{ data: ListedEntity[]; total: number }>;
 
   /**
    * The graph's relationships, optionally of one type: a page of them

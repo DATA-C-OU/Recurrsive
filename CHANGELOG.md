@@ -89,6 +89,12 @@ they remain in the git history.
   what is gone. The same answer from `recurrsive next`, `GET /api/v1/inbox`
   and MCP's `what_next` and `get_inbox`. The numbers over time are on Health,
   History and Findings.
+- The system map begins with what the system turns on. Entities are listed
+  by how many entities depend on them, the most first, each with the count
+  ("1,307 depend on it"), on every surface: `GET /api/v1/graph/entities`
+  (`dependents`), the dashboard's System map, MCP's `query_graph` and the
+  CLI's `graph --type`. A map of 288,271 entities opened with two decision
+  records and the classes of CI scripts.
 - What was found in a file, or by a rule, can be asked on every surface. A
   listing of findings takes one filter everywhere: how severe, the category,
   a health dimension, the analyzer, a rule, and where (a text a place's path

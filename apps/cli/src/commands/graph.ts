@@ -170,16 +170,19 @@ async function showStats(client: ExtendedGraphClient): Promise<void> {
   }
 }
 
-/** The entities of one type, the first fifty. */
+/** Entities of a type that a listing shows. */
+const TYPE_SHOWN = 50;
+
+/** The entities of one type, the first fifty: what the most depends on first, with how many depend on each. */
 async function listByType(client: ExtendedGraphClient, entityType: EntityType): Promise<void> {
   header(`Entities: ${entityType}`);
-  const entities = await client.getEntities(entityType);
+  const { data: entities, total } = await client.listEntities({ type: entityType, limit: TYPE_SHOWN });
   if (entities.length === 0) {
     info(`No entities of type "${entityType}" found.`);
     return;
   }
-  console.log(table(['Name', 'Qualified Name', 'Source', 'ID'], entities.slice(0, 50).map((e) => [e.name, cut(e.qualified_name, 60), e.source, e.id.slice(0, 8)])));
-  if (entities.length > 50) console.log(dim(`\n  Showing 50 of ${entities.length} entities.`));
+  console.log(table(['Name', 'Qualified Name', 'Depend on it', 'ID'], entities.map((e) => [e.name, cut(e.qualified_name, 60), e.dependents > 0 ? counted(e.dependents) : '', e.id.slice(0, 8)])));
+  if (total > entities.length) console.log(dim(`\n  The first ${counted(entities.length)} of ${counted(total)}, what the most depends on first.`));
   console.log('');
 }
 

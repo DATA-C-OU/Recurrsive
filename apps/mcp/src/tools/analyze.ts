@@ -473,7 +473,7 @@ export function registerAnalyzeTools(server: McpServer): void {
           '',
           `**Query:** ${query}`,
           `**Results:** ${plural(entities.length, 'entity', 'entities')}${
-            listed ? (listed.total > entities.length ? ` of ${counted(listed.total)}` : '') : entities.length === maxResults ? ' (the closest; more may match)' : ''}`,
+            listed ? `${listed.total > entities.length ? ` of ${counted(listed.total)}` : ''}, what the most depends on first` : entities.length === maxResults ? ' (the closest; more may match)' : ''}`,
           '',
           ...(await Promise.all(entities.map(async (e) => entityLines(e, await graph.connections(e.id, { limit: 0 }))))).flat(),
         ];

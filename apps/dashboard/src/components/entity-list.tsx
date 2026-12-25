@@ -11,7 +11,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import type { GraphEntity } from "@/lib/api";
-import { humanize } from "@/lib/format";
+import { formatCount, humanize } from "@/lib/format";
 import { useProjectHref } from "@/lib/projects-context";
 
 export function EntityList({ entities, label }: { entities: readonly GraphEntity[]; label: string }) {
@@ -28,6 +28,8 @@ export function EntityList({ entities, label }: { entities: readonly GraphEntity
                 <code className="block text-xs text-muted wrap-anywhere">{e.qualified_name}</code>
               )}
             </span>
+            {/* In a listing ordered by it: how many entities depend on this one */}
+            {e.dependents ? <span className="shrink-0 text-xs tabular-nums text-muted" data-testid="dependents">{e.dependents === 1 ? "1 depends on it" : `${formatCount(e.dependents)} depend on it`}</span> : null}
             <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
           </Link>
         </li>

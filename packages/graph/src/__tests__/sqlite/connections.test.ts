@@ -7,6 +7,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { Entity, EntityType, Relationship, RelationType } from '@recurrsive/core';
 import { createSqliteClient, type SqliteGraphClient } from '../../providers/sqlite.js';
+import { DEPENDENCE } from '../../providers/types.js';
 
 const now = '2026-12-23T00:00:00.000Z';
 let n = 0;
@@ -211,5 +212,68 @@ describe('reach', () => {
     const [reached, around] = [await client.reach(db.id, { depth: 2, limit: 30 }), await client.getNeighbors(db.id, 2, { limit: 30 })];
     expect(around.hops).toEqual(reached.hops);
     expect(around.truncated).toBe(true);
+  });
+});
+
+describe('the entities, listed', () => {
+  const EVERY = 1 + 1 + 2 + 1 + 45 + 1 + 18 * 6;
+
+  it('begin with what the most depends on, each with how many entities depend on it, then by type and as they were stored', async () => {
+    const { data, total } = await client.listEntities();
+    expect(total).toBe(EVERY);
+    expect(data).toHaveLength(EVERY);
+    // db.ts is imported by 45 files; the files of 17 dense layers by 6 each; the package by db.ts, and one user file by another
+    expect(data[0]).toMatchObject({ qualified_name: 'src/db.ts', dependents: 45 });
+    expect(data.slice(1, 103).every((e) => e.type === 'file' && e.qualified_name.startsWith('dense/') && e.dependents === 6)).toBe(true);
+    expect(data.slice(103, 105).map((e) => [e.qualified_name, e.dependents])).toEqual([['npm:pg', 1], ['src/user-44.ts', 1]]);
+    // then what nothing depends on: by type, and within a type as they were stored
+    const rest = data.slice(105);
+    expect(rest.every((e) => e.dependents === 0)).toBe(true);
+    expect(rest.map((e) => e.type)).toEqual([...rest.map((e) => e.type)].sort());
+    expect(rest.filter((e) => e.type === 'function').map((e) => e.name)).toEqual(['open', 'close']);
+    expect(new Set(data.map((e) => e.id)).size).toBe(EVERY);
+  });
+
+  it('count as an entity\'s own page does: its dependents are those its incoming relationships of dependence come from', async () => {
+    const { data } = await client.listEntities();
+    for (const e of [data[0]!, data[1]!, data[103]!, data[104]!, data.at(-1)!]) {
+      const incoming = (await client.connections(e.id, { direction: 'in', limit: 0 })).filter((kind) => DEPENDENCE.includes(kind.type));
+      expect(incoming.reduce((n, kind) => n + kind.total, 0), e.qualified_name).toBe(e.dependents);
+    }
+    // where a thing lies is not what depends on it: the repository contains 46 files and nothing depends on it
+    expect(data.find((e) => e.qualified_name === 'app')!.dependents).toBe(0);
+  });
+
+  it('are the same list a page at a time, through what is depended on and past it, each entity once', async () => {
+    const whole = (await client.listEntities()).data.map((e) => e.id);
+    for (const size of [7, 50, 104, 105, 106]) {
+      const paged: string[] = [];
+      for (let offset = 0; offset < EVERY; offset += size) {
+        const page = await client.listEntities({ limit: size, offset });
+        expect(page.total).toBe(EVERY);
+        expect(page.data.length).toBe(Math.min(size, EVERY - offset));
+        paged.push(...page.data.map((e) => e.id));
+      }
+      expect(paged, `pages of ${size}`).toEqual(whole);
+    }
+    expect((await client.listEntities({ limit: 10, offset: EVERY + 5 })).data).toEqual([]);
+    expect((await client.listEntities({ limit: 0 })).data).toEqual([]);
+  });
+
+  it('of one type begin with the most depended on of that type, and stand in stored order where nothing depends on any', async () => {
+    const files = await client.listEntities({ type: 'file', limit: 2 });
+    expect(files.total).toBe(1 + 45 + 18 * 6);
+    expect(files.data.map((e) => [e.qualified_name, e.dependents])).toEqual([['src/db.ts', 45], ['dense/01-0.ts', 6]]);
+    const functions = await client.listEntities({ type: 'function' });
+    expect(functions).toMatchObject({ total: 2, data: [{ name: 'open', dependents: 0 }, { name: 'close', dependents: 0 }] });
+    // past the last depended-on file, the rest of the files as they were stored
+    const past = await client.listEntities({ type: 'file', limit: 3, offset: 103 });
+    expect(past.data.map((e) => [e.qualified_name, e.dependents])).toEqual([['src/user-44.ts', 1], ['src/user-45.ts', 0], ['src/user-43.ts', 0]]);
+    expect((await client.listEntities({ type: 'model' })).data).toEqual([]);
+  });
+
+  it('leave the order entities are read in bulk as it was: by type, as they were stored', async () => {
+    expect((await client.getEntities('function')).map((e) => e.name)).toEqual(['open', 'close']);
+    expect((await client.getEntities('file')).slice(0, 2).map((e) => e.qualified_name)).toEqual(['src/db.ts', 'src/user-45.ts']);
   });
 });

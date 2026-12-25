@@ -92,8 +92,10 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
    * GET /api/v1/graph/entities
    *
    * List the entities of the knowledge graph, optionally of one type, a
-   * page at a time, with how many there are in all. To find entities by
-   * name, `GET /api/v1/graph/search`.
+   * page at a time, with how many there are in all: what the most depends on
+   * first, each with how many entities depend on it directly (`dependents`:
+   * those that import it, need it or call it as their model). To find
+   * entities by name, `GET /api/v1/graph/search`.
    *
    * Query parameters:
    * - `type` (optional) — Only entities of this type (e.g. `function`, `file`).

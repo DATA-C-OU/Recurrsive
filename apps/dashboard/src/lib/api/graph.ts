@@ -22,6 +22,8 @@ export interface GraphEntity {
   source?: string;
   source_location?: { file?: string; start_line?: number; end_line?: number };
   properties?: Record<string, unknown>;
+  /** In a listing: how many entities depend on it directly (import it, need it, call it as their model). */
+  dependents?: number;
   tags?: string[];
   created_at?: string;
   updated_at?: string;
