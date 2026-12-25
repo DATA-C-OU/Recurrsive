@@ -645,7 +645,7 @@
   },
   {
    "name": "list_webhooks",
-   "says": "List the webhooks registered on the Recurrsive server: URL, subscribed events, whether active, whether deliveries are signed, deliveries, failures and last successful delivery. A signing secret is never returned. Requires an admin's API key: a webhook's address often carries a token.",
+   "says": "List the webhooks registered on the Recurrsive server: where each posts, what it is sent (in a sentence, and as events, projects and severity), whether active, whether signed, deliveries, failures and how the latest went. Neither the secret nor the part of an address that would let anyone post there is returned. Requires an admin's API key.",
    "where": "server",
    "role": "admin",
    "does": "reads",
@@ -653,7 +653,7 @@
   },
   {
    "name": "register_webhook",
-   "says": "Register a webhook on the Recurrsive server: it POSTs a JSON payload to the URL when a subscribed event happens (signed with HMAC-SHA256 when a secret is given). The URL must resolve to a public address. Requires an admin's credentials.",
+   "says": "Have the Recurrsive server post what happens to an address: an incoming webhook of Slack, Microsoft Teams, Google Chat or Discord, which gets messages about what somebody has something to do about, or a URL of your own, which gets every event as JSON. The address alone is enough. It is sent a test at once, and last_delivery says how that went. It must resolve to a public address. Requires an admin's credentials.",
    "where": "server",
    "role": "admin",
    "does": "writes",
@@ -662,19 +662,37 @@
      "name": "url",
      "takes": "address (URL)",
      "required": true,
-     "says": "URL that receives the POST requests"
+     "says": "Where it posts"
     },
     {
      "name": "events",
-     "takes": "list of 1 or more, each analysis.complete, analysis.failed, opportunity.created, opportunity.updated, outcome.validated, outcome.regressed, outcome.grown or report.generated",
-     "required": true,
-     "says": "Events to subscribe to"
+     "takes": "list of 1 or more, each analysis.complete, analysis.failed, opportunity.created, outcome.grown, outcome.regressed, outcome.validated, opportunity.updated or report.generated",
+     "required": false,
+     "says": "The events it is sent, when not those it is sent by default"
+    },
+    {
+     "name": "min_severity",
+     "takes": "critical, high, medium, low or info",
+     "required": false,
+     "says": "The least severe of the new or grown opportunities it is sent (default: high in a channel, info for a system)"
+    },
+    {
+     "name": "projects",
+     "takes": "list of 1 or more, each text",
+     "required": false,
+     "says": "The projects it is about, by id or slug (default: every one)"
+    },
+    {
+     "name": "format",
+     "takes": "json, slack, teams, google_chat or discord",
+     "required": false,
+     "says": "What it posts (default: that of the service the address is one of)"
     },
     {
      "name": "secret",
      "takes": "text",
      "required": false,
-     "says": "Secret for the HMAC-SHA256 payload signature"
+     "says": "Signs every delivery of JSON with HMAC-SHA256"
     }
    ]
   },
@@ -723,7 +741,7 @@
   },
   {
    "uri": "recurrsive://webhooks/status",
-   "says": "Webhooks registered on the Recurrsive server with their events, state, deliveries and failures, and the events the server can send."
+   "says": "Webhooks registered on the Recurrsive server: where each posts, what it is sent, its state and how its deliveries went, and the events the server can send."
   },
   {
    "uri": "recurrsive://analytics/summary",

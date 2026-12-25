@@ -95,25 +95,93 @@ describe('projects another version analyzed', () => {
 });
 
 describe('webhooks', () => {
-  const hook = { id: 'wh_1', url: 'https://hooks.example.com/a', events: ['analysis.complete'], active: true, signed: true, created_at: '2026-12-01T07:00:00.000Z', delivery_count: 3, failure_count: 0 };
-
-  it('says whether deliveries are signed, and deletes in two presses', async () => {
-    let deleted = false;
+  const KINDS = [
+    { event: 'analysis.failed', name: 'analyses that fail', description: 'An analysis run failed', by_severity: false },
+    { event: 'opportunity.created', name: 'new opportunities', description: 'An analysis found opportunities', by_severity: true },
+    { event: 'opportunity.updated', name: 'decisions', description: 'Someone changed a status', by_severity: false },
+  ];
+  const FORMATS = [
+    { format: 'json', name: 'JSON', address: null, events: KINDS.map((k) => k.event), min_severity: 'info', sends: 'Everything that happens, of every project' },
+    { format: 'slack', name: 'Slack', address: '^https:\\/\\/hooks\\.slack\\.com\\/services\\/', events: ['analysis.failed', 'opportunity.created'], min_severity: 'high', sends: 'Analyses that fail and new opportunities (high and up), of every project' },
+  ];
+  const hook = {
+    id: 'wh_1', address: 'https://hooks.slack.com/services/T0/B0/…abcd', format: 'slack', events: ['analysis.failed'], min_severity: 'high', projects: null, sends: 'Analyses that fail, of every project',
+    active: true, signed: false, created_at: '2026-12-01T07:00:00.000Z', delivery_count: 3, failure_count: 1, last_delivery: { at: '2026-12-02T07:00:00.000Z', event: 'analysis.failed', status: 'failure', error: 'HTTP 404 Not Found' },
+  };
+  /** The page over a server that has these, and keeps what is asked of it. */
+  function withHooks(hooks: Array<typeof hook>) {
+    let kept = hooks;
     serve((u, m) => {
-      if (u === '/api/v1/webhooks/wh_1' && m === 'DELETE') { deleted = true; return jsonResponse({ data: { id: 'wh_1', deleted: true } }); }
-      if (u === '/api/v1/webhooks') return jsonResponse({ data: deleted ? [] : [hook], total: deleted ? 0 : 1 });
+      if (u === '/api/v1/webhooks/events') return jsonResponse({ data: KINDS });
+      if (u === '/api/v1/webhooks/formats') return jsonResponse({ data: FORMATS });
+      if (u === '/api/v1/webhooks/wh_1' && m === 'DELETE') { kept = []; return jsonResponse({ data: { id: 'wh_1', deleted: true } }); }
+      if (u === '/api/v1/webhooks/wh_1' && m === 'PATCH') { kept = [{ ...hook, ...(calls.at(-1)!.body as object) }]; return jsonResponse({ data: kept[0] }); }
+      if (u === '/api/v1/webhooks' && m === 'POST') { kept = [{ ...hook, last_delivery: { ...hook.last_delivery, event: 'test' } }]; return jsonResponse({ data: kept[0] }, 201); }
+      if (u === '/api/v1/webhooks') return jsonResponse({ data: kept, total: kept.length });
       return null;
     });
     goTo('/webhooks');
     render(<WebhooksPage />, { wrapper: ProjectsProvider });
-    expect(await screen.findByText(/active · signed · analysis\.complete · 3 deliveries/)).toBeInTheDocument();
+  }
+  const body = (method: string) => calls.filter((c) => c.method === method).at(-1)?.body;
 
-    fireEvent.click(screen.getByRole('button', { name: `Delete webhook ${hook.url}` }));
+  it('needs an address alone, says what will be sent there, and how the test went', async () => {
+    withHooks([]);
+    fireEvent.click(await screen.findByRole('button', { name: 'New webhook' }));
+    const address = screen.getByLabelText(/^Address/);
+    fireEvent.change(address, { target: { value: 'https://ci.example.com/hook' } });
+    expect(screen.getByText('As JSON: everything that happens, of every project.')).toBeInTheDocument();
+    fireEvent.change(address, { target: { value: 'https://hooks.slack.com/services/T0/B0/xyz' } });
+    expect(screen.getByText('As messages in Slack: analyses that fail and new opportunities (high and up), of every project.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add webhook' }));
+    await waitFor(() => expect(body('POST')).toEqual({ url: 'https://hooks.slack.com/services/T0/B0/xyz' }));
+    expect(await screen.findByText((_, el) => el?.textContent === 'a test: not delivered, HTTP 404 Not Found')).toBeInTheDocument();
+  });
+
+  it('is sent what is chosen instead: events, severity and projects', async () => {
+    withHooks([]);
+    fireEvent.click(await screen.findByRole('button', { name: 'New webhook' }));
+    fireEvent.change(screen.getByLabelText(/^Address/), { target: { value: 'https://hooks.slack.com/services/T0/B0/xyz' } });
+    // The choices start from what the address brings
+    expect(screen.getByLabelText('Sent as')).toHaveValue('slack');
+    expect(screen.getByRole('checkbox', { name: /^decisions/ })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: /^decisions/ }));
+    fireEvent.change(screen.getByLabelText(/^New opportunities, and those/), { target: { value: 'medium' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Only these' }));
+    // None yet: there is nothing to add
+    expect(screen.getByRole('button', { name: 'Add webhook' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: PROJECT.name }));
+    expect(screen.queryByText(/^As messages in Slack/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add webhook' }));
+    await waitFor(() => expect(body('POST')).toEqual({ url: 'https://hooks.slack.com/services/T0/B0/xyz', events: ['analysis.failed', 'opportunity.created', 'opportunity.updated'], min_severity: 'medium', projects: [PROJECT.id] }));
+  });
+
+  it('is changed in the same form, its address kept when none is given, paused, and deleted in two presses', async () => {
+    withHooks([hook]);
+    expect(await screen.findByText('Analyses that fail, of every project.')).toBeInTheDocument();
+    expect(screen.getByText((_, el) => el?.textContent === 'analyses that fail: not delivered, HTTP 404 Not Found')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: `Edit webhook ${hook.address}` }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^new opportunities/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(body('PATCH')).toEqual({ events: ['analysis.failed', 'opportunity.created'], min_severity: 'high', projects: null }));
+
+    // Another address brings its form with it, as the first one did
+    fireEvent.click(await screen.findByRole('button', { name: `Edit webhook ${hook.address}` }));
+    expect(screen.getByLabelText('Sent as')).toHaveValue('slack');
+    fireEvent.change(screen.getByLabelText(/^Another address/), { target: { value: 'https://ci.example.com/hook' } });
+    expect(screen.getByLabelText('Sent as')).toHaveValue('json');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Pause' }));
+    await waitFor(() => expect(body('PATCH')).toEqual({ active: false }));
+    expect(await screen.findByRole('button', { name: 'Resume' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: `Delete webhook ${hook.address}` }));
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
-    expect(screen.getByText('Its events stop being delivered and its delivery log is removed.')).toBeInTheDocument();
+    expect(screen.getByText('Nothing is sent there any more, and its delivery log is removed.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Delete webhook' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/v1/webhooks/wh_1')).toBe(true));
-    expect(await screen.findByText('No webhooks registered')).toBeInTheDocument();
+    expect(await screen.findByText('No webhooks')).toBeInTheDocument();
   });
 
   it('is an admin page: it is not in a viewer\'s or an analyst\'s navigation', () => {
@@ -121,7 +189,6 @@ describe('webhooks', () => {
     expect(hrefs('admin')).toContain('/webhooks');
     expect(hrefs('analyst')).not.toContain('/webhooks');
     expect(hrefs('viewer')).not.toContain('/webhooks');
-    expect(hrefs('viewer')).toContain('/notifications');
   });
 });
 

@@ -413,8 +413,8 @@ means none did. An opportunity that still fires with fewer occurrences is
 `progress` when it had been accepted, or when the code of every file that has
 fewer changed. One that still fires with more, found by the same rule and the
 same version of Recurrsive, is `grown`: the timeline has it as an event, a
-tracked issue is told, the webhook `outcome.grown` is sent and, for a critical
-or high one, Slack. A count that moved with no change to the code to show for
+tracked issue is told and the event `outcome.grown` is sent to the webhooks
+that ask for it. A count that moved with no change to the code to show for
 it is `recounted`, with its `cause`: `rule_changed`, `engine_changed` (another
 version of Recurrsive made the analysis before), `suppressed`, `not_judged`
 (its rule could not judge every file this time) or `code_unchanged` (the
@@ -605,10 +605,32 @@ open for one account (default 20) and `RECURRSIVE_MAX_SOCKETS` on the server
 (default 1,000): one more is closed with code 4029 and a reason naming the
 limit.
 
-Outbound webhooks (`/api/v1/webhooks`, admin: an address often carries a
-token) deliver the events listed by `GET /api/v1/webhooks/events`. A
-registration is returned with `signed` (whether deliveries carry a signature),
-never with its secret. Payloads are signed with HMAC-SHA256
-(`X-Recurrsive-Signature: sha256=<hex>` over the raw body) when the webhook has a
-secret. Each carries `X-Recurrsive-Event` and a delivery ID
-(`X-Recurrsive-Delivery`) that stays the same across retries.
+Webhooks (`/api/v1/webhooks`, admin) are how the server tells others what
+happens. `POST /api/v1/webhooks { url }` is enough to add one:
+
+- `format` is what is posted: `json`, the event itself, or a message as
+  `slack`, `teams`, `google_chat` or `discord` takes it. When it is not given,
+  it is that of the service the address is one of, and `json` for any other
+  (`GET /api/v1/webhooks/formats` says how the addresses of each look).
+- `events` (of `GET /api/v1/webhooks/events`) and `min_severity`, which holds
+  for new opportunities and those with more occurrences. When they are not
+  given, `json` gets every event, and a channel what somebody has something to
+  do about: `analysis.failed`, `outcome.regressed`, and `opportunity.created`
+  and `outcome.grown` from `high` up.
+- `projects`: ids or slugs; every project when not given, or `null`.
+- `secret` signs `json` deliveries with HMAC-SHA256
+  (`X-Recurrsive-Signature: sha256=<hex>` over the raw body); with another
+  format it is refused, since no chat service reads it.
+
+The webhook is sent the event `test` at once, and `last_delivery` says how that
+went; one that does not answer yet is added all the same. A webhook is returned
+with `address`, where it posts without what would let anyone post there, and
+`sends`, what it is sent in a sentence; never with its secret. Both are kept
+encrypted. `PATCH` changes what it is given and nothing else; another address
+brings its format.
+
+A `json` delivery is
+`{ event, timestamp, project: { id, name, slug } | null, url, data }`: `url` is
+the dashboard's page about it, or null when the server does not know where its
+dashboard is, and `data` what the event says. Each carries `X-Recurrsive-Event`
+and a delivery ID (`X-Recurrsive-Delivery`) that stays the same across retries.

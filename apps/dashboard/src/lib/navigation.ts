@@ -9,7 +9,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   Activity,
-  Bell,
   BookCheck,
   Calendar,
   CircleDot,
@@ -65,8 +64,7 @@ export const WORKSPACE_NAV: readonly NavSection[] = [
     label: 'Integrations',
     items: [
       { href: '/issue-tracking', label: 'Issue tracking', icon: CircleDot, minRole: 'admin', keywords: ['github', 'issues', 'tracker', 'connections'] },
-      { href: '/webhooks', label: 'Webhooks', icon: Webhook, minRole: 'admin', keywords: ['events'] },
-      { href: '/notifications', label: 'Notifications', icon: Bell, keywords: ['slack'] },
+      { href: '/webhooks', label: 'Webhooks', icon: Webhook, minRole: 'admin', keywords: ['notifications', 'slack', 'teams', 'google chat', 'discord', 'events'] },
     ],
   },
   {
@@ -125,7 +123,7 @@ export const ROLES: readonly Role[] = ['admin', 'analyst', 'viewer'];
  * (`resolveAccess` in the server's middleware/access.ts): said wherever a role is chosen.
  */
 export const ROLE_MEANING: Readonly<Record<Role, string>> = {
-  admin: 'Everything an analyst does, and people, invitations, single sign-on, every API key, webhooks, notifications, rules, analysis settings, backups and the audit trail.',
+  admin: 'Everything an analyst does, and people, invitations, single sign-on, every API key, webhooks, rules, analysis settings, backups and the audit trail.',
   analyst: 'Adds projects, runs analyses, records decisions on opportunities and sets schedules; reads everything.',
   viewer: 'Reads every project, its analyses and decisions; changes nothing but their own account.',
 };

@@ -99,7 +99,7 @@ describe('what the server keeps', () => {
     expect(until).toContain(`the last ${limit('run-history.ts', /RECENT_RUNS = ([\d_]+)/)} runs and before them one a week for ${Number(limit('run-history.ts', /WEEKS_KEPT = ([\d_]+)/)) / 52} years`);
     expect(until).toContain(`the last ${limit('run-history.ts', /MAX_OUTCOMES = ([\d_]+)/)} verified outcomes`);
     expect(until).toContain(`last ${limit('routes/scheduling.ts', /MAX_RUNS = ([\d_]+)/)} runs, and the ${limit('routes/scheduling.ts', /MAX_STORED_FILES = ([\d_]+)/)} newest files`);
-    expect(until).toContain(`last ${limit('deliveries/webhooks.ts', /'webhook_deliveries', ([\d_]+)/)} webhook deliveries, ${limit('push-hook.ts', /MAX_DELIVERIES = ([\d_]+)/)} pushes received and ${limit('deliveries/notifications.ts', /MAX_HISTORY = ([\d_]+)/)} Slack messages`);
+    expect(until).toContain(`last ${limit('deliveries/webhooks.ts', /'webhook_deliveries', ([\d_]+)/)} webhook deliveries and ${limit('push-hook.ts', /MAX_DELIVERIES = ([\d_]+)/)} pushes received`);
     expect(until).toContain(`${Number(limit('middleware/sessions.ts', /'SESSION_MAX_AGE_HOURS'\] \?\? (\d+)/)) / 24} days at most`);
     expect(read('apps/server/src/backup.ts')).toContain('DEFAULT_BACKUP_KEEP = 7');
   });

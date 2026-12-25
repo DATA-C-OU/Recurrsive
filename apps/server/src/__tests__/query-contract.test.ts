@@ -121,7 +121,6 @@ describe('a list', () => {
     expect(await refusal('/api/v1/findings?offset=-1')).toBe('Query parameter "offset" must be >= 0.');
     expect(await refusal('/api/v1/findings?limit=2.5')).toBe('Query parameter "limit" must be integer.');
     expect(await refusal('/api/v1/audit?limit=1001')).toBe('Query parameter "limit" must be <= 1000.');
-    expect(await refusal('/api/v1/notifications/history?limit=51')).toBe('Query parameter "limit" must be <= 50.');
     expect(await refusal('/api/v1/outcomes?limit=0')).toBe('Query parameter "limit" must be >= 1.');
   });
 

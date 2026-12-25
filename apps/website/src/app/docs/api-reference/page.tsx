@@ -2,7 +2,7 @@ import { Code, DocPage, Section, Table } from '@/components/DocPage';
 import { OperationEntry } from '@/components/Reference';
 import { Inline } from '@/components/Result';
 import { pageMetadata } from '@/lib/pages';
-import { API, OPERATIONS } from '@/lib/references';
+import { API, DELIVERIES, OPERATIONS } from '@/lib/references';
 
 export const metadata = pageMetadata('/docs/api-reference');
 
@@ -14,6 +14,14 @@ export function verify(rawBody: Buffer, signatureHeader: string, secret: string)
   const a = Buffer.from(signatureHeader);
   const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
+}`;
+
+const DELIVERY = `{
+  "event": "outcome.regressed",
+  "timestamp": "2026-12-25T11:19:42.000Z",
+  "project": { "id": "18fba484-…", "name": "storefront", "slug": "storefront" },
+  "url": "https://recurrsive.example.com/projects/storefront/opportunities/fe395f56-…",   // the dashboard's page about it
+  "data": { "ruleId": "security.hardcoded-credential", "before": 0, "after": 1, "title": "…", "severity": "critical", … }
 }`;
 
 export default function ApiReferencePage() {
@@ -77,22 +85,18 @@ curl -s -X POST "$SERVER/api/v1/analyze?project=nodegoat" -H "x-api-key: $API_KE
       </Section>
 
       <Section title="Webhook deliveries">
-        <Table
-          head={['Event', 'When']}
-          rows={[
-            ['analysis.complete', 'An analysis finished (counts, duration)'],
-            ['analysis.failed', 'An analysis failed (error message)'],
-            ['opportunity.created', 'An analysis found opportunities that were not there before (one event per run)'],
-            ['opportunity.updated', "Someone changed an opportunity's status (from, to, reason), or took the change back (undone)"],
-            ['outcome.validated', 'Re-analysis confirmed a tracked fix'],
-            ['outcome.regressed', 'A validated fix came back'],
-            ['outcome.grown', 'An open opportunity has more occurrences than at the analysis before'],
-            ['report.generated', 'A scheduled report produced its files (download URLs)'],
-          ].map(([event, when]) => [<code key="e">{event}</code>, when])}
-        />
+        <p>
+          A webhook posts what happens to an address, and an address is enough to add one, on the dashboard, with <code>recurrsive webhooks add</code> or
+          with <code>POST /api/v1/webhooks</code>. What it is sent follows from who reads it, and can be chosen: the events, the projects, and
+          from which severity up.
+        </p>
+        <Table head={['Form', 'Sent when nobody says']} rows={DELIVERIES.formats.map((f) => [<code key="f">{f.format}</code>, f.sends])} />
+        <Table head={['Event', 'When']} rows={DELIVERIES.events.map((e) => [<code key="e">{e.event}</code>, e.says])} />
+        <Code label="A delivery, as JSON">{DELIVERY}</Code>
         <p>
           Deliveries are POSTs with <code>X-Recurrsive-Event</code> and a delivery ID in <code>X-Recurrsive-Delivery</code> that stays the
-          same across retries (network errors, timeouts, 408, 429 and 5xx are retried with backoff). With a signing secret, the raw body is
+          same across retries (network errors, timeouts, 408, 429 and 5xx are retried with backoff). A webhook is sent the event <code>test</code> when
+          it is added, and whenever somebody asks. With a signing secret, the raw body of a JSON delivery is
           signed: <code>X-Recurrsive-Signature: sha256=&lt;hex&gt;</code>. Verify it before trusting the payload:
         </p>
         <Code label="Verify a webhook signature (Node.js)">{VERIFY}</Code>

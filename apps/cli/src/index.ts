@@ -17,7 +17,6 @@
  * - `gate` — Whether the project passes its gate (exit code 2 when it does not)
  * - `change` — What the working tree's change does against its base (exit code 2 when it does not pass)
  * - `webhooks` — Manage webhook integrations
- * - `notifications` — Manage notification channels
  * - `audit` — View and search the audit trail
  * - `analytics` — View analytics summaries and categories
  * - `comparisons` — Compare analysis runs side-by-side
@@ -48,7 +47,6 @@ import {
   registerChangeCommand,
   registerWebhooksCommand,
 } from './commands/index.js';
-import { registerNotificationsCommand } from './commands/notifications.js';
 import { registerAuditCommand } from './commands/audit.js';
 import { registerAnalyticsCommand } from './commands/analytics.js';
 import { registerComparisonsCommand } from './commands/comparisons.js';
@@ -88,7 +86,7 @@ export function createProgram(): Command {
     registerHealthCommand, registerFindingsCommand, registerReportCommand, registerConfigCommand, registerSearchCommand, registerGateCommand, registerChangeCommand,
   ]);
   registerAs('server', program, [
-    registerWebhooksCommand, registerNotificationsCommand, registerAuditCommand, registerAnalyticsCommand,
+    registerWebhooksCommand, registerAuditCommand, registerAnalyticsCommand,
     registerComparisonsCommand, registerProjectsCommand, registerLoginCommand,
   ]);
 

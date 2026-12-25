@@ -25,9 +25,10 @@ const secret = () => randomBytes(32).toString('hex');
  * Start it on three ports from `first`.
  *
  * @param project - The repository of the first analysis: a directory (`path`), which `prepare` may make in the working directory it is given, or an address (`gitUrl`).
+ * @param settings - Settings of the server beside those it needs, by the names docs/DEPLOYMENT.md has.
  * @returns Its addresses, the admin made for this run, `call` for the API as that admin, what each process logged as an error, and `stop`.
  */
-export async function startStack({ first = 3810, prepare, website = true }) {
+export async function startStack({ first = 3810, prepare, website = true, settings = {} }) {
   const work = mkdtempSync(join(tmpdir(), 'recurrsive-stack-'));
   const started = [];
   const at = (port) => `http://127.0.0.1:${port}`;
@@ -93,6 +94,7 @@ export async function startStack({ first = 3810, prepare, website = true }) {
         JWT_SECRET: secret(), SECRETS_ENCRYPTION_KEY: secret(), SETUP_TOKEN: setupToken,
         CORS_ORIGIN: urls.dashboard, DASHBOARD_URL: urls.dashboard,
         RECURRSIVE_ALLOWED_PATHS: work, RECURRSIVE_CLONE_DIR: join(work, 'clones'),
+        ...settings,
       },
     });
     await answering('server', `${urls.server}/health`);

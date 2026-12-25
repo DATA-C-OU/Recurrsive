@@ -327,7 +327,7 @@ describe('several projects on one server', () => {
     const db = new Database(copy, { readonly: true });
     const rows = db.prepare('SELECT * FROM kv_store').all().map((row) => Object.values(row as Record<string, unknown>).map(String));
     db.close();
-    const LOGS = ['audit_events', 'audit_reads', 'batches', 'webhook_deliveries', 'push_deliveries', 'notifications'];
+    const LOGS = ['audit_events', 'audit_reads', 'webhook_deliveries', 'push_deliveries'];
     const naming = (project: Project, where: string) => [...new Set(rows.filter((row) => !LOGS.some((log) => row.includes(log)) && row.some((value) => value.includes(project.id) || value.includes(where))).map((row) => row[0]))].sort();
     expect(naming(B, dirB)).toEqual(expect.arrayContaining(['analysis_cache', 'analysis_history', 'projects'])); // it would be seen
     expect(naming(A, dirA)).toEqual([]);

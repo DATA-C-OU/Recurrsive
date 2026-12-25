@@ -55,7 +55,6 @@ curl http://localhost:3000/health`}</Code>
             ['SESSION_MAX_AGE_HOURS', 'Absolute session lifetime (default 168)'],
             ['OUTBOUND_ALLOWED_HOSTS', 'Internal hosts webhooks or git may reach (public addresses only by default)'],
             ['RECURRSIVE_LLM_API_KEY', 'Optional: plain-language explanations of opportunities'],
-            ['SLACK_WEBHOOK_URL', 'Optional: Slack messages for failures, regressions and new critical or high opportunities'],
           ].map(([v, p]) => [<code key="v">{v}</code>, p])}
         />
       </Section>

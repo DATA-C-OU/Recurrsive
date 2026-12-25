@@ -1,8 +1,8 @@
 /**
  * A count that moves between two analyses is always said, on the real server
  * and engine: an open opportunity that gains a place is recorded as grown
- * (the ledger, the timeline, the opportunity, the inbox, the webhook and, for
- * a critical one, Slack), and a part of one fixed before anyone accepted it
+ * (the ledger, the timeline, the opportunity, the inbox, a system's webhook and,
+ * for a critical one, a channel's), and a part of one fixed before anyone accepted it
  * is progress. Only the network boundary (safeFetch) is replaced.
  */
 
@@ -27,7 +27,7 @@ vi.mock('../security/outbound.js', async (importOriginal) => {
 });
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
-const SLACK = 'https://hooks.slack.example/services/T0/B0/x';
+const SLACK = 'https://hooks.slack.com/services/T0/B0/x';
 const CREDENTIALS = 'security.hardcoded-credential';
 const TOKENS = 'security.insecure-random-token';
 
@@ -69,13 +69,11 @@ beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), 'recurrsive-count-'));
   await cp(FIXTURE, dir, { recursive: true });
   process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
-  process.env['SLACK_WEBHOOK_URL'] = SLACK;
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
 });
 
 afterAll(async () => {
-  delete process.env['SLACK_WEBHOOK_URL'];
   await app.close();
   await rm(dir, { recursive: true, force: true });
 });
@@ -84,6 +82,8 @@ describe('a count that moves between two analyses', () => {
   it('more places of an open opportunity are said everywhere a person or a system would look', async () => {
     const reg = await app.inject({ method: 'POST', url: '/api/v1/webhooks', headers: auth, payload: { url: 'https://hooks.example.com/grown', events: ['outcome.grown'] } });
     expect(reg.statusCode, reg.body).toBe(201);
+    // A channel is told of what somebody has something to do about, with nothing said but its address
+    expect((await app.inject({ method: 'POST', url: '/api/v1/webhooks', headers: auth, payload: { url: SLACK } })).json().data).toMatchObject({ format: 'slack', min_severity: 'high' });
 
     await analyze();
     const first = await opportunityOf(CREDENTIALS);
@@ -115,15 +115,14 @@ describe('a count that moves between two analyses', () => {
     expect(timeline.events.filter((e) => e.type === 'grew').map((e) => e.title)).toContain(`More occurrences: ${grown.title}`);
     expect(timeline.events.find((e) => e.title === `More occurrences: ${grown.title}`)!.description).toBe('1 → 2 occurrences.');
 
-    // The webhook for each, and Slack for the critical one alone
+    // The system's webhook for each, and the channel for the critical one alone
     const sent = net.calls.filter((c) => c.body['event'] === 'outcome.grown').map((c) => c.body['data'] as Record<string, unknown>);
     expect(sent.map((d) => d['ruleId']).sort()).toEqual(['architecture.unused-export', CREDENTIALS, TOKENS]);
     expect(sent.find((d) => d['ruleId'] === CREDENTIALS)).toMatchObject({ opportunityId: first.id, kind: 'grown', before: 1, after: 2 });
     const said = net.calls.filter((c) => c.url === SLACK).map((c) => String(c.body['text']));
-    const urgent = said.filter((text) => text.includes('has more occurrences'));
+    const urgent = said.filter((text) => text.includes('more occurrences'));
     expect(urgent).toHaveLength(1);
-    expect(urgent[0]).toContain(`Recurrsive: "${grown.title}" (critical) has more occurrences in `);
-    expect(urgent[0]).toMatch(/: 1 → 2\.$/);
+    expect(urgent[0]!.split('\n').slice(1)).toEqual([`• critical: ${grown.title}`, '• 1 → 2 occurrences']);
   });
 
   it('a part fixed before anyone accepted it is progress, and the same count again is no change', async () => {

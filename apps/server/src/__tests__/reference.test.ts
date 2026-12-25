@@ -15,7 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
 import { routeCatalog } from '../middleware/access.js';
-import { buildReference, buildShapes, declared } from '../reference.js';
+import { buildDeliveries, buildReference, buildShapes, declared } from '../reference.js';
 import { SHAPES } from '../routes/answers.js';
 import { AREAS } from '../routes/operations.js';
 import { answersFile, FILE, readAnswers } from '../../scripts/answers.mjs';
@@ -35,7 +35,6 @@ const OF_ANY_KIND: Record<string, string> = {
   'Finding.metadata.*': 'what a rule keeps beside a finding is its own',
   'GET /api/v1/findings/:id 200.data.metadata.*': 'the same, of one finding',
   'TimelineEvent.metadata.*': 'what an event has depends on what happened',
-  'WebhookPayload.data.*': 'what a delivery carries depends on its event',
   'GET /api/v1/openapi.json 200.*': 'the document itself: OpenAPI says what it holds',
 };
 
@@ -69,7 +68,7 @@ describe('the description of the API', () => {
 
   it('is what the website prints (run apps/website/scripts/references.mjs after a change)', () => {
     const published = JSON.parse(readFileSync(resolve(__dirname, '../../../website/src/data/api.json'), 'utf8')) as unknown;
-    expect(published).toEqual(JSON.parse(JSON.stringify({ areas: buildReference(), shapes: buildShapes() })));
+    expect(published).toEqual(JSON.parse(JSON.stringify({ areas: buildReference(), shapes: buildShapes(), deliveries: buildDeliveries() })));
   });
 
   it('names what each operation does in the OpenAPI document, by its area', async () => {
@@ -83,7 +82,7 @@ describe('the description of the API', () => {
     }
     // What takes no body says none
     expect(document.paths['/api/v1/backups']!['post']!.requestBody).toBeUndefined();
-    expect(document.paths['/api/v1/webhooks']!['post']!.requestBody).toMatchObject({ content: { 'application/json': { schema: { required: ['url', 'events'], additionalProperties: false } } } });
+    expect(document.paths['/api/v1/webhooks']!['post']!.requestBody).toMatchObject({ content: { 'application/json': { schema: { required: ['url'], additionalProperties: false } } } });
   });
 });
 
@@ -175,9 +174,9 @@ describe('a body', () => {
       const res = await app.inject({ method, url, headers: admin, payload });
       return [res.statusCode, (res.json() as { message: string }).message];
     };
-    // Both were taken: any value was kept as whether it is active, and a new secret was dropped without a word
+    // It was taken: any value was kept as whether it is active
     expect(await send('PATCH', '/api/v1/webhooks/x', { active: 'sometimes' })).toEqual([400, 'Field "active" must be boolean in the body.']);
-    expect(await send('PATCH', '/api/v1/webhooks/x', { secret: 'another' })).toEqual([400, 'Unknown field "secret" in the body.']);
+    expect(await send('PATCH', '/api/v1/webhooks/x', { signature: 'another' })).toEqual([400, 'Unknown field "signature" in the body.']);
     expect(await send('POST', '/api/v1/webhooks', { url: 'https://example.com/hook', events: ['analysis.done'] })).toEqual([400, expect.stringMatching(/^Field "events\.0" in the body must be one of: analysis\.complete, /)]);
     expect(await send('POST', '/api/v1/webhooks', { events: ['analysis.complete'] })).toEqual([400, 'Field "url" is required in the body.']);
   });

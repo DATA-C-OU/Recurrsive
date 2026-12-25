@@ -257,7 +257,7 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   // Register WebSocket handler
   await registerWebSocket(app);
 
-  // Outbound events: webhooks and notifications for analyses, outcomes and decisions
+  // Outbound events: webhooks and tracked issues, for analyses, outcomes and decisions
   const stopEventDispatch = registerEventDispatch();
 
   // Sessions that ended more than a day ago are pruned every hour (and at boot, by recoverAfterRestart)

@@ -30,7 +30,7 @@ import { store } from '../store.js';
 import { decryptSecret, encryptSecret } from '../secret-box.js';
 import { safeFetch } from '../security/outbound.js';
 import { normalizeHost } from '../git-credentials.js';
-import { dashboardBaseUrl } from '../sso/saml.js';
+import { opportunityLink } from '../dashboard-links.js';
 import type { ProjectRecord } from '../project-records.js';
 import { emit } from '../events/bus.js';
 import { outcomeCounts, type Outcome } from '@recurrsive/opportunities';
@@ -263,14 +263,6 @@ export async function linkOf(projectId: string, opportunityId: string): Promise<
 
 // ── What an issue says ────────────────────────────────────────────────────
 
-function dashboardLink(project: ProjectRecord, opportunity: Opportunity): string | null {
-  try {
-    return `${dashboardBaseUrl().replace(/\/$/, '')}/projects/${encodeURIComponent(project.slug)}/opportunities/${encodeURIComponent(opportunity.id)}`;
-  } catch {
-    return null; // no dashboard address configured: the issue says what it can without the link
-  }
-}
-
 /** The issue's body: the problem, where it is (linked at the analyzed commit), the recommended fix, and how it closes. */
 export function issueBody(project: ProjectRecord, repo: IssueRepository, opportunity: Opportunity, commit: string | undefined): string {
   const at = commit ?? 'HEAD';
@@ -278,7 +270,7 @@ export function issueBody(project: ProjectRecord, repo: IssueRepository, opportu
   // A file the project does not have (the README a rule says is missing) is named and not linked: its page would be empty
   const places = opportunity.locations.slice(0, 25).map((l) => (opportunity.found_in?.[l.file] === '' ? `- \`${l.file}\`` : `- [\`${placeName(l)}\`](${sourceUrl(page, at, l)})`));
   const more = opportunity.locations.length - places.length;
-  const link = dashboardLink(project, opportunity);
+  const link = opportunityLink(project.slug, opportunity.id);
   return [
     opportunity.problem.split('\n').map((s) => (s.startsWith('- ') ? s : `- ${s}`)).join('\n'),
     '',

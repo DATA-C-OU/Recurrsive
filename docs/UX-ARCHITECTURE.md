@@ -72,8 +72,7 @@ Never expose workspace or project content before the server establishes the pers
 | `/rules` | Understand and configure the analysis catalog | Rule ID/name, category, supported language/evidence, severity, detection basis, limitations, enabled/configured status | Inspect or configure a rule |
 | `/settings` | Configure workspace-wide analysis and security behavior | Actual server settings, repository access, external lookups and their data transfer boundary, API keys and backup/restore only when implemented | Change a permitted setting |
 | `/issue-tracking` | Configure an available issue tracker | Provider, connection owner, permissions/scopes, tested connection, error and revoke state | Connect or test an integration |
-| `/webhooks` | Manage outbound event destinations | Endpoint identity, event scopes, delivery/auth configuration, last delivery outcome, retry and revoke state | Add or test a webhook |
-| `/notifications` | Manage available notifications | Supported channels, events, destination, enablement and delivery/authorization failures | Configure a notification |
+| `/webhooks` | Tell a channel or a system what happens | Endpoint identity, event scopes, delivery/auth configuration, last delivery outcome, retry and revoke state | Add or test a webhook |
 | `/users` | Manage workspace membership | Person, identity, role, invitation status and permitted actions | Invite or change a member |
 | `/sso` | Configure organization sign-in | Provider/configuration status, domain or identity constraints, validation, enforcement risk and recovery path | Configure and verify SSO |
 | `/audit` | Review security- and workflow-relevant changes | Actor, action, target, time, source and result; filters and export only where implemented | Inspect an event |

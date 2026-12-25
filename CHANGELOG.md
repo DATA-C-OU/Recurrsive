@@ -33,6 +33,15 @@ they remain in the git history.
   are listed.
 - Analyses that wait their turn outlive a restart, and so does the one a
   closing server stops: they are asked for again when the server is back.
+- Webhooks are the one way the server tells others what happens, and an
+  address is enough to add one: a channel in Slack, Microsoft Teams, Google
+  Chat or Discord gets messages about what somebody has something to do about,
+  linked to the page in the dashboard; a system gets every event as JSON. The
+  events, the projects and the severity can be chosen, for a new one or later.
+  It is sent a test at once. Its address is kept encrypted and never shown
+  whole. Gone: the Notifications page, `/api/v1/notifications/*`,
+  `recurrsive notifications` and `SLACK_WEBHOOK_URL` (add the same address as
+  a webhook); a JSON delivery has `project` and `url` beside `data`.
 - The System map shows how a project is made: its packages, or the folders of
   a single one, what imports above what it imports, the circles among them
   with the files that close them, and what is open in each. Any part opens

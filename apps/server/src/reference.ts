@@ -18,6 +18,8 @@ import { routeCatalog, type Access, type CatalogRoute } from './middleware/acces
 import { ANSWERS, SHAPES } from './routes/answers.js';
 import { AREAS } from './routes/operations.js';
 import { takesNothing } from './routes/query.js';
+import { askedByDefault, askedInWords, EVENT_KINDS, WEBHOOK_EVENTS } from './deliveries/events.js';
+import { nameOf, WEBHOOK_FORMATS } from './deliveries/formats.js';
 
 /** What an operation answers with one status. */
 export interface ApiAnswer {
@@ -101,4 +103,18 @@ export function buildReference(): ApiArea[] {
       return [{ method: route.method, path: route.url, role: route.access, says, query: schemaFields(query), body: schemaFields(body), answers: answersOf(key) }];
     }),
   }));
+}
+
+/** What a webhook may be sent and in which forms, as the server has it. */
+export interface DeliveryReference {
+  events: Array<{ event: string; says: string }>;
+  formats: Array<{ format: string; name: string; sends: string }>;
+}
+
+/** What webhooks are sent: the events, and what each form is sent when nobody says. */
+export function buildDeliveries(): DeliveryReference {
+  return {
+    events: WEBHOOK_EVENTS.map((event) => ({ event, says: EVENT_KINDS[event].description })),
+    formats: WEBHOOK_FORMATS.map((format) => ({ format, name: nameOf(format), sends: askedInWords(askedByDefault(format), null) })),
+  };
 }

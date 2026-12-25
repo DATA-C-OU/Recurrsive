@@ -1,10 +1,10 @@
 /**
  * @module Governance API
  *
- * The gate, webhooks, notifications and the audit trail.
+ * The gate, webhooks and the audit trail.
  */
 
-import { apiFetch, apiFetchBody, apiFetchPage, apiSend, query, seg, type Page } from './client';
+import { apiFetch, apiFetchPage, apiSend, query, seg, type Page } from './client';
 
 // ─── The gate ────────────────────────────────────────────────────────────────
 
@@ -46,21 +46,50 @@ export function getGate(): Promise<Gate> {
 
 // ─── Webhooks ────────────────────────────────────────────────────────────────
 
-export interface Webhook {
-  id: string;
-  url: string;
+/** What a webhook is sent: which events, of which projects, and new or grown opportunities from which severity up. */
+export interface WebhookSettings {
+  /** What it posts: the event as `json`, or a message as a chat service takes it. */
+  format: string;
   events: string[];
+  min_severity: string;
+}
+
+export interface Webhook extends WebhookSettings {
+  id: string;
+  /** Where it posts, without what would let anyone post there. */
+  address: string;
+  /** The projects it is about; null for every one. */
+  projects: Array<{ id: string; name: string; slug: string }> | null;
+  /** What it is sent, in a sentence. */
+  sends: string;
   active: boolean;
   /** Whether deliveries carry an HMAC signature; the secret itself is never returned. */
   signed: boolean;
   created_at: string;
   delivery_count: number;
   failure_count: number;
+  /** How the latest delivery went; null before the first. */
+  last_delivery: { at: string; event: string; status: 'success' | 'failure'; error?: string } | null;
 }
+
+/** What a webhook is registered or changed with; what is not given is left to the server, or as it is. */
+export type WebhookInput = Partial<WebhookSettings> & { url?: string; projects?: string[] | null; secret?: string; active?: boolean };
 
 export interface WebhookEventType {
   event: string;
+  /** What it is one of, as a list names it: "new opportunities". */
+  name: string;
   description: string;
+  /** It is about opportunities as they are found: `min_severity` holds for it. */
+  by_severity: boolean;
+}
+
+/** A form deliveries take, with what is sent in it when nobody says. */
+export interface WebhookFormat extends WebhookSettings {
+  name: string;
+  /** How the addresses of the service look, as a regular expression; null for JSON. */
+  address: string | null;
+  sends: string;
 }
 
 export interface WebhookDelivery {
@@ -74,9 +103,8 @@ export interface WebhookDelivery {
 }
 
 export interface WebhookTestResult {
-  delivered: boolean;
-  webhook_id: string;
-  delivery?: { success: boolean; status_code?: number; duration_ms?: number; error?: string };
+  webhook: Webhook;
+  delivery: { success: boolean; status_code?: number; duration_ms: number; error?: string };
 }
 
 /** `GET /api/v1/webhooks` */
@@ -85,13 +113,23 @@ export async function getWebhooks(): Promise<Webhook[]> {
 }
 
 /** `GET /api/v1/webhooks/events` */
-export async function getWebhookEventTypes(): Promise<WebhookEventType[]> {
-  return (await apiFetchPage<WebhookEventType>('/api/v1/webhooks/events')).data;
+export function getWebhookEventTypes(): Promise<WebhookEventType[]> {
+  return apiFetch<WebhookEventType[]>('/api/v1/webhooks/events');
 }
 
-/** `POST /api/v1/webhooks` */
-export function createWebhook(input: { url: string; events: string[]; secret?: string }): Promise<Webhook> {
+/** `GET /api/v1/webhooks/formats` */
+export function getWebhookFormats(): Promise<WebhookFormat[]> {
+  return apiFetch<WebhookFormat[]>('/api/v1/webhooks/formats');
+}
+
+/** `POST /api/v1/webhooks`: registers it and sends it a test, which its `last_delivery` tells of. */
+export function createWebhook(input: WebhookInput & { url: string }): Promise<Webhook> {
   return apiFetch<Webhook>('/api/v1/webhooks', { method: 'POST', body: input });
+}
+
+/** `PATCH /api/v1/webhooks/:id` */
+export function updateWebhook(id: string, changes: WebhookInput): Promise<Webhook> {
+  return apiFetch<Webhook>(`/api/v1/webhooks/${seg(id)}`, { method: 'PATCH', body: changes });
 }
 
 /** `DELETE /api/v1/webhooks/:id` */
@@ -107,44 +145,6 @@ export function testWebhook(id: string): Promise<WebhookTestResult> {
 /** `GET /api/v1/webhooks/:id/deliveries` */
 export async function getWebhookDeliveries(id: string): Promise<WebhookDelivery[]> {
   return (await apiFetchPage<WebhookDelivery>(`/api/v1/webhooks/${seg(id)}/deliveries`)).data;
-}
-
-// ─── Notifications ───────────────────────────────────────────────────────────
-
-/** Slack is the channel events are posted to; other HTTP endpoints are webhooks. */
-export type NotificationChannelName = 'slack';
-
-export interface NotificationChannel {
-  channel: NotificationChannelName | string;
-  description: string;
-  configured: boolean;
-  config_hint: string;
-}
-
-export interface NotificationEntry {
-  id: string;
-  channel: string;
-  message: string;
-  sent_at: string;
-  status: 'sent' | 'failed' | string;
-}
-
-/** `GET /api/v1/notifications/channels` */
-export async function getNotificationChannels(): Promise<NotificationChannel[]> {
-  return (await apiFetchPage<NotificationChannel>('/api/v1/notifications/channels')).data;
-}
-
-/** `GET /api/v1/notifications/history` — most recent deliveries (the server keeps the last 50). */
-export function getNotificationHistory(limit?: number): Promise<Page<NotificationEntry>> {
-  return apiFetchPage<NotificationEntry>(`/api/v1/notifications/history${query({ limit })}`);
-}
-
-/** `POST /api/v1/notifications/test` — answers without an envelope. */
-export function testNotificationChannel(
-  channel: NotificationChannelName,
-  config?: { webhookUrl?: string },
-): Promise<{ status: 'sent' | 'failed'; channel: string; message: string; error?: string }> {
-  return apiFetchBody('/api/v1/notifications/test', { method: 'POST', body: config ? { channel, config } : { channel } });
 }
 
 // ─── Audit trail ─────────────────────────────────────────────────────────────

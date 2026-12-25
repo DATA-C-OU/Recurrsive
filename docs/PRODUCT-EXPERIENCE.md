@@ -109,7 +109,7 @@ Preserve the proven two-level structure: **workspace** and **project**. Scope is
 - **Schedules:** recurring analyses and reports.
 - **Rules:** analyzers, rule catalog, detection basis and configuration.
 - **Settings:** workspace-level analysis and repository configuration.
-- **Integrations:** issue tracking, webhooks and notifications.
+- **Integrations:** issue tracking and webhooks (a channel in Slack, Microsoft Teams, Google Chat or Discord, or a system).
 - **People:** users, roles, invitations, SSO and audit trail.
 
 ### Project
@@ -220,7 +220,7 @@ These journeys form the end-to-end product. Every one must be checked from the a
 7. **Decide:** a person can accept, reject, reject as a false positive, begin work or move to another valid state; permissions and consequences are explicit.
 8. **Act:** a human or connected coding agent works from the opportunity and checks each proposed change against the same analysis contract.
 9. **Verify:** a later analysis compares like with like and shows validated, progress, regression or untracked disappearance with evidence.
-10. **Operate as a team:** users, roles, SSO, repository access, audit, schedules, reports, notifications and webhooks have understandable ownership and failure states.
+10. **Operate as a team:** users, roles, SSO, repository access, audit, schedules, reports and webhooks have understandable ownership and failure states.
 11. **Integrate:** CLI, GitHub Action, API and MCP communicate the same scope, findings, opportunities, gates and outcomes.
 12. **Exit safely:** users can revoke credentials/sessions, delete projects and understand what records or derived data are removed or retained.
 
@@ -307,7 +307,7 @@ The complete experience is delivered in verified layers, without calling any one
 
 1. **Brand and visual foundation:** shared tokens, icon/wordmark rules, surface and type system, focus/motion defaults and semantic status colors.
 2. **Core dashboard grammar:** canonical data states, scope, navigation, evidence/provenance, opportunity list/detail, decisions and verification outcomes.
-3. **First-run and team operations:** setup, connect, first analysis, empty/partial/error/retry, role-aware administration, schedules and notifications.
+3. **First-run and team operations:** setup, connect, first analysis, empty/partial/error/retry, role-aware administration, schedules and webhooks.
 4. **Public website and documentation:** positioning, proof, limitations, installation paths, trust/privacy and current release status.
 5. **Developer surfaces:** CLI/Action, reports, API and MCP terminology, error semantics, examples and capability coverage.
 6. **End-to-end verification:** journeys by role and repository state, mobile, keyboard, accessibility, security/privacy and production behavior.

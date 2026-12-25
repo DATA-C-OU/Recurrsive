@@ -33,7 +33,7 @@ describe('Sidebar on workspace pages', () => {
     for (const label of ['Workspace', 'Integrations', 'People']) {
       expect(screen.getByRole('region', { name: label })).toBeInTheDocument();
     }
-    for (const label of ['Projects', 'Schedules', 'Rules', 'Settings', 'Webhooks', 'Notifications', 'Users', 'SSO', 'Audit trail']) {
+    for (const label of ['Projects', 'Schedules', 'Rules', 'Settings', 'Webhooks', 'Users', 'SSO', 'Audit trail']) {
       expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
     }
     for (const projectPage of ['Overview', 'Findings', 'Opportunities', 'History', 'System map']) {
