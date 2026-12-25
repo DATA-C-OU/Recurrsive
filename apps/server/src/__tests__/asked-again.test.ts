@@ -29,6 +29,16 @@ let app: FastifyInstance;
 let base = '';
 let hanging: Server;
 const sockets = new Set<Socket>();
+/** Whether the git host that never answers closes each connection instead: one opened after the others were closed would wait for ever. */
+let refuses = false;
+
+/** The analysis being fetched gives up, as one whose host went away does. */
+async function gitHostGone(until: () => Promise<unknown>): Promise<void> {
+  refuses = true;
+  for (const s of sockets) s.destroy();
+  await until();
+  refuses = false;
+}
 
 beforeAll(async () => {
   base = await mkdtemp(join(tmpdir(), 'recurrsive-asked-again-'));
@@ -37,7 +47,7 @@ beforeAll(async () => {
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
   hanging = createHttpServer(() => undefined);
-  hanging.on('connection', (s) => sockets.add(s));
+  hanging.on('connection', (s) => (refuses ? s.destroy() : sockets.add(s)));
   await new Promise<void>((r) => hanging.listen(0, '127.0.0.1', r));
 });
 
@@ -61,8 +71,7 @@ describe('an analysis that waits when its server stops', () => {
 
     // The server closes: nothing that waits starts, and what ran is asked for again first
     await before.stopTaking();
-    for (const s of sockets) s.destroy();
-    await stuck;
+    await gitHostGone(() => stuck);
     expect(await Promise.all(left)).toEqual(['SERVER_STOPPING', 'SERVER_STOPPING']);
     expect(await waitingFor()).toEqual(['stuck', 'one', 'two']);
 
@@ -72,9 +81,8 @@ describe('an analysis that waits when its server stops', () => {
     await waitWhile(async () => !between.runningAnalysis() || (await waitingFor()).length < 2, 'the first to be fetched again');
     expect(await waitingFor()).toEqual(['one', 'two']);
     await between.stopTaking();
-    for (const s of sockets) s.destroy();
+    await gitHostGone(() => waitWhile(() => between.runningAnalysis() !== null, 'the first to give up its turn'));
     hanging.close();
-    await waitWhile(() => between.runningAnalysis() !== null, 'the first to give up its turn');
     expect(await waitingFor()).toEqual(['stuck', 'one', 'two']);
 
     const after = new ProjectStates();
