@@ -9567,7 +9567,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    },
    "next": {
     "type": "string",
-    "description": "The action in words, for a surface that has no button for it; empty when nothing is asked."
+    "description": "The action in words, for a surface that has no button for it; of one that waits for time, when it can be known. Empty otherwise when nothing is asked."
    }
   },
   "required": [
@@ -9598,6 +9598,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "to_decide",
      "to_fix",
      "to_verify",
+     "to_wait",
      "to_know",
      "gone"
     ]
@@ -11188,6 +11189,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
         "to_decide",
         "to_fix",
         "to_verify",
+        "to_wait",
         "to_know",
         "gone"
        ]

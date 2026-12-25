@@ -13,7 +13,7 @@ const item = (id: string, action: InboxItem['action']): InboxItem => ({
 
 /** An inbox with so many opportunities in each section; those for information and those closed ask nothing. */
 function inbox(counts: Partial<Record<InboxSectionKey, number>>, verdict: 'pass' | 'fail' = 'pass', notJudged: string[] = []): ProjectInbox {
-  const asks = (key: InboxSectionKey): InboxItem['action'] => (key === 'to_know' || key === 'verified' || key === 'gone' ? null : 'decide');
+  const asks = (key: InboxSectionKey): InboxItem['action'] => (key === 'to_wait' || key === 'to_know' || key === 'verified' || key === 'gone' ? null : 'decide');
   const sections = (Object.keys(INBOX_SECTIONS) as InboxSectionKey[]).flatMap((key) =>
     (counts[key] ? [{ key, ...INBOX_SECTIONS[key], items: Array.from({ length: counts[key] }, (_, i) => item(`${key}-${i}`, asks(key))) }] : []));
   const asking = sections.flatMap((s) => s.items).filter((i) => i.action !== null);
