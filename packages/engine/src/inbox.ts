@@ -5,11 +5,12 @@
  * sections (`@recurrsive/opportunities`), with those its gate fails on told
  * by the gate, and the gate's own verdict beside them. And where that leaves
  * the project among others: its standing, which a list of projects shows and
- * is ordered by.
+ * is ordered by; and what each rule found in it and came to, which the list
+ * of rules shows.
  */
 
-import { inTextOrder } from '@recurrsive/core';
-import { inboxOf, SEVERITY_WEIGHT, type Inbox, type InboxInput, type InboxItem, type InboxSectionKey } from '@recurrsive/opportunities';
+import { inTextOrder, type Opportunity, type OpportunityStatus } from '@recurrsive/core';
+import { inboxOf, ruleOf, SEVERITY_WEIGHT, type Inbox, type InboxInput, type InboxItem, type InboxSectionKey } from '@recurrsive/opportunities';
 import { describeGateVerdict, evaluateGate, notJudged, type GateInput } from './gate.js';
 
 export interface ProjectInbox extends Inbox {
@@ -59,6 +60,33 @@ export function standingOf({ gate, sections, open, next }: ProjectInbox): Projec
     gate, asks, asked, summary: `${fails ? 'Fails' : 'Passes'} the gate: ${asked}`, open,
     next: next && { id: next.id, title: next.title, severity: next.severity, action: next.action },
   };
+}
+
+/** What became of what a rule found: nobody has decided, it is to fix, its fix was verified, or it was rejected (as wrong, or as not worth doing). */
+export type FoundState = 'open' | 'accepted' | 'fixed' | 'false_positive' | 'set_aside';
+
+/** What one rule found in a project (its findings make one opportunity), and what became of it. */
+export interface FoundByRule {
+  rule: string;
+  /** The opportunity's id. */
+  opportunity: string;
+  state: FoundState;
+  /** In how many places it is now; none once it is fixed. */
+  places: number;
+}
+
+const BECAME: Readonly<Record<OpportunityStatus, FoundState>> = {
+  proposed: 'open', accepted: 'accepted', in_progress: 'accepted', implemented: 'accepted', validated: 'fixed', rejected: 'set_aside', archived: 'set_aside',
+};
+
+/** What each rule found in a project, by the rule's id. */
+export function foundByRule(opportunities: readonly Opportunity[]): FoundByRule[] {
+  return opportunities
+    .map((o): FoundByRule => {
+      const state = o.status === 'rejected' && o.false_positive === true ? 'false_positive' : BECAME[o.status];
+      return { rule: ruleOf(o), opportunity: o.id, state, places: state === 'fixed' ? 0 : o.locations.length };
+    })
+    .sort((a, b) => inTextOrder(a.rule, b.rule));
 }
 
 /** A project as a list orders it; its standing is null until it is analyzed. */

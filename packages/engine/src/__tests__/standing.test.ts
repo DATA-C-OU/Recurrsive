@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import type { InboxItem, InboxSectionKey } from '@recurrsive/opportunities';
 import { INBOX_SECTIONS } from '@recurrsive/opportunities';
-import { byNeed, standingOf, type ProjectInbox } from '../inbox.js';
+import type { Opportunity } from '@recurrsive/core';
+import { byNeed, foundByRule, standingOf, type ProjectInbox } from '../inbox.js';
 
 const item = (id: string, action: InboxItem['action']): InboxItem => ({
   id, title: id, severity: 'high', category: 'security', status: 'proposed', ranking: { rank: 1, of: 1, formula: '' } as InboxItem['ranking'],
@@ -47,5 +48,16 @@ describe('where a project stands', () => {
     const order = ['one critical', 'one came back', 'fails on nine', 'fails on two', 'unread', 'new', 'one to decide', 'calm', 'quiet'];
     expect([...list].sort(byNeed).map((p) => p.name)).toEqual(order);
     expect([...list].reverse().sort(byNeed).map((p) => p.name)).toEqual(order);
+  });
+});
+
+describe('what a rule found', () => {
+  it('is said with what became of it: undecided, to fix, fixed, rejected as wrong or as not worth doing', () => {
+    const found = (rule: string, status: Opportunity['status'], more: Partial<Opportunity> = {}) => ({ id: `of-${rule}`, tags: [rule], status, locations: [{}, {}], ...more }) as Opportunity;
+    expect(foundByRule([
+      found('b', 'proposed'), found('a', 'in_progress'), found('c', 'validated'), found('d', 'rejected', { false_positive: true }), found('e', 'rejected', { false_positive: false }), found('f', 'archived'),
+    ]).map((f) => [f.rule, f.state, f.places])).toEqual([
+      ['a', 'accepted', 2], ['b', 'open', 2], ['c', 'fixed', 0], ['d', 'false_positive', 2], ['e', 'set_aside', 2], ['f', 'set_aside', 2],
+    ]);
   });
 });

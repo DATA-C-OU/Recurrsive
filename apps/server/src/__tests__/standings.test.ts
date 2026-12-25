@@ -96,6 +96,23 @@ describe('where each project stands', () => {
     expect((await one(busy.id)).standing).toEqual(before.standing);
   });
 
+  it('and what each rule found in them are what the list of rules says, and follow a decision', async () => {
+    type Found = { project: { id: string; name: string }; opportunity: string; state: string; places: number };
+    const rules = async () => (await get('/api/v1/rules')) as unknown as Array<{ id: string; found: Found[] }>;
+    const said = async (projectId: string) => (await rules()).flatMap((r) => r.found.filter((f) => f.project.id === projectId).map((f) => [r.id, f.opportunity, f.state, f.places])).sort();
+    const own = async (projectId: string) => ((await get(`/api/v1/opportunities?project=${projectId}&limit=200`)) as unknown as Array<{ id: string; tags: string[]; locations: unknown[] }>)
+      .map((o) => [o.tags[0], o.id, 'open', o.locations.length]).sort();
+    for (const { id } of [busy, calm]) expect(await said(id)).toEqual(await own(id));
+    expect((await said(busy.id)).length).toBeGreaterThan(1);
+
+    const [, id] = (await said(busy.id))[0]!;
+    const state = async () => (await said(busy.id)).find((f) => f[1] === id)![2];
+    await app.inject({ method: 'PATCH', url: `/api/v1/opportunities/${id}?project=${busy.id}`, headers: auth, payload: { status: 'rejected', reason: 'wrong here', false_positive: true } });
+    expect(await state()).toBe('false_positive');
+    await app.inject({ method: 'POST', url: `/api/v1/opportunities/decisions/undo?project=${busy.id}`, headers: auth, payload: { ids: [id] } });
+    expect(await state()).toBe('open');
+  });
+
   it('made by another version of the engine is not shown, and is read again from the results when the server starts', async () => {
     const [[path, kept]] = (await store.entries<{ madeBy: string; standing: ProjectStanding }>(STANDINGS)).filter(([key]) => key.endsWith('zeta')) as [[string, { engineVersion: string; standing: ProjectStanding }]];
     await store.set(STANDINGS, path, { madeBy: 'an earlier one', standing: { ...kept.standing, summary: 'as it was read then' } });

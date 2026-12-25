@@ -130,7 +130,7 @@ export const AREAS: readonly Area[] = [
   {
     id: 'rules', name: 'Rules and settings', says: 'What the server checks, and what an analysis does when its request does not say.',
     operations: {
-      'GET /api/v1/rules': 'Every rule: what it finds, how sure it is and why, the languages it reads, its fix, and whether it is on.',
+      'GET /api/v1/rules': 'Every rule: what it finds, how sure it is and why, the languages it reads, its fix, what it found in the projects here and what was decided of it, and whether it is on.',
       'PUT /api/v1/rules/:id': 'Turn a rule on or off for every project.',
       'GET /api/v1/config': 'The settings in force.',
       'PATCH /api/v1/config': 'Change what every analysis does by default: the analyzers it runs, whether a model reads it, whether installed packages are looked up, whether lines of code are kept. Turning the last one off deletes the lines already kept.',

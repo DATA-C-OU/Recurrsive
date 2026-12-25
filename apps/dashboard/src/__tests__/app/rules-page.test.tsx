@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import RulesPage from '../../app/rules/page';
-import type { Rule } from '../../lib/api';
+import type { FoundInProject, Rule } from '../../lib/api';
 import type { Role } from '../../lib/auth-context';
 import { fetchMock, jsonResponse } from '../fixtures';
 import { ProjectsProvider } from '@/lib/projects-context';
@@ -21,13 +21,14 @@ vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', u
 const rule = (id: string, analyzer: string, analyzer_name: string, severity: string, enabled = true): Rule => ({
   id, analyzer, analyzer_name, title: `Rule ${id}`, category: 'security', severity, precision: 0.9, stated_precision: 0.9, judged: null,
   basis: 'basis', rationale: 'why', fix: 'fix', effort: { baseHours: 1, perOccurrenceHours: 0.5 }, quantifiable_with: [], when_asked: false, enabled,
-  languages: id.startsWith('docs') ? null : ['TypeScript', 'JavaScript'],
+  languages: id.startsWith('docs') ? null : ['TypeScript', 'JavaScript'], found: [],
 });
+const found = (name: string, state: FoundInProject['state'], places = 0): FoundInProject => ({ project: { id: name, slug: name, name }, opportunity: `o-${name}`, state, places });
 
 const RULES = [rule('security.sql', 'security', 'Security', 'critical'), rule('security.ssrf', 'security', 'Security', 'high', false), rule('docs.env', 'docs', 'Documentation', 'low')];
 const sent: { url: string; method: string; body: unknown }[] = [];
 
-function serve({ refuseRule = false } = {}) {
+function serve({ refuseRule = false, rules = RULES } = {}) {
   sent.length = 0;
   let analyzersOn = ['docs', 'security'];
   fetchMock.mockReset();
@@ -48,7 +49,7 @@ function serve({ refuseRule = false } = {}) {
     }
     const projects = answerProjects(url);
     if (projects) return Promise.resolve(projects);
-    if (url.startsWith('/api/v1/rules')) return Promise.resolve(jsonResponse({ data: RULES, total: RULES.length }));
+    if (url.startsWith('/api/v1/rules')) return Promise.resolve(jsonResponse({ data: rules, total: rules.length }));
     return Promise.resolve(jsonResponse({ error: 'not served' }, 404));
   });
 }
@@ -69,6 +70,24 @@ describe('Rules page', () => {
     expect(await screen.findByText(/3 of 3 rules\./)).toBeInTheDocument();
     expect(sent).toEqual([{ url: '/api/v1/rules/security.ssrf', method: 'PUT', body: { enabled: true } }]);
     expect(screen.getByRole('switch', { name: 'Run the rule Rule security.ssrf' })).toBeChecked();
+  });
+
+  it('says what each rule found in the projects here and what was decided of it, and finds those rejected as wrong', async () => {
+    const [sql, ssrf, env] = RULES as [Rule, Rule, Rule];
+    serve({ rules: [{ ...sql, found: [found('shop', 'open', 3), found('site', 'open', 1), found('api', 'false_positive', 2), found('old', 'fixed')] }, ssrf, { ...env, found: [found('shop', 'set_aside', 1)] }] });
+    render(<RulesPage />, { wrapper: ProjectsProvider });
+    expect(await screen.findByText('Here: open in 2 projects (4 places), fixed in 1, rejected as a false positive in 1')).toBeInTheDocument();
+    expect(screen.getByText('Here: not worth doing in 1 project')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'api' })).toHaveAttribute('href', '/projects/api/opportunities/o-api');
+    expect(screen.getByRole('link', { name: 'api' }).closest('li')).toHaveTextContent('apirejected as a false positive, in 2 places');
+    expect(screen.getByText('It has found nothing in the projects here.')).toBeInTheDocument();
+
+    const here = screen.getByLabelText('In the projects here');
+    fireEvent.change(here, { target: { value: 'false_positive' } });
+    expect(screen.getByText(/^1 of 3 rules/)).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Run the rule Rule security.sql' })).toBeInTheDocument();
+    fireEvent.change(here, { target: { value: 'nothing' } });
+    expect(screen.getAllByRole('switch', { name: /^Run the rule / }).map((s) => s.getAttribute('aria-label'))).toEqual(['Run the rule Rule security.ssrf']);
   });
 
   it('switches an analyzer through the analysis settings, and keeps one running', async () => {

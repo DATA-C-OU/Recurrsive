@@ -817,6 +817,10 @@ The owner asked for the entire product to be understood, not only the code (ever
 
     *Checked here*: the server's tests use a link after a reset, a disabling, a deletion and a race of two; the command runs against a store a server has open. On the product started from its builds, in browsers of their own: two people invited at once, one joins on a phone, the used link says so, an admin opens the person, makes a link to a new password, it is used, the first browser is signed out; of the 421 addresses the browsers asked for, none held a token. The CI job that hosts Recurrsive as documented now also forgets its admin's password, and lets them back in by the documented command.
 
+98. **What each rule found here** (2026-12-25, branch `claude/what-a-rule-found`; part of item 60, the whole experience). Read as a person, the Rules page is where an admin switches a rule off, and it said how sure a rule is on code in general, and nothing of how it does on theirs. The decisions were there (a rejection as a false positive lowers the rule's confidence in that project), and nobody could see them by rule.
+
+    *Decided*: each rule says what it found in the projects here and what became of it, in a line ("open in 2 projects (4 places), fixed in 1, rejected as a false positive in 1") and, opened, project by project with the link to each. A choice keeps the rules somebody rejected as wrong: those are the ones to switch off or to narrow. It is kept with where a project stands (`standings`, written at each analysis and decision, read again after an upgrade), so the page opens no project's results.
+
 ## Phase 0 — Stop the bleeding (now)
 
 - [x] CI workflow: install, build, typecheck, lint, hermetic tests on every PR
