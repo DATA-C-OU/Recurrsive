@@ -21,6 +21,7 @@ import type {
   ConnectionGroup, ConnectionOptions, ExtendedGraphClient, GraphListOptions, GraphStats, ListedEntity, Named, Neighborhood, NeighborOptions, Reach, ReachOptions,
 } from './types.js';
 import { mapOf, type SystemMap } from '../parts.js';
+import { graphFile, type GraphExportFormat } from '../snapshot.js';
 import { migrate } from '../migrations/index.js';
 
 // ---------------------------------------------------------------------------
@@ -153,11 +154,29 @@ function nearest(db: Database.Database, from: string, { direction = 'both', type
   return { hops, via, truncated: false };
 }
 
-/** The entities at these distances that the graph holds, nearest first, then by id. */
-function entitiesAt(db: Database.Database, hops: ReadonlyMap<string, number>): Entity[] {
+/** The entities of these ids that the graph holds, by the number each id comes with (a distance, a place in a list), then by id. */
+function entitiesAt(db: Database.Database, ids: ReadonlyMap<string, number>): Entity[] {
   // The ids go in as one JSON value: thousands of them would pass SQLite's limit on variables
-  const rows = db.prepare('SELECT * FROM entities WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify([...hops.keys()])) as Record<string, unknown>[];
-  return rows.map(rowToEntity).sort((a, b) => (hops.get(a.id)! - hops.get(b.id)!) || inTextOrder(a.id, b.id));
+  const rows = db.prepare('SELECT * FROM entities WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify([...ids.keys()])) as Record<string, unknown>[];
+  return rows.map(rowToEntity).sort((a, b) => (ids.get(a.id)! - ids.get(b.id)!) || inTextOrder(a.id, b.id));
+}
+
+/** How many rows of each type a table holds, and how many in all. */
+function countsOf(db: Database.Database, table: 'entities' | 'relationships'): { byType: Record<string, number>; total: number } {
+  const rows = db.prepare(`SELECT type, COUNT(*) AS n FROM ${table} GROUP BY type`).all() as Array<{ type: string; n: number }>;
+  return { byType: Object.fromEntries(rows.map((r) => [r.type, r.n])), total: rows.reduce((sum, r) => sum + r.n, 0) };
+}
+
+/** What a graph holds, counted by type. */
+function statsOf(db: Database.Database): GraphStats {
+  const [entities, relationships] = [countsOf(db, 'entities'), countsOf(db, 'relationships')];
+  return { entityCountsByType: entities.byType, totalEntities: entities.total, relationshipCountsByType: relationships.byType, totalRelationships: relationships.total };
+}
+
+/** A table's rows in order, each read when it is taken and made into what it holds. `all` reads them at once, which leaves the connection free between two. */
+function* rowsOf<T>(db: Database.Database, table: 'entities' | 'relationships', order: string, made: (row: Record<string, unknown>) => T, all: boolean): Generator<T, void, undefined> {
+  const rows = db.prepare(`SELECT * FROM ${table} ORDER BY ${order}`);
+  for (const row of all ? rows.all() : rows.iterate()) yield made(row as Record<string, unknown>);
 }
 
 /** The distances of the entities that exist (a starting id that names none has none). */
@@ -310,7 +329,12 @@ export class SqliteGraphClient implements ExtendedGraphClient {
    * @throws {GraphError} If the query fails.
    */
   async getEntities(type?: EntityType): Promise<Entity[]> {
-    return this.listRows('entities', 'type, rowid', type === undefined ? {} : { type }).rows.map(rowToEntity);
+    try {
+      const [ofType, values] = type === undefined ? ['', []] : [' WHERE type = ?', [type]];
+      return (this.getDb().prepare(`SELECT * FROM entities${ofType} ORDER BY type, rowid`).all(...values) as Record<string, unknown>[]).map(rowToEntity);
+    } catch (error) {
+      throw new GraphError(type === undefined ? 'Failed to list entities' : `Failed to list entities of type "${type}"`, 'QUERY_FAILED', error);
+    }
   }
 
   /**
@@ -340,39 +364,6 @@ export class SqliteGraphClient implements ExtendedGraphClient {
       return { data: rows.map((row): ListedEntity => ({ ...rowToEntity(row), dependents: Number(row['dependents']) })), total };
     } catch (error) {
       throw new GraphError(options.type === undefined ? 'Failed to list entities' : `Failed to list entities of type "${options.type}"`, 'QUERY_FAILED', error);
-    }
-  }
-
-  /**
-   * A page of the graph's relationships, optionally of one type, in the
-   * order they were stored, and how many there are in all.
-   *
-   * @param options - Type filter, `limit` (default: all) and `offset`.
-   * @throws {GraphError} If the query fails.
-   */
-  async listRelationships(options: GraphListOptions = {}): Promise<{ data: Relationship[]; total: number }> {
-    const page = this.listRows('relationships', 'rowid', options);
-    return { data: page.rows.map(rowToRelationship), total: page.total };
-  }
-
-  /** One page of a table and its count: two queries, however many rows the graph holds. */
-  private listRows(table: 'entities' | 'relationships', order: string, options: GraphListOptions): { rows: Record<string, unknown>[]; total: number } {
-    try {
-      const db = this.getDb();
-      const where = options.type === undefined ? '' : ' WHERE type = ?';
-      const of = options.type === undefined ? [] : [options.type];
-      const total = (db.prepare(`SELECT COUNT(*) AS n FROM ${table}${where}`).get(...of) as { n: number }).n;
-      // SQLite reads LIMIT -1 as no limit
-      const limit = options.limit === undefined ? -1 : Math.max(0, Math.floor(options.limit));
-      const offset = Math.max(0, Math.floor(options.offset ?? 0));
-      const rows = db.prepare(`SELECT * FROM ${table}${where} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...of, limit, offset) as Record<string, unknown>[];
-      return { rows, total };
-    } catch (error) {
-      throw new GraphError(
-        options.type === undefined ? `Failed to list ${table}` : `Failed to list ${table} of type "${options.type}"`,
-        'QUERY_FAILED',
-        error,
-      );
     }
   }
 
@@ -542,17 +533,15 @@ export class SqliteGraphClient implements ExtendedGraphClient {
       const files = source.filter((f) => PARSED_LANGUAGES.has(f.language));
       const packages = (db.prepare(`SELECT name, json_extract(properties, '$.dir') AS dir FROM entities WHERE type = 'module'`).all() as Array<{ name: string; dir: string | null }>)
         .map(({ name, dir }) => ({ name, dir: dir === null || dir === '.' ? '' : dir }));
-      const named = new Set(packages.map((p) => p.name));
+      // An import leads from a file to another, or to a dependency that is a package of the project itself
       const pathOf = new Map(files.map((f) => [f.id, f.path]));
-      const imports = (db.prepare(`
-        SELECT r.source_id AS source, r.target_id AS target, d.name AS package
-        FROM relationships r LEFT JOIN entities d ON d.id = r.target_id AND d.type = 'dependency' WHERE r.type = 'imports'
-      `).all() as Array<{ source: string; target: string; package: string | null }>).flatMap(({ source: from, target, package: name }) => {
-        const file = pathOf.get(from);
-        if (file === undefined) return [];
-        if (name !== null) return named.has(name) ? [{ from: file, to: name, package: true }] : [];
-        const to = pathOf.get(target);
-        return to === undefined ? [] : [{ from: file, to }];
+      const named = new Set(packages.map((p) => p.name));
+      const packageOf = new Map((db.prepare("SELECT id, name FROM entities WHERE type = 'dependency'").all() as Array<{ id: string; name: string }>).filter((d) => named.has(d.name)).map((d) => [d.id, d.name]));
+      const imports = (db.prepare("SELECT source_id, target_id FROM relationships WHERE type = 'imports'").all() as Array<{ source_id: string; target_id: string }>).flatMap((r) => {
+        const from = pathOf.get(r.source_id);
+        const file = pathOf.get(r.target_id);
+        const to = file ?? packageOf.get(r.target_id);
+        return from === undefined || to === undefined ? [] : [{ from, to, package: file === undefined }];
       });
       return mapOf({ files, packages, imports, unread: source.filter((f) => !PARSED_LANGUAGES.has(f.language)).map((f) => f.path) }, within);
     } catch (error) {
@@ -691,149 +680,6 @@ export class SqliteGraphClient implements ExtendedGraphClient {
   }
 
   /**
-   * Create or update an entity (idempotent upsert by ID).
-   *
-   * @param entity - The entity to upsert.
-   * @returns The upserted entity.
-   * @throws {GraphError} If the upsert fails.
-   */
-  async upsertEntity(entity: Entity): Promise<Entity> {
-    try {
-      const db = this.getDb();
-      const sql = `
-        INSERT INTO entities (id, type, name, qualified_name, description, source, source_location, properties, tags, created_at, updated_at, last_seen_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
-          type = excluded.type,
-          name = excluded.name,
-          qualified_name = excluded.qualified_name,
-          description = excluded.description,
-          source = excluded.source,
-          source_location = excluded.source_location,
-          properties = excluded.properties,
-          tags = excluded.tags,
-          updated_at = excluded.updated_at,
-          last_seen_at = excluded.last_seen_at
-      `;
-
-      db.prepare(sql).run(
-        entity.id,
-        entity.type,
-        entity.name,
-        entity.qualified_name,
-        entity.description ?? null,
-        entity.source,
-        entity.source_location != null ? JSON.stringify(entity.source_location) : null,
-        JSON.stringify(entity.properties),
-        JSON.stringify(entity.tags),
-        entity.created_at,
-        entity.updated_at,
-        entity.last_seen_at,
-      );
-
-      return entity;
-    } catch (error) {
-      throw new GraphError(
-        `Failed to upsert entity "${entity.id}"`,
-        'MUTATION_FAILED',
-        error,
-      );
-    }
-  }
-
-  /**
-   * Create or update a relationship (idempotent upsert by ID).
-   *
-   * @param relationship - The relationship to upsert.
-   * @returns The upserted relationship.
-   * @throws {GraphError} If the upsert fails.
-   */
-  async upsertRelationship(relationship: Relationship): Promise<Relationship> {
-    try {
-      const db = this.getDb();
-      const sql = `
-        INSERT INTO relationships (id, type, source_id, target_id, properties, confidence, source, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
-          type = excluded.type,
-          source_id = excluded.source_id,
-          target_id = excluded.target_id,
-          properties = excluded.properties,
-          confidence = excluded.confidence,
-          source = excluded.source,
-          updated_at = excluded.updated_at
-      `;
-
-      db.prepare(sql).run(
-        relationship.id,
-        relationship.type,
-        relationship.source_id,
-        relationship.target_id,
-        JSON.stringify(relationship.properties),
-        relationship.confidence,
-        relationship.source,
-        relationship.created_at,
-        relationship.updated_at,
-      );
-
-      return relationship;
-    } catch (error) {
-      throw new GraphError(
-        `Failed to upsert relationship "${relationship.id}"`,
-        'MUTATION_FAILED',
-        error,
-      );
-    }
-  }
-
-  /**
-   * Delete an entity and all of its relationships (cascading via
-   * foreign keys).
-   *
-   * @param id - UUID of the entity to remove.
-   * @returns `true` if the entity was found and deleted.
-   * @throws {GraphError} If the deletion fails.
-   */
-  async deleteEntity(id: string): Promise<boolean> {
-    try {
-      const db = this.getDb();
-
-      // Delete relationships explicitly to be safe in case foreign keys are off
-      db.prepare('DELETE FROM relationships WHERE source_id = ? OR target_id = ?').run(id, id);
-
-      const result = db.prepare('DELETE FROM entities WHERE id = ?').run(id);
-      return result.changes > 0;
-    } catch (error) {
-      throw new GraphError(
-        `Failed to delete entity "${id}"`,
-        'MUTATION_FAILED',
-        error,
-      );
-    }
-  }
-
-  /**
-   * Delete a single relationship.
-   *
-   * @param id - UUID of the relationship to remove.
-   * @returns `true` if the relationship was found and deleted.
-   * @throws {GraphError} If the deletion fails.
-   */
-  async deleteRelationship(id: string): Promise<boolean> {
-    try {
-      const db = this.getDb();
-      const result = db.prepare('DELETE FROM relationships WHERE id = ?').run(id);
-      return result.changes > 0;
-    } catch (error) {
-      throw new GraphError(
-        `Failed to delete relationship "${id}"`,
-        'MUTATION_FAILED',
-        error,
-      );
-    }
-  }
-
-  /**
    * Return aggregate statistics about the graph.
    *
    * @returns Graph statistics with entity and relationship counts by type.
@@ -841,48 +687,9 @@ export class SqliteGraphClient implements ExtendedGraphClient {
    */
   async getStats(): Promise<GraphStats> {
     try {
-      const db = this.getDb();
-
-      // Entity counts by type
-      const entityRows = db.prepare(
-        'SELECT type, COUNT(*) AS cnt FROM entities GROUP BY type',
-      ).all() as Record<string, unknown>[];
-
-      const entityCountsByType: Record<string, number> = {};
-      let totalEntities = 0;
-      for (const row of entityRows) {
-        const type = String(row['type']);
-        const count = Number(row['cnt']);
-        entityCountsByType[type] = count;
-        totalEntities += count;
-      }
-
-      // Relationship counts by type
-      const relRows = db.prepare(
-        'SELECT type, COUNT(*) AS cnt FROM relationships GROUP BY type',
-      ).all() as Record<string, unknown>[];
-
-      const relationshipCountsByType: Record<string, number> = {};
-      let totalRelationships = 0;
-      for (const row of relRows) {
-        const type = String(row['type']);
-        const count = Number(row['cnt']);
-        relationshipCountsByType[type] = count;
-        totalRelationships += count;
-      }
-
-      return {
-        entityCountsByType,
-        totalEntities,
-        relationshipCountsByType,
-        totalRelationships,
-      };
+      return statsOf(this.getDb());
     } catch (error) {
-      throw new GraphError(
-        'Failed to gather graph statistics',
-        'QUERY_FAILED',
-        error,
-      );
+      throw new GraphError('Failed to gather graph statistics', 'QUERY_FAILED', error);
     }
   }
 
@@ -900,8 +707,9 @@ export class SqliteGraphClient implements ExtendedGraphClient {
    * match in a name.
    *
    * Terms of three characters or more are answered from the trigram index
-   * (`entities_search`); a shorter one cannot be, and the entities are read
-   * through instead.
+   * (`entities_search`); a shorter one cannot be, and what every entity is
+   * called is read through instead, from the index that holds it
+   * (`idx_entities_text`). Only the rows of those found are read whole.
    *
    * @param query - The terms to look for.
    * @param options - Only entities of `type`; at most `limit` (default 50).
@@ -939,7 +747,7 @@ export class SqliteGraphClient implements ExtendedGraphClient {
       }
 
       const sql = `
-        SELECT e.*
+        SELECT e.id
         FROM ${from}
         WHERE ${where}
         ORDER BY
@@ -952,7 +760,8 @@ export class SqliteGraphClient implements ExtendedGraphClient {
           e.id
         LIMIT @limit
       `;
-      return (this.db.prepare(sql).all(params) as Array<Record<string, unknown>>).map(rowToEntity);
+      const found = new Map((this.db.prepare(sql).pluck().all(params) as string[]).map((id, place) => [id, place]));
+      return entitiesAt(this.db, found);
     } catch (error) {
       throw new GraphError(
         'Entity search failed',
@@ -963,12 +772,32 @@ export class SqliteGraphClient implements ExtendedGraphClient {
   }
 
   /**
-   * Delete all entities and relationships from the graph.
+   * The whole graph as the text of one file, a piece at a time, each read
+   * from the database when it is asked for. The file is the graph at one
+   * moment, whatever is written to it before the last piece is taken: it is
+   * read over a connection of its own, in one transaction, which closing this
+   * client leaves open and the end of the reading closes.
+   *
+   * @param project - The project's name, as the file says it.
+   * @param format - What it is written as.
+   * @throws {GraphError} If the graph cannot be read.
    */
-  async clearAll(): Promise<void> {
-    const db = this.getDb();
-    db.exec('DELETE FROM relationships');
-    db.exec('DELETE FROM entities');
+  async *export(project: string, format: GraphExportFormat): AsyncGenerator<string, void, undefined> {
+    // A graph in memory is its one connection's, which goes on answering while its file is taken
+    const own = this.dbPath === ':memory:' ? null : new Database(this.dbPath, { readonly: true });
+    try {
+      own?.exec('BEGIN');
+      const db = own ?? this.getDb();
+      const stats = statsOf(db);
+      yield* graphFile(project, format, {
+        entity_count: stats.totalEntities, relationship_count: stats.totalRelationships,
+        entity_types: stats.entityCountsByType, relationship_types: stats.relationshipCountsByType,
+      }, rowsOf(db, 'entities', 'type, rowid', rowToEntity, !own), rowsOf(db, 'relationships', 'rowid', rowToRelationship, !own));
+    } catch (error) {
+      throw new GraphError('Failed to export the graph', 'QUERY_FAILED', error);
+    } finally {
+      own?.close();
+    }
   }
 
   /**

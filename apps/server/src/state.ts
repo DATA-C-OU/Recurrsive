@@ -311,7 +311,8 @@ export class ServerState {
     }
     const sqlitePath = projectGraphPath(projectPath);
     if (sqlitePath !== ':memory:') await mkdir(path.dirname(sqlitePath), { recursive: true });
-    this.graphClient = await createGraphClient({ provider: 'sqlite', sqlitePath, autoMigrate: true });
+    // Read on a thread of its own: a reading of a large graph takes seconds, and this thread answers everyone
+    this.graphClient = await createGraphClient({ provider: 'sqlite', sqlitePath, ownThread: true });
     this.projectId = (await store.all<ProjectRecord>('projects')).find((p) => analysedPathOfProject(p) === projectPath)?.id ?? null;
 
     this.opportunityManager = new OpportunityManager();

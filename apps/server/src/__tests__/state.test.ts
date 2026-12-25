@@ -18,8 +18,7 @@ vi.mock('@recurrsive/graph', async (importOriginal) => ({
     getStats: vi.fn().mockResolvedValue({ entityCount: 0, relationshipCount: 0, entityTypes: {}, relationshipTypes: {} }),
     getEntities: vi.fn().mockResolvedValue([]),
     getRelationships: vi.fn().mockResolvedValue([]),
-    upsertEntity: vi.fn().mockResolvedValue(undefined),
-    upsertRelationship: vi.fn().mockResolvedValue(undefined),
+    upsertMany: vi.fn().mockResolvedValue({ entities: 0, relationships: 0 }),
     dispose: vi.fn().mockResolvedValue(undefined),
   }),
 }));

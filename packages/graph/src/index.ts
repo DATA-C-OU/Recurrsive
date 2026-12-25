@@ -17,7 +17,7 @@
  *   sqlitePath: ':memory:',
  * });
  *
- * await client.upsertEntity(myEntity);
+ * await client.upsertMany([myEntity], []);
  * const entity = await client.getEntity(myEntity.id);
  * await client.dispose();
  * ```
@@ -58,12 +58,10 @@ export {
 
 export { circleWords, mapOf, mapWords, partAt, type Part, type PartsInput, type PartUse, type SystemMap } from './parts.js';
 
-// ─── Snapshot files ──────────────────────────────────────────────────────────
+// ─── The graph as a file ─────────────────────────────────────────────────────
 
 export {
-  exportGraphSnapshot,
   graphExportFormatOf,
-  renderGraphExport,
   GRAPH_EXPORT_FILE_TYPES,
   GRAPH_EXPORT_FORMATS,
   type GraphExportFormat,

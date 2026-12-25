@@ -75,18 +75,17 @@ describe('SqliteGraphClient', () => {
       const noMigrate = await createSqliteClient({ path: ':memory:' }, false);
       // Trying to upsert should fail because tables don't exist
       const entity = makeEntity();
-      await expect(noMigrate.upsertEntity(entity)).rejects.toThrow();
+      await expect(noMigrate.upsertMany([entity], [])).rejects.toThrow();
       await noMigrate.dispose();
     });
   });
 
-  // ── upsertEntity (addEntity) ──────────────────────────────────────────
+  // ── upsertMany ────────────────────────────────────────────────────────
 
-  describe('upsertEntity', () => {
+  describe('upsertMany, of entities', () => {
     it('stores and retrieves an entity', async () => {
       const entity = makeEntity({ name: 'myFunction' });
-      const result = await client.upsertEntity(entity);
-      expect(result).toEqual(entity);
+      expect(await client.upsertMany([entity], [])).toEqual({ entities: 1, relationships: 0 });
 
       const retrieved = await client.getEntity(entity.id);
       expect(retrieved).not.toBeNull();
@@ -97,32 +96,29 @@ describe('SqliteGraphClient', () => {
 
     it('upserts (updates) an existing entity', async () => {
       const entity = makeEntity();
-      await client.upsertEntity(entity);
+      await client.upsertMany([entity], []);
 
       const updated = { ...entity, name: 'updatedName', updated_at: new Date().toISOString() };
-      await client.upsertEntity(updated);
+      await client.upsertMany([updated], []);
 
       const retrieved = await client.getEntity(entity.id);
       expect(retrieved!.name).toBe('updatedName');
     });
   });
 
-  // ── upsertRelationship (addRelationship) ──────────────────────────────
-
-  describe('upsertRelationship', () => {
+  describe('upsertMany, of relationships', () => {
     it('stores and retrieves a relationship', async () => {
       const e1 = makeEntity({ id: crypto.randomUUID(), name: 'funcA' });
       const e2 = makeEntity({ id: crypto.randomUUID(), name: 'funcB' });
-      await client.upsertEntity(e1);
-      await client.upsertEntity(e2);
+      await client.upsertMany([e1], []);
+      await client.upsertMany([e2], []);
 
       const rel = makeRelationship({
         source_id: e1.id,
         target_id: e2.id,
         type: 'calls',
       });
-      const result = await client.upsertRelationship(rel);
-      expect(result).toEqual(rel);
+      expect(await client.upsertMany([], [rel])).toEqual({ entities: 0, relationships: 1 });
 
       const rels = await client.getRelationships(e1.id, 'out');
       expect(rels).toHaveLength(1);
@@ -134,14 +130,14 @@ describe('SqliteGraphClient', () => {
     it('upserts (updates) an existing relationship', async () => {
       const e1 = makeEntity({ id: crypto.randomUUID() });
       const e2 = makeEntity({ id: crypto.randomUUID() });
-      await client.upsertEntity(e1);
-      await client.upsertEntity(e2);
+      await client.upsertMany([e1], []);
+      await client.upsertMany([e2], []);
 
       const rel = makeRelationship({ source_id: e1.id, target_id: e2.id, confidence: 0.5 });
-      await client.upsertRelationship(rel);
+      await client.upsertMany([], [rel]);
 
       const updated = { ...rel, confidence: 0.9, updated_at: new Date().toISOString() };
-      await client.upsertRelationship(updated);
+      await client.upsertMany([], [updated]);
 
       const rels = await client.getRelationships(e1.id, 'out');
       expect(rels).toHaveLength(1);
@@ -154,7 +150,7 @@ describe('SqliteGraphClient', () => {
   describe('getEntity', () => {
     it('returns entity when found', async () => {
       const entity = makeEntity();
-      await client.upsertEntity(entity);
+      await client.upsertMany([entity], []);
 
       const result = await client.getEntity(entity.id);
       expect(result).not.toBeNull();
@@ -174,9 +170,9 @@ describe('SqliteGraphClient', () => {
       const fn1 = makeEntity({ id: crypto.randomUUID(), type: 'function', name: 'fn1' });
       const fn2 = makeEntity({ id: crypto.randomUUID(), type: 'function', name: 'fn2' });
       const cls = makeEntity({ id: crypto.randomUUID(), type: 'class', name: 'MyClass' });
-      await client.upsertEntity(fn1);
-      await client.upsertEntity(fn2);
-      await client.upsertEntity(cls);
+      await client.upsertMany([fn1], []);
+      await client.upsertMany([fn2], []);
+      await client.upsertMany([cls], []);
 
       const functions = await client.getEntities('function');
       expect(functions).toHaveLength(2);
@@ -191,14 +187,14 @@ describe('SqliteGraphClient', () => {
       const b = makeEntity({ type: 'function', name: 'b' });
       const file = makeEntity({ type: 'file', name: 'index.ts' });
       const a = makeEntity({ type: 'function', name: 'a' });
-      for (const e of [b, file, a]) await client.upsertEntity(e);
+      for (const e of [b, file, a]) await client.upsertMany([e], []);
       expect((await client.getEntities()).map((e) => e.name)).toEqual(['index.ts', 'b', 'a']);
       expect((await client.getEntities('function')).map((e) => e.name)).toEqual(['b', 'a']);
     });
 
     it('returns empty array when no entities match type', async () => {
       const entity = makeEntity({ type: 'function' });
-      await client.upsertEntity(entity);
+      await client.upsertMany([entity], []);
 
       const result = await client.getEntities('class');
       expect(result).toEqual([]);
@@ -217,17 +213,13 @@ describe('SqliteGraphClient', () => {
       entityA = makeEntity({ id: crypto.randomUUID(), name: 'A' });
       entityB = makeEntity({ id: crypto.randomUUID(), name: 'B' });
       entityC = makeEntity({ id: crypto.randomUUID(), name: 'C' });
-      await client.upsertEntity(entityA);
-      await client.upsertEntity(entityB);
-      await client.upsertEntity(entityC);
+      await client.upsertMany([entityA], []);
+      await client.upsertMany([entityB], []);
+      await client.upsertMany([entityC], []);
 
       // A -> B (calls), C -> A (imports)
-      await client.upsertRelationship(
-        makeRelationship({ source_id: entityA.id, target_id: entityB.id, type: 'calls' }),
-      );
-      await client.upsertRelationship(
-        makeRelationship({ source_id: entityC.id, target_id: entityA.id, type: 'imports' }),
-      );
+      await client.upsertMany([], [makeRelationship({ source_id: entityA.id, target_id: entityB.id, type: 'calls' })]);
+      await client.upsertMany([], [makeRelationship({ source_id: entityC.id, target_id: entityA.id, type: 'imports' })]);
     });
 
     it('returns outgoing relationships with direction="out"', async () => {
@@ -262,16 +254,12 @@ describe('SqliteGraphClient', () => {
       const eA = makeEntity({ id: crypto.randomUUID(), name: 'A' });
       const eB = makeEntity({ id: crypto.randomUUID(), name: 'B' });
       const eC = makeEntity({ id: crypto.randomUUID(), name: 'C' });
-      await client.upsertEntity(eA);
-      await client.upsertEntity(eB);
-      await client.upsertEntity(eC);
+      await client.upsertMany([eA], []);
+      await client.upsertMany([eB], []);
+      await client.upsertMany([eC], []);
 
-      await client.upsertRelationship(
-        makeRelationship({ source_id: eA.id, target_id: eB.id, type: 'calls' }),
-      );
-      await client.upsertRelationship(
-        makeRelationship({ source_id: eB.id, target_id: eC.id, type: 'calls' }),
-      );
+      await client.upsertMany([], [makeRelationship({ source_id: eA.id, target_id: eB.id, type: 'calls' })]);
+      await client.upsertMany([], [makeRelationship({ source_id: eB.id, target_id: eC.id, type: 'calls' })]);
 
       const result = await client.getNeighbors(eA.id, 1);
       const entityNames = result.entities.map((e) => e.name).sort();
@@ -285,16 +273,12 @@ describe('SqliteGraphClient', () => {
       const eA = makeEntity({ id: crypto.randomUUID(), name: 'A' });
       const eB = makeEntity({ id: crypto.randomUUID(), name: 'B' });
       const eC = makeEntity({ id: crypto.randomUUID(), name: 'C' });
-      await client.upsertEntity(eA);
-      await client.upsertEntity(eB);
-      await client.upsertEntity(eC);
+      await client.upsertMany([eA], []);
+      await client.upsertMany([eB], []);
+      await client.upsertMany([eC], []);
 
-      await client.upsertRelationship(
-        makeRelationship({ source_id: eA.id, target_id: eB.id, type: 'calls' }),
-      );
-      await client.upsertRelationship(
-        makeRelationship({ source_id: eB.id, target_id: eC.id, type: 'calls' }),
-      );
+      await client.upsertMany([], [makeRelationship({ source_id: eA.id, target_id: eB.id, type: 'calls' })]);
+      await client.upsertMany([], [makeRelationship({ source_id: eB.id, target_id: eC.id, type: 'calls' })]);
 
       const result = await client.getNeighbors(eA.id, 2);
       const entityNames = result.entities.map((e) => e.name).sort();
@@ -305,7 +289,7 @@ describe('SqliteGraphClient', () => {
 
     it('returns empty for entity with no connections', async () => {
       const lonely = makeEntity({ id: crypto.randomUUID(), name: 'Lonely' });
-      await client.upsertEntity(lonely);
+      await client.upsertMany([lonely], []);
 
       const result = await client.getNeighbors(lonely.id, 1);
       // Should contain at least the starting entity
@@ -400,34 +384,6 @@ describe('SqliteGraphClient', () => {
     });
   });
 
-  describe('listRelationships', () => {
-    it('lists the relationships as stored, a page at a time, of one type or all, with how many there are', async () => {
-      const [x, y, z] = [makeEntity({ name: 'x' }), makeEntity({ name: 'y' }), makeEntity({ name: 'z' })];
-      for (const e of [x, y, z]) await client.upsertEntity(e);
-      const rels = [
-        makeRelationship({ type: 'calls', source_id: x.id, target_id: y.id }),
-        makeRelationship({ type: 'imports', source_id: y.id, target_id: z.id }),
-        makeRelationship({ type: 'calls', source_id: z.id, target_id: x.id }),
-      ];
-      for (const r of rels) await client.upsertRelationship(r);
-
-      const all = await client.listRelationships();
-      expect(all.total).toBe(3);
-      expect(all.data.map((r) => r.id)).toEqual(rels.map((r) => r.id)); // each once, in the order stored
-      expect(all.data[0]).toEqual(rels[0]); // whole relationships, as getRelationships returns them
-
-      const calls = await client.listRelationships({ type: 'calls' });
-      expect(calls).toMatchObject({ total: 2 });
-      expect(calls.data.map((r) => r.id)).toEqual([rels[0]!.id, rels[2]!.id]);
-
-      // A page says how many there are in all, not how many it holds
-      const page = await client.listRelationships({ limit: 1, offset: 1 });
-      expect(page.total).toBe(3);
-      expect(page.data.map((r) => r.id)).toEqual([rels[1]!.id]);
-      expect(await client.listRelationships({ type: 'no-such-type' })).toEqual({ data: [], total: 0 });
-    });
-  });
-
   describe('upsertMany', () => {
     it('writes everything in one transaction, or nothing when one record fails', async () => {
       const a = makeEntity();
@@ -448,9 +404,9 @@ describe('SqliteGraphClient', () => {
       const e1 = makeEntity({ id: crypto.randomUUID(), name: 'getUserById', qualified_name: 'api:getUserById' });
       const e2 = makeEntity({ id: crypto.randomUUID(), name: 'getProducts', qualified_name: 'api:getProducts' });
       const e3 = makeEntity({ id: crypto.randomUUID(), name: 'setPassword', qualified_name: 'auth:setPassword' });
-      await client.upsertEntity(e1);
-      await client.upsertEntity(e2);
-      await client.upsertEntity(e3);
+      await client.upsertMany([e1], []);
+      await client.upsertMany([e2], []);
+      await client.upsertMany([e3], []);
 
       const results = await client.query(
         "SELECT * FROM entities WHERE name LIKE '%get%'",
@@ -461,8 +417,8 @@ describe('SqliteGraphClient', () => {
     it('finds entities by qualified name pattern', async () => {
       const e1 = makeEntity({ id: crypto.randomUUID(), name: 'handler', qualified_name: 'api/users:handler' });
       const e2 = makeEntity({ id: crypto.randomUUID(), name: 'handler', qualified_name: 'api/products:handler' });
-      await client.upsertEntity(e1);
-      await client.upsertEntity(e2);
+      await client.upsertMany([e1], []);
+      await client.upsertMany([e2], []);
 
       const results = await client.query(
         "SELECT * FROM entities WHERE qualified_name LIKE '%users%'",
@@ -471,72 +427,11 @@ describe('SqliteGraphClient', () => {
     });
 
     it('takes values by position and by name', async () => {
-      await client.upsertEntity(makeEntity({ id: crypto.randomUUID(), name: 'one', qualified_name: 'src/one.ts' }));
-      await client.upsertEntity(makeEntity({ id: crypto.randomUUID(), name: 'two', qualified_name: 'src/two.ts' }));
+      await client.upsertMany([makeEntity({ id: crypto.randomUUID(), name: 'one', qualified_name: 'src/one.ts' })], []);
+      await client.upsertMany([makeEntity({ id: crypto.randomUUID(), name: 'two', qualified_name: 'src/two.ts' })], []);
       const name = (rows: unknown[]) => (rows as Array<{ name: string }>).map((r) => r.name);
       expect(name(await client.query('SELECT name FROM entities WHERE qualified_name = ?', ['src/one.ts']))).toEqual(['one']);
       expect(name(await client.query('SELECT name FROM entities WHERE qualified_name = $path', { path: 'src/two.ts' }))).toEqual(['two']);
-    });
-  });
-
-  // ── deleteEntity ──────────────────────────────────────────────────────
-
-  describe('deleteEntity', () => {
-    it('removes entity and returns true', async () => {
-      const entity = makeEntity();
-      await client.upsertEntity(entity);
-
-      const deleted = await client.deleteEntity(entity.id);
-      expect(deleted).toBe(true);
-
-      const retrieved = await client.getEntity(entity.id);
-      expect(retrieved).toBeNull();
-    });
-
-    it('returns false when entity does not exist', async () => {
-      const deleted = await client.deleteEntity('non-existent-id');
-      expect(deleted).toBe(false);
-    });
-
-    it('removes associated relationships when entity is deleted', async () => {
-      const e1 = makeEntity({ id: crypto.randomUUID(), name: 'A' });
-      const e2 = makeEntity({ id: crypto.randomUUID(), name: 'B' });
-      await client.upsertEntity(e1);
-      await client.upsertEntity(e2);
-
-      const rel = makeRelationship({ source_id: e1.id, target_id: e2.id });
-      await client.upsertRelationship(rel);
-
-      await client.deleteEntity(e1.id);
-
-      // Relationship should be gone
-      const rels = await client.getRelationships(e2.id);
-      expect(rels).toHaveLength(0);
-    });
-  });
-
-  // ── deleteRelationship ────────────────────────────────────────────────
-
-  describe('deleteRelationship', () => {
-    it('removes a specific relationship', async () => {
-      const e1 = makeEntity({ id: crypto.randomUUID() });
-      const e2 = makeEntity({ id: crypto.randomUUID() });
-      await client.upsertEntity(e1);
-      await client.upsertEntity(e2);
-
-      const rel = makeRelationship({ source_id: e1.id, target_id: e2.id });
-      await client.upsertRelationship(rel);
-
-      const deleted = await client.deleteRelationship(rel.id);
-      expect(deleted).toBe(true);
-
-      const rels = await client.getRelationships(e1.id, 'out');
-      expect(rels).toHaveLength(0);
-    });
-
-    it('returns false for non-existent relationship', async () => {
-      const deleted = await client.deleteRelationship('non-existent');
-      expect(deleted).toBe(false);
     });
   });
 
@@ -547,16 +442,12 @@ describe('SqliteGraphClient', () => {
       const e1 = makeEntity({ id: crypto.randomUUID(), type: 'function' });
       const e2 = makeEntity({ id: crypto.randomUUID(), type: 'function' });
       const e3 = makeEntity({ id: crypto.randomUUID(), type: 'class' });
-      await client.upsertEntity(e1);
-      await client.upsertEntity(e2);
-      await client.upsertEntity(e3);
+      await client.upsertMany([e1], []);
+      await client.upsertMany([e2], []);
+      await client.upsertMany([e3], []);
 
-      await client.upsertRelationship(
-        makeRelationship({ source_id: e1.id, target_id: e2.id, type: 'calls' }),
-      );
-      await client.upsertRelationship(
-        makeRelationship({ source_id: e3.id, target_id: e1.id, type: 'contains' }),
-      );
+      await client.upsertMany([], [makeRelationship({ source_id: e1.id, target_id: e2.id, type: 'calls' })]);
+      await client.upsertMany([], [makeRelationship({ source_id: e3.id, target_id: e1.id, type: 'contains' })]);
 
       const stats = await client.getStats();
       expect(stats.totalEntities).toBe(3);
@@ -582,11 +473,9 @@ describe('SqliteGraphClient', () => {
     it('empties all data with DELETE queries', async () => {
       const e1 = makeEntity({ id: crypto.randomUUID() });
       const e2 = makeEntity({ id: crypto.randomUUID() });
-      await client.upsertEntity(e1);
-      await client.upsertEntity(e2);
-      await client.upsertRelationship(
-        makeRelationship({ source_id: e1.id, target_id: e2.id }),
-      );
+      await client.upsertMany([e1], []);
+      await client.upsertMany([e2], []);
+      await client.upsertMany([], [makeRelationship({ source_id: e1.id, target_id: e2.id })]);
 
       // Clear relationships first (foreign key constraints)
       await client.query('DELETE FROM relationships');
@@ -625,7 +514,7 @@ describe('SqliteGraphClient', () => {
           array: [1, 2, 3],
         },
       });
-      await client.upsertEntity(entity);
+      await client.upsertMany([entity], []);
 
       const retrieved = await client.getEntity(entity.id);
       expect(retrieved!.properties).toEqual(entity.properties);
@@ -636,7 +525,7 @@ describe('SqliteGraphClient', () => {
 
     it('handles empty properties object', async () => {
       const entity = makeEntity({ properties: {} });
-      await client.upsertEntity(entity);
+      await client.upsertMany([entity], []);
 
       const retrieved = await client.getEntity(entity.id);
       expect(retrieved!.properties).toEqual({});
@@ -648,7 +537,7 @@ describe('SqliteGraphClient', () => {
   describe('entity tags serialization', () => {
     it('correctly stores and retrieves tags array', async () => {
       const entity = makeEntity({ tags: ['api', 'authenticated', 'v2'] });
-      await client.upsertEntity(entity);
+      await client.upsertMany([entity], []);
 
       const retrieved = await client.getEntity(entity.id);
       expect(retrieved!.tags).toEqual(['api', 'authenticated', 'v2']);
@@ -656,7 +545,7 @@ describe('SqliteGraphClient', () => {
 
     it('handles empty tags array', async () => {
       const entity = makeEntity({ tags: [] });
-      await client.upsertEntity(entity);
+      await client.upsertMany([entity], []);
 
       const retrieved = await client.getEntity(entity.id);
       expect(retrieved!.tags).toEqual([]);
@@ -678,7 +567,7 @@ describe('SqliteGraphClient', () => {
           commit: 'abc123',
         },
       });
-      await client.upsertEntity(entity);
+      await client.upsertMany([entity], []);
 
       const retrieved = await client.getEntity(entity.id);
       expect(retrieved!.source_location).toEqual(entity.source_location);
@@ -691,7 +580,7 @@ describe('SqliteGraphClient', () => {
         id: crypto.randomUUID(),
         source_location: undefined,
       };
-      await client.upsertEntity(entity);
+      await client.upsertMany([entity], []);
 
       const retrieved = await client.getEntity(entity.id);
       // When source_location is stored as null, rowToEntity returns undefined
@@ -704,7 +593,7 @@ describe('SqliteGraphClient', () => {
   describe('query', () => {
     it('executes SELECT queries and returns rows', async () => {
       const e = makeEntity({ id: crypto.randomUUID(), name: 'test' });
-      await client.upsertEntity(e);
+      await client.upsertMany([e], []);
 
       const rows = await client.query('SELECT id, name FROM entities');
       expect(rows).toHaveLength(1);
@@ -713,7 +602,7 @@ describe('SqliteGraphClient', () => {
 
     it('executes mutation queries and returns changes info', async () => {
       const e = makeEntity({ id: crypto.randomUUID(), name: 'toDelete' });
-      await client.upsertEntity(e);
+      await client.upsertMany([e], []);
 
       const result = await client.query(`DELETE FROM entities WHERE id = '${e.id}'`);
       expect(result).toHaveLength(1);
@@ -725,9 +614,9 @@ describe('SqliteGraphClient', () => {
 
   describe('searchEntities', () => {
     it('finds entities by name', async () => {
-      await client.upsertEntity(makeEntity({ name: 'authenticateUser', qualified_name: 'auth:authenticateUser' }));
-      await client.upsertEntity(makeEntity({ name: 'processPayment', qualified_name: 'billing:processPayment' }));
-      await client.upsertEntity(makeEntity({ name: 'validateToken', qualified_name: 'auth:validateToken' }));
+      await client.upsertMany([makeEntity({ name: 'authenticateUser', qualified_name: 'auth:authenticateUser' })], []);
+      await client.upsertMany([makeEntity({ name: 'processPayment', qualified_name: 'billing:processPayment' })], []);
+      await client.upsertMany([makeEntity({ name: 'validateToken', qualified_name: 'auth:validateToken' })], []);
 
       const results = await client.searchEntities('authenticate');
       expect(results.length).toBe(1);
@@ -735,7 +624,7 @@ describe('SqliteGraphClient', () => {
     });
 
     it('searches across name and qualified_name', async () => {
-      await client.upsertEntity(makeEntity({ name: 'handler', qualified_name: 'auth:loginHandler' }));
+      await client.upsertMany([makeEntity({ name: 'handler', qualified_name: 'auth:loginHandler' })], []);
 
       const results = await client.searchEntities('login');
       expect(results.length).toBe(1);
@@ -743,7 +632,7 @@ describe('SqliteGraphClient', () => {
     });
 
     it('searches description field', async () => {
-      await client.upsertEntity(makeEntity({ name: 'processData', description: 'Handles database connection pooling' }));
+      await client.upsertMany([makeEntity({ name: 'processData', description: 'Handles database connection pooling' })], []);
 
       const results = await client.searchEntities('pooling');
       expect(results.length).toBe(1);
@@ -751,17 +640,17 @@ describe('SqliteGraphClient', () => {
     });
 
     it('returns multiple matches', async () => {
-      await client.upsertEntity(makeEntity({ name: 'authLogin', qualified_name: 'auth:login' }));
-      await client.upsertEntity(makeEntity({ name: 'authLogout', qualified_name: 'auth:logout' }));
-      await client.upsertEntity(makeEntity({ name: 'paymentProcess', qualified_name: 'billing:process' }));
+      await client.upsertMany([makeEntity({ name: 'authLogin', qualified_name: 'auth:login' })], []);
+      await client.upsertMany([makeEntity({ name: 'authLogout', qualified_name: 'auth:logout' })], []);
+      await client.upsertMany([makeEntity({ name: 'paymentProcess', qualified_name: 'billing:process' })], []);
 
       const results = await client.searchEntities('auth');
       expect(results.length).toBe(2);
     });
 
     it('filters by entity type', async () => {
-      await client.upsertEntity(makeEntity({ name: 'authFunc', type: 'function' as EntityType }));
-      await client.upsertEntity(makeEntity({ name: 'authModule', type: 'module' as EntityType }));
+      await client.upsertMany([makeEntity({ name: 'authFunc', type: 'function' as EntityType })], []);
+      await client.upsertMany([makeEntity({ name: 'authModule', type: 'module' as EntityType })], []);
 
       const results = await client.searchEntities('auth', { type: 'function' });
       expect(results.length).toBe(1);
@@ -770,7 +659,7 @@ describe('SqliteGraphClient', () => {
 
     it('respects limit option', async () => {
       for (let i = 0; i < 10; i++) {
-        await client.upsertEntity(makeEntity({ name: `testEntity${i}`, qualified_name: `test:entity${i}` }));
+        await client.upsertMany([makeEntity({ name: `testEntity${i}`, qualified_name: `test:entity${i}` })], []);
       }
 
       const results = await client.searchEntities('test', { limit: 3 });
@@ -778,7 +667,7 @@ describe('SqliteGraphClient', () => {
     });
 
     it('returns empty array for no matches', async () => {
-      await client.upsertEntity(makeEntity({ name: 'something' }));
+      await client.upsertMany([makeEntity({ name: 'something' })], []);
 
       const results = await client.searchEntities('zzzznonexistent');
       expect(results.length).toBe(0);
@@ -791,13 +680,13 @@ describe('SqliteGraphClient', () => {
 
     it('reflects entity updates in search results', async () => {
       const entity = makeEntity({ name: 'oldName', qualified_name: 'test:oldName' });
-      await client.upsertEntity(entity);
+      await client.upsertMany([entity], []);
 
       // Update the entity name
       entity.name = 'newAuthName';
       entity.qualified_name = 'test:newAuthName';
       entity.updated_at = new Date().toISOString();
-      await client.upsertEntity(entity);
+      await client.upsertMany([entity], []);
 
       const oldResults = await client.searchEntities('oldName');
       expect(oldResults.length).toBe(0);
@@ -808,12 +697,12 @@ describe('SqliteGraphClient', () => {
 
     it('removes deleted entities from search index', async () => {
       const entity = makeEntity({ name: 'toBeDeleted' });
-      await client.upsertEntity(entity);
+      await client.upsertMany([entity], []);
 
       let results = await client.searchEntities('toBeDeleted');
       expect(results.length).toBe(1);
 
-      await client.deleteEntity(entity.id);
+      await client.query('DELETE FROM entities WHERE id = ?', [entity.id]);
 
       results = await client.searchEntities('toBeDeleted');
       expect(results.length).toBe(0);
@@ -821,7 +710,7 @@ describe('SqliteGraphClient', () => {
 
     it('finds a term anywhere inside a name, whatever its case', async () => {
       for (const name of ['runAnalysis', 'getAnalysisCache', 'analysis.ts', 'ANALYSIS_LIMIT', 'unrelated']) {
-        await client.upsertEntity(makeEntity({ name, qualified_name: `src/x.ts:${name}`, description: 'x' }));
+        await client.upsertMany([makeEntity({ name, qualified_name: `src/x.ts:${name}`, description: 'x' })], []);
       }
       const names = (q: string) => client.searchEntities(q).then((r) => r.map((e) => e.name).sort());
       const all = ['ANALYSIS_LIMIT', 'analysis.ts', 'getAnalysisCache', 'runAnalysis'];
@@ -831,9 +720,9 @@ describe('SqliteGraphClient', () => {
     });
 
     it('finds a term too short for the index by reading the entities', async () => {
-      await client.upsertEntity(makeEntity({ name: 'db', qualified_name: 'src/db.ts:db', description: 'x' }));
-      await client.upsertEntity(makeEntity({ name: 'openDb', qualified_name: 'src/open.ts:openDb', description: 'x', type: 'class' as EntityType }));
-      await client.upsertEntity(makeEntity({ name: 'other', qualified_name: 'src/other.ts:other', description: 'x' }));
+      await client.upsertMany([makeEntity({ name: 'db', qualified_name: 'src/db.ts:db', description: 'x' })], []);
+      await client.upsertMany([makeEntity({ name: 'openDb', qualified_name: 'src/open.ts:openDb', description: 'x', type: 'class' as EntityType })], []);
+      await client.upsertMany([makeEntity({ name: 'other', qualified_name: 'src/other.ts:other', description: 'x' })], []);
       expect((await client.searchEntities('db')).map((e) => e.name)).toEqual(['db', 'openDb']);
       expect((await client.searchEntities('DB', { type: 'class' })).map((e) => e.name)).toEqual(['openDb']);
       // a short term beside a long one: both are looked for
@@ -841,7 +730,7 @@ describe('SqliteGraphClient', () => {
     });
 
     it('ranks the same way every time: the name that is the query, more terms in the name, a name that begins with it, the shorter name; names before paths and descriptions', async () => {
-      const add = (name: string, qualified_name: string, description = 'x') => client.upsertEntity(makeEntity({ name, qualified_name, description }));
+      const add = (name: string, qualified_name: string, description = 'x') => client.upsertMany([makeEntity({ name, qualified_name, description })], []);
       await add('helper', 'src/graph/helper.ts:helper');          // "graph" in the path only
       await add('render', 'src/ui.ts:render', 'Draws the graph'); // in the description only
       await add('createGraphClient', 'src/client.ts:createGraphClient');
@@ -853,8 +742,8 @@ describe('SqliteGraphClient', () => {
       expect(order).toEqual(['Graph', 'graph', 'GraphStats', 'graphClient', 'createGraphClient', 'helper', 'render']);
       expect((await client.searchEntities('graph')).map((e) => e.name)).toEqual(order);
       // a path finds what it names before what is inside it, whole or by its end
-      await client.upsertEntity(makeEntity({ name: 'client.ts', qualified_name: 'src/client.ts', description: 'x', type: 'file' as EntityType }));
-      await client.upsertEntity(makeEntity({ name: 'client.ts', qualified_name: 'lib/other/src/client.ts', description: 'x', type: 'file' as EntityType }));
+      await client.upsertMany([makeEntity({ name: 'client.ts', qualified_name: 'src/client.ts', description: 'x', type: 'file' as EntityType })], []);
+      await client.upsertMany([makeEntity({ name: 'client.ts', qualified_name: 'lib/other/src/client.ts', description: 'x', type: 'file' as EntityType })], []);
       await add('go', 'src/client.ts#go');
       expect((await client.searchEntities('src/client.ts')).map((e) => e.qualified_name).slice(0, 3)).toEqual(['src/client.ts', 'lib/other/src/client.ts', 'src/client.ts#go']);
       expect((await client.searchEntities('SRC/Client.ts', { limit: 1 })).map((e) => e.qualified_name)).toEqual(['src/client.ts']);
@@ -864,8 +753,8 @@ describe('SqliteGraphClient', () => {
     });
 
     it('reads the query as text, never as search syntax', async () => {
-      await client.upsertEntity(makeEntity({ name: 'say "hello"', qualified_name: 'src/a.ts:say', description: '100% done' }));
-      await client.upsertEntity(makeEntity({ name: 'NOT_FOUND', qualified_name: 'src/b.ts:NOT_FOUND', description: 'x' }));
+      await client.upsertMany([makeEntity({ name: 'say "hello"', qualified_name: 'src/a.ts:say', description: '100% done' })], []);
+      await client.upsertMany([makeEntity({ name: 'NOT_FOUND', qualified_name: 'src/b.ts:NOT_FOUND', description: 'x' })], []);
       expect((await client.searchEntities('"hello"')).map((e) => e.name)).toEqual(['say "hello"']);
       expect((await client.searchEntities('100%')).map((e) => e.name)).toEqual(['say "hello"']);
       expect((await client.searchEntities('NOT_FOUND')).map((e) => e.name)).toEqual(['NOT_FOUND']);
@@ -875,12 +764,12 @@ describe('SqliteGraphClient', () => {
     });
 
     it('returns properly typed entities', async () => {
-      await client.upsertEntity(makeEntity({
+      await client.upsertMany([makeEntity({
         name: 'testSearch',
         type: 'endpoint' as EntityType,
         properties: { method: 'GET', path: '/api/health' },
         tags: ['api', 'health'],
-      }));
+      })], []);
 
       const results = await client.searchEntities('testSearch');
       expect(results.length).toBe(1);

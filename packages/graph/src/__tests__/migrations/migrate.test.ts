@@ -12,7 +12,7 @@ import { migrate, MIGRATIONS, type Migration } from '../../migrations/index.js';
 import { createSqliteClient } from '../../providers/sqlite.js';
 
 const at = '2026-12-01T00:00:00.000Z';
-const ALL = ['001_initial_schema', '002_entity_search', '003_drop_word_index', '004_connections_by_kind', '005_entity_names', '006_dependents'];
+const ALL = ['001_initial_schema', '002_entity_search', '003_drop_word_index', '004_connections_by_kind', '005_entity_names', '006_dependents', '007_entity_text'];
 let dir = '';
 let file = '';
 let db: Database.Database;
@@ -56,7 +56,7 @@ describe('migrate', () => {
     expect(plan('SELECT * FROM entities ORDER BY dependents DESC, type, rowid LIMIT 50 OFFSET 200000')).toEqual(['SCAN entities USING INDEX idx_entities_listed']);
     expect(plan('SELECT * FROM entities WHERE type = ? ORDER BY dependents DESC, type, rowid LIMIT 50 OFFSET 200000', 'file')).toEqual(['SEARCH entities USING INDEX idx_entities_listed_of_type (type=?)']);
     // The index on the type alone is gone: the one that begins with it counts a type as well
-    expect(objects('index').filter((i) => i.startsWith('idx_entities_') && !i.includes('name'))).toEqual(['idx_entities_last_seen', 'idx_entities_listed', 'idx_entities_listed_of_type', 'idx_entities_source']);
+    expect(objects('index').filter((i) => i.startsWith('idx_entities_') && !i.includes('name'))).toEqual(['idx_entities_last_seen', 'idx_entities_listed', 'idx_entities_listed_of_type', 'idx_entities_source', 'idx_entities_text']);
     expect(plan('SELECT COUNT(*) FROM entities WHERE type = ?', 'file')).toEqual(['SEARCH entities USING COVERING INDEX idx_entities_listed_of_type (type=?)']);
   });
 
@@ -78,9 +78,15 @@ describe('migrate', () => {
 
   it('leaves an index that gives the entities in the order of their names without reading them', () => {
     migrate(db);
-    expect(objects('index').filter((i) => i.startsWith('idx_entities') && i.includes('name'))).toEqual(['idx_entities_name', 'idx_entities_names']);
+    expect(objects('index').filter((i) => i.startsWith('idx_entities') && i.includes('name'))).toEqual(['idx_entities_name']); // the one on the names alone gave way to idx_entities_text (007)
     const plan = db.prepare('EXPLAIN QUERY PLAN SELECT id FROM entities ORDER BY qualified_name, id LIMIT 10').all() as Array<{ detail: string }>;
-    expect(plan.map((step) => step.detail)).toEqual(['SCAN entities USING COVERING INDEX idx_entities_names']);
+    expect(plan.map((step) => step.detail)).toEqual(['SCAN entities USING COVERING INDEX idx_entities_text']);
+  });
+
+  it('leaves an index that holds what every entity is called, so looking through it all reads no row', () => {
+    migrate(db);
+    const plan = db.prepare(`EXPLAIN QUERY PLAN SELECT id FROM entities WHERE instr(lower(name), 'db') > 0 OR instr(lower(qualified_name), 'db') > 0 OR instr(lower(coalesce(description, '')), 'db') > 0`).all() as Array<{ detail: string }>;
+    expect(plan.map((step) => step.detail)).toEqual(['SCAN entities USING COVERING INDEX idx_entities_text']);
   });
 
   it('applies only what a database written by an earlier release lacks', () => {
@@ -124,7 +130,7 @@ describe('002_entity_search on a graph written by the first schema', () => {
     expect((await client.searchEntities('analysis')).map((e) => e.name)).toEqual(['analysisOf', 'runAnalysis']);
     // Writes after the migration reach the index through its triggers
     const [first] = await client.getEntities();
-    await client.deleteEntity(first!.id);
+    await client.query('DELETE FROM entities WHERE id = ?', [first!.id]);
     expect(await client.searchEntities('analysis')).toHaveLength(1);
     // The index holds exactly what the table holds (SQLite's own check throws when it does not)
     await expect(client.query(`INSERT INTO entities_search(entities_search) VALUES ('integrity-check')`)).resolves.toBeDefined();
@@ -184,7 +190,7 @@ describe('006_dependents on a graph the release before wrote', () => {
   });
 
   it('counts what the graph already holds, and keeps counting what is written after', () => {
-    expect(migrate(db)).toEqual(['006_dependents']);
+    expect(migrate(db)).toEqual(['006_dependents', '007_entity_text']);
     expect(kept()).toEqual([{ name: 'db.ts', dependents: 2 }, { name: 'pg', dependents: 1 }]);
     relate('imports', 'alone.ts', 'db.ts');
     expect(kept()).toEqual([{ name: 'db.ts', dependents: 3 }, { name: 'pg', dependents: 1 }]);

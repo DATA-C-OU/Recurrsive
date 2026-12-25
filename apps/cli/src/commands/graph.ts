@@ -12,11 +12,11 @@
  * @packageDocumentation
  */
 
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, resolve } from 'node:path';
 import type { Command } from 'commander';
 import { plural, type Entity, type EntityType, counted } from '@recurrsive/core';
-import { circleWords, CONNECTIONS_SHOWN, exportGraphSnapshot, graphExportFormatOf, GRAPH_EXPORT_FORMATS, mapWords, renderGraphExport, type ExtendedGraphClient, type GraphStats } from '@recurrsive/graph';
+import { circleWords, CONNECTIONS_SHOWN, graphExportFormatOf, GRAPH_EXPORT_FORMATS, mapWords, type ExtendedGraphClient, type GraphStats } from '@recurrsive/graph';
 import { loadConfig } from '../config/loader.js';
 import { openProjectGraph, outputDirOf } from '../local/analysis-output.js';
 import {
@@ -135,11 +135,14 @@ async function exportGraph(client: ExtendedGraphClient, project: string, file: s
     process.exitCode = 1;
     return;
   }
-  const snapshot = await exportGraphSnapshot(client, project);
+  const { totalEntities, totalRelationships } = await client.getStats();
   const path = resolve(file);
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, renderGraphExport(snapshot, format), 'utf-8');
-  success(`${plural(snapshot.stats.entity_count, 'entity', 'entities')} and ${plural(snapshot.stats.relationship_count, 'relationship')} written to ${dim(path)} (${format})`);
+  // Written beside it and put in its place once whole: a file cut short is never taken for the graph
+  const part = `${path}.part`;
+  await writeFile(part, client.export(project, format), 'utf-8');
+  await rename(part, path);
+  success(`${plural(totalEntities, 'entity', 'entities')} and ${plural(totalRelationships, 'relationship')} written to ${dim(path)} (${format})`);
 }
 
 /** `long…`: a name cut to what a table column holds. */

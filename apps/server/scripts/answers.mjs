@@ -362,8 +362,8 @@ export function readAnswers() {
       for (const { redirects, status, media, sent } of answersIn(handler.body, checker.getSymbolAtLocation(reply.name), checker)) {
         const type = sent && checker.getTypeAtLocation(sent);
         const kinds = !sent ? [] : media ? valuesOf(media, checker).map((kind) => kind.split(';')[0]) : [type.flags & ts.TypeFlags.StringLike ? 'text/plain' : 'application/json'];
-        // A text sent as a kind of content of its own is a file (a report, a page), not a JSON text
-        const holds = media && type.flags & ts.TypeFlags.StringLike ? undefined : type;
+        // A text, or a stream of it, sent as a kind of content of its own is a file (a report, a graph), not a JSON value
+        const holds = media && (type.flags & ts.TypeFlags.StringLike || type.getProperty('pipe')) ? undefined : type;
         if (media && kinds.length === 0) unread.add(`${key}: its kind of content, ${media.getText()}`);
         // `reply.status(err.statusCode).send({ …, code: err.code })`: what the errors made on the way say
         const [statusOf, codeOf] = [errorRead(status, checker), errorRead(written(sent, 'code'), checker)];

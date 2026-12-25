@@ -885,7 +885,10 @@ they remain in the git history.
   entity with its name, type, qualified name and file, an edge for each
   relationship with its type. `recurrsive graph --export <file>` writes the
   same file from a local analysis (GraphML by the file's extension or
-  `--format graphml`). The button on the history page that said "Export
+  `--format graphml`). It is written as it is read, a piece at a time, so a
+  graph of any size takes little memory; and the server reads graphs on
+  threads of their own, so a search of a very large one keeps nobody else
+  waiting. The button on the history page that said "Export
   current analysis" and gave the graph alone is gone.
 - A schedule is edited where it is listed. The Schedules page opens a
   schedule in the form that made it: its name, its time, every format it

@@ -86,8 +86,7 @@ function handsOnItsOwnArguments(spread: ts.SpreadElement): boolean {
 
 /** Where a spread stays, with what keeps the list short. Matched by file and a piece of the call. */
 const BOUNDED: Array<{ file: string; text: string; why: string }> = [
-  { file: 'packages/graph/src/providers/sqlite.ts', text: '.get(...of)', why: 'the values of one statement the code writes: none or one' },
-  { file: 'packages/graph/src/providers/sqlite.ts', text: '.all(...of, limit, offset)', why: 'the values of one statement the code writes: at most three' },
+  { file: 'packages/graph/src/providers/sqlite.ts', text: '.all(...values)', why: 'the type a listing is asked for: none or one' },
   { file: 'packages/graph/src/providers/sqlite.ts', text: '.all(...params)', why: 'the values of one statement the code writes: one or two' },
   { file: 'packages/graph/src/providers/sqlite.ts', text: '.get(...type)', why: 'the type a listing is asked for: none or one' },
   { file: 'packages/graph/src/providers/sqlite.ts', text: '.all(...type, limit, offset)', why: 'the type a listing is asked for, none or one, and a page: at most three' },
