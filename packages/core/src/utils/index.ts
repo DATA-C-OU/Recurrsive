@@ -31,7 +31,7 @@ export {
 
 export { batchProcess, turn } from './async.js';
 export { inListingOrder, inTextOrder, ruleOfFinding } from './order.js';
-export { schemaFields, schemaWords, type SchemaField } from './schema.js';
+export { schemaFields, schemaMismatches, schemaWords, type SchemaField } from './schema.js';
 export { addUnder, appendAll, largest } from './lists.js';
 export { ANY_ITEM, ANY_NAME, isItem, leftAfterReading } from './value-path.js';
 

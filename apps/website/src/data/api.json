@@ -7800,12 +7800,6 @@
      "says": "Rules turned off, in analyzers that ran."
     },
     {
-     "name": "evidenceSkipped",
-     "takes": "list of EvidenceCoverageSkip",
-     "required": true,
-     "says": "Rules skipped because declared required evidence was not available."
-    },
-    {
      "name": "dimensions",
      "takes": "object with architecture, security, reliability, developer_experience, product, data, documentation, ai, operational",
      "required": true,
@@ -7826,6 +7820,12 @@
      "takes": "true or false",
      "required": true,
      "says": "Every rule ran, and the rules that read code read all of the project's source."
+    },
+    {
+     "name": "evidenceSkipped",
+     "takes": "list of EvidenceCoverageSkip",
+     "required": false,
+     "says": "Rules skipped because declared required evidence was not available. Absent in coverage recorded before it was."
     },
     {
      "name": "evidencePartial",

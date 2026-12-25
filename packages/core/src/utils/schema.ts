@@ -5,7 +5,7 @@
  * and the MCP tools declare what they take as schemas, and the API's answers
  * are described by them, which a program reads; the references people read
  * are printed from the same schemas through this, so they say what is
- * checked.
+ * checked; and an answer is held to its schema here.
  *
  * @packageDocumentation
  */
@@ -130,4 +130,64 @@ export function schemaFields(schema: unknown): SchemaField[] {
     }, ...(inside ? schemaFields(inside.schema).map((f) => ({ ...f, name: `${name}${inside.at}.${f.name}` })) : [])];
   });
   return [...fields.filter(([f]) => f?.required), ...fields.filter(([f]) => !f?.required)].flat();
+}
+
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+/** A schema with what it refers to in its place, and one of several parts as one object that has every field of each. */
+function whole(schema: Schema, shapes: Schema): Schema {
+  if (typeof schema['$ref'] === 'string') {
+    const shape = shapes[nameOf(schema['$ref'])];
+    if (!isSchema(shape)) throw new Error(`Nothing is described as ${schema['$ref']}`);
+    return whole(shape, shapes);
+  }
+  if (!Array.isArray(schema['allOf'])) return schema;
+  const parts = schema['allOf'].filter(isSchema).map((part) => whole(part, shapes));
+  return {
+    type: 'object',
+    properties: Object.fromEntries(parts.flatMap((p) => Object.entries(p['properties'] ?? {}))),
+    required: parts.flatMap((p) => list(p['required'])),
+  };
+}
+
+const IS: Readonly<Record<string, (value: unknown) => boolean>> = {
+  string: (v) => typeof v === 'string', number: (v) => typeof v === 'number', integer: Number.isInteger, boolean: (v) => typeof v === 'boolean',
+  null: (v) => v === null, array: Array.isArray, object: isSchema,
+};
+
+/**
+ * Where a value is not what a schema of an answer says, a sentence for each
+ * place: a field that is missing, one of another kind or outside its values,
+ * and one that nothing describes, which is how something internal gets out.
+ * A list's entries are said once, however many of them it holds of. The
+ * sentence names the place and never the value: it can be printed of data
+ * that is not the reader's to see.
+ *
+ * It reads the schemas the API's description is made of, and no more of JSON
+ * Schema than they use.
+ * @param shapes - The schemas a reference names, by name.
+ */
+export function schemaMismatches(value: unknown, schema: unknown, shapes: Readonly<Record<string, unknown>> = {}, at = ''): string[] {
+  if (!isSchema(schema)) return [];
+  const of = whole(schema, shapes);
+  const here = at === '' ? 'the whole' : at;
+  if (Array.isArray(of['anyOf'])) {
+    // As the one it is closest to says it
+    return of['anyOf'].map((s) => schemaMismatches(value, s, shapes, at)).sort((a, b) => a.length - b.length)[0] ?? [];
+  }
+  if (Array.isArray(of['enum'])) return of['enum'].includes(value) ? [] : [`${here} is not one of ${of['enum'].join(', ')}`];
+  const types = [of['type']].flat().filter((t): t is string => typeof t === 'string');
+  if (types.length > 0 && !types.some((t) => IS[t]?.(value))) return [`${here} is not ${types.join(' or ')}`];
+  if (Array.isArray(value)) return [...new Set(value.flatMap((v) => schemaMismatches(v, of['items'], shapes, `${at}[]`)))];
+  if (!isSchema(value) || !types.includes('object')) return [];
+  const properties = isSchema(of['properties']) ? of['properties'] : {};
+  const others = of['additionalProperties'];
+  const under = (name: string): string => (at === '' ? name : `${at}.${name}`);
+  return [...new Set([
+    ...list(of['required']).map(String).filter((name) => !(name in value)).map((name) => `${under(name)} is not there`),
+    ...Object.entries(value).flatMap(([name, held]) => {
+      if (Object.hasOwn(properties, name)) return schemaMismatches(held, properties[name], shapes, under(name));
+      return isSchema(others) ? schemaMismatches(held, others, shapes, under('*')) : [`${under(name)} is not described`];
+    }),
+  ])];
 }

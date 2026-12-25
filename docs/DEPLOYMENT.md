@@ -62,8 +62,6 @@ For each release:
 3. Select only affected services. `scripts/deployed.mjs` is the source of truth for build inputs: changes under `packages/` affect the server; changes under `apps/website/` affect the website; dashboard changes are limited to its own build inputs and shared workspace files.
 4. After deployment, run the commit check below for all three public services. It reports when an earlier commit is still valid because none of that service's build inputs changed.
 
-For PR #128, deploy **server** and **website** from `main`; the dashboard's build inputs did not change. The expected merged main commit after the handoff update is `e0a7d76`. Do not mark the rule live until the commit check passes and a real production analysis confirms the expected rule is active.
-
 EasyPanel's current service lifecycle guidance: [App Service — Deploy, Restart and deployment output](https://easypanel.io/docs/services/app).
 
 ## Which commit is running
@@ -96,6 +94,18 @@ code, needs no deploy of this one, and the command says so. `--wait` asks
 again until they are up to date or the seconds are up: a process that has
 restarted is not yet the build that was asked for, and the three services
 build separately.
+
+Then, what a program is answered. The tests hold what this version writes to
+the document the API publishes of itself; a real server also answers from what
+earlier versions kept. This asks it everything that only reads, of every
+project the account may see, and holds each answer to that document:
+
+```bash
+ANSWERS_USER=… ANSWERS_PASSWORD=… node scripts/api-answers.mjs --server https://api.example.com
+```
+
+It changes nothing, prints the names of fields and never what is in them, and
+exits with 1 when an answer is not as described.
 
 Then, what a person sees, in a real browser, page by page:
 

@@ -1,5 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { schemaFields, schemaWords } from '../../utils/schema.js';
+import { schemaFields, schemaMismatches, schemaWords } from '../../utils/schema.js';
+
+describe('a value held to a schema', () => {
+  const shapes = {
+    Place: { type: 'object', properties: { file: { type: 'string' }, line: { type: 'number' } }, required: ['file'] },
+    Tree: { type: 'object', properties: { inside: { type: 'array', items: { $ref: '#/components/schemas/Tree' } } }, required: ['inside'] },
+  };
+  const place = { $ref: '#/components/schemas/Place' };
+
+  it('says each place that is not as the schema says, and never the value', () => {
+    const schema = { type: 'object', properties: { places: { type: 'array', items: place }, state: { type: 'string', enum: ['open', 'closed'] }, by: { type: 'object', additionalProperties: { type: 'number' } }, free: { type: 'object', additionalProperties: {} } }, required: ['places', 'state'] };
+    expect(schemaMismatches({ places: [{ file: 'a.ts', line: 1 }], state: 'open', by: { a: 1 }, free: { any: [1] } }, schema, shapes)).toEqual([]);
+    const said = schemaMismatches({ places: [{ line: '1' }, { file: 'a.ts', password_hash: 's3cret' }, { file: 'b.ts', password_hash: 's3cret' }], by: { a: 'x' } }, schema, shapes);
+    expect(said).toEqual(['state is not there', 'places[].file is not there', 'places[].line is not number', 'places[].password_hash is not described', 'by.* is not number']);
+    expect(schemaMismatches({ places: 's3cret', state: 's3cret' }, schema, shapes)).toEqual(['places is not array', 'state is not one of open, closed']);
+  });
+
+  it('takes one of several, every part of one made of parts, and a shape that holds itself', () => {
+    const ranked = { allOf: [place, { type: 'object', properties: { rank: { type: ['number', 'null'] } }, required: ['rank'] }] };
+    expect(schemaMismatches({ file: 'a.ts', rank: null }, ranked, shapes)).toEqual([]);
+    expect(schemaMismatches({ file: 'a.ts' }, ranked, shapes)).toEqual(['rank is not there']);
+    expect(schemaMismatches(null, { anyOf: [place, { type: 'null' }] }, shapes)).toEqual([]);
+    expect(schemaMismatches({ file: 1 }, { anyOf: [{ type: 'array', items: place }, place] }, shapes)).toHaveLength(1);
+    expect(schemaMismatches({ inside: [{ inside: [] }, { inside: [{}] }] }, { $ref: '#/components/schemas/Tree' }, shapes)).toEqual(['inside[].inside[].inside is not there']);
+    expect(schemaMismatches(7, {}, shapes)).toEqual([]);
+    expect(() => schemaMismatches({}, { $ref: '#/components/schemas/Nothing' }, shapes)).toThrow('Nothing is described as #/components/schemas/Nothing');
+  });
+});
 
 describe('a JSON Schema in words', () => {
   it('says what a value is, with its bounds and what it is when not given', () => {
