@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { counted, effortSaid, estimated, firstVersionOutside, hoursSaid, inVersionRanges, isPreRelease, plural, versionBefore } from '../../utils/text.js';
+import { effortSaid, estimated, firstVersionOutside, inVersionRanges, isPreRelease, versionBefore } from '../../utils/text.js';
+import { counted, hoursSaid, plural } from '../../words.js';
 
 describe('versionBefore', () => {
   it('orders releases by their numbers, however many there are', () => {
@@ -85,7 +86,6 @@ describe('an estimate', () => {
   });
 
   it('is written the same on every surface: the figure, "h", and the size', () => {
-    // The same examples hold the dashboard's formatHours to this (apps/dashboard/src/__tests__/lib/format.test.ts)
     expect([0.6, 1, 13, 350, 2800, 28_000].map(hoursSaid)).toEqual(['0.6 h', '1 h', '13 h', '350 h', '2,800 h', '28,000 h']);
     expect(effortSaid({ estimated_hours: 350, t_shirt: 'xl' })).toBe('350 h, size XL');
     expect(effortSaid({ t_shirt: 'm' })).toBe('size M');
@@ -212,7 +212,7 @@ describe('every count a person reads', () => {
     { file: 'apps/server/src/routes/push-hook.ts', text: '${pushed} of ${', why: 'a branch of a repository' },
     { file: 'packages/analyzers/src/rules/server-client.ts', text: '${c.callee} of ${c.client}', why: 'a method of a client' },
   ];
-  const HELPERS_OWN = ['packages/core/src/utils/text.ts', 'apps/dashboard/src/lib/format.ts', 'apps/website/src/lib/results.ts'];
+  const HELPERS_OWN = ['packages/core/src/words.ts', 'apps/dashboard/src/lib/format.ts', 'apps/website/src/lib/results.ts'];
 
   it('none writes a count without its separators beside "more" or "of", or formats a number itself', () => {
     const roots = ['apps', 'packages'].flatMap((top) =>

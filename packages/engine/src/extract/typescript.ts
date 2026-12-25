@@ -55,6 +55,7 @@ import type { Binding } from './ts-syntax.js';
 import { ownTextOf } from './ts-text.js';
 import { extractNest, nestApplication } from './ts-nest.js';
 import { frameworkOfPackage, isPackageName, isRuntimeModule, packageNameOf } from './frameworks.js';
+import { moduleOfTs, writtenTs } from './written.js';
 
 /** Import specifier → LLM provider. */
 const PROVIDER_MODULES: Array<[RegExp, LlmProvider]> = [
@@ -440,6 +441,7 @@ function uncheckedByChoice(node: ts.Node, sf: ts.SourceFile): boolean {
 
 export function extractTypeScript(path: string, content: string, kind: ts.ScriptKind = scriptKindOf(path), followed = true): FileFacts {
   const sf = parseSource(path, content, true, kind);
+  const module = moduleOfTs(sf);
   const erased = erasedImports(sf, path);
   const out: FileFacts = noFacts();
 
@@ -545,6 +547,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
       lineCount: (l.endLine ?? l.line) - l.line + 1,
       complexity,
       parameterCount: params,
+      ...(kind === 'function' || kind === 'method' ? writtenTs(node, name, module, sf) : {}),
       ...handedTo(node, kind),
     });
   };

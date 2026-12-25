@@ -2,8 +2,11 @@
  * @module Formatting helpers
  *
  * Shared, locale-stable formatting. Missing values render as an em dash,
- * never as a made-up number.
+ * never as a made-up number. How a count and hours are written is every
+ * surface's (`words.ts` of the core).
  */
+
+import { hoursSaid, plural } from '../../../../packages/core/src/words';
 
 export const DASH = '—';
 
@@ -102,14 +105,13 @@ export function formatPercent(ratio: number | null | undefined): string {
 }
 
 /**
- * Hours as every surface writes them: `0.6 h`, `13 h`, `2,800 h` (`hoursSaid`
- * in `@recurrsive/core`; a test holds the two to the same examples). The
+ * Hours as every surface writes them: `0.6 h`, `13 h`, `2,800 h`. The
  * server gives an estimate at the precision an estimate has, so nothing is
  * rounded here beyond the tenth every figure is given to.
  */
 export function formatHours(hours: number | null | undefined): string {
   if (hours === null || hours === undefined || !Number.isFinite(hours)) return DASH;
-  return `${hours.toLocaleString('en', { maximumFractionDigits: 1 })} h`;
+  return hoursSaid(hours);
 }
 
 /**
@@ -135,10 +137,7 @@ export function humanize(value: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-/** "1 rule", "3 rules". */
-export function plural(n: number, one: string, many = `${one}s`): string {
-  return `${formatCount(n)} ${n === 1 ? one : many}`;
-}
+export { plural };
 
 /** Minutes → the largest whole unit that fits ("7 days", "12 hours", "45 minutes"). */
 export function formatMinutes(minutes: number): string {

@@ -9,7 +9,8 @@
 export { generateId, stableId, RECURRSIVE_ID_NAMESPACE } from './id.js';
 
 export { nowISO, formatDuration, formatRunTime } from './datetime.js';
-export { counted, effortSaid, estimated, hoursSaid, listed, plural, versionBefore, isPreRelease, inVersionRanges, firstVersionOutside } from './text.js';
+export { counted, hoursSaid, listed, plural } from '../words.js';
+export { effortSaid, estimated, versionBefore, isPreRelease, inVersionRanges, firstVersionOutside } from './text.js';
 export { historyEvidenceOf, commitLine, evidenceLines, repairsItsFiles } from './evidence.js';
 export { COMPLEX, SCREEN_LINES, COMPLEX_AT_ANY_LENGTH, isComplexFunction } from './complexity.js';
 export { SECRET_PATTERNS, SECRET_NAME, REDACTED_KEY_MATERIAL, secretPreview, redactSecrets, redactSecretLines } from './secrets.js';

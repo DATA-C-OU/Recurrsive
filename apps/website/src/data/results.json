@@ -1,7 +1,7 @@
 {
  "made": {
   "on": "2026-12-25",
-  "by": "2399223d39",
+  "by": "f1bd2e730e",
   "cores": 4
  },
  "example": {
@@ -12,9 +12,9 @@
    "repository": "https://github.com/OWASP/NodeGoat",
    "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8"
   },
-  "analyzed_at": "2026-12-25T13:57:09.088Z",
+  "analyzed_at": "2026-12-25T15:50:34.838Z",
   "findings": 8,
-  "rules": 53,
+  "rules": 54,
   "gate": {
    "verdict": "fail",
    "says": "3 open opportunities fail the gate (at or above \"high\")."
@@ -1801,7 +1801,7 @@
    "commit": "c5cb68a708",
    "files": 111,
    "lines": 1837,
-   "seconds": 1.5,
+   "seconds": 1.8,
    "findings": 8,
    "opportunities": 5
   },
@@ -1814,8 +1814,8 @@
    "files": 162,
    "lines": 3064,
    "seconds": 1.4,
-   "findings": 8,
-   "opportunities": 7
+   "findings": 9,
+   "opportunities": 8
   },
   {
    "name": "PyGoat",
@@ -1825,9 +1825,9 @@
    "commit": "ade9cd1f91",
    "files": 536,
    "lines": 7653,
-   "seconds": 1.7,
-   "findings": 82,
-   "opportunities": 16
+   "seconds": 1.8,
+   "findings": 84,
+   "opportunities": 17
   },
   {
    "name": "OWASP Juice Shop",
@@ -1837,21 +1837,21 @@
    "commit": "2ce4a9b3f6",
    "files": 1500,
    "lines": 71304,
-   "seconds": 7,
-   "findings": 108,
-   "opportunities": 27
+   "seconds": 7.7,
+   "findings": 120,
+   "opportunities": 28
   },
   {
    "name": "Recurrsive",
    "what": "this product, by itself",
    "language": "TypeScript",
    "repository": "https://github.com/DATA-C-OU/Recurrsive",
-   "commit": "2399223d39",
-   "files": 1110,
-   "lines": 95390,
-   "seconds": 13.5,
-   "findings": 6,
-   "opportunities": 3
+   "commit": "f1bd2e730e",
+   "files": 1122,
+   "lines": 95438,
+   "seconds": 16.1,
+   "findings": 7,
+   "opportunities": 4
   }
  ]
 }

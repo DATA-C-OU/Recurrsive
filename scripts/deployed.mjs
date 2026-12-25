@@ -35,7 +35,7 @@ const SHARED = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.docke
 /** What each service's image is built from (docker/Dockerfile*): a change anywhere else does not change the image. */
 const BUILT_FROM = {
   server: [...SHARED, 'apps/server', 'packages', 'turbo.json', 'tsconfig.base.json', 'docker/Dockerfile'],
-  dashboard: [...SHARED, 'apps/dashboard', 'packages/brand', 'packages/pages', 'docker/Dockerfile.dashboard'],
+  dashboard: [...SHARED, 'apps/dashboard', 'packages/brand', 'packages/pages', 'packages/core/src/words.ts', 'docker/Dockerfile.dashboard'],
   website: [...SHARED, 'apps/website', 'packages/brand', 'packages/pages', 'docker/Dockerfile.website'],
 };
 /**

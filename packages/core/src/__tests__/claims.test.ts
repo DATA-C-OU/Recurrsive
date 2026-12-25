@@ -188,14 +188,21 @@ describe('where the repository lives', () => {
 });
 
 describe('what a person reads for an opportunity\'s kind', () => {
-  it('is the same words in the dashboard as on every other surface, and never names a kind as the whole list is named', async () => {
-    const product = (await import('../types/opportunities.js')).OPPORTUNITY_KINDS;
-    const dashboard = (await import(join(ROOT, 'apps/dashboard/src/lib/opportunity-kinds.ts'))).OPPORTUNITY_KINDS as Record<string, { one: string; many: string }>;
-    expect(dashboard).toEqual(product);
+  it('has words for every kind, and never names a kind as the whole list is named', async () => {
+    const { OPPORTUNITY_KINDS: product, OpportunityTypeSchema } = await import('../types/opportunities.js');
+    expect(Object.keys(product).sort()).toEqual([...OpportunityTypeSchema.options].sort());
     // The list is "opportunities": no kind is called that, so a count of one kind is never read as the count of all
     for (const kind of Object.values(product)) {
       expect(kind.one).not.toMatch(/^opportunit/);
       expect(kind.many).not.toMatch(/^opportunit/);
     }
+  });
+});
+
+describe('words.ts, how every surface writes', () => {
+  it('imports nothing: the dashboard reads the file as it is, built apart from the rest of this package', () => {
+    const text = readFileSync(join(ROOT, 'packages/core/src/words.ts'), 'utf8');
+    expect(text).not.toMatch(/^\s*(?:import|export)\b[^;]*\bfrom\s/m);
+    expect(text).not.toMatch(/\bimport\s*\(|\brequire\s*\(/);
   });
 });

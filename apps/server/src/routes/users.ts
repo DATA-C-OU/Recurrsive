@@ -35,7 +35,8 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
     const [users, signedIn, sessions, keys] = await Promise.all([listUsers(), lastSignIns(), openSessions(), listApiKeys()]);
     const data = users.map((u) => ({
       ...u,
-      lastSignInAt: signedIn.get(u.id) ?? null,
+      // An account that has not signed in since this is recorded: its newest open session says when it did
+      lastSignInAt: signedIn.get(u.id) ?? sessions.filter((s) => s.userId === u.id).map((s) => s.createdAt).sort().at(-1) ?? null,
       sessions: sessions.filter((s) => s.userId === u.id).length,
       apiKeys: keys.filter((k) => k.userId === u.id).length,
     }));

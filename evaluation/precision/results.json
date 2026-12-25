@@ -1,6 +1,6 @@
 {
   "measured_at": "2026-12-25",
-  "recurrsive_commit": "7ce2148083b0cb66f6ff11ab4e5e95c9998ea6c4",
+  "recurrsive_commit": "f1bd2e730e20265d7c398c2a20f3d91e3eabf1f4",
   "overall": {
     "true_positive": 87,
     "false_positive": 8,
@@ -114,7 +114,7 @@
     }
   ],
   "labelled_by_others_than_the_audit": {
-    "true_positive": 93,
+    "true_positive": 98,
     "false_positive": 0,
     "debatable": 0,
     "true_positives_missed": 3
@@ -308,6 +308,22 @@
         "debatable": 4,
         "precision": 0.8
       }
+    },
+    {
+      "rule": "architecture.copied-function",
+      "true_positive": {
+        "flagged": 5,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "debatable": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "precision": 1
     },
     {
       "rule": "architecture.hotspot",

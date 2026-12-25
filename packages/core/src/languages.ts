@@ -27,7 +27,7 @@
 
 import { CODE_BY_EXTENSION, CODE_OF_SEVERAL, NO_CODE } from './file-kinds.js';
 import type { Ecosystem } from './types/facts.js';
-import { listed } from './utils/text.js';
+import { listed } from './words.js';
 
 interface ProgrammingLanguage {
   /** The language's name as it is written in a sentence. */

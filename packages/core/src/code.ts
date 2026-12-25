@@ -11,7 +11,7 @@
 import { z } from 'zod';
 import type { SourceLocation, WayStep } from './types/opportunities.js';
 import { largest } from './utils/lists.js';
-import { counted, plural } from './utils/text.js';
+import { counted, plural } from './words.js';
 import { redactSecrets } from './utils/secrets.js';
 
 /** Lines of a file, from one to another. */
@@ -63,32 +63,6 @@ export function inCode(code: string, most = MOST_QUOTED): string {
   const ticks = '`'.repeat(largest(text.match(/`+/g)?.map((run) => run.length) ?? [], 0) + 1);
   const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : '';
   return `${ticks}${pad}${text}${pad}${ticks}`;
-}
-
-/** A text's pieces, each code or not, as CommonMark reads code spans: a run of backticks opens one, the next run as long closes it. */
-export function inlinePieces(text: string): Array<{ text: string; code: boolean }> {
-  const runs = [...text.matchAll(/`+/g)].map((m) => ({ at: m.index, end: m.index + m[0].length, closedBy: -1 }));
-  const nextOfLength = new Map<number, number>();
-  for (let i = runs.length - 1; i >= 0; i--) {
-    const length = runs[i]!.end - runs[i]!.at;
-    runs[i]!.closedBy = nextOfLength.get(length) ?? -1;
-    nextOfLength.set(length, i);
-  }
-  const pieces: Array<{ text: string; code: boolean }> = [];
-  let from = 0;
-  for (let i = 0; i < runs.length; i++) {
-    const open = runs[i]!;
-    const close = runs[open.closedBy];
-    if (!close) continue; // nothing closes it: backticks as written
-    if (open.at > from) pieces.push({ text: text.slice(from, open.at), code: false });
-    const inside = text.slice(open.end, close.at);
-    // A space at each end keeps a backtick at the edge of the code apart from those around it
-    pieces.push({ text: inside.startsWith(' ') && inside.endsWith(' ') && inside.trim() !== '' ? inside.slice(1, -1) : inside, code: true });
-    from = close.end;
-    i = open.closedBy;
-  }
-  if (from < text.length) pieces.push({ text: text.slice(from), code: false });
-  return pieces;
 }
 
 // ── The lines shown for a place ───────────────────────────────────────────

@@ -143,7 +143,6 @@ export {
   placeLine,
   placeShown,
   inCode,
-  inlinePieces,
   excerptOf,
   numberedLine,
   renderExcerpt,
@@ -159,6 +158,7 @@ export {
   sourceUrl,
   commitUrl,
 } from './code.js';
+export { inlinePieces } from './words.js';
 export type { CodeExcerpt, CodePlace, CodeSource, ExcerptSize, HostedRepository, KeptCode, PlaceAbout, PlaceWithCode } from './code.js';
 
 // ─── Utilities ───────────────────────────────────────────────────────────────

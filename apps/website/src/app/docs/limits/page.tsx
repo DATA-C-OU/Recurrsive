@@ -41,7 +41,7 @@ export default function LimitsPage() {
         <p>
           Go is read as TypeScript, JavaScript and Python are, and {READ_GO.length} of the {READ_CODE.length} rules that read code check it so far: request data written into SQL, given to a shell
           or choosing the address the server connects to, HTTP requests that may wait without end, dropped errors, certificates that are not checked,
-          complex functions, what the git history says of the code, undocumented variables, duplicate routes and drift from an OpenAPI description.
+          complex functions, copied functions, what the git history says of the code, undocumented variables, duplicate routes and drift from an OpenAPI description.
           Those that read calls to language models do not read Go yet, and an analysis of a Go project says so.
         </p>
         <p>

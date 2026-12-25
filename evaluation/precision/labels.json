@@ -817,6 +817,22 @@
           "label": "true_positive",
           "reason": "No file imports it, and the barrel types/index.ts does not pass it on.",
           "by": "the rule's author, by searching the repository at the commit for every mention of the file's name and path"
+        },
+        {
+          "rule": "architecture.copied-function",
+          "file": "components/setup/profile-step.tsx",
+          "line": 36,
+          "label": "true_positive",
+          "reason": "`debounce` is written the same in components/utility/profile-settings.tsx, but for layout.",
+          "by": "the rule's author, by reading the copies side by side at the commit"
+        },
+        {
+          "rule": "architecture.copied-function",
+          "file": "components/utility/profile-settings.tsx",
+          "line": 230,
+          "label": "true_positive",
+          "reason": "`debounce` is written the same in components/setup/profile-step.tsx, but for layout.",
+          "by": "the rule's author, by reading the copies side by side at the commit"
         }
       ]
     },
@@ -1407,6 +1423,30 @@
           "label": "true_positive",
           "reason": "`CLOUD_COST_CSV_PATH` is written nowhere else in the repository.",
           "by": "the rule's author, by searching the repository at the commit for every mention of the name"
+        },
+        {
+          "rule": "architecture.copied-function",
+          "file": "apps/dashboard/src/app/settings/page.tsx",
+          "line": 37,
+          "label": "true_positive",
+          "reason": "`Feedback` is written the same in apps/dashboard/src/components/account.tsx and apps/dashboard/src/components/api-keys.tsx, but for layout.",
+          "by": "the rule's author, by reading the copies side by side at the commit"
+        },
+        {
+          "rule": "architecture.copied-function",
+          "file": "apps/dashboard/src/components/account.tsx",
+          "line": 20,
+          "label": "true_positive",
+          "reason": "`Feedback` is written the same in apps/dashboard/src/app/settings/page.tsx and apps/dashboard/src/components/api-keys.tsx, but for layout.",
+          "by": "the rule's author, by reading the copies side by side at the commit"
+        },
+        {
+          "rule": "architecture.copied-function",
+          "file": "apps/dashboard/src/components/api-keys.tsx",
+          "line": 27,
+          "label": "true_positive",
+          "reason": "`Feedback` is written the same in apps/dashboard/src/app/settings/page.tsx and apps/dashboard/src/components/account.tsx, but for layout.",
+          "by": "the rule's author, by reading the copies side by side at the commit"
         }
       ]
     },

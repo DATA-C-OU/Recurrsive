@@ -39,18 +39,7 @@ export const OpportunityTypeSchema = z.enum(['opportunity', 'risk', 'debt']);
 /** Inferred TypeScript type for {@link OpportunityTypeSchema}. */
 export type OpportunityType = z.infer<typeof OpportunityTypeSchema>;
 
-/**
- * What a person reads for an opportunity's kind. The whole list is
- * "opportunities", so the kind stored as `opportunity` is said as what it
- * is: an improvement (something to gain: speed, cost, reach), beside a risk
- * (something that can go wrong) and debt (something that costs later). One
- * wording for every surface a person reads; records keep the stored word.
- */
-export const OPPORTUNITY_KINDS: Readonly<Record<OpportunityType, { one: string; many: string }>> = {
-  risk: { one: 'risk', many: 'risks' },
-  debt: { one: 'debt', many: 'debt' },
-  opportunity: { one: 'improvement', many: 'improvements' },
-};
+export { OPPORTUNITY_KINDS } from '../words.js';
 
 /**
  * Severity level following a five-tier model from critical down to

@@ -14,7 +14,7 @@ describe('engineTime', () => {
 });
 
 describe('formatHours', () => {
-  it('writes hours as every surface does (the examples of hoursSaid in @recurrsive/core hold the two together)', () => {
+  it('writes hours as every surface does (`hoursSaid`), and a dash for none', () => {
     expect([0.6, 1, 13, 350, 2800, 28_000].map(formatHours)).toEqual(['0.6 h', '1 h', '13 h', '350 h', '2,800 h', '28,000 h']);
     expect(formatHours(null)).toBe('—');
   });
