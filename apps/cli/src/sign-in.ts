@@ -135,7 +135,7 @@ export async function signInThroughBrowser(server: string, { onAddress, pasted }
  * this program in its person's place, and ends.
  */
 export async function signInWithPassword(server: string, username: string, password: string): Promise<Login> {
-  const { token, user } = await apiPost<{ token: string; user: { role: string } }>('/api/v1/auth/login', { username, password }, { server, auth: false });
+  const { token, user } = await apiPost<{ token: string; user: { role: string } }>('/api/v1/auth/login', { username, password }, { server, token: null });
   const at = await whereToAsk(server);
   // A server without a dashboard gives a session alone, which works an hour
   if (!at) return { server, token };

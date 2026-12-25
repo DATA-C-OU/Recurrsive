@@ -1380,8 +1380,8 @@ Fastify 5. `createServer()` in `src/index.ts`:
 - `apps/dashboard`: Next.js. It talks to the server through its own `/api/v1`
   proxy route.
 - `apps/cli`: commander. `analyze` runs the engine locally and writes
-  `.recurrsive/`. Local commands read those outputs, and server commands use
-  `RECURRSIVE_API_URL` and a token.
+  `.recurrsive/`. Local commands read those outputs, and server commands ask
+  the server through `packages/client`.
 - `apps/mcp`: MCP over stdio. Local tools run the same engine in the
   MCP process and read its graph; the server's tools, resources and prompts
   are those of `packages/tools`. They are tested against the real server
@@ -1407,11 +1407,20 @@ Fastify 5. `createServer()` in `src/index.ts`:
   for an address that is known to be this server's (`isOwnAddress`), whatever a
   request says of itself. The dashboard passes `/mcp`, `/oauth/*` and the two
   documents under `/.well-known` on, never with the browser's session.
+- `packages/client`: how a program on a person's computer asks a server, for
+  the command line and `apps/mcp` alike: which server and as whom (the
+  environment, else what `recurrsive login` kept in `~/.recurrsive/config`,
+  traded for the next before it ends), about which project (the one named, else
+  the one whose repository the program runs in), and what comes back (the
+  envelope, a refusal with its code, no answer in time). What carries a request
+  is a `Connection`, so the server's own routes are asked by the same code. The
+  program beside an agent offers what reads and decides with a person's
+  sign-in; the tools of the admin role take a key given to it.
 - `packages/tools`: what can be asked of a server, as tools: each with its
   arguments (one it does not take is refused by name), whether it reads,
   writes or removes, and the role it needs. A tool asks whatever connection
-  the work it is part of runs through (`connection.ts`): over the network with
-  the key of a process's environment, or another one as somebody. An
+  the work it is part of runs through (`connection.ts`): over the network as
+  this computer does, or another one as somebody. An
   unreachable server, 401, 403 or `NO_ANALYSIS` becomes a message saying what
   whoever asks can do. A tool about a project takes `project`.
   `@recurrsive/tools/mcp` puts them on an MCP server, for both of the above,

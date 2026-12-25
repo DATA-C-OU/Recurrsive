@@ -122,6 +122,7 @@ Always build from the root with `pnpm build`; Turborepo parallelises and caches.
 | `packages/graph` | The SQLite knowledge graph: what each entity is connected to, what depends on it, search |
 | `packages/reasoning` | Optional language-model explanations with a grounding guard |
 | `packages/presentation` | Markdown, HTML and JSON reports |
+| `packages/client` | How a program on a person's computer asks a server: where, as whom, about which project, and what a refusal means |
 | `packages/tools` | What can be asked of a server, as tools an agent calls |
 | `apps/server` | Fastify API (REST and WebSocket), PostgreSQL or SQLite store |
 | `apps/dashboard` | Next.js dashboard |

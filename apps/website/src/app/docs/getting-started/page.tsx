@@ -174,7 +174,7 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
       <Section id="mcp" title="6. Give your coding agent the analysis (MCP)">
         <p>To your server, with the address of your dashboard. The agent opens it, and you say what it may do:</p>
         <Code label="Claude Code">{`claude mcp add --transport http recurrsive https://recurrsive.example.com/mcp`}</Code>
-        <p>To the directories of your machine, with no server:</p>
+        <p>To the directories of your machine, with no server, or with the one you signed in to with <code>recurrsive login</code>:</p>
         <Code label="Claude Code">{`claude mcp add recurrsive -- node /path/to/Recurrsive/apps/mcp/dist/bin.js`}</Code>
         <p>
           The agent reads the same list you do. On your machine it can also ask whether each of its edits helped.{' '}

@@ -83,9 +83,12 @@ describe('what went wrong', () => {
     expect(all[4]).toContain('an admin can give another under Settings → Users');
   });
 
-  it('is said to an agent with what to set in its environment', async () => {
+  it('is said to an agent with what its person does about it: sign in on this computer, or a key for the program', async () => {
     const text = await through(answering(refused(401, 'UNAUTHORIZED', 'Sign in'), { as: 'none' }), () => said(named('list_projects').run({})));
-    expect(text).toContain('Set RECURRSIVE_API_KEY in the MCP server\'s environment');
+    expect(text).toContain('Nobody is signed in to it on this computer: the person runs `recurrsive login <address of its dashboard>` in a terminal, once.');
+    expect(text).toContain('Or set RECURRSIVE_API_KEY in the MCP server\'s environment');
+    const over = await through(answering(refused(401, 'UNAUTHORIZED', 'Signed out'), { as: 'login' }), () => said(named('list_projects').run({})));
+    expect(over).toContain('The sign-in kept on this computer is over: the person runs `recurrsive login` in a terminal again.');
     const revoked = await through(answering(refused(401, 'UNAUTHORIZED', 'Sign in'), { as: 'RECURRSIVE_API_KEY' }), () => said(named('list_projects').run({})));
     expect(revoked).toContain('The server rejected the credentials in RECURRSIVE_API_KEY');
   });

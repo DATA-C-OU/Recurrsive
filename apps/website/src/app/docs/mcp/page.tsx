@@ -81,22 +81,22 @@ url = "https://recurrsive.example.com/mcp"`}</Code>
           input and output. Build it as the command line is built, then name it to your agent. It needs no server.
         </p>
         <Code label="Claude Code">{`claude mcp add recurrsive -- node /path/to/Recurrsive/apps/mcp/dist/bin.js`}</Code>
-        <p>With your server&apos;s address and key it has the server&apos;s tools as well, so one of the two is enough:</p>
         <Code label="The configuration of other clients">{`{
   "mcpServers": {
-    "recurrsive": {
-      "command": "node",
-      "args": ["/path/to/Recurrsive/apps/mcp/dist/bin.js"],
-      "env": { "RECURRSIVE_API_URL": "https://recurrsive.example.com", "RECURRSIVE_API_KEY": "<api key>" }
-    }
+    "recurrsive": { "command": "node", "args": ["/path/to/Recurrsive/apps/mcp/dist/bin.js"] }
   }
 }`}</Code>
+        <p>
+          Where you signed in with <code>recurrsive login</code>, it asks your server too, as you: nothing to add to the lines above, and one of the two
+          connections is enough. Without being told, it means the project of the repository it runs in. It reads and decides; what administers a
+          server is left out unless you give it a key made for that.
+        </p>
         <Table
           head={['Variable', 'What it is for']}
           rows={[
-            [<code key="v">RECURRSIVE_API_URL</code>, 'The address of the Recurrsive server the tools of the second list ask.'],
-            [<code key="v">RECURRSIVE_API_KEY</code>, 'Your API key on it.'],
-            [<code key="v">RECURRSIVE_PROJECT</code>, 'The project they are about when a call does not name one with project, by id or slug.'],
+            [<code key="v">RECURRSIVE_API_URL</code>, 'The Recurrsive server the tools of the second list ask, when it is not the one you signed in to.'],
+            [<code key="v">RECURRSIVE_API_KEY</code>, 'An API key on it, in place of your sign-in: where nobody can sign in, or for the tools of an admin.'],
+            [<code key="v">RECURRSIVE_PROJECT</code>, 'The project they are about when a call does not name one with project, by id or slug, when it is not the one of the repository.'],
             [<code key="v">RECURRSIVE_LLM_API_KEY</code>, 'A language model’s key, for the two tools that can ask one: analyze_project with include_reasoning, and explain_entity.'],
           ]}
         />

@@ -14,14 +14,14 @@
  *   "mcpServers": {
  *     "recurrsive": {
  *       "command": "node",
- *       "args": ["/path/to/Recurrsive/apps/mcp/dist/bin.js"],
- *       "env": { "RECURRSIVE_API_URL": "https://recurrsive.example.com", "RECURRSIVE_API_KEY": "…" }
+ *       "args": ["/path/to/Recurrsive/apps/mcp/dist/bin.js"]
  *     }
  *   }
  * }
  * ```
  *
- * The `env` block is only needed for the server-backed tools.
+ * The server-backed tools ask the server `recurrsive login` signed in to on
+ * this computer, as whoever did.
  *
  * ## Programmatic Usage
  *

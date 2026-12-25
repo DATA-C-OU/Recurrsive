@@ -38,6 +38,7 @@
   },
   "dependencies": {
     "@recurrsive/analyzers": "workspace:*",
+    "@recurrsive/client": "workspace:*",
     "@recurrsive/core": "workspace:*",
     "@recurrsive/engine": "workspace:*",
     "@recurrsive/graph": "workspace:*",

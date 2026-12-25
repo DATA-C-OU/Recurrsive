@@ -42,7 +42,24 @@ docker build --file docker/Dockerfile.package --build-arg PACKAGE=mcp --tag recu
 claude mcp add recurrsive -- docker run --rm -i --user "$(id -u):$(id -g)" --volume "$PWD:/repo" recurrsive-mcp
 ```
 
-With a Recurrsive server as well:
+Other clients take the same command in their configuration:
+
+```json
+{
+  "mcpServers": {
+    "recurrsive": { "command": "node", "args": ["/path/to/Recurrsive/apps/mcp/dist/bin.js"] }
+  }
+}
+```
+
+### With a Recurrsive server
+
+Sign in once on the computer (`recurrsive login <address of your dashboard>`): the
+command line and this program share it, with nothing to add to the configuration.
+The tools of the server act as you, about the project of the repository the
+program runs in when a call names none. They read and decide. Those that
+administer a server (webhooks, the audit trail) are left out unless the program
+is given a key of its own, in its environment:
 
 ```bash
 claude mcp add recurrsive \
@@ -51,28 +68,14 @@ claude mcp add recurrsive \
   -- node /path/to/Recurrsive/apps/mcp/dist/bin.js
 ```
 
-Other clients take the same command in their configuration:
-
-```json
-{
-  "mcpServers": {
-    "recurrsive": {
-      "command": "node",
-      "args": ["/path/to/Recurrsive/apps/mcp/dist/bin.js"],
-      "env": { "RECURRSIVE_API_URL": "https://recurrsive.example.com", "RECURRSIVE_API_KEY": "<api key>" }
-    }
-  }
-}
-```
-
 ### Environment
 
 | Variable | Used by | Meaning |
 | --- | --- | --- |
-| `RECURRSIVE_API_URL` | server-backed tools | The server's address (default `http://localhost:3000`) |
-| `RECURRSIVE_API_KEY` | server-backed tools | An API key, sent as `X-API-Key`. Each person creates their own in the dashboard under Your account (the menu at the top right) → API keys. A key acts as its owner: never above the owner's current role, and not at all once the owner is disabled. |
+| `RECURRSIVE_API_URL` | server-backed tools | The server's address (default: the one signed in to on this computer, else `http://localhost:3000`) |
+| `RECURRSIVE_API_KEY` | server-backed tools | An API key, sent as `X-API-Key`, in place of the sign-in. Each person creates their own in the dashboard under Your account (the menu at the top right) → API keys. A key acts as its owner: never above the owner's current role, and not at all once the owner is disabled. |
 | `RECURRSIVE_API_TOKEN` | server-backed tools | A session token, sent as `Authorization: Bearer`, used when no API key is set. Session tokens expire. |
-| `RECURRSIVE_PROJECT` | server-backed tools | The project, by id or slug, a tool is about when it is not told one with `project`. A server with one project needs neither; `list_projects` lists them. |
+| `RECURRSIVE_PROJECT` | server-backed tools | The project, by id or slug, a tool is about when it is not told one with `project`. Left out: the one of the repository the program runs in, by the address of its `origin`, or the server's only one; `list_projects` lists them. |
 | `RECURRSIVE_LLM_API_KEY` | `analyze_project` with `include_reasoning`, `explain_entity` | Key for the LLM that writes explanations (`RECURRSIVE_LLM_PROVIDER`, `RECURRSIVE_LLM_MODEL` and `RECURRSIVE_LLM_BASE_URL` optional). Without it `explain_entity` returns the graph context only. |
 
 Requests to the server identify themselves as `recurrsive-mcp/<version>`, which the server's audit log
@@ -84,8 +87,8 @@ The tool returns an error that says what to do (a resource read fails with the s
 
 | Situation | Message |
 | --- | --- |
-| Server not reachable | The server at `<url>` could not be reached: start it or set `RECURRSIVE_API_URL` |
-| HTTP 401 | No credentials are configured (set `RECURRSIVE_API_KEY`), or the server rejected the ones in the named variable |
+| Server not reachable | The server at `<url>` could not be reached: start it, or say where it is |
+| HTTP 401 | Nobody is signed in on this computer, the sign-in is over (`recurrsive login`), or the server rejected the key in the named variable |
 | HTTP 403 | Permission denied, with the server's reason (e.g. "This action requires the admin role") |
 | HTTP 404 `NO_ANALYSIS` | The server has no analysis yet: analyze a project on the server first (dashboard: Analyze) |
 | Other errors | The HTTP status and the server's message |

@@ -16,7 +16,7 @@ stable interface: any release may change it.
 ```typescript
 import { serverTools, through } from '@recurrsive/tools';
 
-// Asked over the network, with the key in the environment
+// Asked over the network, as whoever is signed in on this computer
 const tools = serverTools();
 const inbox = tools.find((tool) => tool.name === 'get_inbox')!;
 await inbox.run({ project: 'my-app' });
@@ -37,8 +37,8 @@ await through({ address: 'here', as: 'person', send }, () => inbox.run({}));
   to do about it.
 
 A connection is the server's address, how a request reaches it and as whom. By
-default it is what the environment says: `RECURRSIVE_API_URL`,
-`RECURRSIVE_API_KEY` (or `RECURRSIVE_API_TOKEN`) and `RECURRSIVE_PROJECT`.
+default it is this computer's (`@recurrsive/client`): the server and the
+sign-in `recurrsive login` kept, or what the environment names.
 
 ## On an MCP server
 

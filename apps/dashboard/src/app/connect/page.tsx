@@ -51,6 +51,7 @@ function Question({ asking, onAnswer }: { asking: AgentAsking; onAnswer: (role: 
       <p className="mb-5 text-sm text-muted">
         {asking.site ? <>It is a program of <span className="font-medium text-ink">{asking.site}</span>.</> : 'The name is what it calls itself.'}{' '}
         The answer goes to <span className="font-medium text-ink">{goesTo(asking.answered_at)}</span>. Go on only if you have just started this yourself.
+        {asking.opens === 'api' && ' A coding agent on that computer can use it too, to read and to decide.'}
       </p>
       <fieldset disabled={busy} className="mb-5">
         <legend className="mb-2 text-sm font-medium text-ink">What it may do</legend>

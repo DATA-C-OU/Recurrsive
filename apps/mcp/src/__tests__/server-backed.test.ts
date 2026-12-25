@@ -246,20 +246,21 @@ describe('configuration and credential errors', () => {
     expect(text).toMatch(/no project "no-such-project"\. Pass `project`.*or set RECURRSIVE_PROJECT/);
   });
 
-  it('an unreachable server says to start it or set RECURRSIVE_API_URL', async () => {
+  it('an unreachable server says to start it or say where it is', async () => {
     const url = `http://127.0.0.1:${await unusedPort()}`;
     const { text, isError } = await withEnv({ RECURRSIVE_API_URL: url }, () => callTool('list_projects'));
     expect(isError).toBe(true);
     expect(text).toContain(`The Recurrsive server at ${url} could not be reached`);
-    expect(text).toContain('set RECURRSIVE_API_URL');
+    expect(text).toContain('or RECURRSIVE_API_URL in the MCP server\'s environment');
     await expect(withEnv({ RECURRSIVE_API_URL: url }, () => client.readResource({ uri: 'recurrsive://projects/list' }))).rejects.toThrow(/could not be reached/);
   });
 
-  it('no credentials: HTTP 401 and how to configure an API key', async () => {
+  it('nobody signed in: HTTP 401, how to sign in once on this computer, and how to give a key', async () => {
     const { text, isError } = await withEnv({ RECURRSIVE_API_KEY: undefined, RECURRSIVE_API_TOKEN: undefined }, () => callTool('list_projects'));
     expect(isError).toBe(true);
     expect(text).toContain('requires authentication (HTTP 401');
-    expect(text).toContain('No credentials are configured. Set RECURRSIVE_API_KEY');
+    expect(text).toContain('Nobody is signed in to it on this computer: the person runs `recurrsive login <address of its dashboard>`');
+    expect(text).toContain('Or set RECURRSIVE_API_KEY');
   });
 
   it('a rejected API key: HTTP 401 naming the variable that holds it', async () => {

@@ -11,7 +11,7 @@
 
 import { McpServer } from '@modelcontextprotocol/server';
 import { VERSION } from '@recurrsive/core';
-import { serverTools } from '../index.js';
+import { registerServerTools } from '../index.js';
 import type { ToolRole } from '../tools/define.js';
 import { registerPrompts, WHICH_PROJECT } from './prompts.js';
 import { registerAnalyticsResources } from './resources/analytics.js';
@@ -49,8 +49,7 @@ export function createRemoteServer(may: (role: ToolRole) => boolean): McpServer 
     { name: 'recurrsive', version: VERSION, description: 'A Recurrsive server: what to fix first in the repositories it analyzes, with the evidence, and the check that a fix landed.' },
     { instructions: INSTRUCTIONS, capabilities: CAPABILITIES },
   );
-  const box = toolboxOf(server);
-  for (const tool of serverTools()) if (may(tool.nature.role ?? 'viewer')) box.add(tool);
+  registerServerTools(toolboxOf(server), may);
   registerServerResources(server, may);
   registerPrompts(server, { here: false, may });
   return server;

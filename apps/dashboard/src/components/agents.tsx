@@ -29,7 +29,7 @@ export const AGENT_MAY: Readonly<Record<Role, { word: string; says: string }>> =
   admin: { word: 'Read, decide and administer', says: 'It also changes webhooks and reads the audit trail.' },
 };
 
-/** The same for a program that is another way to use this server, as its person: the command line. */
+/** The same for a program that is another way to use this server, as its person: the command line. The program beside an agent on that computer asks with it too, and offers no more than reading and deciding. */
 export const COMMAND_LINE_MAY: typeof AGENT_MAY = {
   viewer: { word: 'Read', says: 'Everything you may read. It changes nothing.' },
   analyst: { word: 'Read and decide', says: 'It also adds projects, records decisions and starts analyses.' },

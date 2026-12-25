@@ -61,7 +61,7 @@ const namedIn = (text: string): string[] => [...text.matchAll(/\b[a-z]+(?:_[a-z]
 let client: Client;
 
 beforeAll(async () => {
-  const server = createServer();
+  const server = createServer(() => true); // every role's: what a key of its own opens
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
   client = new Client({ name: 'catalog-test', version: '1.0.0' });

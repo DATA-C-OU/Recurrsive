@@ -80,8 +80,8 @@ export const SENT: readonly Sent[] = [
   {
     to: 'Your own Recurrsive server',
     what: 'What the command or the tool asks for, with your session or API key.',
-    when: 'The command line or the MCP tools are pointed at a server',
-    code: ['apps/cli/src/config.ts', 'apps/cli/src/sign-in.ts', 'packages/tools/src/connection.ts'],
+    when: 'You signed in to a server on your computer, or named one, and ask the command line or the MCP tools something of it',
+    code: ['apps/cli/src/sign-in.ts', 'packages/client/src/machine.ts'],
   },
 ];
 

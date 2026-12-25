@@ -77,6 +77,8 @@ on for a log that renders it.
 - Credentials: `RECURRSIVE_API_KEY` (sent as `X-API-Key`), else
   `RECURRSIVE_API_TOKEN` (bearer), else what `recurrsive login` saved in
   `~/.recurrsive/config` (mode 0600; only sent to the server that issued it).
+- The program beside your coding agent ([apps/mcp](../mcp/README.md)) asks the same
+  server with the same sign-in, to read and decide: a person signs in once on a computer.
 - `recurrsive logout` ends the sign-in on the server before forgetting it here
   (`--force` forgets it even when the server cannot be reached).
 - Errors show the HTTP status and the server's message (401/403/404 explained).
