@@ -526,7 +526,7 @@
    "subcommands": [
     [
      "list",
-     "List projects"
+     "List the projects, first the one that needs someone most: whether each passes its gate, what it asks and what to do next"
     ],
     [
      "show <id>",

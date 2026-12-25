@@ -228,6 +228,7 @@ describe('the dashboard\'s API client against the real server', () => {
     // Another project, of a part of the same checkout, moved and deleted
     const extra = await call('createProject', { name: 'Contract extra', repository: join(dir, 'api'), description: 'made to be moved and deleted' });
     await call('moveProject', extra.id, join(dir, 'src'));
+    await call('describeProject', extra.id, { name: 'Renamed', description: 'What it is for' });
     await call('setProjectLookup', extra.id, false);
     await call('setProjectLookup', extra.id, null);
     await call('deleteProject', extra.id);

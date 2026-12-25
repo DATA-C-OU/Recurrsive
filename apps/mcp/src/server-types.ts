@@ -10,7 +10,7 @@
  */
 
 import type { GateVerdict, Opportunity } from '@recurrsive/core';
-import type { CoverageReport, ProjectInbox } from '@recurrsive/engine';
+import type { CoverageReport, ProjectInbox, ProjectStanding } from '@recurrsive/engine';
 import type { OpportunityCases } from '@recurrsive/opportunities';
 
 /** GET /api/v1/projects, /projects/:id (apps/server/src/project-records.ts). */
@@ -29,6 +29,8 @@ export interface ProjectRecord {
   lastAnalysis: string | null;
   /** Another version of the engine than the server runs made the latest analysis: the project shows what that version found. */
   engineChanged?: boolean;
+  /** Whether it passes its gate, what it asks and the one thing to do next; null until it has been analyzed. */
+  standing: ProjectStanding | null;
   createdAt: string;
   updatedAt: string;
 }

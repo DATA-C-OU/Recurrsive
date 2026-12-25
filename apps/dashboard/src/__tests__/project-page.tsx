@@ -25,6 +25,7 @@ export const PROJECT: Project = {
   healthScore: 80,
   lastAnalysis: '2026-12-01T07:00:00.000Z',
   engineChanged: false,
+  standing: null,
   createdAt: '2026-11-28T07:00:00.000Z',
   updatedAt: '2026-12-01T07:00:00.000Z',
 };

@@ -97,6 +97,29 @@ describe('project settings', () => {
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/'));
   });
 
+  it('renames the project and says what it is for, for an analyst; a viewer reads them', async () => {
+    let sent: unknown;
+    serve((url, init) => {
+      if (!url.startsWith(`/api/v1/projects/${PROJECT.id}`) || init?.method !== 'PUT') return null;
+      sent = JSON.parse(String(init.body));
+      return jsonResponse({ data: { ...PROJECT, ...(sent as object) } });
+    });
+    auth.user = { userId: 'u1', username: 'ada', role: 'analyst' };
+    const { unmount } = renderProjectPage(<ProjectSettingsPage />, '/settings');
+    const name = await screen.findByLabelText('Name');
+    expect(name).toHaveValue(PROJECT.name);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.change(name, { target: { value: ' WeRhythm ' } });
+    fireEvent.change(screen.getByLabelText('Description (optional)'), { target: { value: 'The runtime' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent).toEqual({ name: 'WeRhythm', description: 'The runtime' }));
+    unmount();
+    auth.user = { userId: 'u2', username: 'eve', role: 'viewer' };
+    renderProjectPage(<ProjectSettingsPage />, '/settings');
+    expect(await screen.findByLabelText('Name')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+  });
+
   it('lists the schedules that name this project, and offers a new one for it', async () => {
     serve((url) =>
       url.startsWith('/api/v1/schedules')

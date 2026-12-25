@@ -4,7 +4,7 @@
  * Project data from the Recurrsive server, as Markdown. Server-backed: needs
  * RECURRSIVE_API_URL and credentials; a read that fails says why.
  *
- * - `recurrsive://projects/list` — every project with its latest health score
+ * - `recurrsive://projects/list` — every project with where it stands, first the one that needs someone most
  * - `recurrsive://projects/comparison` — projects ranked by health
  * - `recurrsive://projects/timeline` — the recorded runs of the project RECURRSIVE_PROJECT names (or the only one)
  *
@@ -31,8 +31,8 @@ export function registerProjectResources(server: McpServer): void {
     'projects-list',
     'recurrsive://projects/list',
     {
-      description: 'The projects registered on the Recurrsive server, with repository, language, frameworks, ' +
-        'latest health score and last analysis time.',
+      description: 'The projects registered on the Recurrsive server, first the one that needs someone most: whether ' +
+        'each passes its gate, what it asks and what to do next, with its repository, language, latest health score and last analysis time.',
       mimeType: 'text/markdown',
     },
     async (uri) => {
@@ -48,11 +48,11 @@ export function registerProjectResources(server: McpServer): void {
         return markdown(uri, lines);
       }
       lines.push(
-        '| Project | Repository | Language | Frameworks | Health | Last analysis |',
-        '| --- | --- | --- | --- | --- | --- |',
+        '| Project | Stands | Next | Repository | Language | Health | Last analysis |',
+        '| --- | --- | --- | --- | --- | --- | --- |',
       );
       for (const p of projects) {
-        lines.push(`| ${cell(p.name)} | ${cell(p.repository)} | ${cell(p.language)} | ${cell(p.frameworks.join(', '))} | ${health(p.healthScore)} | ${cell(p.lastAnalysis, 'never')}${p.engineChanged ? ' (by a different version of Recurrsive: analyze again)' : ''} |`);
+        lines.push(`| ${cell(p.name)} | ${cell(p.standing?.summary)} | ${cell(p.standing?.next?.title)} | ${cell(p.repository)} | ${cell(p.language)} | ${health(p.healthScore)} | ${cell(p.lastAnalysis, 'never')}${p.engineChanged ? ' (by a different version of Recurrsive: analyze again)' : ''} |`);
       }
       return markdown(uri, lines);
     },

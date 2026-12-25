@@ -561,7 +561,7 @@
      "method": "GET",
      "path": "/api/v1/projects",
      "role": "viewer",
-     "says": "The projects, each with its repository, its latest health index and when it was analyzed.",
+     "says": "The projects, first the one that needs someone most: each with whether it passes its gate, what it asks, the one thing to do next, its latest health index and when it was analyzed.",
      "query": [],
      "body": [],
      "answers": [
@@ -573,7 +573,7 @@
        "fields": [
         {
          "name": "data",
-         "takes": "list of ProjectRecord and object with commitsUrl, engineChanged",
+         "takes": "list of ProjectRecord and object with commitsUrl, engineChanged, standing",
          "required": true
         },
         {
@@ -632,7 +632,7 @@
        "fields": [
         {
          "name": "data",
-         "takes": "ProjectRecord and object with commitsUrl, engineChanged",
+         "takes": "ProjectRecord and object with commitsUrl, engineChanged, standing",
          "required": true
         }
        ],
@@ -704,7 +704,7 @@
        "fields": [
         {
          "name": "data",
-         "takes": "ProjectRecord and object with commitsUrl, engineChanged",
+         "takes": "ProjectRecord and object with commitsUrl, engineChanged, standing",
          "required": true
         }
        ],
@@ -769,7 +769,7 @@
        "fields": [
         {
          "name": "data",
-         "takes": "ProjectRecord and object with commitsUrl, engineChanged",
+         "takes": "ProjectRecord and object with commitsUrl, engineChanged, standing",
          "required": true
         }
        ],
@@ -11402,6 +11402,98 @@
      "takes": "text or null",
      "required": false,
      "says": "The code that made the latest analysis's findings (the engine's `engineVersion`); absent on a project analyzed before runs recorded it."
+    }
+   ]
+  },
+  {
+   "name": "ProjectStanding",
+   "says": "Where a project stands: its gate's verdict and what its inbox asks, counted.",
+   "of": [],
+   "fields": [
+    {
+     "name": "gate",
+     "takes": "object",
+     "required": true
+    },
+    {
+     "name": "gate.verdict",
+     "takes": "pass or fail",
+     "required": true
+    },
+    {
+     "name": "gate.summary",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "gate.not_judged",
+     "takes": "list of text",
+     "required": true
+    },
+    {
+     "name": "asks",
+     "takes": "list of objects",
+     "required": true,
+     "says": "The sections of the inbox that ask something, in order, with how many opportunities each holds."
+    },
+    {
+     "name": "asks[].key",
+     "takes": "verified, came_back, fails_gate, to_decide, to_fix, to_verify, to_know or gone",
+     "required": true
+    },
+    {
+     "name": "asks[].title",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "asks[].count",
+     "takes": "number",
+     "required": true
+    },
+    {
+     "name": "asked",
+     "takes": "text",
+     "required": true,
+     "says": "That in words: `2 came back, 5 to decide`; `nothing to do`. Before it, why the gate fails beyond the opportunities."
+    },
+    {
+     "name": "summary",
+     "takes": "text",
+     "required": true,
+     "says": "The verdict and that, in the one line every list of projects says: `Fails the gate: 2 came back, 5 to decide`."
+    },
+    {
+     "name": "open",
+     "takes": "number",
+     "required": true,
+     "says": "How many opportunities ask something."
+    },
+    {
+     "name": "next",
+     "takes": "object or null",
+     "required": true,
+     "says": "The one thing to do next; null when nothing is asked."
+    },
+    {
+     "name": "next.id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "next.severity",
+     "takes": "critical, high, medium, low or info",
+     "required": true
+    },
+    {
+     "name": "next.title",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "next.action",
+     "takes": "fix, analyze, decide or null",
+     "required": true
     }
    ]
   },

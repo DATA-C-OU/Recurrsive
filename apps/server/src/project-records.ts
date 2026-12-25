@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import type { ProjectFacts } from '@recurrsive/core';
 import { commitUrl, generateId, hostedRepository, inTextOrder, nowISO } from '@recurrsive/core';
-import { engineVersion } from '@recurrsive/engine';
+import { engineVersion, type ProjectStanding } from '@recurrsive/engine';
 import { store } from './store.js';
 import { cloneRoot } from './security/paths.js';
 
@@ -46,15 +46,20 @@ export interface ProjectRecord {
 /**
  * A project as the API gives it: its record, where its commits are on its
  * repository's host (`commitsUrl`: a commit's id follows it; null for a
- * directory and a host whose addresses are not known), and whether its
+ * directory and a host whose addresses are not known), whether its
  * latest analysis was made by another version of the engine than the one
- * running. When it was, what the project shows is what that version found, and only a new
- * analysis says what this one finds. A project analyzed before runs recorded
+ * running, and where it stands. When another version made it, what the project shows is what that
+ * version found, and only a new analysis says what this one finds. A project analyzed before runs recorded
  * their engine was made by another one.
  */
-export function shown<P extends ProjectRecord>(project: P): P & { commitsUrl: string | null; engineChanged: boolean } {
+export function shown<P extends ProjectRecord>(project: P, standing: ProjectStanding | null): P & {
+  commitsUrl: string | null;
+  engineChanged: boolean;
+  /** Whether it passes its gate and what its inbox asks, counted; null until it has been analyzed. */
+  standing: ProjectStanding | null;
+} {
   const host = hostedRepository(project.repository);
-  return { ...project, commitsUrl: host ? commitUrl(host, '') : null, engineChanged: project.lastAnalysis !== null && project.engineVersion !== engineVersion() };
+  return { ...project, commitsUrl: host ? commitUrl(host, '') : null, engineChanged: project.lastAnalysis !== null && project.engineVersion !== engineVersion(), standing };
 }
 
 export function slugify(name: string): string {
@@ -203,7 +208,7 @@ export async function ensureProjectRecord(input: { repository: string; branch?: 
   const existing = projects.find((p) => analysedPathOfProject(p) === input.analysedPath);
   if (existing) return existing;
   const record = newProjectRecord({
-    name: input.name, repository: input.repository, branch: input.branch ?? null, description: 'Registered automatically by an analysis.',
+    name: input.name, repository: input.repository, branch: input.branch ?? null, description: '',
     slug: uniqueSlug(input.name, projects.map((p) => p.slug)),
   });
   await store.set('projects', record.id, record);
@@ -225,7 +230,7 @@ export async function findProject(idOrSlug: string): Promise<ProjectRecord | nul
 export async function upsertProjectForAnalysis(input: { repository: string; analysedPath: string; name: string; facts: Pick<ProjectFacts, 'languages' | 'frameworks'> }): Promise<ProjectRecord> {
   const projects = await store.all<ProjectRecord>('projects');
   const existing = projects.find((p) => analysedPathOfProject(p) === input.analysedPath);
-  const base = existing ?? newProjectRecord({ name: input.name, repository: input.repository, description: 'Registered automatically by an analysis.' });
+  const base = existing ?? newProjectRecord({ name: input.name, repository: input.repository, description: '' });
   const record: ProjectRecord = { ...base, language: dominantLanguage(input.facts), frameworks: input.facts.frameworks, updatedAt: nowISO() };
   await store.set('projects', record.id, record);
   return record;

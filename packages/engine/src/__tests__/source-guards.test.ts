@@ -96,8 +96,6 @@ const BOUNDED: Array<{ file: string; text: string; why: string }> = [
 
 /** Where text is ordered by the reader's own language, with why. */
 const IN_THE_READERS_LANGUAGE: Array<{ file: string; text: string; why: string }> = [
-  { file: 'apps/dashboard/src/app/page.tsx', text: 'a.name.localeCompare(b.name)', why: 'project names, listed in a browser for the person reading them' },
-  { file: 'apps/dashboard/src/app/page.tsx', text: "(b.lastAnalysis ?? '').localeCompare(a.lastAnalysis ?? '')", why: 'timestamps, which every language orders alike' },
   { file: 'apps/dashboard/src/lib/projects-context.tsx', text: 'a.name.localeCompare(b.name)', why: 'project names, listed in a browser for the person reading them' },
   { file: 'apps/dashboard/src/lib/projects-context.tsx', text: "(b.lastAnalysis ?? '').localeCompare(a.lastAnalysis ?? '')", why: 'timestamps, which every language orders alike' },
 ];

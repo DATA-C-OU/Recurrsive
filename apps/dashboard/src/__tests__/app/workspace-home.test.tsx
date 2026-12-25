@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import ProjectsPage from '../../app/page';
 import SettingsPage from '../../app/settings/page';
 import HealthView from '../../components/views/health';
@@ -71,9 +71,51 @@ describe('the workspace home', () => {
   it('shows nothing about analyses when none runs', async () => {
     serve({ '/api/v1/analysis/queue': { data: { running: null, queued: 0, waiting: [] } } });
     render(<ProjectsPage />, { wrapper: ProjectsProvider });
-    await screen.findByRole('link', { name: `Open ${OTHER.name}` });
+    await screen.findByRole('link', { name: OTHER.name });
     await waitFor(() => expect(urls).toContain('/api/v1/analysis/queue'));
     expect(screen.queryByText(/Analyzing|Last analysis failed/)).not.toBeInTheDocument();
+  });
+});
+
+describe('which project needs someone', () => {
+  beforeEach(() => goTo('/'));
+  const idle = { '/api/v1/analysis/queue': { data: { running: null, queued: 0, waiting: [] } } };
+  const failing: Project = {
+    ...OTHER,
+    standing: {
+      gate: { verdict: 'fail', summary: '3 open opportunities fail the gate.', not_judged: [] }, asked: '1 came back, 2 to clear for the gate', summary: 'Fails the gate: 1 came back, 2 to clear for the gate', open: 3,
+      asks: [{ key: 'came_back', title: 'Came back', count: 1 }, { key: 'fails_gate', title: 'Fails the gate', count: 2 }],
+      next: { id: 'o 1', title: 'SQL built from request input', severity: 'high', action: 'decide' },
+    },
+  };
+  const passing: Project = { ...PROJECT, standing: { gate: { verdict: 'pass', summary: 'No open opportunity fails the gate.', not_judged: [] }, asks: [], asked: 'nothing to do', summary: 'Passes the gate: nothing to do', open: 0, next: null } };
+
+  function show(projects: Project[]) {
+    serve(idle);
+    const answer = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url: string) => Promise.resolve(answerProjects(String(url), projects) ?? answer(url)));
+    render(<ProjectsPage />, { wrapper: ProjectsProvider });
+  }
+
+  it('says of each whether it passes, what it asks and what to do next, in the order the server gives', async () => {
+    show([failing, { ...PROJECT, id: 'p3', name: 'New', slug: 'new', standing: null, lastAnalysis: null, healthScore: null }, passing]);
+    const rows = within(await screen.findByRole('list', { name: 'Projects' })).getAllByRole('listitem');
+    expect(rows.map((r) => within(r).getAllByRole('link')[0]!.textContent)).toEqual([failing.name, 'New', passing.name]);
+    expect(rows[0]).toHaveTextContent('Gate fails');
+    expect(rows.map((r) => within(r).getByTestId('project-asks').textContent)).toEqual(['1 came back, 2 to clear for the gate', 'Not analyzed yet', 'nothing to do']);
+    // The next thing opens itself, not the project
+    expect(within(rows[0]!).getByRole('link', { name: 'SQL built from request input' })).toHaveAttribute('href', '/projects/caime/opportunities/o%201');
+    expect(within(rows[2]!).queryByTestId('project-next')).not.toBeInTheDocument();
+    expect(screen.getByTestId('projects-in-all')).toHaveTextContent('1 of 3 projects fails its gate; 3 opportunities ask for a decision, a fix or an analysis in all.');
+  });
+
+  it('says so when nothing needs anyone, and counts nothing over one project', async () => {
+    show([passing, { ...passing, id: 'p4', name: 'Fourth', slug: 'fourth' }]);
+    expect(await screen.findByTestId('projects-in-all')).toHaveTextContent('Every analyzed project passes its gate; none asks anything of you.');
+    cleanup();
+    show([passing]);
+    await screen.findByRole('link', { name: passing.name });
+    expect(screen.queryByTestId('projects-in-all')).not.toBeInTheDocument();
   });
 });
 

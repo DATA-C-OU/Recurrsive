@@ -43,7 +43,7 @@ export const AREAS: readonly Area[] = [
   {
     id: 'projects', name: 'Projects', says: 'One branch of one repository is one project, with its own results, decisions and history. An address takes a project’s id or its slug.',
     operations: {
-      'GET /api/v1/projects': 'The projects, each with its repository, its latest health index and when it was analyzed.',
+      'GET /api/v1/projects': 'The projects, first the one that needs someone most: each with whether it passes its gate, what it asks, the one thing to do next, its latest health index and when it was analyzed.',
       'POST /api/v1/projects': 'Add a project without analyzing it yet.',
       'GET /api/v1/projects/:id': 'One project.',
       'PUT /api/v1/projects/:id': 'Rename a project, or change its repository and branch before its first analysis. An admin can also give the new address of a repository that moved, and say whether installed packages are looked up for known vulnerabilities.',

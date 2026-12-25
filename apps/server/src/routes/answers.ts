@@ -3015,11 +3015,23 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
           },
           "engineChanged": {
            "type": "boolean"
+          },
+          "standing": {
+           "anyOf": [
+            {
+             "$ref": "#/components/schemas/ProjectStanding"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "description": "Whether it passes its gate and what its inbox asks, counted; null until it has been analyzed."
           }
          },
          "required": [
           "commitsUrl",
-          "engineChanged"
+          "engineChanged",
+          "standing"
          ]
         }
        ]
@@ -3060,11 +3072,23 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
          },
          "engineChanged": {
           "type": "boolean"
+         },
+         "standing": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/ProjectStanding"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "Whether it passes its gate and what its inbox asks, counted; null until it has been analyzed."
          }
         },
         "required": [
          "commitsUrl",
-         "engineChanged"
+         "engineChanged",
+         "standing"
         ]
        }
       ]
@@ -5223,11 +5247,23 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
          },
          "engineChanged": {
           "type": "boolean"
+         },
+         "standing": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/ProjectStanding"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "Whether it passes its gate and what its inbox asks, counted; null until it has been analyzed."
          }
         },
         "required": [
          "commitsUrl",
-         "engineChanged"
+         "engineChanged",
+         "standing"
         ]
        }
       ]
@@ -5910,11 +5946,23 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
          },
          "engineChanged": {
           "type": "boolean"
+         },
+         "standing": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/ProjectStanding"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "Whether it passes its gate and what its inbox asks, counted; null until it has been analyzed."
          }
         },
         "required": [
          "commitsUrl",
-         "engineChanged"
+         "engineChanged",
+         "standing"
         ]
        }
       ]
@@ -10343,6 +10391,134 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "lastAnalysis",
    "createdAt",
    "updatedAt"
+  ]
+ },
+ "ProjectStanding": {
+  "description": "Where a project stands: its gate's verdict and what its inbox asks, counted.",
+  "type": "object",
+  "properties": {
+   "gate": {
+    "type": "object",
+    "properties": {
+     "verdict": {
+      "type": "string",
+      "enum": [
+       "pass",
+       "fail"
+      ]
+     },
+     "summary": {
+      "type": "string"
+     },
+     "not_judged": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "verdict",
+     "summary",
+     "not_judged"
+    ]
+   },
+   "asks": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "type": "string",
+       "enum": [
+        "verified",
+        "came_back",
+        "fails_gate",
+        "to_decide",
+        "to_fix",
+        "to_verify",
+        "to_know",
+        "gone"
+       ]
+      },
+      "title": {
+       "type": "string"
+      },
+      "count": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "key",
+      "title",
+      "count"
+     ]
+    },
+    "description": "The sections of the inbox that ask something, in order, with how many opportunities each holds."
+   },
+   "asked": {
+    "type": "string",
+    "description": "That in words: `2 came back, 5 to decide`; `nothing to do`. Before it, why the gate fails beyond the opportunities."
+   },
+   "summary": {
+    "type": "string",
+    "description": "The verdict and that, in the one line every list of projects says: `Fails the gate: 2 came back, 5 to decide`."
+   },
+   "open": {
+    "type": "number",
+    "description": "How many opportunities ask something."
+   },
+   "next": {
+    "type": [
+     "object",
+     "null"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "severity": {
+      "type": "string",
+      "enum": [
+       "critical",
+       "high",
+       "medium",
+       "low",
+       "info"
+      ]
+     },
+     "title": {
+      "type": "string"
+     },
+     "action": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "fix",
+       "analyze",
+       "decide",
+       null
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "severity",
+     "title",
+     "action"
+    ],
+    "description": "The one thing to do next; null when nothing is asked."
+   }
+  },
+  "required": [
+   "gate",
+   "asks",
+   "asked",
+   "summary",
+   "open",
+   "next"
   ]
  },
  "PublicUser": {

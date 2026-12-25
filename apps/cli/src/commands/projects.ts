@@ -21,12 +21,13 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { plural } from '@recurrsive/core';
+import type { ProjectStanding } from '@recurrsive/engine';
 import { REPORT_FORMATS } from '@recurrsive/presentation';
 import type { Command } from 'commander';
 import { ApiError, apiGet, apiGetEnvelope, apiGetText, apiPost } from '../config.js';
 import { reportApiError } from '../api-errors.js';
 import { wholeNumber } from '../options.js';
-import { header, info, bold, cyan, dim, error, progressBar, success, table, yellow, warning } from '../output/terminal.js';
+import { header, info, bold, cyan, dim, error, progressBar, red, severityBadge, success, table, warning } from '../output/terminal.js';
 
 /** Project as returned by the server. */
 interface Project {
@@ -43,6 +44,8 @@ interface Project {
   lastAnalysis: string | null;
   /** Another version of the engine than the server runs made the latest analysis: the project shows what that version found. */
   engineChanged?: boolean;
+  /** Whether it passes its gate and what it asks; null until it has been analyzed. */
+  standing: ProjectStanding | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -86,6 +89,12 @@ interface RecordedRun {
   healthScore?: number;
   /** The commit analyzed, when the project is a git repository. */
   commit?: string;
+}
+
+/** Whether a project passes its gate and what it asks, in the words the server says it in. */
+function standingLine({ standing, lastAnalysis }: Project): string {
+  if (!standing) return dim(lastAnalysis ? 'The server is reading where it stands' : 'Not analyzed yet');
+  return standing.gate.verdict === 'fail' ? red(standing.summary) : standing.summary;
 }
 
 const over = (s: AnalysisStatus): boolean => !s.waiting && (s.phase === 'complete' || s.phase === 'error' || s.phase === 'idle');
@@ -202,7 +211,7 @@ export function registerProjectsCommand(program: Command): void {
   // ── projects list ────────────────────────────────────────────────────
   projects
     .command('list')
-    .description('List projects')
+    .description('List the projects, first the one that needs someone most: whether each passes its gate, what it asks and what to do next')
     .option('--json', 'Output as JSON')
     .action(async (opts: { json?: boolean }) => {
       let data: Project[];
@@ -221,15 +230,14 @@ export function registerProjectsCommand(program: Command): void {
         info('No projects registered on the server.');
         return;
       }
-      const rows = data.map((p) => [
-        bold(p.name),
-        dim(p.id.slice(0, 8)),
-        health(p),
-        cyan(p.language ?? '–'),
-        dim(p.lastAnalysis ?? 'never') + (p.engineChanged ? yellow(' (by a different version)') : ''),
-      ]);
-      console.log(table(['Name', 'ID', 'Health', 'Language', 'Last Analysis'], rows));
-      console.log('');
+      // In the server's order: first the one that needs someone most
+      for (const p of data) {
+        const analyzed = p.lastAnalysis ? `analyzed ${p.lastAnalysis.slice(0, 16).replace('T', ' ')}${p.engineChanged ? ' by a different version of Recurrsive' : ''}` : '';
+        console.log(`  ${bold(p.name)}  ${cyan(p.slug)}  ${dim([p.healthScore === null ? '' : `health ${p.healthScore}`, analyzed].filter(Boolean).join(' · '))}`);
+        console.log(`     ${standingLine(p)}`);
+        if (p.standing?.next) console.log(`     Next: ${severityBadge(p.standing.next.severity)} ${p.standing.next.title}  ${dim(p.standing.next.id.slice(0, 8))}`);
+        console.log('');
+      }
       info(dim(plural(data.length, 'project')));
     });
 
@@ -256,6 +264,8 @@ export function registerProjectsCommand(program: Command): void {
       info(`${bold('Repository:')}  ${dim(p.repository)}${p.branch ? dim(` (branch ${p.branch})`) : ''}`);
       info(`${bold('Language:')}    ${p.language ?? dim('detected on first analysis')}`);
       if (p.frameworks?.length) info(`${bold('Frameworks:')}  ${p.frameworks.join(', ')}`);
+      info(`${bold('Stands:')}      ${standingLine(p)}`);
+      if (p.standing?.next) info(`${bold('Next:')}        ${p.standing.next.title} ${dim(p.standing.next.id.slice(0, 8))}`);
       info(`${bold('Health:')}      ${health(p, 20)}`);
       info(`${bold('Last analysis:')} ${p.lastAnalysis ?? 'never'}`);
       if (p.engineChanged) warning('This project was analyzed by a different version of Recurrsive: what it shows is what that version found. Analyze it again to see what this one finds.');
