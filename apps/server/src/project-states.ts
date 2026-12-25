@@ -30,6 +30,7 @@ import { limit } from './config/limits.js';
 import { getAnalysisSettings } from './analysis-settings.js';
 import { forgetProject } from './connections/issues.js';
 import { inBackground } from './background.js';
+import { STANDINGS } from './standings.js';
 import { INSTANCE } from './instance.js';
 import { HttpError } from './http-error.js';
 
@@ -39,7 +40,7 @@ const logger = createLogger({ context: { component: 'server:projects' } });
 const MAX_OPEN = 8;
 
 /** What the store keeps of a project's analyses, each under the path it is analyzed at: what goes when it is deleted, and follows it when it moves. */
-const KEPT_BY_PATH = ['analysis_cache', 'analysis_code', 'analysis_history', 'outcomes'] as const;
+const KEPT_BY_PATH = ['analysis_cache', 'analysis_code', 'analysis_history', 'outcomes', STANDINGS] as const;
 
 export type AnalysisTrigger = 'manual' | 'batch' | 'schedule' | 'push';
 

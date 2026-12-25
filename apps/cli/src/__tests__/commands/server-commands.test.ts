@@ -52,7 +52,12 @@ const project = {
   repository: 'https://example.com/r.git', language: 'typescript', frameworks: ['fastify'],
   healthScore: 66, lastAnalysis: '2026-11-27T20:32:31.864Z', createdAt: '2026-11-27T20:32:26.494Z', updatedAt: '2026-11-27T20:32:31.864Z',
 };
-const neverAnalysed = { ...project, id: 'b1', name: 'fresh', language: null, frameworks: [], healthScore: null, lastAnalysis: null };
+const standing = {
+  gate: { verdict: 'fail', summary: '2 open opportunities fail the gate.', not_judged: [] },
+  asks: [{ key: 'fails_gate', title: 'Fails the gate', count: 2 }], asked: '2 to clear for the gate', summary: 'Fails the gate: 2 to clear for the gate', open: 2,
+  next: { id: '0c2f7a11-6b1e-4c1c-9a53-0d6a3f1f9f10', title: 'Outbound calls without a timeout', severity: 'high', action: 'decide' },
+};
+const neverAnalysed = { ...project, id: 'b1', name: 'fresh', slug: 'fresh', language: null, frameworks: [], healthScore: null, lastAnalysis: null, standing: null };
 const webhook = {
   id: 'wh_000d64b8e2972c28', url: 'https://example.com/hook', events: ['analysis.complete'], active: true, signed: false,
   created_at: '2026-11-27T20:32:31.865Z', delivery_count: 0, failure_count: 0,
@@ -65,14 +70,14 @@ const auditEvent = {
 // ── projects ───────────────────────────────────────────────────────────────
 
 describe('projects', () => {
-  it('list reads GET /api/v1/projects and shows never-analyzed projects without a score', async () => {
-    api.on('GET /api/v1/projects', { body: { data: [project, neverAnalysed], total: 2 } });
+  it('list reads GET /api/v1/projects and says, in the server\'s order, where each stands and what to do next', async () => {
+    api.on('GET /api/v1/projects', { body: { data: [{ ...project, standing }, neverAnalysed], total: 2 } });
     const { output, exitCode } = await run('projects', 'list');
     expect(exitCode).toBe(0);
     expect(last()).toMatchObject({ method: 'GET', path: '/api/v1/projects' });
     expect(last().headers['x-api-key']).toBe('rk_test');
-    expect(output).toContain('sample');
-    expect(output).toContain('not analyzed');
+    expect(output).toMatch(/sample {2}sample {2}health 66 · analyzed 2026-11-27 20:32\n\s+Fails the gate: 2 to clear for the gate\n\s+Next: .*Outbound calls without a timeout {2}0c2f7a11/);
+    expect(output).toMatch(/fresh {2}fresh\s+Not analyzed yet/);
   });
 
   it('show reads GET /api/v1/projects/{id}', async () => {

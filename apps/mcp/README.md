@@ -115,7 +115,7 @@ Server-backed (role needed on the server):
 
 | Tool | What it does | Role |
 | --- | --- | --- |
-| `list_projects` | Projects with repository, language, frameworks, latest health score and last analysis | viewer |
+| `list_projects` | The projects, first the one that needs someone most: where each stands (whether it passes its gate, what it asks, what to do next), its repository, language, frameworks, latest health score and last analysis | viewer |
 | `get_project` | One project by ID or slug | viewer |
 | `compare_project_health` | Projects ranked by latest health score, with the average of the analyzed ones | viewer |
 | `get_analysis_brief` | The brief of the project's latest analysis: where to start, likely noise, what drives the health index (null when it has none) | viewer |

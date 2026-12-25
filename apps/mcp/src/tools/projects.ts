@@ -4,7 +4,7 @@
  * Projects registered on the Recurrsive server (one per analyzed
  * repository). Server-backed: needs RECURRSIVE_API_URL and credentials.
  *
- * - `list_projects` — every project with its language, frameworks and latest health score
+ * - `list_projects` — every project with where it stands, first the one that needs someone most
  * - `get_project` — one project by ID or slug
  * - `compare_project_health` — projects ranked by their latest health score
  * - `get_analysis_brief` — the model's brief of the selected project's latest analysis
@@ -31,9 +31,10 @@ export function registerProjectTools(server: McpServer): void {
     server,
     'list_projects',
     onServer('viewer'),
-    'List the projects registered on the Recurrsive server (one per analyzed repository), sorted by name, with each ' +
-    'project\'s repository, detected language and frameworks, latest health score (null until it has been analyzed) ' +
-    'and the time of its last analysis.',
+    'List the projects registered on the Recurrsive server (one per analyzed repository), first the one that needs ' +
+    'someone most, each with where it stands (`standing`: whether it passes its gate, what it asks in words and counted, ' +
+    'and the one thing to do next; null until it has been analyzed), its repository, detected language and frameworks, ' +
+    'latest health score and the time of its last analysis.',
     {},
     async () => {
       try {
@@ -49,8 +50,8 @@ export function registerProjectTools(server: McpServer): void {
     server,
     'get_project',
     onServer('viewer'),
-    'Get one project registered on the Recurrsive server by its ID or slug (from list_projects): repository, language, ' +
-    'frameworks, latest health score and last analysis time.',
+    'Get one project registered on the Recurrsive server by its ID or slug (from list_projects): where it stands ' +
+    '(whether it passes its gate, what it asks, what to do next), repository, language, frameworks, latest health score and last analysis time.',
     {
       id: z.string().min(1).describe('The project\'s ID or slug, as list_projects returns them'),
     },

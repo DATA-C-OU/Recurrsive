@@ -308,8 +308,11 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(result.projects[0]).toMatchObject({ repository: dir, language: 'typescript', healthScore: health.overall, engineChanged: false });
     expect(result.projects[0].lastAnalysis).toEqual(expect.any(String));
     expect(Object.keys(result.projects[0]).sort()).toEqual(
-      ['branch', 'commitsUrl', 'createdAt', 'description', 'engineChanged', 'engineVersion', 'frameworks', 'healthScore', 'id', 'language', 'lastAnalysis', 'name', 'repository', 'slug', 'updatedAt'],
+      ['branch', 'commitsUrl', 'createdAt', 'description', 'engineChanged', 'engineVersion', 'frameworks', 'healthScore', 'id', 'language', 'lastAnalysis', 'name', 'repository', 'slug', 'standing', 'updatedAt'],
     );
+    // Where it stands is what its own inbox and gate say
+    const inbox = await toolJson('get_inbox');
+    expect(result.projects[0].standing).toMatchObject({ open: inbox.open, next: { id: inbox.next.id }, gate: { verdict: (await toolJson('get_gate')).verdict } });
   });
 
   it('get_project returns one project by its ID or its slug; an unknown one is a clear 404', async () => {

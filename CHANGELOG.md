@@ -18,6 +18,12 @@ they remain in the git history.
   and output.
 - 53 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
+- The list of projects says which one needs someone first, and why: whether
+  each passes its gate, what it asks ("2 came back, 5 to decide") and the one
+  thing to do next, in the words of the project's own pages. The dashboard's
+  home, `GET /api/v1/projects`, `recurrsive projects list` and MCP's
+  `list_projects` give the same answer in the same order.
+- A project's name and description are changed in its settings.
 - The System map shows how a project is made: its packages, or the folders of
   a single one, what imports above what it imports, the circles among them
   with the files that close them, and what is open in each. Any part opens

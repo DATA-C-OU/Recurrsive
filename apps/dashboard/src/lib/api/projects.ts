@@ -5,6 +5,7 @@
  */
 
 import { apiFetch, apiFetchPage, apiSend, seg } from './client';
+import type { Inbox, InboxItem, InboxSectionKey } from './inbox';
 
 export interface Project {
   id: string;
@@ -31,8 +32,25 @@ export interface Project {
    * is analyzed again.
    */
   engineChanged: boolean;
+  /** Whether it passes its gate and what its inbox asks, counted; null until it has been analyzed. */
+  standing: ProjectStanding | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Where a project stands, as the server says it on every list of projects (`standingOf` in @recurrsive/engine). */
+export interface ProjectStanding {
+  gate: Inbox['gate'];
+  /** What asks something, a section of the inbox at a time, in order. */
+  asks: Array<{ key: InboxSectionKey; title: string; count: number }>;
+  /** That in words: `2 came back, 5 to decide`; before it, why the gate fails beyond the opportunities. */
+  asked: string;
+  /** The gate's verdict and that: `Fails the gate: 2 came back, 5 to decide`. */
+  summary: string;
+  /** How many opportunities ask something. */
+  open: number;
+  /** The one thing to do next. */
+  next: Pick<InboxItem, 'id' | 'title' | 'severity' | 'action'> | null;
 }
 
 export interface ProjectInput {
@@ -83,6 +101,11 @@ export function createProject(input: ProjectInput): Promise<Project> {
  */
 export function moveProject(id: string, repository: string): Promise<Project> {
   return apiFetch<Project>(`/api/v1/projects/${seg(id)}`, { method: 'PUT', body: { repository } });
+}
+
+/** `PUT /api/v1/projects/:id` with what people call the project and what is said of it. Its address in the dashboard stays. */
+export function describeProject(id: string, said: { name: string; description: string }): Promise<Project> {
+  return apiFetch<Project>(`/api/v1/projects/${seg(id)}`, { method: 'PUT', body: said });
 }
 
 /** `PUT /api/v1/projects/:id` with `lookupVulnerabilities` (admin): true always asks osv.dev, false never does, null follows the repository, then the workspace. */

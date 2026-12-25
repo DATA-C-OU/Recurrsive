@@ -40,6 +40,7 @@ import { createLogger, generateId, nowISO, plural, type CodeSource, counted } fr
 import { emit, type WSEvent } from './events/bus.js';
 import { store } from './store.js';
 import { keptCodeOf, saveKeptCode } from './kept-code.js';
+import { keepStanding } from './standings.js';
 
 const logger = createLogger({ context: { component: 'server:state' } });
 
@@ -645,7 +646,10 @@ export class ServerState {
    */
   private saveResults(): Promise<void> {
     const write = async (): Promise<void> => {
-      if (this.analysisCache && this.projectPath) await store.set('analysis_cache', this.projectPath, this.analysisCache);
+      const [results, analysedPath] = [this.analysisCache, this.projectPath];
+      if (!results || !analysedPath) return;
+      await store.set('analysis_cache', analysedPath, results);
+      await keepStanding(analysedPath, results);
     };
     // A write that failed is told to whoever asked for it, and does not stop the next
     const mine = this.saving.then(write, write);

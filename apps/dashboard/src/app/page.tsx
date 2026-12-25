@@ -9,19 +9,18 @@ import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useProjects } from '@/lib/projects-context';
-import { ArrowRight, FolderGit2, Layers, Play, Plus, Rocket } from 'lucide-react';
+import { Layers, Play, Plus, Rocket } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 import { Page, inputClass } from '@/components/page';
-import { afterSlashes } from '@/components/inline';
 import { DataView, EmptyState, isEmptyList } from '@/components/data-state';
-import { aheadIn, AnalysisQueueBar, AnalysisStatusBar, AnalyzeButton, placeInLine, useAnalysisQueue, useAnalysisStatus } from '@/components/analysis-control';
+import { aheadIn, AnalysisQueueBar, AnalysisStatusBar, useAnalysisQueue, useAnalysisStatus } from '@/components/analysis-control';
+import { ProjectRow } from '@/components/project-row';
 import { useLiveApi } from '@/hooks/useApi';
 import { createProject, getProjects, triggerAnalysis, type Project } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
-import { formatDateTime, humanize } from '@/lib/format';
-import { OTHER_ENGINE } from '@/components/coverage-notice';
+import { formatCount, plural } from '@/lib/format';
 
 function CreateProjectForm({ onCreated, onCancel }: { onCreated: () => void; onCancel: () => void }) {
   const [name, setName] = useState('');
@@ -94,54 +93,15 @@ function CreateProjectForm({ onCreated, onCancel }: { onCreated: () => void; onC
   );
 }
 
-function ProjectRow({
-  project,
-  canEdit,
-  analyzing,
-  ahead,
-  onAnalysisStarted,
-}: {
-  project: Project;
-  canEdit: boolean;
-  /** This project is the one being analyzed now. */
-  analyzing: boolean;
-  /** How many analyses run before this project's, when one of it waits; null when none does. */
-  ahead: number | null;
-  onAnalysisStarted: () => void;
-}) {
-  const href = `/projects/${encodeURIComponent(project.slug)}`;
+/** How many projects need someone, before the list says which and why. */
+function InAll({ list }: { list: readonly Project[] }) {
+  const failing = list.filter((p) => p.standing?.gate.verdict === 'fail').length;
+  const open = list.reduce((n, p) => n + (p.standing?.open ?? 0), 0);
   return (
-    <li className="card flex flex-wrap items-center gap-4 p-4">
-      <FolderGit2 className="h-5 w-5 shrink-0 text-brand" aria-hidden="true" />
-      <div className="min-w-0 flex-1">
-        <Link href={href} className="text-sm font-semibold text-ink hover:underline">
-          {project.name}
-        </Link>
-        {/* Whole, wrapped after a slash: cut where the row ended, an address lost the repository's own name on a phone */}
-        <p className="text-xs text-muted wrap-anywhere" data-testid="project-repository">
-          <code>{afterSlashes(project.repository)}</code>{project.branch ? <> · branch <code>{project.branch}</code></> : null}
-        </p>
-        <p className="mt-0.5 text-xs text-muted">
-          {project.lastAnalysis ? `Last analyzed ${formatDateTime(project.lastAnalysis)} · health ${project.healthScore}${project.engineChanged ? ` · ${OTHER_ENGINE}` : ''}` : 'Not analyzed yet'}
-          {project.language ? ` · ${humanize(project.language)}` : ''}{project.frameworks?.length ? ` · ${project.frameworks.join(', ')}` : ''}
-        </p>
-        {(analyzing || ahead !== null) && (
-          <p className="mt-0.5 text-xs text-info" data-testid="project-in-line">
-            {analyzing ? 'Being analyzed now.' : `Waits its turn to be analyzed. ${placeInLine(ahead ?? 0)}.`}
-          </p>
-        )}
-      </div>
-      {/* On a phone the actions take their own line under the project, which keeps the width for its name and address */}
-      <div className="flex items-center gap-2 max-sm:w-full max-sm:pl-9">
-        {canEdit && (
-          <AnalyzeButton project={project.id} disabled={analyzing || ahead !== null} onStarted={onAnalysisStarted} size="sm" />
-        )}
-        <Link href={href} className={buttonClass('secondary', 'sm')} aria-label={`Open ${project.name}`}>
-          Open
-          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-        </Link>
-      </div>
-    </li>
+    <p className="text-sm text-muted" data-testid="projects-in-all">
+      {failing === 0 ? 'Every analyzed project passes its gate' : `${formatCount(failing)} of ${plural(list.length, 'project')} ${failing === 1 ? 'fails its' : 'fail their'} gate`}
+      {open === 0 ? '; none asks anything of you.' : `; ${plural(open, 'opportunity asks', 'opportunities ask')} for a decision, a fix or an analysis in all.`}
+    </p>
   );
 }
 
@@ -235,7 +195,7 @@ export default function ProjectsPage() {
   return (
     <Page
       title="Projects"
-      subtitle="Every repository this workspace analyzes; open one to see its results"
+      subtitle="Every repository this workspace analyzes, first the one that needs you most"
       actions={
         canEdit ? (
           <>
@@ -266,10 +226,11 @@ export default function ProjectsPage() {
       )}
       <DataView state={projects} loadingLabel="Loading projects…" isEmpty={isEmptyList} empty={<FirstAnalysis />}>
         {(list) => (
-          <ul className="space-y-3" aria-label="Projects">
-            {[...list]
-              .sort((a, b) => (b.lastAnalysis ?? '').localeCompare(a.lastAnalysis ?? '') || a.name.localeCompare(b.name))
-              .map((p) => (
+          <div className="space-y-3">
+            {list.length > 1 && <InAll list={list} />}
+            {/* In the server's order: first the one that needs someone most */}
+            <ul className="space-y-3" aria-label="Projects">
+              {list.map((p) => (
                 <ProjectRow
                   key={p.id}
                   project={p}
@@ -279,7 +240,8 @@ export default function ProjectsPage() {
                   onAnalysisStarted={() => { queue.reload(); reloadProjects(); }}
                 />
               ))}
-          </ul>
+            </ul>
+          </div>
         )}
       </DataView>
     </Page>

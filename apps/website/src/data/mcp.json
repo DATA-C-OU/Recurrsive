@@ -329,7 +329,7 @@
   },
   {
    "name": "list_projects",
-   "says": "List the projects registered on the Recurrsive server (one per analyzed repository), sorted by name, with each project's repository, detected language and frameworks, latest health score (null until it has been analyzed) and the time of its last analysis.",
+   "says": "List the projects registered on the Recurrsive server (one per analyzed repository), first the one that needs someone most, each with where it stands (`standing`: whether it passes its gate, what it asks in words and counted, and the one thing to do next; null until it has been analyzed), its repository, detected language and frameworks, latest health score and the time of its last analysis.",
    "where": "server",
    "role": "viewer",
    "does": "reads",
@@ -337,7 +337,7 @@
   },
   {
    "name": "get_project",
-   "says": "Get one project registered on the Recurrsive server by its ID or slug (from list_projects): repository, language, frameworks, latest health score and last analysis time.",
+   "says": "Get one project registered on the Recurrsive server by its ID or slug (from list_projects): where it stands (whether it passes its gate, what it asks, what to do next), repository, language, frameworks, latest health score and last analysis time.",
    "where": "server",
    "role": "viewer",
    "does": "reads",
@@ -748,7 +748,7 @@
   },
   {
    "uri": "recurrsive://projects/list",
-   "says": "The projects registered on the Recurrsive server, with repository, language, frameworks, latest health score and last analysis time."
+   "says": "The projects registered on the Recurrsive server, first the one that needs someone most: whether each passes its gate, what it asks and what to do next, with its repository, language, latest health score and last analysis time."
   },
   {
    "uri": "recurrsive://projects/comparison",

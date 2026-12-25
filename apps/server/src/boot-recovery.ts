@@ -31,6 +31,7 @@ import { closeQueuedDeliveries } from './push-hook.js';
 import { analysedPathOfProject, type ProjectRecord } from './project-records.js';
 import { pruneEndedSessions } from './middleware/sessions.js';
 import { liveInstances } from './instance.js';
+import { refreshStandings } from './standings.js';
 
 const logger = createLogger({ context: { component: 'server:boot-recovery' } });
 
@@ -196,8 +197,9 @@ export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryRep
  * Recover now, and again each time the lease of another process sharing the
  * store lapses, until none is left: a rollout's new server boots while the
  * old one still runs, and what the old one leaves open when it stops is
- * closed once its lease says it has. Returns what stops the waiting (a
- * closing server).
+ * closed once its lease says it has. Where each project stands is read again
+ * with it: what the old one decided last was kept as its own version reads
+ * it. Returns what stops the waiting (a closing server).
  */
 export function recoverAsLeasesLapse(onError: (err: unknown) => void): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -205,6 +207,7 @@ export function recoverAsLeasesLapse(onError: (err: unknown) => void): () => voi
   const pass = async (): Promise<void> => {
     try {
       await recoverAfterRestart();
+      await refreshStandings();
       const { nextLapse } = await liveInstances();
       if (nextLapse !== undefined && !stopped) {
         timer = setTimeout(() => void pass(), Math.max(1_000, nextLapse - Date.now() + 1_000));
