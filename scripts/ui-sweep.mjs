@@ -30,8 +30,8 @@
  * credentials are read from the environment and never printed.
  *
  * Exit code: 0 when no page has a violation, sideways scroll, console error or
- * failed request, and each says nothing on its way may rewrite it
- * (`Cache-Control: no-transform`); 1 otherwise; 2 when the sweep itself could
+ * failed request, asks late for no picture of its first screen, and says that
+ * nothing on its way may rewrite it (`Cache-Control: no-transform`); 1 otherwise; 2 when the sweep itself could
  * not run.
  */
 
@@ -159,6 +159,9 @@ async function visit(page, path, view, errors, failed, opened) {
     await page.waitForTimeout(200);
   }
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  // A picture in the first screen that the page asks for only once it is laid out comes after everything around it. Of two
+  // drawn one for each theme, the dark one may: asked for with the page, it would cost every reader a picture they do not see
+  const late = opened ? [] : await page.evaluate(() => [...document.images].filter((i) => i.loading === 'lazy' && !i.matches('.only-dark') && i.getBoundingClientRect().height > 0 && i.getBoundingClientRect().top < innerHeight).map((i) => i.currentSrc.slice(0, 80)));
   const title = await page.title();
   // Where it ended: a redirect, or what was opened, can lead to another page
   const at = new URL(page.url()).pathname;
@@ -177,7 +180,7 @@ async function visit(page, path, view, errors, failed, opened) {
   // What is open stands in the window, not on the length of the page
   await page.screenshot({ path: join(OUT, 'shots', shot), fullPage: !opened });
   return {
-    path, ...(opened ? { opened: opened.what } : {}), ...(at !== path ? { at } : {}), view: view.name, status: response?.status() ?? null, title, h1, overflow, axe,
+    path, ...(opened ? { opened: opened.what } : {}), ...(at !== path ? { at } : {}), view: view.name, status: response?.status() ?? null, title, h1, overflow, axe, late,
     caching, mayBeRewritten: !caching.split(',').some((directive) => directive.trim().toLowerCase() === 'no-transform'),
     // A console error that only reports a refused request the page expects says nothing more than the request
     consoleErrors: errors.filter((e) => !(EXPECTED.length && failed.some((f) => EXPECTED.some((x) => x.test(f))) && /status of 4\d\d/.test(e))),
@@ -247,7 +250,7 @@ for (const p of pages) {
   // A tab with no name shows an address
   p.untitled = !/\S/.test(p.title);
 }
-const problems = pages.filter((p) => p.axe.length > 0 || p.overflow > 0 || p.consoleErrors.length > 0 || p.failedRequests.length > 0 || p.sharesTitleWith.length > 0 || p.untitled || p.mayBeRewritten);
+const problems = pages.filter((p) => p.axe.length > 0 || p.overflow > 0 || p.consoleErrors.length > 0 || p.failedRequests.length > 0 || p.sharesTitleWith.length > 0 || p.untitled || p.mayBeRewritten || p.late.length > 0);
 writeFileSync(join(OUT, 'report.json'), `${JSON.stringify({ url: BASE, views: VIEWS.map((v) => v.name), pages }, null, 1)}\n`);
 for (const p of problems) {
   const said = [
@@ -256,6 +259,7 @@ for (const p of problems) {
     ...(p.untitled ? ['the page has no title: its tab shows an address'] : []),
     ...(p.mayBeRewritten ? [`may be rewritten on its way: its Cache-Control ("${p.caching}") does not say no-transform`] : []),
     ...(p.sharesTitleWith.length > 0 ? [`title "${p.title}" is also the title of ${p.sharesTitleWith.slice(0, 3).join(', ')}${p.sharesTitleWith.length > 3 ? ', …' : ''}`] : []),
+    ...p.late.map((src) => `a picture in the first screen is asked for late (loading="lazy"): ${src}`),
     ...p.consoleErrors.map((e) => `console: ${e}`),
     ...p.failedRequests.map((r) => `request: ${r}`),
   ];

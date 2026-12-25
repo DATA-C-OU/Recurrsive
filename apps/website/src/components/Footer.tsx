@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { DOCS } from '@/lib/pages';
+import { MARK } from '../../../../packages/brand/mark';
 import { ThemeChoice } from './ThemeChoice';
 
 const FOOTER_LINKS = {
@@ -24,7 +25,7 @@ export function Footer() {
         <div className="site-footer-columns">
           <div>
             <Link href="/" className="site-name">
-              <Image src="/icon.svg" alt="" width={24} height={24} unoptimized />
+              <Image src={MARK} alt="" width={24} height={24} unoptimized />
               Recurrsive
             </Link>
             <p className="site-footer-line">What to fix first in your code, and a check that the fix landed.</p>
