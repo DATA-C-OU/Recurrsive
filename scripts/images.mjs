@@ -134,9 +134,16 @@ const sleep = (ms) => new Promise((resolvePause) => setTimeout(resolvePause, ms)
 
 /** Rule 5: a container waiting at a prompt stops when it is interrupted. */
 async function interruptProblems(cli) {
-  const id = must('docker', ['run', '--detach', '--interactive', cli, 'login']).trim();
+  const asking = 'Password';
+  const id = must('docker', ['run', '--detach', '--interactive', cli, 'login', '--username', 'someone']).trim();
+  const printed = () => {
+    const { stdout, stderr } = run('docker', ['logs', id]);
+    return `${stdout}${stderr}`;
+  };
   try {
-    for (let waited = 0; waited < 15_000 && !run('docker', ['logs', id]).stdout.includes('Username'); waited += 250) await sleep(250);
+    for (let waited = 0; waited < 15_000 && !printed().includes(asking); waited += 250) await sleep(250);
+    // Without a prompt there is nothing to interrupt, and the check would pass or fail for another reason
+    if (!printed().includes(asking)) return [`no prompt to interrupt: \`login --username\` did not ask for a password within 15 s. It printed: ${printed().trim() || 'nothing'}`];
     must('docker', ['kill', '--signal', 'INT', id]);
     const ended = run('docker', ['wait', id], { timeout: 15_000 });
     // 130: ended by the interrupt, as a shell reports it
