@@ -63,13 +63,13 @@ export const SENT: readonly Sent[] = [
     to: 'Webhook addresses you register',
     what: 'The event: the project’s name, counts, and the titles, rules, severities and status changes of opportunities, with the reason written for a change. No code.',
     when: 'An admin registers an address',
-    code: ['apps/server/src/routes/webhooks.ts'],
+    code: ['apps/server/src/deliveries/webhooks.ts'],
   },
   {
     to: 'Slack',
     what: 'A message: the project’s name with the titles of new critical and high opportunities, a failed analysis and why, or a rule that fires again; and whatever somebody sends from the dashboard.',
     when: 'The server is given a Slack address',
-    code: ['apps/server/src/routes/notifications.ts'],
+    code: ['apps/server/src/deliveries/notifications.ts'],
   },
   {
     to: 'Your own Recurrsive server',

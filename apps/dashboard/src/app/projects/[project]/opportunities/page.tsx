@@ -23,7 +23,7 @@ import { keyShown, moveKey, RejectForm, sayDecided } from "@/components/decide";
 import { useAuth } from "@/lib/auth-context";
 import { dataChanged } from "@/lib/data-changed";
 import { hasRole } from "@/lib/navigation";
-import { useActions } from "@/lib/actions";
+import { useActions } from "@/hooks/useActions";
 import { Callout } from '@/components/callout';
 import { formatHours, humanize, plural, formatCount } from "@/lib/format";
 

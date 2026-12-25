@@ -30,7 +30,7 @@ import { scheduleBackups } from './backup.js';
 import { assertSecureConfig } from './config/security.js';
 import { assertLimits } from './config/limits.js';
 import { store } from './store.js';
-import { registerEventDispatch, flushEventDispatch } from './events/dispatch.js';
+import { registerEventDispatch, flushEventDispatch } from './deliveries/dispatch.js';
 import { pruneEndedSessions } from './middleware/sessions.js';
 import { allowJobs, stopJobs } from './worker-job.js';
 import { settleBackground } from './background.js';

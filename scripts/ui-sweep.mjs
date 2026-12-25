@@ -15,6 +15,7 @@
  * workspace pages are visited for every role the account may see; project
  * pages for each project (SWEEP_PROJECTS: slugs, comma-separated; default all),
  * with the first opportunity, finding and system-map entity each lists links to.
+ * Every tab a page has is visited as well.
  * What opens over a page (the palette, the account's menu, a decision's form,
  * the website's search) is read open as well (`OPENED`, `OPENED_ON_THE_SITE`).
  *
@@ -96,7 +97,7 @@ function navigationPages(block) {
 const WORKSPACE = [...new Set([...navigationPages('WORKSPACE_NAV'), '/projects', '/account', '/batch', NOT_THERE])];
 const PROJECT = navigationPages('PROJECT_NAV');
 /** The detail pages a project's lists link to: the first of each is visited. */
-const DETAILS = [['/opportunities', /\/opportunities\/[^/?#]+$/], ['/findings', /\/findings\/[^/?#]+$/], ['/system-map', /\/system-map\/[^/?#]+$/]];
+const DETAILS = [['/opportunities', /\/opportunities\/[^/?#]+$/], ['/findings', /\/findings\/[^/?#]+$/], ['/system-map?tab=entities', /\/system-map\/[^/?#]+$/]];
 
 const shotName = (path, view) => `${(path.replace(/^\//, '').replace(/[^a-z0-9]+/gi, '_') || 'home').slice(0, 80)}-${view}.png`;
 
@@ -114,8 +115,14 @@ async function linksMatching(page, pattern) {
   return [...new Set(hrefs.filter((h) => pattern.test(h)))];
 }
 
+/** The tabs of the page that is open, other than the one it opens with: each is a view of its own at an address of its own. */
+async function tabsOf(page) {
+  return page.$$eval('main nav a[href*="tab="], nav a[href*="tab="]', (as) => [...new Set(as.map((a) => new URL(a.getAttribute('href'), location.href)).filter((u) => u.pathname === location.pathname).map((u) => `${u.pathname}${u.search}`))]);
+}
+
 /** What a person opens on a page, which no address shows: each on a project's page, by the name it is reported under. */
 const OPENED = [
+  { on: '/system-map', what: 'a part opened', open: (page) => page.getByTestId('part').first().locator('summary').first().click() },
   { on: '/opportunities', what: 'the palette open', open: (page) => page.getByRole('button', { name: 'Search or go to…' }).click() },
   { on: '/opportunities', what: 'the palette searching', open: async (page) => {
     await page.keyboard.press('Control+k');
@@ -216,11 +223,15 @@ try {
     }
     for (const path of SIGNED_OUT) pages.push(await visit(page, path, view, errors, failed));
     await signIn(page);
-    for (const path of WORKSPACE) pages.push(await visit(page, path, view, errors, failed));
+    const visitWithTabs = async (path) => {
+      pages.push(await visit(page, path, view, errors, failed));
+      for (const tab of await tabsOf(page)) pages.push(await visit(page, tab, view, errors, failed));
+    };
+    for (const path of WORKSPACE) await visitWithTabs(path);
     await page.goto(`${BASE}/projects`, { waitUntil: 'networkidle' });
     const projects = (await linksMatching(page, /^\/projects\/[^/]+$/)).filter((p) => !ONLY || ONLY.includes(p.split('/')[2]));
     for (const project of projects) {
-      for (const sub of PROJECT) pages.push(await visit(page, `${project}${sub}`, view, errors, failed));
+      for (const sub of PROJECT) await visitWithTabs(`${project}${sub}`);
       for (const [list, pattern] of DETAILS) {
         await page.goto(`${BASE}${project}${list}`, { waitUntil: 'networkidle' });
         const [first] = await linksMatching(page, pattern);

@@ -159,8 +159,11 @@ Each analysis entry needs run ID, commit, branch, time, status, coverage, findin
 
 #### 6. System map — `/projects/[project]/system-map`
 
-**Job:** explore relationships the analysis actually extracted.
+**Job:** see how the project is made, and explore relationships the analysis actually extracted.
 
+- It opens on the map of the project's parts: its packages, or the folders of a single one, what imports above what it imports, at most sixteen at once. Any part opens into its own map at an address of its own.
+- Parts that import each other in a circle are said first, with the files that close it.
+- Every line can be followed to the files behind it; the same facts stand as a list, which is all a phone shows.
 - Every node and edge has a defined entity/relationship type and a source/provenance route.
 - Search and filtering expose scope and result count.
 - Unresolved or unsupported relationships are not drawn as facts.

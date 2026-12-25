@@ -142,7 +142,7 @@ describe('every count a person reads', () => {
     { file: 'packages/analyzers/src/rules/ai.ts', text: 'is hard-coded in ${new Set(l.map((c) => c.loc.file)).size} files', why: 'reported only from 3 files up' },
     { file: 'packages/analyzers/src/rules/code-health.ts', text: '${s.lineCount} lines)', why: 'a function of complexity 25 or more is many lines long' },
     { file: 'packages/opportunities/src/builder.ts', text: 'files.size > 1 ? ` (${counted(occurrences)} in ${counted(files.size)} files)`', why: 'said only from 2 files up' },
-    { file: 'apps/server/src/events/dispatch.ts', text: "→ ${String(e.data['after'])} occurrences", why: 'labels a before → after pair, not one count' },
+    { file: 'apps/server/src/deliveries/dispatch.ts', text: "→ ${String(e.data['after'])} occurrences", why: 'labels a before → after pair, not one count' },
     { file: 'apps/dashboard/src/components/views/snapshots.tsx', text: 'of ${formatCount(s.coverage.rules.total)} rules', why: 'every rule the product has, 41' },
     { file: 'packages/reasoning/src/llm/anthropic-adapter.ts', text: 'cut off at ${options?.max_tokens', why: 'a token budget, thousands' },
     { file: 'apps/website/src/app/docs/rules/page.tsx', text: '${RULES.length} rules', why: 'every rule the product has, 53' },

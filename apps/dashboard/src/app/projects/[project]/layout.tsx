@@ -15,7 +15,7 @@ import { FolderX } from 'lucide-react';
 import { analyzeProject, ProjectAnalysisProvider, useProjectAnalysis } from '@/components/analysis-control';
 import { Page } from '@/components/page';
 import { EmptyState, ErrorState, LoadingState, NoAnalysisState } from '@/components/data-state';
-import { useActions } from '@/lib/actions';
+import { useActions } from '@/hooks/useActions';
 import type { Project } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';

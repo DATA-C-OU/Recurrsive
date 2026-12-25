@@ -25,7 +25,7 @@ import { inBackground } from '../background.js';
 import { INSTANCE } from '../instance.js';
 import { findProject, type ProjectRecord } from '../project-records.js';
 import { CronError, nextRun, parseCron } from '../cron.js';
-import { dispatchWebhookEvent } from './webhooks.js';
+import { dispatchWebhookEvent } from '../deliveries/webhooks.js';
 
 const logger = createLogger({ context: { module: 'scheduling' } });
 

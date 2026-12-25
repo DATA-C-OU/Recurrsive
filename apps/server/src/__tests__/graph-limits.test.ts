@@ -5,7 +5,8 @@
  * comes with its own connections, a kind and a page at a time; the
  * entities are listed a page at a time with how many there are in all; a
  * search finds a term anywhere inside a name, in every entity of the graph;
- * and the whole graph is given as one file, in each of its formats.
+ * the whole graph is given as one file, in each of its formats; and its map
+ * says the project's parts, with what is open in each.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -306,5 +307,28 @@ describe('a search', () => {
     expect(after).toHaveLength(all.length);
     expect(after.findIndex((r) => r.id === first.id)).toBeGreaterThan(0);
     expect((await decide('proposed')).statusCode).toBe(200);
+  });
+});
+
+describe('GET /api/v1/graph/map', () => {
+  const map = async (within?: string) => (await app.inject({ method: 'GET', url: `/api/v1/graph/map?project=${project}${within === undefined ? '' : `&within=${encodeURIComponent(within)}`}`, headers: admin })).json().data as {
+    within: string | null; parts: Array<{ path: string; files: number; open: number }>; uses: Array<{ from: string; to: string }>;
+  };
+
+  it('says the parts of the project and how many open opportunities have a place in each', async () => {
+    const { parts, within } = await map();
+    expect(within).toBeNull();
+    expect(parts.map((p) => p.path).sort()).toEqual(['*', 'src']);
+    const open = (await app.inject({ method: 'GET', url: `/api/v1/opportunities?project=${project}&status=open&limit=500`, headers: admin })).json().data as Array<{ locations: Array<{ file: string }> }>;
+    // One with several places in a part is one there; the root's own files are a part as well
+    const inSrc = open.filter((o) => o.locations.some((l) => l.file.startsWith('src/'))).length;
+    expect(inSrc).toBeGreaterThan(0);
+    expect(parts.find((p) => p.path === 'src')!.open).toBe(inSrc);
+    expect(parts.find((p) => p.path === '*')!.open).toBe(open.filter((o) => o.locations.some((l) => !l.file.startsWith('src/'))).length);
+  });
+
+  it('is of a folder too, however its path is written, and of one with no source it has no parts', async () => {
+    expect(await map('/src/')).toMatchObject({ within: 'src', parts: [{ path: 'src' }] });
+    expect((await map('no/such')).parts).toEqual([]);
   });
 });

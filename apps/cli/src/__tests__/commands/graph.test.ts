@@ -18,6 +18,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vite
 // vi.hoisted runs before vi.mock hoisting, so these are available in factories
 const {
   mockGetStats,
+  mockMap,
   mockGetEntities,
   mockListEntities,
   mockSearchEntities,
@@ -25,6 +26,7 @@ const {
   mockDispose,
 } = vi.hoisted(() => ({
   mockGetStats: vi.fn(),
+  mockMap: vi.fn(),
   mockGetEntities: vi.fn(),
   mockListEntities: vi.fn(),
   mockSearchEntities: vi.fn(),
@@ -41,6 +43,7 @@ vi.mock('@recurrsive/graph', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createGraphClient: vi.fn().mockResolvedValue({
     getStats: mockGetStats,
+    map: mockMap,
     getEntities: mockGetEntities,
     listEntities: mockListEntities,
     searchEntities: mockSearchEntities,
@@ -250,12 +253,32 @@ describe('registerGraphCommand', () => {
       );
     });
 
-    it('defaults to --stats when no options given', async () => {
+    it('shows the parts of the project when asked for nothing else, with the circles and the imports that close them', async () => {
+      const part = (path: string, files: number) => ({ path, files, lines: 1, languages: ['TypeScript'], folders: 0, layer: 0 });
+      mockMap.mockResolvedValue({
+        within: null, unread: 3, circles: [['api', 'jobs']], parts: [part('api', 12), part('jobs', 1)],
+        uses: [{ from: 'api', to: 'jobs', files: 2, by: [] }, { from: 'jobs', to: 'api', files: 1, against: true, by: [{ file: 'jobs/run.ts', imports: 'api/send.ts' }] }],
+      });
       const { runAction } = createFakeProgram();
       await runAction({});
 
-      expect(header).toHaveBeenCalledWith('Knowledge Graph Statistics');
-      expect(mockGetStats).toHaveBeenCalled();
+      expect(mockMap).toHaveBeenCalledWith(null);
+      expect(mockGetStats).not.toHaveBeenCalled();
+      const said = vi.mocked(console.log).mock.calls.map((c) => String(c[0])).join('\n');
+      expect(said).toContain('imports jobs (2)');
+      expect(said).toContain('api, jobs import each other round in a circle');
+      expect(said).toContain('jobs imports api, against the order: jobs/run.ts imports api/send.ts');
+      expect(said).toContain('3 source files in languages whose imports are not read');
+    });
+
+    it('--map <folder> shows the parts of a folder, and fails where there is none', async () => {
+      mockMap.mockResolvedValue({ within: 'apps/api', unread: 0, circles: [], parts: [], uses: [] });
+      const { runAction } = createFakeProgram();
+      await runAction({ map: './apps/api/' });
+
+      expect(mockMap).toHaveBeenCalledWith('apps/api');
+      expect(process.exitCode).toBe(1);
+      process.exitCode = 0;
     });
 
     it('handles empty entity/relationship types', async () => {

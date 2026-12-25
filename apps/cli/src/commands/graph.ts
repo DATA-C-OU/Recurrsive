@@ -3,7 +3,9 @@
  *
  * `recurrsive graph`: explore the knowledge graph, or take it away.
  *
- * Statistics, entities of a type, search and what an entity is connected to; and
+ * The parts the project is made of and what they import of each other, which
+ * is what it shows when asked for nothing else; statistics, entities of a
+ * type, search and what an entity is connected to; and
  * `--export <file>`, the whole graph as one file (JSON, or GraphML for the
  * tools that draw and query graphs): the file the server's download gives.
  *
@@ -14,7 +16,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, resolve } from 'node:path';
 import type { Command } from 'commander';
 import { plural, type Entity, type EntityType, counted } from '@recurrsive/core';
-import { CONNECTIONS_SHOWN, exportGraphSnapshot, graphExportFormatOf, GRAPH_EXPORT_FORMATS, renderGraphExport, type ExtendedGraphClient, type GraphStats } from '@recurrsive/graph';
+import { circleWords, CONNECTIONS_SHOWN, exportGraphSnapshot, graphExportFormatOf, GRAPH_EXPORT_FORMATS, mapWords, renderGraphExport, type ExtendedGraphClient, type GraphStats } from '@recurrsive/graph';
 import { loadConfig } from '../config/loader.js';
 import { openProjectGraph, outputDirOf } from '../local/analysis-output.js';
 import {
@@ -81,7 +83,8 @@ async function entityNamed(client: ExtendedGraphClient, word: string): Promise<E
 export function registerGraphCommand(program: Command): void {
   program
     .command('graph')
-    .description('Explore the knowledge graph')
+    .description('How the project is made: its parts and what they import of each other, and everything the analysis read')
+    .option('--map [folder]', 'Show the parts of the project, or of one of its folders, what imports first, and the circles among them (the default)')
     .option('--stats', 'Show entity/relationship counts by type')
     .option('--type <entityType>', 'List entities of a specific type')
     .option('--search <pattern>', 'Find entities whose name, path or description contains the pattern')
@@ -90,7 +93,7 @@ export function registerGraphCommand(program: Command): void {
     .option('--limit <n>', `With --neighbors: how many to list (default: ${CONNECTIONS_SHOWN} of each kind, or the nearest ${NEAREST_SHOWN})`, wholeNumber())
     .option('--export <file>', 'Write the whole graph to this file')
     .option('--format <format>', `Format of the exported file: ${GRAPH_EXPORT_FORMATS.join(', ')} (default: by the file's extension, else json)`)
-    .action(async (opts: { stats?: boolean; type?: string; search?: string; neighbors?: string; depth?: number; limit?: number; export?: string; format?: string }) => {
+    .action(async (opts: { map?: boolean | string; stats?: boolean; type?: string; search?: string; neighbors?: string; depth?: number; limit?: number; export?: string; format?: string }) => {
       let client: ExtendedGraphClient | null = null;
       try {
         if (opts.format !== undefined && opts.export === undefined) {
@@ -109,8 +112,9 @@ export function registerGraphCommand(program: Command): void {
           await exportGraph(client, basename(opened.projectRoot), opts.export, opts.format);
           return;
         }
-        // Each option is a view of the graph; with none, the statistics
-        if (opts.stats || (!opts.type && !opts.search && !opts.neighbors)) await showStats(client);
+        // Each option is a view of the graph; with none, the map
+        if (opts.map || (!opts.stats && !opts.type && !opts.search && !opts.neighbors)) await showMap(client, typeof opts.map === 'string' ? opts.map : undefined);
+        if (opts.stats) await showStats(client);
         if (opts.type) await listByType(client, opts.type as EntityType);
         if (opts.search) await searchGraph(client, opts.search);
         if (opts.neighbors) await showNeighbors(client, opts.neighbors, opts.depth ?? 1, opts.limit);
@@ -140,6 +144,34 @@ async function exportGraph(client: ExtendedGraphClient, project: string, file: s
 
 /** `long…`: a name cut to what a table column holds. */
 const cut = (text: string, length: number): string => text.slice(0, length) + (text.length > length ? '…' : '');
+
+/** The parts of the project, or of a folder of it, from the top, and the circles among them. */
+async function showMap(client: ExtendedGraphClient, folder: string | undefined): Promise<void> {
+  const within = folder?.replace(/^\.?\/+|\/+$/g, '') || null;
+  const map = await client.map(within);
+  if (map.parts.length === 0) {
+    error(within === null
+      ? map.unread > 0 ? `No map: the project's ${plural(map.unread, 'source file')} are in languages whose imports are not read.` : 'No map: the analysis found no source files.'
+      : `The latest analysis found no source file in ${bold(within)}. Name a folder by its path from the root of the project.`);
+    process.exitCode = 1;
+    return;
+  }
+  header(within === null ? 'The parts of the project' : `The parts of ${within}`);
+  console.log(dim('  What imports first, what it imports after it; in brackets, how many of its files do.\n'));
+  for (const part of mapWords(map)) {
+    console.log(`  ${bold(part.path)}  ${dim(part.is)}`);
+    if (part.imports) console.log(`    imports ${part.imports}`);
+  }
+  if (map.circles.length > 0) {
+    console.log('');
+    for (const circle of map.circles) console.log(`  ${bold(circle.join(', '))} import each other round in a circle.`);
+    console.log('  Without these imports there would be none:');
+    for (const line of circleWords(map)) console.log(`    ${line}`);
+  }
+  if (map.unread > 0) console.log(dim(`\n  ${plural(map.unread, 'source file')} in languages whose imports are not read: not on the map.`));
+  if (within === null) console.log(dim(`\n  Open one: recurrsive graph --map <folder>`));
+  console.log('');
+}
 
 /** How many entities and relationships the graph holds, by type. */
 async function showStats(client: ExtendedGraphClient): Promise<void> {

@@ -49,6 +49,48 @@ export interface GraphConnections {
   connections: Array<{ relationship: GraphRelationship; entity: GraphEntity }>;
 }
 
+/** One part of a system: a package, or a folder of a project that is one package. */
+export interface SystemPart {
+  /** Where it is: a directory, or `directory/*` for what is left of one whose larger folders are parts of their own. */
+  path: string;
+  /** The package's name, when the part is one. */
+  package?: string;
+  files: number;
+  lines: number;
+  languages: string[];
+  /** The folders in it: with any, it can be mapped by itself. */
+  folders: number;
+  /** Its place from the top: what imports it stands above. */
+  layer: number;
+  /** Of a folder's map: a part outside the folder. */
+  outside?: true;
+  /** The open opportunities with a place in it. */
+  open: number;
+}
+
+/** One part importing another. */
+export interface PartUse {
+  from: string;
+  to: string;
+  /** How many of its files do. */
+  files: number;
+  /** Those files, the first ten by name, each with what it imports there. */
+  by: Array<{ file: string; imports: string }>;
+  /** It goes against the order the other imports give, and closes a circle. */
+  against?: true;
+}
+
+/** The parts of a system and what they import of each other. */
+export interface SystemMap {
+  within: string | null;
+  parts: SystemPart[];
+  uses: PartUse[];
+  /** The parts that import each other round in a circle. */
+  circles: string[][];
+  /** Source files in languages whose imports are not read: on no map. */
+  unread: number;
+}
+
 /** The formats the whole graph is offered in: everything the graph holds, or what graph tools read. */
 export const GRAPH_EXPORT_FORMATS = [
   { format: 'json', label: 'JSON', about: 'Every entity and relationship, as the graph holds them.' },
@@ -62,6 +104,11 @@ export type GraphExportFormat = (typeof GRAPH_EXPORT_FORMATS)[number]['format'];
  */
 export function graphExportUrl(format: GraphExportFormat): string {
   return withProject(`/api/v1/graph/export/${seg(format)}`);
+}
+
+/** `GET /api/v1/graph/map` — the parts of the project, or of one folder of it, and what they import of each other. */
+export async function getSystemMap(within?: string): Promise<SystemMap> {
+  return apiFetch<SystemMap>(`/api/v1/graph/map${query({ within })}`);
 }
 
 /** `GET /api/v1/graph/stats` */

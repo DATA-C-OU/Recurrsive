@@ -312,6 +312,14 @@ describe('local tools on a real analysis', () => {
     }
   });
 
+  it('map_system says the parts of the project and of a folder, and says so of one that has none', async () => {
+    const { text } = await callTool('map_system', {});
+    expect(text).toMatch(/^# The parts of the project, what imports first\n/);
+    expect(text).toMatch(/- \*\*src\*\* \(\d+ files, TypeScript\)/);
+    expect((await callTool('map_system', { within: 'src/' })).text).toContain('# The parts of src/, what imports first');
+    expect((await callTool('map_system', { within: 'nowhere' })).text).toBe('The latest analysis found no source file in "nowhere". Name a folder by its path from the root of the project.');
+  });
+
   it('get_entity reads one kind a page at a time, and says how to read the rest', async () => {
     const repo = ((await state.getGraph().query(`SELECT id FROM entities WHERE type = 'repository'`))[0] as { id: string }).id;
     const total = Number(/### Contains \((\d+)/.exec((await callTool('get_entity', { entity: repo })).text)![1]);

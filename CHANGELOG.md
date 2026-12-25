@@ -18,7 +18,13 @@ they remain in the git history.
   and output.
 - 53 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
-- Every reference is printed from the surface it describes: the API's 130
+- The System map shows how a project is made: its packages, or the folders of
+  a single one, what imports above what it imports, the circles among them
+  with the files that close them, and what is open in each. Any part opens
+  into its own map. The same map is `GET /api/v1/graph/map`,
+  `recurrsive graph --map [folder]` (what `recurrsive graph` shows when asked
+  for nothing else) and MCP's `map_system`.
+- Every reference is printed from the surface it describes: the API's 131
   operations with what each does, the role it needs, what it takes and what it
   answers (each status, each field, the reasons a refusal gives a program), on
   the website and by the server itself at `/api/docs` (a page that loads nothing,

@@ -97,6 +97,7 @@ export const AREAS: readonly Area[] = [
     id: 'graph', name: 'The code and its connections', says: 'What an analysis read: files, functions, routes, packages and models, and how they are connected.',
     operations: {
       'GET /api/v1/search': 'Find opportunities and findings by name, text, file or id, and code by name, path or description, the closest first.',
+      'GET /api/v1/graph/map': 'The parts the system is made of (its packages, or the folders of a single one), top to bottom, what each imports of the others, the circles among them with the files that close them, and how many open opportunities each holds; of the project or of one folder.',
       'GET /api/v1/graph/stats': 'How many entities and relationships there are of each kind.',
       'GET /api/v1/graph/search': 'Entities whose name, path or description contains any of the words, the closest first.',
       'GET /api/v1/graph/entities': 'The entities, a page at a time: what the most depends on first, each with how many entities depend on it directly (`dependents`).',

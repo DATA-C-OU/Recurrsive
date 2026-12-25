@@ -9,7 +9,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { EntityTypeSchema, RelationTypeSchema, type RelationType, counted } from '@recurrsive/core';
-import { CONNECTIONS_SHOWN, type ConnectionDirection, exportGraphSnapshot, graphExportFormatOf, GRAPH_EXPORT_FILE_TYPES, GRAPH_EXPORT_FORMATS, renderGraphExport } from '@recurrsive/graph';
+import { partAt, type Part, type SystemMap, CONNECTIONS_SHOWN, type ConnectionDirection, exportGraphSnapshot, graphExportFormatOf, GRAPH_EXPORT_FILE_TYPES, GRAPH_EXPORT_FORMATS, renderGraphExport } from '@recurrsive/graph';
 import { sendNoAnalysis } from './errors.js';
 import * as Q from './query.js';
 import { projectState } from '../project-states.js';
@@ -39,6 +39,12 @@ interface ConnectionsQuery {
   type?: RelationType;
   limit: number;
   offset: number;
+}
+
+/** A part of the map as it stands: with what there is to do in it. */
+interface MappedPart extends Part {
+  /** The open opportunities with a place in it. */
+  open: number;
 }
 
 /** Hops a neighbourhood may span: each one multiplies what is within reach. */
@@ -87,6 +93,33 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
       return sendError(request, reply, err, 'Failed to fetch graph stats');
     }
   });
+
+  /**
+   * GET /api/v1/graph/map
+   *
+   * The parts the system is made of (its packages, or the folders of a
+   * single one), what each imports of the others, and the circles among
+   * them; of the whole project, or of one folder of it.
+   */
+  app.get<{ Querystring: { within?: string } }>(
+    '/api/v1/graph/map',
+    { preHandler: [authMiddleware], schema: { querystring: Q.queryOf({ within: { type: 'string', minLength: 1, maxLength: 1000, description: 'A folder of the project, by its path: its own parts, with those outside it they import or are imported by' } }) } },
+    async (request, reply) => {
+      const state = await projectState(request);
+      if (!state.isInitialized()) return sendNoAnalysis(reply);
+      try {
+        const map = await state.getGraph().map(request.query.within?.replace(/^\/+|\/+$/g, '') ?? null);
+        const open = new Map<string, number>();
+        for (const { locations } of state.getOpportunities().list({ status: 'open' })) {
+          for (const part of new Set(locations.map((l) => partAt(map, l.file)))) if (part !== undefined) open.set(part, (open.get(part) ?? 0) + 1);
+        }
+        const data: SystemMap & { parts: MappedPart[] } = { ...map, parts: map.parts.map((p) => ({ ...p, open: open.get(p.path) ?? 0 })) };
+        return reply.status(200).send({ data });
+      } catch (err) {
+        return sendError(request, reply, err, 'Failed to map the system');
+      }
+    },
+  );
 
   /**
    * GET /api/v1/graph/entities

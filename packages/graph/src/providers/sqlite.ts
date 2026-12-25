@@ -15,11 +15,12 @@ import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Entity, EntityType, Relationship } from '@recurrsive/core';
-import { GraphError, plural, inTextOrder, RelationTypeSchema, relationWords } from '@recurrsive/core';
+import { GraphError, plural, inTextOrder, PARSED_LANGUAGES, RelationTypeSchema, relationWords } from '@recurrsive/core';
 // GraphClient interface is implemented via ExtendedGraphClient
 import type {
   ConnectionGroup, ConnectionOptions, ExtendedGraphClient, GraphListOptions, GraphStats, ListedEntity, Named, Neighborhood, NeighborOptions, Reach, ReachOptions,
 } from './types.js';
+import { mapOf, type SystemMap } from '../parts.js';
 import { migrate } from '../migrations/index.js';
 
 // ---------------------------------------------------------------------------
@@ -521,6 +522,41 @@ export class SqliteGraphClient implements ExtendedGraphClient {
       return { entities, hops: distancesOf(entities, hops), via: Object.fromEntries(via), truncated };
     } catch (error) {
       throw new GraphError(`Failed to read what is within reach of entity "${entityId}"`, 'QUERY_FAILED', error);
+    }
+  }
+
+  /**
+   * The parts the system is made of and which imports which: of the product's
+   * own source files in the languages whose imports are read.
+   *
+   * @param within - One folder of the project, by its path. Default: all of it.
+   * @throws {GraphError} If the query fails.
+   */
+  async map(within: string | null = null): Promise<SystemMap> {
+    try {
+      const db = this.getDb();
+      const source = db.prepare(`
+        SELECT id, json_extract(properties, '$.path') AS path, json_extract(properties, '$.language') AS language, json_extract(properties, '$.lines') AS lines
+        FROM entities WHERE type = 'file' AND json_extract(properties, '$.role') = 'source'
+      `).all() as Array<{ id: string; path: string; language: string; lines: number }>;
+      const files = source.filter((f) => PARSED_LANGUAGES.has(f.language));
+      const packages = (db.prepare(`SELECT name, json_extract(properties, '$.dir') AS dir FROM entities WHERE type = 'module'`).all() as Array<{ name: string; dir: string | null }>)
+        .map(({ name, dir }) => ({ name, dir: dir === null || dir === '.' ? '' : dir }));
+      const named = new Set(packages.map((p) => p.name));
+      const pathOf = new Map(files.map((f) => [f.id, f.path]));
+      const imports = (db.prepare(`
+        SELECT r.source_id AS source, r.target_id AS target, d.name AS package
+        FROM relationships r LEFT JOIN entities d ON d.id = r.target_id AND d.type = 'dependency' WHERE r.type = 'imports'
+      `).all() as Array<{ source: string; target: string; package: string | null }>).flatMap(({ source: from, target, package: name }) => {
+        const file = pathOf.get(from);
+        if (file === undefined) return [];
+        if (name !== null) return named.has(name) ? [{ from: file, to: name, package: true }] : [];
+        const to = pathOf.get(target);
+        return to === undefined ? [] : [{ from: file, to }];
+      });
+      return mapOf({ files, packages, imports, unread: source.filter((f) => !PARSED_LANGUAGES.has(f.language)).map((f) => f.path) }, within);
+    } catch (error) {
+      throw new GraphError('Failed to map the parts of the system', 'QUERY_FAILED', error);
     }
   }
 

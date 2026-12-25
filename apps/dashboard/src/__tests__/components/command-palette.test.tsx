@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeness } from '../../components/command-palette';
 import { SaidBar } from '../../components/said';
 import { WithActions } from '../../components/with-actions';
-import { useActions } from '../../lib/actions';
+import { useActions } from '../../hooks/useActions';
 import type { Role } from '../../lib/auth-context';
 import { projectRefOf, setProjectScope } from '../../lib/project-selection';
 import { ProjectsProvider } from '../../lib/projects-context';

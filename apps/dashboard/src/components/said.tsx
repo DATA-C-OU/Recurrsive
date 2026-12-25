@@ -15,7 +15,7 @@ import { usePathname } from 'next/navigation';
 import { buttonClass } from '@/components/button-class';
 import { errorMessage } from '@/lib/api/client';
 import { projectRefOf } from '@/lib/project-selection';
-import { useActions } from '@/lib/actions';
+import { useActions } from '@/hooks/useActions';
 import { onSaid, say, whatWasSaid } from '@/lib/said';
 
 /** How long it stays when nobody is at it. */

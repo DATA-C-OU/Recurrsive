@@ -2,6 +2,7 @@
  * Graph client interfaces shared by every storage backend.
  */
 
+import type { SystemMap } from '../parts.js';
 import type { Entity, GraphClient, Relationship, RelationType } from '@recurrsive/core';
 
 /** Summary statistics for the knowledge graph. */
@@ -135,6 +136,12 @@ export interface ExtendedGraphClient extends GraphClient {
    * other end. In the order of the vocabulary, from the entity before to it.
    */
   connections(entityId: string, options?: ConnectionOptions): Promise<ConnectionGroup[]>;
+
+  /**
+   * The parts the system is made of and which imports which ({@link mapOf}):
+   * of the whole project, or of one folder of it.
+   */
+  map(within?: string | null): Promise<SystemMap>;
 
   /**
    * The entities within reach of one, following relationships of some types

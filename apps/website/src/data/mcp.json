@@ -168,6 +168,20 @@
    ]
   },
   {
+   "name": "map_system",
+   "says": "How the project is made: its parts (its packages, or the folders of a single one), what each imports of the others and in how many files, and the circles among them with the files that close them. What imports comes first. Read it before changing code you do not know: it says where a thing belongs and what a change reaches. Any folder can be mapped the same way.",
+   "where": "this machine",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "within",
+     "takes": "text",
+     "required": false,
+     "says": "A folder, by its path from the root of the project (\"apps/server\"): its own parts, with those outside it they are connected to. Default: the whole project"
+    }
+   ]
+  },
+  {
    "name": "get_entity",
    "says": "Get one entity of the knowledge graph: its properties, where it is, and its own relationships a kind at a time (\"Imported by\", \"Contains\"), each with how many there are and a page of the entities at the other end, by path or qualified name.",
    "where": "this machine",

@@ -146,8 +146,12 @@
    "name": "graph",
    "usage": "graph [options]",
    "scope": "local",
-   "description": "Explore the knowledge graph",
+   "description": "How the project is made: its parts and what they import of each other, and everything the analysis read",
    "options": [
+    [
+     "--map [folder]",
+     "Show the parts of the project, or of one of its folders, what imports first, and the circles among them (the default)"
+    ],
     [
      "--stats",
      "Show entity/relationship counts by type"

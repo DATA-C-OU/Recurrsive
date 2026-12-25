@@ -4,7 +4,8 @@
  * MCP tool definitions for entity inspection and impact analysis. Local: they
  * read the analysis run in this process by `analyze_project`.
  *
- * Provides six tools:
+ * Provides seven tools:
+ * - `map_system` — The parts the project is made of and what each imports of the others
  * - `list_findings` — List analysis findings with optional severity filter
  * - `get_entity` — An entity's details and what it is connected to, a kind at a time
  * - `trace_dependency` — What an entity depends on, and the chain that leads to another
@@ -20,7 +21,7 @@ import { z } from 'zod';
 import type { Entity, Finding } from '@recurrsive/core';
 import { EntityTypeSchema, OpportunityCategorySchema, RelationTypeSchema, SeveritySchema, placeName, plural, counted, ruleOfFinding } from '@recurrsive/core';
 import { findingsWhere, HEALTH_DIMENSIONS, placesIn } from '@recurrsive/engine';
-import type { ExtendedGraphClient } from '@recurrsive/graph';
+import { circleWords, type ExtendedGraphClient, mapWords } from '@recurrsive/graph';
 import { state } from '../state.js';
 import { noAnalysisResult } from './result.js';
 import { defineTool, onThisMachine } from './define.js';
@@ -156,6 +157,40 @@ export function registerInspectTools(server: McpServer): void {
           content: [{ type: 'text' as const, text: `Failed to list findings: ${message}` }],
           isError: true,
         };
+      }
+    },
+  );
+
+  // ── map_system ─────────────────────────────────────────────────────────
+
+  defineTool(
+    server,
+    'map_system',
+    onThisMachine(),
+    'How the project is made: its parts (its packages, or the folders of a single one), what each imports of the others and in how many files, ' +
+    'and the circles among them with the files that close them. What imports comes first. Read it before changing code you do not know: it says ' +
+    'where a thing belongs and what a change reaches. Any folder can be mapped the same way.',
+    { within: z.string().min(1).optional().describe('A folder, by its path from the root of the project ("apps/server"): its own parts, with those outside it they are connected to. Default: the whole project') },
+    async ({ within }) => {
+      if (!state.isInitialized()) return noAnalysisResult();
+      try {
+        const map = await state.getGraph().map(within?.replace(/^\/+|\/+$/g, '') ?? null);
+        if (map.parts.length === 0) {
+          return { content: [{ type: 'text' as const, text: within === undefined
+            ? `No map: ${map.unread > 0 ? `the project's ${plural(map.unread, 'source file')} are in languages whose imports are not read` : 'the project has no source files'}.`
+            : `The latest analysis found no source file in "${within}". Name a folder by its path from the root of the project.` }] };
+        }
+        const circles = circleWords(map);
+        return { content: [{ type: 'text' as const, text: [
+          `# ${within === undefined ? 'The parts of the project' : `The parts of ${within}`}, what imports first`,
+          '',
+          ...mapWords(map).flatMap((p) => [`- **${p.path}** (${p.is})`, ...(p.imports ? [`  - imports, by how many of its files: ${p.imports}`] : [])]),
+          ...(circles.length > 0 ? ['', '## Circles', '', ...map.circles.map((c) => `- ${c.join(', ')} import each other round in a circle`), '', 'Without these imports there would be none:', '', ...circles.map((c) => `- ${c}`)] : []),
+          ...(map.unread > 0 ? ['', `${plural(map.unread, 'source file')} in languages whose imports are not read: not on the map.`] : []),
+          '', 'Tests and scripts are not on it. `path/*` is what is left of a folder whose larger folders are parts of their own.',
+        ].join('\n') }] };
+      } catch (error) {
+        return { content: [{ type: 'text' as const, text: `Failed to map the system: ${error instanceof Error ? error.message : String(error)}` }], isError: true };
       }
     },
   );

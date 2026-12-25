@@ -10,7 +10,7 @@ import { SquareTerminal } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 import { CopyButton, copyText } from '@/components/copy-button';
 import { More } from '@/components/opens';
-import { useActions } from '@/lib/actions';
+import { useActions } from '@/hooks/useActions';
 import { AGENTS } from '@/lib/agents';
 import { PHONE, useMediaQuery } from '@/lib/media';
 import { say } from '@/lib/said';
