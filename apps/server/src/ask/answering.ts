@@ -5,13 +5,12 @@
  * runs through the same route as the page's button if its person presses it.
  */
 
-import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { createLogger, generateId, nowISO, VERSION } from '@recurrsive/core';
+import { createLogger, generateId, nowISO } from '@recurrsive/core';
 import { answer, type Answer, type AnswerEvent, type AnsweringTool, type Converser, type Turn } from '@recurrsive/reasoning';
 import { about, apiGet, serverTools, through, type Connection, type Tool } from '@recurrsive/tools';
+import type { Person } from '../as-person.js';
 import { askingBudget } from '../model-budget.js';
-import type { AuthUser } from '../middleware/auth.js';
 import { hasMinRole } from '../middleware/rbac.js';
 import { findProject, type ProjectRecord } from '../project-records.js';
 import { store } from '../store.js';
@@ -38,13 +37,6 @@ export type AskEvent =
   /** The answer as it is kept. */
   | { is: 'done'; message: AnswerMessage };
 
-/** Who asks, and how the server is reached as them. */
-export interface Person {
-  id: string;
-  role: AuthUser['role'];
-  connection: Connection;
-}
-
 /** What the assistant is not given: an address that lets anyone post, and a secret, do not go through a conversation. */
 const LEFT_OUT: ReadonlySet<string> = new Set(['register_webhook']);
 
@@ -58,31 +50,7 @@ const WHY: Readonly<Record<NonNullable<Answer['unfinished']>, string>> = {
   budget_spent: '',
 };
 
-/** The person a request is made by, and a connection to this server's routes with their own credentials. */
-export function personOf(app: FastifyInstance, request: FastifyRequest): Person {
-  const { user } = request as typeof request & { user: AuthUser };
-  const { authorization, 'x-api-key': key } = request.headers;
-  const own = { ...(authorization ? { authorization } : {}), ...(typeof key === 'string' ? { 'x-api-key': key } : {}) };
-  return {
-    id: user.id,
-    role: user.role,
-    connection: {
-      address: 'here',
-      as: 'person',
-      async send({ method, path, headers, body }) {
-        const res = await app.inject({
-          method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).parse(method), url: path, remoteAddress: request.ip,
-          // Named, so that the audit trail says where a change came from
-          headers: { ...headers, ...own, 'user-agent': `recurrsive-assistant/${VERSION}` },
-          ...(body === undefined ? {} : { payload: body }),
-        });
-        return { status: res.statusCode, statusText: res.statusMessage, text: res.body };
-      },
-    },
-  };
-}
-
-/** The same, for what a model reads: not of a project whose admin said that none may. */
+/** A person's connection, for what a model reads: not of a project whose admin said that none may. */
 const forModels = (its: Connection): Connection => ({ ...its, send: async (request) => (await notForModels(request.path)) ?? its.send(request) });
 
 /** The refusal of a request about a project whose admin said that no model reads it; null for every other. */
@@ -130,6 +98,7 @@ class Answering {
       name,
       description,
       input: z.toJSONSchema(input, { io: 'input' }),
+      beside: tool.nature.effect !== 'reads',
       run: async (args) => {
         if (tool.nature.effect !== 'reads') return { text: await this.propose(tool, tool.nature.effect, input.parse(args)) };
         const { content, isError } = await tool.run(args);

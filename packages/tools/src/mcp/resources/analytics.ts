@@ -1,19 +1,19 @@
 /**
- * @module @recurrsive/mcp/resources/analytics
+ * @module @recurrsive/tools/mcp/resources/analytics
  *
- * The Recurrsive server's analytics for the project RECURRSIVE_PROJECT names
- * (or its only project), as Markdown. Server-backed: needs
- * RECURRSIVE_API_URL and credentials; a read that fails says why.
+ * How a project stands and how it got there, as Markdown. A read that fails
+ * says why.
  *
- * - `recurrsive://analytics/summary` — runs, health score and its dimensions, outcomes and the trend per run
+ * - `recurrsive://projects/{project}/summary`: runs, health score and its dimensions, outcomes and the trend per run
  *
  * @packageDocumentation
  */
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { apiGet, apiResourceError } from '@recurrsive/tools';
-import type { AnalyticsSummary, HealthScore } from '@recurrsive/tools';
-import { cell, markdownContents } from './markdown.js';
+import type { McpServer } from '@modelcontextprotocol/server';
+import { apiGet } from '../../api.js';
+import type { AnalyticsSummary, HealthScore } from '../../server-types.js';
+import { cell } from './markdown.js';
+import { registerProjectPage } from './per-project.js';
 
 /** How the health score moved since the run before, in words: `+3`, `-2`, `unchanged`; or that there is no run before. */
 export function scoreChange(change: number | null): string {
@@ -27,30 +27,19 @@ export function scoreChange(change: number | null): string {
  * @param server - The MCP server instance to register resources on.
  */
 export function registerAnalyticsResources(server: McpServer): void {
-  server.resource(
-    'analytics-summary',
-    'recurrsive://analytics/summary',
-    {
-      description: 'Analytics of the project RECURRSIVE_PROJECT names (or the Recurrsive server\'s only project): analysis runs, the health ' +
-        'score with its change and per-dimension scores, open opportunities, verified fixes, regressions, and the ' +
-        'health and counts recorded by each run.',
-      mimeType: 'text/markdown',
-    },
-    async (uri) => {
-      let summary: AnalyticsSummary;
-      let health: HealthScore;
-      try {
-        [summary, health] = await Promise.all([
-          apiGet<AnalyticsSummary>('/api/v1/analytics/summary'),
-          apiGet<HealthScore>('/api/v1/health-score'),
-        ]);
-      } catch (error) {
-        throw apiResourceError(error, uri.href);
-      }
-
+  registerProjectPage(server, {
+    page: 'summary',
+    title: 'summary',
+    description: 'How a project stands: its analysis runs, the health score with its change and per-dimension scores, open ' +
+      'opportunities, verified fixes, regressions, and the health and counts recorded by each run.',
+    async read() {
+      const [summary, health] = await Promise.all([
+        apiGet<AnalyticsSummary>('/api/v1/analytics/summary'),
+        apiGet<HealthScore>('/api/v1/health-score'),
+      ]);
       const change = scoreChange(health.change);
       const lines = [
-        '# Analytics summary',
+        '# Summary',
         '',
         `**Health score:** ${health.overall}/100 (${change})`,
         `**Analyzed at:** ${health.analyzed_at}`,
@@ -85,7 +74,7 @@ export function registerAnalyticsResources(server: McpServer): void {
           lines.push(`| ${cell(t.date)} | ${t.health}/100 | ${t.findings} | ${t.opportunities} |`);
         }
       }
-      return markdownContents(uri, lines);
+      return lines;
     },
-  );
+  });
 }

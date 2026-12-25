@@ -11,14 +11,12 @@ import { coverageReport, HEALTH_INDEX_EXPLANATION, sameHealthScale, sizeFactor }
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import os from 'node:os';
-import { VERSION, createLogger, counted } from '@recurrsive/core';
+import { VERSION, counted } from '@recurrsive/core';
 import { projectState } from '../project-states.js';
 import type { SuccessfulRun } from '../state.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { sendError } from '../middleware/error-handler.js';
-
-const logger = createLogger({ context: { component: 'server:routes:health' } });
 
 /**
  * The commit this server was built from, when the build recorded it
@@ -73,8 +71,8 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
   /**
    * GET /api/v1/health/detailed
    *
-   * The API server process: memory, CPU, platform. About the server, not
-   * about any project.
+   * The API server process: its build, memory, CPU, platform and store. About
+   * the server, not about any project.
    */
   app.get('/api/v1/health/detailed', { preHandler: [authMiddleware] }, async (_request, reply) => {
     const memUsage = process.memoryUsage();
@@ -86,6 +84,8 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
       timestamp: new Date().toISOString(),
       uptime: process.uptime(),
       version: VERSION,
+      commit: buildCommit(),
+      store: store.backend,
       system: {
         platform: os.platform(),
         arch: os.arch(),
@@ -201,39 +201,6 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
     } catch (err) {
       return sendError(request, reply, err, 'Failed to compute performance metrics');
     }
-  });
-
-  // ── GET /api/v1/health/dashboard ─────────────────────────────────────
-  // Dashboard health page — returns system health overview with
-  // process metrics and service statuses.
-
-  app.get('/api/v1/health/dashboard', { preHandler: [authMiddleware] }, async (request, reply) => {
-    const state = await projectState(request);
-    const memUsage = process.memoryUsage();
-    const health = state.isInitialized() ? state.getHealthScore() : null;
-    let graph: { entities: number; relationships: number } | null = null;
-    if (state.isInitialized()) {
-      try {
-        const stats = await state.getGraph().getStats();
-        graph = { entities: stats.totalEntities, relationships: stats.totalRelationships };
-      } catch (err) {
-        logger.warn(`Graph stats unavailable: ${err instanceof Error ? err.message : String(err)}`);
-      }
-    }
-    const status = state.getAnalysisStatus();
-
-    return reply.send({
-      data: {
-        overall_score: health?.overall ?? null,
-        analysis: { phase: status.phase, completed_at: status.completedAt, error: status.error },
-        graph,
-        store: store.backend,
-        memory_rss_bytes: memUsage.rss,
-        load_average: os.loadavg(),
-        uptime_seconds: Math.round(process.uptime()),
-        version: VERSION,
-      },
-    });
   });
 
   /**

@@ -6,12 +6,9 @@
  * @packageDocumentation
  */
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
 import { registerReportResources } from './reports.js';
-import { registerGovernanceResources } from './governance.js';
-import { registerAnalyticsResources } from './analytics.js';
-import { registerProjectResources } from './projects.js';
-import { registerPlatformResources } from './platform.js';
+import { registerServerResources } from '@recurrsive/tools/mcp';
 
 /**
  * Register all MCP resources with the server.
@@ -20,9 +17,6 @@ import { registerPlatformResources } from './platform.js';
  */
 export function registerResources(server: McpServer): void {
   registerReportResources(server);
-  registerGovernanceResources(server);
-  registerAnalyticsResources(server);
-  registerProjectResources(server);
-  registerPlatformResources(server);
+  registerServerResources(server);
 }
 

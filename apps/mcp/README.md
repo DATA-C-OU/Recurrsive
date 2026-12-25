@@ -1,7 +1,7 @@
 # Recurrsive MCP Server
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server, over stdio, that gives an AI assistant
-(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 42 tools, 11 resources and 11 prompts.
+(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 42 tools, 11 resources and 3 prompts.
 
 It works in two ways, and each tool says which one it uses:
 
@@ -14,6 +14,10 @@ It works in two ways, and each tool says which one it uses:
 - **Server-backed**: the tools and resources that say "Recurrsive server" read or change a Recurrsive
   server's data through its API: projects, the timeline of recorded analyses, search, reports, analyses,
   webhooks and the audit log. They need the server's address and an API key.
+
+An agent that needs only the second kind needs no program: a Recurrsive server speaks the protocol itself, at
+`/mcp` of its address (`claude mcp add --transport http recurrsive https://recurrsive.example.com/mcp --header
+"X-API-Key: <api key>"`), with the same server-backed tools and resources.
 
 ## Setup
 
@@ -158,23 +162,23 @@ because another was analyzed. The definitions are `@recurrsive/tools`.
 | `recurrsive://gate/verdict` | local | The gate part of the report: whether the project passes its gate as it stands, the rules in force, and the open opportunities that fail it or warn |
 | `recurrsive://projects/list` | server | Projects with their latest health |
 | `recurrsive://projects/comparison` | server | Projects ranked by health |
-| `recurrsive://projects/timeline` | server | Recorded runs of the project `RECURRSIVE_PROJECT` names, and the newest events |
-| `recurrsive://analytics/summary` | server | Runs, health score and dimensions, outcomes, per-run trend |
+| `recurrsive://projects/{project}/summary` | server | How a project stands: runs, health score and dimensions, outcomes, per-run trend. A client lists it for every project, by name |
+| `recurrsive://projects/{project}/timeline` | server | What happened to a project: its recorded runs and the newest events, listed the same way |
 | `recurrsive://webhooks/status` | server | Webhooks and the events the server sends (needs an admin's key) |
-| `recurrsive://platform/status` | server | Server version, uptime, store, analysis phase, graph size, the process's memory and the load average |
+| `recurrsive://platform/status` | server | How the server itself runs: version and commit, uptime, store, memory and load |
 
 ## Prompts
 
-`interpret_health_report`, `plan_improvement_cycle`, `explain_opportunity`, `architecture_review`,
-`security_assessment`, `gate_report`, `audit_review`, `deep_dive_finding`,
-`compare_snapshots`, `generate_action_items`, `fix_opportunity`. Each guides the assistant through a review
-using the tools above, and asks only for what those tools can answer; a test checks that every tool a prompt
-names exists. `fix_opportunity` is the loop an agent works in: read the opportunity, change the code, ask
-`check_change` after every edit until its findings are fixed and nothing the gate fails on is introduced,
-run the tests, and report, never counting a suppression or a finding its rule can no longer see as a fix.
-Where the team keeps the project on a Recurrsive server, it records the decision there with `decide_opportunities`:
-accepted before the code changes, so the next analysis verifies the fix, or rejected as a false positive with
-the reason, leaving the code alone.
+What a person starts by name, as a command in most clients. Each is a job with an end, needs no argument, and names
+only tools that exist (a test checks both):
+
+- `fix`: works what comes first, or the opportunity named, to a fix that can be verified. It reads the opportunity,
+  changes the code, asks `check_change` after every edit until its findings are fixed and nothing the gate fails on is
+  introduced, and runs the tests. A suppression, or a finding its rule can no longer see, is never counted as a fix.
+  Where the team keeps the project on a server, it records there that the opportunity is taken on, so that the next
+  analysis verifies it.
+- `brief`: where the project stands, in a few sentences: its gate, what changed, the one thing to do next.
+- `review_change`: reviews what you changed before you push it, and changes nothing.
 
 ## One health index
 

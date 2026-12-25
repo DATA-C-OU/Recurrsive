@@ -22,7 +22,7 @@ import { ANSWERS, SHAPES, type Answer } from './answers.js';
 import { AREAS } from './operations.js';
 
 /** What holds for every operation. */
-const FOR_ALL = 'Every operation states the least role it needs. A request says who asks with `Authorization: Bearer <session token>` or `X-API-Key: <key>`. '
+const FOR_ALL = 'Every operation states the least role it needs. A request says who asks with `Authorization: Bearer <session token or API key>` or `X-API-Key: <key>`. '
   + 'What is about a project takes `?project=<id or slug>`: a server with one project reads it without, and a server with several answers 400 `PROJECT_REQUIRED` naming them. '
   + 'A parameter or a field an operation does not take is a 400 that names it. What is refused, or fails, is an `ErrorResponse`: `{ error, message }`, with a `code` for a program where there is a reason to tell from another.';
 
@@ -75,7 +75,7 @@ function buildSpec(): Record<string, unknown> {
   const paths: Record<string, Record<string, unknown>> = {};
   const routes = routeCatalog
     // The page is the document for a person, and the event stream is not an operation OpenAPI describes
-    .filter((r) => (r.url.startsWith('/api/') || r.url === '/health') && r.url !== '/api/docs')
+    .filter((r) => r.url !== '/api/docs' && r.url !== '/ws')
     .sort((x, y) => inTextOrder(x.url, y.url) || inTextOrder(x.method, y.method));
   for (const route of routes) {
     const said = about.get(`${route.method} ${route.url}`);
@@ -92,7 +92,7 @@ function buildSpec(): Record<string, unknown> {
     components: {
       schemas: SHAPES,
       securitySchemes: {
-        bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+        bearerAuth: { type: 'http', scheme: 'bearer', description: 'A session token or an API key' },
         apiKey: { type: 'apiKey', in: 'header', name: 'X-API-Key' },
       },
     },

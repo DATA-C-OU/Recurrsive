@@ -530,6 +530,68 @@ a.card:hover {
 
 /* ── Code Block ───────────────────────────────────────────────────────────── */
 
+.code-figure {
+  position: relative;
+  margin: 0;
+}
+
+/* What the block is, and where it goes: read before the code, on the same card */
+.code-figure figcaption {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 6rem 0 var(--rc-space-6);
+  border: 1px solid var(--rc-border-subtle);
+  border-bottom: 0;
+  border-radius: var(--rc-radius-md) var(--rc-radius-md) 0 0;
+  background: var(--rc-bg-sidebar);
+  color: var(--rc-text-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.code-figure .code-block {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  padding-top: var(--rc-space-4);
+}
+
+/* Without the script that answers it, there is no button */
+.code-copy { display: none; }
+
+[data-copies] .code-copy {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 5rem;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--rc-radius-md);
+  background: none;
+  color: var(--rc-text-secondary);
+  font-family: var(--rc-font-sans);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.code-copy::after { content: 'Copy'; }
+.code-copy[data-said='Copied']::after { content: 'Copied'; }
+.code-copy[data-said='Selected']::after { content: 'Selected'; }
+.code-copy:hover { color: var(--rc-text-primary); }
+
+/* Said to whoever listens to the page rather than looks at it */
+.only-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .code-block {
   background: var(--rc-bg-sidebar);
   border: 1px solid var(--rc-border-subtle);
@@ -539,9 +601,9 @@ a.card:hover {
   font-size: 0.9rem;
   line-height: 1.7;
   overflow-x: auto;
+  max-width: 100%;
   color: var(--rc-text-secondary);
 }
-
 
 /* ── Scroll ───────────────────────────────────────────────────────────────── */
 

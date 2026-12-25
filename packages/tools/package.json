@@ -23,6 +23,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcp/index.d.ts",
+      "import": "./dist/mcp/index.js"
     }
   },
   "files": [
@@ -38,10 +42,12 @@
     "lint": "eslint --max-warnings 0 src/"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
     "@recurrsive/core": "workspace:*",
     "@recurrsive/engine": "workspace:*",
     "@recurrsive/graph": "workspace:*",
     "@recurrsive/opportunities": "workspace:*",
+    "@recurrsive/presentation": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {

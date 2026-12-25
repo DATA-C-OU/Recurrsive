@@ -1,21 +1,22 @@
 /**
- * @module @recurrsive/mcp/resources/projects
+ * @module @recurrsive/tools/mcp/resources/projects
  *
- * Project data from the Recurrsive server, as Markdown. Server-backed: needs
- * RECURRSIVE_API_URL and credentials; a read that fails says why.
+ * Project data from the Recurrsive server, as Markdown. A read that
+ * fails says why.
  *
- * - `recurrsive://projects/list` — every project with where it stands, first the one that needs someone most
- * - `recurrsive://projects/comparison` — projects ranked by health
- * - `recurrsive://projects/timeline` — the recorded runs of the project RECURRSIVE_PROJECT names (or the only one)
+ * - `recurrsive://projects/list`: every project with where it stands, first the one that needs someone most
+ * - `recurrsive://projects/comparison`: projects ranked by health
+ * - `recurrsive://projects/{project}/timeline`: the recorded runs of one project, and its newest events
  *
  * @packageDocumentation
  */
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
 import { counted } from '@recurrsive/core';
-import { apiGet, apiGetEnvelope, apiGetList, apiResourceError } from '@recurrsive/tools';
-import type { ProjectHealthRow, ProjectRecord, Timeline } from '@recurrsive/tools';
+import { apiGet, apiGetEnvelope, apiGetList, apiResourceError } from '../../api.js';
+import type { ProjectHealthRow, ProjectRecord, Timeline } from '../../server-types.js';
 import { cell, markdownContents as markdown } from './markdown.js';
+import { registerProjectPage } from './per-project.js';
 
 function health(score: number | null): string {
   return score === null ? 'not analyzed' : `${score}/100`;
@@ -27,7 +28,7 @@ function health(score: number | null): string {
  * @param server - The MCP server instance to register resources on.
  */
 export function registerProjectResources(server: McpServer): void {
-  server.resource(
+  server.registerResource(
     'projects-list',
     'recurrsive://projects/list',
     {
@@ -58,7 +59,7 @@ export function registerProjectResources(server: McpServer): void {
     },
   );
 
-  server.resource(
+  server.registerResource(
     'projects-comparison',
     'recurrsive://projects/comparison',
     {
@@ -91,21 +92,13 @@ export function registerProjectResources(server: McpServer): void {
     },
   );
 
-  server.resource(
-    'projects-timeline',
-    'recurrsive://projects/timeline',
-    {
-      description: 'The timeline of the project RECURRSIVE_PROJECT names (or the server\'s only project): one row per completed ' +
-        'analysis with its recorded health score, findings, open opportunities and outcomes, then the newest events.',
-      mimeType: 'text/markdown',
-    },
-    async (uri) => {
-      let timeline: Timeline;
-      try {
-        timeline = await apiGet<Timeline>('/api/v1/timeline');
-      } catch (error) {
-        throw apiResourceError(error, uri.href);
-      }
+  registerProjectPage(server, {
+    page: 'timeline',
+    title: 'timeline',
+    description: 'What happened to a project: one row per completed analysis with its recorded health score, findings, open ' +
+      'opportunities and outcomes, then the newest events.',
+    async read() {
+      const timeline = await apiGet<Timeline>('/api/v1/timeline');
       const lines = ['# Timeline', '', `**Completed analyses:** ${timeline.snapshots.length}`, ''];
       if (timeline.snapshots.length > 0) {
         lines.push(
@@ -121,7 +114,7 @@ export function registerProjectResources(server: McpServer): void {
         lines.push('', `## Newest events (${counted(events.length)} of ${counted(timeline.events.length)})`, '');
         for (const e of events) lines.push(`- ${cell(e.timestamp)} **${cell(e.title)}**: ${cell(e.description)}`);
       }
-      return markdown(uri, lines);
+      return lines;
     },
-  );
+  });
 }

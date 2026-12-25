@@ -19,7 +19,9 @@ export function mismatches(described: Readonly<Record<string, Answer>>, status: 
     if (!schema) return []; // a file
   }
   if (typeof payload !== 'string') return ['it is not a text'];
+  // An event stream is described by what each of its events holds
+  const said = kind === 'text/event-stream' ? [...payload.matchAll(/^data: (.*)$/gm)].map(([, data = '']) => data) : [payload];
   // Whatever else an operation says of a status it refuses with, the refusal every operation may give is one too
   const of = status < 400 ? schema : schema ? { anyOf: [schema, ERROR] } : ERROR;
-  return schemaMismatches(JSON.parse(payload), of, SHAPES);
+  return said.flatMap((text) => schemaMismatches(JSON.parse(text), of, SHAPES));
 }

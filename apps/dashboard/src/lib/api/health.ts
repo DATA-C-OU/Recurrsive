@@ -84,6 +84,8 @@ export interface ServerHealth {
   timestamp: string;
   uptime: number;
   version: string;
+  /** The commit the server was built from, when its build recorded it. */
+  commit?: string | null;
   system?: {
     platform?: string;
     arch?: string;

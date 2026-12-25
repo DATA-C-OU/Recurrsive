@@ -232,6 +232,13 @@ describe('a change an answer proposes', () => {
     expect(message).toMatchObject({ cards: [], steps: [{ ok: false }] });
   });
 
+  it('stands under the whole answer: what was said before it is kept, and nothing is asked of the model after', async () => {
+    model.says({ text: 'No fix was verified since. Take on the first one.', calls: [{ name: 'decide_opportunities', args: { ids: [first.id], status: 'accepted' } }] });
+    const { message } = await ask('What changed, and what is next?', { project: project.slug }, people.analyst);
+    expect(message).toMatchObject({ text: 'No fix was verified since. Take on the first one.', cards: [{ state: 'open' }], unfinished: null });
+    expect(model.asked).toHaveLength(1);
+  });
+
   it('says why it could not be done, and can be pressed again', async () => {
     model.says({ calls: [{ name: 'decide_opportunities', args: { ids: [first.id], status: 'implemented' } }] }, { text: 'Press it.' });
     const { message, conversation: id } = await ask('It is fixed.', { project: project.slug }, people.analyst);

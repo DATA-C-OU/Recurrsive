@@ -30,6 +30,21 @@ they remain in the git history.
   that waits to be pressed. Conversations are their person's own. It needs a
   model's key on the server; an admin can turn it off, and keep a project from
   every model.
+- The server speaks the Model Context Protocol itself, at `/mcp`: an agent needs
+  its address and an API key, nothing to install. It has the tools of its
+  owner's role, reads and acts as them, and is named in the audit trail. An
+  API key is taken as `Authorization: Bearer` too, everywhere.
+- MCP in its version of 2026-07-28, over HTTP and stdio; clients of earlier
+  versions are served as before. An agent is told how to work with the tools
+  when it connects.
+- MCP's prompts are three jobs with an end: `fix`, `brief` and
+  `review_change`, in place of eleven report templates. Each project's summary
+  and timeline are resources listed by the project's name, in place of
+  `recurrsive://analytics/summary` and `recurrsive://projects/timeline`, which
+  a server with several projects could not answer.
+- `GET /api/v1/health/dashboard` is gone: it answered for the server and for a
+  project at once. `GET /api/v1/health/detailed` says how the server runs, now
+  with its commit and store; the project's own routes say the rest.
 - The dashboard's pages lay themselves out by the room they have, not by the
   window's width.
 - What depends on a piece of the code, and what it depends on, is answered by

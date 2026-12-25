@@ -21,6 +21,9 @@ const logger = createLogger({ context: { component: 'server:middleware:api-keys'
 // Types
 // ---------------------------------------------------------------------------
 
+/** How every API key begins. */
+export const API_KEY_PREFIX = 'rk_';
+
 /** Metadata stored alongside a hashed API key. */
 export interface ApiKeyInfo {
   /** Unique identifier for this key entry. */
@@ -92,7 +95,7 @@ export async function generateApiKey(
   role: Role,
   expiresAt?: string | null,
 ): Promise<{ key: string; info: ApiKeyInfo }> {
-  const raw = `rk_${randomBytes(32).toString('hex')}`;
+  const raw = `${API_KEY_PREFIX}${randomBytes(32).toString('hex')}`;
   const hashed = hashKey(raw);
 
   const info: ApiKeyInfo = {

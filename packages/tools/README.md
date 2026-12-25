@@ -40,6 +40,13 @@ A connection is the server's address, how a request reaches it and as whom. By
 default it is what the environment says: `RECURRSIVE_API_URL`,
 `RECURRSIVE_API_KEY` (or `RECURRSIVE_API_TOKEN`) and `RECURRSIVE_PROJECT`.
 
+## On an MCP server
+
+`@recurrsive/tools/mcp` puts them on one, with the resources and the prompts
+that go with them: `createRemoteServer(may)` is what a Recurrsive server
+offers at `/mcp` to whoever has a role, and `@recurrsive/mcp` adds the same to
+its own.
+
 ## Development
 
 ```bash

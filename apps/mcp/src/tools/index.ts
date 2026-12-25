@@ -14,12 +14,12 @@
  * @packageDocumentation
  */
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
 import { registerServerTools } from '@recurrsive/tools';
 import { registerAnalyzeTools } from './analyze.js';
 import { registerInspectTools } from './inspect.js';
 import { registerGovernanceTools } from './governance.js';
-import { toolboxOf } from './toolbox.js';
+import { toolboxOf } from '@recurrsive/tools/mcp';
 
 /**
  * Register all MCP tools with the server.

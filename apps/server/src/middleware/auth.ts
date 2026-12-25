@@ -19,7 +19,7 @@ import type { FastifyRequest, FastifyReply, preHandlerHookHandler, onRequestHook
 import { createLogger } from '@recurrsive/core';
 import { hasMinRole, type Role } from './rbac.js';
 import { accountMayAct, findUserById } from './users.js';
-import { validateApiKey } from './api-keys.js';
+import { API_KEY_PREFIX, validateApiKey } from './api-keys.js';
 import { activeSession, startSession } from './sessions.js';
 import type { Session } from './sessions.js';
 
@@ -226,7 +226,11 @@ export function verifyToken(token: string): TokenPayload | null {
 async function authenticateRequest(request: FastifyRequest): Promise<AuthUser | null> {
   // A bearer token is the credential when one is sent: an invalid one is refused, not passed over for a key
   const authHeader = request.headers.authorization;
-  if (authHeader?.startsWith('Bearer ')) return userOfToken(authHeader.slice(7));
+  if (authHeader?.startsWith('Bearer ')) {
+    const token = authHeader.slice(7).trim();
+    // Many clients know one way to send a credential: an API key is told by how it begins, and taken there too
+    return token.startsWith(API_KEY_PREFIX) ? userOfApiKey(token) : userOfToken(token);
+  }
   const apiKey = request.headers['x-api-key'];
   if (typeof apiKey === 'string' && apiKey.length > 0) return userOfApiKey(apiKey);
   return null;

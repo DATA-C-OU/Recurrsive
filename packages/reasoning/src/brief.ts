@@ -35,18 +35,18 @@ export interface BriefSource {
     previous?: number;
     /** What the analysis checked, in one sentence, when not every rule ran (`describeCoverage`). */
     coverage?: string;
-    /** The project's size in the index's units (product lines ÷ 20,000, at least 1): its points are divided over it. */
+    /** The project's size in the index's units (product lines ÷ 20,000, at least 1): its weight is divided over it. */
     size: number;
   };
-  /** Health points per finding severity (the index's weights). */
-  severityPoints: Readonly<Record<string, number>>;
+  /** Health weight per finding severity (the index's weights). */
+  severityWeight: Readonly<Record<string, number>>;
   /**
-   * The index a sum of points gives (the index's formula, from the engine).
+   * The index a sum of weights gives (the index's formula, from the engine).
    * With it the input says what the index would be without each
    * opportunity's findings: the figure the brief is asked about, computed
    * by the rule engine and not by the model.
    */
-  indexOfPoints: (points: number) => number;
+  indexOfWeight: (weight: number) => number;
 }
 
 export interface BriefOptions {
@@ -102,19 +102,19 @@ export const ANSWER_JSON_SCHEMA = {
         },
       },
     },
-    health: { type: 'string', description: '1-3 sentences (under 900 characters): which opportunities\' findings carry most of the health points, and what would move the index most' },
+    health: { type: 'string', description: '1-3 sentences (under 900 characters): which opportunities\' findings carry most of the health weight, and what would move the index most' },
   },
 };
 
 const SYSTEM_PROMPT = [
   'You brief an engineering team on one analysis of their software project.',
-  'A rule engine found every finding and computed every number given (severity, confidence, priority and rank, effort, health points and the health index); a language model has already explained some opportunities one by one. You read them together; you change no number and no rank.',
-  'Use only the facts given. Do not invent numbers, costs, percentages, time savings, user counts or file names; any figure you write must appear in the input. A figure you work out from the ones given is not in the input either: do not add health points together, take shares of the total, or estimate what the index would become. What the index would be without an opportunity\'s findings is given with it.',
+  'A rule engine found every finding and computed every number given (severity, confidence, priority and rank, effort, health weight and the health index); a language model has already explained some opportunities one by one. You read them together; you change no number and no rank.',
+  'Use only the facts given. Do not invent numbers, costs, percentages, time savings, user counts or file names; any figure you write must appear in the input. A figure you work out from the ones given is not in the input either: do not add health weight together, take shares of the total, or estimate what the index would become. What the index would be without an opportunity\'s findings is given with it.',
   'In "start_with" and "likely_noise", name each opportunity by its id in brackets, exactly as given; in all prose, name opportunities by their title, never by id.',
   '"summary": the state of the project as this analysis shows it, and what changed since the previous analysis when it is given.',
   '"start_with": where to start, in order. Weigh rank, effort, measured impact and the readings; a small fix with real risk can come before a large one, and an opportunity that looks mostly like noise should not come first. When your order differs from the rank, say why.',
   '"likely_noise": open opportunities whose checked findings look mostly like false positives here (none when nothing suggests it).',
-  '"health": which opportunities\' findings carry most of the health points (name each with its own points), and what would move the index most (the index it is given without them).',
+  '"health": which opportunities\' findings carry most of the health weight (name each with what the index would be without them, which is given), and what would move the index most. A weight goes into the formula: it is not points off the index, so never write it as a cost of the index.',
 ].join('\n');
 
 /** Changes when the prompt or the answer's shape changes, so briefs written for the old one are not reused. */
@@ -151,19 +151,19 @@ export function briefInput(source: BriefSource): { open: Opportunity[]; ids: Map
   const ids = shortIds(open);
   const shortOf = new Map([...ids].map(([s, full]) => [full, s]));
 
-  const pointsByRule = new Map<string, number>();
+  const weightByRule = new Map<string, number>();
   let total = 0;
   for (const f of source.findings) {
-    const pts = source.severityPoints[f.severity] ?? 0;
-    total += pts;
+    const each = source.severityWeight[f.severity] ?? 0;
+    total += each;
     const rule = ruleOf(f);
-    if (rule) pointsByRule.set(rule, (pointsByRule.get(rule) ?? 0) + pts);
+    if (rule) weightByRule.set(rule, (weightByRule.get(rule) ?? 0) + each);
   }
 
-  /** "40 (index 37 without them)": an opportunity's points, and the index the analysis would have without its findings. */
-  const healthPoints = (o: Opportunity): string => {
-    const points = pointsByRule.get(ruleIdOf(o)) ?? 0;
-    return points > 0 ? `${round1(points)} (index ${source.indexOfPoints(total - points)} without them)` : '0';
+  /** "40 (index 37 without them)": an opportunity's weight, and the index the analysis would have without its findings. */
+  const healthWeight = (o: Opportunity): string => {
+    const weight = weightByRule.get(ruleIdOf(o)) ?? 0;
+    return weight > 0 ? `${round1(weight)} (index ${source.indexOfWeight(total - weight)} without them)` : '0';
   };
 
   const decided = new Map<string, number>();
@@ -178,7 +178,7 @@ export function briefInput(source: BriefSource): { open: Opportunity[]; ids: Map
       ? `findings checked by the model: ${(['confirmed', 'likely_false_positive', 'unclear'] as const).map((v) => `${e.findings.filter((f) => f.verdict === v).length} ${v.replace(/_/g, ' ')}`).join(', ')} (of ${e.findings.length} shown)`
       : 'findings not checked by the model';
     return [
-      `#${r.rank} [${shortOf.get(o.id)}] ${o.title}: ${o.status}; severity ${o.severity}; confidence ${Math.round(o.confidence * 100)}%; priority ${r.priority.toFixed(2)}; effort ${o.effort.estimated_hours !== undefined ? plural(o.effort.estimated_hours, 'hour') : '? hours'} (${o.effort.t_shirt.toUpperCase()}); ${plural(r.occurrences, 'occurrence')}; health points ${healthPoints(o)}; impact ${impact}`,
+      `#${r.rank} [${shortOf.get(o.id)}] ${o.title}: ${o.status}; severity ${o.severity}; confidence ${Math.round(o.confidence * 100)}%; priority ${r.priority.toFixed(2)}; effort ${o.effort.estimated_hours !== undefined ? plural(o.effort.estimated_hours, 'hour') : '? hours'} (${o.effort.t_shirt.toUpperCase()}); ${plural(r.occurrences, 'occurrence')}; health weight ${healthWeight(o)}; impact ${impact}`,
       e ? `   Explanation: ${e.summary}` : '   Not explained.',
       `   ${checked}`,
     ].join('\n');
@@ -186,7 +186,7 @@ export function briefInput(source: BriefSource): { open: Opportunity[]; ids: Map
 
   const text = [
     `Project: ${source.project}`,
-    `Health index (rule engine): ${source.health.overall} of 100${source.health.previous !== undefined ? `; previous analysis ${source.health.previous}` : ''}. Formula: 100 × e^(−points / (200 × size)), size ${round1(source.health.size)} (the product code in units of 20,000 lines, at least 1); each finding adds points by severity (${Object.entries(source.severityPoints).filter(([, p]) => p > 0).map(([s, p]) => `${s} ${p}`).join(', ')}). Total points: ${round1(total)}, from ${plural(source.findings.length, 'finding')}.`,
+    `Health index (rule engine): ${source.health.overall} of 100${source.health.previous !== undefined ? `; previous analysis ${source.health.previous}` : ''}. Formula: 100 × e^(−weight / (200 × size)), size ${round1(source.health.size)} (the product code in units of 20,000 lines, at least 1); each finding adds a weight by severity (${Object.entries(source.severityWeight).filter(([, p]) => p > 0).map(([s, p]) => `${s} ${p}`).join(', ')}). Total weight: ${round1(total)}, from ${plural(source.findings.length, 'finding')}.`,
     `Health by dimension (100 × e^(−findings / (10 × size))): ${source.health.dimensions.map((d) => `${d.dimension.replace(/_/g, ' ')} ${d.score ?? 'not measured'}`).join(', ')}`,
     ...(source.health.coverage ? [`Not every rule ran in this analysis (${source.health.coverage}) A dimension "not measured" had none of its rules run: say nothing about it, and do not read the index as covering it.`] : []),
     `Decided opportunities: ${decided.size > 0 ? [...decided].map(([s, n]) => `${n} ${s.replace(/_/g, ' ')}`).join(', ') : 'none'}.`,

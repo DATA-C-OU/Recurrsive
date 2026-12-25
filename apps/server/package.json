@@ -27,6 +27,7 @@
     "@fastify/formbody": "^9.0.2",
     "@fastify/helmet": "^13.2.1",
     "@fastify/websocket": "^11.3.8",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@node-saml/node-saml": "^5.2.0",
     "@recurrsive/analyzers": "workspace:*",
     "@recurrsive/core": "workspace:*",
@@ -45,6 +46,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/better-sqlite3": "^7.6.13",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2",

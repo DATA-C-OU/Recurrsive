@@ -68,7 +68,7 @@ function brief(input: string): string {
     summary: 'One analysis of a small repository; its open opportunities are listed in rank order with their readings.',
     start_with: [{ opportunity: first, why: 'Ranked first and confirmed where its code was read.' }],
     likely_noise: [],
-    health: 'The findings of the first opportunity carry the most health points of this analysis.',
+    health: 'The findings of the first opportunity carry the most health weight of this analysis.',
   });
 }
 

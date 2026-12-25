@@ -38,7 +38,7 @@ export default function ApiReferencePage() {
       }
     >
       <Section title="Authentication">
-        <Code>{`curl -s -X POST $SERVER/api/v1/auth/login -H 'content-type: application/json' \\
+        <Code label="Sign in, then ask">{`curl -s -X POST $SERVER/api/v1/auth/login -H 'content-type: application/json' \\
   -d '{"username":"you","password":"…"}'           # → { data: { token, user } }
 curl -s $SERVER/api/v1/opportunities -H "authorization: Bearer $TOKEN"
 curl -s $SERVER/api/v1/opportunities -H "x-api-key: $API_KEY"   # your own key: Your account → API keys`}</Code>

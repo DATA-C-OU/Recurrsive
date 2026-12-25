@@ -2356,6 +2356,118 @@
    ]
   },
   {
+   "id": "agents",
+   "name": "Agents, over MCP",
+   "says": "This server is a Model Context Protocol server at `/mcp`: an agent is given that address and an API key, as `X-API-Key` or as a bearer, and nothing is installed beside it. `?project=` in the address names the project it is about when a call names none.",
+   "operations": [
+    {
+     "method": "POST",
+     "path": "/mcp",
+     "role": "viewer",
+     "says": "One message of the protocol (Streamable HTTP, without sessions). The tools and resources offered are those the role of the key’s owner may use, and each goes through the operations of this page, as them.",
+     "query": [],
+     "body": [
+      {
+       "name": "jsonrpc",
+       "takes": "2.0",
+       "required": true,
+       "says": "The version of JSON-RPC the protocol is written in"
+      },
+      {
+       "name": "id",
+       "takes": "text or number",
+       "required": false,
+       "says": "What the answer will carry, so that it is known for this message's; left out where none is expected"
+      },
+      {
+       "name": "method",
+       "takes": "text",
+       "required": false,
+       "says": "What is asked: `server/discover`, `tools/list`, `tools/call`, `resources/read`, `prompts/get` and the others of the protocol"
+      },
+      {
+       "name": "params",
+       "takes": "object",
+       "required": false,
+       "says": "What the method takes"
+      },
+      {
+       "name": "result",
+       "takes": "object",
+       "required": false,
+       "says": "In an answer: what was asked for"
+      },
+      {
+       "name": "error",
+       "takes": "object",
+       "required": false,
+       "says": "In an answer: why it could not be given"
+      }
+     ],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json",
+        "text/event-stream"
+       ],
+       "holds": "McpAnswer",
+       "fields": [],
+       "codes": []
+      },
+      {
+       "status": 202,
+       "media": [],
+       "fields": [],
+       "codes": []
+      },
+      {
+       "status": 400,
+       "media": [
+        "application/json"
+       ],
+       "holds": "McpAnswer",
+       "fields": [],
+       "codes": []
+      },
+      {
+       "status": 403,
+       "media": [],
+       "fields": [],
+       "codes": []
+      },
+      {
+       "status": 404,
+       "media": [
+        "application/json"
+       ],
+       "holds": "McpAnswer",
+       "fields": [],
+       "codes": []
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/mcp",
+     "role": "viewer",
+     "says": "Answers 405, as the protocol asks of a server that says nothing unasked.",
+     "query": [],
+     "body": [],
+     "answers": []
+    },
+    {
+     "method": "DELETE",
+     "path": "/mcp",
+     "role": "viewer",
+     "says": "Answers 405: there is no session to end.",
+     "query": [],
+     "body": [],
+     "answers": []
+    }
+   ]
+  },
+  {
    "id": "findings",
    "name": "Findings and health",
    "says": "What the rules found in the latest analysis, place by place, before it is grouped into things to do.",
@@ -2929,111 +3041,6 @@
        "fields": [],
        "codes": [
         "NO_ANALYSIS",
-        "UNKNOWN_PROJECT"
-       ]
-      }
-     ]
-    },
-    {
-     "method": "GET",
-     "path": "/api/v1/health/dashboard",
-     "role": "viewer",
-     "says": "The project’s health index, where its analysis is and the size of its graph, with the server’s memory, load, uptime and version.",
-     "query": [],
-     "body": [],
-     "answers": [
-      {
-       "status": 200,
-       "media": [
-        "application/json"
-       ],
-       "fields": [
-        {
-         "name": "data",
-         "takes": "object",
-         "required": true
-        },
-        {
-         "name": "data.overall_score",
-         "takes": "number or null",
-         "required": true
-        },
-        {
-         "name": "data.analysis",
-         "takes": "object",
-         "required": true
-        },
-        {
-         "name": "data.analysis.phase",
-         "takes": "reasoning, error, idle, collecting, parsing, analyzing or complete",
-         "required": true
-        },
-        {
-         "name": "data.analysis.completed_at",
-         "takes": "text or null",
-         "required": true
-        },
-        {
-         "name": "data.analysis.error",
-         "takes": "text or null",
-         "required": true
-        },
-        {
-         "name": "data.graph",
-         "takes": "object or null",
-         "required": true
-        },
-        {
-         "name": "data.graph.entities",
-         "takes": "number",
-         "required": true
-        },
-        {
-         "name": "data.graph.relationships",
-         "takes": "number",
-         "required": true
-        },
-        {
-         "name": "data.store",
-         "takes": "sqlite or postgres",
-         "required": true
-        },
-        {
-         "name": "data.memory_rss_bytes",
-         "takes": "number",
-         "required": true
-        },
-        {
-         "name": "data.load_average",
-         "takes": "list of number",
-         "required": true
-        },
-        {
-         "name": "data.uptime_seconds",
-         "takes": "number",
-         "required": true
-        },
-        {
-         "name": "data.version",
-         "takes": "text",
-         "required": true
-        }
-       ],
-       "codes": []
-      },
-      {
-       "status": 400,
-       "media": [],
-       "fields": [],
-       "codes": [
-        "PROJECT_REQUIRED"
-       ]
-      },
-      {
-       "status": 404,
-       "media": [],
-       "fields": [],
-       "codes": [
         "UNKNOWN_PROJECT"
        ]
       }
@@ -7725,7 +7732,7 @@
      "method": "GET",
      "path": "/api/v1/health/detailed",
      "role": "viewer",
-     "says": "The server’s process: memory, processor and platform.",
+     "says": "The server’s process: its build, store, memory, processor and platform.",
      "query": [],
      "body": [],
      "answers": [
@@ -7753,6 +7760,16 @@
         {
          "name": "version",
          "takes": "text",
+         "required": true
+        },
+        {
+         "name": "commit",
+         "takes": "text or null",
+         "required": true
+        },
+        {
+         "name": "store",
+         "takes": "sqlite or postgres",
          "required": true
         },
         {
@@ -10762,6 +10779,50 @@
      "takes": "list of text",
      "required": true,
      "says": "What would raise the score: the open opportunities behind it."
+    }
+   ]
+  },
+  {
+   "name": "McpAnswer",
+   "says": "What the server says back, in the protocol's own form.",
+   "of": [],
+   "fields": [
+    {
+     "name": "jsonrpc",
+     "takes": "2.0",
+     "required": true
+    },
+    {
+     "name": "id",
+     "takes": "text, number or null",
+     "required": false,
+     "says": "Of the message it answers."
+    },
+    {
+     "name": "result",
+     "takes": "object",
+     "required": false,
+     "says": "What the method gives; the protocol says what each one does."
+    },
+    {
+     "name": "error",
+     "takes": "object",
+     "required": false
+    },
+    {
+     "name": "error.code",
+     "takes": "number",
+     "required": true
+    },
+    {
+     "name": "error.message",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "error.data",
+     "takes": "anything",
+     "required": false
     }
    ]
   },

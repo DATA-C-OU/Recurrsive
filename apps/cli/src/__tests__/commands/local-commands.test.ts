@@ -121,7 +121,7 @@ describe('commands on real analyze output', () => {
     const total = rulesRun.reduce((sum, [, of]) => sum + of!, 0);
     expect(total).toBeGreaterThan(40);
     expect(health).toContain(`Rules:      All ${total} rules ran. ${NOT_ASKED}`);
-    expect(health).toContain('Health index: 100 × e^(−points / (200 × size))');
+    expect(health).toContain('Health index: 100 × e^(−weight / (200 × size))');
     expect(health).toContain("A dimension's score is 100 × e^(−findings / (10 × size))");
     expect(health).toMatch(/Open items: \d+ of \d+ {2}│ {2}risks: \d+ {2}│ {2}debt: \d+ {2}│ {2}improvements: \d+/);
 

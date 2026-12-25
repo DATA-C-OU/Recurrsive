@@ -34,8 +34,8 @@ import type { Command } from 'commander';
 import type { Finding, ProjectBrief, Severity } from '@recurrsive/core';
 import { effortSaid, formatDuration, SeveritySchema, plural, counted } from '@recurrsive/core';
 import {
-  analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, describeUnreadable, evaluateGate, healthIndex, healthOfPoints, productionEstimators,
-  readProductionMetrics, readStoredAnalysis, reconcileScopeOf, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, userFactCacheFile, withFailOn,
+  analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, describeUnreadable, evaluateGate, healthIndex, healthOfWeight, productionEstimators,
+  readProductionMetrics, readStoredAnalysis, reconcileScopeOf, scoreFindings, sizeFactor, SEVERITY_WEIGHT, userFactCacheFile, withFailOn,
   writeStoredCode,
 } from '@recurrsive/engine';
 import { notAskedLines } from '../output/not-asked.js';
@@ -229,8 +229,8 @@ async function readByModel(request: Request, run: Run, ranked: Opportunity[], pr
           size: sizeFactor(run.coverage.productLines),
           ...(run.coverage.complete ? {} : { coverage: describeCoverage(run.coverage) }),
         },
-        severityPoints: SEVERITY_HEALTH_POINTS,
-        indexOfPoints: (points: number) => healthOfPoints(points, run.coverage.productLines),
+        severityWeight: SEVERITY_WEIGHT,
+        indexOfWeight: (weight: number) => healthOfWeight(weight, run.coverage.productLines),
       },
       ...(previous.brief ? { previousBrief: previous.brief } : {}),
     },

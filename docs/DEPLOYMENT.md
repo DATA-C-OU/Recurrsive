@@ -472,8 +472,8 @@ What holds state, and what a restore needs:
 - `GET /health`: unauthenticated liveness, used by the container health check.
   It says the version, and the commit the server was built from (`commit`,
   null when the build did not record one).
-- `GET /api/v1/health/detailed`: authenticated. Reports version, uptime,
-  memory, load and whether a project is loaded.
+- `GET /api/v1/health/detailed`: authenticated. Reports the version and
+  its commit, uptime, store, memory and load.
 - `GET /api/v1/config`: authenticated. Reports the effective configuration:
   store backend, analyzers, session lifetime and rate limit.
 

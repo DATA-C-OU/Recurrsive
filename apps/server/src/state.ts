@@ -13,7 +13,7 @@ import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { InvalidTransitionError, NothingToUndoError, OpportunityManager, OpportunityNotFoundError } from '@recurrsive/opportunities';
 import { llmFromEnvironment, reasonOverAnalysis, type ReasoningInput } from '@recurrsive/reasoning';
 import type { BriefSource, ReasoningRecord } from '@recurrsive/reasoning';
-import { describeCoverage, reconcileScopeOf, healthIndex, healthOfPoints, scoreFindings, sizeFactor, SEVERITY_HEALTH_POINTS, storedCoverage, type AnalysisCoverage, type ProductionSignals, type SuppressedLocation } from '@recurrsive/engine';
+import { describeCoverage, reconcileScopeOf, healthIndex, healthOfWeight, scoreFindings, sizeFactor, SEVERITY_WEIGHT, storedCoverage, type AnalysisCoverage, type ProductionSignals, type SuppressedLocation } from '@recurrsive/engine';
 import { analyzeInWorker } from './analysis-thread.js';
 import type { AnalysisResult, RunGraph, ServedRun as PipelineRun } from './analysis-messages.js';
 import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
@@ -596,8 +596,8 @@ export class ServerState {
           size: sizeFactor(run.coverage.productLines),
           ...(run.coverage.complete ? {} : { coverage: describeCoverage(run.coverage) }),
         },
-        severityPoints: SEVERITY_HEALTH_POINTS,
-        indexOfPoints: (points: number) => healthOfPoints(points, run.coverage.productLines),
+        severityWeight: SEVERITY_WEIGHT,
+        indexOfWeight: (weight: number) => healthOfWeight(weight, run.coverage.productLines),
       },
       previousCache?.brief,
       requested,

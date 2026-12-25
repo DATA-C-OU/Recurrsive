@@ -32,7 +32,7 @@ const { buildDeliveries, buildReference, buildShapes } = await built('apps/serve
 const api = { areas: buildReference(), shapes: buildShapes(), deliveries: buildDeliveries() };
 await server.close();
 
-const mcp = await (await built('apps/mcp/dist/reference.js')).buildReference();
+const mcp = await (await built('apps/mcp/scripts/reference.mjs')).buildReference();
 
 const { ANALYZER_DEFINITIONS, languagesRead } = await built('packages/analyzers/dist/index.js');
 const { knownName } = await built('packages/core/dist/index.js');

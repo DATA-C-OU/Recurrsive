@@ -493,7 +493,7 @@ function ServerStatus() {
         {(s) => (
           <div className="grid grid-cols-2 gap-4 @3xl/page:grid-cols-4">
             <Stat label="Status" value={s.status} />
-            <Stat label="Version" value={s.version} />
+            <Stat label="Version" value={s.version} hint={s.commit ? `Commit ${s.commit.slice(0, 7)}` : undefined} />
             <Stat label="Uptime" value={formatUptime(s.uptime)} />
             <Stat
               label="Process memory (RSS)"

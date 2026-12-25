@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/mcp/resources/markdown
+ * @module @recurrsive/tools/mcp/resources/markdown
  *
  * Markdown helpers for resource contents.
  *

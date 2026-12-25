@@ -18,6 +18,7 @@ import formbody from '@fastify/formbody';
 import cors from '@fastify/cors';
 import compress from '@fastify/compress';
 import helmet from '@fastify/helmet';
+import { allowedOrigins } from './origins.js';
 import { registerRoutes } from './routes/index.js';
 import type { ServerLog } from './log.js';
 import { registerWebSocket } from './ws/index.js';
@@ -64,8 +65,6 @@ export interface ServerOptions {
   host?: string;
   /** Request logging: on by default to standard output, off with `false`, or to the log the caller opened (and will end: ./log.ts). */
   logger?: boolean | ServerLog;
-  /** CORS allowed origins (default: true = allow all). */
-  corsOrigin?: boolean | string | string[];
   /** Max requests per minute per client (default: 100). Set 0 to disable. */
   rateLimitMax?: number;
 }
@@ -173,14 +172,7 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   // Register global error handler
   registerErrorHandler(app);
 
-  // Register CORS — restrict origins in production
-  const corsOrigin = options?.corsOrigin
-    ?? (process.env['CORS_ORIGIN']
-      ? process.env['CORS_ORIGIN'].split(',').map((s) => s.trim())
-      : true); // Allow all in dev; set CORS_ORIGIN in production
-  await app.register(cors, {
-    origin: corsOrigin,
-  });
+  await app.register(cors, { origin: allowedOrigins() });
 
   // Register security headers (X-Frame-Options, CSP, etc.)
   // JSON API: nothing should ever be rendered or framed. Routes that serve

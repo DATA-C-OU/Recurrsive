@@ -138,17 +138,18 @@ export interface ServerProduction {
   signals: ProductionSignals | null;
 }
 
-/** GET /api/v1/health/dashboard (apps/server/src/routes/health.ts). */
+/** GET /api/v1/health/detailed (apps/server/src/routes/health.ts): what is read of it here. */
 export interface ServerHealth {
-  overall_score: number | null;
-  analysis: { phase: string; completed_at: string | null; error: string | null };
-  graph: { entities: number; relationships: number } | null;
-  store: string;
-  /** The server process's resident memory, in bytes. */
-  memory_rss_bytes: number;
-  load_average: number[];
-  uptime_seconds: number;
   version: string;
+  /** The commit it was built from, when its build recorded it. */
+  commit: string | null;
+  /** In seconds. */
+  uptime: number;
+  /** Where its records are kept. */
+  store: string;
+  system: { load_average: number[] };
+  /** The server process's resident memory, in bytes. */
+  process: { rss: number };
 }
 
 /** GET /api/v1/webhooks (apps/server/src/routes/webhooks.ts, `publicWebhook`): its address without what would let anyone post there, and never its secret. */

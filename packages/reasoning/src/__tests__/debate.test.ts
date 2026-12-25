@@ -231,7 +231,7 @@ describe('a debate on a verdict', () => {
     const debated = await debateVerdicts([o], model, { context });
     expect(debated.opportunities[0]!.explanation!.findings[0]!.debate!.rounds[0]!.evidence.join(' ')).toContain('package-lock.json');
     const result = await reasonOverAnalysis(
-      { root: repo, facts, opportunities: debated.opportunities, brief: { project: 'shop', findings: [], health: { overall: 90, size: 1, dimensions: [] }, severityPoints: { medium: 2 }, indexOfPoints: () => 90 } },
+      { root: repo, facts, opportunities: debated.opportunities, brief: { project: 'shop', findings: [], health: { overall: 90, size: 1, dimensions: [] }, severityWeight: { medium: 2 }, indexOfWeight: () => 90 } },
       { requested: false, llm: null },
     );
     expect(result.record.debate).toMatchObject({ stale_dropped: 0 });

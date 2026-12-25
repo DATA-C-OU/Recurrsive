@@ -29,7 +29,7 @@
  * import { createServer, startServer } from '@recurrsive/mcp';
  *
  * // Option 1: Start on stdio (for MCP clients)
- * await startServer();
+ * startServer();
  *
  * // Option 2: Create server for custom transport
  * const server = createServer();

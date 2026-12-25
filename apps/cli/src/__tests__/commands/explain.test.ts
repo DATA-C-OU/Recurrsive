@@ -42,7 +42,7 @@ const brief = (input: string) => ({
   summary: 'One local analysis; its open opportunities are listed in rank order with their readings.',
   start_with: [{ opportunity: /^#1 \[([0-9a-f-]+)\]/m.exec(input)?.[1] ?? 'none', why: 'Ranked first and confirmed where its code was read.' }],
   likely_noise: [],
-  health: 'The findings of the first opportunity carry the most health points here.',
+  health: 'The findings of the first opportunity carry the most health weight here.',
 });
 
 const read = async <T>(file: string): Promise<T> => JSON.parse(await readFile(join(dir, '.recurrsive', file), 'utf8')) as T;

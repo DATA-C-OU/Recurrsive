@@ -10,17 +10,20 @@
  * @packageDocumentation
  */
 
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { McpServer } from '@modelcontextprotocol/server';
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { VERSION } from '@recurrsive/core';
+import { CAPABILITIES, INSTRUCTIONS, registerPrompts } from '@recurrsive/tools/mcp';
 import { registerTools } from './tools/index.js';
 import { registerResources } from './resources/index.js';
-import { registerPrompts } from './prompts/index.js';
 import { state } from './state.js';
 
 // ---------------------------------------------------------------------------
 // Server Factory
 // ---------------------------------------------------------------------------
+
+/** What an agent is told of the tools of this machine, before what it is told of a server's. */
+const HERE = `These tools work in two places. Those that analyze a directory of this machine need no server: analyze_project first, then what_next says what to do and get_opportunity_detail gives it; check_change says after an edit what the change introduces and fixes, and whether it passes the gate. The others ask the Recurrsive server that RECURRSIVE_API_URL names, where a team keeps its projects and its decisions; when none is set, work here.`;
 
 /**
  * Create a configured MCP server with all tools, resources, and prompts
@@ -35,20 +38,18 @@ import { state } from './state.js';
  *   audit log, secret metadata), configured with `RECURRSIVE_API_URL` and
  *   `RECURRSIVE_API_KEY`
  * - **Resources** for the local analysis (health, top opportunities, the
- *   gate, graph) and the server (projects, timeline, analytics, webhooks, status)
- * - **Prompts** that guide report interpretation, assessments, planning and
- *   reviews with those tools
+ *   gate, graph) and the server (its projects, each one's summary and timeline, webhooks, status)
+ * - **Prompts** a person starts by name: fix what comes first, where the
+ *   project stands, review my change
  *
  * @returns A fully configured MCP server instance.
  *
  * @example
  * ```ts
  * import { createServer } from '@recurrsive/mcp';
- * import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+ * import { serveStdio } from '@modelcontextprotocol/server/stdio';
  *
- * const server = createServer();
- * const transport = new StdioServerTransport();
- * await server.connect(transport);
+ * serveStdio(createServer);
  * ```
  */
 export function createServer(): McpServer {
@@ -58,11 +59,11 @@ export function createServer(): McpServer {
     description:
       'Recurrsive: analyze a repository into a knowledge graph, evidence-backed ' +
       'findings and ranked improvement opportunities, locally or on a Recurrsive server.',
-  });
+  }, { instructions: `${HERE}\n\n${INSTRUCTIONS}`, capabilities: CAPABILITIES });
 
   registerTools(server);
   registerResources(server);
-  registerPrompts(server);
+  registerPrompts(server, { here: true, may: () => true });
 
   return server;
 }
@@ -72,24 +73,20 @@ export function createServer(): McpServer {
 // ---------------------------------------------------------------------------
 
 /**
- * Create and start the MCP server on a stdio transport.
+ * Start the MCP server on this process's standard input and output, for a
+ * client of any version of the protocol: the first thing it says tells which.
  *
  * This is the primary entry point for the `recurrsive-mcp` binary.
  * The server communicates with the AI assistant over stdin/stdout
  * using the Model Context Protocol.
  *
- * @throws {Error} If the transport connection fails.
- *
  * @example
  * ```ts
  * import { startServer } from '@recurrsive/mcp';
- * await startServer();
+ * startServer();
  * ```
  */
-export async function startServer(): Promise<void> {
-  const server = createServer();
-  const transport = new StdioServerTransport();
-
+export function startServer(): void {
   // Clean up state on process exit
   const cleanup = async (): Promise<void> => {
     await state.dispose();
@@ -102,5 +99,5 @@ export async function startServer(): Promise<void> {
     void cleanup().then(() => process.exit(0)).catch(() => process.exit(1));
   });
 
-  await server.connect(transport);
+  serveStdio(createServer, { onerror: (error) => process.stderr.write(`[recurrsive-mcp] ${error.message}\n`) });
 }

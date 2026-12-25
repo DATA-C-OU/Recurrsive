@@ -54,8 +54,8 @@ function drawn(node: ReactNode): { tag: string; props: Props } | 'children' | nu
   if (type === Fragment) return 'children';
   if (type === Link) return { tag: 'a', props };
   if (typeof type !== 'string') return null;
-  // What leads around the site is not what the page says, and the picture for the other theme is the same picture
-  if (type === 'nav' || props['aria-hidden'] === true || props['aria-hidden'] === 'true' || text(props['className']).split(' ').includes('only-dark')) return null;
+  // What leads around the site, or does something on it, is not what the page says, and the picture for the other theme is the same picture
+  if (type === 'nav' || type === 'button' || props['aria-hidden'] === true || props['aria-hidden'] === 'true' || text(props['className']).split(' ').includes('only-dark')) return null;
   return { tag: type, props };
 }
 
