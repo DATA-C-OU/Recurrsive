@@ -59,8 +59,8 @@ const standing = {
 };
 const neverAnalysed = { ...project, id: 'b1', name: 'fresh', slug: 'fresh', language: null, frameworks: [], healthScore: null, lastAnalysis: null, standing: null };
 const webhook = {
-  id: 'wh_000d64b8e2972c28', url: 'https://example.com/hook', events: ['analysis.complete'], active: true, signed: false,
-  created_at: '2026-11-27T20:32:31.865Z', delivery_count: 0, failure_count: 0,
+  id: 'wh_000d64b8e2972c28', address: 'https://hooks.slack.com/services/T0/B0/…abcd', format: 'slack', sends: 'Analyses that fail, of every project', events: ['analysis.failed'], min_severity: 'high', projects: null,
+  active: true, signed: false, created_at: '2026-11-27T20:32:31.865Z', delivery_count: 1, failure_count: 1, last_delivery: { at: '2026-11-27T20:32:32.000Z', event: 'test', status: 'failure', error: 'HTTP 404 Not Found' },
 };
 const auditEvent = {
   id: 'e1', timestamp: '2026-11-27T20:32:26.526Z', method: 'GET', url: '/api/v1/health', statusCode: 200, action: 'read',
@@ -258,40 +258,6 @@ describe('audit', () => {
   });
 });
 
-// ── notifications ──────────────────────────────────────────────────────────
-
-describe('notifications', () => {
-  it('channels reads GET /api/v1/notifications/channels', async () => {
-    api.on('GET /api/v1/notifications/channels', { body: { data: [{ channel: 'slack', description: 'Analysis results and failures, posted to Slack', configured: true, config_hint: 'Set SLACK_WEBHOOK_URL on the server.' }], total: 1 } });
-    const { output } = await run('notifications', 'channels');
-    expect(output).toContain('slack');
-  });
-
-  it('test refuses a channel that does not exist (console and HTTP are not channels)', async () => {
-    const { output, exitCode } = await run('notifications', 'test', 'http', '--url', 'https://example.com/n');
-    expect(exitCode).toBe(1);
-    expect(output).toContain('Valid channels: slack');
-  });
-
-  it('test reports a failed delivery as a failure (exit 1)', async () => {
-    api.on('POST /api/v1/notifications/test', { body: { status: 'failed', channel: 'slack', message: 'Test notification sent successfully', error: 'HTTP 500' } });
-    const { output, exitCode } = await run('notifications', 'test', 'slack', '--url', 'https://hooks.slack.com/services/T/B/x');
-    expect(last().body).toEqual({ channel: 'slack', config: { webhookUrl: 'https://hooks.slack.com/services/T/B/x' } });
-    expect(exitCode).toBe(1);
-    expect(output).toContain('failed: HTTP 500');
-    expect(output).not.toContain('sent successfully');
-  });
-
-  it('history reads GET /api/v1/notifications/history and filters by channel', async () => {
-    api.on('GET /api/v1/notifications/history', { body: { data: [
-      { id: 'n1', channel: 'slack', message: 'Test', sent_at: '2026-11-27T20:32:26.506Z', status: 'sent' },
-      { id: 'n2', channel: 'http', message: 'Test', sent_at: '2026-11-27T20:32:26.507Z', status: 'failed', error: 'boom' },
-    ], total: 2, max_retained: 50 } });
-    const { output } = await run('notifications', 'history', '--channel', 'http', '--json');
-    expect(JSON.parse(output).map((n: { id: string }) => n.id)).toEqual(['n2']);
-  });
-});
-
 // ── projects report ────────────────────────────────────────────────────────
 
 describe('projects report', () => {
@@ -387,16 +353,28 @@ describe('comparisons', () => {
 // ── webhooks ───────────────────────────────────────────────────────────────
 
 describe('webhooks', () => {
-  it('list reads the array in data', async () => {
-    api.on('GET /api/v1/webhooks', { body: { data: [webhook], total: 1 } });
+  it('list says where each posts, what it is sent and how the latest went', async () => {
+    api.on('GET /api/v1/webhooks', { body: { data: [webhook, { ...webhook, id: 'wh_2', active: false, last_delivery: null }], total: 2 } });
     const { output } = await run('webhooks', 'list');
-    expect(output).toContain('wh_000d64b8e2972c28');
+    for (const said of ['https://hooks.slack.com/services/T0/B0/…abcd', 'wh_000d64b8e2972c28', 'Analyses that fail, of every project', 'test not delivered: HTTP 404 Not Found', '1 delivery, 1 failed', 'slack · paused', 'nothing sent yet', '2 webhooks']) expect(output).toContain(said);
   });
 
-  it('add posts url and events', async () => {
+  it('add needs an address alone; what is said beside it is sent, and what is not is left to the server', async () => {
     api.on('POST /api/v1/webhooks', { status: 201, body: { data: webhook } });
-    await run('webhooks', 'add', '--url', 'https://example.com/hook', '--events', 'analysis.complete, outcome.regressed');
-    expect(last().body).toEqual({ url: 'https://example.com/hook', events: ['analysis.complete', 'outcome.regressed'] });
+    const { output } = await run('webhooks', 'add', 'https://example.com/hook');
+    expect(last().body).toEqual({ url: 'https://example.com/hook' });
+    expect(output).toContain('test not delivered: HTTP 404 Not Found');
+    await run('webhooks', 'add', 'https://example.com/hook', '--events', 'analysis.complete, outcome.regressed', '--min-severity', 'medium', '--projects', 'app, site', '--format', 'json', '--secret', 's');
+    expect(last().body).toEqual({ url: 'https://example.com/hook', events: ['analysis.complete', 'outcome.regressed'], min_severity: 'medium', projects: ['app', 'site'], format: 'json', secret: 's' });
+  });
+
+  it('change sends what is given and nothing else, and needs something to change', async () => {
+    api.on(`PATCH /api/v1/webhooks/${webhook.id}`, { body: { data: webhook } });
+    await run('webhooks', 'change', webhook.id, '--projects', 'all', '--url', 'https://example.com/other');
+    expect(last()).toMatchObject({ method: 'PATCH', body: { url: 'https://example.com/other', projects: null } });
+    const nothing = await run('webhooks', 'change', webhook.id);
+    expect(nothing.exitCode).toBe(1);
+    expect(nothing.output).toContain('Say what to change: --events');
   });
 
   it('remove uses DELETE /api/v1/webhooks/{id}', async () => {
@@ -413,15 +391,18 @@ describe('webhooks', () => {
   });
 
   it('test reports a failed delivery with its reason', async () => {
-    api.on(`POST /api/v1/webhooks/${webhook.id}/test`, { body: { data: { delivered: false, webhook_id: webhook.id, payload: {}, delivery: { success: false, status_code: 405, duration_ms: 96, error: 'HTTP 405 Method Not Allowed' } } } });
+    api.on(`POST /api/v1/webhooks/${webhook.id}/test`, { body: { data: { webhook, delivery: { success: false, status_code: 405, duration_ms: 96, error: 'HTTP 405 Method Not Allowed' } } } });
     const { output, exitCode } = await run('webhooks', 'test', webhook.id);
     expect(exitCode).toBe(1);
     expect(output).toContain('HTTP 405 Method Not Allowed');
   });
 
-  it('events reads GET /api/v1/webhooks/events', async () => {
-    api.on('GET /api/v1/webhooks/events', { body: { data: [{ event: 'analysis.complete', description: 'Run finished' }] } });
+  it('events lists what a webhook may ask for, and what each form is sent when nobody says', async () => {
+    api.on('GET /api/v1/webhooks/events', { body: { data: [{ event: 'analysis.complete', description: 'Run finished' }, { event: 'analysis.failed', description: 'Run failed' }] } });
+    api.on('GET /api/v1/webhooks/formats', { body: { data: [{ format: 'json', name: 'JSON', events: ['analysis.complete', 'analysis.failed'], min_severity: 'info' }, { format: 'slack', name: 'Slack', events: ['analysis.failed'], min_severity: 'high' }] } });
     const { output } = await run('webhooks', 'events');
-    expect(output).toContain('analysis.complete');
+    expect(output).toMatch(/analysis\.complete │ Run finished/);
+    expect(output).toMatch(/json\s+│ JSON\s+│ every one\s+│ info/);
+    expect(output).toMatch(/slack │ Slack │ analysis\.failed │ high/);
   });
 });

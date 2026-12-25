@@ -113,8 +113,8 @@ describe('outbound events', () => {
     const list = await app.inject({ method: 'GET', url: '/api/v1/webhooks', headers: auth });
     expect(list.statusCode, list.body).toBe(200);
     const hook = (list.json().data as Array<Record<string, unknown>>)[0]!;
-    expect(hook).toMatchObject({ url: 'https://hooks.example.com/recurrsive', signed: true, active: true });
-    expect(Object.keys(hook).sort()).toEqual(['active', 'created_at', 'delivery_count', 'events', 'failure_count', 'id', 'last_delivery_at', 'signed', 'url']);
+    expect(hook).toMatchObject({ address: 'https://hooks.example.com/recurrsive', signed: true, active: true });
+    expect(Object.keys(hook).sort()).toEqual(['active', 'address', 'created_at', 'delivery_count', 'events', 'failure_count', 'format', 'id', 'last_delivery', 'min_severity', 'projects', 'sends', 'signed']);
     expect(list.body).not.toContain('s3cret-signing-key');
     expect(list.body).not.toMatch(/secret/i);
 
@@ -153,7 +153,7 @@ describe('outbound events', () => {
     net.failNext = 2;
     const sleeps: number[] = [];
     const result = await deliverWithRetry('https://hooks.example.com/x', undefined,
-      { event: 'analysis.complete', timestamp: new Date().toISOString(), data: {} },
+      { event: 'analysis.complete', body: '{}' },
       { maxRetries: 3, sleep: async (ms) => void sleeps.push(ms) });
     expect(result).toMatchObject({ success: true, attempts: 3 });
     expect(sleeps).toEqual([1000, 4000]);
@@ -165,7 +165,7 @@ describe('outbound events', () => {
     net.calls.length = 0;
     net.failNext = 10;
     const result = await deliverWithRetry('https://hooks.example.com/x', undefined,
-      { event: 'analysis.failed', timestamp: new Date().toISOString(), data: {} },
+      { event: 'analysis.failed', body: '{}' },
       { maxRetries: 2, sleep: async () => {} });
     expect(result).toMatchObject({ success: false, attempts: 3, status_code: 503 });
     net.failNext = 0;

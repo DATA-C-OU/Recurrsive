@@ -340,8 +340,9 @@ summary.
 ### Server and dashboard
 
 A Fastify API (REST and WebSocket) with a Next.js dashboard. It analyses local
-paths or git URLs, keeps decisions and outcomes, and sends webhooks and Slack
-notifications. A project can be worked in its repository's own GitHub issues:
+paths or git URLs, keeps decisions and outcomes, and tells a channel in Slack,
+Microsoft Teams, Google Chat or Discord what needs somebody, or a system of
+yours everything that happens. A project can be worked in its repository's own GitHub issues:
 an accepted opportunity opens an issue, the analysis that verifies the fix
 closes it with the evidence, a regression reopens it, and a rejection closes it
 as not planned. Access is deny-by-default with roles (admin, analyst, viewer),

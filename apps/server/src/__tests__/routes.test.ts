@@ -520,10 +520,12 @@ describe ('Webhook endpoints', () => {
     const body = JSON.parse(res.payload);
     expect(body).toHaveProperty('data');
     expect(body.data).toHaveProperty('id');
-    expect(body.data.url).toBe('https://example.com/hook');
+    expect(body.data.address).toBe('https://example.com/hook');
+    expect(body.data).toMatchObject({ format: 'json', min_severity: 'info', projects: null, sends: 'Analyses that complete and fixes that came back, of every project' });
     expect(body.data.events).toEqual(['analysis.complete', 'outcome.regressed']);
     expect(body.data.active).toBe(true);
-    expect(body.data.delivery_count).toBe(0);
+    // It is sent a test at once, and says how that went
+    expect(body.data).toMatchObject({ delivery_count: 1, last_delivery: { event: 'test' } });
   });
 
   it ('POST /api/v1/webhooks returns 400 for missing url', async () => {
@@ -539,21 +541,6 @@ describe ('Webhook endpoints', () => {
     const body = JSON.parse(res.payload);
     expect(body.error).toBe('Bad Request');
     expect(body.message).toContain('url');
-  });
-
-  it ('POST /api/v1/webhooks returns 400 for missing events', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/webhooks',
-      payload: {
-        url: 'https://example.com/hook',
-      },
-    });
-    expect(res.statusCode).toBe(400);
-    const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Bad Request');
-    expect(body.message).toContain('events');
   });
 
   it ('POST /api/v1/webhooks returns 400 for invalid event types', async () => {
@@ -596,7 +583,7 @@ describe ('Webhook endpoints', () => {
     });
     expect(res.statusCode).toBe(404);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Not found');
+    expect(body.error).toBe('Not Found');
   });
 
   it ('POST /api/v1/webhooks/:id/test returns 404 for unknown ID', async () => {
@@ -607,7 +594,7 @@ describe ('Webhook endpoints', () => {
     });
     expect(res.statusCode).toBe(404);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Not found');
+    expect(body.error).toBe('Not Found');
   });
 
   it ('PATCH /api/v1/webhooks/:id returns 404 for unknown ID', async () => {
@@ -619,7 +606,7 @@ describe ('Webhook endpoints', () => {
     });
     expect(res.statusCode).toBe(404);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Not found');
+    expect(body.error).toBe('Not Found');
   });
 
   it ('GET /api/v1/webhooks/:id/deliveries returns 404 for unknown ID', async () => {
@@ -630,7 +617,7 @@ describe ('Webhook endpoints', () => {
     });
     expect(res.statusCode).toBe(404);
     const body = JSON.parse(res.payload);
-    expect(body.error).toBe('Not found');
+    expect(body.error).toBe('Not Found');
   });
 });
 
@@ -684,95 +671,6 @@ describe ('Config endpoints', () => {
   it('GET /api/v1/config/features no longer exists', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/config/features' });
     expect(res.statusCode).toBe(404);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Notifications (use in-memory store — no initialization required)
-// ---------------------------------------------------------------------------
-
-describe ('Notification endpoints', () => {
-  it('GET /api/v1/notifications/channels returns available channels', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/notifications/channels' });
-    expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.payload);
-    expect(body).toHaveProperty('data');
-    expect(body).toHaveProperty('total');
-    expect(Array.isArray(body.data)).toBe(true);
-    // Slack is where events go; nothing pretends to deliver to a console or an HTTP "channel"
-    expect(body.data.map((c: { channel: string }) => c.channel)).toEqual(['slack']);
-  });
-
-  it ('GET /api/v1/notifications/channels includes configuration status', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/notifications/channels' });
-    expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.payload);
-    const slack = body.data.find((c: { channel: string }) => c.channel === 'slack');
-    expect(slack.configured).toBe(Boolean(process.env['SLACK_WEBHOOK_URL']));
-    expect(slack.config_hint).toMatch(/SLACK_WEBHOOK_URL/);
-  });
-
-  it ('POST /api/v1/notifications/test says why it failed when Slack is not configured, and refuses other channels', async () => {
-    delete process.env['SLACK_WEBHOOK_URL'];
-    const res = await app.inject({ headers: authHeaders, method: 'POST', url: '/api/v1/notifications/test', payload: { channel: 'slack' } });
-    expect(res.statusCode).toBe(200);
-    expect(JSON.parse(res.payload)).toMatchObject({ status: 'failed', channel: 'slack', error: 'No URL configured for channel' });
-    const other = await app.inject({ headers: authHeaders, method: 'POST', url: '/api/v1/notifications/test', payload: { channel: 'console' } });
-    expect(other.statusCode).toBe(400);
-  });
-
-  it ('POST /api/v1/notifications/test returns 400 for missing channel', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/notifications/test',
-      payload: {},
-    });
-    expect(res.statusCode).toBe(400);
-    const body = JSON.parse(res.payload);
-    expect(body.error).toMatch(/Bad Request|Invalid request/);
-    expect(body.message).toContain('channel');
-  });
-
-  it ('POST /api/v1/notifications/test returns 400 for invalid channel', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/notifications/test',
-      payload: { channel: 'sms' },
-    });
-    expect(res.statusCode).toBe(400);
-    const body = JSON.parse(res.payload);
-    // Fastify schema validation rejects 'sms' before the handler runs,
-    // so we may get either schema or handler error format.
-    expect(body.error).toMatch(/Bad Request|Invalid channel/);
-  });
-
-  it ('GET /api/v1/notifications/history returns notification records', async () => {
-    // We sent a test notification above, so history should have at least 1 entry
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/notifications/history' });
-    expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.payload);
-    expect(body).toHaveProperty('data');
-    expect(body).toHaveProperty('total');
-    expect(body).toHaveProperty('max_retained');
-    expect(Array.isArray(body.data)).toBe(true);
-    expect(body.total).toBeGreaterThanOrEqual(1);
-    expect(body.max_retained).toBe(50);
-  });
-
-  it ('GET /api/v1/notifications/history records include expected fields', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/notifications/history' });
-    expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.payload);
-    if (body.data.length > 0) {
-      const entry = body.data[0];
-      expect(entry).toHaveProperty('id');
-      expect(entry).toHaveProperty('channel');
-      expect(entry).toHaveProperty('message');
-      expect(entry).toHaveProperty('sent_at');
-      expect(entry).toHaveProperty('status');
-    }
   });
 });
 

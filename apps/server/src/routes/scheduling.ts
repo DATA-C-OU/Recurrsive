@@ -25,7 +25,8 @@ import { inBackground } from '../background.js';
 import { INSTANCE } from '../instance.js';
 import { findProject, type ProjectRecord } from '../project-records.js';
 import { CronError, nextRun, parseCron } from '../cron.js';
-import { dispatchWebhookEvent } from '../deliveries/webhooks.js';
+import { tell } from '../deliveries/dispatch.js';
+import { reported } from '../deliveries/events.js';
 
 const logger = createLogger({ context: { module: 'scheduling' } });
 
@@ -151,10 +152,7 @@ async function completeRun(schedule: ScheduledReport, record: ProjectRecord, run
       status: current.status === 'error' ? 'active' : current.status, updatedAt: run.completedAt,
     });
 
-    dispatchWebhookEvent('report.generated', {
-      schedule: { id: schedule.id, name: schedule.name },
-      run: { id: runId, opportunityCount: run.opportunityCount, files: run.files },
-    }).catch((err: unknown) => logger.warn(`report.generated delivery failed: ${err instanceof Error ? err.message : String(err)}`));
+    tell(reported(record, { id: schedule.id, name: schedule.name }, { id: runId, opportunityCount: run.opportunityCount, files: run.files }));
     logger.info(`Schedule "${schedule.name}" run ${runId} produced ${run.files.length} file(s) in ${run.durationMs}ms`);
   } catch (err) {
     run.status = 'failed';

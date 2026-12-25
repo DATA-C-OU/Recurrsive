@@ -60,16 +60,10 @@ export const SENT: readonly Sent[] = [
     code: ['apps/server/src/connections/issues.ts'],
   },
   {
-    to: 'Webhook addresses you register',
-    what: 'The event: the project’s name, counts, and the titles, rules, severities and status changes of opportunities, with the reason written for a change. No code.',
-    when: 'An admin registers an address',
+    to: 'Webhook addresses you register: a channel in Slack, Microsoft Teams, Google Chat or Discord, or a system of yours',
+    what: 'What happened: the project’s name, counts, and the titles, rules, severities and status changes of opportunities, with the reason written for a change, why an analysis failed, and a link to the dashboard. No code.',
+    when: 'An admin registers an address, for the events, projects and severities it is to be sent',
     code: ['apps/server/src/deliveries/webhooks.ts'],
-  },
-  {
-    to: 'Slack',
-    what: 'A message: the project’s name with the titles of new critical and high opportunities, a failed analysis and why, or a rule that fires again; and whatever somebody sends from the dashboard.',
-    when: 'The server is given a Slack address',
-    code: ['apps/server/src/deliveries/notifications.ts'],
   },
   {
     to: 'Your own Recurrsive server',
@@ -118,15 +112,15 @@ export const KEPT: readonly Kept[] = [
   },
   {
     what: 'Connections',
-    holds: 'Addresses, and the tokens and secrets for them encrypted with AES-256-GCM; a single sign-on provider’s settings',
+    holds: 'Addresses, and the tokens and secrets for them encrypted with AES-256-GCM, a webhook’s address too; a single sign-on provider’s settings',
     until: 'An admin removes the connection',
     tables: ['git_credentials', 'issue_tokens', 'production_sources', 'webhooks', 'push_hook', 'sso_configs'],
   },
   {
     what: 'What was delivered',
-    holds: 'The outcome of the last 5,000 webhook deliveries, 200 pushes received and 50 Slack messages (with their text)',
+    holds: 'The outcome of the last 5,000 webhook deliveries and 200 pushes received',
     until: 'Newer ones replace it',
-    tables: ['webhook_deliveries', 'push_deliveries', 'notifications'],
+    tables: ['webhook_deliveries', 'push_deliveries'],
   },
   {
     what: 'The server’s own settings',
@@ -138,4 +132,4 @@ export const KEPT: readonly Kept[] = [
 
 /** What leaves the machine, in one sentence, for the pages that do not show the table. */
 export const LEAVES_ONLY_WHEN_TURNED_ON =
-  'Self-hosted: your code and results stay on your infrastructure. What leaves it goes where you point it, and only if you turn it on: the model provider, the vulnerability lookup, GitHub issues, webhooks, Slack';
+  'Self-hosted: your code and results stay on your infrastructure. What leaves it goes where you point it, and only if you turn it on: the model provider, the vulnerability lookup, GitHub issues, webhooks';

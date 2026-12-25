@@ -26,7 +26,7 @@ import { createServer as createApiServer } from '@recurrsive/server';
 import { issueSessionToken } from '@recurrsive/server/dist/middleware/auth.js';
 import { createUser } from '@recurrsive/server/dist/middleware/users.js';
 import { createServer as createMcpServer } from '../server.js';
-import { WEBHOOK_EVENTS } from '../server-types.js';
+import { WEBHOOK_EVENTS, WEBHOOK_FORMATS } from '../server-types.js';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 const ENV_KEYS = ['RECURRSIVE_API_URL', 'RECURRSIVE_API_KEY', 'RECURRSIVE_API_TOKEN', 'RECURRSIVE_ALLOWED_PATHS', 'OUTBOUND_ALLOWED_HOSTS', 'JWT_SECRET'];
@@ -528,24 +528,24 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
 
     expect(await toolJson('list_webhooks')).toEqual({ webhooks: [], total: 0 });
     const hook = await toolJson('register_webhook', { url: receiverUrl, events: ['analysis.complete', 'outcome.validated'], secret: 'whsec-test' });
-    expect(hook).toMatchObject({ url: receiverUrl, events: ['analysis.complete', 'outcome.validated'], active: true, signed: true });
+    expect(hook).toMatchObject({ address: receiverUrl, format: 'json', events: ['analysis.complete', 'outcome.validated'], active: true, signed: true, last_delivery: { event: 'test', status: 'success' } });
     expect(JSON.stringify(hook)).not.toMatch(/whsec-test|secretEnc|"secret"/);
 
     const test = await toolJson('manage_webhook', { webhook_id: hook.id, action: 'test' });
-    expect(test).toMatchObject({ delivered: true, webhook_id: hook.id });
+    expect(test).toMatchObject({ delivery: { success: true }, webhook: { id: hook.id } });
     const delivery = received.at(-1)!;
-    expect(delivery.headers['x-recurrsive-event']).toBe('analysis.complete');
+    expect(delivery.headers['x-recurrsive-event']).toBe('test');
     expect(delivery.headers['x-recurrsive-signature']).toBe(`sha256=${createHmac('sha256', 'whsec-test').update(delivery.body).digest('hex')}`);
-    expect(JSON.parse(delivery.body).data).toMatchObject({ test: true, webhook_id: hook.id });
+    expect(JSON.parse(delivery.body)).toMatchObject({ event: 'test', project: null, data: { sends: hook.sends } });
 
     expect(await toolJson('manage_webhook', { webhook_id: hook.id, action: 'disable' })).toMatchObject({ id: hook.id, active: false });
     const listed = await toolJson('list_webhooks');
-    expect(listed.webhooks[0]).toMatchObject({ id: hook.id, active: false, signed: true, delivery_count: 1, failure_count: 0 });
+    expect(listed.webhooks[0]).toMatchObject({ id: hook.id, active: false, signed: true, delivery_count: 2, failure_count: 0 });
     expect(JSON.stringify(listed)).not.toMatch(/whsec-test|secretEnc|"secret"/);
 
     const status = await readResource('recurrsive://webhooks/status');
     expect(status).toContain('**Registered:** 1 (0 active)');
-    expect(status).toContain(`| ${hook.id} | ${receiverUrl} | analysis.complete, outcome.validated | disabled | 1 | 0 |`);
+    expect(status).toContain(`| ${hook.id} | ${receiverUrl} | Analyses that complete and verified fixes, of every project | paused | 2 | 0 | test: success (`);
     for (const event of WEBHOOK_EVENTS) expect(status).toContain(`\`${event}\``);
 
     expect(await toolJson('manage_webhook', { webhook_id: hook.id, action: 'enable' })).toMatchObject({ active: true });
@@ -555,6 +555,13 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     const missing = await callTool('manage_webhook', { webhook_id: hook.id, action: 'test' });
     expect(missing.isError).toBe(true);
     expect(missing.text).toContain(`Not found (HTTP 404: Webhook ${hook.id} not found)`);
+  });
+
+  it('register_webhook needs an address alone, and says what it is sent by default', async () => {
+    expect([...WEBHOOK_FORMATS]).toEqual((await api('GET', '/api/v1/webhooks/formats')).data.map((f: { format: string }) => f.format));
+    const hook = await toolJson('register_webhook', { url: receiverUrl });
+    expect(hook).toMatchObject({ format: 'json', sends: 'Everything that happens, of every project' });
+    await toolJson('manage_webhook', { webhook_id: hook.id, action: 'delete' });
   });
 
   it('register_webhook refuses an address the server may not call, with the server\'s reason', async () => {

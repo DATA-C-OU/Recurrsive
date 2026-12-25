@@ -28,7 +28,6 @@ import { registerPushHookRoutes } from './push-hook.js';
 import { registerBackupRoutes } from './backups.js';
 import { registerWebhookRoutes } from './webhooks.js';
 import { registerConfigRoutes } from './config.js';
-import { registerNotificationRoutes } from './notifications.js';
 import { registerAuditRoutes } from './audit.js';
 import { registerAnalyticsRoutes } from './analytics.js';
 import { registerSearchRoutes } from './search.js';
@@ -55,7 +54,6 @@ import { registerSSORoutes } from './sso.js';
  * - `/api/v1/inbox` — What to do now, and why
  * - `/api/v1/webhooks/*` — Webhook management and events
  * - `/api/v1/config` — Configuration management and features
- * - `/api/v1/notifications/*` — Notification channels and history
  * - `/api/v1/audit` — Audit trail events
  * - `/api/v1/analytics/*` — Analytics summary and categories
  * - `/api/v1/search` — Cross-entity keyword search
@@ -87,7 +85,6 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await registerPushHookRoutes(app);
   await registerBackupRoutes(app);
   await registerConfigRoutes(app);
-  await registerNotificationRoutes(app);
   await registerAuditRoutes(app);
   await registerAnalyticsRoutes(app);
   await registerSearchRoutes(app);

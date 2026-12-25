@@ -1262,7 +1262,7 @@ Fastify 5. `createServer()` in `src/index.ts`:
   read, such as `SSOConfigurationError`).
 - **Validation**: JSON schemas on write endpoints (`schemas.ts` holds the shared
   fragments and password policy). Unknown fields are rejected, not stripped.
-- **Outbound**: every user-supplied URL (webhooks, notifications, git clones, production metrics)
+- **Outbound**: every user-supplied URL (webhooks, git clones, production metrics)
   goes through `security/outbound.ts`. It allows only public addresses, checks
   them at connect time, and follows no redirects.
 - **Configuration limits** (`config/limits.ts`): every numeric limit comes
@@ -1273,7 +1273,7 @@ Fastify 5. `createServer()` in `src/index.ts`:
 - **State** (`state.ts`): runs analyses and applies the stored analysis
   defaults, disabled rules and calibration. It reconciles with the previous run,
   records outcomes, persists decisions and emits events (`events/bus.ts`: to
-  the dashboards listening, webhooks and notifications).
+  the dashboards listening, and to webhooks).
 - **What is kept of a project's past** (`run-history.ts`): the newest runs as
   they are and, before them, the last completed one of each week, by a rule
   that gives the same whether it is applied after every run or once; and the
@@ -1308,9 +1308,14 @@ Fastify 5. `createServer()` in `src/index.ts`:
   and push deliveries the restart interrupted, and prunes sessions
   that ended more than a day ago (an hourly timer does too, cleared when the
   server closes).
-- **Events** (`deliveries/dispatch.ts`): analysis complete or failed, new
-  opportunities, status changes, and validated or regressed outcomes go to
-  webhooks (signed, retried, logged) and to Slack for what needs a person.
+- **Events** (`deliveries/`): what happens is told one way, by webhooks
+  (retried, logged). `events.ts` says each event twice, from the same facts:
+  as data for a system, and in words for people. `formats.ts` writes the body:
+  the event as JSON (signed), or a message as Slack, Microsoft Teams, Google
+  Chat or Discord documents it, recognized by the address. A webhook says
+  which events, of which projects and from which severity it wants; when
+  nobody says, a channel gets what somebody has something to do about and a
+  system everything. Its address is kept encrypted and never returned whole.
 - **Store** (`store.ts`): a document store with one contract and two backends:
   SQLite (default, a file on a volume) and PostgreSQL (`DATABASE_URL`). Both run
   the same contract tests (`__tests__/store-contract.test.ts`).

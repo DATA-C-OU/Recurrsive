@@ -387,16 +387,20 @@
    "name": "webhooks",
    "usage": "webhooks",
    "scope": "server",
-   "description": "Webhook integrations on the Recurrsive server",
+   "description": "Where the server sends what happens: Slack, Microsoft Teams, Google Chat, Discord, or a system of your own",
    "options": [],
    "subcommands": [
     [
      "list",
-     "List registered webhooks (admin role)"
+     "List the webhooks: where each posts, what it is sent and how its latest delivery went (admin role)"
     ],
     [
-     "add",
-     "Register a webhook (admin role)"
+     "add <address>",
+     "Post what happens to an address: an incoming webhook of Slack, Microsoft Teams, Google Chat or Discord, or a URL of your own. It is sent a test at once (admin role)"
+    ],
+    [
+     "change <id>",
+     "Change what a webhook is sent, in which form, or where it posts; what is not given stays (admin role)"
     ],
     [
      "remove <id>",
@@ -420,28 +424,7 @@
     ],
     [
      "events",
-     "List supported webhook event types (admin role)"
-    ]
-   ]
-  },
-  {
-   "name": "notifications|notify",
-   "usage": "notifications",
-   "scope": "server",
-   "description": "Notification channel (Slack)",
-   "options": [],
-   "subcommands": [
-    [
-     "channels",
-     "List notification channels and whether they are configured"
-    ],
-    [
-     "test <channel>",
-     "Send a test notification (admin role)"
-    ],
-    [
-     "history",
-     "Show recent notifications"
+     "List the events a webhook may ask for, and the forms they are sent in (admin role)"
     ]
    ]
   },

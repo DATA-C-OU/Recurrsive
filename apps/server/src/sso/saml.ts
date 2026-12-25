@@ -11,6 +11,7 @@
 
 import { SAML, ValidateInResponseTo, InMemoryCacheProvider } from '@node-saml/node-saml';
 import type { Profile } from '@node-saml/node-saml';
+import { configuredDashboard } from '../dashboard-links.js';
 import type { Role } from '../middleware/rbac.js';
 
 /** Persisted per-provider SAML configuration (admin-managed). */
@@ -90,8 +91,7 @@ export function acsUrl(provider: string): string {
  * the one origin `CORS_ORIGIN` lists (several origins need `DASHBOARD_URL`).
  */
 export function dashboardBaseUrl(): string {
-  const origins = (process.env['CORS_ORIGIN'] ?? '').split(',').map((o) => o.trim()).filter((o) => o && o !== '*');
-  const raw = process.env['DASHBOARD_URL'] || (origins.length === 1 ? origins[0] : undefined);
+  const raw = configuredDashboard();
   if (!raw) {
     throw new SSOConfigurationError('SSO requires DASHBOARD_URL (the address of the dashboard people sign in to), or a CORS_ORIGIN that lists exactly one origin.');
   }

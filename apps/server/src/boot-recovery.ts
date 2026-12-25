@@ -35,6 +35,7 @@ import { analysedPathOfProject, type ProjectRecord } from './project-records.js'
 import { pruneEndedSessions } from './middleware/sessions.js';
 import { liveInstances } from './instance.js';
 import { refreshStandings } from './standings.js';
+import { webhooksAsKeptNow } from './deliveries/webhooks.js';
 
 const logger = createLogger({ context: { component: 'server:boot-recovery' } });
 
@@ -75,9 +76,14 @@ async function failedOnProject(analysedPath: string, at: string): Promise<void> 
   if (project) await store.set<ProjectRecord>('projects', project.id, { ...project, lastFailure: { at, error: INTERRUPTED } });
 }
 
-/** Batches of analyses were a second list of what the queue lists: what was kept of them is read by nothing. */
-async function removeBatches(): Promise<void> {
+/**
+ * What nothing reads any more: batches of analyses, a second list of what the
+ * queue lists; and the messages posted to Slack by a mechanism of its own,
+ * before a channel was a webhook.
+ */
+async function removeRetired(): Promise<void> {
   for (const [id] of await store.entries('batches')) await store.delete('batches', id);
+  for (const [id] of await store.entries('notifications')) await store.delete('notifications', id);
 }
 
 /**
@@ -174,7 +180,8 @@ export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryRep
   const moved = await ledgerPerProject();
   if (moved > 0) logger.info(`${plural(moved, 'verified outcome')} moved to the ledger of the project each is of`);
   const runs: Running = (instance) => instance !== undefined && live.has(instance);
-  await removeBatches();
+  await removeRetired();
+  await webhooksAsKeptNow();
   const askedAgain = await projects.askAgain(runs);
   const report: RecoveryReport = {
     askedAgain: askedAgain.size,

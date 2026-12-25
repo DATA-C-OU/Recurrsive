@@ -27,7 +27,7 @@ const SEVERITY_ORDER: readonly Severity[] = SeveritySchema.options;
 export const DEFAULT_GATE: GateRulesInForce = { rules: DEFAULT_GATE_RULES, source: 'default' };
 
 /** Whether `severity` is at or above `threshold`; nothing reaches `none`. */
-function reaches(severity: Severity, threshold: GateThreshold): threshold is Severity {
+export function reaches(severity: Severity, threshold: GateThreshold): threshold is Severity {
   return threshold !== 'none' && SEVERITY_ORDER.indexOf(severity) <= SEVERITY_ORDER.indexOf(threshold);
 }
 

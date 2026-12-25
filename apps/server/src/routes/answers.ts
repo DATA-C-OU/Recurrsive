@@ -1226,14 +1226,14 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
        "category": {
         "type": "string",
         "enum": [
-         "performance",
-         "accessibility",
          "architecture",
+         "performance",
          "security",
          "cost",
          "ai_quality",
          "reliability",
          "ux",
+         "accessibility",
          "privacy",
          "compliance",
          "developer_experience",
@@ -2159,13 +2159,13 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
          "phase": {
           "type": "string",
           "enum": [
+           "reasoning",
+           "error",
            "idle",
            "collecting",
            "parsing",
            "analyzing",
-           "reasoning",
-           "complete",
-           "error"
+           "complete"
           ]
          },
          "completed_at": {
@@ -2473,9 +2473,6 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
       "items": {
        "type": "object",
        "properties": {
-        "id": {
-         "type": "string"
-        },
         "status": {
          "type": "string",
          "enum": [
@@ -2483,6 +2480,9 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
           "pending",
           "expired"
          ]
+        },
+        "id": {
+         "type": "string"
         },
         "expiresAt": {
          "type": "string"
@@ -2509,8 +2509,8 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
         }
        },
        "required": [
-        "id",
         "status",
+        "id",
         "expiresAt",
         "createdAt",
         "email",
@@ -2618,60 +2618,6 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     "NO_ANALYSIS",
     "UNKNOWN_PROJECT"
    ]
-  }
- },
- "GET /api/v1/notifications/channels": {
-  "200": {
-   "media": [
-    "application/json"
-   ],
-   "schema": {
-    "type": "object",
-    "properties": {
-     "data": {
-      "type": "array",
-      "items": {
-       "$ref": "#/components/schemas/ChannelInfo"
-      }
-     },
-     "total": {
-      "type": "number"
-     }
-    },
-    "required": [
-     "data",
-     "total"
-    ]
-   }
-  }
- },
- "GET /api/v1/notifications/history": {
-  "200": {
-   "media": [
-    "application/json"
-   ],
-   "schema": {
-    "type": "object",
-    "properties": {
-     "data": {
-      "type": "array",
-      "items": {
-       "$ref": "#/components/schemas/NotificationRecord"
-      }
-     },
-     "total": {
-      "type": "number"
-     },
-     "max_retained": {
-      "type": "number"
-     }
-    },
-    "required": [
-     "data",
-     "total",
-     "max_retained"
-    ]
-   }
   }
  },
  "GET /api/v1/openapi.json": {
@@ -2800,11 +2746,11 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
           "kind": {
            "type": "string",
            "enum": [
-            "progress",
-            "recounted",
             "validated",
             "suppressed",
+            "progress",
             "grown",
+            "recounted",
             "regressed",
             "resolved_untracked",
             "new"
@@ -3274,9 +3220,9 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
       "items": {
        "type": "string",
        "enum": [
+        "json",
         "markdown",
         "html",
-        "json",
         "sarif"
        ]
       }
@@ -3333,14 +3279,14 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
         "category": {
          "type": "string",
          "enum": [
-          "performance",
-          "accessibility",
           "architecture",
+          "performance",
           "security",
           "cost",
           "ai_quality",
           "reliability",
           "ux",
+          "accessibility",
           "privacy",
           "compliance",
           "developer_experience",
@@ -4248,15 +4194,112 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
        "type": "object",
        "properties": {
         "event": {
+         "type": "string",
+         "enum": [
+          "analysis.complete",
+          "analysis.failed",
+          "opportunity.created",
+          "outcome.grown",
+          "outcome.regressed",
+          "outcome.validated",
+          "opportunity.updated",
+          "report.generated"
+         ]
+        },
+        "name": {
          "type": "string"
         },
         "description": {
          "type": "string"
+        },
+        "by_severity": {
+         "type": "boolean"
         }
        },
        "required": [
         "event",
-        "description"
+        "name",
+        "description",
+        "by_severity"
+       ]
+      }
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/webhooks/formats": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "format": {
+         "type": "string",
+         "enum": [
+          "json",
+          "slack",
+          "teams",
+          "google_chat",
+          "discord"
+         ]
+        },
+        "name": {
+         "type": "string"
+        },
+        "address": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "events": {
+         "type": "array",
+         "items": {
+          "type": "string",
+          "enum": [
+           "analysis.complete",
+           "analysis.failed",
+           "opportunity.created",
+           "outcome.grown",
+           "outcome.regressed",
+           "outcome.validated",
+           "opportunity.updated",
+           "report.generated"
+          ]
+         }
+        },
+        "min_severity": {
+         "type": "string",
+         "enum": [
+          "critical",
+          "high",
+          "medium",
+          "low",
+          "info"
+         ]
+        },
+        "sends": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "format",
+        "name",
+        "address",
+        "events",
+        "min_severity",
+        "sends"
        ]
       }
      }
@@ -4358,9 +4401,9 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
       "items": {
        "type": "string",
        "enum": [
-        "rejected",
         "proposed",
         "accepted",
+        "rejected",
         "in_progress",
         "implemented",
         "validated",
@@ -4394,7 +4437,11 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     ]
    }
   },
-  "400": {},
+  "400": {
+   "codes": [
+    "UNKNOWN_PROJECT"
+   ]
+  },
   "404": {}
  },
  "POST /api/v1/analyze": {
@@ -4409,23 +4456,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
       "type": "string"
      },
      "project": {
-      "type": "object",
-      "properties": {
-       "id": {
-        "type": "string"
-       },
-       "name": {
-        "type": "string"
-       },
-       "slug": {
-        "type": "string"
-       }
-      },
-      "required": [
-       "id",
-       "name",
-       "slug"
-      ]
+      "$ref": "#/components/schemas/About"
      },
      "status": {
       "$ref": "#/components/schemas/ProjectAnalysisStatus"
@@ -4733,11 +4764,11 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
        "result": {
         "type": "string",
         "enum": [
+         "rejected",
          "queued",
          "analyzed",
          "already_queued",
          "ignored",
-         "rejected",
          "failed"
         ]
        },
@@ -4782,11 +4813,11 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
      "result": {
       "type": "string",
       "enum": [
+       "rejected",
        "queued",
        "analyzed",
        "already_queued",
        "ignored",
-       "rejected",
        "failed"
       ]
      },
@@ -4832,11 +4863,11 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
      "result": {
       "type": "string",
       "enum": [
+       "rejected",
        "queued",
        "analyzed",
        "already_queued",
        "ignored",
-       "rejected",
        "failed"
       ]
      },
@@ -4887,9 +4918,6 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
        "token": {
         "type": "string"
        },
-       "id": {
-        "type": "string"
-       },
        "status": {
         "type": "string",
         "enum": [
@@ -4897,6 +4925,9 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
          "pending",
          "expired"
         ]
+       },
+       "id": {
+        "type": "string"
        },
        "expiresAt": {
         "type": "string"
@@ -4924,8 +4955,8 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
       },
       "required": [
        "token",
-       "id",
        "status",
+       "id",
        "expiresAt",
        "createdAt",
        "email",
@@ -4980,69 +5011,6 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    ]
   },
   "410": {}
- },
- "POST /api/v1/notifications/test": {
-  "200": {
-   "media": [
-    "application/json"
-   ],
-   "schema": {
-    "type": "object",
-    "properties": {
-     "error": {
-      "type": "string"
-     },
-     "status": {
-      "type": "string",
-      "enum": [
-       "failed",
-       "sent"
-      ]
-     },
-     "channel": {
-      "type": "string"
-     },
-     "message": {
-      "type": "string"
-     }
-    },
-    "required": [
-     "status",
-     "channel",
-     "message"
-    ]
-   }
-  },
-  "400": {
-   "media": [
-    "application/json"
-   ],
-   "schema": {
-    "type": "object",
-    "properties": {
-     "error": {
-      "type": "string"
-     },
-     "message": {
-      "type": "string"
-     },
-     "valid_channels": {
-      "type": "array",
-      "items": {
-       "type": "string",
-       "enum": [
-        "slack"
-       ]
-      }
-     }
-    },
-    "required": [
-     "error",
-     "message",
-     "valid_channels"
-    ]
-   }
-  }
  },
  "POST /api/v1/opportunities/decisions": {
   "200": {
@@ -5437,9 +5405,9 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
        "format": {
         "type": "string",
         "enum": [
+         "json",
          "markdown",
          "html",
-         "json",
          "sarif"
         ],
         "description": "First requested format (kept for list views); every file is in `files`."
@@ -5651,7 +5619,11 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     ]
    }
   },
-  "400": {}
+  "400": {
+   "codes": [
+    "UNKNOWN_PROJECT"
+   ]
+  }
  },
  "POST /api/v1/webhooks/:id/test": {
   "200": {
@@ -5664,23 +5636,15 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
      "data": {
       "type": "object",
       "properties": {
-       "delivered": {
-        "type": "boolean"
-       },
-       "webhook_id": {
-        "type": "string"
-       },
-       "payload": {
-        "$ref": "#/components/schemas/WebhookPayload"
+       "webhook": {
+        "$ref": "#/components/schemas/PublicWebhook"
        },
        "delivery": {
         "$ref": "#/components/schemas/DeliveryResult"
        }
       },
       "required": [
-       "delivered",
-       "webhook_id",
-       "payload",
+       "webhook",
        "delivery"
       ]
      }
@@ -6188,6 +6152,26 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
 
 /** The shapes answers are made of, by name. */
 export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+ "About": {
+  "description": "From T, pick a set of properties whose keys are in the union K",
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "name": {
+    "type": "string"
+   },
+   "slug": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "id",
+   "name",
+   "slug"
+  ]
+ },
  "AgentProvenance": {
   "type": "object",
   "properties": {
@@ -6786,9 +6770,9 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "status": {
     "type": "string",
     "enum": [
-     "rejected",
      "proposed",
      "accepted",
+     "rejected",
      "in_progress",
      "implemented",
      "validated",
@@ -6827,37 +6811,6 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "name",
    "count",
    "percentage"
-  ]
- },
- "ChannelInfo": {
-  "description": "Channel configuration status.",
-  "type": "object",
-  "properties": {
-   "channel": {
-    "type": "string",
-    "enum": [
-     "slack"
-    ],
-    "description": "Channel name."
-   },
-   "description": {
-    "type": "string",
-    "description": "Human-readable description."
-   },
-   "configured": {
-    "type": "boolean",
-    "description": "Whether the channel is configured and available."
-   },
-   "config_hint": {
-    "type": "string",
-    "description": "Configuration hints for the channel."
-   }
-  },
-  "required": [
-   "channel",
-   "description",
-   "configured",
-   "config_hint"
   ]
  },
  "Citation": {
@@ -7374,11 +7327,12 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "analysis.complete",
      "analysis.failed",
      "opportunity.created",
-     "opportunity.updated",
-     "outcome.validated",
-     "outcome.regressed",
      "outcome.grown",
-     "report.generated"
+     "outcome.regressed",
+     "outcome.validated",
+     "opportunity.updated",
+     "report.generated",
+     "test"
     ]
    },
    "timestamp": {
@@ -7499,14 +7453,15 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "enum": [
      "function",
      "file",
+     "feature_flag",
      "repository",
+     "model",
      "class",
      "module",
      "endpoint",
      "prompt",
      "agent",
      "tool",
-     "model",
      "dataset",
      "table",
      "collection",
@@ -7534,7 +7489,6 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "deployment",
      "environment",
      "experiment",
-     "feature_flag",
      "evaluation",
      "document",
      "adr",
@@ -7710,11 +7664,11 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "type": "string",
     "enum": [
      "code",
-     "test",
      "telemetry",
      "metric",
      "trace",
      "log",
+     "test",
      "review",
      "ticket",
      "benchmark",
@@ -8044,14 +7998,14 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "category": {
     "type": "string",
     "enum": [
-     "performance",
-     "accessibility",
      "architecture",
+     "performance",
      "security",
      "cost",
      "ai_quality",
      "reliability",
      "ux",
+     "accessibility",
      "privacy",
      "compliance",
      "developer_experience",
@@ -8293,14 +8247,14 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "category": {
     "type": "string",
     "enum": [
-     "performance",
-     "accessibility",
      "architecture",
+     "performance",
      "security",
      "cost",
      "ai_quality",
      "reliability",
      "ux",
+     "accessibility",
      "privacy",
      "compliance",
      "developer_experience",
@@ -8331,8 +8285,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "stated_by": {
     "type": "string",
     "enum": [
-     "project",
      "category",
+     "project",
      "rule"
     ],
     "description": "Where that threshold is stated."
@@ -8407,13 +8361,10 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "categories": {
     "type": "object",
     "properties": {
-     "performance": {
-      "$ref": "#/components/schemas/GateLevels"
-     },
-     "accessibility": {
-      "$ref": "#/components/schemas/GateLevels"
-     },
      "architecture": {
+      "$ref": "#/components/schemas/GateLevels"
+     },
+     "performance": {
       "$ref": "#/components/schemas/GateLevels"
      },
      "security": {
@@ -8429,6 +8380,9 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
       "$ref": "#/components/schemas/GateLevels"
      },
      "ux": {
+      "$ref": "#/components/schemas/GateLevels"
+     },
+     "accessibility": {
       "$ref": "#/components/schemas/GateLevels"
      },
      "privacy": {
@@ -8668,14 +8622,14 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "category": {
     "type": "string",
     "enum": [
-     "performance",
-     "accessibility",
      "architecture",
+     "performance",
      "security",
      "cost",
      "ai_quality",
      "reliability",
      "ux",
+     "accessibility",
      "privacy",
      "compliance",
      "developer_experience",
@@ -8688,9 +8642,9 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "status": {
     "type": "string",
     "enum": [
-     "rejected",
      "proposed",
      "accepted",
+     "rejected",
      "in_progress",
      "implemented",
      "validated",
@@ -9110,50 +9064,6 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "commit"
   ]
  },
- "NotificationRecord": {
-  "description": "A record of a sent notification.",
-  "type": "object",
-  "properties": {
-   "id": {
-    "type": "string",
-    "description": "Unique notification ID."
-   },
-   "channel": {
-    "type": "string",
-    "enum": [
-     "slack"
-    ],
-    "description": "Channel the notification was sent on."
-   },
-   "message": {
-    "type": "string",
-    "description": "Notification message content."
-   },
-   "sent_at": {
-    "type": "string",
-    "description": "ISO timestamp of when the notification was sent."
-   },
-   "status": {
-    "type": "string",
-    "enum": [
-     "failed",
-     "sent"
-    ],
-    "description": "Delivery status."
-   },
-   "error": {
-    "type": "string",
-    "description": "Optional error message if delivery failed."
-   }
-  },
-  "required": [
-   "id",
-   "channel",
-   "message",
-   "sent_at",
-   "status"
-  ]
- },
  "Opportunity": {
   "type": "object",
   "properties": {
@@ -9168,8 +9078,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "type": {
     "type": "string",
     "enum": [
-     "opportunity",
      "risk",
+     "opportunity",
      "debt"
     ],
     "description": "Whether this is an opportunity, risk, or debt item."
@@ -9177,14 +9087,14 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "category": {
     "type": "string",
     "enum": [
-     "performance",
-     "accessibility",
      "architecture",
+     "performance",
      "security",
      "cost",
      "ai_quality",
      "reliability",
      "ux",
+     "accessibility",
      "privacy",
      "compliance",
      "developer_experience",
@@ -9265,9 +9175,9 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "status": {
     "type": "string",
     "enum": [
-     "rejected",
      "proposed",
      "accepted",
+     "rejected",
      "in_progress",
      "implemented",
      "validated",
@@ -9359,8 +9269,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "resolution": {
     "type": "string",
     "enum": [
-     "no_longer_detected",
      "verified",
+     "no_longer_detected",
      "suppressed"
     ],
     "description": "How a closed opportunity was closed by re-analysis: `verified` (its rule stopped reporting it after it was accepted, or after the code it was found in changed) or `no_longer_detected` (it stopped being reported with no change to the code it was found in and without having been accepted, or its rule changed between the two analyses) or `suppressed` (every location is suppressed in the repository with a `recurrsive-ignore` comment or `.recurrsiveignore`). Absent when a person closed it."
@@ -9378,9 +9288,9 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "status": {
       "type": "string",
       "enum": [
-       "rejected",
        "proposed",
        "accepted",
+       "rejected",
        "in_progress",
        "implemented",
        "validated",
@@ -9771,15 +9681,20 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   "description": "A place with the code kept for it, its address on the repository's host and what it is about, each when there is one.",
   "type": "object",
   "properties": {
+   "severity": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info"
+    ],
+    "description": "How severe it is there, when that is not what it is listed under says: of three shell commands in a file, the one request data reaches. A place without it is as severe as its finding, or as the opportunity that lists it."
+   },
    "file": {
     "type": "string",
     "description": "File path (relative to repository root)."
-   },
-   "commit": {
-    "type": "string"
-   },
-   "repository": {
-    "type": "string"
    },
    "start_line": {
     "type": "number"
@@ -9793,16 +9708,11 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "end_column": {
     "type": "number"
    },
-   "severity": {
-    "type": "string",
-    "enum": [
-     "critical",
-     "high",
-     "medium",
-     "low",
-     "info"
-    ],
-    "description": "How severe it is there, when that is not what it is listed under says: of three shell commands in a file, the one request data reaches. A place without it is as severe as its finding, or as the opportunity that lists it."
+   "repository": {
+    "type": "string"
+   },
+   "commit": {
+    "type": "string"
    },
    "way": {
     "type": "array",
@@ -10137,13 +10047,13 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "phase": {
     "type": "string",
     "enum": [
+     "reasoning",
+     "error",
      "idle",
      "collecting",
      "parsing",
      "analyzing",
-     "reasoning",
-     "complete",
-     "error"
+     "complete"
     ],
     "description": "Current pipeline phase."
    },
@@ -10378,9 +10288,6 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "null"
     ],
     "properties": {
-     "id": {
-      "type": "string"
-     },
      "severity": {
       "type": "string",
       "enum": [
@@ -10390,6 +10297,9 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
        "low",
        "info"
       ]
+     },
+     "id": {
+      "type": "string"
      },
      "title": {
       "type": "string"
@@ -10408,8 +10318,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      }
     },
     "required": [
-     "id",
      "severity",
+     "id",
      "title",
      "action"
     ],
@@ -10473,45 +10383,35 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   ]
  },
  "PublicWebhook": {
-  "description": "A registration as the API returns it: whether deliveries are signed, never the secret or its ciphertext.",
+  "description": "A webhook as the API returns it: never its secret, nor what would let anyone post to its address.",
   "type": "object",
   "properties": {
    "id": {
     "type": "string",
     "description": "Unique webhook ID."
    },
-   "url": {
+   "format": {
     "type": "string",
-    "description": "Target URL to POST events to."
+    "enum": [
+     "json",
+     "slack",
+     "teams",
+     "google_chat",
+     "discord"
+    ],
+    "description": "The form of what it is sent: the event as JSON, or a message as a chat service takes it."
    },
-   "events": {
-    "type": "array",
-    "items": {
-     "type": "string",
-     "enum": [
-      "analysis.complete",
-      "analysis.failed",
-      "opportunity.created",
-      "opportunity.updated",
-      "outcome.validated",
-      "outcome.regressed",
-      "outcome.grown",
-      "report.generated"
-     ]
-    },
-    "description": "Events this webhook subscribes to."
-   },
-   "active": {
-    "type": "boolean",
-    "description": "Whether the webhook is active."
+   "address": {
+    "type": "string",
+    "description": "The address as it is shown: what would let anyone post there is left out."
    },
    "created_at": {
     "type": "string",
     "description": "ISO timestamp of creation."
    },
-   "last_delivery_at": {
-    "type": "string",
-    "description": "ISO timestamp of last successful delivery."
+   "active": {
+    "type": "boolean",
+    "description": "false while its deliveries are paused."
    },
    "delivery_count": {
     "type": "number",
@@ -10521,19 +10421,106 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "type": "number",
     "description": "Count of failed deliveries."
    },
+   "last_delivery": {
+    "type": [
+     "object",
+     "null"
+    ],
+    "properties": {
+     "at": {
+      "type": "string"
+     },
+     "event": {
+      "type": "string",
+      "enum": [
+       "analysis.complete",
+       "analysis.failed",
+       "opportunity.created",
+       "outcome.grown",
+       "outcome.regressed",
+       "outcome.validated",
+       "opportunity.updated",
+       "report.generated",
+       "test"
+      ]
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "success",
+       "failure"
+      ]
+     },
+     "error": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "at",
+     "event",
+     "status"
+    ],
+    "description": "How the latest delivery went; null before the first."
+   },
+   "events": {
+    "type": "array",
+    "items": {
+     "type": "string",
+     "enum": [
+      "analysis.complete",
+      "analysis.failed",
+      "opportunity.created",
+      "outcome.grown",
+      "outcome.regressed",
+      "outcome.validated",
+      "opportunity.updated",
+      "report.generated"
+     ]
+    }
+   },
+   "min_severity": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info"
+    ]
+   },
    "signed": {
-    "type": "boolean"
+    "type": "boolean",
+    "description": "Whether its deliveries are signed."
+   },
+   "projects": {
+    "type": [
+     "array",
+     "null"
+    ],
+    "items": {
+     "$ref": "#/components/schemas/About"
+    },
+    "description": "The projects it is about; null for every one."
+   },
+   "sends": {
+    "type": "string",
+    "description": "What it is sent, in a sentence."
    }
   },
   "required": [
    "id",
-   "url",
-   "events",
-   "active",
+   "format",
+   "address",
    "created_at",
+   "active",
    "delivery_count",
    "failure_count",
-   "signed"
+   "last_delivery",
+   "events",
+   "min_severity",
+   "signed",
+   "projects",
+   "sends"
   ]
  },
  "PushDelivery": {
@@ -10563,11 +10550,11 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "result": {
     "type": "string",
     "enum": [
+     "rejected",
      "queued",
      "analyzed",
      "already_queued",
      "ignored",
-     "rejected",
      "failed"
     ]
    },
@@ -10838,9 +10825,9 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "format": {
     "type": "string",
     "enum": [
+     "json",
      "markdown",
      "html",
-     "json",
      "sarif"
     ]
    },
@@ -10897,9 +10884,9 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "format": {
     "type": "string",
     "enum": [
+     "json",
      "markdown",
      "html",
-     "json",
      "sarif"
     ],
     "description": "First requested format (kept for list views); every file is in `files`."
@@ -10997,9 +10984,9 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "strategy": {
     "type": "string",
     "enum": [
+     "automatic",
      "manual",
      "feature_flag",
-     "automatic",
      "blue_green",
      "canary"
     ],
@@ -11318,9 +11305,9 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "items": {
      "type": "string",
      "enum": [
+      "json",
       "markdown",
       "html",
-      "json",
       "sarif"
      ]
     }
@@ -11336,8 +11323,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "status": {
     "type": "string",
     "enum": [
-     "active",
      "error",
+     "active",
      "paused"
     ]
    },
@@ -11423,9 +11410,9 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "status": {
     "type": "string",
     "enum": [
-     "rejected",
      "proposed",
      "accepted",
+     "rejected",
      "in_progress",
      "implemented",
      "validated",
@@ -11738,14 +11725,14 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "type": {
     "type": "string",
     "enum": [
+     "no_longer_detected",
+     "progress",
+     "recounted",
      "analysis",
      "analysis_failed",
      "fix_verified",
-     "progress",
      "grew",
-     "regression",
-     "no_longer_detected",
-     "recounted"
+     "regression"
     ]
    },
    "timestamp": {
@@ -12037,8 +12024,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "verified_by": {
     "type": "string",
     "enum": [
-     "history",
-     "next_analysis"
+     "next_analysis",
+     "history"
     ],
     "description": "What verifies a fix: the next analysis, once the rule no longer finds it in the code, or the history, for a rule that reads the git history (its steps say what in the history has to change, and when that can be)."
    }
@@ -12065,40 +12052,6 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "says",
    "file",
    "start_line"
-  ]
- },
- "WebhookPayload": {
-  "description": "Event payload for webhook delivery.",
-  "type": "object",
-  "properties": {
-   "event": {
-    "type": "string",
-    "enum": [
-     "analysis.complete",
-     "analysis.failed",
-     "opportunity.created",
-     "opportunity.updated",
-     "outcome.validated",
-     "outcome.regressed",
-     "outcome.grown",
-     "report.generated"
-    ],
-    "description": "Event type that triggered the webhook."
-   },
-   "timestamp": {
-    "type": "string",
-    "description": "ISO timestamp of the event."
-   },
-   "data": {
-    "type": "object",
-    "additionalProperties": {},
-    "description": "Event data payload."
-   }
-  },
-  "required": [
-   "event",
-   "timestamp",
-   "data"
   ]
  }
 };

@@ -33,7 +33,7 @@ export { COVERAGE_NOT_RECORDED, coverageOf, coverageReport, describeCoverage, de
 export type { AnalysisCoverage, CoverageReport, EvidenceCoverageSkip } from './coverage.js';
 export { describeLookup, lookupVulnerabilities, osvSource, privateScopes, withoutDuplicates } from './vulnerabilities.js';
 export type { AdvisorySource } from './vulnerabilities.js';
-export { DEFAULT_GATE, describeGateRules, describeGateVerdict, evaluateGate, withFailOn } from './gate.js';
+export { DEFAULT_GATE, describeGateRules, describeGateVerdict, evaluateGate, reaches, withFailOn } from './gate.js';
 export { byNeed, projectInbox, standingOf } from './inbox.js';
 export type { ProjectInbox, ProjectStanding } from './inbox.js';
 export { analyzeChange, changeLine, headDescription, movedText, notJudgedLine } from './change.js';

@@ -62,7 +62,6 @@ const SENTENCES: ReadonlyArray<readonly [string, string, Says]> = [
   ['PATCH', '/api/v1/webhooks/:id', 'changed a webhook'],
   ['DELETE', '/api/v1/webhooks/:id', 'removed a webhook'],
   ['POST', '/api/v1/webhooks/:id/test', 'sent a test to a webhook'],
-  ['POST', '/api/v1/notifications/test', 'sent a test notification'],
 ];
 
 const VERB: Record<string, string> = { GET: 'opened', HEAD: 'opened', POST: 'sent', PUT: 'changed', PATCH: 'changed', DELETE: 'deleted' };

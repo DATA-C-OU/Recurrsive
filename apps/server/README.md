@@ -24,8 +24,8 @@ results, decisions, outcomes and history.
 - **Private repositories**: per-host read-only tokens, encrypted.
 - **Reports and exports**: Markdown, HTML, JSON, CSV and SARIF 2.1.0.
 - **Access**: deny-by-default roles (viewer, analyst, admin), sessions,
-  personal API keys, SAML SSO, audit trail, signed and retried webhooks, Slack
-  notifications.
+  personal API keys, SAML SSO, audit trail, signed and retried webhooks, and
+  messages in Slack, Microsoft Teams, Google Chat or Discord.
 - **API description**: generated from the registered routes at
   `/api/v1/openapi.json` (a page at `/api/docs`), each operation with the
   role it requires, what it takes, and what it answers, read from the code

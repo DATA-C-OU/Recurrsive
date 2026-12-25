@@ -333,7 +333,7 @@ What holds state, and what a restore needs:
 | --- | --- | --- |
 | Server state (accounts, sessions, projects, analyses, decisions, schedules, audit) | `DATABASE_PATH` (SQLite, default `/app/data/recurrsive.db`) or the PostgreSQL of `DATABASE_URL` | With PostgreSQL, `/app/data` still holds the knowledge graphs |
 | Knowledge graphs, one per project | `/app/data/graphs/` | Derived: the next analysis of a project writes its graph again. Until then the project's system map is empty |
-| `SECRETS_ENCRYPTION_KEY` | The server's environment | Stored repository tokens, webhook signing secrets and the push secret are unreadable without the key they were saved with. Keep it with the backup, not in it |
+| `SECRETS_ENCRYPTION_KEY` | The server's environment | Stored repository tokens, webhook addresses and signing secrets, and the push secret are unreadable without the key they were saved with. Keep it with the backup, not in it |
 
 - **SQLite**: the server backs itself up while it runs. When the newest
   backup it keeps is a day old (`BACKUP_EVERY_HOURS`, 0 for never), or there is
@@ -414,8 +414,7 @@ What holds state, and what a restore needs:
   (`OUTBOUND_ALLOWED_HOSTS`). Private addresses are refused by default.
 - Optional: `RECURRSIVE_LLM_API_KEY` for the model's reasoning (explanations
   and the brief of each analysis; Claude by default, `RECURRSIVE_LLM_PROVIDER`
-  and `RECURRSIVE_LLM_MODEL` to change it), `SLACK_WEBHOOK_URL` for
-  notifications. The model spends at most `RECURRSIVE_LLM_DAILY_TOKENS` tokens
+  and `RECURRSIVE_LLM_MODEL` to change it). The model spends at most `RECURRSIVE_LLM_DAILY_TOKENS` tokens
   per UTC day (default 3,000,000; 0 for no limit); while the analysis setting
   `enable_reasoning` is off, only an admin can ask for it in an analysis.
 - Optional: the lookup of known vulnerabilities (Settings, "Known
@@ -461,6 +460,8 @@ What holds state, and what a restore needs:
   Check that `RECURRSIVE_WS_URL` on the dashboard is the server's public
   `wss://…/ws` address and that the proxy in front of the server passes
   WebSocket upgrades. The browser's console names the address it tried.
-- **Webhooks never arrive**: `GET /api/v1/webhooks/:id/deliveries` shows every
-  attempt with its status code or error. Private targets need
-  `OUTBOUND_ALLOWED_HOSTS`.
+- **Webhooks never arrive**: the Webhooks page, `recurrsive webhooks list` and
+  `GET /api/v1/webhooks/:id/deliveries` say how each delivery went, with the
+  status code or the error. Private targets need `OUTBOUND_ALLOWED_HOSTS`. A
+  message links to the dashboard when the server knows its address
+  (`DASHBOARD_URL`, or the one origin `CORS_ORIGIN` lists).

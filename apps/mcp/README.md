@@ -131,8 +131,8 @@ Server-backed (role needed on the server):
 | `export_report` | The server's report as Markdown, JSON or SARIF 2.1.0 | viewer |
 | `start_analysis` | Analyze the project again, at the repository and branch it has (after a fix was pushed): it starts, or waits its turn. Or `target`: another project by its slug or ID, or a git URL or server directory, which becomes one | analyst |
 | `get_analysis_status` | How far the project's analysis is: waiting its turn, its phase and progress, or how it ended | viewer |
-| `list_webhooks` | Webhooks with events, state, whether deliveries are signed, and delivery counts (a secret is never returned) | admin |
-| `register_webhook` | Register a URL for the server's events (optionally HMAC-signed) | admin |
+| `list_webhooks` | Where the server posts what happens: what each webhook is sent, its state, and how its deliveries went (neither a secret nor an address that would let anyone post is returned) | admin |
+| `register_webhook` | Post what happens to a channel (Slack, Microsoft Teams, Google Chat, Discord) or to a system, as JSON (optionally HMAC-signed): its address is enough | admin |
 | `manage_webhook` | Send a test event to, enable, disable or delete a webhook | admin |
 | `get_audit_events` | The audit log, newest first, filtered by action, method, status class or user | admin |
 

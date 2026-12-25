@@ -28,8 +28,8 @@ delete process.env.DATABASE_URL;
 const { createServer } = await built('apps/server/dist/index.js');
 const server = await createServer({ logger: false, rateLimitMax: 0 });
 await server.ready();
-const { buildReference, buildShapes } = await built('apps/server/dist/reference.js');
-const api = { areas: buildReference(), shapes: buildShapes() };
+const { buildDeliveries, buildReference, buildShapes } = await built('apps/server/dist/reference.js');
+const api = { areas: buildReference(), shapes: buildShapes(), deliveries: buildDeliveries() };
 await server.close();
 
 const mcp = await (await built('apps/mcp/dist/reference.js')).buildReference();

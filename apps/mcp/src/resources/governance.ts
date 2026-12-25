@@ -33,8 +33,8 @@ export function registerGovernanceResources(server: McpServer): void {
     'webhooks-status',
     'recurrsive://webhooks/status',
     {
-      description: 'Webhooks registered on the Recurrsive server with their events, state, deliveries and ' +
-        'failures, and the events the server can send.',
+      description: 'Webhooks registered on the Recurrsive server: where each posts, what it is sent, its state and ' +
+        'how its deliveries went, and the events the server can send.',
       mimeType: 'text/markdown',
     },
     async (uri) => {
@@ -60,11 +60,11 @@ export function registerGovernanceResources(server: McpServer): void {
       ];
       if (webhooks.length > 0) {
         lines.push(
-          '| ID | URL | Events | State | Deliveries | Failures | Last delivered |',
+          '| ID | Address | What it is sent | State | Deliveries | Failures | Latest |',
           '| --- | --- | --- | --- | --- | --- | --- |',
         );
         for (const wh of webhooks) {
-          lines.push(`| ${cell(wh.id)} | ${cell(wh.url)} | ${cell(wh.events.join(', '))} | ${wh.active ? 'active' : 'disabled'} | ${wh.delivery_count} | ${wh.failure_count} | ${cell(wh.last_delivery_at, 'never')} |`);
+          lines.push(`| ${cell(wh.id)} | ${cell(wh.address)} | ${cell(wh.sends)} | ${wh.active ? 'active' : 'paused'} | ${wh.delivery_count} | ${wh.failure_count} | ${cell(wh.last_delivery ? `${wh.last_delivery.event}: ${wh.last_delivery.error ?? wh.last_delivery.status} (${wh.last_delivery.at})` : undefined, 'nothing sent yet')} |`);
         }
         lines.push('');
       }

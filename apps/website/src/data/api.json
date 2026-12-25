@@ -998,22 +998,7 @@
         },
         {
          "name": "project",
-         "takes": "object",
-         "required": true
-        },
-        {
-         "name": "project.id",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "project.name",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "project.slug",
-         "takes": "text",
+         "takes": "About",
          "required": true
         },
         {
@@ -1729,7 +1714,7 @@
         },
         {
          "name": "allowed",
-         "takes": "list of rejected, proposed, accepted, in_progress, implemented, validated or archived",
+         "takes": "list of proposed, accepted, rejected, in_progress, implemented, validated or archived",
          "required": true
         }
        ],
@@ -2214,7 +2199,7 @@
         },
         {
          "name": "data.category",
-         "takes": "performance, accessibility, architecture, security, cost, ai_quality, reliability, ux, privacy, compliance, developer_experience, product, data, documentation or infrastructure",
+         "takes": "architecture, performance, security, cost, ai_quality, reliability, ux, accessibility, privacy, compliance, developer_experience, product, data, documentation or infrastructure",
          "required": true,
          "says": "High-level category."
         },
@@ -2653,7 +2638,7 @@
         },
         {
          "name": "data.analysis.phase",
-         "takes": "idle, collecting, parsing, analyzing, reasoning, complete or error",
+         "takes": "reasoning, error, idle, collecting, parsing, analyzing or complete",
          "required": true
         },
         {
@@ -3723,7 +3708,7 @@
         },
         {
          "name": "supported_formats",
-         "takes": "list of markdown, html, json or sarif",
+         "takes": "list of json, markdown, html or sarif",
          "required": true
         }
        ],
@@ -3997,7 +3982,7 @@
         },
         {
          "name": "data.format",
-         "takes": "markdown, html, json or sarif",
+         "takes": "json, markdown, html or sarif",
          "required": true,
          "says": "First requested format (kept for list views); every file is in `files`."
         },
@@ -4166,7 +4151,7 @@
         },
         {
          "name": "data[].category",
-         "takes": "performance, accessibility, architecture, security, cost, ai_quality, reliability, ux, privacy, compliance, developer_experience, product, data, documentation or infrastructure",
+         "takes": "architecture, performance, security, cost, ai_quality, reliability, ux, accessibility, privacy, compliance, developer_experience, product, data, documentation or infrastructure",
          "required": true
         },
         {
@@ -5033,7 +5018,7 @@
        "fields": [
         {
          "name": "result",
-         "takes": "queued, analyzed, already_queued, ignored, rejected or failed",
+         "takes": "rejected, queued, analyzed, already_queued, ignored or failed",
          "required": true
         },
         {
@@ -5085,7 +5070,7 @@
        "fields": [
         {
          "name": "result",
-         "takes": "queued, analyzed, already_queued, ignored, rejected or failed",
+         "takes": "rejected, queued, analyzed, already_queued, ignored or failed",
          "required": true
         },
         {
@@ -5366,14 +5351,14 @@
   },
   {
    "id": "webhooks",
-   "name": "Webhooks and notifications",
-   "says": "What the server tells other systems, and when. A signed delivery carries `X-Recurrsive-Signature`.",
+   "name": "Webhooks",
+   "says": "What the server tells others, and when: a channel in Slack, Microsoft Teams, Google Chat or Discord, or a system of your own. A signed delivery carries `X-Recurrsive-Signature`.",
    "operations": [
     {
      "method": "GET",
      "path": "/api/v1/webhooks",
      "role": "admin",
-     "says": "The webhooks, with how their deliveries went.",
+     "says": "The webhooks: where each posts, what it is sent, and how its deliveries went.",
      "query": [],
      "body": [],
      "answers": [
@@ -5402,26 +5387,44 @@
      "method": "POST",
      "path": "/api/v1/webhooks",
      "role": "admin",
-     "says": "Send chosen events to an address, signed when a secret is given.",
+     "says": "Post what happens to an address, which is enough: a channel gets messages about what somebody has something to do about, a system every event as JSON, signed when a secret is given. It is sent a test at once, and `last_delivery` says how that went.",
      "query": [],
      "body": [
       {
        "name": "url",
        "takes": "text, at most 2048 characters",
        "required": true,
-       "says": "Where events are sent, an address the internet reaches"
+       "says": "Where it posts, an address the internet reaches: an incoming webhook of Slack, Microsoft Teams, Google Chat or Discord, or an address of your own. Stored encrypted and never returned whole"
+      },
+      {
+       "name": "format",
+       "takes": "json, slack, teams, google_chat or discord",
+       "required": false,
+       "says": "What it posts: `json`, the event itself, or a message as a chat service takes it. That of the service the address is one of, when not given"
       },
       {
        "name": "events",
-       "takes": "list of 1 or more, each analysis.complete, analysis.failed, opportunity.created, opportunity.updated, outcome.validated, outcome.regressed, outcome.grown or report.generated",
-       "required": true,
-       "says": "The events it is sent"
+       "takes": "list of 1 or more, each analysis.complete, analysis.failed, opportunity.created, outcome.grown, outcome.regressed, outcome.validated, opportunity.updated or report.generated",
+       "required": false,
+       "says": "The events it is sent. When not given: every one as JSON, and in a channel those somebody has something to do about"
+      },
+      {
+       "name": "min_severity",
+       "takes": "critical, high, medium, low or info",
+       "required": false,
+       "says": "The least severe of the new or grown opportunities it is sent: `info` for all of them. When not given: all as JSON, and in a channel `high`"
+      },
+      {
+       "name": "projects",
+       "takes": "list of 1 or more, each text, at most 200 characters or null",
+       "required": false,
+       "says": "The projects it is about, each by its id or slug; null, or not given, for every one"
       },
       {
        "name": "secret",
        "takes": "text, at most 512 characters",
        "required": false,
-       "says": "Signs every delivery; stored encrypted and never returned"
+       "says": "Signs every delivery of the event as JSON; stored encrypted and never returned"
       }
      ],
      "answers": [
@@ -5443,7 +5446,9 @@
        "status": 400,
        "media": [],
        "fields": [],
-       "codes": []
+       "codes": [
+        "UNKNOWN_PROJECT"
+       ]
       }
      ]
     },
@@ -5451,7 +5456,7 @@
      "method": "PATCH",
      "path": "/api/v1/webhooks/:id",
      "role": "admin",
-     "says": "Change a webhook’s address or events, pause it or start it again.",
+     "says": "Change where a webhook posts, what it is sent or in which form; pause it or start it again.",
      "query": [],
      "body": [
       {
@@ -5461,16 +5466,40 @@
        "says": "false pauses its deliveries"
       },
       {
-       "name": "events",
-       "takes": "list of 1 or more, each analysis.complete, analysis.failed, opportunity.created, opportunity.updated, outcome.validated, outcome.regressed, outcome.grown or report.generated",
-       "required": false,
-       "says": "The events it is sent"
-      },
-      {
        "name": "url",
        "takes": "text, at most 2048 characters",
        "required": false,
-       "says": "Where events are sent, an address the internet reaches"
+       "says": "Where it posts, an address the internet reaches: an incoming webhook of Slack, Microsoft Teams, Google Chat or Discord, or an address of your own. Stored encrypted and never returned whole"
+      },
+      {
+       "name": "format",
+       "takes": "json, slack, teams, google_chat or discord",
+       "required": false,
+       "says": "What it posts: `json`, the event itself, or a message as a chat service takes it. That of the service the address is one of, when not given"
+      },
+      {
+       "name": "events",
+       "takes": "list of 1 or more, each analysis.complete, analysis.failed, opportunity.created, outcome.grown, outcome.regressed, outcome.validated, opportunity.updated or report.generated",
+       "required": false,
+       "says": "The events it is sent. When not given: every one as JSON, and in a channel those somebody has something to do about"
+      },
+      {
+       "name": "min_severity",
+       "takes": "critical, high, medium, low or info",
+       "required": false,
+       "says": "The least severe of the new or grown opportunities it is sent: `info` for all of them. When not given: all as JSON, and in a channel `high`"
+      },
+      {
+       "name": "projects",
+       "takes": "list of 1 or more, each text, at most 200 characters or null",
+       "required": false,
+       "says": "The projects it is about, each by its id or slug; null, or not given, for every one"
+      },
+      {
+       "name": "secret",
+       "takes": "text, at most 512 characters",
+       "required": false,
+       "says": "Signs every delivery of the event as JSON; stored encrypted and never returned"
       }
      ],
      "answers": [
@@ -5492,7 +5521,9 @@
        "status": 400,
        "media": [],
        "fields": [],
-       "codes": []
+       "codes": [
+        "UNKNOWN_PROJECT"
+       ]
       },
       {
        "status": 404,
@@ -5546,7 +5577,7 @@
      "method": "POST",
      "path": "/api/v1/webhooks/:id/test",
      "role": "admin",
-     "says": "Send a webhook a test event now, an `analysis.complete` marked `test`, and say how it went.",
+     "says": "Send a webhook the event `test` now, paused or not, and say how it went.",
      "query": [],
      "body": [],
      "answers": [
@@ -5562,18 +5593,8 @@
          "required": true
         },
         {
-         "name": "data.delivered",
-         "takes": "true or false",
-         "required": true
-        },
-        {
-         "name": "data.webhook_id",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data.payload",
-         "takes": "WebhookPayload",
+         "name": "data.webhook",
+         "takes": "PublicWebhook",
          "required": true
         },
         {
@@ -5648,6 +5669,11 @@
         },
         {
          "name": "data[].event",
+         "takes": "analysis.complete, analysis.failed, opportunity.created, outcome.grown, outcome.regressed, outcome.validated, opportunity.updated or report.generated",
+         "required": true
+        },
+        {
+         "name": "data[].name",
          "takes": "text",
          "required": true
         },
@@ -5655,6 +5681,11 @@
          "name": "data[].description",
          "takes": "text",
          "required": true
+        },
+        {
+         "name": "data[].by_severity",
+         "takes": "true or false",
+         "required": true
         }
        ],
        "codes": []
@@ -5663,126 +5694,10 @@
     },
     {
      "method": "GET",
-     "path": "/api/v1/notifications/channels",
-     "role": "viewer",
-     "says": "The channels a notification can go to, and which are set up.",
-     "query": [],
-     "body": [],
-     "answers": [
-      {
-       "status": 200,
-       "media": [
-        "application/json"
-       ],
-       "fields": [
-        {
-         "name": "data",
-         "takes": "list of ChannelInfo",
-         "required": true
-        },
-        {
-         "name": "total",
-         "takes": "number",
-         "required": true
-        }
-       ],
-       "codes": []
-      }
-     ]
-    },
-    {
-     "method": "POST",
-     "path": "/api/v1/notifications/test",
+     "path": "/api/v1/webhooks/formats",
      "role": "admin",
-     "says": "Send a test notification.",
+     "says": "The forms a delivery takes, how the addresses of each look, and what each is sent when nobody says.",
      "query": [],
-     "body": [
-      {
-       "name": "channel",
-       "takes": "slack",
-       "required": true
-      },
-      {
-       "name": "config",
-       "takes": "object",
-       "required": false
-      },
-      {
-       "name": "config.webhookUrl",
-       "takes": "text, at most 2000 characters",
-       "required": false,
-       "says": "Where to send it: the server’s own when not given"
-      }
-     ],
-     "answers": [
-      {
-       "status": 200,
-       "media": [
-        "application/json"
-       ],
-       "fields": [
-        {
-         "name": "status",
-         "takes": "failed or sent",
-         "required": true
-        },
-        {
-         "name": "channel",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "message",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "error",
-         "takes": "text",
-         "required": false
-        }
-       ],
-       "codes": []
-      },
-      {
-       "status": 400,
-       "media": [
-        "application/json"
-       ],
-       "fields": [
-        {
-         "name": "error",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "message",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "valid_channels",
-         "takes": "list of slack",
-         "required": true
-        }
-       ],
-       "codes": []
-      }
-     ]
-    },
-    {
-     "method": "GET",
-     "path": "/api/v1/notifications/history",
-     "role": "viewer",
-     "says": "The latest notifications sent, newest first.",
-     "query": [
-      {
-       "name": "limit",
-       "takes": "whole number, 1 to 50 (50 when not given)",
-       "required": false,
-       "says": "How many to return"
-      }
-     ],
      "body": [],
      "answers": [
       {
@@ -5793,17 +5708,37 @@
        "fields": [
         {
          "name": "data",
-         "takes": "list of NotificationRecord",
+         "takes": "list of objects",
          "required": true
         },
         {
-         "name": "total",
-         "takes": "number",
+         "name": "data[].format",
+         "takes": "json, slack, teams, google_chat or discord",
          "required": true
         },
         {
-         "name": "max_retained",
-         "takes": "number",
+         "name": "data[].name",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data[].address",
+         "takes": "text or null",
+         "required": true
+        },
+        {
+         "name": "data[].events",
+         "takes": "list of analysis.complete, analysis.failed, opportunity.created, outcome.grown, outcome.regressed, outcome.validated, opportunity.updated or report.generated",
+         "required": true
+        },
+        {
+         "name": "data[].min_severity",
+         "takes": "critical, high, medium, low or info",
+         "required": true
+        },
+        {
+         "name": "data[].sends",
+         "takes": "text",
          "required": true
         }
        ],
@@ -6189,13 +6124,13 @@
          "required": true
         },
         {
-         "name": "data[].id",
-         "takes": "text",
+         "name": "data[].status",
+         "takes": "accepted, pending or expired",
          "required": true
         },
         {
-         "name": "data[].status",
-         "takes": "accepted, pending or expired",
+         "name": "data[].id",
+         "takes": "text",
          "required": true
         },
         {
@@ -6274,13 +6209,13 @@
          "required": true
         },
         {
-         "name": "data.id",
-         "takes": "text",
+         "name": "data.status",
+         "takes": "accepted, pending or expired",
          "required": true
         },
         {
-         "name": "data.status",
-         "takes": "accepted, pending or expired",
+         "name": "data.id",
+         "takes": "text",
          "required": true
         },
         {
@@ -7678,6 +7613,28 @@
  ],
  "shapes": [
   {
+   "name": "About",
+   "says": "From T, pick a set of properties whose keys are in the union K",
+   "of": [],
+   "fields": [
+    {
+     "name": "id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "name",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "slug",
+     "takes": "text",
+     "required": true
+    }
+   ]
+  },
+  {
    "name": "AgentProvenance",
    "of": [],
    "fields": [
@@ -8145,7 +8102,7 @@
     },
     {
      "name": "status",
-     "takes": "rejected, proposed, accepted, in_progress, implemented, validated or archived",
+     "takes": "proposed, accepted, rejected, in_progress, implemented, validated or archived",
      "required": true
     },
     {
@@ -8173,37 +8130,6 @@
      "name": "percentage",
      "takes": "number",
      "required": true
-    }
-   ]
-  },
-  {
-   "name": "ChannelInfo",
-   "says": "Channel configuration status.",
-   "of": [],
-   "fields": [
-    {
-     "name": "channel",
-     "takes": "slack",
-     "required": true,
-     "says": "Channel name."
-    },
-    {
-     "name": "description",
-     "takes": "text",
-     "required": true,
-     "says": "Human-readable description."
-    },
-    {
-     "name": "configured",
-     "takes": "true or false",
-     "required": true,
-     "says": "Whether the channel is configured and available."
-    },
-    {
-     "name": "config_hint",
-     "takes": "text",
-     "required": true,
-     "says": "Configuration hints for the channel."
     }
    ]
   },
@@ -8607,7 +8533,7 @@
     },
     {
      "name": "event",
-     "takes": "analysis.complete, analysis.failed, opportunity.created, opportunity.updated, outcome.validated, outcome.regressed, outcome.grown or report.generated",
+     "takes": "analysis.complete, analysis.failed, opportunity.created, outcome.grown, outcome.regressed, outcome.validated, opportunity.updated, report.generated or test",
      "required": true
     },
     {
@@ -8735,7 +8661,7 @@
     },
     {
      "name": "type",
-     "takes": "function, file, repository, class, module, endpoint, prompt, agent, tool, model, dataset, table, collection, query, index, dependency, config, secret, mcp_server, mcp_tool, mcp_resource, workflow, pipeline, job, step, user, team, organization, incident, alert, cost_metric, business_metric, performance_metric, infrastructure_resource, deployment, environment, experiment, feature_flag, evaluation, document, adr, rfc or api_contract",
+     "takes": "function, file, feature_flag, repository, model, class, module, endpoint, prompt, agent, tool, dataset, table, collection, query, index, dependency, config, secret, mcp_server, mcp_tool, mcp_resource, workflow, pipeline, job, step, user, team, organization, incident, alert, cost_metric, business_metric, performance_metric, infrastructure_resource, deployment, environment, experiment, evaluation, document, adr, rfc or api_contract",
      "required": true,
      "says": "Discriminated entity type."
     },
@@ -8903,7 +8829,7 @@
     },
     {
      "name": "type",
-     "takes": "code, test, telemetry, metric, trace, log, review, ticket, benchmark or historical",
+     "takes": "code, telemetry, metric, trace, log, test, review, ticket, benchmark or historical",
      "required": true,
      "says": "Kind of evidence."
     },
@@ -9241,7 +9167,7 @@
     },
     {
      "name": "category",
-     "takes": "performance, accessibility, architecture, security, cost, ai_quality, reliability, ux, privacy, compliance, developer_experience, product, data, documentation or infrastructure",
+     "takes": "architecture, performance, security, cost, ai_quality, reliability, ux, accessibility, privacy, compliance, developer_experience, product, data, documentation or infrastructure",
      "required": true,
      "says": "High-level category."
     },
@@ -9448,7 +9374,7 @@
     },
     {
      "name": "category",
-     "takes": "performance, accessibility, architecture, security, cost, ai_quality, reliability, ux, privacy, compliance, developer_experience, product, data, documentation or infrastructure",
+     "takes": "architecture, performance, security, cost, ai_quality, reliability, ux, accessibility, privacy, compliance, developer_experience, product, data, documentation or infrastructure",
      "required": true
     },
     {
@@ -9465,7 +9391,7 @@
     },
     {
      "name": "stated_by",
-     "takes": "project, category or rule",
+     "takes": "category, project or rule",
      "required": true,
      "says": "Where that threshold is stated."
     }
@@ -9512,17 +9438,12 @@
      "says": "Thresholds of a category's opportunities."
     },
     {
-     "name": "categories.performance",
-     "takes": "GateLevels",
-     "required": false
-    },
-    {
-     "name": "categories.accessibility",
-     "takes": "GateLevels",
-     "required": false
-    },
-    {
      "name": "categories.architecture",
+     "takes": "GateLevels",
+     "required": false
+    },
+    {
+     "name": "categories.performance",
      "takes": "GateLevels",
      "required": false
     },
@@ -9548,6 +9469,11 @@
     },
     {
      "name": "categories.ux",
+     "takes": "GateLevels",
+     "required": false
+    },
+    {
+     "name": "categories.accessibility",
      "takes": "GateLevels",
      "required": false
     },
@@ -9760,12 +9686,12 @@
     },
     {
      "name": "category",
-     "takes": "performance, accessibility, architecture, security, cost, ai_quality, reliability, ux, privacy, compliance, developer_experience, product, data, documentation or infrastructure",
+     "takes": "architecture, performance, security, cost, ai_quality, reliability, ux, accessibility, privacy, compliance, developer_experience, product, data, documentation or infrastructure",
      "required": true
     },
     {
      "name": "status",
-     "takes": "rejected, proposed, accepted, in_progress, implemented, validated or archived",
+     "takes": "proposed, accepted, rejected, in_progress, implemented, validated or archived",
      "required": true
     },
     {
@@ -10138,49 +10064,6 @@
    ]
   },
   {
-   "name": "NotificationRecord",
-   "says": "A record of a sent notification.",
-   "of": [],
-   "fields": [
-    {
-     "name": "id",
-     "takes": "text",
-     "required": true,
-     "says": "Unique notification ID."
-    },
-    {
-     "name": "channel",
-     "takes": "slack",
-     "required": true,
-     "says": "Channel the notification was sent on."
-    },
-    {
-     "name": "message",
-     "takes": "text",
-     "required": true,
-     "says": "Notification message content."
-    },
-    {
-     "name": "sent_at",
-     "takes": "text",
-     "required": true,
-     "says": "ISO timestamp of when the notification was sent."
-    },
-    {
-     "name": "status",
-     "takes": "failed or sent",
-     "required": true,
-     "says": "Delivery status."
-    },
-    {
-     "name": "error",
-     "takes": "text",
-     "required": false,
-     "says": "Optional error message if delivery failed."
-    }
-   ]
-  },
-  {
    "name": "Opportunity",
    "of": [],
    "fields": [
@@ -10198,13 +10081,13 @@
     },
     {
      "name": "type",
-     "takes": "opportunity, risk or debt",
+     "takes": "risk, opportunity or debt",
      "required": true,
      "says": "Whether this is an opportunity, risk, or debt item."
     },
     {
      "name": "category",
-     "takes": "performance, accessibility, architecture, security, cost, ai_quality, reliability, ux, privacy, compliance, developer_experience, product, data, documentation or infrastructure",
+     "takes": "architecture, performance, security, cost, ai_quality, reliability, ux, accessibility, privacy, compliance, developer_experience, product, data, documentation or infrastructure",
      "required": true,
      "says": "High-level category."
     },
@@ -10287,7 +10170,7 @@
     },
     {
      "name": "status",
-     "takes": "rejected, proposed, accepted, in_progress, implemented, validated or archived",
+     "takes": "proposed, accepted, rejected, in_progress, implemented, validated or archived",
      "required": true,
      "says": "Current lifecycle status."
     },
@@ -10391,7 +10274,7 @@
     },
     {
      "name": "resolution",
-     "takes": "no_longer_detected, verified or suppressed",
+     "takes": "verified, no_longer_detected or suppressed",
      "required": false,
      "says": "How a closed opportunity was closed by re-analysis: `verified` (its rule stopped reporting it after it was accepted, or after the code it was found in changed) or `no_longer_detected` (it stopped being reported with no change to the code it was found in and without having been accepted, or its rule changed between the two analyses) or `suppressed` (every location is suppressed in the repository with a `recurrsive-ignore` comment or `.recurrsiveignore`). Absent when a person closed it."
     },
@@ -10414,7 +10297,7 @@
     },
     {
      "name": "before_decision.status",
-     "takes": "rejected, proposed, accepted, in_progress, implemented, validated or archived",
+     "takes": "proposed, accepted, rejected, in_progress, implemented, validated or archived",
      "required": true
     },
     {
@@ -10756,14 +10639,10 @@
      "says": "File path (relative to repository root)."
     },
     {
-     "name": "commit",
-     "takes": "text",
-     "required": false
-    },
-    {
-     "name": "repository",
-     "takes": "text",
-     "required": false
+     "name": "severity",
+     "takes": "critical, high, medium, low or info",
+     "required": false,
+     "says": "How severe it is there, when that is not what it is listed under says: of three shell commands in a file, the one request data reaches. A place without it is as severe as its finding, or as the opportunity that lists it."
     },
     {
      "name": "start_line",
@@ -10786,10 +10665,14 @@
      "required": false
     },
     {
-     "name": "severity",
-     "takes": "critical, high, medium, low or info",
-     "required": false,
-     "says": "How severe it is there, when that is not what it is listed under says: of three shell commands in a file, the one request data reaches. A place without it is as severe as its finding, or as the opportunity that lists it."
+     "name": "repository",
+     "takes": "text",
+     "required": false
+    },
+    {
+     "name": "commit",
+     "takes": "text",
+     "required": false
     },
     {
      "name": "way",
@@ -11070,7 +10953,7 @@
     },
     {
      "name": "phase",
-     "takes": "idle, collecting, parsing, analyzing, reasoning, complete or error",
+     "takes": "reasoning, error, idle, collecting, parsing, analyzing or complete",
      "required": true,
      "says": "Current pipeline phase."
     },
@@ -11276,13 +11159,13 @@
      "says": "The one thing to do next; null when nothing is asked."
     },
     {
-     "name": "next.id",
-     "takes": "text",
+     "name": "next.severity",
+     "takes": "critical, high, medium, low or info",
      "required": true
     },
     {
-     "name": "next.severity",
-     "takes": "critical, high, medium, low or info",
+     "name": "next.id",
+     "takes": "text",
      "required": true
     },
     {
@@ -11356,7 +11239,7 @@
   },
   {
    "name": "PublicWebhook",
-   "says": "A registration as the API returns it: whether deliveries are signed, never the secret or its ciphertext.",
+   "says": "A webhook as the API returns it: never its secret, nor what would let anyone post to its address.",
    "of": [],
    "fields": [
     {
@@ -11366,28 +11249,28 @@
      "says": "Unique webhook ID."
     },
     {
-     "name": "url",
+     "name": "format",
+     "takes": "json, slack, teams, google_chat or discord",
+     "required": true,
+     "says": "The form of what it is sent: the event as JSON, or a message as a chat service takes it."
+    },
+    {
+     "name": "address",
      "takes": "text",
      "required": true,
-     "says": "Target URL to POST events to."
-    },
-    {
-     "name": "events",
-     "takes": "list of analysis.complete, analysis.failed, opportunity.created, opportunity.updated, outcome.validated, outcome.regressed, outcome.grown or report.generated",
-     "required": true,
-     "says": "Events this webhook subscribes to."
-    },
-    {
-     "name": "active",
-     "takes": "true or false",
-     "required": true,
-     "says": "Whether the webhook is active."
+     "says": "The address as it is shown: what would let anyone post there is left out."
     },
     {
      "name": "created_at",
      "takes": "text",
      "required": true,
      "says": "ISO timestamp of creation."
+    },
+    {
+     "name": "active",
+     "takes": "true or false",
+     "required": true,
+     "says": "false while its deliveries are paused."
     },
     {
      "name": "delivery_count",
@@ -11402,15 +11285,58 @@
      "says": "Count of failed deliveries."
     },
     {
-     "name": "signed",
-     "takes": "true or false",
+     "name": "last_delivery",
+     "takes": "object or null",
+     "required": true,
+     "says": "How the latest delivery went; null before the first."
+    },
+    {
+     "name": "last_delivery.at",
+     "takes": "text",
      "required": true
     },
     {
-     "name": "last_delivery_at",
+     "name": "last_delivery.event",
+     "takes": "analysis.complete, analysis.failed, opportunity.created, outcome.grown, outcome.regressed, outcome.validated, opportunity.updated, report.generated or test",
+     "required": true
+    },
+    {
+     "name": "last_delivery.status",
+     "takes": "success or failure",
+     "required": true
+    },
+    {
+     "name": "last_delivery.error",
      "takes": "text",
-     "required": false,
-     "says": "ISO timestamp of last successful delivery."
+     "required": false
+    },
+    {
+     "name": "events",
+     "takes": "list of analysis.complete, analysis.failed, opportunity.created, outcome.grown, outcome.regressed, outcome.validated, opportunity.updated or report.generated",
+     "required": true
+    },
+    {
+     "name": "min_severity",
+     "takes": "critical, high, medium, low or info",
+     "required": true
+    },
+    {
+     "name": "signed",
+     "takes": "true or false",
+     "required": true,
+     "says": "Whether its deliveries are signed."
+    },
+    {
+     "name": "projects",
+     "takes": "list of About or null",
+     "required": true,
+     "says": "The projects it is about; null for every one."
+    },
+    {
+     "name": "sends",
+     "takes": "text",
+     "required": true,
+     "says": "What it is sent, in a sentence."
     }
    ]
   },
@@ -11445,7 +11371,7 @@
     },
     {
      "name": "result",
-     "takes": "queued, analyzed, already_queued, ignored, rejected or failed",
+     "takes": "rejected, queued, analyzed, already_queued, ignored or failed",
      "required": true
     },
     {
@@ -11667,7 +11593,7 @@
    "fields": [
     {
      "name": "format",
-     "takes": "markdown, html, json or sarif",
+     "takes": "json, markdown, html or sarif",
      "required": true
     },
     {
@@ -11725,7 +11651,7 @@
     },
     {
      "name": "format",
-     "takes": "markdown, html, json or sarif",
+     "takes": "json, markdown, html or sarif",
      "required": true,
      "says": "First requested format (kept for list views); every file is in `files`."
     },
@@ -11808,7 +11734,7 @@
    "fields": [
     {
      "name": "strategy",
-     "takes": "manual, feature_flag, automatic, blue_green or canary",
+     "takes": "automatic, manual, feature_flag, blue_green or canary",
      "required": true,
      "says": "Deployment/rollback strategy."
     },
@@ -12137,7 +12063,7 @@
     },
     {
      "name": "formats",
-     "takes": "list of markdown, html, json or sarif",
+     "takes": "list of json, markdown, html or sarif",
      "required": true
     },
     {
@@ -12154,7 +12080,7 @@
     },
     {
      "name": "status",
-     "takes": "active, error or paused",
+     "takes": "error, active or paused",
      "required": true
     },
     {
@@ -12225,7 +12151,7 @@
     },
     {
      "name": "status",
-     "takes": "rejected, proposed, accepted, in_progress, implemented, validated or archived",
+     "takes": "proposed, accepted, rejected, in_progress, implemented, validated or archived",
      "required": false,
      "says": "Of an opportunity: where its decision stands."
     },
@@ -12552,7 +12478,7 @@
     },
     {
      "name": "type",
-     "takes": "analysis, analysis_failed, fix_verified, progress, grew, regression, no_longer_detected or recounted",
+     "takes": "no_longer_detected, progress, recounted, analysis, analysis_failed, fix_verified, grew or regression",
      "required": true
     },
     {
@@ -12833,7 +12759,7 @@
     },
     {
      "name": "verified_by",
-     "takes": "history or next_analysis",
+     "takes": "next_analysis or history",
      "required": false,
      "says": "What verifies a fix: the next analysis, once the rule no longer finds it in the code, or the history, for a rule that reads the git history (its steps say what in the history has to change, and when that can be)."
     }
@@ -12859,31 +12785,69 @@
      "required": true
     }
    ]
-  },
-  {
-   "name": "WebhookPayload",
-   "says": "Event payload for webhook delivery.",
-   "of": [],
-   "fields": [
-    {
-     "name": "event",
-     "takes": "analysis.complete, analysis.failed, opportunity.created, opportunity.updated, outcome.validated, outcome.regressed, outcome.grown or report.generated",
-     "required": true,
-     "says": "Event type that triggered the webhook."
-    },
-    {
-     "name": "timestamp",
-     "takes": "text",
-     "required": true,
-     "says": "ISO timestamp of the event."
-    },
-    {
-     "name": "data",
-     "takes": "object",
-     "required": true,
-     "says": "Event data payload."
-    }
-   ]
   }
- ]
+ ],
+ "deliveries": {
+  "events": [
+   {
+    "event": "analysis.complete",
+    "says": "An analysis finished: what it found, and how long it took"
+   },
+   {
+    "event": "analysis.failed",
+    "says": "An analysis did not finish, and why"
+   },
+   {
+    "event": "opportunity.created",
+    "says": "What an analysis found that was not there before, all in one event"
+   },
+   {
+    "event": "outcome.grown",
+    "says": "Something open is in more places than at the analysis before"
+   },
+   {
+    "event": "outcome.regressed",
+    "says": "Something verified as fixed is found again"
+   },
+   {
+    "event": "outcome.validated",
+    "says": "An analysis confirmed that something is fixed"
+   },
+   {
+    "event": "opportunity.updated",
+    "says": "Somebody decided on an opportunity, with the reason they gave"
+   },
+   {
+    "event": "report.generated",
+    "says": "A schedule wrote its report: its files, and where to download them"
+   }
+  ],
+  "formats": [
+   {
+    "format": "json",
+    "name": "JSON",
+    "sends": "Everything that happens, of every project"
+   },
+   {
+    "format": "slack",
+    "name": "Slack",
+    "sends": "Analyses that fail, new opportunities (high and up), opportunities with more occurrences (high and up) and fixes that came back, of every project"
+   },
+   {
+    "format": "teams",
+    "name": "Microsoft Teams",
+    "sends": "Analyses that fail, new opportunities (high and up), opportunities with more occurrences (high and up) and fixes that came back, of every project"
+   },
+   {
+    "format": "google_chat",
+    "name": "Google Chat",
+    "sends": "Analyses that fail, new opportunities (high and up), opportunities with more occurrences (high and up) and fixes that came back, of every project"
+   },
+   {
+    "format": "discord",
+    "name": "Discord",
+    "sends": "Analyses that fail, new opportunities (high and up), opportunities with more occurrences (high and up) and fixes that came back, of every project"
+   }
+  ]
+ }
 }

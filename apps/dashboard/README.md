@@ -16,8 +16,8 @@ every request a project page makes names it.
 
 | Level | Pages |
 | --- | --- |
-| Workspace | Projects (home, `/`), Batch, Schedules, Rules, Policies, Workspace settings (analysis, repository access, re-analyze on push, every API key, deployment, API server) |
-| Integrations | Webhooks, Notifications (Slack) |
+| Workspace | Projects (home, `/`), Schedules, Rules, Workspace settings (analysis, repository access, re-analyze on push, every API key, deployment, API server) |
+| Integrations (admin) | Issue tracking, Webhooks (Slack, Microsoft Teams, Google Chat, Discord, or a system's JSON) |
 | People (admin) | Users and invites, SSO, Audit trail |
 | Your account (avatar menu) | Password, sessions, your API keys |
 | Each project | Overview, Opportunities, Findings, Health (score, runs), History (timeline, outcomes, compare, snapshots), System map (map, search), Production, Reports, Project settings (repository, its schedules, delete) |

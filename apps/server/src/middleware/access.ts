@@ -69,7 +69,6 @@ export const ADMIN_PREFIXES: readonly string[] = [
 export const ADMIN_WRITE_PREFIXES: readonly string[] = [
   '/api/v1/config',
   '/api/v1/rules',
-  '/api/v1/notifications',
   '/api/v1/production/source',
 ];
 

@@ -51,6 +51,8 @@ export interface Operation {
 
 export const API: ReadonlyArray<{ id: string; name: string; says: string; operations: Operation[] }> = api.areas;
 export const SHAPES: readonly Shape[] = api.shapes;
+/** What webhooks are sent: the events, and what each form is sent when nobody says. */
+export const DELIVERIES: { events: ReadonlyArray<{ event: string; says: string }>; formats: ReadonlyArray<{ format: string; name: string; sends: string }> } = api.deliveries;
 export const OPERATIONS = API.flatMap((a) => a.operations);
 
 /** One tool of the MCP server: where it works, what it does there and the role it needs. */

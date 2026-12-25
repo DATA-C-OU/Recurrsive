@@ -57,8 +57,7 @@ on for a log that renders it.
 | `projects list/show/health-compare/report/analyze` | `/api/v1/projects`, `/api/v1/projects/{id}`, `/api/v1/projects/compare/health`, `/api/v1/reports/{format}` (the server's report of a project, to standard output or `--output <file>`), `POST /api/v1/analyze?project=…` and `/api/v1/analysis/status` (`projects analyze [ids…] --wait` asks the server to analyze those projects again, or `--all` of them, or a git URL that is no project yet, and waits for the end: exit code 1 when one fails; `--explain` or `--no-explain` says whether the server's model is asked, and with neither the server's setting decides) |
 | `comparisons list/diff` | `/api/v1/analysis/history`, `/api/v1/analysis/compare` |
 | `analytics summary/categories` | `/api/v1/analytics/summary`, `/api/v1/analytics/top-categories` |
-| `webhooks list/add/remove/enable/disable/test/deliveries/events` | `/api/v1/webhooks…` |
-| `notifications channels/test/history` | `/api/v1/notifications/…` |
+| `webhooks list/add/change/remove/enable/disable/test/deliveries/events` (admin) | `/api/v1/webhooks…` (`webhooks add <address>` is enough: a channel in Slack, Microsoft Teams, Google Chat or Discord is told what somebody has something to do about, a system everything, as JSON) |
 | `audit list/export` (admin) | `/api/v1/audit` |
 
 ### Server and credentials

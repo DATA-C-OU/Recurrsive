@@ -103,7 +103,7 @@ beforeAll(async () => {
   execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'seed'], { cwd: dir, env: gitEnv });
   process.env['RECURRSIVE_ALLOWED_PATHS'] = dir;
 
-  // What the server calls out to: webhooks, Slack, a Prometheus endpoint
+  // What the server calls out to: webhooks, a Prometheus endpoint
   receiver = createHttpServer((req, res) => {
     req.resume();
     req.on('end', () => {
@@ -115,7 +115,6 @@ beforeAll(async () => {
   receiverUrl = `http://127.0.0.1:${(receiver.address() as AddressInfo).port}`;
   process.env['OUTBOUND_ALLOWED_HOSTS'] = '127.0.0.1';
   process.env['OUTBOUND_ALLOW_PRIVATE'] = 'true';
-  process.env['SLACK_WEBHOOK_URL'] = `${receiverUrl}/slack`;
   process.env['PUBLIC_URL'] = 'https://api.example.test';
   process.env['DASHBOARD_URL'] = 'https://app.example.test';
 
@@ -252,14 +251,13 @@ describe('the dashboard\'s API client against the real server', () => {
 
     const events = await call('getWebhookEventTypes');
     const hook = await call('createWebhook', { url: `${receiverUrl}/hook`, events: [events[0]!.event], secret: 'a-webhook-secret' });
+    await call('getWebhookFormats');
+    await call('updateWebhook', hook.id, { min_severity: 'low' });
     await call('testWebhook', hook.id);
     await call('getWebhooks');
     await call('getWebhookDeliveries', hook.id);
     await call('deleteWebhook', hook.id);
 
-    await call('getNotificationChannels');
-    await call('testNotificationChannel', 'slack');
-    await call('getNotificationHistory');
 
     const user = await call('createUser', { username: 'contract-analyst', email: 'contract-analyst@example.com', password: PASSWORD, role: 'analyst' });
     await call('updateUser', user.id, { displayName: 'Contract Analyst' });

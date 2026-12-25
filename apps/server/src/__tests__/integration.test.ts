@@ -238,10 +238,10 @@ describe('Flow: Webhook Lifecycle (register → list → test → deliveries →
     const body = res.json();
     expect(body).toHaveProperty('data');
     expect(body.data).toHaveProperty('id');
-    expect(body.data.url).toBe('https://integration-test.example.com/webhook');
+    expect(body.data.address).toBe('https://integration-test.example.com/webhook');
     expect(body.data.events).toEqual(['analysis.complete', 'opportunity.created']);
     expect(body.data.active).toBe(true);
-    expect(body.data.delivery_count).toBe(0);
+    expect(body.data.delivery_count).toBe(1);
     webhookId = body.data.id;
   });
 
@@ -253,7 +253,7 @@ describe('Flow: Webhook Lifecycle (register → list → test → deliveries →
     expect(Array.isArray(body.data)).toBe(true);
     const found = body.data.find((w: { id: string }) => w.id === webhookId);
     expect(found).toBeDefined();
-    expect(found.url).toBe('https://integration-test.example.com/webhook');
+    expect(found.address).toBe('https://integration-test.example.com/webhook');
   });
 
   it('9. POST /api/v1/webhooks/:id/test triggers a test delivery', async () => {
@@ -266,8 +266,7 @@ describe('Flow: Webhook Lifecycle (register → list → test → deliveries →
     expect(res.statusCode, res.body).toBe(200);
     const body = res.json();
     expect(body).toHaveProperty('data');
-    expect(body.data.delivered).toBe(true);
-    expect(body.data.webhook_id).toBe(webhookId);
+    expect(body.data).toMatchObject({ delivery: { success: true }, webhook: { id: webhookId, last_delivery: { event: 'test', status: 'success' } } });
 
     // Delivery goes through the SSRF-guarded client with the webhook URL
     expect(safeFetchMock).toHaveBeenCalledWith(
@@ -316,10 +315,10 @@ describe('Flow: Webhook Lifecycle (register → list → test → deliveries →
 });
 
 // ===========================================================================
-// Flow 4: Config + Notifications
+// Flow 4: Config
 // ===========================================================================
 
-describe('Flow: Config + Notifications (config → features → channels → test → history)', async () => {
+describe('Flow: Config', async () => {
   it('16. GET /api/v1/config returns the effective configuration', async () => {
     const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/config' });
     expect(res.statusCode).toBe(200);
@@ -328,56 +327,6 @@ describe('Flow: Config + Notifications (config → features → channels → tes
     expect(Array.isArray(body.data.analyzers)).toBe(true);
     expect(body.data).toHaveProperty('reasoning');
     expect(body.data).toHaveProperty('security');
-  });
-
-  it ('18. GET /api/v1/notifications/channels returns available channels', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/notifications/channels' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body).toHaveProperty('data');
-    expect(body).toHaveProperty('total');
-    expect(Array.isArray(body.data)).toBe(true);
-    expect(body.total).toBeGreaterThanOrEqual(1);
-    // Verify channel shape
-    const channel = body.data[0];
-    expect(channel).toHaveProperty('channel');
-    expect(channel).toHaveProperty('configured');
-    expect(channel).toHaveProperty('description');
-  });
-
-  it ('19. POST /api/v1/notifications/test sends a test notification', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/notifications/test',
-      payload: { channel: 'slack' },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    // no SLACK_WEBHOOK_URL here: recorded as failed, with the reason
-    expect(body.status).toBe(process.env['SLACK_WEBHOOK_URL'] ? 'sent' : 'failed');
-    expect(body.channel).toBe('slack');
-    expect(body.message).toBe('Test notification from Recurrsive');
-  });
-
-  it ('20. GET /api/v1/notifications/history shows the test notification', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/notifications/history' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body).toHaveProperty('data');
-    expect(body).toHaveProperty('total');
-    expect(body).toHaveProperty('max_retained');
-    expect(Array.isArray(body.data)).toBe(true);
-    expect(body.total).toBeGreaterThanOrEqual(1);
-    // Verify record shape
-    if (body.data.length > 0) {
-      const record = body.data[0];
-      expect(record).toHaveProperty('id');
-      expect(record).toHaveProperty('channel');
-      expect(record).toHaveProperty('message');
-      expect(record).toHaveProperty('sent_at');
-      expect(record).toHaveProperty('status');
-    }
   });
 });
 

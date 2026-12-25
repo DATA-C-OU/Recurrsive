@@ -46,8 +46,9 @@ What the code does today:
   known vulnerabilities sends the names and versions of installed packages to
   osv.dev. A metrics URL is read once per analysis. A server also asks a
   repository's git host for its code, and, where an admin connects them,
-  writes opportunities to the repository's GitHub issues, posts events to
-  webhook addresses and messages to Slack. The command line and the MCP tools
+  writes opportunities to the repository's GitHub issues and posts what happens
+  to webhook addresses (a channel in Slack, Microsoft Teams, Google Chat or
+  Discord, or a system of yours). The command line and the MCP tools
   talk to your own server when you point them at one. There is no telemetry.
   Each is listed with what is in it, beside everything the server stores and
   for how long, on the website's page [Your data](https://recurrsive.com/docs/your-data);
@@ -75,10 +76,10 @@ What the code does today:
   at a password change too; the logs never hold what was typed as a name.
 - **Errors** answer what failed and a request id, never the internal error's
   text.
-- **Secrets at rest** (repository tokens, webhook and push secrets, metrics
-  tokens) are encrypted with AES-256-GCM under `SECRETS_ENCRYPTION_KEY`;
+- **Secrets at rest** (repository tokens, webhook addresses and secrets, the
+  push secret, metrics tokens) are encrypted with AES-256-GCM under `SECRETS_ENCRYPTION_KEY`;
   invite links are kept as hashes; passwords with scrypt.
-- **Outbound calls** (webhooks, Slack, metrics, git clones) go to public
+- **Outbound calls** (webhooks, metrics, git clones) go to public
   addresses only, follow no redirects and are bounded in size and time.
 - **First-run setup** needs the operator's `SETUP_TOKEN`; an audit trail
   records every API request, with credentials removed from logged URLs.

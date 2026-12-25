@@ -2,7 +2,7 @@
  * The events the server emits about its projects: an analysis's progress and
  * outcome, an opportunity that changed. The dashboards listening over
  * WebSocket get each one (../ws/index.ts sets how), and so does whoever
- * subscribed (webhooks and notifications, ./dispatch.ts).
+ * subscribed (webhooks, ../deliveries/dispatch.ts).
  */
 
 import { createLogger } from '@recurrsive/core';
@@ -39,7 +39,7 @@ export function setWSBroadcast(broadcast: WSBroadcast | null): void {
   wsBroadcast = broadcast;
 }
 
-/** Subscribe to every event any project emits (webhooks, notifications). Returns an unsubscribe function. */
+/** Subscribe to every event any project emits (webhooks). Returns an unsubscribe function. */
 export function onServerEvent(listener: (event: WSEvent) => void): () => void {
   eventListeners.add(listener);
   return () => eventListeners.delete(listener);

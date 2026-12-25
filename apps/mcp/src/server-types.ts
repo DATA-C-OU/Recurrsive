@@ -132,28 +132,36 @@ export interface ServerHealth {
   version: string;
 }
 
-/** GET /api/v1/webhooks (apps/server/src/routes/webhooks.ts, `publicWebhook`): `signed` says whether deliveries carry a signature; the secret is never returned. */
+/** GET /api/v1/webhooks (apps/server/src/routes/webhooks.ts, `publicWebhook`): its address without what would let anyone post there, and never its secret. */
 export interface Webhook {
   id: string;
-  url: string;
+  address: string;
+  format: string;
+  /** What it is sent, in a sentence. */
+  sends: string;
   events: string[];
+  min_severity: string;
+  projects: Array<{ id: string; name: string; slug: string }> | null;
   active: boolean;
   signed: boolean;
   created_at: string;
-  last_delivery_at?: string;
   delivery_count: number;
   failure_count: number;
+  last_delivery: { at: string; event: string; status: 'success' | 'failure'; error?: string } | null;
 }
 
-/** Events a webhook can subscribe to (apps/server/src/routes/webhooks.ts, WEBHOOK_EVENTS). */
+/** The forms a webhook's deliveries take (apps/server/src/deliveries/formats.ts, WEBHOOK_FORMATS). */
+export const WEBHOOK_FORMATS = ['json', 'slack', 'teams', 'google_chat', 'discord'] as const;
+
+/** Events a webhook can subscribe to (apps/server/src/deliveries/events.ts, WEBHOOK_EVENTS). */
 export const WEBHOOK_EVENTS = [
   'analysis.complete',
   'analysis.failed',
   'opportunity.created',
-  'opportunity.updated',
-  'outcome.validated',
-  'outcome.regressed',
   'outcome.grown',
+  'outcome.regressed',
+  'outcome.validated',
+  'opportunity.updated',
   'report.generated',
 ] as const;
 

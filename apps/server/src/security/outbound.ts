@@ -2,7 +2,7 @@
  * @module @recurrsive/server/security/outbound
  *
  * Guard for server-side requests to user-supplied URLs (webhooks,
- * notification channels, git clones). Prevents SSRF against loopback,
+ * git clones). Prevents SSRF against loopback,
  * private networks, link-local/cloud-metadata and other reserved ranges:
  *
  * - only http(s) URLs (https only in production unless OUTBOUND_ALLOW_HTTP=true);
