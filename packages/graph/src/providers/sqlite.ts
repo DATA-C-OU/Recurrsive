@@ -20,7 +20,6 @@ import { GraphError, plural, inTextOrder, RelationTypeSchema, relationWords } fr
 import type {
   ConnectionGroup, ConnectionOptions, ExtendedGraphClient, GraphListOptions, GraphStats, ListedEntity, Named, Neighborhood, NeighborOptions, Reach, ReachOptions,
 } from './types.js';
-import { DEPENDENCE } from './types.js';
 import { migrate } from '../migrations/index.js';
 
 // ---------------------------------------------------------------------------
@@ -316,14 +315,13 @@ export class SqliteGraphClient implements ExtendedGraphClient {
   /**
    * A page of the graph's entities as a person reads a list of them,
    * optionally of one type: what the most depends on first, each with how
-   * many entities depend on it directly ({@link DEPENDENCE}), then by type and
+   * many entities depend on it directly (`DEPENDENCE`), then by type and
    * as they were stored; and how many there are in all. The order every
    * surface lists entities in: a system's map begins with what it turns on.
    *
-   * The entities something depends on are few beside the rest (a file is
-   * imported, its functions are not), so they are ranked on their own: a page
-   * among them reads the relationships of dependence once and never the other
-   * entities, and a page past them reads on in the order entities are stored.
+   * The count is kept on each entity as its relationships are written, and
+   * an index holds the entities in this order (migration 006): a page costs
+   * what it holds, the first as the two-hundred-thousandth.
    *
    * @param options - Type filter, `limit` (default: all) and `offset`.
    * @throws {GraphError} If the query fails.
@@ -331,34 +329,14 @@ export class SqliteGraphClient implements ExtendedGraphClient {
   async listEntities(options: GraphListOptions = {}): Promise<{ data: ListedEntity[]; total: number }> {
     try {
       const db = this.getDb();
-      const ofType = options.type === undefined ? '' : ' AND e.type = ?';
+      const ofType = options.type === undefined ? '' : ' WHERE type = ?';
       const type = options.type === undefined ? [] : [options.type];
-      const kinds = DEPENDENCE.map(() => '?').join(', ');
-      // What the statements below bind: the kinds of dependence, and the type when one is asked for
-      const asked = [...DEPENDENCE, ...type];
-      const total = (db.prepare(`SELECT COUNT(*) AS n FROM entities e WHERE 1 = 1${ofType}`).get(...type) as { n: number }).n;
+      const total = (db.prepare(`SELECT COUNT(*) AS n FROM entities${ofType}`).get(...type) as { n: number }).n;
       const limit = options.limit === undefined ? total : Math.max(0, Math.floor(options.limit));
       const offset = Math.max(0, Math.floor(options.offset ?? 0));
-
-      // What something depends on, the most first, each with how many entities do: one reading of the relationships of
-      // dependence, which says where every page stands (how many are ranked) without a second one. CROSS JOIN keeps
-      // them the outer side: asked for a type nothing depends on, SQLite would walk every entity of it otherwise
-      const ranked = db.prepare(
-        `SELECT e.rowid AS at, d.n AS dependents
-         FROM (SELECT r.target_id AS id, COUNT(DISTINCT r.source_id) AS n FROM relationships r WHERE r.type IN (${kinds}) GROUP BY r.target_id) d
-         CROSS JOIN entities e ON e.id = d.id WHERE 1 = 1${ofType} ORDER BY d.n DESC, e.type, e.rowid`,
-      ).all(...asked) as Array<{ at: number; dependents: number }>;
-      const first = ranked.slice(offset, offset + limit);
-      const whole = db.prepare('SELECT * FROM entities WHERE rowid = ?');
-      const data = first.map(({ at, dependents }): ListedEntity => ({ ...rowToEntity(whole.get(at) as Record<string, unknown>), dependents }));
-      if (data.length === limit || offset + data.length >= total) return { data, total };
-
-      // The page goes past them: the entities nothing depends on, by type and as they were stored
-      const rest = db.prepare(
-        `SELECT e.* FROM entities e WHERE NOT EXISTS (SELECT 1 FROM relationships r WHERE r.target_id = e.id AND r.type IN (${kinds}))${ofType}
-         ORDER BY e.type, e.rowid LIMIT ? OFFSET ?`,
-      ).all(...asked, limit - data.length, Math.max(0, offset - ranked.length)) as Record<string, unknown>[];
-      return { data: [...data, ...rest.map((row): ListedEntity => ({ ...rowToEntity(row), dependents: 0 }))], total };
+      // One walk of an index that holds them in this order (migration 006): the entities passed over are not read
+      const rows = db.prepare(`SELECT * FROM entities${ofType} ORDER BY dependents DESC, type, rowid LIMIT ? OFFSET ?`).all(...type, limit, offset) as Record<string, unknown>[];
+      return { data: rows.map((row): ListedEntity => ({ ...rowToEntity(row), dependents: Number(row['dependents']) })), total };
     } catch (error) {
       throw new GraphError(options.type === undefined ? 'Failed to list entities' : `Failed to list entities of type "${options.type}"`, 'QUERY_FAILED', error);
     }

@@ -611,6 +611,10 @@ relationships a kind at a time, each with how many there are and a page of
 them, answered from an index on the entity, the type and the other end; the
 API, the dashboard, the CLI and MCP all say an entity's connections with it. Lists are pages: `listEntities` and `listRelationships` return a page
 in a stable order and the count, in two queries however large the graph.
+Entities are listed by how many entities depend on them: the count is kept
+on each entity by triggers on the relationships (migration `006_dependents`),
+and an index holds the entities in that order, so a page costs what it holds
+however far in it is (0.3 to 6 ms on a graph of 288,271 entities).
 Search is one function for every surface (`searchEntities`): an entity is
 found when its name, qualified name or description contains a term of the
 query, wherever in it and whatever its case, through an FTS5 index on

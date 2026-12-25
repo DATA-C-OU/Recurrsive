@@ -277,3 +277,84 @@ describe('the entities, listed', () => {
     expect((await client.getEntities('file')).slice(0, 2).map((e) => e.qualified_name)).toEqual(['src/db.ts', 'src/user-45.ts']);
   });
 });
+
+/**
+ * The count a listing orders by is kept on each entity as its relationships
+ * are written (migration 006). Held here against the relationships
+ * themselves, after every kind of write the store has.
+ */
+describe('how many depend on an entity, kept with it', () => {
+  let graph: SqliteGraphClient;
+  const kept = async (): Promise<Record<string, number>> => Object.fromEntries(
+    (await graph.query('SELECT qualified_name AS name, dependents AS n FROM entities WHERE dependents <> 0 ORDER BY qualified_name') as Array<{ name: string; n: number }>).map((r) => [r.name, r.n]));
+  /** The same, counted from the relationships as they stand. */
+  const counted = async (): Promise<Record<string, number>> => Object.fromEntries(
+    (await graph.query(
+      `SELECT e.qualified_name AS name, COUNT(DISTINCT r.source_id) AS n FROM relationships r JOIN entities e ON e.id = r.target_id
+       WHERE r.type IN (${DEPENDENCE.map(() => '?').join(', ')}) GROUP BY e.id ORDER BY e.qualified_name`, DEPENDENCE) as Array<{ name: string; n: number }>).map((r) => [r.name, r.n]));
+
+  const a = entity('file', 'kept/a.ts');
+  const b = entity('file', 'kept/b.ts');
+  const c = entity('file', 'kept/c.ts');
+  const lib = entity('dependency', 'npm:kept');
+  const model = entity('model', 'model:kept');
+  const ab = rel('imports', a, b);
+  const cb = rel('imports', c, b);
+  const aLib = rel('imports', a, lib);
+
+  beforeAll(async () => {
+    graph = await createSqliteClient({ path: ':memory:' }, true);
+  });
+  afterAll(async () => {
+    await graph.dispose();
+  });
+
+  it('counts each entity that depends on it once, by whatever kinds, and nothing that only contains or refers to it', async () => {
+    await graph.upsertMany([a, b, c, lib, model], [ab, cb, aLib, rel('depends_on', a, lib), rel('contains', a, c), rel('references', c, a), rel('uses_model', b, model)]);
+    expect(await kept()).toEqual({ 'kept/b.ts': 2, 'model:kept': 1, 'npm:kept': 1 });
+    expect(await kept()).toEqual(await counted());
+  });
+
+  it('stays what it was when the same relationships are written again, as an analysis writes them', async () => {
+    await graph.upsertMany([a, b, c, lib, model], [ab, cb, aLib]);
+    expect(await kept()).toEqual({ 'kept/b.ts': 2, 'model:kept': 1, 'npm:kept': 1 });
+  });
+
+  it('follows a relationship that is removed, one of two kinds between the same two included', async () => {
+    await graph.deleteRelationship(cb.id);
+    expect(await kept()).toEqual({ 'kept/b.ts': 1, 'model:kept': 1, 'npm:kept': 1 });
+    // a.ts depends on the package by two kinds: without one of them it still does
+    await graph.deleteRelationship(aLib.id);
+    expect(await kept()).toEqual({ 'kept/b.ts': 1, 'model:kept': 1, 'npm:kept': 1 });
+    expect(await kept()).toEqual(await counted());
+  });
+
+  it('follows a relationship that comes to point elsewhere, or to be of another kind', async () => {
+    await graph.upsertRelationship({ ...ab, target_id: c.id });
+    expect(await kept()).toEqual({ 'kept/c.ts': 1, 'model:kept': 1, 'npm:kept': 1 });
+    await graph.upsertRelationship({ ...ab, target_id: c.id, type: 'references' });
+    expect(await kept()).toEqual({ 'model:kept': 1, 'npm:kept': 1 });
+    await graph.upsertRelationship(ab);
+    expect(await kept()).toEqual({ 'kept/b.ts': 1, 'model:kept': 1, 'npm:kept': 1 });
+    expect(await kept()).toEqual(await counted());
+  });
+
+  it('follows an entity that is deleted with its relationships, and a statement handed to the store', async () => {
+    // b.ts used the model: with b.ts gone, nothing does
+    await graph.deleteEntity(b.id);
+    expect(await kept()).toEqual({ 'npm:kept': 1 });
+    await graph.query('DELETE FROM relationships WHERE target_id = ?', [lib.id]);
+    expect(await kept()).toEqual({});
+    expect(await counted()).toEqual({});
+  });
+
+  it('follows a snapshot: what it brings, and what it no longer holds', async () => {
+    const d = entity('file', 'kept/d.ts');
+    await graph.syncSnapshot('test', [a, c, d, lib], [rel('imports', a, d), rel('imports', c, d), rel('imports', d, lib)]);
+    expect(await kept()).toEqual({ 'kept/d.ts': 2, 'npm:kept': 1 });
+    // the next analysis no longer finds c.ts, and writes what it still finds under ids of its own: a.ts imports d.ts as before
+    await graph.syncSnapshot('test', [a, d, lib], [rel('imports', a, d), rel('imports', d, lib)]);
+    expect(await kept()).toEqual({ 'kept/d.ts': 1, 'npm:kept': 1 });
+    expect(await counted()).toEqual(await kept());
+  });
+});
