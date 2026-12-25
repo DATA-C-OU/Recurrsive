@@ -62,6 +62,9 @@ they remain in the git history.
 - Lockfiles that were read as empty are read: pnpm's since version 11 (two
   documents in one file), npm's first version, and yarn's with every key in
   quotes. One that does not parse is named among the files not read.
+- A file written with a test tool is a test wherever it is and whatever it is
+  called (`appTestUtils.ts` beside the code), in TypeScript, JavaScript and
+  Python as in Go: the rules about the product leave it out.
 - `recurrsive ask "why does the gate fail?"`: the assistant at the command line.
   A change it proposes is asked about, and done when you say yes.
 - A command of the CLI that needs a project, on a server with several, takes the

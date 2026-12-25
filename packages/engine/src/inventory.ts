@@ -216,6 +216,8 @@ export interface RepositoryLayout {
   runByHand: ReadonlySet<string>;
   /** Python packages called `test` or `tests` that are the product's and hold none: their name does not make their files tests. */
   productPackages: ReadonlySet<string>;
+  /** By a package's directory, the test tools it is itself made with (it asks for them to run, or is a plugin of one): what imports those there is the product. */
+  madeWithTestTools: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 const OUTPUT_FLAGS = new Set(['-o', '--out', '--output', '--outfile', '--out-file', '--output-file', '--outdir', '--out-dir', '--output-dir']);
@@ -407,12 +409,25 @@ async function declaredGenerated(root: string, paths: readonly string[]): Promis
   }
 }
 
+const objectAt = (value: unknown, key: string): object => {
+  const at: unknown = value && typeof value === 'object' && key in value ? Reflect.get(value, key) : undefined;
+  return at && typeof at === 'object' ? at : {};
+};
+
+/** The Python packages that are plugins of pytest, by the entry point it finds one by: what imports it there is what they are. */
+async function pytestPlugins(root: string, paths: readonly string[]): Promise<Array<[string, ReadonlySet<string>]>> {
+  const manifests = paths.filter((p) => /(^|\/)(pyproject\.toml|setup\.(py|cfg))$/.test(p));
+  const plugins = await Promise.all(manifests.map(async (path) => /\bpytest11\b/.test(await readFile(join(root, path), 'utf8').catch(() => ''))));
+  return manifests.filter((_, i) => plugins[i]).map((path) => [posix.dirname(path) === '.' ? '' : posix.dirname(path), new Set(['pytest'])]);
+}
+
 /** The layout of a repository from its file list, what it declares of its files, and its package manifests' scripts. */
 export async function layoutOf(root: string, paths: readonly string[], reading: Reading = new Reading()): Promise<RepositoryLayout> {
   const packageRoots = packageRootsOf(paths);
   const listed = new Set(paths);
   const generated = new Set<string>(await declaredGenerated(root, paths));
   const runByHand = new Set<string>();
+  const madeWithTestTools = new Map<string, ReadonlySet<string>>(await pytestPlugins(root, paths));
   for (const manifest of paths.filter((p) => /(^|\/)package\.json$/.test(p))) {
     let parsed: unknown;
     let bytes = 0;
@@ -423,10 +438,10 @@ export async function layoutOf(root: string, paths: readonly string[], reading: 
     } catch {
       continue; // unreadable or not JSON: the manifest's own finding, not the layout's
     }
-    const scripts = parsed && typeof parsed === 'object' && 'scripts' in parsed ? parsed.scripts : undefined;
-    if (!scripts || typeof scripts !== 'object') continue;
-    const commands = Object.fromEntries(Object.entries(scripts).filter((e): e is [string, string] => typeof e[1] === 'string'));
     const dir = posix.dirname(manifest) === '.' ? '' : posix.dirname(manifest);
+    const tools = ['dependencies', 'peerDependencies'].flatMap((kind) => Object.keys(objectAt(parsed, kind))).filter((name) => JS_TEST_TOOL.test(name));
+    if (tools.length > 0) madeWithTestTools.set(dir, new Set(tools));
+    const commands = Object.fromEntries(Object.entries(objectAt(parsed, 'scripts')).filter((e): e is [string, string] => typeof e[1] === 'string'));
     for (const file of reading.file({ path: manifest, bytes }, () => filesRunByHand(commands, dir), [])) runByHand.add(file);
     for (const out of reading.file({ path: manifest, bytes }, () => scriptOutputs(commands, dir), [])) {
       if (listed.has(out.path)) generated.add(out.path);
@@ -435,7 +450,7 @@ export async function layoutOf(root: string, paths: readonly string[], reading: 
   }
   const productPackages = productPackagesNamedForTests(paths, await collectedBy(root, paths, reading));
   for (const dir of await specificationsOfTheProduct(root, paths, reading)) productPackages.add(dir);
-  return { packageRoots, generated, notLinted: await notLintedOf(root, paths, reading), runByHand, productPackages };
+  return { packageRoots, generated, notLinted: await notLintedOf(root, paths, reading), runByHand, productPackages, madeWithTestTools };
 }
 
 /** A file a test runner collects by its name, in any language: `x.spec.ts`, `x.test.js`, Jasmine's `xSpec.js`, RSpec's `x_spec.rb`. */
@@ -535,7 +550,8 @@ async function notLintedOf(root: string, paths: readonly string[], reading: Read
   return skipped;
 }
 
-const SINGLE_PACKAGE: RepositoryLayout = { packageRoots: new Set(['']), generated: new Set(), notLinted: new Set(), runByHand: new Set(), productPackages: new Set() };
+/** The layout of a repository of one package that says nothing of its files. */
+export const SINGLE_PACKAGE: RepositoryLayout = { packageRoots: new Set(['']), generated: new Set(), notLinted: new Set(), runByHand: new Set(), productPackages: new Set(), madeWithTestTools: new Map() };
 
 /** A path with the name of a product package called for tests left out of it, so that the name does not say what its files are. */
 function withoutProductPackageName(path: string, productPackages: ReadonlySet<string>): string {
@@ -552,6 +568,46 @@ function withoutProductPackageName(path: string, productPackages: ReadonlySet<st
 
 /** A function of Go handed the test it runs in: what tests are written with, wherever the file is. */
 const TAKES_A_GO_TEST = /\btesting\.(TB|[TBFM])\b/;
+
+/** The packages JavaScript's tests are written with: runners, and what calls or renders the product to look at it. */
+const JS_RUNNERS = 'vitest|@jest/globals|node:test|bun:test|mocha|ava|uvu|tap|@playwright/test';
+const JS_TEST_TOOLS = String.raw`${JS_RUNNERS}|@testing-library/[\w-]+|@vue/test-utils|@angular/core/testing|@nestjs/testing|enzyme|supertest`;
+const JS_RUNNER = new RegExp(`^(?:${JS_RUNNERS})$`);
+const JS_TEST_TOOL = new RegExp(`^(?:${JS_TEST_TOOLS})$`);
+/** The import of one: what is taken of it, and its name. */
+const IMPORTS_JS_TEST_TOOL = new RegExp(String.raw`(?:^|[;\n])[ \t]*import\s+(?!type\b)([^;'"]*?)['"](${JS_TEST_TOOLS})['"]|\brequire\(\s*['"](${JS_TEST_TOOLS})['"]\s*\)`, 'g');
+/** Names taken of a runner that are all types: its functions have small letters (`vi`, `expect`), and a type is often taken without the word (`{ Mocked }`). */
+const TYPES_ALONE = /^\{\s*(?:(?:type\s+)?[A-Z]\w*(?:\s+as\s+\w+)?\s*,?\s*)+\}\s*from\s*$/;
+/**
+ * The same in Python: pytest or Django's client imported at the top of a
+ * module, or a case of `unittest` written in it. What only imports
+ * `unittest` may be a program that runs tests, or take a double from it.
+ */
+const PYTHON_TESTS_WITH = /^(?:import|from)[ \t]+(pytest|django\.test)\b|^class[ \t]+\w+\([^)\n]*\b(unittest)\.\w*TestCase\b/m;
+
+/** What a file's tests are written with, by what it imports: it is one, or helps one, wherever it is and whatever it is called. */
+function testToolOf(language: Language, text: string): string | undefined {
+  if (language === 'python') {
+    const found = PYTHON_TESTS_WITH.exec(text);
+    return found?.[1] ?? found?.[2];
+  }
+  if (language !== 'typescript' && language !== 'javascript') return undefined;
+  for (const [, taken = '', imported, required] of text.matchAll(IMPORTS_JS_TEST_TOOL)) {
+    const tool = (imported ?? required)!;
+    if (!(JS_RUNNER.test(tool) && TYPES_ALONE.test(taken))) return tool;
+  }
+  return undefined;
+}
+
+/** Whether the package a file is in is made with a test tool. */
+function madeWith(path: string, tool: string, { packageRoots, madeWithTestTools }: RepositoryLayout): boolean {
+  if (madeWithTestTools.size === 0) return false;
+  for (let dir = path; dir !== '';) {
+    dir = dir.includes('/') ? posix.dirname(dir) : '';
+    if (packageRoots.has(dir)) return madeWithTestTools.get(dir)?.has(tool) ?? false;
+  }
+  return false;
+}
 
 /** A file of Go that is run by itself, or by a tool, and is no part of what the project builds: `//go:build ignore`. */
 const RUN_BY_ITSELF = /^\/\/(?:go:build|[ \t]*\+build)[ \t]+(?:ignore|mage|tools?)\b/m;
@@ -610,6 +666,8 @@ export function roleOf(path: string, language: Language, text = '', layout: Repo
   if (CONFIG_FILE.test(path) || (language === 'yaml' && !path.includes('/')) || path.startsWith('.github/')) return 'config';
   // Code in a directory whose name starts with a dot is a tool's (.storybook/main.ts, .vitepress/config.ts): the tool loads it by its place
   if (isProgrammingLanguage(language) && /(^|\/)\.[^/]+\//.test(path)) return 'config';
+  const tool = testToolOf(language, text);
+  if (tool !== undefined && !madeWith(path, tool, layout)) return 'test';
   if (language === 'markdown' || /(^|\/)docs?\//i.test(path) && !isProgrammingLanguage(language)) return 'docs';
   if (isProgrammingLanguage(language) && (isScriptPath(path, packageRoots) || layout.runByHand.has(path))) return 'script';
   if (language === 'go' && RUN_BY_ITSELF.test(text.slice(0, BANNER_BYTES))) return 'script';
