@@ -27,7 +27,7 @@ export const DEFAULT_ANTHROPIC_MODEL = 'claude-opus-5-5';
 export type Effort = NonNullable<LLMOptions['effort']>;
 
 export interface AnthropicAdapterConfig {
-  /** API key (ANTHROPIC_API_KEY or RECURRSIVE_LLM_API_KEY). */
+  /** API key (the callers' RECURRSIVE_LLM_API_KEY). */
   apiKey: string;
   /** Model ID (default `claude-opus-5-5`). */
   model?: string;

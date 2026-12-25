@@ -46,6 +46,18 @@ they remain in the git history.
   makes findings has changed, and not when a page or a sentence has: after such
   a release nothing asks to be analyzed again, and the next analysis credits
   the fixes it verifies.
+- Hosting it is `docker compose up` in the repository's root, as the README
+  says, and it works: the compose file is `compose.yaml` (it was
+  `docker/docker-compose.yml`, which did not find the `.env` the README told
+  people to make), every setting in `.env` reaches the server (a few did), and
+  live updates reach the browser. The website is a profile. CI runs the
+  documented commands and uses what they host. **Upgrading** a machine that ran
+  the earlier file: its volumes are those of the project `docker`, so add
+  `COMPOSE_PROJECT_NAME=docker` to `.env` to go on with them.
+- One list of settings, `.env.example`, held to the code both ways.
+  `docker/.env.example` offered some twenty that nothing read; `GRAPH_PROVIDER`
+  is gone (it had one legal value).
+- `pnpm dev` starts the server, and reads `.env`.
 - The System map shows how a project is made: its packages, or the folders of
   a single one, what imports above what it imports, the circles among them
   with the files that close them, and what is open in each. Any part opens

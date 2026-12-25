@@ -14,8 +14,8 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc",
-    "dev": "tsc --watch",
-    "start": "node dist/bin.js",
+    "dev": "tsc --watch --preserveWatchOutput & node --watch --import ./scripts/env.mjs dist/bin.js",
+    "start": "node --import ./scripts/env.mjs dist/bin.js",
     "test": "vitest run",
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit",

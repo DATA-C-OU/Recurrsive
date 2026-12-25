@@ -1,0 +1,111 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Recurrsive on one machine: the server, its dashboard and a PostgreSQL.
+#
+#   docker compose up --build -d --wait        (docs/DEPLOYMENT.md, "Docker Compose")
+#
+# Its settings are those of `.env`, beside this file: every variable that
+# `.env.example` lists reaches the server as it is written there. What stands
+# below is what this file decides itself, and what it needs to start.
+#
+# `--profile website` adds the public website and its documentation.
+# On a managed platform (EasyPanel, Coolify) use easypanel.json instead: it
+# handles the reverse proxy, and needs no published ports.
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: recurrsive
+
+services:
+  # ── PostgreSQL: the server's state (accounts, projects, decisions, audit) ──
+  postgres:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_USER: recurrsive
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env (openssl rand -hex 32)}
+      POSTGRES_DB: recurrsive
+    ports:
+      - "127.0.0.1:5432:5432"  # never expose the database publicly
+    volumes:
+      # The image keeps its data in /var/lib/postgresql/data (and declares that path a volume):
+      # mounting the directory above it would leave the data in an anonymous volume, lost when the container is recreated
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U recurrsive -d recurrsive"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  # ── The API server ─────────────────────────────────────────────────────────
+  server:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        GIT_SHA: ${GIT_SHA:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # The server refuses to start with a weak or placeholder secret; without one, this file says which
+      JWT_SECRET: ${JWT_SECRET:?set it in .env (openssl rand -hex 32)}
+      SECRETS_ENCRYPTION_KEY: ${SECRETS_ENCRYPTION_KEY:?set it in .env (openssl rand -hex 32)}
+      # Entered once in the setup wizard, to create the first admin
+      SETUP_TOKEN: ${SETUP_TOKEN:?set it in .env (openssl rand -hex 32)}
+      # The dashboard's address, as the browser has it
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3100}
+      # Where this file puts things, whatever .env says for a server run without it
+      DATABASE_URL: postgresql://recurrsive:${POSTGRES_PASSWORD}@postgres:5432/recurrsive
+      # Knowledge graphs: one SQLite file per project, in graphs/ next to this path
+      GRAPH_DB_PATH: /app/data/graph.db
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+    ports:
+      - "3000:3000"
+    volumes:
+      - server-data:/app/data
+    restart: unless-stopped
+
+  # ── The dashboard ──────────────────────────────────────────────────────────
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.dashboard
+      args:
+        NEXT_PUBLIC_API_URL: http://server:3000
+        GIT_SHA: ${GIT_SHA:-}
+    depends_on:
+      - server
+    environment:
+      INTERNAL_API_URL: http://server:3000
+      # Live updates: the browser connects to the server itself, by the address it has outside
+      RECURRSIVE_WS_URL: ${RECURRSIVE_WS_URL:-ws://localhost:3000/ws}
+      NODE_ENV: production
+      PORT: "3100"
+    ports:
+      - "3100:3100"
+    restart: unless-stopped
+
+  # ── The public website and its documentation ───────────────────────────────
+  website:
+    profiles: [website]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.website
+      args:
+        GIT_SHA: ${GIT_SHA:-}
+    environment:
+      NODE_ENV: production
+      PORT: "3200"
+    ports:
+      - "3200:3200"
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+    driver: local
+  server-data:
+    driver: local

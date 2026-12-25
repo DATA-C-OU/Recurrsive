@@ -306,10 +306,6 @@ export class ServerState {
     this.projectPath = projectPath;
     this.repositoryRef = repository ?? projectPath;
 
-    const provider = process.env['GRAPH_PROVIDER'] ?? 'sqlite';
-    if (provider !== 'sqlite') {
-      throw new Error(`GRAPH_PROVIDER=${provider} is not supported; the knowledge graph is stored in SQLite (GRAPH_DB_PATH)`);
-    }
     const sqlitePath = projectGraphPath(projectPath);
     if (sqlitePath !== ':memory:') await mkdir(path.dirname(sqlitePath), { recursive: true });
     // Read on a thread of its own: a reading of a large graph takes seconds, and this thread answers everyone

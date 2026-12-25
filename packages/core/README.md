@@ -64,12 +64,7 @@ this repository and is not a stable interface: any release may change it.
 | Export | Description |
 |--------|-------------|
 | `VERSION` | The version of the workspace, the same in every package |
-| `CONFIG_VERSION` | Configuration schema version |
-| `DEFAULT_GRAPH_PROVIDER` | Default graph backend |
-| `DEFAULT_LLM_PROVIDER` | Default LLM provider |
-| `DEFAULT_LLM_MODEL` | Default LLM model |
 | `SEVERITY_WEIGHTS` | Numeric weights per severity level |
-| `CONFIG_FILE_NAMES` | Supported config file names |
 
 ## Development
 
