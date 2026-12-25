@@ -86,3 +86,6 @@ async function answersTo(root: string): Promise<Setting[]> {
 export async function git(root: string, args: readonly string[], input?: string): Promise<string> {
   return run(root, args, [...ALWAYS, ...(await answersTo(root))], input);
 }
+
+/** The one line `git <args>` answers with. */
+export const gitLine = async (root: string, args: readonly string[]): Promise<string> => (await git(root, args)).trim();

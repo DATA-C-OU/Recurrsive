@@ -12,7 +12,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 process.env['OUTBOUND_ALLOW_PRIVATE'] = 'true'; // the git server and the issues API listen on 127.0.0.1
 
 import { createServer as createHttpServer, type Server } from 'node:http';
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -63,6 +63,7 @@ function startIssuesApi(): Promise<{ url: string; received: Received[]; refuse: 
 let app: FastifyInstance;
 let git: GitServer;
 let other: GitServer;
+let certificates: string;
 let api: Awaited<ReturnType<typeof startIssuesApi>>;
 const admin = (await signIn('admin', 'issues-admin')).headers;
 const analyst = (await signIn('analyst', 'issues-analyst')).headers;
@@ -105,7 +106,8 @@ beforeAll(async () => {
   const firstCa = process.env['GIT_SSL_CAINFO']!;
   other = await startGitServer({ 'src/index.ts': 'export const token = Math.random().toString(36);\n', 'package.json': JSON.stringify({ name: 'other-app', private: true }) }, undefined, 'org/other.git');
   // Each git server trusts its own throwaway certificate: clone from both with both
-  const bundle = join(await mkdtemp(join(tmpdir(), 'recurrsive-ca-')), 'ca.pem');
+  certificates = await mkdtemp(join(tmpdir(), 'recurrsive-ca-'));
+  const bundle = join(certificates, 'ca.pem');
   await writeFile(bundle, (await readFile(firstCa, 'utf8')) + (await readFile(process.env['GIT_SSL_CAINFO']!, 'utf8')));
   process.env['GIT_SSL_CAINFO'] = bundle;
   api = await startIssuesApi();
@@ -118,6 +120,7 @@ afterAll(async () => {
   await git.close();
   await other.close();
   api.close();
+  await rm(certificates, { recursive: true, force: true });
 });
 
 describe('opportunities tracked as issues', () => {
