@@ -130,7 +130,6 @@ describe('every count a person reads', () => {
 
   /** Lines where the count is never 1, with why. Matched by file and a piece of the line. */
   const NEVER_ONE: Array<{ file: string; text: string; why: string }> = [
-    { file: 'apps/cli/src/commands/graph.ts', text: 'Showing 50 of ${entities.length} entities', why: 'shown only when there are more than 50' },
     { file: 'apps/cli/src/commands/opportunities.ts', text: 'matches ${matches.length} opportunities', why: 'said only when several match' },
     { file: 'apps/server/src/project-states.ts', text: 'This server has ${all.length} projects', why: 'said only when there are several' },
     { file: 'apps/server/src/routes/scheduling.ts', text: 'every ${MIN_INTERVAL_MINUTES} minutes', why: 'a constant, 15' },

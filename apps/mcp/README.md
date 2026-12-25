@@ -99,7 +99,7 @@ Local (run `analyze_project` first):
 | `get_opportunities` | Ranked opportunities, filtered by category, severity or status |
 | `get_opportunity_detail` | One opportunity: what is wrong case by case with the code at each place, impact, effort, risk, validation and rollback plan |
 | `list_findings` | Findings, asked by severity, category, health dimension, analyzer, rule, or where: `path` takes a file or a directory, so an agent learns what was found there before changing it |
-| `query_graph` | Knowledge-graph entities by type or name, each with how many connections of each kind it has |
+| `query_graph` | Knowledge-graph entities by type or name, each with how many connections of each kind it has; a type lists what the most depends on first |
 | `search_graph` | Entities whose name, qualified name or description contains a term of the query, the closest first (a file's own path finds that file first) |
 | `get_entity` | One entity (by its path, name or id, as every tool below takes one) and what it is connected to: its own relationships a kind at a time ("Imported by"), a page of each |
 | `trace_dependency` | What an entity depends on, directly and through others; with a target, the shortest chain that leads to it |

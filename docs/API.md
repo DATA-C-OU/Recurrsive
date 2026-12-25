@@ -273,8 +273,10 @@ This route is the one way a report leaves the server: the dashboard's downloads,
 schedule's files are the same report. A table for a spreadsheet (CSV) is not among its formats.
 
 The knowledge graph: `GET /api/v1/graph/entities` lists a page (`limit`,
-default 50 and at most 500; `offset`), optionally of one `type`, in a stable
-order, with `total`: how many there are in all, the number
+default 50 and at most 500; `offset`), optionally of one `type`: what the most
+depends on first, each entity with `dependents` (how many entities import it,
+need it or call it as their model, directly), then by type and as they were
+stored; with `total`: how many there are in all, the number
 `GET /api/v1/graph/stats` counts. An entity (`GET /api/v1/graph/entities/:id`)
 comes with its `connections`: its own relationships a kind at a time (one
 `type`, one `direction`: `out` from it, `in` to it), each kind with what it is

@@ -769,7 +769,7 @@
     "method": "GET",
     "path": "/api/v1/graph/entities",
     "role": "viewer",
-    "says": "The entities, a page at a time.",
+    "says": "The entities, a page at a time: what the most depends on first, each with how many entities depend on it directly (`dependents`).",
     "query": [
      {
       "name": "type",

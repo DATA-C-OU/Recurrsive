@@ -144,6 +144,24 @@ describe('the list of entities', () => {
     return res.json() as Listed;
   };
 
+  it('begins with what the most depends on, each entity with how many depend on it, as its own page counts them', async () => {
+    const total = (await stats()).total_entities;
+    const all = (await list(`&limit=500`)).data as Array<{ id: string; type: string; qualified_name: string; dependents: number }>;
+    expect(all.length).toBe(Math.min(500, total));
+    // never one that fewer depend on before one that more do
+    expect(all.map((e) => e.dependents)).toEqual([...all.map((e) => e.dependents)].sort((a, b) => b - a));
+    expect(all[0]!.dependents).toBeGreaterThan(0);
+    // the first's count is what its own page says of it: the relationships of dependence that come to it
+    const own = (await app.inject({ method: 'GET', url: `/api/v1/graph/entities/${all[0]!.id}?project=${project}`, headers: admin })).json().data as {
+      connections: Array<{ direction: string; type: string; total: number }>;
+    };
+    expect(own.connections.filter((k) => k.direction === 'in' && ['depends_on', 'imports', 'uses_model'].includes(k.type)).reduce((n, k) => n + k.total, 0)).toBe(all[0]!.dependents);
+    // of one type, the most depended on of that type first
+    const files = (await list('&type=file&limit=5')).data as Array<{ type: string; dependents: number }>;
+    expect(files.every((e) => e.type === 'file')).toBe(true);
+    expect(files.map((e) => e.dependents)).toEqual([...files.map((e) => e.dependents)].sort((a, b) => b - a));
+  });
+
   it('gives a page and how many there are in all, each record once across the pages', async () => {
     const total = (await stats()).total_entities;
     const first = await list();

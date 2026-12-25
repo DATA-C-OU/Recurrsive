@@ -11,12 +11,10 @@
  * @packageDocumentation
  */
 
-import { plural, type Entity, type RelationType, counted } from '@recurrsive/core';
-import type { ExtendedGraphClient, Reach } from '@recurrsive/graph';
+import { plural, type Entity, counted } from '@recurrsive/core';
+import { DEPENDENCE, type ExtendedGraphClient, type Reach } from '@recurrsive/graph';
 
 const TRACKED = new Set(['file', 'module', 'dependency', 'model']);
-/** Relationships that make their source depend on their target. */
-const DEPENDENCE: readonly RelationType[] = ['depends_on', 'imports', 'uses_model'];
 /** Entities a list shows, the nearest ones: an answer's length is paid for by whoever reads it. */
 const SHOWN = 30;
 

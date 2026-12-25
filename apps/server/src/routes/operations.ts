@@ -99,7 +99,7 @@ export const AREAS: readonly Area[] = [
       'GET /api/v1/search': 'Find opportunities and findings by name, text, file or id, and code by name, path or description, the closest first.',
       'GET /api/v1/graph/stats': 'How many entities and relationships there are of each kind.',
       'GET /api/v1/graph/search': 'Entities whose name, path or description contains any of the words, the closest first.',
-      'GET /api/v1/graph/entities': 'The entities, a page at a time.',
+      'GET /api/v1/graph/entities': 'The entities, a page at a time: what the most depends on first, each with how many entities depend on it directly (`dependents`).',
       'GET /api/v1/graph/entities/:id': 'One entity: where it is and what is known of it.',
       'GET /api/v1/graph/entities/:id/connections': 'What an entity is connected to, grouped by kind and direction, with how many there are of each and a page of them.',
       'GET /api/v1/graph/entities/:id/neighbors': 'The entities within a few steps of one, and the relationships between them.',

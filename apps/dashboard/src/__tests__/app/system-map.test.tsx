@@ -13,7 +13,7 @@ import { fetchMock, jsonResponse } from '../fixtures';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ana', role: 'analyst' }, loading: false }) }));
 
-const entity = (n: number, name = `fn${n}`) => ({ id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, type: 'function', name, qualified_name: `src/app.ts:${name}` });
+const entity = (n: number, name = `fn${n}`) => ({ id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, type: 'function', name, qualified_name: `src/app.ts:${name}`, dependents: n === 0 ? 1307 : n === 1 ? 1 : 0 });
 const asked: string[] = [];
 
 /** A graph of `total` functions; a search for "analysis" finds `found` of them. */
@@ -55,6 +55,12 @@ describe('the system map', () => {
     renderProjectPage(<SystemMapPage />, '/system-map');
     expect(await screen.findByText('fn0')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Entities' }).children).toHaveLength(100);
+    // The list begins with what the most depends on, and says how many do; of what nothing depends on it says nothing
+    expect(screen.getByText('What the most depends on comes first: the files most imported, the packages and models most used.')).toBeInTheDocument();
+    expect(screen.getAllByTestId('dependents').map((el) => el.textContent)).toEqual(['1,307 depend on it', '1 depends on it']);
+    // The list is what the page is for: taking the graph away as a file comes after it
+    const [list, download] = [screen.getByRole('heading', { name: 'Entities' }), await screen.findByRole('heading', { name: 'Download the graph' })];
+    expect(list.compareDocumentPosition(download) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const pages = screen.getByRole('navigation', { name: 'Pagination' });
     expect(pages).toHaveTextContent('1–100 of 3,143');
     expect(asked.some((u) => u.startsWith('/api/v1/graph/entities?') && u.includes('limit=100'))).toBe(true);

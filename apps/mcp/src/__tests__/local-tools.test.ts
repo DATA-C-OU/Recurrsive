@@ -327,7 +327,11 @@ describe('local tools on a real analysis', () => {
 
   it('query_graph says how many of a type there are, and what each is connected to', async () => {
     const { text } = await callTool('query_graph', { query: 'file', limit: 2 });
-    expect(text).toMatch(/\*\*Results:\*\* 2 entities of \d+\n/);
+    expect(text).toMatch(/\*\*Results:\*\* 2 entities of \d+, what the most depends on first\n/);
+    // the first of them is the file the most files import, as the graph's own listing has it
+    const [first] = (await state.getGraph().listEntities({ type: 'file', limit: 1 })).data;
+    expect(first!.dependents).toBeGreaterThan(0);
+    expect(text.indexOf(`## ${first!.name}\n`)).toBe(text.indexOf('## '));
     expect((await callTool('query_graph', { query: 'src/server.ts', limit: 1 })).text).toMatch(/- \*\*Connections:\*\* Contains \d+ · Contained in 1 · Imports 3\n/);
   });
 
