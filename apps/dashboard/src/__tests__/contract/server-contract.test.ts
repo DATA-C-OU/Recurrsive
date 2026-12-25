@@ -171,8 +171,10 @@ describe('the dashboard\'s API client against the real server', () => {
     await writeFile(server, (await readFile(server, 'utf8')).replace('export const token = Math.random().toString(36);', 'export const token = crypto.randomUUID();'));
     // The second is asked for as the Analyze button asks: by the project, which the server analyzes where it is
     setProjectScope(null);
-    const again = await api.triggerAnalysis({ project: started.project.id });
-    expect(again.project).toEqual(started.project);
+    // With a directory the server may not read, which is refused and keeps the other back from nothing
+    const { asked: [again], refused } = await call('triggerAnalyses', [{ path: '/nowhere' }, { project: started.project.id }]);
+    expect(again!.project).toEqual(started.project);
+    expect(refused.map((r) => r.request)).toEqual([{ path: '/nowhere' }]);
     await analysisDone();
     setProjectScope(slug);
 
@@ -226,16 +228,13 @@ describe('the dashboard\'s API client against the real server', () => {
     const projects = await call('getProjects');
     const project = projects.find((p) => p.slug === slug)!;
     // Another project, of a part of the same checkout, moved and deleted
-    const extra = await call('createProject', { name: 'Contract extra', repository: join(dir, 'api'), description: 'made to be moved and deleted' });
+    const added = await fetch('/api/v1/projects', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Contract extra', repository: join(dir, 'api') }) });
+    const { data: extra } = await added.json() as { data: { id: string } };
     await call('moveProject', extra.id, join(dir, 'src'));
     await call('describeProject', extra.id, { name: 'Renamed', description: 'What it is for' });
     await call('setProjectLookup', extra.id, false);
     await call('setProjectLookup', extra.id, null);
     await call('deleteProject', extra.id);
-    const batch = await call('createBatchRun', [slug]);
-    await call('getBatchRun', batch.batch_id);
-    await call('getBatchHistory');
-    await analysisDone();
 
     const schedule = await call('createSchedule', { name: 'Weekly', schedule: '0 9 * * 1', projectId: project.id, formats: ['markdown'] });
     await call('updateSchedule', schedule.id, { name: 'Weekly, early', schedule: '0 6 * * 1', formats: ['markdown', 'html'], reanalyze: false });

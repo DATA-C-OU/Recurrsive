@@ -1,5 +1,5 @@
 /**
- * Work the server does after it has answered: an analysis, a batch, the
+ * Work the server does after it has answered: an analysis, the
  * analyses a push queued, a schedule's run. Each is tracked from its start
  * to its end, so a server that is closing can let them record how they ended
  * before its stores close, instead of having them write to a closed store

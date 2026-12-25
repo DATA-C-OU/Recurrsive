@@ -573,7 +573,7 @@
        "fields": [
         {
          "name": "data",
-         "takes": "list of ProjectRecord and object with commitsUrl, engineChanged, standing",
+         "takes": "list of ProjectRecord and object with commitsUrl, engineChanged, lastFailure, standing",
          "required": true
         },
         {
@@ -632,7 +632,7 @@
        "fields": [
         {
          "name": "data",
-         "takes": "ProjectRecord and object with commitsUrl, engineChanged, standing",
+         "takes": "ProjectRecord and object with commitsUrl, engineChanged, lastFailure, standing",
          "required": true
         }
        ],
@@ -704,7 +704,7 @@
        "fields": [
         {
          "name": "data",
-         "takes": "ProjectRecord and object with commitsUrl, engineChanged, standing",
+         "takes": "ProjectRecord and object with commitsUrl, engineChanged, lastFailure, standing",
          "required": true
         }
        ],
@@ -769,7 +769,7 @@
        "fields": [
         {
          "name": "data",
-         "takes": "ProjectRecord and object with commitsUrl, engineChanged, standing",
+         "takes": "ProjectRecord and object with commitsUrl, engineChanged, lastFailure, standing",
          "required": true
         }
        ],
@@ -1175,7 +1175,7 @@
         },
         {
          "name": "data.running.trigger",
-         "takes": "manual, batch, schedule or push",
+         "takes": "manual, schedule or push",
          "required": true
         },
         {
@@ -1371,110 +1371,6 @@
        "codes": [
         "UNKNOWN_PROJECT"
        ]
-      }
-     ]
-    },
-    {
-     "method": "POST",
-     "path": "/api/v1/batch/analyze",
-     "role": "analyst",
-     "says": "Analyze up to 10 projects one after another.",
-     "query": [],
-     "body": [
-      {
-       "name": "projects",
-       "takes": "list of 1 to 10, each text, at most 4096 characters",
-       "required": true,
-       "says": "Each a project by its id or slug, a git address, or a directory this server may read"
-      }
-     ],
-     "answers": [
-      {
-       "status": 202,
-       "media": [
-        "application/json"
-       ],
-       "fields": [
-        {
-         "name": "data",
-         "takes": "BatchRun",
-         "required": true
-        }
-       ],
-       "codes": []
-      },
-      {
-       "status": 400,
-       "media": [],
-       "fields": [],
-       "codes": []
-      },
-      {
-       "status": 429,
-       "media": [],
-       "fields": [],
-       "codes": [
-        "QUEUE_FULL"
-       ]
-      }
-     ]
-    },
-    {
-     "method": "GET",
-     "path": "/api/v1/batch/status/:id",
-     "role": "viewer",
-     "says": "Where a batch is, and what each of its analyses found.",
-     "query": [],
-     "body": [],
-     "answers": [
-      {
-       "status": 200,
-       "media": [
-        "application/json"
-       ],
-       "fields": [
-        {
-         "name": "data",
-         "takes": "BatchRun",
-         "required": true
-        }
-       ],
-       "codes": []
-      },
-      {
-       "status": 404,
-       "media": [],
-       "fields": [],
-       "codes": []
-      }
-     ]
-    },
-    {
-     "method": "GET",
-     "path": "/api/v1/batch/history",
-     "role": "viewer",
-     "says": "The latest 50 batches of the server, newest first.",
-     "query": [],
-     "body": [],
-     "answers": [
-      {
-       "status": 200,
-       "media": [
-        "application/json"
-       ],
-       "fields": [
-        {
-         "name": "data",
-         "takes": "list of BatchRun",
-         "required": true
-        },
-        {
-         "name": "total",
-         "takes": "number",
-         "required": true
-        }
-       ],
-       "codes": []
       }
      ]
     },
@@ -6077,7 +5973,7 @@
         },
         {
          "name": "data.status",
-         "takes": "pending, disabled or active",
+         "takes": "disabled, active or pending",
          "required": true
         },
         {
@@ -6299,7 +6195,7 @@
         },
         {
          "name": "data[].status",
-         "takes": "pending, accepted or expired",
+         "takes": "accepted, pending or expired",
          "required": true
         },
         {
@@ -6384,7 +6280,7 @@
         },
         {
          "name": "data.status",
-         "takes": "pending, accepted or expired",
+         "takes": "accepted, pending or expired",
          "required": true
         },
         {
@@ -8224,118 +8120,6 @@
      "name": "note",
      "takes": "text",
      "required": false
-    }
-   ]
-  },
-  {
-   "name": "BatchProject",
-   "says": "A single project entry within a batch.",
-   "of": [],
-   "fields": [
-    {
-     "name": "target",
-     "takes": "text",
-     "required": true,
-     "says": "What was asked for: a project's ID or slug, a git URL, or a directory on the server."
-    },
-    {
-     "name": "status",
-     "takes": "failed, pending, running or completed",
-     "required": true,
-     "says": "Current analysis status."
-    },
-    {
-     "name": "started_at",
-     "takes": "text or null",
-     "required": true,
-     "says": "ISO timestamp of when analysis started (null if pending)."
-    },
-    {
-     "name": "completed_at",
-     "takes": "text or null",
-     "required": true,
-     "says": "ISO timestamp of when analysis completed (null if not done)."
-    },
-    {
-     "name": "project",
-     "takes": "object",
-     "required": false,
-     "says": "The project it is here, known once its analysis has started."
-    },
-    {
-     "name": "project.id",
-     "takes": "text",
-     "required": true
-    },
-    {
-     "name": "project.slug",
-     "takes": "text",
-     "required": true
-    },
-    {
-     "name": "project.name",
-     "takes": "text",
-     "required": true
-    },
-    {
-     "name": "error",
-     "takes": "text",
-     "required": false,
-     "says": "Error message if analysis failed."
-    },
-    {
-     "name": "findings_count",
-     "takes": "number",
-     "required": false,
-     "says": "What the completed analysis found."
-    },
-    {
-     "name": "opportunities_count",
-     "takes": "number",
-     "required": false
-    }
-   ]
-  },
-  {
-   "name": "BatchRun",
-   "says": "A batch analysis run.",
-   "of": [],
-   "fields": [
-    {
-     "name": "batch_id",
-     "takes": "text",
-     "required": true,
-     "says": "Unique batch run ID."
-    },
-    {
-     "name": "status",
-     "takes": "failed, pending, running, completed or partial",
-     "required": true,
-     "says": "Overall batch status."
-    },
-    {
-     "name": "projects",
-     "takes": "list of BatchProject",
-     "required": true,
-     "says": "Projects in the batch with individual status."
-    },
-    {
-     "name": "created_at",
-     "takes": "text",
-     "required": true,
-     "says": "ISO timestamp of when the batch was submitted."
-    },
-    {
-     "name": "completed_at",
-     "takes": "text or null",
-     "required": true,
-     "says": "ISO timestamp of when the batch completed (null if still running)."
-    },
-    {
-     "name": "instance",
-     "takes": "text",
-     "required": false,
-     "says": "The server process that runs it (instance.ts): a restart closes it only once that process has stopped."
     }
    ]
   },
@@ -11275,7 +11059,7 @@
     },
     {
      "name": "running.trigger",
-     "takes": "manual, batch, schedule or push",
+     "takes": "manual, schedule or push",
      "required": true
     },
     {
@@ -11396,6 +11180,22 @@
      "takes": "true or false or null",
      "required": false,
      "says": "An admin's choice for this project's lookup of known vulnerabilities (true: always ask, false: never); null or absent: the repository's own configuration decides, then the workspace's setting."
+    },
+    {
+     "name": "lastFailure",
+     "takes": "object or null",
+     "required": false,
+     "says": "The analysis after it failed, and why: what the project shows is what the one before found. Null or absent once one completes."
+    },
+    {
+     "name": "lastFailure.at",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "lastFailure.error",
+     "takes": "text",
+     "required": true
     },
     {
      "name": "engineVersion",

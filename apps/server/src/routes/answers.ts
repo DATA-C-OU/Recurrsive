@@ -428,7 +428,6 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
           "type": "string",
           "enum": [
            "manual",
-           "batch",
            "schedule",
            "push"
           ]
@@ -816,50 +815,6 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     ]
    }
   }
- },
- "GET /api/v1/batch/history": {
-  "200": {
-   "media": [
-    "application/json"
-   ],
-   "schema": {
-    "type": "object",
-    "properties": {
-     "data": {
-      "type": "array",
-      "items": {
-       "$ref": "#/components/schemas/BatchRun"
-      }
-     },
-     "total": {
-      "type": "number"
-     }
-    },
-    "required": [
-     "data",
-     "total"
-    ]
-   }
-  }
- },
- "GET /api/v1/batch/status/:id": {
-  "200": {
-   "media": [
-    "application/json"
-   ],
-   "schema": {
-    "type": "object",
-    "properties": {
-     "data": {
-      "$ref": "#/components/schemas/BatchRun"
-     }
-    },
-    "required": [
-     "data"
-    ]
-   }
-  },
-  "404": {}
  },
  "GET /api/v1/config": {
   "200": {
@@ -2524,8 +2479,8 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
         "status": {
          "type": "string",
          "enum": [
-          "pending",
           "accepted",
+          "pending",
           "expired"
          ]
         },
@@ -3016,6 +2971,24 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
           "engineChanged": {
            "type": "boolean"
           },
+          "lastFailure": {
+           "type": [
+            "object",
+            "null"
+           ],
+           "properties": {
+            "at": {
+             "type": "string"
+            },
+            "error": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "at",
+            "error"
+           ]
+          },
           "standing": {
            "anyOf": [
             {
@@ -3031,6 +3004,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
          "required": [
           "commitsUrl",
           "engineChanged",
+          "lastFailure",
           "standing"
          ]
         }
@@ -3073,6 +3047,24 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
          "engineChanged": {
           "type": "boolean"
          },
+         "lastFailure": {
+          "type": [
+           "object",
+           "null"
+          ],
+          "properties": {
+           "at": {
+            "type": "string"
+           },
+           "error": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "at",
+           "error"
+          ]
+         },
          "standing": {
           "anyOf": [
            {
@@ -3088,6 +3080,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
         "required": [
          "commitsUrl",
          "engineChanged",
+         "lastFailure",
          "standing"
         ]
        }
@@ -4164,9 +4157,9 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
        "status": {
         "type": "string",
         "enum": [
-         "pending",
          "disabled",
-         "active"
+         "active",
+         "pending"
         ]
        }
       },
@@ -4712,30 +4705,6 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    ]
   }
  },
- "POST /api/v1/batch/analyze": {
-  "202": {
-   "media": [
-    "application/json"
-   ],
-   "schema": {
-    "type": "object",
-    "properties": {
-     "data": {
-      "$ref": "#/components/schemas/BatchRun"
-     }
-    },
-    "required": [
-     "data"
-    ]
-   }
-  },
-  "400": {},
-  "429": {
-   "codes": [
-    "QUEUE_FULL"
-   ]
-  }
- },
  "POST /api/v1/hooks/github": {
   "200": {
    "media": [
@@ -4924,8 +4893,8 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
        "status": {
         "type": "string",
         "enum": [
-         "pending",
          "accepted",
+         "pending",
          "expired"
         ]
        },
@@ -5248,6 +5217,24 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
          "engineChanged": {
           "type": "boolean"
          },
+         "lastFailure": {
+          "type": [
+           "object",
+           "null"
+          ],
+          "properties": {
+           "at": {
+            "type": "string"
+           },
+           "error": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "at",
+           "error"
+          ]
+         },
          "standing": {
           "anyOf": [
            {
@@ -5263,6 +5250,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
         "required": [
          "commitsUrl",
          "engineChanged",
+         "lastFailure",
          "standing"
         ]
        }
@@ -5947,6 +5935,24 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
          "engineChanged": {
           "type": "boolean"
          },
+         "lastFailure": {
+          "type": [
+           "object",
+           "null"
+          ],
+          "properties": {
+           "at": {
+            "type": "string"
+           },
+           "error": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "at",
+           "error"
+          ]
+         },
          "standing": {
           "anyOf": [
            {
@@ -5962,6 +5968,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
         "required": [
          "commitsUrl",
          "engineChanged",
+         "lastFailure",
          "standing"
         ]
        }
@@ -6761,127 +6768,6 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "store",
    "files",
    "bytes"
-  ]
- },
- "BatchProject": {
-  "description": "A single project entry within a batch.",
-  "type": "object",
-  "properties": {
-   "target": {
-    "type": "string",
-    "description": "What was asked for: a project's ID or slug, a git URL, or a directory on the server."
-   },
-   "project": {
-    "type": "object",
-    "properties": {
-     "id": {
-      "type": "string"
-     },
-     "slug": {
-      "type": "string"
-     },
-     "name": {
-      "type": "string"
-     }
-    },
-    "required": [
-     "id",
-     "slug",
-     "name"
-    ],
-    "description": "The project it is here, known once its analysis has started."
-   },
-   "status": {
-    "type": "string",
-    "enum": [
-     "failed",
-     "pending",
-     "running",
-     "completed"
-    ],
-    "description": "Current analysis status."
-   },
-   "started_at": {
-    "type": [
-     "string",
-     "null"
-    ],
-    "description": "ISO timestamp of when analysis started (null if pending)."
-   },
-   "completed_at": {
-    "type": [
-     "string",
-     "null"
-    ],
-    "description": "ISO timestamp of when analysis completed (null if not done)."
-   },
-   "error": {
-    "type": "string",
-    "description": "Error message if analysis failed."
-   },
-   "findings_count": {
-    "type": "number",
-    "description": "What the completed analysis found."
-   },
-   "opportunities_count": {
-    "type": "number"
-   }
-  },
-  "required": [
-   "target",
-   "status",
-   "started_at",
-   "completed_at"
-  ]
- },
- "BatchRun": {
-  "description": "A batch analysis run.",
-  "type": "object",
-  "properties": {
-   "batch_id": {
-    "type": "string",
-    "description": "Unique batch run ID."
-   },
-   "status": {
-    "type": "string",
-    "enum": [
-     "failed",
-     "pending",
-     "running",
-     "completed",
-     "partial"
-    ],
-    "description": "Overall batch status."
-   },
-   "projects": {
-    "type": "array",
-    "items": {
-     "$ref": "#/components/schemas/BatchProject"
-    },
-    "description": "Projects in the batch with individual status."
-   },
-   "created_at": {
-    "type": "string",
-    "description": "ISO timestamp of when the batch was submitted."
-   },
-   "completed_at": {
-    "type": [
-     "string",
-     "null"
-    ],
-    "description": "ISO timestamp of when the batch completed (null if still running)."
-   },
-   "instance": {
-    "type": "string",
-    "description": "The server process that runs it (instance.ts): a restart closes it only once that process has stopped."
-   }
-  },
-  "required": [
-   "batch_id",
-   "status",
-   "projects",
-   "created_at",
-   "completed_at"
   ]
  },
  "BriefedOpportunity": {
@@ -10232,7 +10118,6 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
       "type": "string",
       "enum": [
        "manual",
-       "batch",
        "schedule",
        "push"
       ]
@@ -10364,6 +10249,25 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "string",
      "null"
     ]
+   },
+   "lastFailure": {
+    "type": [
+     "object",
+     "null"
+    ],
+    "properties": {
+     "at": {
+      "type": "string"
+     },
+     "error": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "at",
+     "error"
+    ],
+    "description": "The analysis after it failed, and why: what the project shows is what the one before found. Null or absent once one completes."
    },
    "engineVersion": {
     "type": [

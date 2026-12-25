@@ -13,10 +13,10 @@ import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from '../index.js';
-import { projects, RUNNING_ANALYSES } from '../project-states.js';
+import { projects, RUNNING_ANALYSES, WAITING_ANALYSES } from '../project-states.js';
 import { analysedPathOf } from '../project-records.js';
 import { store } from '../store.js';
-import { INTERRUPTED } from '../boot-recovery.js';
+import { STOPPED } from '../boot-recovery.js';
 import { inBackground } from '../background.js';
 import type { AnalysisHistoryEntry } from '../state.js';
 import { signIn } from './helpers/sign-in.js';
@@ -36,10 +36,10 @@ describe('a server that closes while an analysis runs', () => {
     process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
     const app = await createServer({ logger: false, rateLimitMax: 0 });
     // What the store holds once the server has wound down, read just before it closes (onClose hooks run last-added first)
-    let atClose: { history: AnalysisHistoryEntry[] | null; running: unknown[] } | undefined;
+    let atClose: { history: AnalysisHistoryEntry[] | null; running: unknown[]; waiting: unknown[] } | undefined;
     const analysedPath = analysedPathOf(dir);
     app.addHook('onClose', async () => {
-      atClose = { history: await store.get<AnalysisHistoryEntry[]>('analysis_history', analysedPath), running: await store.all(RUNNING_ANALYSES) };
+      atClose = { history: await store.get<AnalysisHistoryEntry[]>('analysis_history', analysedPath), running: await store.all(RUNNING_ANALYSES), waiting: await store.all(WAITING_ANALYSES) };
     });
     await app.ready();
     const admin = { authorization: `Bearer ${(await signIn('admin', 'close-admin')).token}` };
@@ -58,8 +58,10 @@ describe('a server that closes while an analysis runs', () => {
       for (const spy of spies) spy.mockRestore();
     }
 
-    expect(atClose?.history?.at(-1)).toMatchObject({ status: 'error', error: INTERRUPTED });
+    expect(atClose?.history?.at(-1)).toMatchObject({ status: 'error', error: STOPPED });
     expect(atClose?.running).toEqual([]);
+    // Nothing of its own stopped it: it is asked for again when the server is back, before anything that waited
+    expect(atClose?.waiting).toEqual([expect.objectContaining({ request: { path: dir, trigger: 'manual' }, analysedPath, at: 0 })]);
     expect(projects.runningAnalysis()).toBeNull();
     expect(logged.filter((line) => /not open|syncSnapshot|of null/.test(line))).toEqual([]);
   }, 60_000);

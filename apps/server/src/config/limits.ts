@@ -26,7 +26,7 @@ export interface LimitSpec {
 export const LIMITS = {
   /** Model tokens (read and written) one UTC day may use, across every project. 0: no limit. */
   llmDailyTokens: { env: 'RECURRSIVE_LLM_DAILY_TOKENS', fallback: 3_000_000, min: 0, what: 'model tokens per UTC day (0: no limit)' },
-  /** Analyses waiting behind the running one (batches, schedules, pushes). */
+  /** Analyses waiting behind the running one (people's, schedules', pushes'). */
   maxQueuedAnalyses: { env: 'RECURRSIVE_MAX_QUEUED_ANALYSES', fallback: 20, min: 1, what: 'analyses waiting for their turn' },
   /** Minutes one job on a worker thread (an analysis, a snapshot import) may run before it is stopped. */
   maxJobMinutes: {

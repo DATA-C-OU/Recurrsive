@@ -229,7 +229,7 @@ describe('what the pages do with it', () => {
     expect(reads['opportunities']).toBe(2);
   });
 
-  it('while events keep coming (a batch), pages read again every three seconds at most', async () => {
+  it('while events keep coming (several analyses, one after another), pages read again every three seconds at most', async () => {
     render(<Page />);
     await pass(0);
     Socket.opened[0]!.says('connected');
@@ -378,7 +378,7 @@ describe('which pages are live', () => {
     for (const f of NOT_LIVE) expect(readFileSync(join(SRC, f), 'utf8'), f).toMatch(/\buseApi\(/);
   });
 
-  it.each(['components/sidebar.tsx', 'components/analysis-control.tsx', 'components/opportunity-detail.tsx', 'app/page.tsx', 'app/batch/page.tsx', 'app/batch/[id]/page.tsx'])('%s reads live', (file) => {
+  it.each(['components/sidebar.tsx', 'components/analysis-control.tsx', 'components/opportunity-detail.tsx', 'app/page.tsx'])('%s reads live', (file) => {
     const text = readFileSync(join(SRC, file), 'utf8');
     expect(text).toMatch(/\buseLiveApi\(/);
     expect(text).not.toMatch(/\buseApi\(/);

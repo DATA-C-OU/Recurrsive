@@ -102,7 +102,7 @@ function TokensSection({ data, onChanged }: { data: IssueConnections; onChanged:
       </form>
       <Feedback result={result} />
       {data.hosts.length === 0 ? (
-        <p className="mt-4 text-sm text-muted">No token yet: no project can be tracked until its host has one.</p>
+        <p className="mt-4 text-sm text-muted">No token yet.</p>
       ) : (
         <ul className="mt-4 divide-y divide-line">
           {data.hosts.map((h) => (
@@ -185,9 +185,6 @@ function ProjectRow({ project: p, hasToken, onChanged }: { project: IssueTrackin
                 : `${plural(p.withheld, 'security or privacy opportunity is', 'security or privacy opportunities are')} opened as issues only if the repository is private; its visibility is read when tracking is turned on.`}
             </p>
           )}
-          {p.repository && !hasToken && !p.tracked && (
-            <p className="mt-1 text-xs text-muted">Save a token for {p.host} above to track it.</p>
-          )}
           {p.last_error && (
             <p role="alert" className="mt-1 break-words text-xs text-danger">
               The last call to the tracker failed ({formatDateTime(p.last_error.at)}): {p.last_error.message}
@@ -205,6 +202,18 @@ function ProjectRow({ project: p, hasToken, onChanged }: { project: IssueTrackin
       <Feedback result={result} />
     </li>
   );
+}
+
+/** What a host's projects wait for, once for all of them. */
+function HostsWithoutToken({ data }: { data: IssueConnections }) {
+  const saved = new Set(data.hosts.map((h) => h.host));
+  const waiting = new Map<string, number>();
+  for (const p of data.projects) if (p.repository && p.host && !p.tracked && !saved.has(p.host)) waiting.set(p.host, (waiting.get(p.host) ?? 0) + 1);
+  return [...waiting].map(([host, projects]) => (
+    <p key={host} className="mb-2 text-sm text-ink" data-testid="needs-token">
+      Save a token for {host} above first: {projects === 1 ? 'its project' : `its ${plural(projects, 'project')}`} can be tracked then.
+    </p>
+  ));
 }
 
 function ProjectsSection({ data, onChanged }: { data: IssueConnections; onChanged: () => void }) {
@@ -226,11 +235,14 @@ function ProjectsSection({ data, onChanged }: { data: IssueConnections; onChange
           }
         />
       ) : (
+        <>
+        <HostsWithoutToken data={data} />
         <ul className="divide-y divide-line">
           {data.projects.map((p) => (
             <ProjectRow key={p.project_id} project={p} hasToken={p.host !== null && hosts.has(p.host)} onChanged={onChanged} />
           ))}
         </ul>
+        </>
       )}
     </Section>
   );

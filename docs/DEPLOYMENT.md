@@ -279,7 +279,7 @@ that started the sign-in.
 The dashboard's header says "Live" while the browser holds a connection to the
 server's event stream; pages then update on their own when an analysis starts,
 finishes or fails (whoever or whatever started it: a person, a schedule, a
-push, a batch) and when someone makes a decision on an opportunity.
+push) and when someone makes a decision on an opportunity.
 
 - The browser connects to the **server** directly (`wss://<server>/ws`): a
   dashboard route cannot carry a WebSocket. Set `RECURRSIVE_WS_URL` on the
@@ -371,11 +371,13 @@ What holds state, and what a restore needs:
   one, and the new one never closes work the old one still runs): the
   analysis that was running is recorded in its project's history as failed
   with the same reason, running
-  schedule runs, batches and push deliveries still queued are marked
+  schedule runs and push deliveries still queued are marked
   interrupted, clones left behind are removed, and sessions that ended more
   than a day ago are pruned (as they are every hour). Analyses that were
-  waiting their turn are not started again: their schedule, batch or push
-  records say they were interrupted, and they are run again from there.
+  waiting their turn are asked for again, in the order they were, and before
+  them the one a closing server stopped: a deploy loses none. One that was
+  running when the process died without closing (a crash, out of memory) is
+  not: it may be what ended it. A schedule's is asked for at its next time.
 
 ## Checklist
 

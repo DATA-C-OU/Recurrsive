@@ -35,8 +35,6 @@ export interface NavItem {
   readonly icon: LucideIcon;
   readonly minRole?: Role;
   readonly keywords?: readonly string[];
-  /** Other pages that belong to this item (it shows as current on them). */
-  readonly also?: readonly string[];
   /** A project's page that has something of its own before the first analysis (how to start, the metrics source, the settings); every other shows what an analysis found. */
   readonly beforeAnalysis?: true;
 }
@@ -56,7 +54,7 @@ export const WORKSPACE_NAV: readonly NavSection[] = [
     key: 'workspace',
     label: 'Workspace',
     items: [
-      { href: '/', label: 'Projects', icon: FolderGit2, keywords: ['repository', 'analyze', 'home', 'batch'], also: ['/batch'] },
+      { href: '/', label: 'Projects', icon: FolderGit2, keywords: ['repository', 'analyze', 'home', 'add'] },
       { href: '/scheduling', label: 'Schedules', icon: Calendar, keywords: ['cron', 'reports'] },
       { href: '/rules', label: 'Rules', icon: BookCheck, keywords: ['catalog', 'precision'] },
       { href: '/settings', label: 'Settings', icon: Settings, keywords: ['analysis', 'api keys', 'repository access', 'push', 'deployment'] },
@@ -160,7 +158,7 @@ export function navFor(role: Role | undefined): NavSection[] {
 export function requiredRole(pathname: string): Role | undefined {
   for (const section of WORKSPACE_NAV) {
     for (const item of section.items) {
-      if (item.minRole && item.href !== '/' && isActive(item.href, pathname, item.also)) return item.minRole;
+      if (item.minRole && item.href !== '/' && isActive(item.href, pathname)) return item.minRole;
     }
   }
   return undefined;
@@ -183,8 +181,7 @@ export function projectPageAt(pathname: string): NavItem | undefined {
 }
 
 /** Whether a nav item is the current page. A project's Overview (`/projects/<slug>`) matches itself only. */
-export function isActive(href: string, pathname: string, also: readonly string[] = []): boolean {
-  if (also.some((a) => pathname === a || pathname.startsWith(`${a}/`))) return true;
+export function isActive(href: string, pathname: string): boolean {
   if (href === '/' || /^\/projects\/[^/]+$/.test(href)) return pathname === href;
   return pathname === href || pathname.startsWith(`${href}/`);
 }

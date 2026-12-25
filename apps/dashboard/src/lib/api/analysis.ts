@@ -159,7 +159,7 @@ export interface AnalysisStatus {
   /** An analysis of this project waits for its turn: how many run before it. Null when none waits. */
   waiting: { ahead: number } | null;
   /** The analysis running on the server now, whichever project it is for. */
-  running: { projectId: string; name: string; trigger: 'manual' | 'batch' | 'schedule' | 'push' } | null;
+  running: { projectId: string; name: string; trigger: 'manual' | 'schedule' | 'push' } | null;
   /** Analyses waiting behind it. */
   queued: number;
 }
@@ -254,6 +254,30 @@ export function getAnalysisQueue(): Promise<AnalysisQueue> {
   return apiFetch<AnalysisQueue>('/api/v1/analysis/queue');
 }
 
+/** What to analyze: a project the server has, or a git URL or server-side path. */
+export type AnalyzeRequest = { project: string } | { path: string } | { gitUrl: string; branch?: string };
+
+/** What asking for several analyses came to: those the server took, and those it refused with the reason, each in the order they were given. */
+export interface AskedForEach<R> {
+  asked: AnalyzeStarted[];
+  refused: Array<{ request: R; why: unknown }>;
+}
+
+/**
+ * Ask for several analyses, all at once: the first is answered when its
+ * repository is fetched, and none of the others waits for that to stand in
+ * line. One that is refused keeps no other back.
+ */
+export async function triggerAnalyses<R extends AnalyzeRequest>(requests: readonly R[]): Promise<AskedForEach<R>> {
+  const answers = await Promise.allSettled(requests.map((request) => triggerAnalysis(request)));
+  const came: AskedForEach<R> = { asked: [], refused: [] };
+  answers.forEach((answer, i) => {
+    if (answer.status === 'fulfilled') came.asked.push(answer.value);
+    else came.refused.push({ request: requests[i]!, why: answer.reason });
+  });
+  return came;
+}
+
 /** One opportunity the brief names, with its current title, rank and status. */
 export interface BriefItem {
   opportunity_id: string;
@@ -297,7 +321,7 @@ export function compareWithBaseline(baselineRunId?: string): Promise<RunComparis
  * at the address it has, or of a git URL or server-side path, which becomes a project when it is not one yet.
  * Answers 202 with a body that is not enveloped.
  */
-export function triggerAnalysis(target: { project: string } | { path: string } | { gitUrl: string; branch?: string }): Promise<AnalyzeStarted> {
+export function triggerAnalysis(target: AnalyzeRequest): Promise<AnalyzeStarted> {
   if ('project' in target) return apiFetchBody<AnalyzeStarted>(`/api/v1/analyze${query({ project: target.project })}`, { method: 'POST', body: {} });
   return apiFetchBody<AnalyzeStarted>('/api/v1/analyze', { method: 'POST', body: target });
 }

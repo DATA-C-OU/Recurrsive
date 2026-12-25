@@ -1,7 +1,7 @@
 # Recurrsive MCP Server
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server, over stdio, that gives an AI assistant
-(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 37 tools, 11 resources and 12 prompts.
+(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 35 tools, 11 resources and 11 prompts.
 
 It works in two ways, and each tool says which one it uses:
 
@@ -12,7 +12,7 @@ It works in two ways, and each tool says which one it uses:
   (`include_reasoning`, `explain_entity` with `RECURRSIVE_LLM_API_KEY`) and one read of your deployment's
   metrics when you pass `metrics_url`.
 - **Server-backed**: the tools and resources that say "Recurrsive server" read or change a Recurrsive
-  server's data through its API: projects, the timeline of recorded analyses, search, reports, batches,
+  server's data through its API: projects, the timeline of recorded analyses, search, reports, analyses,
   webhooks and the audit log. They need the server's address and an API key.
 
 ## Setup
@@ -129,10 +129,8 @@ Server-backed (role needed on the server):
 | `compare_analysis_runs` | Net change between two recorded runs and the outcomes recorded in between | viewer |
 | `search_codebase` | Search the latest analysis: opportunities, findings, files, functions and other entities, by name, text, file or id, each with its place and how it stands | viewer |
 | `export_report` | The server's report as Markdown, JSON or SARIF 2.1.0 | viewer |
-| `start_analysis` | Analyze the project again, at the repository and branch it has (after a fix was pushed): it starts, or waits its turn | analyst |
+| `start_analysis` | Analyze the project again, at the repository and branch it has (after a fix was pushed): it starts, or waits its turn. Or `target`: another project by its slug or ID, or a git URL or server directory, which becomes one | analyst |
 | `get_analysis_status` | How far the project's analysis is: waiting its turn, its phase and progress, or how it ended | viewer |
-| `start_batch_analysis` | Analyze up to 10 projects one after another: each a project on the server (slug or ID), a git URL or a server directory | analyst |
-| `get_batch_status` | A batch's status and, per entry, the project, its status and how many findings and opportunities its analysis found | viewer |
 | `list_webhooks` | Webhooks with events, state, whether deliveries are signed, and delivery counts (a secret is never returned) | admin |
 | `register_webhook` | Register a URL for the server's events (optionally HMAC-signed) | admin |
 | `manage_webhook` | Send a test event to, enable, disable or delete a webhook | admin |
@@ -161,7 +159,7 @@ project an assistant reads never changes because another project was analyzed.
 ## Prompts
 
 `interpret_health_report`, `plan_improvement_cycle`, `explain_opportunity`, `architecture_review`,
-`security_assessment`, `gate_report`, `batch_analysis_plan`, `audit_review`, `deep_dive_finding`,
+`security_assessment`, `gate_report`, `audit_review`, `deep_dive_finding`,
 `compare_snapshots`, `generate_action_items`, `fix_opportunity`. Each guides the assistant through a review
 using the tools above, and asks only for what those tools can answer; a test checks that every tool a prompt
 names exists. `fix_opportunity` is the loop an agent works in: read the opportunity, change the code, ask

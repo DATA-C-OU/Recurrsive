@@ -24,6 +24,15 @@ they remain in the git history.
   home, `GET /api/v1/projects`, `recurrsive projects list` and MCP's
   `list_projects` give the same answer in the same order.
 - A project's name and description are changed in its settings.
+- Repositories are added by pasting their addresses, one or several, one per
+  line: each becomes a project and is analyzed. "Batches", a second list of
+  what the analysis queue lists, are gone, with their pages, routes,
+  `recurrsive batch` and MCP's batch tools: `recurrsive projects analyze`
+  takes several projects, or `--all`, and MCP's `start_analysis` a `target`.
+- A project whose latest analysis failed says so, and why, wherever projects
+  are listed.
+- Analyses that wait their turn outlive a restart, and so does the one a
+  closing server stops: they are asked for again when the server is back.
 - The System map shows how a project is made: its packages, or the folders of
   a single one, what imports above what it imports, the circles among them
   with the files that close them, and what is open in each. Any part opens

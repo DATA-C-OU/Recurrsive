@@ -31,7 +31,6 @@ const SENTENCES: ReadonlyArray<readonly [string, string, Says]> = [
   ['DELETE', '/api/v1/sso/providers/:id', (id) => `removed the identity provider ${id}`],
   ['DELETE', '/api/v1/sso/sessions/:id', 'ended a single sign-on session'],
   ['POST', '/api/v1/analyze', 'ran an analysis'],
-  ['POST', '/api/v1/batch/analyze', 'ran an analysis of several projects'],
   ['POST', '/api/v1/projects', 'added a project'],
   ['PUT', '/api/v1/projects/:id', (id, n) => `changed the project ${n.project(id)}`],
   ['DELETE', '/api/v1/projects/:id', (id, n) => `deleted the project ${n.project(id)}`],

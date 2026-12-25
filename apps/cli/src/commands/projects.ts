@@ -44,6 +44,8 @@ interface Project {
   lastAnalysis: string | null;
   /** Another version of the engine than the server runs made the latest analysis: the project shows what that version found. */
   engineChanged?: boolean;
+  /** The analysis after it failed, and why; null once one completes. */
+  lastFailure?: { at: string; error: string } | null;
   /** Whether it passes its gate and what it asks; null until it has been analyzed. */
   standing: ProjectStanding | null;
   createdAt: string;
@@ -129,21 +131,36 @@ async function followed(path: string, from: AnalysisStatus, seconds: number, say
   return status;
 }
 
+/** What a word asks to analyze, as the request says it: a project by its id or slug, or a repository or directory that becomes one. */
+interface Target {
+  /** `?project=…` for a project; empty for the project `--project` names (or the only one), and for an address. */
+  query: string;
+  body: { gitUrl?: string; path?: string };
+}
+
+/** The target a word names; null for a directory relative to this machine, which means nothing to the server that would read it. */
+function targetOf(word: string): Target | null {
+  if (/^(https?|ssh|git):\/\/|^git@/i.test(word)) return { query: '', body: { gitUrl: word } };
+  if (/^\.{1,2}([/\\]|$)/.test(word)) return null;
+  if (/^([/\\]|[a-z]:[/\\])/i.test(word)) return { query: '', body: { path: word } };
+  return { query: `?project=${encodeURIComponent(word)}`, body: {} };
+}
+
 /**
- * Ask the server to analyze the project the request names. One that is being analyzed already is, for whoever
+ * Ask the server to analyze a target. One that is being analyzed already is, for whoever
  * waits, the analysis to wait for.
  *
  * @param explain - Whether the server's model explains the open opportunities; undefined leaves it to the server's setting.
  * @returns Where its analysis is, with the project as the server named it; undefined when it was refused (said, and the exit code set).
  */
-async function askedToAnalyze(named: string, explain: boolean | undefined, wait: boolean, say: (line: string) => void): Promise<{ project?: Asked['project']; status: AnalysisStatus } | undefined> {
+async function askedToAnalyze({ query: named, body }: Target, explain: boolean | undefined, wait: boolean, say: (line: string) => void): Promise<{ project?: Asked['project']; status: AnalysisStatus } | undefined> {
   try {
     // Whether the model is asked is said only when the command says it: otherwise the server's setting decides
-    const asked = await apiPost<Asked>(`/api/v1/analyze${named}`, explain === undefined ? {} : { include_reasoning: explain });
+    const asked = await apiPost<Asked>(`/api/v1/analyze${named}`, { ...body, ...(explain === undefined ? {} : { include_reasoning: explain }) });
     say(`${asked.project.name}: ${asked.message.replace(/^Analysis /, 'analysis ')}`);
     return { project: asked.project, status: asked.status };
   } catch (err) {
-    if (!(wait && err instanceof ApiError && err.serverCode === 'ANALYSIS_RUNNING')) {
+    if (!(wait && err instanceof ApiError && err.serverCode === 'ANALYSIS_RUNNING' && !body.gitUrl && !body.path)) {
       reportApiError('Could not start the analysis', err);
       return undefined;
     }
@@ -183,10 +200,10 @@ async function waitedFor(scope: string, from: AnalysisStatus, seconds: number, a
   return { status, ...(run ? { run } : {}) };
 }
 
-/** How an analysis that was waited for ended: what it found; or why it failed, or that it stopped, and the command fails with it. */
-function concluded({ status, run }: { status: AnalysisStatus; run?: RecordedRun }, project: string | undefined, quiet: boolean): void {
+/** How an analysis that was waited for ended: what it found; or why it failed, or that it stopped, and the command fails with it. `of` names its project when it is one of several. */
+function concluded({ status, run }: { status: AnalysisStatus; run?: RecordedRun }, project: string | undefined, quiet: boolean, of = ''): void {
   if (status.phase !== 'complete') {
-    if (!quiet) error(status.phase === 'error' ? `The analysis failed: ${status.error ?? status.message}` : 'The analysis stopped before it finished (the server was restarted): ask for it again.');
+    if (!quiet) error(`${of}${status.phase === 'error' ? `The analysis failed: ${status.error ?? status.message}` : 'The analysis stopped before it finished (the server restarted): it is asked for again when the server is back.'}`);
     process.exitCode = 1;
     return;
   }
@@ -194,8 +211,42 @@ function concluded({ status, run }: { status: AnalysisStatus; run?: RecordedRun 
   const found = run?.status === 'success'
     ? `: ${plural(run.findingCount, 'finding')}, ${plural(run.opportunityCount, 'open opportunity', 'open opportunities')}${run.healthScore === undefined ? '' : `, health ${run.healthScore}`}${run.commit ? ` (commit ${run.commit.slice(0, 7)})` : ''}`
     : '';
-  success(`Analysis complete${found}`);
-  info(`${dim('Read it with')} ${cyan(`recurrsive projects show ${project ?? '<id>'}`)} ${dim('or')} ${cyan(`recurrsive projects report ${project ?? '<id>'}`)}`);
+  success(`${of}Analysis complete${found}`);
+  if (!of) info(`${dim('Read it with')} ${cyan(`recurrsive projects show ${project ?? '<id>'}`)} ${dim('or')} ${cyan(`recurrsive projects report ${project ?? '<id>'}`)}`);
+}
+
+/** One of the analyses a command asked for: the word that named it, and what the server answered. */
+interface AskedOne {
+  /** Undefined for the project `--project` names, or the only one. */
+  word: string | undefined;
+  target: Target;
+  answer: { project?: Asked['project']; status: AnalysisStatus };
+}
+
+/** What a command names to analyze: its words, or every project of the server with `--all`. Undefined when that cannot be (said, and the exit code set). */
+async function wordsOf(words: string[], all: boolean): Promise<string[] | undefined> {
+  const here = words.filter((w) => targetOf(w) === null);
+  if (here.length > 0) {
+    error(`Directories are read on the server: give a project's slug, a git URL, or an absolute path under the server's RECURRSIVE_ALLOWED_PATHS (not: ${here.join(', ')}).`);
+    process.exitCode = 1;
+    return undefined;
+  }
+  if (!all) return words;
+  try {
+    return (await apiGet<Project[]>('/api/v1/projects')).map((p) => p.slug);
+  } catch (err) {
+    reportApiError('Could not list projects', err);
+    return undefined;
+  }
+}
+
+/** Ask for each at once: the first is answered when its repository is fetched, and none of the others waits for that to stand in line. */
+async function askedForEach(named: string[], ask: (target: Target) => ReturnType<typeof askedToAnalyze>): Promise<AskedOne[]> {
+  const answers = await Promise.all((named.length > 0 ? named : [undefined]).map(async (word) => {
+    const target = (word === undefined ? null : targetOf(word)) ?? { query: '', body: {} };
+    return { word, target, answer: await ask(target) };
+  }));
+  return answers.flatMap(({ word, target, answer }) => (answer ? [{ word, target, answer }] : []));
 }
 
 function health(p: { healthScore: number | null }, width = 15): string {
@@ -235,6 +286,7 @@ export function registerProjectsCommand(program: Command): void {
         const analyzed = p.lastAnalysis ? `analyzed ${p.lastAnalysis.slice(0, 16).replace('T', ' ')}${p.engineChanged ? ' by a different version of Recurrsive' : ''}` : '';
         console.log(`  ${bold(p.name)}  ${cyan(p.slug)}  ${dim([p.healthScore === null ? '' : `health ${p.healthScore}`, analyzed].filter(Boolean).join(' · '))}`);
         console.log(`     ${standingLine(p)}`);
+        if (p.lastFailure) console.log(`     ${red(`The latest analysis failed (${p.lastFailure.at.slice(0, 16).replace('T', ' ')}): ${p.lastFailure.error}`)}`);
         if (p.standing?.next) console.log(`     Next: ${severityBadge(p.standing.next.severity)} ${p.standing.next.title}  ${dim(p.standing.next.id.slice(0, 8))}`);
         console.log('');
       }
@@ -268,36 +320,43 @@ export function registerProjectsCommand(program: Command): void {
       if (p.standing?.next) info(`${bold('Next:')}        ${p.standing.next.title} ${dim(p.standing.next.id.slice(0, 8))}`);
       info(`${bold('Health:')}      ${health(p, 20)}`);
       info(`${bold('Last analysis:')} ${p.lastAnalysis ?? 'never'}`);
+      if (p.lastFailure) warning(`The latest analysis failed (${p.lastFailure.at}): ${p.lastFailure.error}`);
       if (p.engineChanged) warning('This project was analyzed by a different version of Recurrsive: what it shows is what that version found. Analyze it again to see what this one finds.');
     });
 
   // ── projects analyze ─────────────────────────────────────────────────
-  // After a fix was pushed: the server reads the project again, at the repository and branch it has
+  // After a fix was pushed: the server reads each project again, at the repository and branch it has
   projects
-    .command('analyze [id]')
-    .description('Ask the server to analyze a project again, at the repository and branch it has (the project --project names, or the only one, when no id is given)')
-    .option('--wait', 'Wait until the analysis finishes: exit code 1 when it fails')
-    .option('--timeout <seconds>', 'Maximum time to wait with --wait', wholeNumber(), 600)
+    .command('analyze [projects...]')
+    .description('Ask the server to analyze projects, each named by its id or slug, at the repository and branch it has (the project --project names, or the only one, when none is given); a git URL, or a directory the server may read, becomes a project. They run one after another')
+    .option('--all', 'Every project of the server')
+    .option('--wait', 'Wait until each analysis finishes: exit code 1 when one fails')
+    .option('--timeout <seconds>', 'Maximum time to wait with --wait, for each', wholeNumber(), 600)
     .option('--explain', 'Have the server\'s model explain the open opportunities (it costs; refused while the server\'s analysis setting is off, unless an admin asks)')
     .option('--no-explain', 'Analyze without the model, whatever the server\'s setting says (with neither option, that setting decides)')
-    .option('--json', 'Output as JSON')
-    .action(async (id: string | undefined, opts: { wait?: boolean; timeout: number; explain?: boolean; json?: boolean }) => {
-      const named = id ? `?project=${encodeURIComponent(id)}` : '';
-      const again = `recurrsive projects analyze${id ? ` ${id}` : ''} --wait`;
+    .option('--json', 'Output as JSON: one result, or a list of them when several are asked for')
+    .action(async (words: string[], opts: { all?: boolean; wait?: boolean; timeout: number; explain?: boolean; json?: boolean }) => {
       const say = (line: string): void => {
         if (!opts.json) info(dim(line));
       };
-      const asked = await askedToAnalyze(named, opts.explain, opts.wait === true, say);
-      if (!asked) return;
-      const { project } = asked;
-      // The project as the server named it in its answer; before that, as the request named it
-      const scope = project ? `?project=${encodeURIComponent(project.id)}` : named;
-      const ended = opts.wait ? await waitedFor(scope, asked.status, opts.timeout, again, say) : { status: asked.status };
-      if (!ended) return;
-
-      if (opts.json) console.log(JSON.stringify({ ...(project ? { project } : {}), ...ended }, null, 2));
-      if (opts.wait) concluded(ended, project?.slug ?? id, opts.json === true);
-      else if (!opts.json) info(`${dim('Wait for it with')} ${cyan(again)}`);
+      const named = await wordsOf(words, opts.all === true);
+      if (!named) return;
+      const several = named.length > 1;
+      const asked = await askedForEach(named, (target) => askedToAnalyze(target, opts.explain, opts.wait === true, say));
+      const again = `recurrsive projects analyze${opts.all ? ' --all' : named.map((w) => ` ${w}`).join('')} --wait`;
+      const results: Array<{ project?: Asked['project']; status: AnalysisStatus; run?: RecordedRun }> = [];
+      for (const { word, target, answer } of asked) {
+        const { project } = answer;
+        // The project as the server named it in its answer; before that, as the request named it
+        const ended = opts.wait ? await waitedFor(project ? `?project=${encodeURIComponent(project.id)}` : target.query, answer.status, opts.timeout, again, say) : { status: answer.status };
+        if (!ended) continue;
+        results.push({ ...(project ? { project } : {}), ...ended });
+        if (opts.wait) concluded(ended, project?.slug ?? word, opts.json === true, several ? `${project?.name ?? word}: ` : '');
+      }
+      if (opts.json) {
+        if (several || opts.all) console.log(JSON.stringify(results, null, 2));
+        else if (results[0]) console.log(JSON.stringify(results[0], null, 2));
+      } else if (!opts.wait && asked.length > 0) info(`${dim('Wait for ' + (several ? 'them' : 'it') + ' with')} ${cyan(again)}`);
     });
 
   // ── projects report ──────────────────────────────────────────────────

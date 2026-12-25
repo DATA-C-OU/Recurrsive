@@ -21,7 +21,7 @@ describe('website CLI reference', () => {
     const scopes = new Map(buildReference(createProgram()).commands.map((c) => [c.name.split('|')[0]!, c.scope]));
     // What reads the project's directory is local, the working tree's change included; what needs a sign-in is the server's
     for (const name of ['init', 'analyze', 'opportunities', 'graph', 'report', 'gate', 'change']) expect(scopes.get(name), name).toBe('local');
-    for (const name of ['projects', 'batch', 'audit', 'webhooks', 'login', 'logout', 'whoami']) expect(scopes.get(name), name).toBe('server');
+    for (const name of ['projects', 'audit', 'webhooks', 'login', 'logout', 'whoami']) expect(scopes.get(name), name).toBe('server');
     expect([...scopes.values()].every((s) => s === 'local' || s === 'server')).toBe(true);
   });
 });

@@ -94,7 +94,7 @@ function navigationPages(block) {
   return pages;
 }
 /** The workspace's pages, and those reached from them rather than from the navigation. */
-const WORKSPACE = [...new Set([...navigationPages('WORKSPACE_NAV'), '/projects', '/account', '/batch', NOT_THERE])];
+const WORKSPACE = [...new Set([...navigationPages('WORKSPACE_NAV'), '/projects', '/account', NOT_THERE])];
 const PROJECT = navigationPages('PROJECT_NAV');
 /** The detail pages a project's lists link to: the first of each is visited. */
 const DETAILS = [['/opportunities', /\/opportunities\/[^/?#]+$/], ['/findings', /\/findings\/[^/?#]+$/], ['/system-map?tab=entities', /\/system-map\/[^/?#]+$/]];

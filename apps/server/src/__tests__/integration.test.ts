@@ -316,61 +316,6 @@ describe('Flow: Webhook Lifecycle (register → list → test → deliveries →
 });
 
 // ===========================================================================
-// Flow 3: Batch Lifecycle
-// ===========================================================================
-
-describe('Flow: Batch Lifecycle (start → status → history)', async () => {
-  let batchId: string;
-
-  it('13. POST /api/v1/batch/analyze starts a batch', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/batch/analyze',
-      payload: { projects: ['/project-alpha', '/project-beta', '/project-gamma'] },
-    });
-    expect(res.statusCode).toBe(202);
-    const body = res.json().data;
-    expect(body).toHaveProperty('batch_id');
-    expect(body).toHaveProperty('projects');
-    expect(body).toHaveProperty('status');
-    expect(body.status).toBe('pending');
-    expect(body.projects).toHaveLength(3);
-    batchId = body.batch_id;
-  });
-
-  it ('14. GET /api/v1/batch/status/:id returns batch status', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'GET',
-      url: `/api/v1/batch/status/${batchId}`,
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body).toHaveProperty('data');
-    expect(body.data).toHaveProperty('batch_id');
-    expect(body.data.batch_id).toBe(batchId);
-    expect(body.data).toHaveProperty('status');
-    expect(body.data).toHaveProperty('projects');
-  });
-
-  it ('15. GET /api/v1/batch/history includes the batch in history', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'GET',
-      url: '/api/v1/batch/history',
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body).toHaveProperty('data');
-    expect(body).toHaveProperty('total');
-    expect(Array.isArray(body.data)).toBe(true);
-    const found = body.data.find((b: { batch_id: string }) => b.batch_id === batchId);
-    expect(found).toBeDefined();
-  });
-});
-
-// ===========================================================================
 // Flow 4: Config + Notifications
 // ===========================================================================
 

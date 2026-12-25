@@ -71,17 +71,19 @@ describe('what the server keeps', () => {
   /** Names given to a table in one file, or exported to others. */
   const constants = (text: string): Map<string, string> => new Map([...text.matchAll(/const ([A-Z][A-Z_]*) = '([a-z_]+)'/g)].map((m) => [m[1]!, m[2]!]));
   const everywhere = new Map(files.flatMap((file) => [...constants(read(file))].filter(([name]) => name !== 'TABLE')));
-  const tables = new Set<string>();
+  const uses = new Map<string, Set<string>>();
   const unnamed: string[] = [];
   for (const file of files) {
     const text = code(read(file));
     const here = constants(text);
-    for (const m of text.matchAll(/\bstore\.(?:get|set|append|insertIfAbsent|update|all|entries|delete|count|trim|list|recent)(?:<(?:[^<>()]|<[^<>()]*>)*>)?\(\s*(?:'([a-z_]+)'|([A-Za-z_]+))/g)) {
-      const table = m[1] ?? here.get(m[2]!) ?? everywhere.get(m[2]!);
-      if (table) tables.add(table);
-      else unnamed.push(`${relative('apps/server/src', file)}: ${m[2]}`);
+    for (const m of text.matchAll(/\bstore\.(get|set|append|insertIfAbsent|update|all|entries|delete|count|trim|list|recent)(?:<(?:[^<>()]|<[^<>()]*>)*>)?\(\s*(?:'([a-z_]+)'|([A-Za-z_]+))/g)) {
+      const table = m[2] ?? here.get(m[3]!) ?? everywhere.get(m[3]!);
+      if (table) uses.set(table, (uses.get(table) ?? new Set()).add(m[1]!));
+      else unnamed.push(`${relative('apps/server/src', file)}: ${m[3]}`);
     }
   }
+  // A table of an earlier version that is only emptied keeps nothing
+  const tables = new Set([...uses].filter(([, how]) => [...how].some((h) => h !== 'entries' && h !== 'delete')).map(([table]) => table));
 
   it('every table something is stored in has its line', () => {
     expect(tables.size).toBeGreaterThan(20);
@@ -98,7 +100,6 @@ describe('what the server keeps', () => {
     expect(until).toContain(`the last ${limit('run-history.ts', /MAX_OUTCOMES = ([\d_]+)/)} verified outcomes`);
     expect(until).toContain(`last ${limit('routes/scheduling.ts', /MAX_RUNS = ([\d_]+)/)} runs, and the ${limit('routes/scheduling.ts', /MAX_STORED_FILES = ([\d_]+)/)} newest files`);
     expect(until).toContain(`last ${limit('deliveries/webhooks.ts', /'webhook_deliveries', ([\d_]+)/)} webhook deliveries, ${limit('push-hook.ts', /MAX_DELIVERIES = ([\d_]+)/)} pushes received and ${limit('deliveries/notifications.ts', /MAX_HISTORY = ([\d_]+)/)} Slack messages`);
-    expect(until).toContain(`last ${limit('routes/batch.ts', /MAX_HISTORY = ([\d_]+)/)} batches`);
     expect(until).toContain(`${Number(limit('middleware/sessions.ts', /'SESSION_MAX_AGE_HOURS'\] \?\? (\d+)/)) / 24} days at most`);
     expect(read('apps/server/src/backup.ts')).toContain('DEFAULT_BACKUP_KEEP = 7');
   });

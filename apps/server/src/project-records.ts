@@ -34,6 +34,8 @@ export interface ProjectRecord {
    */
   lookupVulnerabilities?: boolean | null;
   lastAnalysis: string | null;
+  /** The analysis after it failed, and why: what the project shows is what the one before found. Null or absent once one completes. */
+  lastFailure?: { at: string; error: string } | null;
   /**
    * The code that made the latest analysis's findings (the engine's
    * `engineVersion`); absent on a project analyzed before runs recorded it.
@@ -55,11 +57,12 @@ export interface ProjectRecord {
 export function shown<P extends ProjectRecord>(project: P, standing: ProjectStanding | null): P & {
   commitsUrl: string | null;
   engineChanged: boolean;
+  lastFailure: { at: string; error: string } | null;
   /** Whether it passes its gate and what its inbox asks, counted; null until it has been analyzed. */
   standing: ProjectStanding | null;
 } {
   const host = hostedRepository(project.repository);
-  return { ...project, commitsUrl: host ? commitUrl(host, '') : null, engineChanged: project.lastAnalysis !== null && project.engineVersion !== engineVersion(), standing };
+  return { ...project, commitsUrl: host ? commitUrl(host, '') : null, engineChanged: project.lastAnalysis !== null && project.engineVersion !== engineVersion(), lastFailure: project.lastFailure ?? null, standing };
 }
 
 export function slugify(name: string): string {

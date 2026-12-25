@@ -125,13 +125,20 @@ export async function updateDelivery(delivery: PushDelivery): Promise<void> {
 /**
  * Close every delivery still `queued` whose server process has stopped (a
  * running one, `stillRunning`, records its own end): the analyses it started
- * were interrupted. Returns how many.
+ * were interrupted, or, of projects in `askedAgain`, wait again. Returns how
+ * many.
  */
-export async function closeQueuedDeliveries(message: string, stillRunning: (delivery: PushDelivery) => boolean): Promise<number> {
+export async function closeQueuedDeliveries(message: string, stillRunning: (delivery: PushDelivery) => boolean, askedAgain: ReadonlySet<string>): Promise<number> {
   let closed = 0;
   for (const [id, delivery] of await store.entries<PushDelivery>(DELIVERIES)) {
     if (delivery.result !== 'queued' || stillRunning(delivery)) continue;
-    await store.set<PushDelivery>(DELIVERIES, id, { ...delivery, result: 'failed', message });
+    const again = delivery.projects.length > 0 && delivery.projects.every((p) => askedAgain.has(p.id));
+    await store.set<PushDelivery>(DELIVERIES, id, {
+      ...delivery,
+      ...(again
+        ? { result: 'already_queued', message: `The server restarted; the analysis of ${delivery.projects.map((p) => p.name).join(', ')} was asked for again and includes this push.` }
+        : { result: 'failed', message }),
+    });
     closed++;
   }
   return closed;

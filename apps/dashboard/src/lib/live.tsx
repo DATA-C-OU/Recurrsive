@@ -19,7 +19,7 @@
  * in. What changed meanwhile is read once it is back.
  *
  * Reading again is bounded: a burst of events is one read, a stream of them
- * (a batch) one read every three seconds, and a tab nobody is looking at
+ * (projects analyzed one after another) one read every three seconds, and a tab nobody is looking at
  * reads nothing until it is looked at again.
  */
 
@@ -42,7 +42,7 @@ export interface LiveEvent {
 const CHANGES: ReadonlySet<string> = new Set(['analysis:started', 'analysis:complete', 'analysis:error', 'opportunity:updated', 'opportunity:issue']);
 /** Several events in quick succession (a run ending and the next starting) are one reason to read again. */
 const SETTLE_MS = 300;
-/** While events keep coming (a batch working through its projects), pages read again this often at most. */
+/** While events keep coming (several projects analyzed one after another), pages read again this often at most. */
 const MIN_GAP_MS = 3000;
 const FIRST_RETRY_MS = 1000;
 const MAX_RETRY_MS = 30_000;

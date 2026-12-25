@@ -31,7 +31,7 @@ import { state } from './state.js';
  *   directory of this machine (`analyze_project` first), and the graph,
  *   findings, opportunities, health and gate tools that read that run
  * - **Server-backed tools** that read or change a Recurrsive server's data
- *   through its API (projects, timeline, search, reports, batches, webhooks,
+ *   through its API (projects, timeline, search, reports, analyses, webhooks,
  *   audit log, secret metadata), configured with `RECURRSIVE_API_URL` and
  *   `RECURRSIVE_API_KEY`
  * - **Resources** for the local analysis (health, top opportunities, the

@@ -9,7 +9,7 @@
  * reading never changes behind their back (a push or a schedule analyzing
  * another project does not move it).
  *
- * This module is also the one way an analysis starts (a person, a batch, a
+ * This module is also the one way an analysis starts (a person, a
  * schedule or a push): one analysis runs at a time, because each one uses a
  * full CPU core and memory proportional to the repository. The others wait
  * in one line, in the order they were asked for, and each can say how many
@@ -18,7 +18,7 @@
 
 import * as path from 'node:path';
 import type { FastifyRequest } from 'fastify';
-import { createLogger, nowISO, plural } from '@recurrsive/core';
+import { createLogger, generateId, nowISO, plural } from '@recurrsive/core';
 import { store } from './store.js';
 import { rename, rm } from 'node:fs/promises';
 import { assertFetchable, cloneRepository, removeClone, repositoryHeads, RepositoryTooLargeError } from './checkout.js';
@@ -42,7 +42,7 @@ const MAX_OPEN = 8;
 /** What the store keeps of a project's analyses, each under the path it is analyzed at: what goes when it is deleted, and follows it when it moves. */
 const KEPT_BY_PATH = ['analysis_cache', 'analysis_code', 'analysis_history', 'outcomes', STANDINGS] as const;
 
-export type AnalysisTrigger = 'manual' | 'batch' | 'schedule' | 'push';
+export type AnalysisTrigger = 'manual' | 'schedule' | 'push';
 
 export interface AnalysisRequest {
   /** The project to analyze again, by id or slug, at the address and branch it has: what a request says when it gives no address. */
@@ -70,6 +70,20 @@ export interface RunningAnalysis {
   instance?: string;
 }
 
+/** Where the analyses that wait for their turn are recorded, until each has it. */
+export const WAITING_ANALYSES = 'waiting_analyses';
+
+/** What is recorded of a waiting analysis: enough to ask for it again when the server that had it stopped. */
+interface WaitingAnalysis {
+  request: AnalysisRequest;
+  analysedPath: string;
+  name: string;
+  /** Its place in the line, in the order they were asked for. */
+  at: number;
+  /** The server process it waits in (instance.ts): asked for again only once that process has stopped. */
+  instance: string;
+}
+
 export interface StartedAnalysis {
   project: ProjectRecord;
   state: ServerState;
@@ -81,6 +95,12 @@ export interface StartedAnalysis {
 export type AskedAnalysis =
   | { started: StartedAnalysis }
   | { waiting: { project: ProjectRecord; ahead: number } };
+
+/** An analysis's turn: what gives the next one its own, and the record of its wait, when it waited. */
+interface Turn {
+  release: () => void;
+  waited: string | null;
+}
 
 /** Where an analysis runs and what it is called. */
 interface AnalysisTarget {
@@ -149,6 +169,12 @@ export class ProjectStates {
   private turnHeld = false;
   /** Set once the server is closing: no analysis or graph write starts after it. */
   private stopping = false;
+  /** What was asked for by the analysis that has the turn. */
+  private asked: { request: AnalysisRequest; target: AnalysisTarget } | null = null;
+  /** The record by which the analysis a closing server stops is asked for again. */
+  private askAfterStop: string | null = null;
+  /** The place last given in the line, as it is recorded. */
+  private lastPlace = 0;
   /** The analyzed paths of what waits for its turn, first in line first. */
   private readonly line: string[] = [];
   /** The analyzed path of what has the turn. */
@@ -276,7 +302,7 @@ export class ProjectStates {
   async ask(request: AnalysisRequest): Promise<AskedAnalysis> {
     this.assertTaking();
     const target = await this.requested(request);
-    if (!this.turnHeld && this.line.length === 0) return { started: await this.run(request, target, this.turnFor(target.analysedPath)) };
+    if (!this.turnHeld && this.line.length === 0) return { started: await this.run(request, target, this.turnFor(request, target)) };
     if (this.turnOf === target.analysedPath && this.running) {
       throw new HttpError(409, `${this.running.name} is being analyzed now; its results follow when it finishes.`, 'ANALYSIS_RUNNING');
     }
@@ -293,12 +319,17 @@ export class ProjectStates {
     const waits = this.placeOf(target.analysedPath);
     if (waits !== null) return { waiting: { project, ahead: waits } };
     const ahead = this.line.length + (this.turnHeld ? 1 : 0);
-    const turn = this.turnFor(target.analysedPath);
-    void inBackground(`Analysis of ${project.name}, waiting its turn`, () => this.run(request, target, turn).then(
-      (started) => started.done,
-      (err: unknown) => { logger.warn(`The analysis of ${project.name} that waited its turn did not start: ${err instanceof Error ? err.message : String(err)}`); },
-    ));
+    this.inLine(request, target, project.name);
     return { waiting: { project, ahead } };
+  }
+
+  /** Take a place in the line now, and run when its turn comes, with nobody left waiting on it: that it did not start is logged. */
+  private inLine(request: AnalysisRequest, target: AnalysisTarget, name: string): void {
+    const turn = this.turnFor(request, target);
+    void inBackground(`Analysis of ${name}, waiting its turn`, () => this.run(request, target, turn).then(
+      (started) => started.done,
+      (err: unknown) => { logger.warn(`The analysis of ${name} that waited its turn did not start: ${err instanceof Error ? err.message : String(err)}`); },
+    ));
   }
 
   /**
@@ -320,7 +351,7 @@ export class ProjectStates {
   }
 
   /**
-   * Start an analysis and wait for its turn: what a batch, a schedule and a
+   * Start an analysis and wait for its turn: what a schedule and a
    * push do, up to RECURRSIVE_MAX_QUEUED_ANALYSES waiting (429 beyond). A
    * person's request goes through `ask`, which answers before the turn.
    *
@@ -329,14 +360,15 @@ export class ProjectStates {
   async start(request: AnalysisRequest): Promise<StartedAnalysis> {
     this.assertTaking();
     const target = await this.requested(request);
-    return this.run(request, target, this.turnFor(target.analysedPath));
+    return this.run(request, target, this.turnFor(request, target));
   }
 
   /** An analysis from its turn on: the record of what runs, the clone, the project, and the run in the background. */
-  private async run(request: AnalysisRequest, target: AnalysisTarget, turn: Promise<() => void>): Promise<StartedAnalysis> {
-    const release = await turn;
+  private async run(request: AnalysisRequest, target: AnalysisTarget, turn: Promise<Turn>): Promise<StartedAnalysis> {
+    const { release, waited } = await turn;
     // Said with nothing awaited since the turn was taken: at no moment does the server read as running and queuing nothing
     this.running = { projectId: '', name: target.name, trigger: request.trigger };
+    this.asked = { request, target };
     const startedAt = nowISO();
     let includeReasoning = false;
     let cloned: string | null = null;
@@ -349,6 +381,7 @@ export class ProjectStates {
       includeReasoning = request.includeReasoning ?? (await getAnalysisSettings()).enable_reasoning ?? false;
       const { analysedPath, name, branch } = target;
       await store.set<RunningAnalysis>(RUNNING_ANALYSES, analysedPath, { analysedPath, name, trigger: request.trigger, startedAt, includeReasoning, instance: INSTANCE });
+      if (waited) await store.delete(WAITING_ANALYSES, waited);
       // A project the server has says that its analysis began before its repository is fetched: a clone can take minutes
       const known = (await store.all<ProjectRecord>('projects')).find((p) => analysedPathOfProject(p) === analysedPath);
       if (known) begunState = await this.begin(known, analysedPath, request.trigger, target.gitUrl ? 'Fetching the repository…' : undefined);
@@ -360,7 +393,11 @@ export class ProjectStates {
 
       const clone = cloned;
       const done = inBackground(`Analysis of ${project.name}`, () => state.runAnalysis(request.analyzers, includeReasoning)
-        .finally(() => this.ended(analysedPath, clone, release)));
+        .finally(async () => {
+          // It completed while the server was closing: there is nothing to ask for again
+          if (this.askAfterStop && state.getAnalysisStatus().phase === 'complete') await store.delete(WAITING_ANALYSES, this.askAfterStop);
+          await this.ended(analysedPath, clone, release);
+        }));
       return { project, state, done };
     } catch (err) {
       // Recorded while it still has the turn: the next analysis of the same project starts from a status that is not this one's
@@ -403,41 +440,92 @@ export class ProjectStates {
 
   /**
    * Wait for this analysis's turn, counted in the queue while it waits. Checked and counted with
-   * nothing awaited between, so two requests cannot both take the last place. Returns what gives
-   * the next one its turn.
+   * nothing awaited between, so two requests cannot both take the last place.
    */
-  private async turnFor(analysedPath: string): Promise<() => void> {
+  private async turnFor(request: AnalysisRequest, target: AnalysisTarget): Promise<Turn> {
     this.assertCanQueue();
+    const { analysedPath } = target;
+    const waits = this.turnHeld || this.line.length > 0;
     this.line.push(analysedPath);
     let next!: () => void;
     const turn = this.tail;
     this.tail = new Promise<void>((r) => { next = r; });
+    // Recorded while it waits: a restart asks for it again
+    const kept = waits ? this.keepWaiting(request, target) : Promise.resolve(null);
     await turn;
     this.line.splice(this.line.indexOf(analysedPath), 1);
     this.turnHeld = true;
     this.turnOf = analysedPath;
     this.begun = false;
-    return () => {
+    const release = (): void => {
       this.turnHeld = false;
       this.turnOf = null;
       this.begun = false;
       next();
     };
+    return { release, waited: await kept };
+  }
+
+  /** Record that an analysis waits, and where in the line; null for a schedule's, which its next time asks for again. */
+  private async keepWaiting(request: AnalysisRequest, { analysedPath, name }: AnalysisTarget, first = false): Promise<string | null> {
+    if (request.trigger === 'schedule') return null;
+    const id = generateId();
+    // No two of the same moment, so that the order they were asked in is the order they are read in
+    this.lastPlace = Math.max(Date.now(), this.lastPlace + 1);
+    const at = first ? 0 : this.lastPlace;
+    try {
+      await store.set<WaitingAnalysis>(WAITING_ANALYSES, id, { request, analysedPath, name, at, instance: INSTANCE });
+      return id;
+    } catch (err) {
+      logger.warn(`Could not record that the analysis of ${name} waits; a restart would lose it: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    }
+  }
+
+  /**
+   * Ask again for the analyses that waited in a server process that has
+   * stopped, and for the one a closing server stopped: each stands in line
+   * again, in the order it was asked for, before the first one's repository is
+   * fetched, so a server that stops soon after loses none. Returns the
+   * analyzed paths asked for.
+   */
+  async askAgain(stillRunning: (instance: string | undefined) => boolean): Promise<Set<string>> {
+    const left = (await store.entries<WaitingAnalysis>(WAITING_ANALYSES)).filter(([, waiting]) => !stillRunning(waiting.instance)).sort(([, a], [, b]) => a.at - b.at);
+    const asked = new Set<string>();
+    for (const [id, { request, analysedPath, name }] of left) {
+      try {
+        const target = await this.requested(request);
+        // Taken, then asked for: of two servers starting, one asks
+        if (this.stopping || !await store.delete(WAITING_ANALYSES, id)) continue;
+        // Somebody may have asked for it since
+        if (this.placeOf(target.analysedPath) === null) this.inLine(request, target, name);
+        asked.add(analysedPath);
+      } catch (err) {
+        if (!(err instanceof HttpError)) throw err;
+        // Its project is gone, or its directory is no longer one the server may read
+        await store.delete(WAITING_ANALYSES, id);
+        logger.warn(`The analysis of ${name} that waited when the server stopped was not asked for again: ${err.message}`);
+      }
+    }
+    return asked;
   }
 
   /**
    * The server is closing: no analysis and no graph write starts from now on
    * (each is refused with 503 SERVER_STOPPING, a queued one when its turn
-   * comes). What runs is stopped by the server's close, and records how it
-   * ended.
+   * comes). What runs is stopped by the server's close, records how it ended,
+   * and is asked for again when the server is back, before what waited behind
+   * it: nothing of its own stopped it.
    */
-  stopTaking(): void {
+  async stopTaking(): Promise<void> {
     this.stopping = true;
+    this.askAfterStop = this.running && this.asked ? await this.keepWaiting(this.asked.request, this.asked.target, true) : null;
   }
 
   /** Analyses start again (a server starting in a process where another closed). */
   startTaking(): void {
     this.stopping = false;
+    this.askAfterStop = null;
   }
 
   /** @throws {HttpError} 503 SERVER_STOPPING once the server is closing. */
@@ -455,6 +543,7 @@ export class ProjectStates {
   /** An analysis ended (recorded in its history, or refused before it ran): nothing runs, and nothing is left to recover. */
   private async finished(analysedPath: string): Promise<void> {
     this.running = null;
+    this.asked = null;
     await store.delete(RUNNING_ANALYSES, analysedPath).catch((err: unknown) => logger.warn(`Could not clear the record of the running analysis: ${err instanceof Error ? err.message : String(err)}`));
   }
 

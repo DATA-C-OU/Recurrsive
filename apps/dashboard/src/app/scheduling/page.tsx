@@ -290,7 +290,7 @@ export default function SchedulingPage() {
   return (
     <Page
       title="Schedules"
-      subtitle="Reports generated on a cron schedule"
+      subtitle="Reports at the times you choose, each after its project is analyzed again"
       actions={
         canEdit && !creating ? (
           <button type="button" onClick={() => setCreating(true)} className={buttonClass("primary", "sm")}>
@@ -311,7 +311,7 @@ export default function SchedulingPage() {
       )}
       <DataView state={schedules} loadingLabel="Loading schedules…" isEmpty={isEmptyList} empty={<EmptyState
             title="No schedules"
-            description={canEdit ? "A schedule re-analyzes a project at the times you choose." : "A schedule re-analyzes a project at the times an analyst or admin chooses."}
+            description={canEdit ? "A schedule analyzes a project again at the times you choose and keeps the report of each run here." : "A schedule analyzes a project again at the times an analyst or admin chooses and keeps the report of each run here."}
             action={
               canEdit && !creating ? (
                 <button type="button" onClick={() => setCreating(true)} className={buttonClass("primary", "sm")}>
@@ -330,39 +330,42 @@ export default function SchedulingPage() {
         )}
       </DataView>
 
-      <Section title="Run history">
-        <DataView state={history} loadingLabel="Loading runs…" isEmpty={(p) => p.data.length === 0} empty={<p className="text-sm text-muted">No runs yet.</p>}>
-          {(page) => {
-            const names = new Map((schedules.data ?? []).map((s) => [s.id, s.name]));
-            return (
-              <ul className="divide-y divide-line">
-                {page.data.map((r) => (
-                  <li key={r.id} className="flex flex-wrap justify-between gap-2 py-2.5 text-sm">
-                    <span className="text-ink">
-                      {names.get(r.scheduleId) ?? r.scheduleId} ({r.project.name}) · {r.status === "generating" ? "running…" : r.status}
-                      {r.reanalyzed && <span className="text-muted"> · re-analyzed</span>}
-                      {r.error && <span className="text-danger"> · {r.error}</span>}
-                      {r.files.map((f) => (
-                        <a
-                          key={f.format}
-                          href={f.downloadUrl}
-                          className="ml-2 text-link"
-                          download
-                        >
-                          {f.format}
-                        </a>
-                      ))}
-                    </span>
-                    <span className="text-xs text-muted">
-                      {formatDateTime(r.startedAt)} · {formatDuration(r.durationMs)} · {formatBytes(r.sizeBytes)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            );
-          }}
-        </DataView>
-      </Section>
+      {/* While there is no schedule there is no run to look for */}
+      {((schedules.data?.length ?? 0) > 0 || (history.data?.data.length ?? 0) > 0) && (
+        <Section title="Run history">
+          <DataView state={history} loadingLabel="Loading runs…" isEmpty={(p) => p.data.length === 0} empty={<p className="text-sm text-muted">No runs yet.</p>}>
+            {(page) => {
+              const names = new Map((schedules.data ?? []).map((s) => [s.id, s.name]));
+              return (
+                <ul className="divide-y divide-line">
+                  {page.data.map((r) => (
+                    <li key={r.id} className="flex flex-wrap justify-between gap-2 py-2.5 text-sm">
+                      <span className="text-ink">
+                        {names.get(r.scheduleId) ?? r.scheduleId} ({r.project.name}) · {r.status === "generating" ? "running…" : r.status}
+                        {r.reanalyzed && <span className="text-muted"> · re-analyzed</span>}
+                        {r.error && <span className="text-danger"> · {r.error}</span>}
+                        {r.files.map((f) => (
+                          <a
+                            key={f.format}
+                            href={f.downloadUrl}
+                            className="ml-2 text-link"
+                            download
+                          >
+                            {f.format}
+                          </a>
+                        ))}
+                      </span>
+                      <span className="text-xs text-muted">
+                        {formatDateTime(r.startedAt)} · {formatDuration(r.durationMs)} · {formatBytes(r.sizeBytes)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              );
+            }}
+          </DataView>
+        </Section>
+      )}
     </Page>
   );
 }
