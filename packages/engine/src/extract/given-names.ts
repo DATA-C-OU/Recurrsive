@@ -89,13 +89,22 @@ export class GivenNames {
     }
   }
 
-  /** The name a name is in its file, by the longest part of it that is another there, with what follows: `checks.cat` → `checkCat`. */
-  private otherName(file: string, name: string): string | undefined {
+  /**
+   * The name a name is in its file, by the longest part of it that is another there, with what follows: `checks.cat` → `checkCat`.
+   * One search takes each step once: what a file gives under a name may be something of what it has under that name
+   * (`module.exports = { home: home.home }`), and two may be something of each other. Followed again, the name would
+   * grow at each step, for ever.
+   */
+  private otherName(file: string, name: string, seen: Set<string>): string | undefined {
     const same = this.same.get(file);
     if (!same) return undefined;
     for (let end = name.length; end > 0; end = name.lastIndexOf('.', end - 1)) {
-      const is = same.get(name.slice(0, end));
-      if (is !== undefined) return `${is}${name.slice(end)}`;
+      const part = name.slice(0, end);
+      const is = same.get(part);
+      const step = `${file}\0${part}\0is`;
+      if (is === undefined || seen.has(step)) continue;
+      seen.add(step);
+      return `${is}${name.slice(end)}`;
     }
     return undefined;
   }
@@ -107,7 +116,7 @@ export class GivenNames {
     seen.add(key);
     const own = declared.in(file, name) ?? this.declaredBeside(file, name, declared);
     if (own) return own;
-    const other = this.otherName(file, name);
+    const other = this.otherName(file, name, seen);
     const asOther = other === undefined ? [] : this.find(file, other, declared, seen);
     if (asOther.length > 0) return asOther;
     const [root = '', ...rest] = name.split('.');
@@ -157,7 +166,7 @@ export class GivenNames {
     const [root = '', ...rest] = name.split('.');
     // `import checks from './checks'` takes the whole of a module that gives itself as one (`module.exports = { cat }`)
     for (const as of whole ? ['*', 'default'] : root === 'default' ? [name, rest.join('.')] : [name]) {
-      const other = this.otherName(file, as) ?? (as !== name && !whole ? as : undefined);
+      const other = this.otherName(file, as, seen) ?? (as !== name && !whole ? as : undefined);
       const found = other === undefined ? [] : this.find(file, other, declared, seen);
       if (found.length > 0) return found;
     }
