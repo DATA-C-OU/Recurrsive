@@ -1,7 +1,7 @@
 {
  "made": {
   "on": "2026-12-25",
-  "by": "3be3642f7a",
+  "by": "495940015e",
   "cores": 4
  },
  "example": {
@@ -12,7 +12,7 @@
    "repository": "https://github.com/OWASP/NodeGoat",
    "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8"
   },
-  "analyzed_at": "2026-12-25T21:33:38.474Z",
+  "analyzed_at": "2026-12-25T21:50:39.109Z",
   "findings": 8,
   "rules": 55,
   "gate": {
@@ -1825,7 +1825,7 @@
    "commit": "ade9cd1f91",
    "files": 536,
    "lines": 7645,
-   "seconds": 2,
+   "seconds": 2.1,
    "findings": 84,
    "opportunities": 17
   },
@@ -1837,7 +1837,7 @@
    "commit": "2ce4a9b3f6",
    "files": 1500,
    "lines": 71304,
-   "seconds": 7.8,
+   "seconds": 7.7,
    "findings": 121,
    "opportunities": 29
   },
@@ -1846,10 +1846,10 @@
    "what": "this product, by itself",
    "language": "TypeScript",
    "repository": "https://github.com/DATA-C-OU/Recurrsive",
-   "commit": "3be3642f7a",
+   "commit": "495940015e",
    "files": 1204,
-   "lines": 100325,
-   "seconds": 18.3,
+   "lines": 100383,
+   "seconds": 17.5,
    "findings": 5,
    "opportunities": 2
   }
