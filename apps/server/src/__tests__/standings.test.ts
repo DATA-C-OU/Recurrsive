@@ -5,6 +5,7 @@
  * real server, engine and store.
  */
 
+import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,6 +13,7 @@ import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import type { ProjectInbox, ProjectStanding } from '@recurrsive/engine';
 import { createServer } from '../index.js';
+import type { ProjectRecord } from '../project-records.js';
 import { refreshStandings, STANDINGS } from '../standings.js';
 import { store } from '../store.js';
 import { eventually } from './helpers/eventually.js';
@@ -20,11 +22,12 @@ import { signIn } from './helpers/sign-in.js';
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 const auth = { authorization: `Bearer ${(await signIn('admin', 'standings-admin')).token}` };
 
-interface Listed { id: string; name: string; standing: ProjectStanding | null }
+interface Listed { id: string; name: string; standing: ProjectStanding | null; commit: string | null }
 let app: FastifyInstance;
 let work = '';
 let busy: Listed;
 let calm: Listed;
+let head = '';
 
 const get = async (url: string) => (await app.inject({ method: 'GET', url, headers: auth })).json().data;
 const listed = (): Promise<Listed[]> => get('/api/v1/projects');
@@ -55,6 +58,11 @@ beforeAll(async () => {
   await cp(FIXTURE, join(work, 'zeta'), { recursive: true });
   await mkdir(join(work, 'alpha/src'), { recursive: true });
   await writeFile(join(work, 'alpha/src/sum.ts'), 'export const sum = (a: number, b: number): number => a + b;\nconsole.log(sum(1, 2));\n');
+  const git = (...args: string[]) => execFileSync('git', ['-C', join(work, 'alpha'), '-c', 'user.name=A', '-c', 'user.email=a@example.test', ...args], { encoding: 'utf8' }).trim();
+  git('init', '--quiet');
+  git('add', '--all');
+  git('commit', '--quiet', '-m', 'a sum');
+  head = git('rev-parse', 'HEAD');
   process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
@@ -119,6 +127,15 @@ describe('where each project stands', () => {
     expect((await one(busy.id)).standing).toBeNull();
     await refreshStandings();
     expect((await one(busy.id)).standing).toEqual(kept.standing);
+  });
+
+  it('comes with the commit it was analyzed at, read from the results for a project analyzed before that was kept', async () => {
+    expect([busy.commit, calm.commit]).toEqual([null, head]);
+    const { commit: _commit, ...before } = (await store.get<ProjectRecord>('projects', calm.id))!;
+    await store.set('projects', calm.id, before);
+    expect((await one(calm.id)).commit).toBeNull();
+    await refreshStandings();
+    expect(await one(calm.id)).toEqual(calm);
   });
 
   it('goes with the project', async () => {

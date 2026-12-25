@@ -154,7 +154,7 @@ describe('a rule that reads evidence gathered only when asked for', () => {
     expect(declared!.message).toBe('`ruamel-yaml` 0.17.0 has 1 known vulnerability: GHSA-aaaa (critical): Arbitrary code execution on load. Version 0.17.5 is the first that fixes it. Here, it is declared, and no file imports it.');
 
     const inTests = facts({ ...base, files: [py('tests/test_load.py', 'test')], imports: [imported('tests/test_load.py')] });
-    expect(rule.check(inTests, new FactIndex(inTests))[0]).toMatchObject({ severity: 'high', data: { reach: 'tests' } });
+    expect(rule.check(inTests, new FactIndex(inTests))[0]).toMatchObject({ severity: 'medium', data: { reach: 'development' } });
 
     const inProduct = facts({ ...base, files: [py('app/load.py', 'source')], imports: [imported('app/load.py')] });
     // the finding points at where the version is set, whoever imports the package, and lists the product files that do
@@ -188,8 +188,53 @@ describe('a rule that reads evidence gathered only when asked for', () => {
     });
     const [hit, ...others] = rule.check(f, new FactIndex(f));
     expect(others).toEqual([]);
-    expect(hit).toMatchObject({ severity: 'medium', locations: [{ file: 'old/package.json', line: 5 }], data: { reach: 'tests' } });
+    expect(hit).toMatchObject({ severity: 'medium', locations: [{ file: 'old/package.json', line: 5 }], data: { reach: 'development' } });
     expect(hit!.data).not.toHaveProperty('imported_in');
+  });
+
+  describe('says who brings a package nobody imports, and judges it by that', () => {
+    const advisory = { id: 'GHSA-dddd', aliases: [], ecosystem: 'npm' as const, package: 'shelljs', version: '0.8.4', summary: 'Improper privilege management', severity: 'critical' as const, url: 'https://osv.dev/vulnerability/GHSA-dddd' };
+    const lockfile = 'package-lock.json';
+    const by = (name: string, development: boolean, way: string[] = [], dir = '') => ({ name, development, dir, lockfile, path: [name, ...way, 'shelljs'] });
+    const asked = (broughtBy: NonNullable<NonNullable<ProjectFacts['vulnerabilities']>['broughtBy']>[string], more: Partial<ProjectFacts> = {}) => {
+      const f = facts({
+        vulnerabilities: { ...lookup([advisory]), broughtBy: { 'npm:shelljs@0.8.4': broughtBy } },
+        lockedPackages: [{ ecosystem: 'npm' as const, name: 'shelljs', version: '0.8.4', lockfile, line: 9 }], ...more,
+      });
+      const [hit] = rule.check(f, new FactIndex(f));
+      return { severity: hit!.severity, said: /Here, (.*)$/.exec(hit!.message)![1], data: hit!.data };
+    };
+    const inPackage = (path: string, role: 'source' | 'test', packageDir: string) => ({ ...file(path, role), packageDir });
+    const imported = (path: string, packageName: string, typeOnly = false) => ({ file: path, specifier: packageName, kind: 'package' as const, packageName, typeOnly, dynamic: false, loc: { file: path, line: 1, column: 1 } });
+
+    it('names the dependencies of the product, the nearest first, and the way there when there is one', () => {
+      expect(asked([by('release-it', false, ['a', 'b'])])).toMatchObject({ severity: 'high', said: 'it is installed for `release-it` (by way of `a`, `b`).', data: { reach: 'transitive', installed_for: ['release-it'] } });
+      expect(asked([by('z', false), by('b', false, ['c']), by('a', false, ['c']), by('d', false, ['e', 'f']), by('test-tool', true)])).toMatchObject({ severity: 'high', said: 'it is installed for `z`, `a`, `b` and 1 more.' });
+    });
+
+    it('is a warning at most where development alone installs it', () => {
+      expect(asked([by('jest', true, ['a'])])).toMatchObject({ severity: 'medium', said: 'it is installed for `jest` (by way of `a`), for development alone.', data: { reach: 'development' } });
+    });
+
+    it('is not for development alone when the product imports what its manifest says it develops with; a type does not run', () => {
+      const its = { files: [file('src/page.ts', 'source')] };
+      expect(asked([by('ui-kit', true)], { ...its, imports: [imported('src/page.ts', 'ui-kit')] })).toMatchObject({ severity: 'high', data: { reach: 'transitive' } });
+      expect(asked([by('ui-kit', true)], { ...its, imports: [imported('src/page.ts', 'ui-kit', true)] })).toMatchObject({ severity: 'medium', data: { reach: 'development' } });
+    });
+
+    it('is for development alone where the package that needs it holds tests alone, whatever it calls the dependency', () => {
+      const tests = [inPackage('tests/e2e/ui/login.spec.ts', 'test', 'tests/e2e/ui')];
+      expect(asked([by('playwright-kit', false, [], 'tests/e2e/ui')], { files: tests })).toMatchObject({ severity: 'medium', said: 'it is installed for `playwright-kit`, in `tests/e2e/ui`, which holds tests alone.' });
+      // A documentation site is a product like any other: what its directory is called says nothing
+      const site = [inPackage('apps/docs/app/page.tsx', 'source', 'apps/docs'), inPackage('apps/docs/app/page.test.tsx', 'test', 'apps/docs')];
+      expect(asked([by('mdx-kit', false, [], 'apps/docs')], { files: site })).toMatchObject({ severity: 'high', said: 'it is installed for `mdx-kit`.' });
+    });
+
+    it('runs in the product when a dependency of it needs what only tests import', () => {
+      const its = { files: [file('src/a.ts', 'source'), file('src/a.test.ts', 'test')], imports: [imported('src/a.test.ts', 'shelljs')] };
+      expect(asked([{ ...by('shelljs', true), path: ['shelljs'] }, by('express', false)], its)).toMatchObject({ severity: 'high', said: 'it is installed for `express`.' });
+      expect(asked([{ ...by('shelljs', true), path: ['shelljs'] }], its)).toMatchObject({ severity: 'medium', said: 'only tests and tooling import it.' });
+    });
   });
 });
 

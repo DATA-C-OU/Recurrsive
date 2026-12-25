@@ -9,7 +9,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { extractFacts } from '../index.js';
-import { lockedPackages, lockfileEcosystem, pythonPackageName } from '../extract/lockfiles.js';
+import { broughtBy, lockedPackages, lockfileEcosystem, pythonPackageName, type Declared } from '../extract/lockfiles.js';
 
 const brief = (path: string, content: string): string[] => lockedPackages(path, content).map((p) => `${p.name}@${p.version}${p.line ? `:${p.line}` : ''}`);
 
@@ -132,18 +132,31 @@ describe('what a lockfile installs', () => {
     expect(brief('requirements-dev.txt', 'pytest==7.4.0\n')).toEqual(['pytest@7.4.0:1']);
   });
 
-  it('says which ecosystem a file installs from, and lists nothing for a format it does not read or a file that does not parse', () => {
+  it('says which ecosystem a file installs from, and lists nothing for a format it does not read; a file that does not parse is an error, not an empty one', () => {
     expect(lockfileEcosystem('web/yarn.lock')).toBe('npm');
     expect(lockfileEcosystem('uv.lock')).toBe('pypi');
     expect(lockfileEcosystem('requirements/prod.txt')).toBeUndefined(); // only a file named requirements*.txt
     expect(lockfileEcosystem('bun.lock')).toBeUndefined();
     expect(lockedPackages('bun.lock', '{"packages":{}}')).toEqual([]);
-    expect(lockedPackages('package-lock.json', '{ not json')).toEqual([]);
-    expect(lockedPackages('pnpm-lock.yaml', 'packages: [unclosed')).toEqual([]);
+    expect(() => lockedPackages('package-lock.json', '{ not json')).toThrow();
+    expect(() => lockedPackages('pnpm-lock.yaml', 'packages: [unclosed')).toThrow();
   });
 
   it('compares Python names as the index does', () => {
     expect(['Jinja2', 'ruamel.yaml', 'typing_extensions', 'zope.interface-extras'].map(pythonPackageName)).toEqual(['jinja2', 'ruamel-yaml', 'typing-extensions', 'zope-interface-extras']);
+  });
+
+  it('names a lockfile that does not parse among the files not read, and still reads the manifest beside it', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'recurrsive-locked-'));
+    try {
+      await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'app', dependencies: { lodash: '^4.17.20' } }));
+      await writeFile(join(dir, 'package-lock.json'), '<<<<<<< HEAD\n{}\n');
+      const facts = await extractFacts(dir, { gitHistory: false });
+      expect(facts.packages.map((p) => [p.name, p.dependencies])).toEqual([['app', { lodash: '^4.17.20' }]]);
+      expect(facts.stats.parseErrors.map((e) => e.file)).toEqual(['package-lock.json']);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('is in the facts of a project: each package once per lockfile, with where it is pinned', async () => {
@@ -164,5 +177,97 @@ describe('what a lockfile installs', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('which of the project\'s own dependencies bring a package', () => {
+  const said = (path: string, content: string, declared: Declared[], ...wanted: string[]) =>
+    Object.fromEntries([...broughtBy(path, content, declared, new Set(wanted))].map(([id, by]) => [id, by.map((b) => `${b.dir ? `${b.dir}: ` : ''}${b.path.join(' > ')}${b.development ? ' (development)' : ''}`)]));
+  const declares = (name: string, range: string, development = false, dir = ''): Declared => ({ name, range, development, dir });
+
+  it('npm: by the nearest `node_modules`, as Node finds it, for each package of a workspace', () => {
+    const lock = JSON.stringify({ lockfileVersion: 3, packages: {
+      '': { dependencies: { a: '1' }, devDependencies: { runner: '1' } },
+      'apps/web': { name: 'web', dependencies: { b: '1' } },
+      'node_modules/web': { resolved: 'apps/web', link: true },
+      'node_modules/a': { version: '1.0.0', dependencies: { deep: '1' } },
+      'node_modules/a/node_modules/deep': { version: '1.0.0' },
+      'node_modules/deep': { version: '2.0.0' },
+      'node_modules/runner': { version: '1.0.0', optionalDependencies: { deep: '2' } },
+      'apps/web/node_modules/b': { version: '1.0.0', peerDependencies: { deep: '2' } },
+    } });
+    expect(said('package-lock.json', lock, [], 'deep@1.0.0', 'deep@2.0.0')).toEqual({ 'deep@1.0.0': ['a > deep'], 'deep@2.0.0': ['runner > deep (development)', 'apps/web: b > deep'] });
+  });
+
+  it('npm\'s first version: packages inside those they are installed under, and what the project needs in its manifest', () => {
+    const lock = JSON.stringify({ lockfileVersion: 1, dependencies: {
+      a: { version: '1.0.0', requires: { deep: '1' }, dependencies: { deep: { version: '1.0.0' } } },
+      deep: { version: '2.0.0', dev: true },
+      runner: { version: '1.0.0', dev: true, requires: { deep: '2' } },
+    } }, null, 2);
+    expect(brief('package-lock.json', lock)).toEqual(['a@1.0.0:4', 'deep@1.0.0:10', 'deep@2.0.0:15', 'runner@1.0.0:19']);
+    expect(said('package-lock.json', lock, [declares('a', '1'), declares('runner', '1', true)], 'deep@1.0.0', 'deep@2.0.0')).toEqual({ 'deep@1.0.0': ['a > deep'], 'deep@2.0.0': ['runner > deep (development)'] });
+  });
+
+  it('pnpm: by what each package is resolved to, an alias too, with a document for pnpm itself before the project\'s', () => {
+    const lock = [
+      '---', "lockfileVersion: '9.0'", 'importers:', '  .:', '    packageManagerDependencies:', '      pnpm:', '        specifier: 12.0.0', '        version: 12.0.0',
+      'packages:', '  pnpm@12.0.0:', '    resolution: {integrity: x}', 'snapshots:', '  pnpm@12.0.0: {}',
+      '---', "lockfileVersion: '9.0'", 'importers:',
+      '  .:', '    devDependencies:', '      runner:', '        specifier: ^1', '        version: 1.0.0(deep@2.0.0)',
+      '  apps/web:', '    dependencies:', '      other-name:', "        specifier: npm:a@^1", '        version: a@1.0.0', '      shared:', '        specifier: workspace:*', '        version: link:../shared',
+      'packages:', '  a@1.0.0:', '    resolution: {integrity: x}', '  deep@2.0.0:', '    resolution: {integrity: x}', '  runner@1.0.0:', '    resolution: {integrity: x}',
+      'snapshots:', '  a@1.0.0:', '    dependencies:', '      deep: 2.0.0', '  deep@2.0.0: {}', '  runner@1.0.0(deep@2.0.0):', '    optionalDependencies:', '      deep: 2.0.0',
+    ].join('\n');
+    expect(brief('pnpm-lock.yaml', lock).map((p) => p.split(':')[0])).toEqual(['pnpm@12.0.0', 'a@1.0.0', 'deep@2.0.0', 'runner@1.0.0']);
+    expect(said('pnpm-lock.yaml', lock, [], 'deep@2.0.0', 'pnpm@12.0.0')).toEqual({ 'pnpm@12.0.0': ['pnpm (development)'], 'deep@2.0.0': ['runner > deep (development)', 'apps/web: a > deep'] });
+  });
+
+  it('pnpm\'s older files: what a package needs beside it, and what one project needs at the top', () => {
+    const lock = ["lockfileVersion: '6.0'", 'devDependencies:', '  runner:', '    specifier: ^1', '    version: 1.0.0', 'packages:', '  /deep@2.0.0:', '    resolution: {integrity: x}', '    dev: true', '  /runner@1.0.0:', '    resolution: {integrity: x}', '    dependencies:', '      deep: 2.0.0'].join('\n');
+    expect(said('pnpm-lock.yaml', lock, [], 'deep@2.0.0')).toEqual({ 'deep@2.0.0': ['runner > deep (development)'] });
+  });
+
+  it('yarn, both of its formats: by the range each asks for', () => {
+    const classic = ['# yarn lockfile v1', '', '"a@^1.0.0", a@^1.1.0:', '  "version" "1.1.0"', '  dependencies:', '    "@s/deep" "^2.0.0"', '', '"@s/deep@^2.0.0":', '  version "2.0.0"', ''].join('\n');
+    const berry = ['__metadata:', '  version: 8', '', '"@s/deep@npm:^2.0.0":', '  version: 2.0.0', '  resolution: "@s/deep@npm:2.0.0"', '', '"a@npm:^1.0.0, a@npm:^1.1.0":', '  version: 1.1.0', '  resolution: "a@npm:1.1.0"', '  dependencies:', '    "@s/deep": "npm:^2.0.0"', ''].join('\n');
+    for (const lock of [classic, berry]) {
+      expect(said('yarn.lock', lock, [declares('a', '^1.1.0', true)], '@s/deep@2.0.0')).toEqual({ '@s/deep@2.0.0': ['a > @s/deep (development)'] });
+      expect(said('yarn.lock', lock, [], '@s/deep@2.0.0')).toEqual({});
+    }
+  });
+
+  it('uv: what the project\'s own packages need, their groups for development, and one of two versions by its version', () => {
+    const lock = [
+      '[[package]]', 'name = "app"', 'version = "0.1.0"', 'source = { editable = "backend" }', 'dependencies = [', '    { name = "web-kit" },', ']', '',
+      '[package.dev-dependencies]', 'dev = [', '    { name = "deep", version = "1.0.0", source = { registry = "https://pypi.org/simple" } },', ']', '',
+      '[package.metadata]', 'requires-dist = [{ name = "unrelated", specifier = ">=1" }]', '',
+      '[[package]]', 'name = "deep"', 'version = "1.0.0"', 'source = { registry = "https://pypi.org/simple" }', '',
+      '[[package]]', 'name = "deep"', 'version = "2.0.0"', 'source = { registry = "https://pypi.org/simple" }', '',
+      '[[package]]', 'name = "web-kit"', 'version = "1.0.0"', 'source = { registry = "https://pypi.org/simple" }', 'dependencies = [{ name = "deep", version = "2.0.0", source = { registry = "https://pypi.org/simple" } }]',
+    ].join('\n');
+    expect(brief('uv.lock', lock)).toEqual(['deep@1.0.0:17', 'deep@2.0.0:22', 'web-kit@1.0.0:27']);
+    expect(said('uv.lock', lock, [], 'deep@1.0.0', 'deep@2.0.0')).toEqual({ 'deep@1.0.0': ['backend: deep (development)'], 'deep@2.0.0': ['backend: web-kit > deep'] });
+  });
+
+  it('names the extra that needs a package, and not the package whose extra nobody asked for', () => {
+    const uv = [
+      '[[package]]', 'name = "app"', 'version = "0.1.0"', 'source = { virtual = "." }', 'dependencies = [', '    { name = "plain" },', '    { name = "api-kit" },', ']', '',
+      '[[package]]', 'name = "api-kit"', 'version = "1.0.0"', 'source = { registry = "x" }', 'dependencies = [', '    { name = "plain", version = "2.0.0", source = { registry = "https://pypi.org/simple" }, extra = ["email"], marker = "python_version < \'3.15\'" },', ']', '',
+      '[[package]]', 'name = "deep"', 'version = "1.0.0"', 'source = { registry = "x" }', '',
+      '[[package]]', 'name = "plain"', 'version = "2.0.0"', 'source = { registry = "x" }', '', '[package.optional-dependencies]', 'email = [', '    { name = "deep" },', ']',
+    ].join('\n');
+    expect(said('uv.lock', uv, [], 'deep@1.0.0')).toEqual({ 'deep@1.0.0': ['api-kit > plain[email] > deep'] });
+    const poetry = (asks: string) => ['[[package]]', 'name = "api-kit"', 'version = "1.0.0"', '', '[package.dependencies]', `plain = ${asks}`, '', '[[package]]', 'name = "deep"', 'version = "1.0.0"', '', '[[package]]', 'name = "plain"', 'version = "2.0.0"', '', '[package.dependencies]', 'deep = {version = ">=1", optional = true, markers = "extra == \\"email\\""}', '', '[package.extras]', 'email = ["deep (>=1)"]'].join('\n');
+    expect(said('poetry.lock', poetry('{version = ">=2", extras = ["email"]}'), [declares('api-kit', '^1')], 'deep@1.0.0')).toEqual({ 'deep@1.0.0': ['api-kit > plain[email] > deep'] });
+    expect(said('poetry.lock', poetry('">=2"'), [declares('api-kit', '^1')], 'deep@1.0.0')).toEqual({});
+  });
+
+  it('poetry, pdm and pipenv: with what the manifest declares, by the name the index compares', () => {
+    const poetry = ['[[package]]', 'name = "Web_Kit"', 'version = "1.0.0"', '', '[package.dependencies]', 'Deep = {version = ">=1", markers = "python_version < \\"4\\""}', '', '[package.extras]', 'x = ["other"]', '', '[[package]]', 'name = "deep"', 'version = "1.0.0"', '', '[metadata]', 'lock-version = "2.0"'].join('\n');
+    const pdm = ['[[package]]', 'name = "web-kit"', 'version = "1.0.0"', 'groups = ["default"]', 'dependencies = [', '    "deep>=1; python_version < \'3.12\'",', ']', '', '[[package]]', 'name = "deep"', 'version = "1.0.0"'].join('\n');
+    for (const [path, lock] of [['poetry.lock', poetry], ['pdm.lock', pdm]] as const) expect(said(path, lock, [declares('web.kit', '^1', true)], 'deep@1.0.0')).toEqual({ 'deep@1.0.0': ['web-kit > deep (development)'] });
+    const pipenv = JSON.stringify({ default: { flask: { version: '==2.0.1' } }, develop: { flask: { version: '==2.0.1' }, pytest: { version: '==7.4.0' } } });
+    expect(said('Pipfile.lock', pipenv, [], 'flask@2.0.1', 'pytest@7.4.0')).toEqual({ 'flask@2.0.1': ['flask', 'flask (development)'], 'pytest@7.4.0': ['pytest (development)'] });
   });
 });

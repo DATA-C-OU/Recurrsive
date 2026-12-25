@@ -939,6 +939,22 @@ export interface VulnerabilityLookup {
    * (it was asked). Absent for a package no single version is named to fix.
    */
   remedies?: Record<string, { version: string; clean: boolean }>;
+  /** For each vulnerable package version (as above), the project's own dependencies it is installed for. Absent for one whose lockfile does not say. */
+  broughtBy?: Record<string, BroughtBy[]>;
+}
+
+/** A dependency the project declares itself, by which an installed package is there. */
+export interface BroughtBy {
+  /** The dependency, as the project names it. */
+  name: string;
+  /** It is there for development alone (tests, building, checking), and is no framework the product runs on. */
+  development: boolean;
+  /** The directory of the package that declares it ('' for the repository's own). */
+  dir: string;
+  /** The lockfile that says so. */
+  lockfile: string;
+  /** The packages from it down to the installed one, both included: of one name when the project declares the installed package itself. */
+  path: string[];
 }
 
 export interface PackageFact {

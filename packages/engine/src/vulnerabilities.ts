@@ -13,8 +13,11 @@
  * a source is anything that answers `lookup`, which is what tests replace.
  */
 
+import { posix } from 'node:path';
 import { addUnder, appendAll, firstVersionOutside, inVersionRanges, plural, inTextOrder } from '@recurrsive/core';
-import type { AdvisoryFact, LockedPackageFact, VersionRange, VulnerabilityLookup } from '@recurrsive/core';
+import type { AdvisoryFact, BroughtBy, LockedPackageFact, PackageFact, VersionRange, VulnerabilityLookup } from '@recurrsive/core';
+import { frameworkOfPackage } from './extract/frameworks.js';
+import { broughtBy, type Declared } from './extract/lockfiles.js';
 
 /** Something that knows which installed package versions have known vulnerabilities. */
 export interface AdvisorySource {
@@ -275,6 +278,41 @@ export async function lookupVulnerabilities(locked: readonly LockedPackageFact[]
   } catch (err) {
     return { ...base, failed: err instanceof Error ? err.message : String(err), advisories: [] };
   }
+}
+
+const dirOf = (path: string): string => (path.includes('/') ? posix.dirname(path) : '');
+const under = (dir: string, inside: string): string => posix.join(dir === '' ? '.' : dir, inside === '' ? '.' : inside).replace(/^\.$/, '');
+
+/** What the manifests a lockfile is for say they need. */
+function declaredFor(lockfile: string, ecosystem: PackageFact['ecosystem'], packages: readonly PackageFact[]): Declared[] {
+  const own = packages.filter((p) => p.ecosystem === ecosystem && (p.lockfile === lockfile || (p.lockfile === undefined && p.dir === dirOf(lockfile))));
+  return own.flatMap((p) => ([[p.dependencies, false], [p.devDependencies, true]] as const).flatMap(([needs, development]) =>
+    Object.entries(needs).map(([name, range]) => ({ name, range, development, dir: posix.relative(dirOf(lockfile), p.dir) }))));
+}
+
+/**
+ * For each vulnerable package version, the project's own dependencies it is
+ * installed for: what a person upgrades to be rid of a package they never
+ * asked for, and whether the product runs with it at all. A framework runs
+ * the product wherever it is declared (a Nuxt or SvelteKit project names its
+ * own among what it develops with).
+ *
+ * @param read - The content of a file of the repository, by its path.
+ */
+export async function whoBrings(advisories: readonly AdvisoryFact[], locked: readonly LockedPackageFact[], packages: readonly PackageFact[], read: (path: string) => Promise<string>): Promise<NonNullable<VulnerabilityLookup['broughtBy']>> {
+  const vulnerable = new Set(advisories.map((a) => `${a.ecosystem}:${a.package}@${a.version}`));
+  const wanted = new Map<string, LockedPackageFact[]>();
+  for (const pkg of locked) if (vulnerable.has(`${pkg.ecosystem}:${pkg.name}@${pkg.version}`)) addUnder(wanted, pkg.lockfile, pkg);
+  const out: Record<string, BroughtBy[]> = {};
+  for (const [lockfile, pkgs] of wanted) {
+    const { ecosystem } = pkgs[0]!;
+    const said = broughtBy(lockfile, await read(lockfile), declaredFor(lockfile, ecosystem, packages), new Set(pkgs.map((p) => `${p.name}@${p.version}`)));
+    for (const [id, own] of said) {
+      const its = own.map((o) => ({ ...o, development: o.development && frameworkOfPackage(o.name) === undefined, dir: under(dirOf(lockfile), o.dir), lockfile }));
+      out[`${ecosystem}:${id}`] = [...(out[`${ecosystem}:${id}`] ?? []), ...its];
+    }
+  }
+  return out;
 }
 
 /** What a lookup asked, in a sentence: every surface that says what an analysis checked says this of one that asked. */

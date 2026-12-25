@@ -55,6 +55,13 @@ they remain in the git history.
   renamed or moved since it was cloned, by having the commit its project was
   last analyzed at (`commit` in `GET /api/v1/projects`).
 - *Agents* opens Cursor and VS Code with the server filled in.
+- A known vulnerability in a package nobody here imports says which of your own
+  dependencies it is installed for, and by way of what: that is the one to
+  upgrade. What only development installs is medium at most, so it warns and
+  does not fail the default gate; gates that failed on such a package pass now.
+- Lockfiles that were read as empty are read: pnpm's since version 11 (two
+  documents in one file), npm's first version, and yarn's with every key in
+  quotes. One that does not parse is named among the files not read.
 - `recurrsive ask "why does the gate fail?"`: the assistant at the command line.
   A change it proposes is asked about, and done when you say yes.
 - A command of the CLI that needs a project, on a server with several, takes the

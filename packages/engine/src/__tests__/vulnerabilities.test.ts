@@ -236,9 +236,9 @@ describe('in an analysis', () => {
     await writeFile(join(root, 'package-lock.json'), JSON.stringify({
       name: 'shop', lockfileVersion: 3,
       packages: {
-        '': { name: 'shop', version: '1.0.0' },
+        '': { name: 'shop', version: '1.0.0', dependencies: { lodash: '^4.17.20', '@acme/billing': '^2.0.0' }, devDependencies: { vitest: '^1.0.0' } },
         'node_modules/lodash': { version: '4.17.20' },
-        'node_modules/@acme/billing': { version: '2.0.0' },
+        'node_modules/@acme/billing': { version: '2.0.0', dependencies: { tar: '^6.0.0' } },
         'node_modules/vitest': { version: '1.0.0' },
         'node_modules/tar': { version: '6.1.0' },
       },
@@ -303,13 +303,14 @@ describe('in an analysis', () => {
     expect(of('lodash').description).toContain('`lodash` 4.17.20 has 2 known vulnerabilities: GHSA-29mw-wpgm-hmr9 (medium): Regular Expression Denial of Service; GHSA-35jh-r3h4-6jhm (high): Command Injection in lodash. Version 4.17.21 is the first that fixes all of them. Here, the product imports it in 1 file.');
     expect(of('lodash').locations.map((l) => `${l.file}:${l.start_line}`)).toEqual(['package.json:6']);
     expect(of('lodash').metadata?.['data']).toMatchObject({ reach: 'product', fixed_in: '4.17.21', imported_in: ['src/index.ts'] });
-    // only a test imports it: one step lower
-    expect(of('vitest').severity).toBe('high');
+    // only a test imports it: a warning at most, however severe the advisory
+    expect(of('vitest').severity).toBe('medium');
     expect(of('vitest').description).toContain('No version that fixes it is named. Here, only tests and tooling import it.');
     expect(of('vitest').locations.map((l) => `${l.file}:${l.start_line}`)).toEqual(['package.json:10']);
-    // nothing declares or imports it: one step lower, at its entry in the lockfile
+    // nothing declares or imports it: one step lower, at its entry in the lockfile, with whose it is
     expect(of('tar').severity).toBe('medium');
-    expect(of('tar').description).toContain('Version 6.1.2 is the first that fixes it. Here, it is installed for another package: nothing here declares or imports it.');
+    expect(of('tar').description).toContain('Version 6.1.2 is the first that fixes it. Here, it is installed for `@acme/billing`.');
+    expect(of('tar').metadata?.['data']).toMatchObject({ reach: 'transitive', installed_for: ['@acme/billing'] });
     expect(of('tar').locations.map((l) => l.file)).toEqual(['package-lock.json']);
     // one opportunity, counted in packages: one occurrence for each place a version is set
     expect(run.opportunities.filter((o) => o.title.startsWith('Installed packages with known vulnerabilities')).map((o) => o.title)).toEqual(['Installed packages with known vulnerabilities (3 in 2 files)']);
