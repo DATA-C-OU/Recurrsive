@@ -37,13 +37,14 @@ describe('where a project stands', () => {
     expect(standingOf(inbox({ to_decide: 1 }, 'fail', ['None of 6 source files was read.'])).summary).toBe('Fails the gate: None of 6 source files was read. 1 to decide');
   });
 
-  it('puts first those that fail, then those never analyzed, then those that pass; among each what presses most, then the name', () => {
+  it('puts first those that fail, then those never analyzed, then those that pass; among each the gravest next thing, then what presses most, then the name', () => {
     const of = (name: string, ...args: Parameters<typeof inbox>) => ({ name, standing: standingOf(inbox(...args)) });
     const list = [
       of('calm', {}), of('quiet', {}), of('one to decide', { to_decide: 1 }), { name: 'new', standing: null },
+      { name: 'one critical', standing: { ...standingOf(inbox({ fails_gate: 1 }, 'fail')), next: { id: 'x', title: 'x', severity: 'critical' as const, action: 'decide' as const } } },
       of('fails on two', { fails_gate: 2 }, 'fail'), of('fails on nine', { fails_gate: 9 }, 'fail'), of('one came back', { came_back: 1 }, 'fail'), of('unread', {}, 'fail', ['Not read.']),
     ];
-    const order = ['one came back', 'fails on nine', 'fails on two', 'unread', 'new', 'one to decide', 'calm', 'quiet'];
+    const order = ['one critical', 'one came back', 'fails on nine', 'fails on two', 'unread', 'new', 'one to decide', 'calm', 'quiet'];
     expect([...list].sort(byNeed).map((p) => p.name)).toEqual(order);
     expect([...list].reverse().sort(byNeed).map((p) => p.name)).toEqual(order);
   });

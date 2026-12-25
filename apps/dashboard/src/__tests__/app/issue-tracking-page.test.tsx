@@ -66,7 +66,8 @@ describe('Issue tracking', () => {
     const app = await row('app');
     expect(app.getByText('github.com/org/app')).toBeInTheDocument();
     expect(app.getByText('Turning it on opens or reopens 2 issues for decisions already made.')).toBeInTheDocument();
-    expect(app.getByText('Save a token for github.com above to track it.')).toBeInTheDocument();
+    // What a host's projects wait for is said once, above them
+    expect(screen.getAllByTestId('needs-token').map((e) => e.textContent)).toEqual(['Save a token for github.com above first: its project can be tracked then.']);
     expect(app.getByTestId('withheld')).toHaveTextContent('1 security or privacy opportunity is opened as issues only if the repository is private; its visibility is read when tracking is turned on.');
     expect(app.getByRole('switch', { name: "Track App's opportunities as issues" })).toBeDisabled();
     const local = await row('local');

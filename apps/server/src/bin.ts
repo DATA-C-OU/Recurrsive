@@ -26,7 +26,7 @@ async function main(): Promise<void> {
     logger: log,
   });
 
-  // Close what a stopped server left open (runs, batches, clones): now for a process that has stopped, and for one
+  // Close what a stopped server left open (runs, clones), and ask again for what waited in it: now for a process that has stopped, and for one
   // still running as a rollout replaces it, once its lease lapses
   const stopRecovery = recoverAsLeasesLapse((err) => app.log.warn(`Could not close the work a restart interrupted: ${err instanceof Error ? err.message : String(err)}`));
   app.addHook('preClose', async () => { stopRecovery(); });

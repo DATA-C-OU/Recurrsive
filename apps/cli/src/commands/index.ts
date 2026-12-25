@@ -22,7 +22,6 @@ export { registerChangeCommand } from './change.js';
 export { registerWebhooksCommand } from './webhooks.js';
 export { registerAnalyticsCommand } from './analytics.js';
 export { registerAuditCommand } from './audit.js';
-export { registerBatchCommand } from './batch.js';
 export { registerComparisonsCommand } from './comparisons.js';
 export { registerNotificationsCommand } from './notifications.js';
 export { registerProjectsCommand } from './projects.js';

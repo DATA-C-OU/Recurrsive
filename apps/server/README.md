@@ -12,8 +12,8 @@ results, decisions, outcomes and history.
   outcomes, history and knowledge graph. Analysis routes take
   `?project=<id or slug>`; a server with one project reads it without, and a
   server with several answers `400 PROJECT_REQUIRED` naming them.
-- **Analysis**: one at a time (`409 ANALYSIS_RUNNING` for a second request;
-  batches, schedules and pushes wait their turn).
+- **Analysis**: one at a time; the others wait their turn, and a restart asks
+  for them again.
 - **Event stream**: `/ws` streams what happens (analyses, decisions) to every
   signed-in listener; opened with a one-time ticket from
   `POST /api/v1/auth/ws-ticket`, closed when the session or key behind it ends.

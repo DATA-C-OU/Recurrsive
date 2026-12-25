@@ -700,7 +700,7 @@ export class ServerState {
 
     // Record the result on the project
     try {
-      await store.set('projects', project.id, { ...project, healthScore: health.overall, lastAnalysis: completedAt, engineVersion: run.engineVersion, updatedAt: completedAt });
+      await store.set('projects', project.id, { ...project, healthScore: health.overall, lastAnalysis: completedAt, lastFailure: null, engineVersion: run.engineVersion, updatedAt: completedAt });
     } catch (err) {
       logger.warn(`Failed to update the project record after analysis: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -729,7 +729,17 @@ export class ServerState {
     await this.recordFailure({ runId: generateId(), start, startedAt }, includeReasoning, err);
   }
 
-  /** A run that failed changes nothing but the status and the history, which say that it failed and why. */
+  /** That its latest analysis failed, on the project's own record: a list of projects says it without opening any. */
+  private async recordOnProject(error: string): Promise<void> {
+    try {
+      const project = this.projectId ? await store.get<ProjectRecord>('projects', this.projectId) : null;
+      if (project) await store.set<ProjectRecord>('projects', project.id, { ...project, lastFailure: { at: nowISO(), error } });
+    } catch (err) {
+      logger.warn(`Could not record on the project that its analysis failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /** A run that failed changes nothing but the status, the history and the project's record, which say that it failed and why. */
   private async recordFailure(started: RunStart, includeReasoning: boolean, err: unknown): Promise<void> {
     const errorMessage = err instanceof Error ? err.message : String(err);
     this._analysisStatus = {
@@ -751,6 +761,7 @@ export class ServerState {
       status: 'error',
       error: errorMessage,
     });
+    await this.recordOnProject(errorMessage);
     this.broadcast({ type: 'analysis:error', timestamp: nowISO(), data: { runId: started.runId, error: errorMessage } });
   }
 

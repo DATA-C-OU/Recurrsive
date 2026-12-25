@@ -2,7 +2,7 @@
  * Operations found by the server review of 2026-12-06, on the real server,
  * store, file system and a real git server: what a restart interrupted is
  * closed as interrupted (never "running" for ever) and stale clones go; a
- * failed clone leaves nothing behind; batch IDs never repeat; schedules run
+ * failed clone leaves nothing behind; schedules run
  * at most every 15 minutes and are capped; only an admin deletes a project.
  */
 
@@ -49,17 +49,10 @@ afterAll(async () => {
 });
 
 describe('after a restart', () => {
-  it('closes runs and batches the restart interrupted, and removes stale clones only', async () => {
+  it('closes the runs the restart interrupted, removes stale clones only, and what was kept of batches', async () => {
     await store.set('schedule_runs', 'run-int', { id: 'run-int', scheduleId: 's', project: { id: 'p', name: 'app' }, reanalyzed: false, status: 'generating', format: 'html', completedAt: null, error: null, files: [] });
     await store.set('schedule_runs', 'run-done', { id: 'run-done', scheduleId: 's', project: { id: 'p', name: 'app' }, reanalyzed: false, status: 'completed', format: 'html', completedAt: '2026-12-01T00:00:00.000Z', error: null, files: [] });
-    await store.set('batches', 'batch-int', {
-      batch_id: 'batch-int', status: 'running', created_at: '2026-12-01T00:00:00.000Z', completed_at: null,
-      projects: [
-        { target: '/a', status: 'completed', started_at: null, completed_at: '2026-12-01T00:01:00.000Z' },
-        { target: '/b', status: 'running', started_at: null, completed_at: null },
-        { target: '/c', status: 'pending', started_at: null, completed_at: null },
-      ],
-    });
+    await store.set('batches', 'batch-old', { batch_id: 'batch-old', status: 'completed', projects: [] });
     const stale = join(cloneDir, 'stale0000000');
     const fresh = join(cloneDir, 'fresh0000000');
     await mkdir(stale, { recursive: true });
@@ -77,7 +70,8 @@ describe('after a restart', () => {
     await store.append('outcomes', { project: '/tmp/dup-analyzed', opportunityId: 'o', ruleId: 'r', kind: 'validated', before: 1, after: 0, at: '2026-12-01T00:00:00.000Z' });
 
     const report = await recoverAfterRestart();
-    expect(report).toMatchObject({ scheduleRuns: 1, batches: 1, clones: 1, duplicateCaches: 3 });
+    expect(report).toMatchObject({ scheduleRuns: 1, clones: 1, duplicateCaches: 3 });
+    expect(await store.entries('batches')).toEqual([]);
     expect(await store.has('analysis_cache', 'proj-dup')).toBe(false);
     expect(await store.has('analysis_cache', '/tmp/dup-analyzed')).toBe(true);
     await store.delete('projects', 'proj-dup');
@@ -88,14 +82,10 @@ describe('after a restart', () => {
     for (const table of ['analysis_cache', 'analysis_history', 'outcomes']) await store.delete(table, '/tmp/dup-analyzed');
     expect(await store.get('schedule_runs', 'run-int')).toMatchObject({ status: 'failed', error: INTERRUPTED });
     expect(await store.get('schedule_runs', 'run-done')).toMatchObject({ status: 'completed' });
-    const batch = await store.get<{ status: string; projects: Array<{ status: string; error?: string }> }>('batches', 'batch-int');
-    expect(batch?.status).toBe('partial');
-    expect(batch?.projects.map((p) => p.status)).toEqual(['completed', 'failed', 'failed']);
-    expect(batch?.projects[2]?.error).toBe(INTERRUPTED);
     expect(await exists(stale)).toBe(false);
     expect(await exists(fresh)).toBe(true); // may be another process's clone in progress
     // nothing left to close the second time
-    expect(await recoverAfterRestart()).toMatchObject({ scheduleRuns: 0, batches: 0, duplicateCaches: 0 });
+    expect(await recoverAfterRestart()).toMatchObject({ scheduleRuns: 0, duplicateCaches: 0 });
   });
 });
 
@@ -199,20 +189,6 @@ describe('a failed clone', () => {
   });
 });
 
-describe('batches', () => {
-  it('get IDs that never repeat', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'ops-batch-'));
-    const ids = new Set<string>();
-    for (let i = 0; i < 2; i++) {
-      const res = await app.inject({ method: 'POST', url: '/api/v1/batch/analyze', headers: admin, payload: { projects: [dir] } });
-      expect(res.statusCode, res.body).toBe(202);
-      ids.add(res.json().data.batch_id as string);
-    }
-    expect(ids.size).toBe(2);
-    for (const id of ids) expect(id).toMatch(/^batch_[0-9a-f-]{36}$/);
-  });
-});
-
 describe('schedules', () => {
   let projectId = '';
   beforeAll(async () => {
@@ -303,20 +279,18 @@ describe('while another server shares the store', () => {
     for (const [who, instance] of Object.entries(owners)) {
       await store.set(RUNNING_ANALYSES, `/srv/lease-${who}`, { analysedPath: `/srv/lease-${who}`, name: who, trigger: 'push', startedAt: at(now - 60_000), includeReasoning: false, instance });
       await store.set('schedule_runs', `run-${who}`, { id: `run-${who}`, scheduleId: 's', project: { id: 'p', name: who }, reanalyzed: true, status: 'generating', format: 'html', completedAt: null, error: null, files: [], instance });
-      await store.set('batches', `batch-${who}`, { batch_id: `batch-${who}`, status: 'running', created_at: at(now - 60_000), completed_at: null, projects: [{ target: '/x', status: 'running', started_at: at(now - 60_000), completed_at: null }], instance });
       await recordDelivery({ id: `delivery-${who}`, at: at(now - 60_000), event: 'push', repository: 'org/app', ref: 'refs/heads/main', result: 'queued', message: 'queued', projects: [], instance });
     }
     const open = async (who: string) => ({
       analysis: await store.has(RUNNING_ANALYSES, `/srv/lease-${who}`),
       run: (await store.get<{ status: string }>('schedule_runs', `run-${who}`))?.status,
-      batch: (await store.get<{ status: string }>('batches', `batch-${who}`))?.status,
       delivery: (await store.get<{ result: string }>('push_deliveries', `delivery-${who}`))?.result,
     });
-    const stillOpen = { analysis: true, run: 'generating', batch: 'running', delivery: 'queued' };
-    const closed = { analysis: false, run: 'failed', batch: 'failed', delivery: 'failed' };
+    const stillOpen = { analysis: true, run: 'generating', delivery: 'queued' };
+    const closed = { analysis: false, run: 'failed', delivery: 'failed' };
 
     // The old server still holds its lease: its work and this server's own are left, the stopped server's is closed
-    expect(await recoverAfterRestart(now)).toMatchObject({ analyses: 1, scheduleRuns: 1, batches: 1, deliveries: 1 });
+    expect(await recoverAfterRestart(now)).toMatchObject({ analyses: 1, scheduleRuns: 1, deliveries: 1 });
     expect(await open('gone')).toEqual(closed);
     expect(await open('old')).toEqual(stillOpen);
     expect(await open('self')).toEqual(stillOpen);
@@ -324,14 +298,13 @@ describe('while another server shares the store', () => {
     expect((await liveInstances(now)).nextLapse).toBe(now - 5_000 + LEASE_MS);
 
     // Once its lease lapses, what the old server left open is closed; this server's own work never is
-    expect(await recoverAfterRestart(now + LEASE_MS)).toMatchObject({ analyses: 1, scheduleRuns: 1, batches: 1, deliveries: 1 });
+    expect(await recoverAfterRestart(now + LEASE_MS)).toMatchObject({ analyses: 1, scheduleRuns: 1, deliveries: 1 });
     expect(await open('old')).toEqual(closed);
     expect(await open('self')).toEqual(stillOpen);
 
     await store.delete(RUNNING_ANALYSES, '/srv/lease-self');
     for (const who of Object.keys(owners)) {
       await store.delete('schedule_runs', `run-${who}`);
-      await store.delete('batches', `batch-${who}`);
       await store.delete('push_deliveries', `delivery-${who}`);
       await store.delete('analysis_history', `/srv/lease-${who}`);
     }

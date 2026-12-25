@@ -9,7 +9,7 @@
  */
 
 import { inTextOrder } from '@recurrsive/core';
-import { inboxOf, type Inbox, type InboxInput, type InboxItem, type InboxSectionKey } from '@recurrsive/opportunities';
+import { inboxOf, SEVERITY_WEIGHT, type Inbox, type InboxInput, type InboxItem, type InboxSectionKey } from '@recurrsive/opportunities';
 import { describeGateVerdict, evaluateGate, notJudged, type GateInput } from './gate.js';
 
 export interface ProjectInbox extends Inbox {
@@ -69,12 +69,14 @@ export interface Standing {
 
 /**
  * The order that puts first the project that needs someone most: those that
- * fail their gate, those never analyzed, those that pass; among each, what
- * its inbox asks, a section at a time in the inbox's own order; then by name.
+ * fail their gate, those never analyzed, those that pass; among each, how
+ * grave the next thing to do is, then how much its inbox asks, a section at
+ * a time in the inbox's own order; then by name.
  */
 export function byNeed(a: Standing, b: Standing): number {
   const group = ({ standing }: Standing): number => (standing === null ? 1 : standing.gate.verdict === 'fail' ? 0 : 2);
   const count = ({ standing }: Standing, key: InboxSectionKey): number => standing?.asks.find((s) => s.key === key)?.count ?? 0;
+  const gravity = ({ standing }: Standing): number => (standing?.next ? SEVERITY_WEIGHT[standing.next.severity] : 0);
   const sections = Object.keys(ASKED) as InboxSectionKey[];
-  return group(a) - group(b) || sections.reduce((order, key) => order || count(b, key) - count(a, key), 0) || inTextOrder(a.name, b.name);
+  return group(a) - group(b) || gravity(b) - gravity(a) || sections.reduce((order, key) => order || count(b, key) - count(a, key), 0) || inTextOrder(a.name, b.name);
 }

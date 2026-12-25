@@ -45,7 +45,7 @@ describe('Projects on first run', () => {
 
   it('analyses a pasted git URL and follows the run', async () => {
     render(<ProjectsPage />, { wrapper: ProjectsProvider });
-    const input = await screen.findByLabelText('Git URL');
+    const input = await screen.findByLabelText(/Repository: its git URL/);
     fireEvent.change(input, { target: { value: 'https://github.com/org/repo' } });
     analyzed = true;
     fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
@@ -62,7 +62,7 @@ describe('Projects on first run', () => {
   it('tells viewers who runs the first analysis', async () => {
     auth.user = { userId: 'u2', username: 'vic', role: 'viewer' };
     render(<ProjectsPage />, { wrapper: ProjectsProvider });
-    expect(await screen.findByText(/An analyst or admin registers the first repository/)).toBeInTheDocument();
-    expect(screen.queryByLabelText('Git URL')).toBeNull();
+    expect(await screen.findByText(/An analyst or admin adds the first repository/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Repository: its git URL/)).toBeNull();
   });
 });

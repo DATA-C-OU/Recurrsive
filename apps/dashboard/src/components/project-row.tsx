@@ -58,6 +58,11 @@ export function ProjectRow({
           {project.language ? ` · ${humanize(project.language)}` : ''}
           {project.lastAnalysis ? <> · <span title={formatDateTime(project.lastAnalysis)}>analyzed {timeAgo(project.lastAnalysis)}</span>{project.engineChanged ? ` ${OTHER_ENGINE}` : ''}</> : null}
         </p>
+        {project.lastFailure && !analyzing && ahead === null && (
+          <p className="text-sm text-danger wrap-anywhere" data-testid="project-failure">
+            The latest analysis failed <span title={formatDateTime(project.lastFailure.at)}>{timeAgo(project.lastFailure.at)}</span>: {project.lastFailure.error}
+          </p>
+        )}
         {(analyzing || ahead !== null) && (
           <p className="text-xs text-info" data-testid="project-in-line">
             {analyzing ? 'Being analyzed now.' : `Waits its turn to be analyzed. ${placeInLine(ahead ?? 0)}.`}

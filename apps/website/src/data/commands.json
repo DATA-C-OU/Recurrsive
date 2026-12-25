@@ -446,27 +446,6 @@
    ]
   },
   {
-   "name": "batch",
-   "usage": "batch",
-   "scope": "server",
-   "description": "Several projects analyzed by the server, one after another",
-   "options": [],
-   "subcommands": [
-    [
-     "run <projects...>",
-     "Analyze several projects on the server, one after another"
-    ],
-    [
-     "status <batchId>",
-     "Show the status of a batch"
-    ],
-    [
-     "history",
-     "List recent batches"
-    ]
-   ]
-  },
-  {
    "name": "audit",
    "usage": "audit",
    "scope": "server",
@@ -533,8 +512,8 @@
      "Show project details"
     ],
     [
-     "analyze [id]",
-     "Ask the server to analyze a project again, at the repository and branch it has (the project --project names, or the only one, when no id is given)"
+     "analyze [projects...]",
+     "Ask the server to analyze projects, each named by its id or slug, at the repository and branch it has (the project --project names, or the only one, when none is given); a git URL, or a directory the server may read, becomes a project. They run one after another"
     ],
     [
      "report <id>",

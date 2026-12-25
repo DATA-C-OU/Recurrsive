@@ -609,11 +609,17 @@
   },
   {
    "name": "start_analysis",
-   "says": "Ask the Recurrsive server to analyze again the project RECURRSIVE_PROJECT names (or its only project), at the repository and branch that project has: after a fix was pushed, so that the next read shows it verified. Answers at once: the analysis has started, or waits its turn behind others. get_analysis_status says how far it is; the other server tools read its results once it is complete. It changes nothing in the repository. Requires an analyst's or admin's API key. For a repository that is no project yet, or several at once, use start_batch_analysis.",
+   "says": "Ask the Recurrsive server to analyze again the project RECURRSIVE_PROJECT names (or its only project), at the repository and branch that project has: after a fix was pushed, so that the next read shows it verified. Answers at once: the analysis has started, or waits its turn behind others. get_analysis_status says how far it is; the other server tools read its results once it is complete. It changes nothing in the repository. Requires an analyst's or admin's API key. `target` names another project, or a repository that is no project yet, which becomes one. For several, ask for each: they run one after another.",
    "where": "server",
    "role": "analyst",
    "does": "writes",
    "takes": [
+    {
+     "name": "target",
+     "takes": "text, at most 4096 characters",
+     "required": false,
+     "says": "What to analyze when it is not the project the tools read: a project's slug or ID (from list_projects), a git URL, or an absolute directory on the server (under its RECURRSIVE_ALLOWED_PATHS)"
+    },
     {
      "name": "include_reasoning",
      "takes": "true or false",
@@ -624,39 +630,16 @@
   },
   {
    "name": "get_analysis_status",
-   "says": "Get from the Recurrsive server how far the analysis of the project RECURRSIVE_PROJECT names (or its only project) is: whether it waits its turn and how many analyses run before it (`waiting`), its phase (idle, the steps of a run, complete or error), progress and error, and what the server is analyzing now. From start_analysis on, this is that analysis's status: it is over when `waiting` is null and the phase is complete (read the results) or error (`error` says why).",
-   "where": "server",
-   "role": "viewer",
-   "does": "reads",
-   "takes": []
-  },
-  {
-   "name": "start_batch_analysis",
-   "says": "Start a batch analysis on the Recurrsive server: up to 10 projects analyzed one after another. Each entry names a project on the server (its slug or ID), a git URL, or a directory on the server's own file system (under RECURRSIVE_ALLOWED_PATHS). A git URL or directory that is not a project yet becomes one, with its own results and history; the other server tools read the project RECURRSIVE_PROJECT names (needed once the server has several). Requires an analyst's or admin's API key. Returns the batch for get_batch_status.",
-   "where": "server",
-   "role": "analyst",
-   "does": "writes",
-   "takes": [
-    {
-     "name": "projects",
-     "takes": "list of 1 to 10, each text",
-     "required": true,
-     "says": "What to analyze, in order (at most 10)"
-    }
-   ]
-  },
-  {
-   "name": "get_batch_status",
-   "says": "Get a batch analysis from the Recurrsive server: its status (pending, running, completed, partial or failed) and for each entry: what was asked for, the project it is on the server, its status, start and end times, the findings and opportunities its analysis found, and its error if it failed.",
+   "says": "Get from the Recurrsive server how far the analysis of the project RECURRSIVE_PROJECT names (or its only project, or `project`) is: whether it waits its turn and how many analyses run before it (`waiting`), its phase (idle, the steps of a run, complete or error), progress and error, and what the server is analyzing now. From start_analysis on, this is that analysis's status: it is over when `waiting` is null and the phase is complete (read the results) or error (`error` says why).",
    "where": "server",
    "role": "viewer",
    "does": "reads",
    "takes": [
     {
-     "name": "batch_id",
+     "name": "project",
      "takes": "text",
-     "required": true,
-     "says": "The batch_id start_batch_analysis returned"
+     "required": false,
+     "says": "Another project, by its slug or ID: the one start_analysis answered with"
     }
    ]
   },
@@ -855,18 +838,6 @@
      "takes": "text",
      "required": false,
      "says": "The opportunity to work (default: the highest-ranked open one)"
-    }
-   ]
-  },
-  {
-   "name": "batch_analysis_plan",
-   "says": "Create a batch analysis plan for multiple projects on a Recurrsive server. Helps order and split a project portfolio into batches the server analyses one project at a time.",
-   "takes": [
-    {
-     "name": "project_count",
-     "takes": "text",
-     "required": true,
-     "says": "The number of projects to include in the batch analysis plan."
     }
    ]
   },

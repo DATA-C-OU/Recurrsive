@@ -1287,25 +1287,25 @@ Fastify 5. `createServer()` in `src/index.ts`:
   megabytes (measured without `.git`, never following a link) is removed and
   refused before anything reads it.
 - **The analysis queue** (`project-states.ts`): every analysis starts through
-  `projects.start`, one at a time. A person's request is refused while another
-  runs (409); batches, schedules and pushes wait their turn, at most
+  `ProjectStates`, one at a time. The others wait their turn, whoever asked, at most
   `RECURRSIVE_MAX_QUEUED_ANALYSES` of them (default 20; 429 `QUEUE_FULL`
-  beyond, checked and counted with nothing awaited between). A batch entry
-  whose turn finds the queue full is recorded as refused, with why. The
-  analysis running is recorded when its turn comes (`running_analyses`) and
-  cleared when it ends. Work the server does after answering (an analysis, a
-  batch, a push's delivery, a schedule's run) runs through `background.ts`,
+  beyond, checked and counted with nothing awaited between). There is no
+  other list of analyses: several projects are analyzed by asking for each.
+  One that waits is recorded (`waiting_analyses`) until its turn comes, and the
+  analysis running from then (`running_analyses`) until it ends. Work the server does after answering (an analysis, a
+  push's delivery, a schedule's run) runs through `background.ts`,
   which tracks it to its end; a closing server (`preClose` in `index.ts`)
   starts nothing new (`503 SERVER_STOPPING`), stops the jobs running on
   workers (`stopJobs` in `worker-job.ts`) and waits up to 5 s for that work to
-  record how it ended, before its stores close. Each process holds a lease in
+  record how it ended, before its stores close; what it stopped, and what
+  waited, the next server asks for again (`askAgain`). Each process holds a lease in
   the store (`instance.ts`, renewed every 15 s, lapsed after 60 s, given up
   on close), and the work it records names it (`instance`). At boot, and
   again as another process's lease lapses, `boot-recovery.ts` closes what a
   process whose lease has lapsed left open (a crash, a kill, a reasoning step
   still waiting on its model) as a failed run in the project's history, with
-  the schedule runs,
-  batches and push deliveries the restart interrupted, and prunes sessions
+  the schedule runs
+  and push deliveries the restart interrupted, and prunes sessions
   that ended more than a day ago (an hourly timer does too, cleared when the
   server closes).
 - **Events** (`deliveries/dispatch.ts`): analysis complete or failed, new

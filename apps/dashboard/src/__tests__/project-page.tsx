@@ -24,6 +24,7 @@ export const PROJECT: Project = {
   frameworks: ['fastify'],
   healthScore: 80,
   lastAnalysis: '2026-12-01T07:00:00.000Z',
+  lastFailure: null,
   engineChanged: false,
   standing: null,
   createdAt: '2026-11-28T07:00:00.000Z',

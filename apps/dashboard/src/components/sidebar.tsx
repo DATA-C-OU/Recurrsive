@@ -114,8 +114,8 @@ export default function Sidebar() {
                   {section.label}
                 </h2>
                 <ul className="space-y-px">
-                  {section.items.map(({ href, label, icon: Icon, also }) => {
-                    const active = isActive(href, pathname, also);
+                  {section.items.map(({ href, label, icon: Icon }) => {
+                    const active = isActive(href, pathname);
                     return (
                       <li key={href}>
                         <Link

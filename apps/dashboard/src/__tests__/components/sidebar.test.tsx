@@ -54,12 +54,6 @@ describe('Sidebar on workspace pages', () => {
     expect(screen.getByText('Recurrsive')).toBeInTheDocument();
   });
 
-  it('counts Batch as part of Projects', () => {
-    goTo('/batch');
-    render(<Sidebar />, { wrapper: ProjectsProvider });
-    expect(screen.getByRole('link', { name: 'Projects' })).toHaveAttribute('aria-current', 'page');
-  });
-
   it('does not link to removed surfaces', () => {
     render(<Sidebar />, { wrapper: ProjectsProvider });
     const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));

@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
@@ -193,29 +193,32 @@ describe('several projects on one server', () => {
     expect(other.project).toBe(B.name);
   });
 
-  it('a batch takes projects by slug or ID, and records what each analysis found', async () => {
-    const started = await app.inject({ method: 'POST', url: '/api/v1/batch/analyze', headers: auth, payload: { projects: [A.slug, B.id, join(tmpdir(), 'recurrsive-no-such-dir')] } });
-    expect(started.statusCode, started.body).toBe(202);
-    const id = started.json().data.batch_id as string;
-    let batch: { status: string; completed_at: string | null; projects: Array<Record<string, unknown>> } | undefined;
+  it('several are analyzed by asking for each: each says where it stands in line, and a failure is on its project until one completes', async () => {
+    const gone = await mkdtemp(join(tmpdir(), 'recurrsive-scope-gone-'));
+    await writeFile(join(gone, 'a.ts'), 'export const a = 1;\n');
+    const C = (await app.inject({ method: 'POST', url: '/api/v1/projects', headers: auth, payload: { name: 'gone', repository: gone } })).json().data as Project;
+    const ask = async (project: string) => (await app.inject({ method: 'POST', url: `/api/v1/analyze?project=${project}`, headers: auth })).json() as { project: { id: string }; status: { waiting: { ahead: number } | null } };
+    const asked = [await ask(A.slug), await ask(B.id), await ask(C.slug)];
+    expect(asked.map((r) => r.project.id)).toEqual([A.id, B.id, C.id]);
+    expect(asked[2]!.status.waiting).not.toBeNull();
+    await rm(gone, { recursive: true, force: true }); // before its turn comes
     await eventually(async () => {
-      batch = (await get(`/api/v1/batch/status/${id}`)).json().data;
-      if (batch!.completed_at) return true;
-    }, 'the batch to finish');
-    expect(batch!.status).toBe('partial');
-    expect(batch!.projects[0]).toMatchObject({ target: A.slug, status: 'completed', project: { id: A.id, slug: A.slug, name: A.name } });
-    expect(batch!.projects[0]!['opportunities_count']).toBe((await opportunityIds(A.id)).length);
-    expect(batch!.projects[0]!['findings_count']).toBe(((await get(`/api/v1/findings?limit=500&project=${A.id}`)).json().total as number));
-    expect(batch!.projects[1]).toMatchObject({ target: B.id, status: 'completed', project: { id: B.id } });
-    expect(batch!.projects[2]).toMatchObject({ status: 'failed' });
-    expect(batch!.projects[2]).not.toHaveProperty('findings_count');
+      const queue = (await get('/api/v1/analysis/queue')).json().data;
+      return (!queue.running && queue.queued === 0) || undefined;
+    }, 'the line to empty');
+    type Shown = Project & { lastFailure: { at: string; error: string } | null };
+    const shown = async (id: string) => (await get(`/api/v1/projects/${id}`)).json().data as Shown;
+    expect((await shown(A.id)).lastFailure).toBeNull();
+    expect((await shown(B.id)).lastFailure).toBeNull();
+    expect((await shown(C.id)).lastFailure).toMatchObject({ at: expect.any(String), error: expect.stringMatching(/./) });
     // No project was added for A or B: they were found, not registered again
-    const all = (await get('/api/v1/projects')).json().data as Project[];
-    expect(all.filter((p) => p.repository === dirA)).toHaveLength(1);
-
-    const twice = await app.inject({ method: 'POST', url: '/api/v1/batch/analyze', headers: auth, payload: { projects: [A.slug, A.slug] } });
-    expect(twice.statusCode).toBe(400);
-    expect(twice.json().message).toContain('listed more than once');
+    expect(((await get('/api/v1/projects')).json().data as Project[]).filter((p) => p.repository === dirA)).toHaveLength(1);
+    await mkdir(gone, { recursive: true });
+    await writeFile(join(gone, 'a.ts'), 'export const a = 1;\n');
+    await ask(C.slug);
+    await eventually(async () => ((await shown(C.id)).lastFailure === null) || undefined, 'the failure to be over');
+    await app.inject({ method: 'DELETE', url: `/api/v1/projects/${C.id}`, headers: auth });
+    await rm(gone, { recursive: true, force: true });
   });
 
   it('judges each project by its own gate, and searches the selected project', async () => {

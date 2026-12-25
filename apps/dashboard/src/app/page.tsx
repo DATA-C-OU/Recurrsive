@@ -5,93 +5,24 @@
  * (`/projects/<slug>`); with none yet, the first repository is analyzed here.
  */
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useProjects } from '@/lib/projects-context';
-import { Layers, Play, Plus, Rocket } from 'lucide-react';
+import { Plus, Rocket } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
-import { Page, inputClass } from '@/components/page';
+import { AnalyzeRepositories } from '@/components/analyze-repositories';
+import { Callout } from '@/components/callout';
+import { Page, Section } from '@/components/page';
 import { DataView, EmptyState, isEmptyList } from '@/components/data-state';
 import { aheadIn, AnalysisQueueBar, AnalysisStatusBar, useAnalysisQueue, useAnalysisStatus } from '@/components/analysis-control';
 import { ProjectRow } from '@/components/project-row';
 import { useLiveApi } from '@/hooks/useApi';
-import { createProject, getProjects, triggerAnalysis, type Project } from '@/lib/api';
+import { getProjects, triggerAnalyses, type Project } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { formatCount, plural } from '@/lib/format';
-
-function CreateProjectForm({ onCreated, onCancel }: { onCreated: () => void; onCancel: () => void }) {
-  const [name, setName] = useState('');
-  const [repository, setRepository] = useState('');
-  const [description, setDescription] = useState('');
-  const [branch, setBranch] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    setError(null);
-    try {
-      await createProject({ name: name.trim(), repository: repository.trim(), ...(branch.trim() ? { branch: branch.trim() } : {}), description: description.trim() || undefined });
-      onCreated();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <form onSubmit={submit} className="card space-y-3 p-5" aria-label="New project">
-      <h2 className="text-sm font-semibold text-ink">New project</h2>
-      <div className="grid gap-3 md:grid-cols-2">
-        <label className="text-xs text-muted">
-          <span className="mb-1 block">Name</span>
-          <input required value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
-        </label>
-        <label className="text-xs text-muted">
-          <span className="mb-1 block">Repository (path on the API server, or git URL)</span>
-          <input
-            required
-            value={repository}
-            onChange={(e) => setRepository(e.target.value)}
-            placeholder="/app/repos/service or https://github.com/org/repo.git"
-            className={inputClass}
-          />
-        </label>
-      </div>
-      <label className="block text-xs text-muted">
-        <span className="mb-1 block">Branch (optional; git URLs only)</span>
-        <input
-          value={branch}
-          onChange={(e) => setBranch(e.target.value)}
-          placeholder="the repository's default branch, or the one you deploy (e.g. production)"
-          className={inputClass}
-        />
-      </label>
-      <label className="block text-xs text-muted">
-        <span className="mb-1 block">Description (optional)</span>
-        <input value={description} onChange={(e) => setDescription(e.target.value)} className={inputClass} />
-      </label>
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
-      <div className="flex gap-2">
-        <button type="submit" disabled={saving} className={buttonClass('primary')}>
-          {saving ? 'Creating…' : 'Create project'}
-        </button>
-        <button type="button" onClick={onCancel} className={buttonClass('secondary')}>
-          Cancel
-        </button>
-      </div>
-    </form>
-  );
-}
 
 /** How many projects need someone, before the list says which and why. */
 function InAll({ list }: { list: readonly Project[] }) {
@@ -105,16 +36,56 @@ function InAll({ list }: { list: readonly Project[] }) {
   );
 }
 
-/** No project yet: analyze a repository right here, follow its progress, then open it. */
-function FirstAnalysis() {
+/** What a private repository needs first; and what else can be given than a git URL. */
+function BeforeTheFirst({ isAdmin }: { isAdmin: boolean }) {
+  return (
+    <p className="text-xs text-muted">
+      Private repository? {isAdmin ? <>Add a read-only token for its host under <Link href="/settings" className="underline">Settings → Repository access</Link> first.</> : 'An admin adds a read-only token for its host first.'}
+      {' '}A directory this server may read is given by its path.
+    </p>
+  );
+}
+
+/** Projects another version of Recurrsive analyzed show what that version found: one press analyzes them all again. */
+function AnalyzedByAnother({ list, waits, onAsked }: { list: readonly Project[]; waits: (project: Project) => boolean; onAsked: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const changed = list.filter((p) => p.engineChanged && !waits(p));
+  if (changed.length === 0) return null;
+
+  async function analyze() {
+    setAsking(true);
+    setError(null);
+    const { refused } = await triggerAnalyses(changed.map((p) => ({ project: p.id })));
+    setAsking(false);
+    if (refused.length > 0) {
+      const named = refused.map(({ request, why }) => `${changed.find((p) => p.id === request.project)?.name}: ${errorMessage(why)}`);
+      setError(`Not asked for: ${named.join(' ')}`);
+    }
+    onAsked();
+  }
+
+  return (
+    <Callout
+      tone="info"
+      title={`${plural(changed.length, 'project was', 'projects were')} analyzed by a different version of Recurrsive`}
+      action={
+        <button type="button" onClick={analyze} disabled={asking} className={buttonClass('secondary', 'sm')}>
+          {asking ? 'Asking…' : changed.length === 1 ? 'Analyze it again' : `Analyze all ${formatCount(changed.length)} again`}
+        </button>
+      }
+    >
+      <p>What {changed.length === 1 ? 'it shows' : 'they show'} is what that version found; this one may find more, or no longer report what was wrong.</p>
+      {error && <p role="alert" className="mt-1 text-danger">{error}</p>}
+    </Callout>
+  );
+}
+
+/** No project yet: analyze a repository right here, follow its progress, then open it. Several are followed in the list they make. */
+function FirstAnalysis({ onAsked }: { onAsked: () => void }) {
   const router = useRouter();
   const { user } = useAuth();
-  const canAnalyze = hasRole(user?.role, 'analyst');
-  const isAdmin = hasRole(user?.role, 'admin');
   const { reload: reloadProjects } = useProjects();
-  const [url, setUrl] = useState('');
-  const [starting, setStarting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [started, setStarted] = useState<string | null>(null);
   // The status of the project this page started, by name (before that, the server has none to follow)
   const status = useAnalysisStatus(started ?? undefined);
@@ -127,56 +98,29 @@ function FirstAnalysis() {
     router.push(`/projects/${encodeURIComponent(started)}`);
   }, [done, started, reloadProjects, router]);
 
-  async function analyze(e: FormEvent) {
-    e.preventDefault();
-    setStarting(true);
-    setError(null);
-    try {
-      const run = await triggerAnalysis({ gitUrl: url.trim() });
-      setStarted(run.project.slug);
-      reloadProjects();
-      status.reload();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setStarting(false);
-    }
-  }
-
   return (
     <EmptyState
       icon={<Rocket className="h-6 w-6" aria-hidden="true" />}
       title="No project yet"
       description={
-        canAnalyze ? (
+        hasRole(user?.role, 'analyst') ? (
           <div className="space-y-3 text-left">
-            <p>Paste a repository&apos;s git URL: Recurrsive registers it as a project, clones and analyzes it (usually under a minute) and opens it.</p>
-            <form onSubmit={analyze} className="flex flex-col gap-2 sm:flex-row" aria-label="Analyze a repository">
-              <label className="sr-only" htmlFor="first-repo">Git URL</label>
-              <input
-                id="first-repo"
-                required
-                type="url"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://github.com/org/repo"
-                className={`${inputClass} min-w-0 flex-1`}
-                disabled={starting || status.busy}
-              />
-              <button type="submit" disabled={starting || status.busy || !url.trim()} className={buttonClass('primary')}>
-                <Play className="h-4 w-4" aria-hidden="true" />
-                {starting ? 'Cloning…' : 'Analyze'}
-              </button>
-            </form>
-            {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+            <p>Paste a repository&apos;s git URL: Recurrsive clones it, analyzes it (usually under a minute) and opens it.</p>
+            <AnalyzeRepositories
+              disabled={status.busy}
+              onAsked={(asked, refused) => {
+                // One is followed here and opened; several are followed in the list they make
+                if (asked.length > 1 || refused > 0) return onAsked();
+                setStarted(asked[0]!.project.slug);
+                reloadProjects();
+                status.reload();
+              }}
+            />
             {started && <AnalysisStatusBar status={status.data} />}
-            <p className="text-xs">
-              Private repository? {isAdmin ? <>Add a read-only token for its host under <Link href="/settings" className="underline">Settings → Repository access</Link> first.</> : 'An admin adds a read-only token for its host first.'}
-              {' '}A specific branch or a directory on the server: <strong>New project</strong> above.
-            </p>
+            <BeforeTheFirst isAdmin={hasRole(user?.role, 'admin')} />
           </div>
         ) : (
-          'An analyst or admin registers the first repository; its results then appear here.'
+          'An analyst or admin adds the first repository; its results then appear here.'
         )
       }
     />
@@ -190,44 +134,36 @@ export default function ProjectsPage() {
   const { reload: reloadProjects } = useProjects();
   // Refetch when the queue empties so "last analyzed" and health update.
   const projects = useLiveApi(() => getProjects(), [queue.settled]);
-  const [creating, setCreating] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const asked = () => { queue.reload(); projects.reload(); reloadProjects(); };
 
   return (
     <Page
       title="Projects"
       subtitle="Every repository this workspace analyzes, first the one that needs you most"
       actions={
-        canEdit ? (
-          <>
-            {!creating && (
-              <button type="button" onClick={() => setCreating(true)} className={buttonClass('primary', 'sm')}>
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                New project
-              </button>
-            )}
-            <Link href="/batch" className={buttonClass('secondary', 'sm')}>
-              <Layers className="h-4 w-4" aria-hidden="true" />
-              Analyze several
-            </Link>
-          </>
+        canEdit && !adding && (projects.data?.length ?? 0) > 0 ? (
+          <button type="button" onClick={() => setAdding(true)} className={buttonClass('primary', 'sm')}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add projects
+          </button>
         ) : undefined
       }
     >
       {(projects.data?.length ?? 0) > 0 && <AnalysisQueueBar queue={queue.data} />}
-      {creating && (
-        <CreateProjectForm
-          onCreated={() => {
-            setCreating(false);
-            projects.reload();
-            reloadProjects();
-          }}
-          onCancel={() => setCreating(false)}
-        />
+      {adding && (
+        <Section title="Add projects" description="Each repository becomes a project and is analyzed: its name comes from its address, and is changed in its settings.">
+          <AnalyzeRepositories onAsked={(_, refused) => { if (refused === 0) setAdding(false); asked(); }}>
+            <button type="button" onClick={() => setAdding(false)} className={buttonClass('secondary')}>Cancel</button>
+          </AnalyzeRepositories>
+          <div className="mt-3"><BeforeTheFirst isAdmin={hasRole(user?.role, 'admin')} /></div>
+        </Section>
       )}
-      <DataView state={projects} loadingLabel="Loading projects…" isEmpty={isEmptyList} empty={<FirstAnalysis />}>
+      <DataView state={projects} loadingLabel="Loading projects…" isEmpty={isEmptyList} empty={<FirstAnalysis onAsked={asked} />}>
         {(list) => (
           <div className="space-y-3">
             {list.length > 1 && <InAll list={list} />}
+            {canEdit && <AnalyzedByAnother list={list} waits={(p) => queue.data?.running?.projectId === p.id || aheadIn(queue.data, p.id) !== null} onAsked={asked} />}
             {/* In the server's order: first the one that needs someone most */}
             <ul className="space-y-3" aria-label="Projects">
               {list.map((p) => (
@@ -237,7 +173,7 @@ export default function ProjectsPage() {
                   canEdit={canEdit}
                   analyzing={queue.data?.running?.projectId === p.id}
                   ahead={aheadIn(queue.data, p.id)}
-                  onAnalysisStarted={() => { queue.reload(); reloadProjects(); }}
+                  onAnalysisStarted={asked}
                 />
               ))}
             </ul>

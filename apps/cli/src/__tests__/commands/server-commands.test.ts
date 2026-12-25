@@ -93,6 +93,38 @@ describe('projects', () => {
     expect(output).toContain('(1 analyzed project)');
   });
 
+  it('analyze asks for several, then waits for each and says which one failed; --all is every project', async () => {
+    const other = { ...project, id: 'c1', name: 'Other', slug: 'other' };
+    const status = (phase: string, error: string | null = null) => ({ phase, progress: phase === 'complete' ? 100 : 0, message: '', startedAt: null, completedAt: null, error, waiting: null });
+    api.on('GET /api/v1/projects', { body: { data: [project, other], total: 2 } });
+    api.on('POST /api/v1/analyze', (request) => ({ status: 202, body: { message: 'Analysis queued', project: new URLSearchParams(request.query).get('project') === 'other' ? other : project, status: status('collecting') } }));
+    api.on('GET /api/v1/analysis/status', (request) => ({ body: { data: new URLSearchParams(request.query).get('project') === 'c1' ? status('error', 'the clone was refused') : status('complete') } }));
+    api.on('GET /api/v1/analysis/history', { body: { data: [{ status: 'success', findingCount: 3, opportunityCount: 1 }], total: 1 } });
+    for (const words of [['sample', 'other'], ['--all']]) {
+      api.requests.length = 0;
+      const { output, exitCode } = await run('projects', 'analyze', ...words, '--wait');
+      expect(api.requests.filter((r) => r.method === 'POST').map((r) => r.query)).toEqual(['project=sample', 'project=other']);
+      expect(output).toContain('sample: Analysis complete: 3 findings, 1 open opportunity');
+      expect(output).toContain('Other: The analysis failed: the clone was refused');
+      expect(exitCode).toBe(1);
+    }
+    const { output } = await run('projects', 'analyze', 'sample', 'other', '--json');
+    expect((JSON.parse(output) as Array<{ project: { slug: string } }>).map((r) => r.project.slug)).toEqual(['sample', 'other']);
+  }, 30_000);
+
+  it('analyze takes a git URL or a directory of the server, and refuses a path of this machine', async () => {
+    api.on('POST /api/v1/analyze', { status: 202, body: { message: 'Analysis started', project, status: { phase: 'collecting', progress: 0, message: '', startedAt: null, completedAt: null, error: null, waiting: null } } });
+    await run('projects', 'analyze', 'https://example.com/r.git');
+    expect(last()).toMatchObject({ method: 'POST', path: '/api/v1/analyze', query: '', body: { gitUrl: 'https://example.com/r.git' } });
+    await run('projects', 'analyze', '/srv/a');
+    expect(last()).toMatchObject({ body: { path: '/srv/a' } });
+    api.requests.length = 0;
+    const { output, exitCode } = await run('projects', 'analyze', './src/app');
+    expect(output).toContain('(not: ./src/app)');
+    expect(exitCode).toBe(1);
+    expect(api.requests).toHaveLength(0);
+  });
+
   it('reports a 404 with the server message', async () => {
     api.on('GET /api/v1/projects/nope', { status: 404, body: { error: 'Not Found', message: 'Project not found' } });
     const { output, exitCode } = await run('projects', 'show', 'nope');
@@ -204,53 +236,6 @@ describe('analytics', () => {
     const { output } = await run('analytics', 'categories');
     expect(output).toContain('security');
     expect(output).toContain('11 (35.5%)');
-  });
-});
-
-// ── batch ──────────────────────────────────────────────────────────────────
-
-describe('batch', () => {
-  it('run posts what it is given (a project, a git URL, a server directory) to /api/v1/batch/analyze', async () => {
-    api.on('POST /api/v1/batch/analyze', { status: 202, body: { data: { batch_id: 'batch_000001', status: 'pending', created_at: 'x', completed_at: null, projects: [
-      { target: 'chatbot-ui', status: 'pending', started_at: null, completed_at: null },
-      { target: 'https://example.com/r.git', status: 'pending', started_at: null, completed_at: null },
-      { target: '/srv/a', status: 'pending', started_at: null, completed_at: null },
-    ] } } });
-    const { output } = await run('batch', 'run', 'chatbot-ui', 'https://example.com/r.git', '/srv/a');
-    expect(last()).toMatchObject({ method: 'POST', path: '/api/v1/batch/analyze', body: { projects: ['chatbot-ui', 'https://example.com/r.git', '/srv/a'] } });
-    expect(output).toContain('batch_000001');
-    expect(output).toContain('https://example.com/r.git');
-  });
-
-  it('refuses a path relative to this machine: the server reads directories, not this machine', async () => {
-    for (const relative of ['./src/app', '../other', '.']) {
-      const { output, exitCode } = await run('batch', 'run', relative);
-      expect(output).toContain(`(not: ${relative})`);
-      expect(exitCode).toBe(1);
-    }
-    expect(api.requests).toHaveLength(0);
-  });
-
-  it('status reads /api/v1/batch/status/{id} and shows each project, what its analysis found, and errors', async () => {
-    api.on('GET /api/v1/batch/status/batch_000002', {
-      body: { data: { batch_id: 'batch_000002', status: 'partial', created_at: '2026-11-27T20:43:39.592Z', completed_at: '2026-11-27T20:43:39.630Z', projects: [
-        { target: 'sample', project: { id: 'p1', slug: 'sample', name: 'Sample app' }, status: 'completed', started_at: null, completed_at: null, findings_count: 31, opportunities_count: 12 },
-        { target: '/outside', status: 'failed', started_at: null, completed_at: null, error: 'Path "/outside" is not in the allowed directories.' },
-      ] } },
-    });
-    const { output, exitCode } = await run('batch', 'status', 'batch_000002');
-    expect(output).toContain('partial');
-    expect(output).toContain('Sample app (sample)');
-    expect(output).toMatch(/completed\W+31\W+12/);
-    expect(output).toContain('/outside');
-    expect(output).toContain('not in the allowed directories');
-    expect(exitCode).toBe(0);
-  });
-
-  it('history reads /api/v1/batch/history', async () => {
-    api.on('GET /api/v1/batch/history', { body: { data: [{ batch_id: 'batch_000001', status: 'completed', projects: [{ target: '/srv/a', status: 'completed' }], created_at: 'x', completed_at: 'y' }], total: 1 } });
-    const { output } = await run('batch', 'history');
-    expect(output).toContain('batch_000001');
   });
 });
 

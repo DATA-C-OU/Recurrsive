@@ -108,14 +108,16 @@ repository that cannot be fetched when its turn comes is a failed run in its
 project's history. Asked again for a project that already waits, the answer
 is that same place; for the project being analyzed now, it is
 `409 { code: 'ANALYSIS_RUNNING' }`. At most `RECURRSIVE_MAX_QUEUED_ANALYSES`
-wait (default 20): beyond, a request, a batch, a schedule's run that
+wait (default 20): beyond, a request, a schedule's run that
 re-analyses or a push is refused with
-`429 { code: 'QUEUE_FULL' }`, and a batch entry whose turn finds the queue full
-is recorded as failed with `error: "Refused: …"`. A project that is being
+`429 { code: 'QUEUE_FULL' }`. Several projects are analyzed by asking for
+each: they stand in line together. A project that is being
 analyzed, or waits to be, is not deleted or moved to another address (`409`). A server that is stopping
-starts no analysis (`503 { code: 'SERVER_STOPPING' }`;
-one waiting its turn is refused when the turn comes), and the one running is
-recorded as interrupted. A clone larger than
+starts no analysis (`503 { code: 'SERVER_STOPPING' }`), and the one running is
+recorded as interrupted; it, and those that waited their turn, are asked for
+again when the server is back, in the same order (a schedule's waits for its
+next time). A project whose latest analysis failed says so on its own record
+(`lastFailure`, with why), until one completes. A clone larger than
 `RECURRSIVE_MAX_REPOSITORY_FILES` files (default 200,000) or
 `RECURRSIVE_MAX_REPOSITORY_MB` megabytes (default 2,048), without `.git`, is
 removed and answered with `422 { code: 'REPOSITORY_TOO_LARGE' }` naming the
@@ -175,12 +177,6 @@ at once; new rules take effect at the next analysis. An analysis in which an
 analyzer failed, or rules that could not be read, fail it, and `reasons` says
 so. It is the verdict `recurrsive analyze --gate` exits with, and the "Gate"
 part of every report (`/api/v1/reports/:format`).
-
-Batches: `POST /api/v1/batch/analyze` with `{ projects: [...] }` (1 to 10, each
-a project's ID or slug, a git URL, or a directory on the server) answers `202`
-with the batch; `GET /api/v1/batch/status/:id` gives, per entry, its `target`
-(what was asked for), the `project` it is, its status, and the
-`findings_count` and `opportunities_count` of its analysis.
 
 Comparing runs: `GET /api/v1/analysis/compare?baseline=<run id>` compares the
 project's latest successful run with an earlier successful one (default: the

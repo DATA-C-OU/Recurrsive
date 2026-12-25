@@ -34,7 +34,7 @@ import { registerEventDispatch, flushEventDispatch } from './deliveries/dispatch
 import { pruneEndedSessions } from './middleware/sessions.js';
 import { allowJobs, stopJobs } from './worker-job.js';
 import { settleBackground } from './background.js';
-import { INTERRUPTED } from './boot-recovery.js';
+import { STOPPED } from './boot-recovery.js';
 import { holdLease } from './instance.js';
 
 /** An answer shorter than this is sent as it is: compressing it saves nothing. */
@@ -272,8 +272,8 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   // Closing: nothing new starts, what runs on a worker is stopped, and what was running records how it ended
   // while the stores are still open; what has not ended in time is closed as interrupted at the next boot
   app.addHook('preClose', async () => {
-    projects.stopTaking();
-    await stopJobs(INTERRUPTED);
+    await projects.stopTaking();
+    await stopJobs(STOPPED);
     const left = await settleBackground(CLOSE_WAIT_MS);
     if (left > 0) app.log.warn(`${plural(left, 'piece of background work was', 'pieces of background work were')} still running at close; the next boot closes what they left as interrupted`);
   });

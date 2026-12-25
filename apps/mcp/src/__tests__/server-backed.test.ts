@@ -101,6 +101,17 @@ async function analyzeOnServer(): Promise<void> {
   throw new Error('the analysis did not finish');
 }
 
+/** The project's analysis as the tool says it, once it is over and nothing of it runs or waits. */
+async function analyzed(project?: string): Promise<any> {
+  const until = Date.now() + 25_000;
+  while (Date.now() < until) {
+    const status = await toolJson('get_analysis_status', project === undefined ? {} : { project });
+    if (status.phase === 'complete' && !status.running && !status.waiting) return status;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('Waited 25 s for the analysis to finish');
+}
+
 async function opportunities(): Promise<Array<{ id: string; title: string; status: string; tags: string[] }>> {
   const body = await api('GET', '/api/v1/opportunities?limit=200');
   return Array.isArray(body.data) ? body.data : body.data.opportunities;
@@ -308,7 +319,7 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(result.projects[0]).toMatchObject({ repository: dir, language: 'typescript', healthScore: health.overall, engineChanged: false });
     expect(result.projects[0].lastAnalysis).toEqual(expect.any(String));
     expect(Object.keys(result.projects[0]).sort()).toEqual(
-      ['branch', 'commitsUrl', 'createdAt', 'description', 'engineChanged', 'engineVersion', 'frameworks', 'healthScore', 'id', 'language', 'lastAnalysis', 'name', 'repository', 'slug', 'standing', 'updatedAt'],
+      ['branch', 'commitsUrl', 'createdAt', 'description', 'engineChanged', 'engineVersion', 'frameworks', 'healthScore', 'id', 'language', 'lastAnalysis', 'lastFailure', 'name', 'repository', 'slug', 'standing', 'updatedAt'],
     );
     // Where it stands is what its own inbox and gate say
     const inbox = await toolJson('get_inbox');
@@ -552,29 +563,6 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(text).toContain('The server refused the request (HTTP 400: url rejected: Host "10.0.0.1" resolves to a non-public address');
   });
 
-  it('a batch analyses the paths the server allows and reports the others with the reason', async () => {
-    const started = await toolJson('start_batch_analysis', { projects: [dir, '/etc'] });
-    expect(started).toMatchObject({ status: 'pending', projects: [{ target: dir, status: 'pending' }, { target: '/etc', status: 'pending' }] });
-
-    let batch: any;
-    for (let i = 0; i < 300; i++) {
-      batch = await toolJson('get_batch_status', { batch_id: started.batch_id });
-      if (batch.completed_at) break;
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    expect(batch).toMatchObject({ batch_id: started.batch_id, status: 'partial' });
-    expect(batch.projects[0]).toMatchObject({ target: dir, status: 'completed' });
-    expect(batch.projects[0].project).toMatchObject({ slug: expect.any(String), name: expect.any(String) });
-    expect(batch.projects[0].findings_count).toBeGreaterThanOrEqual(0);
-    expect(batch.projects[0].opportunities_count).toBeGreaterThanOrEqual(0);
-    expect(batch.projects[1]).toMatchObject({ target: '/etc', status: 'failed' });
-    expect(batch.projects[1].error).toContain('is not under an allowed directory');
-
-    const unknown = await callTool('get_batch_status', { batch_id: 'batch_999999' });
-    expect(unknown.isError).toBe(true);
-    expect(unknown.text).toContain('Not found (HTTP 404: Batch run batch_999999 not found)');
-  }, 60_000);
-
   it('start_analysis asks the server for the project again, and get_analysis_status says how far it is', async () => {
     const projects = (await app.inject({ method: 'GET', url: '/api/v1/projects', headers: adminAuth })).json().data as Array<{ id: string; slug: string; repository: string }>;
     const project = projects.find((p) => p.repository === dir)!;
@@ -583,14 +571,19 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
 
     const asked = await withEnv({ RECURRSIVE_PROJECT: project.slug }, () => toolJson('start_analysis', { include_reasoning: false }));
     expect(asked).toMatchObject({ message: 'Analysis started', project: { id: project.id, slug: project.slug } });
-    let status: any;
-    for (let i = 0; i < 300; i++) {
-      status = await withEnv({ RECURRSIVE_PROJECT: project.slug }, () => toolJson('get_analysis_status'));
-      if (status.phase === 'complete' && !status.running) break;
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    expect(status).toMatchObject({ phase: 'complete', project_id: project.id, waiting: null });
+    expect(await withEnv({ RECURRSIVE_PROJECT: project.slug }, () => analyzed())).toMatchObject({ phase: 'complete', project_id: project.id, waiting: null });
     expect(await runs()).toBe(before + 1);
+
+    // Another target is asked for whatever project the tools read: a project by its slug, a directory by its address
+    await withEnv({ RECURRSIVE_PROJECT: 'another-one' }, async () => {
+      for (const target of [project.slug, dir]) {
+        expect(await toolJson('start_analysis', { target, include_reasoning: false })).toMatchObject({ project: { id: project.id } });
+        await analyzed(project.slug);
+      }
+      expect(await runs()).toBe(before + 3);
+      const refused = await callTool('start_analysis', { target: '/etc' });
+      expect(refused).toMatchObject({ isError: true, text: expect.stringContaining('is not under an allowed directory') });
+    });
 
     // A project the server does not have is said as every server tool says it
     const unknown = await withEnv({ RECURRSIVE_PROJECT: 'no-such-project' }, () => callTool('start_analysis'));
