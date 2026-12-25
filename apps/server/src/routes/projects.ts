@@ -44,8 +44,8 @@ function changeRefusal(project: ProjectRecord, body: Partial<Project>, role: str
   if (branchChanged && body.branch && (!isGitUrl(body.repository ?? project.repository) || !isValidBranch(body.branch))) {
     return { status: 400, body: { error: 'Bad Request', message: `"${body.branch}" is not a branch name of a git repository.` } };
   }
-  if (body.lookupVulnerabilities !== undefined && role !== 'admin') {
-    return { status: 403, body: { error: 'Forbidden', message: 'Only an admin decides what a project\'s analyses send outside the server.' } };
+  if ((body.lookupVulnerabilities !== undefined || body.modelReads !== undefined) && role !== 'admin') {
+    return { status: 403, body: { error: 'Forbidden', message: 'Only an admin decides what of a project is sent outside the server.' } };
   }
   if (movesRepository(project, body) && role !== 'admin') {
     return { status: 403, body: { error: 'Forbidden', message: 'Only an admin changes where an analyzed project\'s repository is read from.' } };
@@ -205,6 +205,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
           repository: { type: 'string', maxLength: 2048, description: 'Where the same repository lives now' },
           branch: { type: ['string', 'null'], maxLength: 200, description: 'null is the repository’s default one' },
           lookupVulnerabilities: { type: ['boolean', 'null'], description: 'Known vulnerabilities for this project: true always asks osv.dev, false never does, null follows the repository\'s configuration, then the workspace\'s setting (admin only)' },
+          modelReads: { type: 'boolean', description: 'Whether a model may read this project: false, and no analysis of it is explained by one, nor can the assistant look into it (admin only)' },
         },
         additionalProperties: false,
       },
@@ -240,6 +241,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         repository,
         branch,
         lookupVulnerabilities: body.lookupVulnerabilities !== undefined ? body.lookupVulnerabilities : project.lookupVulnerabilities ?? null,
+        ...(body.modelReads !== undefined ? { modelReads: body.modelReads } : {}),
         updatedAt: nowISO(),
       };
 

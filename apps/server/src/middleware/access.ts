@@ -26,6 +26,8 @@ declare module 'fastify' {
   interface FastifyContextConfig {
     /** Overrides the default access policy for this route. */
     access?: Access;
+    /** A request that changes nothing though its method could: a question, which has a body because it is long. */
+    changes?: false;
   }
 }
 

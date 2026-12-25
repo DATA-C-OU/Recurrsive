@@ -138,7 +138,7 @@ describe('the lookup of known vulnerabilities on a server', () => {
     // Every field the update takes, from the route's own description, but the two that cannot change once analyzed (the repository moves, the branch is another project)
     const spec = (await get('/api/v1/openapi.json')).json() as { paths: Record<string, { put?: { requestBody?: { content: Record<string, { schema: { properties: Record<string, unknown> } }> } } }> };
     const fields = Object.keys(spec.paths['/api/v1/projects/{id}']!.put!.requestBody!.content['application/json']!.schema.properties).filter((f) => f !== 'repository' && f !== 'branch');
-    const values: Record<string, unknown> = { name: 'Shop, renamed', slug: 'shop-renamed', description: 'Set by a person', lookupVulnerabilities: false };
+    const values: Record<string, unknown> = { name: 'Shop, renamed', slug: 'shop-renamed', description: 'Set by a person', lookupVulnerabilities: false, modelReads: false };
     expect(fields.sort()).toEqual(Object.keys(values).sort());
     const set = await app.inject({ method: 'PUT', url: `/api/v1/projects/${projectId}`, headers: admin, payload: values });
     expect(set.statusCode, set.body).toBe(200);
@@ -152,7 +152,7 @@ describe('the lookup of known vulnerabilities on a server', () => {
       app.inject({ method: 'PUT', url: `/api/v1/projects/${projectId}`, headers, payload: { lookupVulnerabilities } });
     const refused = await put(false, analyst);
     expect(refused.statusCode).toBe(403);
-    expect(refused.json().message).toBe('Only an admin decides what a project\'s analyses send outside the server.');
+    expect(refused.json().message).toBe('Only an admin decides what of a project is sent outside the server.');
     expect((await put(false)).json().data.lookupVulnerabilities).toBe(false);
     asked.length = 0;
     await analyze();

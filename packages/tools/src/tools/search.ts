@@ -61,6 +61,7 @@ export function registerSearchTools(box: Toolbox): void {
         return apiErrorResult(error, `search for "${query}"`);
       }
     },
+    ({ query }) => `A search for “${query}”`,
   );
 
   defineTool(
@@ -92,5 +93,6 @@ export function registerSearchTools(box: Toolbox): void {
         return apiErrorResult(error, 'read the audit log');
       }
     },
+    () => 'The audit trail',
   );
 }

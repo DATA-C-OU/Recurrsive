@@ -34,6 +34,7 @@ export function registerWebhookTools(box: Toolbox): void {
         return apiErrorResult(error, 'list webhooks');
       }
     },
+    () => 'The webhooks',
   );
 
   defineTool(
@@ -59,6 +60,7 @@ export function registerWebhookTools(box: Toolbox): void {
         return apiErrorResult(error, 'register the webhook');
       }
     },
+    ({ url }) => `Post what happens to ${new URL(url).host}`,
   );
 
   defineTool(
@@ -87,5 +89,6 @@ export function registerWebhookTools(box: Toolbox): void {
         return apiErrorResult(error, `${action} webhook ${webhook_id}`);
       }
     },
+    ({ webhook_id: id, action }) => `${{ test: 'Send a test to', enable: 'Turn on', disable: 'Turn off', delete: 'Delete' }[action]} the webhook ${id}`,
   );
 }

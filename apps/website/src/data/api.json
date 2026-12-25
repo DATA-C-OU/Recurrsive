@@ -682,7 +682,7 @@
      "method": "PUT",
      "path": "/api/v1/projects/:id",
      "role": "analyst",
-     "says": "Rename a project, or change its repository and branch before its first analysis. An admin can also give the new address of a repository that moved, and say whether installed packages are looked up for known vulnerabilities.",
+     "says": "Rename a project, or change its repository and branch before its first analysis. An admin can also give the new address of a repository that moved, and say whether installed packages are looked up for known vulnerabilities and whether a model may read it.",
      "query": [],
      "body": [
       {
@@ -718,6 +718,12 @@
        "takes": "true or false or null",
        "required": false,
        "says": "Known vulnerabilities for this project: true always asks osv.dev, false never does, null follows the repository's configuration, then the workspace's setting (admin only)"
+      },
+      {
+       "name": "modelReads",
+       "takes": "true or false",
+       "required": false,
+       "says": "Whether a model may read this project: false, and no analysis of it is explained by one, nor can the assistant look into it (admin only)"
       }
      ],
      "answers": [
@@ -1014,7 +1020,8 @@
        "media": [],
        "fields": [],
        "codes": [
-        "ANALYSIS_RUNNING"
+        "ANALYSIS_RUNNING",
+        "NOT_FOR_MODELS"
        ]
       },
       {
@@ -1982,6 +1989,366 @@
        "fields": [],
        "codes": [
         "UNKNOWN_PROJECT"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "asking",
+   "name": "Asking in words",
+   "says": "A question is answered by the model configured on the server, from what the person who asks may read: it looks things up through the operations of this page, as them. A conversation is its person’s own; nobody else reads it, an admin included.",
+   "operations": [
+    {
+     "method": "GET",
+     "path": "/api/v1/ask",
+     "role": "viewer",
+     "says": "Whether questions are answered here and by which model, or why they are not.",
+     "query": [],
+     "body": [],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "data",
+         "takes": "object",
+         "required": true
+        },
+        {
+         "name": "data.answers",
+         "takes": "true or false",
+         "required": true,
+         "says": "Whether a question is answered."
+        },
+        {
+         "name": "data.why",
+         "takes": "text or null",
+         "required": true,
+         "says": "Why none is."
+        },
+        {
+         "name": "data.model",
+         "takes": "object or null",
+         "required": true,
+         "says": "Who reads what is asked, and what is looked up for it."
+        },
+        {
+         "name": "data.model.provider",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data.model.name",
+         "takes": "text",
+         "required": true
+        }
+       ],
+       "codes": []
+      }
+     ]
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/ask",
+     "role": "viewer",
+     "says": "Ask. The answer is told as it is made, as events of a stream (`data:` and a JSON object that says what it `is`): `conversation` (its id and title), `step` and `step_done` for each thing looked up, `text` a piece at a time, `aside` when the pieces so far were said on the way to a look-up, `card` for a change it proposes, and `done` with the answer as it is kept. Leaving does not end it: the answer is kept with the conversation. Refused without a model, when an admin turned it off, and while three of your answers are being made.",
+     "query": [],
+     "body": [
+      {
+       "name": "question",
+       "takes": "text, at most 4000 characters",
+       "required": true,
+       "says": "What is asked, in any language"
+      },
+      {
+       "name": "conversation",
+       "takes": "text, at most 100 characters",
+       "required": false,
+       "says": "The conversation it goes on with; left out, it begins one"
+      },
+      {
+       "name": "project",
+       "takes": "text, at most 200 characters",
+       "required": false,
+       "says": "The project a new conversation is about, by id or slug; left out, the workspace"
+      },
+      {
+       "name": "page",
+       "takes": "text, at most 1000 characters",
+       "required": false,
+       "says": "The path of the dashboard’s page it is asked from: what “this” means"
+      }
+     ],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "text/event-stream"
+       ],
+       "holds": "file",
+       "fields": [],
+       "codes": []
+      },
+      {
+       "status": 404,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "UNKNOWN_CONVERSATION",
+        "UNKNOWN_PROJECT"
+       ]
+      },
+      {
+       "status": 409,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "ANSWERING",
+        "ASSISTANT_OFF",
+        "NO_MODEL"
+       ]
+      },
+      {
+       "status": 429,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "ANSWERING"
+       ]
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/ask/conversations",
+     "role": "viewer",
+     "says": "Your conversations, the latest first. The newest 100 are kept.",
+     "query": [
+      {
+       "name": "limit",
+       "takes": "whole number, 1 to 100 (20 when not given)",
+       "required": false,
+       "says": "How many to return"
+      },
+      {
+       "name": "offset",
+       "takes": "whole number, 0 or more (0 when not given)",
+       "required": false,
+       "says": "How many to skip"
+      }
+     ],
+     "body": [],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "data",
+         "takes": "list of ConversationInShort",
+         "required": true
+        },
+        {
+         "name": "total",
+         "takes": "number",
+         "required": true
+        },
+        {
+         "name": "limit",
+         "takes": "number",
+         "required": true
+        },
+        {
+         "name": "offset",
+         "takes": "number",
+         "required": true
+        }
+       ],
+       "codes": []
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/ask/conversations/:id",
+     "role": "viewer",
+     "says": "One of your conversations: what was asked, what was answered, what was looked up for it, and the cards with what became of each.",
+     "query": [],
+     "body": [],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "data",
+         "takes": "object",
+         "required": true
+        },
+        {
+         "name": "data.answering",
+         "takes": "true or false",
+         "required": true
+        },
+        {
+         "name": "data.id",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data.title",
+         "takes": "text",
+         "required": true,
+         "says": "Its first question, in short."
+        },
+        {
+         "name": "data.project",
+         "takes": "About or null",
+         "required": true,
+         "says": "The project it is about; null when it is about the workspace."
+        },
+        {
+         "name": "data.createdAt",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data.updatedAt",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data.messages",
+         "takes": "list of QuestionMessage or AnswerMessage",
+         "required": true
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 404,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "UNKNOWN_CONVERSATION"
+       ]
+      }
+     ]
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/v1/ask/conversations/:id",
+     "role": "viewer",
+     "says": "Delete one of your conversations.",
+     "query": [],
+     "body": [],
+     "answers": [
+      {
+       "status": 204,
+       "media": [],
+       "fields": [],
+       "codes": []
+      },
+      {
+       "status": 404,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "UNKNOWN_CONVERSATION"
+       ]
+      }
+     ]
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/ask/conversations/:id/stop",
+     "role": "viewer",
+     "says": "Stop the answer being made. What was looked up is kept, and that you stopped it.",
+     "query": [],
+     "body": [],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "data",
+         "takes": "object",
+         "required": true
+        },
+        {
+         "name": "data.stopped",
+         "takes": "true or false",
+         "required": true
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 404,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "UNKNOWN_CONVERSATION"
+       ]
+      }
+     ]
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/ask/conversations/:id/cards/:card",
+     "role": "viewer",
+     "says": "Do what a card says (`press`), as you and through the operation of the page’s own button, with its role and its place in the audit trail; or set it aside (`dismiss`). Once.",
+     "query": [],
+     "body": [
+      {
+       "name": "do",
+       "takes": "press or dismiss",
+       "required": true,
+       "says": "`press` does what the card says, as you; `dismiss` sets it aside"
+      }
+     ],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "data",
+         "takes": "Card",
+         "required": true
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 404,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "UNKNOWN_CARD",
+        "UNKNOWN_CONVERSATION"
+       ]
+      },
+      {
+       "status": 409,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "CARD_SETTLED"
        ]
       }
      ]
@@ -4413,6 +4780,16 @@
          "required": true
         },
         {
+         "name": "data.assistant",
+         "takes": "object",
+         "required": true
+        },
+        {
+         "name": "data.assistant.enabled",
+         "takes": "true or false",
+         "required": true
+        },
+        {
          "name": "data.vulnerabilities",
          "takes": "object",
          "required": true
@@ -4491,7 +4868,7 @@
      "method": "PATCH",
      "path": "/api/v1/config",
      "role": "admin",
-     "says": "Change what every analysis does by default: the analyzers it runs, whether a model reads it, whether installed packages are looked up, whether lines of code are kept. Turning the last one off deletes the lines already kept.",
+     "says": "Change what every analysis does by default: the analyzers it runs, whether a model reads it, whether installed packages are looked up, whether lines of code are kept; and whether people may ask in words. Turning off the keeping of lines deletes the lines already kept.",
      "query": [],
      "body": [
       {
@@ -4517,6 +4894,12 @@
        "takes": "true or false",
        "required": false,
        "says": "Whether the lines a result points at are kept with it"
+      },
+      {
+       "name": "assistant",
+       "takes": "true or false",
+       "required": false,
+       "says": "Whether people may ask in words, answered by the model configured"
       }
      ],
      "answers": [
@@ -7912,6 +8295,12 @@
      "says": "Keep the lines of code each analysis' results point at, credentials redacted, so that whoever reads a result sees the code. On unless an admin turns it off, which also deletes what was kept; a repository can say no for itself (`output.code`)."
     },
     {
+     "name": "assistant",
+     "takes": "true or false",
+     "required": false,
+     "says": "Whether people may ask in words, answered by the configured model from what they may read. On wherever a model is configured unless an admin turns it off; without a model there is nothing to turn on."
+    },
+    {
      "name": "updated_at",
      "takes": "text",
      "required": false
@@ -7969,6 +8358,61 @@
      "name": "trends",
      "takes": "list of TrendPoint",
      "required": true
+    }
+   ]
+  },
+  {
+   "name": "AnswerMessage",
+   "of": [],
+   "fields": [
+    {
+     "name": "id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "by",
+     "takes": "assistant",
+     "required": true
+    },
+    {
+     "name": "text",
+     "takes": "text",
+     "required": true,
+     "says": "Markdown; its links are pages of the dashboard, or addresses that were read."
+    },
+    {
+     "name": "at",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "steps",
+     "takes": "list of Step",
+     "required": true
+    },
+    {
+     "name": "cards",
+     "takes": "list of Card",
+     "required": true
+    },
+    {
+     "name": "model",
+     "takes": "text or null",
+     "required": true,
+     "says": "The model that wrote it; null when none answered."
+    },
+    {
+     "name": "unfinished",
+     "takes": "failed, stopped, too_long, too_many_steps, budget_spent or null",
+     "required": true,
+     "says": "Why it is not whole; null when it is."
+    },
+    {
+     "name": "why",
+     "takes": "text or null",
+     "required": true,
+     "says": "The same, in words."
     }
    ]
   },
@@ -8194,6 +8638,73 @@
    ]
   },
   {
+   "name": "Card",
+   "says": "A change an answer proposes: what it would do, which happens only if its person presses it.",
+   "of": [],
+   "fields": [
+    {
+     "name": "id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "says",
+     "takes": "text",
+     "required": true,
+     "says": "What it does, in the words of the button that does the same."
+    },
+    {
+     "name": "effect",
+     "takes": "writes or removes",
+     "required": true,
+     "says": "Whether it changes something or removes it."
+    },
+    {
+     "name": "about",
+     "takes": "list of objects",
+     "required": true,
+     "says": "What it is about, each a page to read first."
+    },
+    {
+     "name": "about[].title",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "about[].page",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "reason",
+     "takes": "text or null",
+     "required": true,
+     "says": "The reason that would be written with it."
+    },
+    {
+     "name": "tool",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "args",
+     "takes": "object",
+     "required": true
+    },
+    {
+     "name": "state",
+     "takes": "failed, open, done or dismissed",
+     "required": true
+    },
+    {
+     "name": "why",
+     "takes": "text or null",
+     "required": true,
+     "says": "Why it failed."
+    }
+   ]
+  },
+  {
    "name": "CategoryStat",
    "of": [],
    "fields": [
@@ -8332,6 +8843,45 @@
     {
      "name": "connections[].entity",
      "takes": "Entity",
+     "required": true
+    }
+   ]
+  },
+  {
+   "name": "ConversationInShort",
+   "says": "A conversation in the list of its person's.",
+   "of": [],
+   "fields": [
+    {
+     "name": "id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "title",
+     "takes": "text",
+     "required": true,
+     "says": "Its first question, in short."
+    },
+    {
+     "name": "project",
+     "takes": "About or null",
+     "required": true,
+     "says": "The project it is about; null when it is about the workspace."
+    },
+    {
+     "name": "createdAt",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "updatedAt",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "messages",
+     "takes": "number",
      "required": true
     }
    ]
@@ -9575,7 +10125,7 @@
     },
     {
      "name": "stated_by",
-     "takes": "category, rule or project",
+     "takes": "project, category or rule",
      "required": true,
      "says": "Where that threshold is stated."
     }
@@ -11335,6 +11885,12 @@
      "says": "An admin's choice for this project's lookup of known vulnerabilities (true: always ask, false: never); null or absent: the repository's own configuration decides, then the workspace's setting."
     },
     {
+     "name": "modelReads",
+     "takes": "true or false",
+     "required": false,
+     "says": "Whether a model may read it. false, an admin's choice: no analysis of it is explained by one, and the assistant cannot look into it. Absent or true: it may, where the workspace has a model."
+    },
+    {
      "name": "lastFailure",
      "takes": "object or null",
      "required": false,
@@ -11429,11 +11985,6 @@
      "says": "The one thing to do next; null when nothing is asked."
     },
     {
-     "name": "next.severity",
-     "takes": "critical, high, medium, low or info",
-     "required": true
-    },
-    {
      "name": "next.id",
      "takes": "text",
      "required": true
@@ -11441,6 +11992,11 @@
     {
      "name": "next.title",
      "takes": "text",
+     "required": true
+    },
+    {
+     "name": "next.severity",
+     "takes": "critical, high, medium, low or info",
      "required": true
     },
     {
@@ -11725,6 +12281,38 @@
      "takes": "text",
      "required": false,
      "says": "What the numbers are over (e.g. a month)."
+    }
+   ]
+  },
+  {
+   "name": "QuestionMessage",
+   "of": [],
+   "fields": [
+    {
+     "name": "id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "by",
+     "takes": "person",
+     "required": true
+    },
+    {
+     "name": "text",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "at",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "page",
+     "takes": "text or null",
+     "required": true,
+     "says": "The page it was asked from."
     }
    ]
   },
@@ -12531,6 +13119,29 @@
      "name": "commit",
      "takes": "text",
      "required": false
+    }
+   ]
+  },
+  {
+   "name": "Step",
+   "says": "Something looked up for an answer, in words.",
+   "of": [],
+   "fields": [
+    {
+     "name": "id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "says",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "ok",
+     "takes": "true or false or null",
+     "required": true,
+     "says": "null while it is being looked up."
     }
    ]
   },

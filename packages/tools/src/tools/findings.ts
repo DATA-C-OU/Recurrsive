@@ -14,7 +14,7 @@ import { HEALTH_DIMENSIONS, placesIn } from '@recurrsive/engine';
 import { apiErrorResult, apiGet, apiGetList } from '../api.js';
 import type { HealthScore, ServerProduction, ServerRule } from '../server-types.js';
 import { errorResult, jsonResult } from './result.js';
-import { defineTool, ofProject, onServer, type Toolbox } from './define.js';
+import { defineTool, narrowed, ofProject, onServer, type Toolbox } from './define.js';
 
 /** Places given of one finding, at most: the rest are counted. */
 const PLACES_GIVEN = 5;
@@ -72,6 +72,7 @@ export function registerFindingTools(box: Toolbox): void {
         return apiErrorResult(error, 'list the server\'s findings');
       }
     },
+    ({ severity, category, dimension, rule, path }) => narrowed('Findings', severity, category, dimension, rule, path),
   );
 
   defineTool(
@@ -90,6 +91,7 @@ export function registerFindingTools(box: Toolbox): void {
         return apiErrorResult(error, 'get the health');
       }
     },
+    () => 'The health index',
   );
 
   defineTool(
@@ -117,6 +119,7 @@ export function registerFindingTools(box: Toolbox): void {
         return apiErrorResult(error, 'list the rules');
       }
     },
+    ({ rule, category, language }) => (rule ? `The rule ${rule}` : narrowed('The rules', category, language)),
   );
 
   defineTool(
@@ -136,5 +139,6 @@ export function registerFindingTools(box: Toolbox): void {
         return apiErrorResult(error, 'get the production metrics');
       }
     },
+    () => 'The production metrics',
   );
 }

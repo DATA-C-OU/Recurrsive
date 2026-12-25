@@ -9,6 +9,7 @@
 import type { DebateOutcome, Opportunity, ProjectBrief, ProjectFacts } from '@recurrsive/core';
 import { isClosed } from '@recurrsive/opportunities';
 import type { LLMAdapter } from './llm/adapter.js';
+import type { Converser } from './llm/conversation.js';
 import { createLLMAdapter, defaultLLMModel } from './llm/index.js';
 import { TokenBudgetAdapter } from './llm/budget.js';
 import { excerptedFiles, explainOpportunities, withoutStaleExplanations } from './explain.js';
@@ -65,7 +66,7 @@ export interface ReasoningRecord {
 }
 
 /** The model configured in the environment (RECURRSIVE_LLM_*), or null without a key. */
-export function llmFromEnvironment(env: NodeJS.ProcessEnv = process.env): { adapter: LLMAdapter; model: string } | null {
+export function llmFromEnvironment(env: NodeJS.ProcessEnv = process.env): { adapter: LLMAdapter & Converser; model: string } | null {
   const apiKey = env['RECURRSIVE_LLM_API_KEY'];
   if (!apiKey) return null;
   const provider = env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic';

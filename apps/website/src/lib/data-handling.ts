@@ -42,6 +42,12 @@ export const SENT: readonly Sent[] = [
     code: ['packages/reasoning/src/llm/anthropic-adapter.ts', 'packages/reasoning/src/llm/openai-adapter.ts'],
   },
   {
+    to: 'The same model provider, when somebody asks a question in words',
+    what: 'The question, what was said before in that conversation, and what the assistant looks up for it with that person’s own rights: findings and opportunities with their excerpts of code, how files are connected, history, decisions and settings. Credentials are redacted first. Nothing about a project whose settings say that no model may read it.',
+    when: 'A model key is set, an admin has not turned the assistant off, and somebody asks',
+    code: ['packages/reasoning/src/llm/anthropic-adapter.ts', 'packages/reasoning/src/llm/openai-adapter.ts'],
+  },
+  {
     to: 'osv.dev',
     what: 'The names and versions of the packages the lockfiles install. Names under a scope that the project’s .npmrc keeps on another registry are left out.',
     when: 'The lookup of known vulnerabilities is asked for: by a project, a repository’s configuration, the workspace or a command',
@@ -103,6 +109,12 @@ export const KEPT: readonly Kept[] = [
     holds: 'Findings and the opportunities they make, with a few lines of code around each place they point at (at most 2 million characters of the latest analysis), the decisions on them, what the model wrote, the last 100 runs and before them one a week for 10 years, the last 5,000 verified outcomes, the knowledge graph (the names of files, functions, routes and packages, and how they connect), and what was read of each file, so that the next analysis reads only what changed. Of the git history, counts and dates; never who the authors are.',
     until: 'An admin deletes the project',
     tables: ['projects', 'analysis_cache', 'analysis_code', 'analysis_history', 'outcomes', 'standings', 'running_analyses', 'waiting_analyses', 'production_signals', 'issue_tracking', 'issue_links'],
+  },
+  {
+    what: 'Questions asked in words',
+    holds: 'Each conversation with the assistant: the questions, the answers, what was looked up, and the changes proposed. Its person’s own: no route gives it to anybody else, an admin included',
+    until: 'Its person deletes it, their account or the project it is about is deleted, or they have 100 newer ones',
+    tables: ['conversations'],
   },
   {
     what: 'Scheduled reports',

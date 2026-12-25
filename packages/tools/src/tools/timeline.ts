@@ -115,6 +115,7 @@ export function registerTimelineTools(box: Toolbox): void {
         return apiErrorResult(error, 'get the timeline');
       }
     },
+    () => 'The history',
   );
 
   defineTool(
@@ -152,5 +153,6 @@ export function registerTimelineTools(box: Toolbox): void {
         return apiErrorResult(error, 'compare analysis runs');
       }
     },
+    ({ baseline_run: before, target_run: after }) => (before && after ? `Analysis ${after} beside analysis ${before}` : 'The latest analysis beside the one before'),
   );
 }

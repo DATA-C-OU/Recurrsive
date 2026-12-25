@@ -5,10 +5,12 @@
  */
 
 import type { LLMAdapter } from './adapter.js';
+import type { Converser } from './conversation.js';
 import { OpenAIAdapter } from './openai-adapter.js';
 import { AnthropicAdapter, DEFAULT_ANTHROPIC_MODEL } from './anthropic-adapter.js';
 
 export type { LLMAdapter, LLMMessage, LLMOptions, LLMResponse, TokenUsage } from './adapter.js';
+export type { Converser, Exchange, ExchangeOptions, ModelTool, ModelTurn, ToolAnswer, ToolCall, Turn } from './conversation.js';
 export { OpenAIAdapter } from './openai-adapter.js';
 export type { OpenAIAdapterConfig } from './openai-adapter.js';
 export { AnthropicAdapter, DEFAULT_ANTHROPIC_MODEL } from './anthropic-adapter.js';
@@ -33,7 +35,7 @@ export interface LLMConfig {
 }
 
 /**
- * Create an {@link LLMAdapter} from an {@link LLMConfig}.
+ * Create an adapter, for one question or a conversation, from an {@link LLMConfig}.
  *
  * Routes Anthropic models to the native Anthropic Messages API adapter.
  * All other providers are routed through the OpenAI-compatible adapter
@@ -43,7 +45,7 @@ export interface LLMConfig {
  * @param config - Provider, model, key and base URL.
  * @returns A configured LLM adapter instance.
  */
-export function createLLMAdapter(config: LLMConfig): LLMAdapter {
+export function createLLMAdapter(config: LLMConfig): LLMAdapter & Converser {
   // Anthropic uses a different API format — route to native adapter
   if (config.llm_provider === 'anthropic') {
     return new AnthropicAdapter({

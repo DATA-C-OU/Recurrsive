@@ -11,6 +11,9 @@
  * an adapter that refuses every call once the day's budget is used up
  * (`withTokenBudget`): the analysis still completes, and its record says why
  * the model was not asked. With no limit, calls are still counted.
+ *
+ * What people ask in words is answered from the same day, and from half of it
+ * at most: a day of questions leaves the analyses theirs.
  */
 
 import { withTokenBudget, type LLMAdapter, type TokenBudget } from '@recurrsive/reasoning';
@@ -23,7 +26,12 @@ export const MODEL_USAGE = 'model_usage';
 
 interface DayUsage {
   tokens: number;
+  /** Of these, those of questions asked in words. */
+  asked?: number;
 }
+
+/** The part of a day's budget questions may use. */
+const ASKING_SHARE = 0.5;
 
 /** The UTC day of `now`, as the count's key (`2026-12-08`). */
 function utcDay(now: Date): string {
@@ -32,18 +40,20 @@ function utcDay(now: Date): string {
 
 /** Tokens the model read and wrote on the UTC day of `now`, every project together. */
 export async function modelTokensUsedToday(now = new Date()): Promise<number> {
-  return (await store.get<DayUsage>(MODEL_USAGE, utcDay(now)))?.tokens ?? 0;
+  return (await usedToday(now)).tokens;
 }
+
+const usedToday = async (now: Date): Promise<Required<DayUsage>> => ({ tokens: 0, asked: 0, ...(await store.get<DayUsage>(MODEL_USAGE, utcDay(now))) });
 
 // One addition at a time: calls answer concurrently, and two read-then-write updates would lose one
 let pending: Promise<void> = Promise.resolve();
 
 /** Add a call's tokens to the day's count (the day it answered on). */
-export function recordModelTokens(tokens: number, now = new Date()): Promise<void> {
+export function recordModelTokens(tokens: number, now = new Date(), asked = false): Promise<void> {
   const day = utcDay(now);
   pending = pending.then(async () => {
-    const used = (await store.get<DayUsage>(MODEL_USAGE, day))?.tokens ?? 0;
-    await store.set<DayUsage>(MODEL_USAGE, day, { tokens: used + tokens });
+    const used = await usedToday(now);
+    await store.set<DayUsage>(MODEL_USAGE, day, { tokens: used.tokens + tokens, asked: used.asked + (asked ? tokens : 0) });
   });
   return pending;
 }
@@ -59,6 +69,20 @@ export async function dailyModelBudget(now = new Date()): Promise<TokenBudget> {
   const record = (tokens: number): Promise<void> => recordModelTokens(tokens);
   if (daily === 0) return { tokens: Infinity, reason: 'no daily model budget is set', record };
   return { tokens: Math.max(0, daily - (await modelTokensUsedToday(now))), reason: budgetSpentReason(daily), record };
+}
+
+/** What a question may still use today: what is left of the day, and of the questions' share of it. */
+export async function askingBudget(now = new Date()): Promise<TokenBudget> {
+  const daily = limit('llmDailyTokens');
+  const record = (tokens: number): Promise<void> => recordModelTokens(tokens, new Date(), true);
+  if (daily === 0) return { tokens: Infinity, reason: 'no daily model budget is set', record };
+  const { tokens, asked } = await usedToday(now);
+  const [day, share] = [daily - tokens, Math.floor(daily * ASKING_SHARE) - asked];
+  return {
+    tokens: Math.max(0, Math.min(day, share)),
+    reason: day <= share ? budgetSpentReason(daily) : `questions have used their half of the daily model budget of ${plural(daily, 'token')}; it renews at 00:00 UTC`,
+    record,
+  };
 }
 
 /** The adapter the reasoning step is given: the configured one, behind today's budget, every call counted. */

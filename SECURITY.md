@@ -42,7 +42,10 @@ What the code does today:
   configure, with every credential the secret patterns recognize redacted to
   its length and its first characters, four at most; for a finding made from the git
   history, so do the day, id and subject of the commits it counted, never
-  their authors, with e-mail addresses in a subject removed. The lookup of
+  their authors, with e-mail addresses in a subject removed. A question asked
+  of the assistant sends the question and what is looked up for it, with the
+  rights of the person who asks and redacted the same way; an admin can turn
+  the assistant off, and keep a project from any model. The lookup of
   known vulnerabilities sends the names and versions of installed packages to
   osv.dev. A metrics URL is read once per analysis. A server also asks a
   repository's git host for its code, and, where an admin connects them,

@@ -96,3 +96,28 @@ describe('what went wrong', () => {
     expect(await through(its, () => Promise.resolve(describeApiError(new Error('odd'), 'read it')))).toBe('Error: could not read it. odd');
   });
 });
+
+describe('what a call is, in words', () => {
+  const says = (name: string, args: unknown): string => named(name).says(args);
+
+  it('says what is looked at, and what a change would do, in the words of its button', () => {
+    expect(says('list_server_findings', { severity: 'high', path: 'src/db.ts' })).toBe('Findings: high, src/db.ts');
+    expect(says('list_server_findings', { project: 'app' })).toBe('Findings');
+    expect(says('trace_server_entity', { entity: 'src/db.ts' })).toBe('What depends on src/db.ts');
+    expect(says('decide_opportunities', { ids: ['a', 'b'], status: 'accepted' })).toBe('Accept 2 opportunities');
+    expect(says('decide_opportunities', { ids: ['a'], status: 'rejected', false_positive: true })).toBe('Reject 1 opportunity: wrong here');
+    expect(says('start_analysis', { project: 'app' })).toBe('Analyze app again');
+    // The address of a channel lets anyone post there: its host is enough
+    expect(says('register_webhook', { url: 'https://hooks.example.com/services/T0/secret' })).toBe('Post what happens to hooks.example.com');
+    expect(says('manage_webhook', { webhook_id: 'wh_1', action: 'delete' })).toBe('Delete the webhook wh_1');
+  });
+
+  it('is said by every tool in words of its own, not by its name', () => {
+    const least: Record<string, unknown> = {
+      get_project: { id: 'x' }, get_server_opportunity: { id: 'x' }, decide_opportunities: { ids: ['x'], status: 'accepted' }, undo_decisions: { ids: ['x'] },
+      get_server_entity: { entity: 'x' }, trace_server_entity: { entity: 'x' }, search_codebase: { query: 'x' }, export_report: { format: 'json' },
+      register_webhook: { url: 'https://x.example' }, manage_webhook: { webhook_id: 'x', action: 'test' },
+    };
+    for (const tool of serverTools()) expect(tool.says(least[tool.name] ?? {}), tool.name).not.toBe(tool.title);
+  });
+});

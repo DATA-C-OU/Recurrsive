@@ -47,6 +47,14 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
   },
   "404": {}
  },
+ "DELETE /api/v1/ask/conversations/:id": {
+  "204": {},
+  "404": {
+   "codes": [
+    "UNKNOWN_CONVERSATION"
+   ]
+  }
+ },
  "DELETE /api/v1/auth/sessions/:id": {
   "204": {},
   "404": {}
@@ -610,6 +618,168 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
   },
   "403": {}
  },
+ "GET /api/v1/ask": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "answers": {
+        "type": "boolean",
+        "description": "Whether a question is answered."
+       },
+       "why": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "Why none is."
+       },
+       "model": {
+        "type": [
+         "object",
+         "null"
+        ],
+        "properties": {
+         "provider": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "provider",
+         "name"
+        ],
+        "description": "Who reads what is asked, and what is looked up for it."
+       }
+      },
+      "required": [
+       "answers",
+       "why",
+       "model"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/ask/conversations": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ConversationInShort"
+      }
+     },
+     "total": {
+      "type": "number"
+     },
+     "limit": {
+      "type": "number"
+     },
+     "offset": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total",
+     "limit",
+     "offset"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/ask/conversations/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "answering": {
+        "type": "boolean"
+       },
+       "id": {
+        "type": "string"
+       },
+       "title": {
+        "type": "string",
+        "description": "Its first question, in short."
+       },
+       "project": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/About"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "The project it is about; null when it is about the workspace."
+       },
+       "createdAt": {
+        "type": "string"
+       },
+       "updatedAt": {
+        "type": "string"
+       },
+       "messages": {
+        "type": "array",
+        "items": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/QuestionMessage"
+          },
+          {
+           "$ref": "#/components/schemas/AnswerMessage"
+          }
+         ]
+        }
+       }
+      },
+      "required": [
+       "answering",
+       "id",
+       "title",
+       "project",
+       "createdAt",
+       "updatedAt",
+       "messages"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "404": {
+   "codes": [
+    "UNKNOWN_CONVERSATION"
+   ]
+  }
+ },
  "GET /api/v1/audit": {
   "200": {
    "media": [
@@ -885,6 +1055,17 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
          "enabled_by_default"
         ]
        },
+       "assistant": {
+        "type": "object",
+        "properties": {
+         "enabled": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "enabled"
+        ]
+       },
        "vulnerabilities": {
         "type": "object",
         "properties": {
@@ -966,6 +1147,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
        "store",
        "analyzers",
        "reasoning",
+       "assistant",
        "vulnerabilities",
        "code",
        "security",
@@ -4536,7 +4718,8 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
   },
   "409": {
    "codes": [
-    "ANALYSIS_RUNNING"
+    "ANALYSIS_RUNNING",
+    "NOT_FOR_MODELS"
    ]
   },
   "422": {
@@ -4596,6 +4779,91 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
   "400": {},
   "403": {},
   "409": {}
+ },
+ "POST /api/v1/ask": {
+  "200": {
+   "media": [
+    "text/event-stream"
+   ]
+  },
+  "404": {
+   "codes": [
+    "UNKNOWN_CONVERSATION",
+    "UNKNOWN_PROJECT"
+   ]
+  },
+  "409": {
+   "codes": [
+    "ANSWERING",
+    "ASSISTANT_OFF",
+    "NO_MODEL"
+   ]
+  },
+  "429": {
+   "codes": [
+    "ANSWERING"
+   ]
+  }
+ },
+ "POST /api/v1/ask/conversations/:id/cards/:card": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/Card"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "404": {
+   "codes": [
+    "UNKNOWN_CARD",
+    "UNKNOWN_CONVERSATION"
+   ]
+  },
+  "409": {
+   "codes": [
+    "CARD_SETTLED"
+   ]
+  }
+ },
+ "POST /api/v1/ask/conversations/:id/stop": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "stopped": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "stopped"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "404": {
+   "codes": [
+    "UNKNOWN_CONVERSATION"
+   ]
+  }
  },
  "POST /api/v1/auth/login": {
   "200": {
@@ -6661,6 +6929,10 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "type": "boolean",
     "description": "Keep the lines of code each analysis' results point at, credentials redacted, so that whoever reads a result sees the code. On unless an admin turns it off, which also deletes what was kept; a repository can say no for itself (`output.code`)."
    },
+   "assistant": {
+    "type": "boolean",
+    "description": "Whether people may ask in words, answered by the configured model from what they may read. On wherever a model is configured unless an admin turns it off; without a model there is nothing to turn on."
+   },
    "updated_at": {
     "type": "string"
    }
@@ -6716,6 +6988,79 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "regressions",
    "health_score",
    "trends"
+  ]
+ },
+ "AnswerMessage": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "by": {
+    "type": "string",
+    "enum": [
+     "assistant"
+    ]
+   },
+   "text": {
+    "type": "string",
+    "description": "Markdown; its links are pages of the dashboard, or addresses that were read."
+   },
+   "at": {
+    "type": "string"
+   },
+   "steps": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/Step"
+    }
+   },
+   "cards": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/Card"
+    }
+   },
+   "model": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "The model that wrote it; null when none answered."
+   },
+   "unfinished": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "enum": [
+     "failed",
+     "stopped",
+     "too_long",
+     "too_many_steps",
+     "budget_spent",
+     null
+    ],
+    "description": "Why it is not whole; null when it is."
+   },
+   "why": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "The same, in words."
+   }
+  },
+  "required": [
+   "id",
+   "by",
+   "text",
+   "at",
+   "steps",
+   "cards",
+   "model",
+   "unfinished",
+   "why"
   ]
  },
  "AuditEvent": {
@@ -6940,6 +7285,87 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "rank"
   ]
  },
+ "Card": {
+  "description": "A change an answer proposes: what it would do, which happens only if its person presses it.",
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "says": {
+    "type": "string",
+    "description": "What it does, in the words of the button that does the same."
+   },
+   "effect": {
+    "type": "string",
+    "enum": [
+     "writes",
+     "removes"
+    ],
+    "description": "Whether it changes something or removes it."
+   },
+   "about": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "title": {
+       "type": "string"
+      },
+      "page": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "title",
+      "page"
+     ]
+    },
+    "description": "What it is about, each a page to read first."
+   },
+   "reason": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "The reason that would be written with it."
+   },
+   "tool": {
+    "type": "string"
+   },
+   "args": {
+    "type": "object",
+    "additionalProperties": {}
+   },
+   "state": {
+    "type": "string",
+    "enum": [
+     "failed",
+     "open",
+     "done",
+     "dismissed"
+    ]
+   },
+   "why": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "Why it failed."
+   }
+  },
+  "required": [
+   "id",
+   "says",
+   "effect",
+   "about",
+   "reason",
+   "tool",
+   "args",
+   "state",
+   "why"
+  ]
+ },
  "CategoryStat": {
   "type": "object",
   "properties": {
@@ -7131,6 +7557,47 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "label",
    "total",
    "connections"
+  ]
+ },
+ "ConversationInShort": {
+  "description": "A conversation in the list of its person's.",
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "title": {
+    "type": "string",
+    "description": "Its first question, in short."
+   },
+   "project": {
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/About"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "description": "The project it is about; null when it is about the workspace."
+   },
+   "createdAt": {
+    "type": "string"
+   },
+   "updatedAt": {
+    "type": "string"
+   },
+   "messages": {
+    "type": "number"
+   }
+  },
+  "required": [
+   "id",
+   "title",
+   "project",
+   "createdAt",
+   "updatedAt",
+   "messages"
   ]
  },
  "CoverageReport": {
@@ -8598,9 +9065,9 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "stated_by": {
     "type": "string",
     "enum": [
+     "project",
      "category",
-     "rule",
-     "project"
+     "rule"
     ],
     "description": "Where that threshold is stated."
    }
@@ -10564,6 +11031,10 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     ],
     "description": "An admin's choice for this project's lookup of known vulnerabilities (true: always ask, false: never); null or absent: the repository's own configuration decides, then the workspace's setting."
    },
+   "modelReads": {
+    "type": "boolean",
+    "description": "Whether a model may read it. false, an admin's choice: no analysis of it is explained by one, and the assistant cannot look into it. Absent or true: it may, where the workspace has a model."
+   },
    "lastAnalysis": {
     "type": [
      "string",
@@ -10698,6 +11169,12 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "null"
     ],
     "properties": {
+     "id": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
      "severity": {
       "type": "string",
       "enum": [
@@ -10707,12 +11184,6 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
        "low",
        "info"
       ]
-     },
-     "id": {
-      "type": "string"
-     },
-     "title": {
-      "type": "string"
      },
      "action": {
       "type": [
@@ -10728,9 +11199,9 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      }
     },
     "required": [
-     "severity",
      "id",
      "title",
+     "severity",
      "action"
     ],
     "description": "The one thing to do next; null when nothing is asked."
@@ -11072,6 +11543,40 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "formula",
    "assumptions",
    "evidence_ids"
+  ]
+ },
+ "QuestionMessage": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "by": {
+    "type": "string",
+    "enum": [
+     "person"
+    ]
+   },
+   "text": {
+    "type": "string"
+   },
+   "at": {
+    "type": "string"
+   },
+   "page": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "The page it was asked from."
+   }
+  },
+  "required": [
+   "id",
+   "by",
+   "text",
+   "at",
+   "page"
   ]
  },
  "RankedOpportunity": {
@@ -11933,6 +12438,30 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "type": "string"
    }
   }
+ },
+ "Step": {
+  "description": "Something looked up for an answer, in words.",
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "says": {
+    "type": "string"
+   },
+   "ok": {
+    "type": [
+     "boolean",
+     "null"
+    ],
+    "description": "null while it is being looked up."
+   }
+  },
+  "required": [
+   "id",
+   "says",
+   "ok"
+  ]
  },
  "SuccessfulRun": {
   "description": "A run that completed: what it found, and the health it scored.",
