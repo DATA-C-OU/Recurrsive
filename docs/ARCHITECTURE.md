@@ -58,9 +58,12 @@ Files come from `git ls-files` (falling back to a walk that honours
 role: `source`, `script`, `test`, `fixture`, `generated`, `vendored`, `config`,
 `docs`, `build`, `migration` or `asset`. Product-code rules only look at
 `source`. A file a package script writes (`gen > types.ts`, `-o`, `--outDir`)
-is `generated`, whatever its name, and so is JavaScript whose lines are longer
-than a person writes (an average over 110 bytes, the measure GitHub's Linguist
-uses for a minified file): a bundle or a library copied in as one file.
+is `generated`, whatever its name; so is one the repository marks
+`linguist-generated` in `.gitattributes` (git works it out), and JavaScript
+whose lines are longer than a person writes (an average over 110 bytes, the
+measure GitHub's Linguist uses for a minified file): a bundle or a library
+copied in as one file. `linguist-vendored` is not taken: projects also mark
+their own code so, to keep a language out of their statistics.
 
 Everything asked of git about a repository goes through one function
 (`packages/engine/src/git.ts`), because git runs programs a repository's own

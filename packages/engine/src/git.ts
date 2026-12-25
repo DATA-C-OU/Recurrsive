@@ -49,14 +49,19 @@ const NAMES_A_PROGRAM: ReadonlyArray<readonly [setting: RegExp, answer: (key: st
 ];
 
 /** Runs git with these settings over every file's. In the environment: a `-c` option ends a name at its first "=", which a filter's can hold. */
-async function run(root: string, args: readonly string[], settings: readonly Setting[]): Promise<string> {
+async function run(root: string, args: readonly string[], settings: readonly Setting[], input?: string): Promise<string> {
   const env: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_COUNT: String(settings.length) };
   settings.forEach(([key, value], i) => {
     env[`GIT_CONFIG_KEY_${i}`] = key;
     env[`GIT_CONFIG_VALUE_${i}`] = value;
   });
-  const { stdout } = await exec('git', ['-C', root, ...args], { maxBuffer: 256 * 1024 * 1024, env });
-  return stdout;
+  const asked = exec('git', ['-C', root, ...args], { maxBuffer: 256 * 1024 * 1024, env });
+  if (input !== undefined) {
+    // A git that ended before reading all of it says why itself: the pipe it closed is not the error
+    asked.child.stdin?.on('error', () => undefined);
+    asked.child.stdin?.end(input);
+  }
+  return (await asked).stdout;
 }
 
 /** What answers the settings by which the repository itself names a program. */
@@ -77,7 +82,7 @@ async function answersTo(root: string): Promise<Setting[]> {
   return [...answers];
 }
 
-/** The answer of `git <args>` in a directory, with nothing run that the repository names. */
-export async function git(root: string, args: readonly string[]): Promise<string> {
-  return run(root, args, [...ALWAYS, ...(await answersTo(root))]);
+/** The answer of `git <args>` in a directory, with nothing run that the repository names. @param input - What it reads from its standard input, where it reads any. */
+export async function git(root: string, args: readonly string[], input?: string): Promise<string> {
+  return run(root, args, [...ALWAYS, ...(await answersTo(root))], input);
 }

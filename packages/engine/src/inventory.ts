@@ -9,6 +9,7 @@
 
 import { createHash } from 'node:crypto';
 import { lstat, open, readdir, readFile } from 'node:fs/promises';
+import { devNull } from 'node:os';
 import { join, posix, relative, sep } from 'node:path';
 import ignore from 'ignore';
 import { parseConfigText } from './extract/ts-parse.js';
@@ -203,7 +204,7 @@ function isScriptPath(path: string, packageRoots: ReadonlySet<string>): boolean 
 /** What a repository's layout says about its files: its package roots, and the files its package scripts write. */
 export interface RepositoryLayout {
   packageRoots: ReadonlySet<string>;
-  /** Files written by a package script (`gen > types.ts`, `-o client.ts`, `--outDir lib`): generated, whatever their name. */
+  /** Files a package script writes (`gen > types.ts`, `-o client.ts`, `--outDir lib`), and those the repository says a tool wrote (`.gitattributes`): generated, whatever their name. */
   generated: ReadonlySet<string>;
   /**
    * Files the project's own linter is told to skip (Biome's configuration, `.eslintignore`): code the project
@@ -384,11 +385,33 @@ function productPackagesNamedForTests(paths: readonly string[], collected: Reado
   return new Set([...packages].filter(([, pkg]) => pkg.modules > 0 && !pkg.tests).map(([dir]) => dir));
 }
 
-/** The layout of a repository from its file list and its package manifests' scripts. */
+/**
+ * The files a repository says a tool wrote, by the mark GitHub reads for it
+ * (`linguist-generated` in `.gitattributes`), which is git's to work out:
+ * files in several directories, a later line over an earlier one.
+ *
+ * `linguist-vendored` beside it is not taken. It is meant for code copied in,
+ * and is also how a project keeps a language out of its statistics: of seven
+ * public projects that use it, one marks its own frontend so (listmonk) and
+ * one its developers' own files (statping).
+ */
+async function declaredGenerated(root: string, paths: readonly string[]): Promise<string[]> {
+  if (!paths.some((p) => posix.basename(p) === '.gitattributes')) return [];
+  try {
+    // The repository's own word, not that of the machine it is read on
+    const said = (await git(root, ['-c', `core.attributesFile=${devNull}`, 'check-attr', '-z', '--stdin', 'linguist-generated'], `${paths.join('\0')}\0`)).split('\0');
+    // Each file as three texts: its path, the attribute, and what it is (`set` as a bare name, or the value it is given)
+    return paths.filter((path, i) => said[i * 3] === path && /^(set|true)$/.test(said[i * 3 + 2] ?? ''));
+  } catch {
+    return []; // not a git repository: nothing reads the file
+  }
+}
+
+/** The layout of a repository from its file list, what it declares of its files, and its package manifests' scripts. */
 export async function layoutOf(root: string, paths: readonly string[], reading: Reading = new Reading()): Promise<RepositoryLayout> {
   const packageRoots = packageRootsOf(paths);
   const listed = new Set(paths);
-  const generated = new Set<string>();
+  const generated = new Set<string>(await declaredGenerated(root, paths));
   const runByHand = new Set<string>();
   for (const manifest of paths.filter((p) => /(^|\/)package\.json$/.test(p))) {
     let parsed: unknown;
