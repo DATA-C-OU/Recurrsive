@@ -164,6 +164,16 @@ function changesToMake(group: readonly Finding[]): number {
   return shared.size + each;
 }
 
+/** The hours a rule's author's terms give for its findings, and how they were made. */
+function effortOf({ effort: effortModel = { baseHours: 1, perOccurrenceHours: 0.5 } }: RuleMeta, group: readonly Finding[], occurrences: number): { hours: number; made: string } {
+  const changes = changesToMake(group);
+  // The sum the terms give, and the estimate it is: said at an estimate's precision, once, here
+  const summed = effortModel.baseHours + effortModel.perOccurrenceHours * changes;
+  const hours = estimated(summed);
+  const counted = changes === occurrences ? plural(occurrences, 'occurrence') : `${plural(changes, 'change')} for ${plural(occurrences, 'occurrence')}`;
+  return { hours, made: `Effort = ${effortModel.baseHours}h + ${effortModel.perOccurrenceHours}h × ${counted} ${Math.abs(hours - summed) < 1e-9 ? '=' : '≈'} ${hours}h (rule estimate, not measured).` };
+}
+
 /** Group findings by rule and turn each group into a fully specified opportunity. */
 export function buildOpportunities(findings: Finding[], options: BuildOptions): Opportunity[] {
   const now = options.now ?? nowISO();
@@ -190,11 +200,7 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
     }, 0) * 10) / 10;
     const occurrences = group.reduce((n, f) => n + occurrencesOf(f), 0);
     const files = new Set(locations.map((l) => l.file));
-    const effortModel = m.effort ?? { baseHours: 1, perOccurrenceHours: 0.5 };
-    const changes = changesToMake(group);
-    // The sum the rule's author's terms give, and the estimate it is: said at an estimate's precision, once, here
-    const summed = effortModel.baseHours + effortModel.perOccurrenceHours * changes;
-    const hours = estimated(summed);
+    const effort = effortOf(m, group, occurrences);
     // Weighted by occurrences: one high-confidence hit should not be diluted by many weak ones.
     const confidence = Math.round((group.reduce((s, f) => s + f.confidence * f.locations.length, 0) / Math.max(1, locations.length)) * 100) / 100;
 
@@ -227,8 +233,8 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
       },
       confidence,
       effort: {
-        t_shirt: tShirt(hours),
-        estimated_hours: hours,
+        t_shirt: tShirt(effort.hours),
+        estimated_hours: effort.hours,
         skills_required: SKILLS_BY_CATEGORY[lead.category] ?? [],
         dependencies: [],
       },
@@ -252,7 +258,7 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
       ...(m.rule_basis ? { rule_basis: m.rule_basis } : {}),
       ...(m.known_as ? { known_as: m.known_as } : {}),
       assumptions: [
-        `Effort = ${effortModel.baseHours}h + ${effortModel.perOccurrenceHours}h × ${changes === occurrences ? plural(occurrences, 'occurrence') : `${plural(changes, 'change')} for ${plural(occurrences, 'occurrence')}`} ${Math.abs(hours - summed) < 1e-9 ? '=' : '≈'} ${hours}h (rule estimate, not measured).`,
+        effort.made,
         `Confidence = detection precision of the rule (${m.confidence_basis ?? 'see rule'}), weighted by occurrences.`,
       ],
       tags: [ruleId, lead.category],
