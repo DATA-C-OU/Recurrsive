@@ -138,6 +138,13 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
           server commands take <code>--project &lt;id or slug&gt;</code> (or <code>RECURRSIVE_PROJECT</code>).
         </p>
         <p>
+          With <code>RECURRSIVE_LLM_API_KEY</code> set on the server, you ask in your own words: on the home page, or beside any other page
+          with <em>Ask</em> (the key <code>q</code>), where &ldquo;this&rdquo; is what the page shows. The model looks up what it needs with your own rights, and you see
+          each thing it looks at. Its links lead only to what it read. It changes nothing: a decision or an analysis it proposes is a
+          card, and happens when you press it. Conversations are yours alone. An admin turns the assistant off under{' '}
+          <em>Settings</em>, or keeps one project from every model in that project&apos;s settings.
+        </p>
+        <p>
           To bring production into the analysis, an admin connects the project&apos;s metrics under <em>Production</em>: the URL
           where its deployment exposes Prometheus metrics (often <code>/metrics</code>) and, if needed, a read-only token. Every
           analysis reads them first; the page shows the alerts that fire and the AI spend the service measured, and an

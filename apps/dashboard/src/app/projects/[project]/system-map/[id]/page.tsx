@@ -48,7 +48,7 @@ export default function EntityPage() {
               {Object.keys(e.properties ?? {}).length === 0 ? (
                 <p className="text-sm text-muted">No properties recorded.</p>
               ) : (
-                <dl className="grid gap-x-6 gap-y-2 text-sm md:grid-cols-2">
+                <dl className="grid gap-x-6 gap-y-2 text-sm @3xl/page:grid-cols-2">
                   {Object.entries(e.properties ?? {}).map(([k, v]) => (
                     <div key={k} className="flex gap-2">
                       <dt className="shrink-0 text-muted">{k}</dt>

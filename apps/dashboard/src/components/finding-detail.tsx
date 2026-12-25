@@ -66,7 +66,7 @@ export default function FindingDetail({ finding: f }: { finding: FindingWithCode
           : <Places places={f.locations} />}
       </Section>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 @3xl/page:grid-cols-3">
         <Section title="Confidence">
           <p className="text-lg font-semibold tabular-nums text-ink" data-testid="finding-confidence">
             {formatPercent(f.confidence)}

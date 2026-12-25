@@ -35,7 +35,7 @@ export default function SystemMapPage() {
       <DataView state={stats} loadingLabel="Loading graph statistics…">
         {(s) => (
           <>
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-4 @3xl/page:grid-cols-2">
               <div className="grid grid-cols-2 gap-4">
                 <Stat label="Entities" value={s.total_entities} />
                 <Stat label="Relationships" value={s.total_relationships} />

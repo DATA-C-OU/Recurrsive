@@ -25,6 +25,8 @@ export interface Project {
   healthScore: number | null;
   /** An admin's choice for this project's lookup of known vulnerabilities; null or absent: the repository's configuration, then the workspace's setting. */
   lookupVulnerabilities?: boolean | null;
+  /** false: no model may read it, neither to explain its analyses nor to answer about it. */
+  modelReads?: boolean;
   lastAnalysis: string | null;
   /** The analysis after it failed, and why; null once one completes. */
   lastFailure: { at: string; error: string } | null;
@@ -74,6 +76,11 @@ export function moveProject(id: string, repository: string): Promise<Project> {
 /** `PUT /api/v1/projects/:id` with what people call the project and what is said of it. Its address in the dashboard stays. */
 export function describeProject(id: string, said: { name: string; description: string }): Promise<Project> {
   return apiFetch<Project>(`/api/v1/projects/${seg(id)}`, { method: 'PUT', body: said });
+}
+
+/** `PUT /api/v1/projects/:id` with `modelReads` (admin): whether a model may read the project. */
+export function setModelReads(id: string, modelReads: boolean): Promise<Project> {
+  return apiFetch<Project>(`/api/v1/projects/${seg(id)}`, { method: 'PUT', body: { modelReads } });
 }
 
 /** `PUT /api/v1/projects/:id` with `lookupVulnerabilities` (admin): true always asks osv.dev, false never does, null follows the repository, then the workspace. */

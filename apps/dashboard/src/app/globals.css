@@ -116,10 +116,10 @@ body {
 }
 
 /* A field drawn by what is around it: that is what shows it has the focus, not a second box inside */
-.field-frame > input:focus-visible {
+.field-frame > :is(input, textarea):focus-visible {
   outline: none;
 }
-.field-frame:has(> input:focus-visible) {
+.field-frame:has(> :is(input, textarea):focus-visible) {
   border-color: var(--rc-brand);
 }
 

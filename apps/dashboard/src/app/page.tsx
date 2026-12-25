@@ -12,12 +12,14 @@ import { useProjects } from '@/lib/projects-context';
 import { Plus, Rocket } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 import { AnalyzeRepositories } from '@/components/analyze-repositories';
+import { AskHome } from '@/components/ask/home';
 import { Callout } from '@/components/callout';
 import { Page, Section } from '@/components/page';
 import { DataView, EmptyState, isEmptyList } from '@/components/data-state';
 import { aheadIn, AnalysisQueueBar, AnalysisStatusBar, useAnalysisQueue, useAnalysisStatus } from '@/components/analysis-control';
 import { ProjectRow } from '@/components/project-row';
 import { useLiveApi } from '@/hooks/useApi';
+import { useAsks } from '@/hooks/useAssistant';
 import { getProjects, triggerAnalyses, type Project } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
@@ -127,6 +129,9 @@ function FirstAnalysis({ onAsked }: { onAsked: () => void }) {
   );
 }
 
+const TITLE = 'Projects';
+const SUBTITLE = 'Every repository this workspace analyzes, first the one that needs you most';
+
 export default function ProjectsPage() {
   const { user } = useAuth();
   const canEdit = hasRole(user?.role, 'analyst');
@@ -136,21 +141,36 @@ export default function ProjectsPage() {
   const projects = useLiveApi(() => getProjects(), [queue.settled]);
   const [adding, setAdding] = useState(false);
   const asked = () => { queue.reload(); projects.reload(); reloadProjects(); };
+  const some = (projects.data?.length ?? 0) > 0;
+  // It opens on the box where questions are answered and there is something to ask about
+  const asks = useAsks() && some;
+  const add = canEdit && !adding && some ? (
+    <button type="button" onClick={() => setAdding(true)} className={buttonClass(asks ? 'secondary' : 'primary', 'sm')}>
+      <Plus className="h-4 w-4" aria-hidden="true" />
+      Add projects
+    </button>
+  ) : undefined;
 
   return (
     <Page
-      title="Projects"
-      subtitle="Every repository this workspace analyzes, first the one that needs you most"
-      actions={
-        canEdit && !adding && (projects.data?.length ?? 0) > 0 ? (
-          <button type="button" onClick={() => setAdding(true)} className={buttonClass('primary', 'sm')}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add projects
-          </button>
-        ) : undefined
-      }
+      title={asks ? 'What do you want to know?' : TITLE}
+      tab={TITLE}
+      subtitle={asks ? undefined : SUBTITLE}
+      actions={asks ? undefined : add}
     >
-      {(projects.data?.length ?? 0) > 0 && <AnalysisQueueBar queue={queue.data} />}
+      {asks && (
+        <>
+          <AskHome projects={projects.data ?? []} />
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 pt-4">
+            <div>
+              <h2 className="text-lg font-semibold tracking-tight text-ink">{TITLE}</h2>
+              <p className="text-sm text-muted">{SUBTITLE}</p>
+            </div>
+            {add}
+          </div>
+        </>
+      )}
+      {some && <AnalysisQueueBar queue={queue.data} />}
       {adding && (
         <Section title="Add projects" description="Each repository becomes a project and is analyzed: its name comes from its address, and is changed in its settings.">
           <AnalyzeRepositories onAsked={(_, refused) => { if (refused === 0) setAdding(false); asked(); }}>

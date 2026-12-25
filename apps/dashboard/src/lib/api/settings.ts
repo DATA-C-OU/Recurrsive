@@ -27,6 +27,8 @@ export interface EffectiveConfig {
   store: { backend: string };
   analyzers: AnalyzerConfig[];
   reasoning: { configured: boolean; provider: string; enabled_by_default: boolean };
+  /** Whether people may ask in words; answered where a model is configured. */
+  assistant: { enabled: boolean };
   /** The advisory database asked about installed packages, and whether every analysis on this server asks it. */
   vulnerabilities: { source: string; lookup_by_default: boolean };
   /** Whether an analysis keeps the lines of code its results point at. */
@@ -48,6 +50,7 @@ export interface ConfigChanges {
   lookup_vulnerabilities?: boolean;
   /** Off deletes what was kept, at once. */
   keep_code?: boolean;
+  assistant?: boolean;
 }
 
 /** `GET /api/v1/config` */

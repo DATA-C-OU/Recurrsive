@@ -19,7 +19,7 @@ export default function HealthPage() {
   return (
     <Page title="Health" subtitle="Codebase health from the latest analysis, and how it moved">
       <CoverageNotice coverage={score.data?.coverage} />
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-6 @3xl/page:grid-cols-3">
         <DataView state={score} loadingLabel="Loading health score…">
           {(h) => (
             <Section title="Codebase health" description={h.analyzed_at ? `Analyzed ${formatDateTime(h.analyzed_at)}` : undefined}>
@@ -39,7 +39,7 @@ export default function HealthPage() {
           )}
         </DataView>
 
-        <div className="lg:col-span-2">
+        <div className="@3xl/page:col-span-2">
           <DataView state={score} loadingLabel="Loading dimensions…">
             {(h) => (
               <Section title="Dimensions" description="Score per dimension (0–100); a score below 100 opens the findings it counts. A dimension none of whose rules ran is not measured.">

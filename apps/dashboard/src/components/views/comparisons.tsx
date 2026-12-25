@@ -63,7 +63,7 @@ function Comparison({ runs }: { runs: AnalysisRun[] }) {
               <p className="text-sm text-ink">
                 Run of {formatDateTime(c.current.analyzed_at)} against the run of {formatDateTime(c.baseline.analyzed_at)}.
               </p>
-              <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+              <div className="grid grid-cols-2 gap-4 @3xl/page:grid-cols-4">
                 <Stat label="Findings (baseline → latest)" value={`${formatCount(c.baseline.finding_count)} → ${formatCount(c.current.finding_count)}`} />
                 <Stat label="Change in findings" value={signed(c.comparison.finding_delta)} />
                 <Stat

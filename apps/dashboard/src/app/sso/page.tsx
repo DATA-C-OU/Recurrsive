@@ -33,7 +33,7 @@ function AddressesFor({ id }: { id: string }) {
   const valid = new RegExp(`^(?:${PROVIDER_ID_HTML_PATTERN})$`, "v").test(id);
   const state = useApi(() => getSsoAddresses(id), [id], { enabled: valid });
   return (
-    <div className="rounded-lg border border-line bg-fill p-3 md:col-span-2" aria-live="polite">
+    <div className="rounded-lg border border-line bg-fill p-3 @3xl/page:col-span-2" aria-live="polite">
       <p className="mb-1.5 text-xs font-medium text-ink">Enter at the identity provider</p>
       {!valid ? (
         <p className="text-xs text-muted">Type the provider id above: the addresses are made from it.</p>
@@ -94,7 +94,7 @@ function ProviderForm({ onDone }: { onDone: () => void }) {
       title="Add SAML provider"
       description="First name the provider and enter the addresses below at your identity provider; it then gives you its entity id, sign-in URL and certificate for the rest of this form."
     >
-      <form onSubmit={submit} className="grid gap-3 md:grid-cols-2">
+      <form onSubmit={submit} className="grid gap-3 @3xl/page:grid-cols-2">
         <label className="text-xs text-muted">
           <span className="mb-1 block">Provider id</span>
           <input required pattern={PROVIDER_ID_HTML_PATTERN} maxLength={63} title="lowercase letters, digits and dashes, starting with a letter or digit" value={id} onChange={(e) => setId(e.target.value)} className={inputClass} />
@@ -112,7 +112,7 @@ function ProviderForm({ onDone }: { onDone: () => void }) {
           <span className="mb-1 block">IdP SSO URL (https)</span>
           <input required type="url" value={ssoUrl} onChange={(e) => setSsoUrl(e.target.value)} className={inputClass} />
         </label>
-        <label className="text-xs text-muted md:col-span-2">
+        <label className="text-xs text-muted @3xl/page:col-span-2">
           <span className="mb-1 block">IdP signing certificate (PEM)</span>
           <textarea required rows={4} value={certificate} onChange={(e) => setCertificate(e.target.value)} className={`${inputClass} font-mono text-xs`} />
         </label>
@@ -121,18 +121,18 @@ function ProviderForm({ onDone }: { onDone: () => void }) {
           <input type="checkbox" checked={autoProvision} onChange={(e) => setAutoProvision(e.target.checked)} className="mt-0.5 h-4 w-4" />
           <span>Create an account for anyone the provider signs in. Off: only people who already have an account through this provider.</span>
         </label>
-        <label className="text-xs text-muted md:col-span-2">
+        <label className="text-xs text-muted @3xl/page:col-span-2">
           <span className="mb-1 block">
             Roles by group (optional): one per line, <code>group = role</code>. A person in several gets the highest; a mapped role follows the provider at every sign-in.
           </span>
           <textarea rows={3} value={groupRoles} onChange={(e) => setGroupRoles(e.target.value)} placeholder={"platform-admins = admin\nengineering = analyst"} className={`${inputClass} font-mono text-xs`} />
         </label>
         {error && (
-          <p role="alert" className="text-sm text-danger md:col-span-2">
+          <p role="alert" className="text-sm text-danger @3xl/page:col-span-2">
             {error}
           </p>
         )}
-        <div className="flex gap-2 md:col-span-2">
+        <div className="flex gap-2 @3xl/page:col-span-2">
           <button type="submit" disabled={saving} className={buttonClass("primary")}>
             {saving ? "Saving…" : "Save provider"}
           </button>

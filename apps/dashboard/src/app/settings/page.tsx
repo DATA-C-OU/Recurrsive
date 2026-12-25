@@ -15,6 +15,7 @@ import { buttonClass } from '@/components/button-class';
 import { OnThisPage, Page, Section, Stat, inputClass } from '@/components/page';
 import { ConfirmButton } from '@/components/confirm-button';
 import { DataView, isEmptyList } from '@/components/data-state';
+import { readAssistant } from '@/hooks/useAssistant';
 import { useApi } from '@/hooks/useApi';
 import {
   deleteGitCredential,
@@ -41,6 +42,7 @@ import { Feedback, type Result } from '@/components/feedback';
 import { More } from '@/components/opens';
 import { PushDeliveries } from '@/components/push-deliveries';
 import { DASH, formatBytes, formatDateTime, formatMinutes, formatUptime, plural } from '@/lib/format';
+import { providerName } from '@/lib/model-provider';
 
 function RepositoryAccessPanel() {
   const creds = useApi(() => getGitCredentials(), []);
@@ -80,7 +82,7 @@ function RepositoryAccessPanel() {
       title="Repository access"
       description="Read-only tokens for cloning private repositories by URL, one per git host. Use a token limited to reading the repositories you analyze (for GitHub: a fine-grained token with Contents: read)."
     >
-      <form onSubmit={save} className="mb-4 grid gap-2 md:grid-cols-4 md:items-end" aria-label="Add a repository token">
+      <form onSubmit={save} className="mb-4 grid gap-2 @3xl/page:grid-cols-4 @3xl/page:items-end" aria-label="Add a repository token">
         <label className="text-xs text-muted">
           <span className="mb-1 block">Host</span>
           <input required value={host} onChange={(e) => setHost(e.target.value)} className={inputClass} placeholder="github.com" />
@@ -242,10 +244,8 @@ const choicesOf = (c: EffectiveConfig) => ({
   enable_reasoning: c.reasoning.enabled_by_default,
   lookup_vulnerabilities: c.vulnerabilities.lookup_by_default,
   keep_code: c.code.kept,
+  assistant: c.assistant.enabled,
 });
-
-/** The model providers the server can ask, by their own names. */
-const PROVIDER: Readonly<Record<string, string>> = { anthropic: 'Anthropic', openai: 'OpenAI' };
 
 /** One of those choices: a box, what it does, and what it means for the project's data. */
 function Choice({ title, does, checked, onChange, disabled, children }: { title: string; does: string; checked: boolean; onChange: (checked: boolean) => void; disabled: boolean; children: ReactNode }) {
@@ -279,6 +279,7 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
     try {
       await updateConfig(changes);
       setResult({ ok: true, message: changes.keep_code === false ? 'Saved, and the code kept until now is deleted.' : 'Saved. The next analysis uses these settings.' });
+      if (changes.assistant !== undefined) void readAssistant();
       onSaved();
     } catch (err) {
       setResult({ ok: false, message: errorMessage(err) });
@@ -322,11 +323,26 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
           disabled={!canEdit}
         >
           {config.reasoning.configured
-            ? `The server asks a model of ${PROVIDER[config.reasoning.provider] ?? config.reasoning.provider}.`
+            ? `The server asks a model of ${providerName(config.reasoning.provider)}.`
             : 'No model is configured on the server (RECURRSIVE_LLM_API_KEY is not set), so no explanations are written even when this is on.'}{' '}
           Each opportunity&apos;s evidence and the code at its first locations are sent to the provider, and for a debated
           verdict the lines its lookups find in the repository; what was written for code that has not changed is reused without
           asking again. The model never changes scores, impact or effort.
+        </Choice>
+
+        <Choice
+          title="Assistant"
+          does="Let people ask about the projects in their own words"
+          checked={chosen.assistant}
+          onChange={(assistant) => choose({ assistant })}
+          disabled={!canEdit}
+        >
+          {config.reasoning.configured
+            ? `Questions are answered by a model of ${providerName(config.reasoning.provider)}, and go there with what is looked up for them:`
+            : 'No model is configured on the server (RECURRSIVE_LLM_API_KEY is not set), so nothing answers even when this is on. With one, a question goes there with what is looked up for it:'}{' '}
+          findings and the code kept with them, how files are connected, history and decisions, never more than the person who asks may read,
+          with credentials redacted. It changes nothing by itself. Questions use half of the day&apos;s model budget at most. A project is
+          kept from every model in its own settings.
         </Choice>
 
         <Choice
@@ -371,7 +387,7 @@ function DeploymentValues({ config: c }: { config: EffectiveConfig }) {
   ];
   return (
     <Section title="Deployment" description="Set through the server's environment; read-only here.">
-      <dl className="grid gap-x-8 gap-y-2 text-sm md:grid-cols-2">
+      <dl className="grid gap-x-8 gap-y-2 text-sm @3xl/page:grid-cols-2">
         {rows.map(([k, v]) => (
           <div key={k} className="flex justify-between gap-4 border-b border-line py-1.5">
             <dt className="text-muted">{k}</dt>
@@ -475,7 +491,7 @@ function ServerStatus() {
     <Section title="API server" description="The server process, as GET /api/v1/health/detailed reports it.">
       <DataView state={server} loadingLabel="Checking the API server…">
         {(s) => (
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 @3xl/page:grid-cols-4">
             <Stat label="Status" value={s.status} />
             <Stat label="Version" value={s.version} />
             <Stat label="Uptime" value={formatUptime(s.uptime)} />

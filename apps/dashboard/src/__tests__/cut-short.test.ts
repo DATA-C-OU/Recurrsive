@@ -30,12 +30,15 @@ const DECIDED: ReadonlyArray<{ file: string; text: string; why: string }> = [
   { file: 'components/sidebar.tsx', text: '<span className="truncate">{label}</span>', why: 'a page of the navigation, in a rail of fixed width; the labels are a word or two' },
   { file: 'components/views/analytics.tsx', text: '{humanize(e.name)}', why: 'a category beside its bar: a word or two, in a column the bars line up on' },
   { file: 'components/header.tsx', text: 'max-w-[min(18rem,100%)]', why: 'the project chosen, in a select: the browser shortens what is chosen and lists each whole' },
-  { file: 'components/header.tsx', text: 'max-sm:hidden', why: 'when the project was analyzed, beside its name: said in full on its Overview' },
+  { file: 'components/header.tsx', text: '@max-4xl/bar:hidden', why: 'when the project was analyzed, beside its name: said in full on its Overview' },
   { file: 'components/search-result.tsx', text: '<Inline text={why} />', why: 'the text a result was found by: an excerpt of a description, one row of it' },
   { file: 'components/command-palette.tsx', text: '{text}', why: 'a command of the palette: a few words, one row each' },
   { file: 'components/cases.tsx', text: '{line}</code>', why: 'a line of code as a preview of what the row opens: the code is whole when open' },
   { file: 'components/cases.tsx', text: '{otherwise}', why: 'what stands in for that line where no code was kept: one row, the whole when open' },
   { file: 'components/cases.tsx', text: '{step.text}', why: 'the line of code at a step of the way: a preview, the place beside it opens the file' },
+  { file: 'app/ask/page.tsx', text: '{c.title}', why: 'a conversation in the list of a person\'s own: its first question, whole once it is open' },
+  { file: 'components/ask/panel.tsx', text: 'title={title ?? undefined}', why: 'what the panel is about, in one row of fixed width: the first question is whole under it' },
+  { file: 'components/ask/home.tsx', text: 'max-w-52', why: 'the project chosen, in a select: the browser shortens what is chosen and lists each whole' },
   { file: 'app/projects/[project]/opportunities/page.tsx', text: '{o.title}', why: 'a title in a list of rows of one height: two rows hold every title the rules write today' },
 ];
 

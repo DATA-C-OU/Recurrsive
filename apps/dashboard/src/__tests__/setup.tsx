@@ -5,6 +5,7 @@
  * browser APIs not available in the test environment.
  */
 
+import './network';
 import { beforeEach, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { configure } from '@testing-library/react';
@@ -98,11 +99,25 @@ if (typeof window !== 'undefined') {
 
   // ── Mock ResizeObserver ───────────────────────────────────────────────────────
 
-  global.ResizeObserver = vi.fn().mockImplementation(() => ({
-    observe: vi.fn(),
-    unobserve: vi.fn(),
-    disconnect: vi.fn(),
-  }));
+  // Made with `new`, as the browser's is: nothing is laid out, so nothing is ever told
+  global.ResizeObserver = class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  };
+
+  // ── Mock IntersectionObserver ─────────────────────────────────────────────────
+
+  global.IntersectionObserver = class {
+    readonly root = null;
+    readonly rootMargin = '';
+    readonly scrollMargin = '';
+    readonly thresholds = [];
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+    takeRecords(): IntersectionObserverEntry[] { return []; }
+  };
 }
 
 // ── Mock fetch ────────────────────────────────────────────────────────────────

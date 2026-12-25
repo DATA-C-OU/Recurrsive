@@ -23,6 +23,15 @@ they remain in the git history.
   thing to do next, in the words of the project's own pages. The dashboard's
   home, `GET /api/v1/projects`, `recurrsive projects list` and MCP's
   `list_projects` give the same answer in the same order.
+- You ask in your own words, on the dashboard's home and beside every other
+  page: a language model looks up what it needs with your own rights, each
+  thing it looks at is named as it happens, and its links lead to what it
+  read. It changes nothing: a decision or an analysis it proposes is a card
+  that waits to be pressed. Conversations are their person's own. It needs a
+  model's key on the server; an admin can turn it off, and keep a project from
+  every model.
+- The dashboard's pages lay themselves out by the room they have, not by the
+  window's width.
 - What depends on a piece of the code, and what it depends on, is answered by
   the server too (`GET /api/v1/graph/entities/:id/dependence`), and every
   route about an entity takes its path or name as well as its id. MCP's tools

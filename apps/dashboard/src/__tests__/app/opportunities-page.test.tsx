@@ -15,7 +15,6 @@ import type { Role } from '../../lib/auth-context';
 import type { OpportunityStatus } from '../../lib/api';
 import { fetchMock, jsonResponse, makeOpportunity } from '../fixtures';
 import { nav } from '../navigation';
-import { STACKED } from '../../lib/media';
 
 const auth: { user: { userId: string; username: string; role: Role } } = { user: { userId: 'u1', username: 'ada', role: 'analyst' } };
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
@@ -102,8 +101,10 @@ describe('Opportunities page', () => {
   });
 
   it('on a narrow screen opens an opportunity on its own page, not below the whole list', async () => {
-    const wide = window.matchMedia;
-    window.matchMedia = (query: string) => ({ ...wide(query), matches: query === STACKED });
+    // The pages' own box, with less room than a list and its detail need: a small window, or the assistant beside it
+    const box = Object.assign(document.createElement('main'), { id: 'main-content' });
+    Object.defineProperty(box, 'clientWidth', { value: 800 });
+    document.body.append(box);
     try {
       const a = opp('11111111-1111-5111-8111-111111111111', 'First one', 'proposed');
       serve([a]);
@@ -115,7 +116,7 @@ describe('Opportunities page', () => {
       fireEvent.keyDown(document.body, { key: 'a' });
       expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
     } finally {
-      window.matchMedia = wide;
+      box.remove();
     }
   });
 

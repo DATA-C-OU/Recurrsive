@@ -49,7 +49,7 @@ export default function FindingsPage() {
     >
       <DataView state={summary} loadingLabel="Loading summary…">
         {(s) => (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 @5xl/page:grid-cols-6">
             <Stat label={narrowed ? "Listed" : "Total"} value={s.total} />
             {SEVERITIES.map((sev) => (
               <Stat key={sev} label={humanize(sev)} value={s.by_severity[sev] ?? 0} />

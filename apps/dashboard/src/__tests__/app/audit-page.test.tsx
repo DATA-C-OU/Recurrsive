@@ -33,7 +33,7 @@ describe('Audit trail page', () => {
     const list = await screen.findByRole('list', { name: 'Audit events, newest first' });
     expect(await within(list).findByText(/deleted the project WeRhythm \(production\)/)).toBeInTheDocument();
     expect(within(list).getByText(/refused \(403\)/)).toBeInTheDocument();
-    expect(asked[0]).toBe('/api/v1/audit?kind=changes&limit=50&offset=0');
+    expect(asked.find((url) => url.startsWith('/api/v1/audit'))).toBe('/api/v1/audit?kind=changes&limit=50&offset=0');
 
     fireEvent.change(await screen.findByLabelText('Person'), { target: { value: 'u2' } });
     await vi.waitFor(() => expect(asked.at(-1)).toBe('/api/v1/audit?kind=changes&userId=u2&limit=50&offset=0'));

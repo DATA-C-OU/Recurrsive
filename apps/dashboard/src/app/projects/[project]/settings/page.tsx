@@ -14,7 +14,7 @@ import { buttonClass } from '@/components/button-class';
 import { Page, Section, inputClass } from '@/components/page';
 import { DataView } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
-import { deleteProject, describeProject, getConfig, getSchedules, moveProject, setProjectLookup } from '@/lib/api';
+import { deleteProject, describeProject, getConfig, getSchedules, moveProject, setModelReads, setProjectLookup } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
@@ -94,12 +94,13 @@ function choiceOf(value: boolean | null | undefined): LookupChoice {
 }
 
 /**
- * Whether this project's analyses ask osv.dev about what it installs. The
- * most specific choice wins: this project's (an admin's), then the
- * repository's own configuration, then the workspace's setting. What an
+ * What of this project may be sent outside, which an admin decides: whether
+ * its analyses ask osv.dev about what it installs, and whether a model may
+ * read it. Of the lookup the most specific choice wins: this project's, then
+ * the repository's own configuration, then the workspace's setting; what an
  * analysis did ask is in its coverage.
  */
-function OutsideLookup() {
+function SentOutside() {
   const project = useCurrentProject();
   const { reload } = useProjects();
   const { user } = useAuth();
@@ -110,11 +111,11 @@ function OutsideLookup() {
   const workspace = config.data?.vulnerabilities.lookup_by_default;
   const admin = hasRole(user?.role, 'admin');
 
-  async function choose(next: LookupChoice) {
+  async function save(change: () => Promise<unknown>) {
     setSaving(true);
     setError(null);
     try {
-      await setProjectLookup(project.id, next === 'always' ? true : next === 'never' ? false : null);
+      await change();
       reload();
     } catch (err) {
       setError(errorMessage(err));
@@ -125,15 +126,30 @@ function OutsideLookup() {
 
   return (
     <Section
-      title="What analyses send outside"
-      description="Known vulnerabilities: an analysis that asks sends the names and versions in the project's lockfiles to osv.dev, and nothing else. This project's choice wins; when it follows, the repository's own configuration (vulnerabilities.lookup) decides, then the workspace's setting."
+      title="What is sent outside"
+      description={admin ? undefined : 'Only an admin changes these.'}
     >
-      <label className="block max-w-md text-xs text-muted">
+      <label className="flex items-start gap-2 text-sm text-ink">
+        <input type="checkbox" className="mt-1" disabled={!admin || saving} checked={project.modelReads !== false} onChange={(e) => { const reads = e.target.checked; void save(() => setModelReads(project.id, reads)); }} />
+        <span>
+          Let the language model read this project
+          <span className="block text-xs text-muted">
+            {config.data?.reasoning.configured === false ? 'No model is configured on this server, so none reads it today. ' : ''}
+            Off, the assistant cannot look into it and its analyses are not explained. Its name, its health and what it asks still stand in the
+            list of projects, which the assistant reads. What a model wrote until now stays.
+          </span>
+        </span>
+      </label>
+      <p className="mt-5 max-w-prose text-xs text-muted">
+        An analysis that looks up known vulnerabilities sends the names and versions in the project&apos;s lockfiles to osv.dev, and nothing else. This
+        project&apos;s choice wins; when it follows, the repository&apos;s own configuration (<code>vulnerabilities.lookup</code>) decides, then the workspace&apos;s setting.
+      </p>
+      <label className="mt-2 block max-w-md text-xs text-muted">
         <span className="mb-1 block">Known vulnerabilities for this project</span>
         <select
           value={current}
           disabled={!admin || saving}
-          onChange={(e) => void choose(LOOKUP_CHOICES.find((c) => c.value === e.target.value)?.value ?? 'follow')}
+          onChange={(e) => { const next = LOOKUP_CHOICES.find((c) => c.value === e.target.value)?.value; void save(() => setProjectLookup(project.id, next === 'always' ? true : next === 'never' ? false : null)); }}
           className={inputClass}
         >
           {LOOKUP_CHOICES.map((c) => (
@@ -143,7 +159,7 @@ function OutsideLookup() {
       </label>
       <p className="mt-2 text-xs text-muted">
         {workspace === undefined ? '' : `The workspace's setting is ${workspace ? 'on' : 'off'}. `}
-        {admin ? 'Takes effect at the next analysis.' : 'Only an admin changes it.'}
+        Takes effect at the next analysis.
       </p>
       {error && (
         <p role="alert" className="mt-2 text-sm text-danger">
@@ -223,7 +239,7 @@ function About({ canEdit }: { canEdit: boolean }) {
   return (
     <Section title="Name" description="What it is called on every page and in every report. Its address in the dashboard stays the same.">
       <form onSubmit={save} className="space-y-3" aria-label="Name this project">
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-3 @3xl/page:grid-cols-2">
           <label className="text-xs text-muted">
             <span className="mb-1 block">Name</span>
             <input value={name} onChange={(e) => { setName(e.target.value); setState({}); }} required maxLength={200} disabled={!canEdit} autoComplete="off" className={inputClass} />
@@ -253,7 +269,7 @@ export default function ProjectSettingsPage() {
       <About canEdit={hasRole(user?.role, 'analyst')} />
 
       <Section title="Repository">
-        <dl className="grid gap-x-8 gap-y-2 text-sm md:grid-cols-2">
+        <dl className="grid gap-x-8 gap-y-2 text-sm @3xl/page:grid-cols-2">
           {([
             ['Repository', project.repository],
             ['Branch', project.branch ?? "The repository's default branch"],
@@ -306,7 +322,7 @@ export default function ProjectSettingsPage() {
         </p>
       </Section>
 
-      <OutsideLookup />
+      <SentOutside />
 
       {hasRole(user?.role, 'admin') && <DangerZone />}
     </Page>

@@ -48,7 +48,7 @@ export default function AnalyticsPage() {
           const average = times.length ? times.reduce((s, t) => s + t, 0) / times.length : null;
           return (
             <>
-              <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+              <div className="grid grid-cols-2 gap-4 @3xl/page:grid-cols-4">
                 <Stat label="Runs on record" value={list.length} />
                 <Stat label="Successful" value={ok.length} />
                 <Stat label="Failed" value={list.length - ok.length} />
@@ -75,7 +75,7 @@ export default function AnalyticsPage() {
         }}
       </DataView>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 @3xl/page:grid-cols-2">
         <Section title="Findings by category" description="Latest analysis">
           <DataView state={categories} loadingLabel="Loading categories…" isEmpty={isEmptyList} empty={<p className="text-sm text-muted">No findings.</p>}>
             {(list) => <Bars entries={list} />}

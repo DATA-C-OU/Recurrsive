@@ -77,6 +77,9 @@ async function handler(
     headers.set('authorization', `Bearer ${token}`);
   }
 
+  // An answer begins in time; one that is told as it is made goes on for as long as it takes
+  const answerInTime = new AbortController();
+  const timer = setTimeout(() => answerInTime.abort(new DOMException('No answer in time', 'TimeoutError')), PROXY_TIMEOUT_MS);
   try {
     const response = await fetch(targetUrl, {
       method: request.method,
@@ -84,15 +87,17 @@ async function handler(
       body: request.method !== 'GET' && request.method !== 'HEAD' ? await request.arrayBuffer() : undefined,
       cache: 'no-store',
       redirect: 'manual',
-      signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
+      signal: answerInTime.signal,
     });
+    const told = response.headers.get('content-type')?.startsWith('text/event-stream') === true;
+    if (told) clearTimeout(timer);
 
     const responseHeaders = new Headers();
     response.headers.forEach((value, key) => {
       if (!SKIP_RESPONSE_HEADERS.has(key.toLowerCase())) responseHeaders.set(key, value);
     });
 
-    const proxied = new NextResponse(response.status === 204 ? null : await response.arrayBuffer(), {
+    const proxied = new NextResponse(response.status === 204 ? null : told ? response.body : await response.arrayBuffer(), {
       status: response.status,
       statusText: response.statusText,
       headers: responseHeaders,
@@ -103,6 +108,8 @@ async function handler(
     const { status, message } = upstreamFailure(error, PROXY_TIMEOUT_MS);
     console.error(`[API Proxy] Failed to proxy ${request.method} ${targetPath}: ${message}`);
     return NextResponse.json({ error: status === 504 ? 'Gateway Timeout' : 'Bad Gateway', message }, { status });
+  } finally {
+    clearTimeout(timer);
   }
 }
 

@@ -129,6 +129,16 @@ const OPENED = [
     await page.getByRole('combobox', { name: /go to a page/ }).fill('server');
     await page.getByRole('group', { name: 'Code' }).waitFor();
   } },
+  // Asked only where the check's own model answers (SWEEP_ASKS): a sweep of a live site spends nothing of its budget
+  ...(process.env.SWEEP_ASKS ? [{ on: '/opportunities', what: 'an answer and a change it proposes', open: async (page) => {
+    await page.getByRole('button', { name: 'Ask', exact: true }).click();
+    const again = page.getByRole('button', { name: /new conversation/i });
+    if (await again.count()) await again.first().click();
+    await page.getByRole('textbox', { name: /^Ask about/ }).fill('Accept the first one');
+    await page.getByRole('button', { name: 'Ask', exact: true }).last().click();
+    await page.getByText(/^Written by/).last().waitFor();
+    await page.getByRole('button', { name: /^Accept/ }).last().waitFor();
+  } }] : []),
   { on: '/opportunities', what: 'the keys listed', open: (page) => page.keyboard.press('?') },
   { on: '/opportunities', what: 'the account menu open', open: (page) => page.getByRole('button', { name: /account menu/ }).click() },
   { on: '/opportunities', what: 'an opportunity whose place is reached step by step', open: async (page) => {

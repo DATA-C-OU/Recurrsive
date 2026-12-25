@@ -3,9 +3,10 @@
 import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Keyboard, Search, LogOut, UserRound, ChevronRight } from "lucide-react";
+import { Keyboard, MessageCircleQuestionMark, Search, LogOut, UserRound, ChevronRight } from "lucide-react";
 import { useLiveStatus } from "@/lib/live";
 import { LiveIndicator } from "./LiveIndicator";
+import { useAskPanel } from "@/components/ask/panel";
 import { useAuth } from "@/lib/auth-context";
 import { useHeldKey, useOpen } from "@/components/with-actions";
 import { Kbd } from "@/components/kbd";
@@ -13,9 +14,12 @@ import { ThemeMenu } from "./theme-choice";
 import { useProjects } from "@/lib/projects-context";
 import { timeAgo } from "@/lib/format";
 import { TabTitle } from "./tab-title";
+import clsx from "clsx";
 
 interface HeaderProps {
   title: string;
+  /** What its tab is called, when that is not its title. */
+  tab?: string;
   subtitle?: string;
   /** Page-level actions rendered under the title row. */
   actions?: ReactNode;
@@ -59,8 +63,8 @@ function ProjectBreadcrumb() {
           ))}
         </select>
       </label>
-      {/* On a phone the project's name has the room: when it was analyzed is on its Overview */}
-      <span className="truncate text-xs text-faint max-sm:hidden">
+      {/* Where the bar is narrow the project's name has the room: when it was analyzed is on its Overview */}
+      <span className="truncate text-xs text-faint @max-4xl/bar:hidden">
         {current.lastAnalysis ? `analyzed ${timeAgo(current.lastAnalysis)}` : "not analyzed yet"}
       </span>
     </nav>
@@ -70,7 +74,7 @@ function ProjectBreadcrumb() {
 /** A row of the account's menu. */
 const MENU_ITEM = "flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm text-muted hover:bg-fill hover:text-ink focus:bg-fill focus:text-ink focus:outline-none";
 
-export default function Header({ title, subtitle, actions }: HeaderProps) {
+export default function Header({ title, tab, subtitle, actions }: HeaderProps) {
   const router = useRouter();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -80,6 +84,7 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
   const { current } = useProjects();
   const held = useHeldKey();
   const open = useOpen();
+  const asking = useAskPanel();
 
   // Close the user menu when clicking outside it.
   useEffect(() => {
@@ -129,8 +134,8 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
   return (
     <>
       {/* Every page names its tab: two tabs, or a page in the history, are told apart by what they are */}
-      <TabTitle title={title} project={current?.name} />
-      <div className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas px-6 max-lg:pl-16 max-sm:pr-3">
+      <TabTitle title={tab ?? title} project={current?.name} />
+      <div className="@container/bar sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas px-6 max-lg:pl-16 max-sm:pr-3">
         <div className="min-w-0 flex-1"><ProjectBreadcrumb /></div>
         <div className="flex shrink-0 items-center gap-2">
           {/* One way to find and to go: it looks like the field it opens. On a phone the glass alone */}
@@ -144,6 +149,20 @@ export default function Header({ title, subtitle, actions }: HeaderProps) {
             <span className="w-44 text-left max-md:sr-only">Search or go to…</span>
             <span className="max-md:hidden"><Kbd>{held} K</Kbd></span>
           </button>
+
+          {asking.offered && (
+            <button
+              type="button"
+              onClick={asking.toggle}
+              aria-pressed={asking.open}
+              aria-keyshortcuts="q"
+              title="Ask about this page (q)"
+              className={clsx("flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-sm max-md:h-11 max-md:w-11 max-md:justify-center max-md:border-transparent max-md:bg-transparent", asking.open ? "border-brand/40 bg-brand/8 text-brand" : "border-edge bg-surface text-ink hover:bg-raised")}
+            >
+              <MessageCircleQuestionMark className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="max-md:sr-only">Ask</span>
+            </button>
+          )}
 
           <LiveIndicator status={status} />
 

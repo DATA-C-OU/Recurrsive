@@ -31,12 +31,15 @@ export function Embedded({ children }: { children: ReactNode }) {
 
 export function Page({
   title,
+  tab,
   subtitle,
   actions,
   children,
   className,
 }: {
   title: string;
+  /** What its tab is called, when that is not its title. */
+  tab?: string;
   subtitle?: string;
   actions?: ReactNode;
   children: ReactNode;
@@ -78,12 +81,15 @@ export function Page({
   }
   return (
     <div className="flex min-h-screen flex-col">
-      <Header title={title} subtitle={subtitle} actions={actions} />
-      <div className="flex-1 p-6 max-sm:p-4">
+      <Header title={title} tab={tab} subtitle={subtitle} actions={actions} />
+      {/* What is on it is laid out by the room the page has (`@3xl/page:`), which is not the window's: the navigation and the assistant stand beside it */}
+      <div className="@container/page flex-1">
+        <div className="p-6 max-sm:p-4">
         <div className={clsx('mx-auto w-full max-w-[var(--rc-content-max)] space-y-6', className)}>
           <ProjectAnalysisBar />
           <EngineChangedNotice />
           {children}
+        </div>
         </div>
       </div>
     </div>

@@ -89,10 +89,9 @@ async function parseError(res: Response, path: string): Promise<ApiError> {
   return new ApiError(res.status, message, path, code);
 }
 
-/** Perform a request and return the parsed JSON body (`null` for 204/empty). */
-export async function apiRequest(path: string, options: RequestOptions = {}): Promise<unknown> {
-  const { method = 'GET', body, signal, signOutOn401 = true } = options;
-  const headers: Record<string, string> = { accept: 'application/json' };
+/** Perform a request and return the answer once it is a success; any other is thrown as what the server said. */
+async function answered(path: string, { method = 'GET', body, signal, signOutOn401 = true }: RequestOptions, accept: string): Promise<Response> {
+  const headers: Record<string, string> = { accept };
   if (body !== undefined) headers['content-type'] = 'application/json';
 
   const url = withProject(path);
@@ -116,7 +115,12 @@ export async function apiRequest(path: string, options: RequestOptions = {}): Pr
     if (res.status === 401 && signOutOn401) void handleUnauthorized();
     throw error;
   }
+  return res;
+}
 
+/** Perform a request and return the parsed JSON body (`null` for 204/empty). */
+export async function apiRequest(path: string, options: RequestOptions = {}): Promise<unknown> {
+  const res = await answered(path, options, 'application/json');
   if (res.status === 204) return null;
   const text = await res.text();
   if (!text) return null;
@@ -124,6 +128,29 @@ export async function apiRequest(path: string, options: RequestOptions = {}): Pr
     return JSON.parse(text);
   } catch {
     throw new ApiError(res.status, 'The server returned a response that is not JSON.', path);
+  }
+}
+
+/**
+ * Request an answer that is told as it is made (`text/event-stream`):
+ * `onEvent` hears each event the moment it arrives. Rejects when the
+ * connection breaks before the end.
+ */
+export async function apiStream<T>(path: string, options: RequestOptions, onEvent: (event: T) => void): Promise<void> {
+  const res = await answered(path, options, 'text/event-stream');
+  const reader = res.body?.pipeThrough(new TextDecoderStream()).getReader();
+  if (!reader) throw new ApiError(res.status, 'The server sent nothing.', path);
+  let rest = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      const events = (rest + value).split('\n\n');
+      rest = events.pop() ?? '';
+      for (const event of events) if (event.startsWith('data: ')) onEvent(JSON.parse(event.slice(6)) as T);
+    }
+  } catch (err) {
+    throw new ApiError(0, `The connection broke: ${errorMessage(err)}`, path);
   }
 }
 

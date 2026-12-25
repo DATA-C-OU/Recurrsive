@@ -19,8 +19,23 @@ export function useMediaQuery(query: string): boolean {
   );
 }
 
-/** Below Tailwind's `xl`, where a list and its detail no longer sit side by side. */
-export const STACKED = "(max-width: 1279.98px)";
+/** Narrower than this a page has no room for a list and its detail side by side (`@5xl/page:`). */
+const SIDE_BY_SIDE = 1024;
+
+/** The pages' own box, which the navigation and the assistant leave more or less of. */
+const page = (): HTMLElement | null => document.getElementById("main-content");
+
+function onPageWidth(onChange: () => void): () => void {
+  const box = page();
+  if (!box) return () => undefined;
+  const observer = new ResizeObserver(onChange);
+  observer.observe(box);
+  return () => observer.disconnect();
+}
+
+/** Whether a list and its detail stand one under the other here, kept current as the page widens or narrows. */
+export const useStacked = (): boolean =>
+  useSyncExternalStore(onPageWidth, () => (page()?.clientWidth ?? SIDE_BY_SIDE) < SIDE_BY_SIDE, () => false);
 
 /** Below Tailwind's `sm`: a phone. */
 export const PHONE = "(max-width: 639.98px)";
