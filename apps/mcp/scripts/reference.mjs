@@ -15,7 +15,7 @@ import { createServer } from '../dist/server.js';
 export async function buildReference() {
   const [toServer, toClient] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 'recurrsive-reference', version: '1.0.0' });
-  await Promise.all([createServer().connect(toServer), client.connect(toClient)]);
+  await Promise.all([createServer(() => true).connect(toServer), client.connect(toClient)]);
   try {
     const { tools } = await client.listTools();
     const { resources } = await client.listResources();

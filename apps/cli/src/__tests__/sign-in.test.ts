@@ -13,7 +13,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createServer } from '@recurrsive/server';
 import { issueSessionToken } from '@recurrsive/server/dist/middleware/auth.js';
 import { createUser } from '@recurrsive/server/dist/middleware/users.js';
-import { apiGet, keepLogin, readUserConfig, savedLogin } from '../config.js';
+import { keepLogin, readUserConfig, savedLogin } from '@recurrsive/client';
+import { apiGet } from '../config.js';
 import { SignInError, signInThroughBrowser } from '../sign-in.js';
 import { runCli } from './helpers/run-cli.js';
 

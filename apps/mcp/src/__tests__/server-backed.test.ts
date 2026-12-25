@@ -246,20 +246,21 @@ describe('configuration and credential errors', () => {
     expect(text).toMatch(/no project "no-such-project"\. Pass `project`.*or set RECURRSIVE_PROJECT/);
   });
 
-  it('an unreachable server says to start it or set RECURRSIVE_API_URL', async () => {
+  it('an unreachable server says to start it or say where it is', async () => {
     const url = `http://127.0.0.1:${await unusedPort()}`;
     const { text, isError } = await withEnv({ RECURRSIVE_API_URL: url }, () => callTool('list_projects'));
     expect(isError).toBe(true);
     expect(text).toContain(`The Recurrsive server at ${url} could not be reached`);
-    expect(text).toContain('set RECURRSIVE_API_URL');
+    expect(text).toContain('or RECURRSIVE_API_URL in the MCP server\'s environment');
     await expect(withEnv({ RECURRSIVE_API_URL: url }, () => client.readResource({ uri: 'recurrsive://projects/list' }))).rejects.toThrow(/could not be reached/);
   });
 
-  it('no credentials: HTTP 401 and how to configure an API key', async () => {
+  it('nobody signed in: HTTP 401, how to sign in once on this computer, and how to give a key', async () => {
     const { text, isError } = await withEnv({ RECURRSIVE_API_KEY: undefined, RECURRSIVE_API_TOKEN: undefined }, () => callTool('list_projects'));
     expect(isError).toBe(true);
     expect(text).toContain('requires authentication (HTTP 401');
-    expect(text).toContain('No credentials are configured. Set RECURRSIVE_API_KEY');
+    expect(text).toContain('Nobody is signed in to it on this computer: the person runs `recurrsive login <address of its dashboard>`');
+    expect(text).toContain('Or set RECURRSIVE_API_KEY');
   });
 
   it('a rejected API key: HTTP 401 naming the variable that holds it', async () => {
@@ -316,7 +317,7 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(result.projects[0]).toMatchObject({ repository: dir, language: 'typescript', healthScore: health.overall, engineChanged: false });
     expect(result.projects[0].lastAnalysis).toEqual(expect.any(String));
     expect(Object.keys(result.projects[0]).sort()).toEqual(
-      ['branch', 'commitsUrl', 'createdAt', 'description', 'engineChanged', 'engineVersion', 'frameworks', 'healthScore', 'id', 'language', 'lastAnalysis', 'lastFailure', 'name', 'repository', 'slug', 'standing', 'updatedAt'],
+      ['branch', 'commit', 'commitsUrl', 'createdAt', 'description', 'engineChanged', 'engineVersion', 'frameworks', 'healthScore', 'id', 'language', 'lastAnalysis', 'lastFailure', 'name', 'repository', 'slug', 'standing', 'updatedAt'],
     );
     // Where it stands is what its own inbox and gate say
     const inbox = await toolJson('get_inbox');

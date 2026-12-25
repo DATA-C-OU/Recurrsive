@@ -384,8 +384,7 @@ in, an API key works too (`--header "X-API-Key: <api key>"`).
 
 `apps/mcp` is a program beside the agent, over stdio, for the directories of your
 machine: it runs the engine there, and says after an edit what the edit fixed and
-introduced. With `RECURRSIVE_API_URL` and `RECURRSIVE_API_KEY` it has the server's
-tools too. See
+introduced. Where you ran `recurrsive login`, it has the server's tools too. See
 [apps/mcp/README.md](apps/mcp/README.md).
 
 ## Repository
@@ -399,6 +398,7 @@ tools too. See
 | `packages/graph` | SQLite knowledge graph: what each entity is connected to, what depends on it, search |
 | `packages/reasoning` | Optional LLM explanations, debates on their verdicts and the brief, with a grounding guard |
 | `packages/presentation` | Markdown, HTML and JSON reports |
+| `packages/client` | How a program on a person's computer asks a server: where, as whom, about which project |
 | `packages/tools` | What can be asked of a server, as tools an agent calls |
 | `apps/server` | API server |
 | `apps/dashboard` | Web dashboard |

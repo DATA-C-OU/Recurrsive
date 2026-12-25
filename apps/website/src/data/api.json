@@ -533,7 +533,7 @@
        "fields": [
         {
          "name": "data",
-         "takes": "list of ProjectRecord and object with commitsUrl, engineChanged, lastFailure, standing",
+         "takes": "list of ShownProject",
          "required": true
         },
         {
@@ -592,7 +592,7 @@
        "fields": [
         {
          "name": "data",
-         "takes": "ProjectRecord and object with commitsUrl, engineChanged, lastFailure, standing",
+         "takes": "ShownProject",
          "required": true
         }
        ],
@@ -664,7 +664,7 @@
        "fields": [
         {
          "name": "data",
-         "takes": "ProjectRecord and object with commitsUrl, engineChanged, lastFailure, standing",
+         "takes": "ShownProject",
          "required": true
         }
        ],
@@ -735,7 +735,7 @@
        "fields": [
         {
          "name": "data",
-         "takes": "ProjectRecord and object with commitsUrl, engineChanged, lastFailure, standing",
+         "takes": "ShownProject",
          "required": true
         }
        ],
@@ -12472,111 +12472,6 @@
    ]
   },
   {
-   "name": "ProjectRecord",
-   "of": [],
-   "fields": [
-    {
-     "name": "id",
-     "takes": "text",
-     "required": true
-    },
-    {
-     "name": "name",
-     "takes": "text",
-     "required": true
-    },
-    {
-     "name": "slug",
-     "takes": "text",
-     "required": true
-    },
-    {
-     "name": "description",
-     "takes": "text",
-     "required": true
-    },
-    {
-     "name": "repository",
-     "takes": "text",
-     "required": true,
-     "says": "Git URL or local path, as given."
-    },
-    {
-     "name": "language",
-     "takes": "text or null",
-     "required": true,
-     "says": "Dominant source language of the latest analysis (null before one)."
-    },
-    {
-     "name": "frameworks",
-     "takes": "list of text",
-     "required": true,
-     "says": "Frameworks detected by the latest analysis."
-    },
-    {
-     "name": "healthScore",
-     "takes": "number or null",
-     "required": true,
-     "says": "Health score of the latest analysis (null before one)."
-    },
-    {
-     "name": "lastAnalysis",
-     "takes": "text or null",
-     "required": true
-    },
-    {
-     "name": "createdAt",
-     "takes": "text",
-     "required": true
-    },
-    {
-     "name": "updatedAt",
-     "takes": "text",
-     "required": true
-    },
-    {
-     "name": "branch",
-     "takes": "text or null",
-     "required": false,
-     "says": "The branch analyzed (git URLs only); null = the repository's default branch."
-    },
-    {
-     "name": "lookupVulnerabilities",
-     "takes": "true or false or null",
-     "required": false,
-     "says": "An admin's choice for this project's lookup of known vulnerabilities (true: always ask, false: never); null or absent: the repository's own configuration decides, then the workspace's setting."
-    },
-    {
-     "name": "modelReads",
-     "takes": "true or false",
-     "required": false,
-     "says": "Whether a model may read it. false, an admin's choice: no analysis of it is explained by one, and the assistant cannot look into it. Absent or true: it may, where the workspace has a model."
-    },
-    {
-     "name": "lastFailure",
-     "takes": "object or null",
-     "required": false,
-     "says": "The analysis after it failed, and why: what the project shows is what the one before found. Null or absent once one completes."
-    },
-    {
-     "name": "lastFailure.at",
-     "takes": "text",
-     "required": true
-    },
-    {
-     "name": "lastFailure.error",
-     "takes": "text",
-     "required": true
-    },
-    {
-     "name": "engineVersion",
-     "takes": "text or null",
-     "required": false,
-     "says": "The code that made the latest analysis's findings (the engine's `engineVersion`); absent on a project analyzed before runs recorded it."
-    }
-   ]
-  },
-  {
    "name": "ProjectStanding",
    "says": "Where a project stands: its gate's verdict and what its inbox asks, counted.",
    "of": [],
@@ -13729,6 +13624,136 @@
      "name": "owner",
      "takes": "text",
      "required": false
+    }
+   ]
+  },
+  {
+   "name": "ShownProject",
+   "says": "A project as the API gives it: its record, with what is known of it now.",
+   "of": [],
+   "fields": [
+    {
+     "name": "commitsUrl",
+     "takes": "text or null",
+     "required": true,
+     "says": "Where its commits are on its repository's host: a commit's id follows it. Null for a directory and a host whose addresses are not known."
+    },
+    {
+     "name": "engineChanged",
+     "takes": "true or false",
+     "required": true,
+     "says": "Whether its latest analysis was made by another version of the engine than the one running: what the project shows is what that version found, and only a new analysis says what this one finds. So was one made before runs recorded their engine."
+    },
+    {
+     "name": "lastFailure",
+     "takes": "object or null",
+     "required": true,
+     "says": "The analysis after it failed, and why: what the project shows is what the one before found. Null or absent once one completes."
+    },
+    {
+     "name": "lastFailure.at",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "lastFailure.error",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "commit",
+     "takes": "text or null",
+     "required": true,
+     "says": "The commit the latest analysis read: a repository that has it is this one, whatever address it was cloned from. Null or absent before one, for a directory without git, and where it was not kept yet."
+    },
+    {
+     "name": "standing",
+     "takes": "ProjectStanding or null",
+     "required": true,
+     "says": "Whether it passes its gate and what its inbox asks, counted; null until it has been analyzed."
+    },
+    {
+     "name": "id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "name",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "slug",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "description",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "repository",
+     "takes": "text",
+     "required": true,
+     "says": "Git URL or local path, as given."
+    },
+    {
+     "name": "language",
+     "takes": "text or null",
+     "required": true,
+     "says": "Dominant source language of the latest analysis (null before one)."
+    },
+    {
+     "name": "frameworks",
+     "takes": "list of text",
+     "required": true,
+     "says": "Frameworks detected by the latest analysis."
+    },
+    {
+     "name": "healthScore",
+     "takes": "number or null",
+     "required": true,
+     "says": "Health score of the latest analysis (null before one)."
+    },
+    {
+     "name": "lastAnalysis",
+     "takes": "text or null",
+     "required": true
+    },
+    {
+     "name": "createdAt",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "updatedAt",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "branch",
+     "takes": "text or null",
+     "required": false,
+     "says": "The branch analyzed (git URLs only); null = the repository's default branch."
+    },
+    {
+     "name": "lookupVulnerabilities",
+     "takes": "true or false or null",
+     "required": false,
+     "says": "An admin's choice for this project's lookup of known vulnerabilities (true: always ask, false: never); null or absent: the repository's own configuration decides, then the workspace's setting."
+    },
+    {
+     "name": "modelReads",
+     "takes": "true or false",
+     "required": false,
+     "says": "Whether a model may read it. false, an admin's choice: no analysis of it is explained by one, and the assistant cannot look into it. Absent or true: it may, where the workspace has a model."
+    },
+    {
+     "name": "engineVersion",
+     "takes": "text or null",
+     "required": false,
+     "says": "The code that made the latest analysis's findings (the engine's `engineVersion`); absent on a project analyzed before runs recorded it."
     }
    ]
   },

@@ -8,7 +8,7 @@ import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readUserConfig, writeUserConfig, userConfigPath } from '../../config.js';
+import { readUserConfig, writeUserConfig, userConfigPath } from '@recurrsive/client';
 import { startFakeApi, unusedPort, type FakeApi } from '../helpers/fake-api.js';
 import { runCli } from '../helpers/run-cli.js';
 

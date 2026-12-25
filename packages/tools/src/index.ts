@@ -9,7 +9,7 @@
  * @packageDocumentation
  */
 
-import type { Tool, Toolbox } from './tools/define.js';
+import type { Tool, Toolbox, ToolRole } from './tools/define.js';
 import { registerCodeTools } from './tools/code.js';
 import { registerDecisionTools } from './tools/decisions.js';
 import { registerExportTools } from './tools/export.js';
@@ -20,8 +20,9 @@ import { registerServerAnalysisTools } from './tools/server-analysis.js';
 import { registerTimelineTools } from './tools/timeline.js';
 import { registerWebhookTools } from './tools/webhooks.js';
 
-/** Puts every tool that asks the server in a box. */
-export function registerServerTools(box: Toolbox): void {
+/** Puts the tools that ask the server in a box: those of a role that may be there, every one when nothing is said. */
+export function registerServerTools(whole: Toolbox, may: (role: ToolRole) => boolean = () => true): void {
+  const box: Toolbox = { add: (tool) => { if (may(tool.nature.role ?? 'viewer')) whole.add(tool); } };
   registerProjectTools(box);
   registerDecisionTools(box);
   registerFindingTools(box);

@@ -43,6 +43,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.6.0",
+    "@recurrsive/client": "workspace:*",
     "@recurrsive/core": "workspace:*",
     "@recurrsive/engine": "workspace:*",
     "@recurrsive/graph": "workspace:*",

@@ -47,28 +47,43 @@ export interface ProjectRecord {
    * `engineVersion`); absent on a project analyzed before runs recorded it.
    */
   engineVersion?: string | null;
+  /**
+   * The commit the latest analysis read: a repository that has it is this
+   * one, whatever address it was cloned from. Null or absent before one, for
+   * a directory without git, and where it was not kept yet.
+   */
+  commit?: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
-/**
- * A project as the API gives it: its record, where its commits are on its
- * repository's host (`commitsUrl`: a commit's id follows it; null for a
- * directory and a host whose addresses are not known), whether its
- * latest analysis was made by another version of the engine than the one
- * running, and where it stands. When another version made it, what the project shows is what that
- * version found, and only a new analysis says what this one finds. A project analyzed before runs recorded
- * their engine was made by another one.
- */
-export function shown<P extends ProjectRecord>(project: P, standing: ProjectStanding | null): P & {
+/** A project as the API gives it: its record, with what is known of it now. */
+export interface ShownProject extends ProjectRecord {
+  /** Where its commits are on its repository's host: a commit's id follows it. Null for a directory and a host whose addresses are not known. */
   commitsUrl: string | null;
+  /**
+   * Whether its latest analysis was made by another version of the engine
+   * than the one running: what the project shows is what that version found,
+   * and only a new analysis says what this one finds. So was one made before
+   * runs recorded their engine.
+   */
   engineChanged: boolean;
   lastFailure: { at: string; error: string } | null;
+  commit: string | null;
   /** Whether it passes its gate and what its inbox asks, counted; null until it has been analyzed. */
   standing: ProjectStanding | null;
-} {
+}
+
+export function shown(project: ProjectRecord, standing: ProjectStanding | null): ShownProject {
   const host = hostedRepository(project.repository);
-  return { ...project, commitsUrl: host ? commitUrl(host, '') : null, engineChanged: project.lastAnalysis !== null && project.engineVersion !== engineVersion(), lastFailure: project.lastFailure ?? null, standing };
+  return {
+    ...project,
+    commitsUrl: host ? commitUrl(host, '') : null,
+    engineChanged: project.lastAnalysis !== null && project.engineVersion !== engineVersion(),
+    lastFailure: project.lastFailure ?? null,
+    commit: project.commit ?? null,
+    standing,
+  };
 }
 
 export function slugify(name: string): string {

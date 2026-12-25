@@ -42,7 +42,7 @@ const readByCode = (() => {
     .filter((f) => /\.(ts|tsx|mjs)$/.test(f) && !/(^|\/)(node_modules|dist|\.next|__tests__)\//.test(f)).map((f) => join(dir, f));
   const sources = ['apps', 'packages'].flatMap((top) => readdirSync(join(ROOT, top)).map((name) => `${top}/${name}/src`)).filter((src) => existsSync(join(ROOT, src))).flatMap(code);
   for (const file of sources) {
-    for (const [, named, asked, given] of read(file).matchAll(/\benv(?:\.|\[\s*['"])([A-Z][A-Z0-9_]+)|\benv: '([A-Z][A-Z0-9_]+)'|\b(?:numberFrom|limitFromEnv)\('([A-Z][A-Z0-9_]+)'/g)) found.add((named ?? asked ?? given)!);
+    for (const [, named, asked, given] of read(file).matchAll(/\benv(?:\.|\[\s*['"])([A-Z][A-Z0-9_]+)|\benv: '([A-Z][A-Z0-9_]+)'|\b(?:numberFrom|limitFromEnv|variable)\('([A-Z][A-Z0-9_]+)'/g)) found.add((named ?? asked ?? given)!);
   }
   return found;
 })();
