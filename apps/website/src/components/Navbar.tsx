@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, X } from 'lucide-react';
+import { MARK } from '../../../../packages/brand/mark';
 import { SiteSearch } from './SiteSearch';
 
 const REPOSITORY = 'https://github.com/DATA-C-OU/Recurrsive';
@@ -57,8 +58,7 @@ export function Navbar() {
     <header className="site-header">
       <nav className="container site-nav" aria-label="Main navigation">
         <Link href="/" className="site-name">
-          {/* The product's mark: app/icon.svg, the same drawing the dashboard shows */}
-          <Image src="/icon.svg" alt="" width={28} height={28} unoptimized />
+          <Image src={MARK} alt="" width={28} height={28} unoptimized loading="eager" decoding="sync" />
           <span>Recurrsive</span>
         </Link>
         <div className="site-nav-wide">{places}</div>

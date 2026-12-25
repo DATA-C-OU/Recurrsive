@@ -9,6 +9,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { MARK } from '../../../../packages/brand/mark';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../');
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
@@ -144,5 +145,11 @@ describe('the shared brand', () => {
     const canonical = read('packages/brand/mark.svg');
     expect(read('apps/dashboard/src/app/icon.svg')).toBe(canonical);
     expect(read('apps/website/src/app/icon.svg')).toBe(canonical);
+  });
+
+  it('draws the mark with the page and never asks for it as a file, which came after everything around it', () => {
+    expect(decodeURIComponent(MARK.replace('data:image/svg+xml,', ''))).toBe(read('packages/brand/mark.svg'));
+    const asked = ['apps/website/src', 'apps/dashboard/src'].flatMap((app) => sources(join(root, app)).filter((path) => readFileSync(path, 'utf8').includes('/icon.svg')).map((path) => relative(root, path)));
+    expect(asked).toEqual([]);
   });
 });
