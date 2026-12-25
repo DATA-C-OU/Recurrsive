@@ -62,6 +62,11 @@ they remain in the git history.
 - Lockfiles that were read as empty are read: pnpm's since version 11 (two
   documents in one file), npm's first version, and yarn's with every key in
   quotes. One that does not parse is named among the files not read.
+- The lookup of known vulnerabilities asks about Go's modules (`go.mod`) and
+  about what bun installs (`bun.lock`). An advisory that names the packages of
+  a Go module at fault counts in full only where the product imports one of
+  them. Modules a repository's builds take as private (`GOPRIVATE`) are never
+  asked about.
 - A file written with a test tool is a test wherever it is and whatever it is
   called (`appTestUtils.ts` beside the code), in TypeScript, JavaScript and
   Python as in Go: the rules about the product leave it out.

@@ -32,7 +32,7 @@ export { FINDINGS_FILTERS, findingsCounted, findingsWhere, placesIn, rulesFound 
 export type { FindingsFilter, RuleFound } from './findings.js';
 export { COVERAGE_NOT_RECORDED, coverageOf, coverageReport, describeCoverage, describeNotAsked, describeUnreadable, evidenceGaps, partialGaps, fullCoverage, isConclusive, namedRules, storedCoverage, unreadCode } from './coverage.js';
 export type { AnalysisCoverage, CoverageReport, EvidenceCoverageSkip } from './coverage.js';
-export { describeLookup, lookupVulnerabilities, osvSource, privateScopes, withoutDuplicates } from './vulnerabilities.js';
+export { describeLookup, lookupVulnerabilities, osvSource, privateModules, privateScopes, withoutDuplicates } from './vulnerabilities.js';
 export type { AdvisorySource } from './vulnerabilities.js';
 export { DEFAULT_GATE, describeGateRules, describeGateVerdict, evaluateGate, reaches, withFailOn } from './gate.js';
 export { byNeed, foundByRule, projectInbox, standingOf } from './inbox.js';

@@ -775,14 +775,18 @@ One rule reads such evidence. "Installed packages with known vulnerabilities"
 (`engine/vulnerabilities.ts`: osv.dev, asked in batches for the advisories
 that name each version, then for each advisory once). Each distinct version
 is asked about once, names under a scope the project's `.npmrc` keeps on
-another registry are held back, and versions that are not an index's (a git
+another registry and the Go modules its builds take as private (`GOPRIVATE` in
+its pipelines, containers, makefiles and scripts) are held back, and versions that are not an index's (a git
 or linked dependency) are not asked about. Two databases' names for one
 vulnerability are merged into one advisory. A finding is one installed
 version with its advisories, at the line that sets the version (each manifest
 that declares it, else its entry in the lockfile), with how the project
 reaches the package, which sets its severity: the advisory's own when product
-code imports the package, one step lower when only tests import it, it is
-only declared, or it is installed for another package. Only the part of the
+code imports the package (in Go, the part of it the advisory names), one step
+lower when it does not, and medium at most when development alone installs it.
+Of a package nobody imports, the lockfile says which of the project's own
+dependencies bring it (`broughtBy`: upwards from it through what each entry
+needs, the shortest way to each). Only the part of the
 repository whose lockfile pins that version counts. The version to go to
 (`remedies`) is the first one outside the affected ranges of every advisory
 of the installed version (`firstVersionOutside`); that version is asked about

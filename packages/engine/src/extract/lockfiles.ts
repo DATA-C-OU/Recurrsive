@@ -6,10 +6,12 @@
  * Read: npm's `package-lock.json` and `npm-shrinkwrap.json` (v1 to v3), pnpm's
  * `pnpm-lock.yaml` (v6, v9), yarn's `yarn.lock` (classic and berry), and for
  * Python `poetry.lock`, `uv.lock`, `pdm.lock`, `Pipfile.lock` and a
- * `requirements*.txt` whose lines pin a version (`name==1.2.3`). A lockfile
- * of another format (bun's, Go's) installs packages this does not list; one
- * that does not parse is an error, so that nobody takes it for one that
- * installs nothing.
+ * `requirements*.txt` whose lines pin a version (`name==1.2.3`), bun's
+ * `bun.lock`, and Go's `go.mod`, which lists every module a build takes at
+ * the version it takes (since Go 1.17; `go.sum` holds the checksums of
+ * versions that are not taken too). A lockfile of another format installs
+ * packages this does not list; one that does not parse is an error, so that
+ * nobody takes it for one that installs nothing.
  *
  * A lockfile also says what needs what, so that of an installed package can
  * be said which of the project's own dependencies brings it (`broughtBy`).
@@ -17,7 +19,9 @@
 
 import { posix } from 'node:path';
 import { addUnder, appendAll } from '@recurrsive/core';
+import type { Ecosystem } from '@recurrsive/core';
 import yaml from 'js-yaml';
+import ts from 'typescript';
 
 /** A package a lockfile installs: its name, version and the peer ranges its manifest declares. */
 export interface LockedPackage {
@@ -27,6 +31,8 @@ export interface LockedPackage {
   peers: Record<string, string>;
   /** The line of its entry in the lockfile, where the format is read line by line. */
   line?: number;
+  /** The lockfile says itself that it is there for another package. */
+  indirect?: boolean;
 }
 
 /** An entry of a lockfile, with the entries it needs where the format says which: asked only when somebody wants to know. */
@@ -101,6 +107,7 @@ export function pythonPackageName(name: string): string {
 /** The entries of what may be a table, and nothing for anything else. */
 const table = (v: unknown): Array<[string, unknown]> => (v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v) : []);
 const field = (v: unknown, name: string): unknown => (v && typeof v === 'object' && name in v ? Reflect.get(v, name) : undefined);
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const found = <T>(items: ReadonlyArray<T | undefined>): T[] => items.filter((i): i is T => i !== undefined);
 
 /** The tables of a package that name what it needs to run. */
@@ -382,22 +389,98 @@ function pinnedRequirements(content: string): Lock {
   return { installed };
 }
 
+/**
+ * bun: a package by the way to it (`a/lodash` is the one `a` gets, `lodash`
+ * everybody else's), as a list of what it was resolved to, where it is from
+ * and what it needs; and the project's own packages with what they need.
+ */
+function bunLock(content: string): Lock {
+  // JSON with trailing commas: TypeScript's reader takes it, and says what it could not read
+  const { config: doc, error } = ts.parseConfigFileTextToJson('bun.lock', content);
+  if (error) throw new Error(ts.flattenDiagnosticMessageText(error.messageText, ' '));
+  const lines = linesOf(content, /^\s*"([^"]+)":\s*\[/);
+  const at = new Map<string, Installed>();
+  /** The one a package gets when it asks for a name: under itself, else under what it is under, else everybody's. */
+  const nearest = (from: string, name: string): Installed | undefined => {
+    for (let way = from; ; way = way.replace(/(^|\/)(@[^/]+\/)?[^/]+$/, '')) {
+      const it = at.get(way === '' ? name : `${way}/${name}`);
+      if (it || way === '') return it;
+    }
+  };
+  for (const [way, entry] of table(field(doc, 'packages'))) {
+    const [resolved, ...rest] = Array.isArray(entry) ? (entry as unknown[]) : [];
+    const [, name, version] = typeof resolved === 'string' ? /^(@?[^@]+)@(.*)$/.exec(resolved) ?? [] : [];
+    // The project's own packages are listed as well, by where they are
+    if (name === undefined || version === undefined || /^(workspace|link|file|root):/.test(version)) continue;
+    const says = rest.find((r) => r !== null && typeof r === 'object');
+    at.set(way, {
+      name, version, peers: record(field(says, 'peerDependencies')), ...(lines.has(way) ? { line: lines.get(way)! } : {}),
+      needs: () => found([...RUNS_WITH, 'peerDependencies'].flatMap((kind) => table(field(says, kind)).filter(([n]) => kind !== 'peerDependencies' || !list(field(says, 'optionalPeers')).includes(n)).map(([n]) => nearest(way, n)))),
+    });
+  }
+  return {
+    installed: [...at.values()],
+    own: () => table(field(doc, 'workspaces')).flatMap(([dir, own]) => [...RUNS_WITH, 'devDependencies'].flatMap((kind) => table(field(own, kind)).flatMap(([name]) => {
+      // What a package of a workspace gets for itself is under the name it has there
+      const its = nearest(String(field(own, 'name') ?? ''), name);
+      return its ? [{ name, dir, development: kind === 'devDependencies', entry: its }] : [];
+    }))),
+  };
+}
+
+/** Go: the modules a build takes. What the project's code imports itself has no `// indirect`; what is there for a command it runs (`tool`) is for development. */
+function goModules(content: string): Lock {
+  const at = new Map<string, Installed>();
+  const tools: string[] = [];
+  const replaced: Array<{ from: string; only?: string; to?: { name: string; version: string } }> = [];
+  let block = '';
+  content.split('\n').forEach((raw, i) => {
+    const line = raw.replace(/\/\/(?!\s*indirect\b).*$/, '').trim();
+    if (block !== '' && line.startsWith(')')) { block = ''; return; }
+    const opens = /^(\w+)\s*\($/.exec(line)?.[1];
+    if (opens) { block = opens; return; }
+    const [, word = block, said = ''] = (block === '' ? /^(\w+)\s+(.+)$/.exec(line) : null) ?? ['', block, line];
+    if (word === 'require') {
+      const need = /^"?([^\s"]+)"?\s+(v\S+)(\s*\/\/\s*indirect\b)?/.exec(said);
+      if (need) at.set(need[1]!, { name: need[1]!, version: need[2]!, peers: {}, line: i + 1, ...(need[3] ? { indirect: true } : {}) });
+    } else if (word === 'tool') tools.push(said);
+    else if (word === 'replace') {
+      const change = /^(\S+)(?:\s+(v\S+))?\s*=>\s*(\S+)(?:\s+(v\S+))?/.exec(said);
+      // Replaced by a directory, it comes from nowhere else
+      if (change) replaced.push({ from: change[1]!, ...(change[2] ? { only: change[2] } : {}), ...(change[4] ? { to: { name: change[3]!, version: change[4] } } : {}) });
+    }
+  });
+  for (const { from, only, to } of replaced) {
+    const it = at.get(from);
+    if (only !== undefined && it?.version !== only) continue;
+    if (it && to) Object.assign(it, to);
+    else at.delete(from);
+  }
+  const runs = (name: string): boolean => tools.some((tool) => tool === name || tool.startsWith(`${name}/`));
+  return {
+    installed: [...at.values()],
+    own: () => [...at].flatMap(([name, entry]) => (runs(name) || !entry.indirect ? [{ name, dir: '', development: runs(name), entry }] : [])),
+  };
+}
+
 type Reader = (content: string) => Lock;
 
 /** Each format that is read, with the ecosystem its packages are installed from. */
-const READERS: ReadonlyArray<{ file: RegExp; ecosystem: 'npm' | 'pypi'; read: Reader }> = [
+const READERS: ReadonlyArray<{ file: RegExp; ecosystem: Ecosystem; read: Reader }> = [
   { file: /^(package-lock|npm-shrinkwrap)\.json$/, ecosystem: 'npm', read: npmLock },
   { file: /^pnpm-lock\.yaml$/, ecosystem: 'npm', read: pnpmLock },
   { file: /^yarn\.lock$/, ecosystem: 'npm', read: yarnLock },
+  { file: /^bun\.lock$/, ecosystem: 'npm', read: bunLock },
   { file: /^(poetry|uv|pdm)\.lock$/, ecosystem: 'pypi', read: tomlLock },
   { file: /^Pipfile\.lock$/, ecosystem: 'pypi', read: pipfileLock },
   { file: /^requirements[\w.-]*\.txt$/, ecosystem: 'pypi', read: pinnedRequirements },
+  { file: /^go\.mod$/, ecosystem: 'go', read: goModules },
 ];
 
 const readerOf = (path: string): (typeof READERS)[number] | undefined => READERS.find((r) => r.file.test(posix.basename(path)));
 
 /** The ecosystem a file's packages are installed from, when it is a lockfile this reads. */
-export function lockfileEcosystem(path: string): 'npm' | 'pypi' | undefined {
+export function lockfileEcosystem(path: string): Ecosystem | undefined {
   return readerOf(path)?.ecosystem;
 }
 
