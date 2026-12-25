@@ -96,13 +96,15 @@ describe('OpportunityDetail', () => {
     ]);
   });
 
-  it('starts how to fix it with the changes that are for many findings, each command there to be copied', () => {
-    const step = (finding_count: number, over: Partial<OpportunityStep> = {}): OpportunityStep => ({ says: `Upgrade \`kit-${finding_count}\`.`, run: null, about: ['a', 'b'], finding_count, ...over });
+  it('starts with the changes that are for many findings, before what is wrong, each command there to be copied', () => {
+    const step = (finding_count: number, over: Partial<OpportunityStep> = {}): OpportunityStep => ({ says: `Upgrade \`kit-${finding_count}\`.`, run: null, about: ['a', 'b'], finding_count, severity: 'high', ...over });
     const steps = [step(41, { says: 'Take each to its fixed version.', run: { command: 'npm update a b', dir: 'web' } }), step(6, { about: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] }), step(5), step(4), step(3), step(2)];
     const { rerender } = render(<OpportunityDetail opportunity={{ ...makeOpportunity(), steps, cases: [], case_count: 72 }} onChanged={vi.fn()} />);
-    const plan = within(screen.getByRole('heading', { name: 'How to fix it' }).closest('section')!).getByTestId('steps');
+    const start = screen.getByRole('heading', { name: 'Start here' });
+    expect(start.compareDocumentPosition(screen.getByRole('heading', { name: /^What is wrong/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const plan = within(start.closest('section')!).getByTestId('steps');
     expect(within(plan).getAllByRole('listitem').map((li) => li.querySelector('p')!.textContent)).toEqual([
-      'Take each to its fixed version. For 41 of the 72 findings. Run it in web.', 'Upgrade kit-6. For 6 of the 72 findings: a, b, c, d, e and 2 more.', 'Upgrade kit-5. For 5 of the 72 findings: a, b.', 'Upgrade kit-4. For 4 of the 72 findings: a, b.',
+      'Take each to its fixed version. Run it in web. For 41 of the 72 findings. High', 'Upgrade kit-6. For 6 of the 72 findings: a, b, c, d, e and 2 more. High', 'Upgrade kit-5. For 5 of the 72 findings: a, b. High', 'Upgrade kit-4. For 4 of the 72 findings: a, b. High',
     ]);
     expect(within(plan).getByLabelText('The command')).toHaveTextContent('npm update a b');
     expect(within(plan).getAllByRole('button', { name: 'Copy the command' })).toHaveLength(1);
@@ -111,7 +113,7 @@ describe('OpportunityDetail', () => {
     // None to say, or a server that does not say it yet
     for (const none of [{ steps: [] }, {}]) {
       rerender(<OpportunityDetail opportunity={{ ...makeOpportunity(), ...none, cases: [], case_count: 2 }} onChanged={vi.fn()} />);
-      expect(screen.queryByTestId('steps')).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Start here' })).toBeNull();
     }
   });
 

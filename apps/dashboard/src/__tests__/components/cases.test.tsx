@@ -162,6 +162,17 @@ describe('the cases of an opportunity', () => {
     expect(screen.getByText(/The 5 most severe of 120 findings/)).toBeInTheDocument();
   });
 
+  it('says of each closed one how severe it is where they are not all alike, and nothing where they are', () => {
+    const summaries = (severities: OpportunityCase['severity'][]) => {
+      const { unmount } = render(<OpportunityDetail opportunity={{ ...makeOpportunity(), cases: severities.map((severity, i) => ({ ...caseOf(i), severity })), case_count: severities.length, code_note: null }} />);
+      const said = [...screen.getByTestId('cases').querySelectorAll('summary')].map((row) => /Critical|High|Medium/.exec(row.textContent ?? '')?.[0] ?? null);
+      unmount();
+      return said;
+    };
+    expect(summaries(['critical', 'high', 'medium'])).toEqual(['High', 'Medium']);
+    expect(summaries(['high', 'high', 'high'])).toEqual([null, null]);
+  });
+
   it('puts the model\'s reading beside the code it read, and keeps in the explanation only what has none here', () => {
     const reading = { priority: 'p', effort: 'e', summary: 's', steps: [], caveats: [], model: 'm', generated_at: '2026-11-27T20:30:00.000Z' };
     render(<OpportunityDetail opportunity={{

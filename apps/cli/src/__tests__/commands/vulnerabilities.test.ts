@@ -96,7 +96,7 @@ describe('recurrsive analyze --vulnerabilities', () => {
     const opportunities = JSON.parse(await readFile(join(dir, '.recurrsive', 'opportunities.json'), 'utf8')) as Opportunity[];
     const { id } = opportunities.find((o) => o.title.startsWith('Installed packages with known vulnerabilities'))!;
     const shown = await runCli(dir, 'opportunities', id.slice(0, 8));
-    expect(shown.output).toMatch(/How to Fix It[^]*Start here:[^]*Take each to its fixed version or a later one: what needs them allows it already\.\n +npm update lodash\n/);
+    expect(shown.output).toMatch(/Start Here[^]*Take each to its fixed version or a later one: what needs them allows it already\.\n +npm update lodash\n[^]*What Is Wrong/);
     expect((await runCli(dir, 'opportunities', '--prompt', id.slice(0, 8))).output).toContain('Run: npm update lodash');
   });
 

@@ -157,9 +157,9 @@ function opportunity(o: ReportOpportunity): string {
     `<h3>${o.ranking.rank}. ${esc(o.title)}</h3>`,
     `<p class="meta"><span class="badge sev-${severity}">${esc(o.severity)}</span> ${esc(OPPORTUNITY_KINDS[o.type].one)} · ${esc(o.category)} · confidence ${Math.round(o.confidence * 100)}% · ${esc(o.status.replace(/_/g, ' '))} · <code>${esc(o.id)}</code></p>`,
     `<p><span class="label">Priority:</span> ${esc(priorityLine(o))}</p>`,
+    ...stepsHtml(o),
     ...(o.cases.length > 0 ? casesHtml(o) : problemHtml(o.problem)),
     `<p><span class="label">Recommendation:</span> ${inline(o.recommendation)}</p>`,
-    ...stepsHtml(o),
   ];
   if (o.locations.length > o.cases.reduce((n, c) => n + placeCount(c.locations), 0)) {
     parts.push(`<p class="label">Where (${esc(plural(o.locations.length, 'location'))})</p><ul>${o.locations.slice(0, LOCATIONS_SHOWN).map((l) => `<li><code>${esc(placeName(l))}</code></li>`).join('')}${o.locations.length > LOCATIONS_SHOWN ? `<li>and ${counted(o.locations.length - LOCATIONS_SHOWN)} more</li>` : ''}</ul>`);

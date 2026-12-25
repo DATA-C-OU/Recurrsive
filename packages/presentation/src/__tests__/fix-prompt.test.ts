@@ -54,12 +54,12 @@ describe('fixPrompt', () => {
   });
 
   it('starts with the changes that are for many findings, each command whole, and leaves places out before one of them', () => {
-    const step = (n: number, names: number): OpportunityStep => ({ says: 'Take each to its fixed version.', run: { command: `npm update ${Array.from({ length: names }, (_, i) => `package-${n}-${i}`).join(' ')}`, dir: n === 1 ? 'web' : '' }, about: [], finding_count: 30 });
-    const byHand: OpportunityStep = { says: 'Upgrade `next` in `package.json`.', run: null, about: ['next', 'sharp'], finding_count: 2 };
+    const step = (n: number, names: number): OpportunityStep => ({ says: 'Take each to its fixed version.', run: { command: `npm update ${Array.from({ length: names }, (_, i) => `package-${n}-${i}`).join(' ')}`, dir: n === 1 ? 'web' : '' }, about: [], finding_count: 30, severity: 'high' });
+    const byHand: OpportunityStep = { says: 'Upgrade `next` in `package.json`.', run: null, about: ['next', 'sharp'], finding_count: 2, severity: 'critical' };
     const text = fixPrompt(opportunity(), found([caseOf(1)], 40, [step(1, 2), byHand]))!;
     expect(text).toContain(['## How to fix it', 'Pass values as bound parameters.', 'Start with these, each for all it names at once; then see what is left:',
-      '- Take each to its fixed version. For 30 of the 40 findings. Run in web: npm update package-1-0 package-1-1',
-      '- Upgrade `next` in `package.json`. For 2 of the 40 findings: `next` and `sharp`.'].join('\n'));
+      '- Take each to its fixed version. For 30 of the 40 findings, up to high. Run in web: npm update package-1-0 package-1-1',
+      '- Upgrade `next` in `package.json`. For 2 of the 40 findings, up to critical: `next` and `sharp`.'].join('\n'));
     const many = Array.from({ length: 80 }, (_, i) => caseOf(i));
     const full = fixPrompt(opportunity(), found(many, 80, [step(1, 60), step(2, 400)]))!;
     expect(full.length).toBeLessThanOrEqual(4_900);

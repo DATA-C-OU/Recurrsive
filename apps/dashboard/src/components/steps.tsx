@@ -4,13 +4,14 @@
  * @module Steps
  *
  * What to change first in an opportunity of many findings: the changes that
- * settle several of them, and the commands that make one, the one for the
- * most findings first. A plan of a few lines where the findings are a list
+ * settle several of them, and the commands that make one, the one that takes
+ * the most away first. A plan of a few lines where the findings are a list
  * of dozens.
  */
 
 import { useFew } from '@/components/few';
 import { Inline } from '@/components/inline';
+import { SeverityBadge } from '@/components/category-badge';
 import { ToCopy } from '@/components/to-copy';
 import type { OpportunityStep } from '@/lib/api';
 import { formatCount, plural } from '@/lib/format';
@@ -33,17 +34,15 @@ function For({ step, of }: { step: OpportunityStep; of: number }) {
 
 export function Steps({ steps, count }: { steps: readonly OpportunityStep[]; count: number }) {
   const { shown, more } = useFew(steps, STEPS_SHOWN);
-  if (steps.length === 0) return null;
   return (
-    <div className="mb-4 space-y-3" data-testid="steps">
-      <p className="text-sm font-medium text-ink">Start here</p>
+    <div className="space-y-3" data-testid="steps">
       <ol className="list-decimal space-y-4 pl-5 text-sm text-ink marker:text-muted">
         {shown.map((step) => (
           <li key={`${step.says}-${step.run?.command ?? step.about.join()}`} className="space-y-2">
             <p className="max-w-[var(--rc-reading-max)]">
               <Inline text={step.says} />{' '}
-              {count > 1 && <For step={step} of={count} />}
-              {step.run?.dir && <> Run it in <code className="wrap-anywhere">{step.run.dir}</code>.</>}
+              {step.run?.dir && <>Run it in <code className="wrap-anywhere">{step.run.dir}</code>. </>}
+              {count > 1 && <><For step={step} of={count} /> <SeverityBadge severity={step.severity} /></>}
             </p>
             {step.run && <ToCopy text={step.run.command} label="The command" name="the command" />}
           </li>

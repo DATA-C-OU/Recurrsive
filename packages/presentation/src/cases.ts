@@ -61,12 +61,11 @@ export function caseBody(c: OpportunityCase): string[] {
 
 /** What to change first, as Markdown lines: each step with what it is for, its command under it. Nothing where no change is for several findings and none is a command. */
 export function stepLines({ steps, case_count: count }: Pick<OpportunityCases, 'steps' | 'case_count'>): string[] {
-  if (steps.length === 0) return [];
-  return ['Start here:', '', ...steps.flatMap((step, i) => [
+  return steps.flatMap((step, i) => [
     `${i + 1}. ${[step.says, stepIsFor(step, count)].filter(Boolean).join(' ')}${step.run?.dir ? ` Run it in \`${step.run.dir}\`.` : ''}`,
     '',
     ...(step.run ? [...fenced(step.run.command), ''] : []),
-  ])];
+  ]);
 }
 
 /** Cases as Markdown lines, numbered, with how many more there are and why some have no code. */

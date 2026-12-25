@@ -119,11 +119,11 @@ function opportunity(o: ReportOpportunity): string[] {
     '',
     `**Priority:** ${priorityLine(o)}`,
     '',
+    ...block('**Start here**', stepLines(o)),
     // With its cases, what is wrong is said beside the code; without them (nothing found now), as it was stated
     ...(o.cases.length > 0 ? [`**What is wrong**${o.case_count > o.cases.length ? ` (${counted(o.cases.length)} of ${counted(o.case_count)})` : ''}`, '', ...caseLines(o)] : [...labelledStatements('Problem', o.problem), '']),
     `**Recommendation:** ${o.recommendation}`,
     '',
-    ...stepLines(o),
     ...(o.locations.length > o.cases.reduce((n, c) => n + placeCount(c.locations), 0) ? whereLines(o) : []),
     `**Impact:** ${summary}`, ...detail, '',
     `**Effort:** ${effortLine(o)}`, '',

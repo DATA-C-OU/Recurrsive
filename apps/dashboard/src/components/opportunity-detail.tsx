@@ -351,12 +351,11 @@ function WrittenByModel({ explanation: e }: { explanation: OpportunityExplanatio
   );
 }
 
-/** How to fix it: what to change first, what the rule recommends, the model's plan for this project when it wrote one, and the way to hand it to a coding agent. */
+/** How to fix it: what the rule recommends, the model's plan for this project when it wrote one, and the way to hand it to a coding agent. */
 function HowToFix({ opportunity: o }: { opportunity: Opportunity & Partial<OpportunityWithCases> }) {
   const plan = o.explanation?.steps ?? [];
   return (
     <>
-      <Steps steps={o.steps ?? []} count={o.case_count ?? 0} />
       <p className="max-w-[var(--rc-reading-max)] text-sm text-ink"><Inline text={o.recommendation} /></p>
       {plan.length > 0 && (
         <div className="mt-3 max-w-[var(--rc-reading-max)]" data-testid="explanation-plan">
@@ -614,12 +613,15 @@ export default function OpportunityDetail({
   titled?: boolean;
 }) {
   const under = titled ? 1 : 2;
+  // One a server of an earlier version answers has none
+  const steps = o.steps ?? [];
   // Read in this order everywhere; where there is room the decision stands beside what it is about, and stays in sight
   return (
     <article className="@container space-y-6" aria-label={o.title}>
       <Head opportunity={o} titled={titled} />
       <div className="grid gap-x-8 gap-y-6 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-6 @4xl:col-start-1">
+          {steps.length > 0 && <Part under={under} title="Start here"><Steps steps={steps} count={o.case_count ?? 0} /></Part>}
           <WhatIsWrong opportunity={o} under={under} />
           <Part under={under} title="How to fix it"><HowToFix opportunity={o} /></Part>
         </div>

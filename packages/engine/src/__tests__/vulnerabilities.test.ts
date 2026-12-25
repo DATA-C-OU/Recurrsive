@@ -348,7 +348,7 @@ describe('in an analysis', () => {
     // both have a fix that what needs them takes: one command, said once for both
     const opportunity = run.opportunities.find((o) => o.title.startsWith('Installed packages with known vulnerabilities'))!;
     expect(casesOf(opportunity, run.findings, {}).steps).toEqual([{
-      says: 'Take each to its fixed version or a later one: what needs them allows it already.', run: { command: 'npm update lodash tar', dir: '' }, about: ['lodash', 'tar'], finding_count: 2,
+      says: 'Take each to its fixed version or a later one: what needs them allows it already.', run: { command: 'npm update lodash tar', dir: '' }, about: ['lodash', 'tar'], finding_count: 2, severity: 'high',
     }]);
     // one opportunity, counted in packages: one occurrence for each place a version is set
     expect(run.opportunities.filter((o) => o.title.startsWith('Installed packages with known vulnerabilities')).map((o) => o.title)).toEqual(['Installed packages with known vulnerabilities (3 in 2 files)']);

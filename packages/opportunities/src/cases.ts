@@ -8,6 +8,7 @@
 import { addUnder, counted, FixStepSchema, listed, plural, placesWithCode, whyNoCode, type CodeSource, type Evidence, type Finding, type FixStep, type Opportunity, type PlaceWithCode, type Severity } from '@recurrsive/core';
 import { findingsOfRule, statementOf } from './builder.js';
 import { ruleOf } from './outcomes.js';
+import { SEVERITY_WEIGHT } from './ranking.js';
 
 /** How much is given of one opportunity: its cases, and places with their code across them. A page's worth unless said otherwise; the count is always of all. */
 export interface CasesSize {
@@ -36,10 +37,12 @@ export interface OpportunityStep {
   about: string[];
   /** How many of the opportunity's findings it is for. */
   finding_count: number;
+  /** As severe as the most severe of them. */
+  severity: Severity;
 }
 
 export interface OpportunityCases {
-  /** What to do first, where one change is for several findings or a command makes it: the change for the most findings first. */
+  /** What to do first, where one change is for several findings or a command makes it: the one that takes the most away first, by the severity of its findings summed. */
   steps: OpportunityStep[];
   /** The most severe first; none when the latest analysis found nothing of this rule (a fix, a rule that did not run). */
   cases: OpportunityCase[];
@@ -64,34 +67,36 @@ const PLAIN_WORD = /^@?\w[\w.+/@-]*$/;
 
 /** The changes findings ask for, each once: those that are for several of them, and those a command makes. */
 export function stepsOf(findings: readonly Finding[]): OpportunityStep[] {
-  const parts = new Map<string, FixStep[]>();
+  const parts = new Map<string, Array<FixStep & { severity: Severity }>>();
   for (const f of findings) {
     const its = FixStepSchema.array().safeParse(f.metadata?.['steps']);
-    for (const step of its.success ? its.data : []) if ((step.run?.with ?? []).every((word) => PLAIN_WORD.test(word))) addUnder(parts, step.key, step);
+    for (const step of its.success ? its.data : []) if ((step.run?.with ?? []).every((word) => PLAIN_WORD.test(word))) addUnder(parts, step.key, { ...step, severity: f.severity });
   }
-  return [...parts.values()].flatMap((its): OpportunityStep[] => {
-    const [{ says, run }] = its as [FixStep];
-    if (!run && its.length < 2) return [];
+  /** What its findings weigh in the ranking, summed. */
+  const weightOf = (its: ReadonlyArray<{ severity: Severity }>): number => its.reduce((sum, { severity }) => sum + (SEVERITY_WEIGHT[severity] ?? 0), 0);
+  return [...parts.values()].filter((its) => its[0]!.run !== undefined || its.length > 1).sort((a, b) => weightOf(b) - weightOf(a) || b.length - a.length).map((its): OpportunityStep => {
+    const { says, run } = its[0]!;
     // A name once: two versions of one package are two findings and one word
     const words = [...new Set(its.flatMap((s) => s.run?.with ?? []))].flatMap((word) => (run?.option ? [run.option, word] : [word]));
-    return [{
+    return {
       says,
       run: run ? { command: `${[run.command, ...words].join(' ')}${run.then ? ` && ${run.then}` : ''}`, dir: run.dir } : null,
       about: [...new Set(its.flatMap((s) => s.about))],
       finding_count: its.length,
-    }];
-  }).sort((a, b) => b.finding_count - a.finding_count);
+      severity: its.reduce((most, s) => (weightOf([s]) > weightOf([most]) ? s : most)).severity,
+    };
+  });
 }
 
 /** Names a step that is done by hand spells out; the rest are counted. A command names them itself. */
 const NAMES_SHOWN = 5;
 
-/** What a step is for, in words: "For 3 of the 70 findings: `a`, `b` and `c`." Nothing where the opportunity is one finding. */
-export function stepIsFor({ about, finding_count: its, run }: OpportunityStep, of: number): string {
+/** What a step is for, in words: "For 3 of the 70 findings, up to critical: `a`, `b` and `c`." Nothing where the opportunity is one finding. */
+export function stepIsFor({ about, finding_count: its, run, severity }: OpportunityStep, of: number): string {
   if (of < 2) return '';
   const more = about.length - NAMES_SHOWN;
   const names = run ? '' : `: ${listed([...about.slice(0, NAMES_SHOWN).map((n) => `\`${n}\``), ...(more > 0 ? [`${counted(more)} more`] : [])])}`;
-  return `For ${its === of ? `${of === 2 ? 'both' : `all ${counted(of)}`} findings` : `${counted(its)} of the ${plural(of, 'finding')}`}${names}.`;
+  return `For ${its === of ? `${of === 2 ? 'both' : `all ${counted(of)}`} findings` : `${counted(its)} of the ${plural(of, 'finding')}`}, up to ${severity}${names}.`;
 }
 
 /** An opportunity's cases in the analysis that made these findings. */

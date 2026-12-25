@@ -11909,7 +11909,7 @@
      "name": "steps",
      "takes": "list of OpportunityStep",
      "required": true,
-     "says": "What to do first, where one change is for several findings or a command makes it: the change for the most findings first."
+     "says": "What to do first, where one change is for several findings or a command makes it: the one that takes the most away first, by the severity of its findings summed."
     },
     {
      "name": "cases",
@@ -11969,6 +11969,12 @@
      "takes": "number",
      "required": true,
      "says": "How many of the opportunity's findings it is for."
+    },
+    {
+     "name": "severity",
+     "takes": "critical, high, medium, low or info",
+     "required": true,
+     "says": "As severe as the most severe of them."
     }
    ]
   },

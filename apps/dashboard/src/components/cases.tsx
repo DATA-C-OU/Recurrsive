@@ -39,8 +39,8 @@ export function Reading({ reading }: { reading: FindingReading }) {
   );
 }
 
-/** A place on one line: its name, and the line of code it points at; `otherwise` where no line is kept. */
-function PlaceLine({ place, more = 0, otherwise }: { place: PlaceWithCode; more?: number; otherwise?: ReactNode }) {
+/** A place on one line: its name, how severe it is where that differs, and the line of code it points at; `otherwise` where no line is kept. */
+function PlaceLine({ place, more = 0, severity = place.severity, otherwise }: { place: PlaceWithCode; more?: number; severity?: PlaceWithCode['severity']; otherwise?: ReactNode }) {
   const line = place.code?.lines.find((l) => l.n === place.start_line)?.text.trim();
   return (
     <span className="flex flex-wrap items-baseline gap-x-3">
@@ -48,7 +48,7 @@ function PlaceLine({ place, more = 0, otherwise }: { place: PlaceWithCode; more?
         <PlaceText name={placeName(place)} />
         {more > 0 && <span className="font-sans text-muted"> and {plural(more, 'more place')}</span>}
       </code>
-      {place.severity && <SeverityBadge severity={place.severity} />}
+      {severity && <SeverityBadge severity={severity} />}
       {line
         ? <code className="min-w-0 flex-1 basis-56 truncate text-xs text-muted">{line}</code>
         : otherwise && <span className="min-w-0 flex-1 basis-56 truncate text-xs text-muted">{otherwise}</span>}
@@ -139,6 +139,8 @@ export function Cases({ cases, count, note, readings, all = false }: { cases: re
     </>
   );
   const open = all ? cases : cases.slice(0, 1);
+  // Closed, a case says how severe it is where they are not all alike: which of them to open
+  const alike = cases.every((c) => c.severity === cases[0]?.severity);
   const rows = useFew(cases.slice(open.length), ROWS_SHOWN);
   return (
     <div className="space-y-4" data-testid="cases">
@@ -152,7 +154,7 @@ export function Cases({ cases, count, note, readings, all = false }: { cases: re
             const [first] = c.locations;
             const statement = <Inline text={c.statement} />;
             return (
-              <Opens key={c.finding_id} summary={first ? <PlaceLine place={first} more={placeCount(c.locations) - 1} otherwise={statement} /> : statement}>{body(c)}</Opens>
+              <Opens key={c.finding_id} summary={first ? <PlaceLine place={first} more={placeCount(c.locations) - 1} severity={alike ? first.severity : c.severity} otherwise={statement} /> : statement}>{body(c)}</Opens>
             );
           })}
         </Rows>

@@ -54,7 +54,7 @@ export function printCaseBody(c: OpportunityCase): void {
 /** What to change first: each step with what it is for, and the command that does it on a line of its own, to be copied whole. */
 export function printSteps({ steps, case_count: count }: Pick<OpportunityCases, 'steps' | 'case_count'>): void {
   if (steps.length === 0) return;
-  console.log(`\n  ${bold('Start here:')}`);
+  header('Start Here');
   for (const [i, step] of steps.entries()) {
     console.log(`  ${dim(`${i + 1}.`)} ${withCode([step.says, stepIsFor(step, count)].filter(Boolean).join(' '))}${step.run?.dir ? ` Run it in ${cyan(step.run.dir)}.` : ''}`);
     if (step.run) console.log(`     ${cyan(step.run.command)}`);

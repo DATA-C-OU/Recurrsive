@@ -349,11 +349,11 @@ problems summed (`severity_total`) × confidence ÷ max(1, effort hours).
 its own numbers ("severity 42 (14 locations) × confidence 85% ÷ 3.8 hours of
 effort = 9.39"): what the dashboard, the CLI, the reports and MCP all show.
 `GET /api/v1/opportunities/:id`, and a decision's answer, add what is wrong
-case by case. `steps` is what to do first, the change for the most findings first:
-each says what to do (`says`), the command that does it (`run`: `{ command, dir }`,
+case by case. `steps` is what to do first, the one that takes the most away first (the severity
+of its findings summed, as in the ranking): each says what to do (`says`), the command that does it (`run`: `{ command, dir }`,
 `dir` the folder of the project to run it in, `""` for its own; `null` when it is
 done by hand), what it changes (`about`: the packages) and how many of the
-findings it is for (`finding_count`). A step is there when it is for several
+findings it is for (`finding_count`), with the most severe one's `severity`. A step is there when it is for several
 findings or a command makes it; a command holds only names that a shell reads
 as one word. `cases` is each finding of its rule in the latest analysis, the most
 severe first (100 at most, `case_count` says how many there are), with its

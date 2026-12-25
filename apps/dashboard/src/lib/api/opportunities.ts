@@ -195,11 +195,13 @@ export interface OpportunityStep {
   /** What it changes, by name: the packages. */
   about: string[];
   finding_count: number;
+  /** As severe as the most severe of its findings. */
+  severity: Severity;
 }
 
 /** What is wrong and where, in the latest analysis: given with one opportunity, never in a list of them. */
 export interface OpportunityCases {
-  /** What to do first, the change for the most findings first; none when no change is for several and none is a command. */
+  /** What to do first, the one that takes the most away first; none when no change is for several and none is a command. */
   steps: OpportunityStep[];
   /** The most severe first; none when the latest analysis found nothing of its rule. */
   cases: OpportunityCase[];

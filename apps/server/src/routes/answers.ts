@@ -10499,7 +10499,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "items": {
      "$ref": "#/components/schemas/OpportunityStep"
     },
-    "description": "What to do first, where one change is for several findings or a command makes it: the change for the most findings first."
+    "description": "What to do first, where one change is for several findings or a command makes it: the one that takes the most away first, by the severity of its findings summed."
    },
    "cases": {
     "type": "array",
@@ -10567,13 +10567,25 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "finding_count": {
     "type": "number",
     "description": "How many of the opportunity's findings it is for."
+   },
+   "severity": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info"
+    ],
+    "description": "As severe as the most severe of them."
    }
   },
   "required": [
    "says",
    "run",
    "about",
-   "finding_count"
+   "finding_count",
+   "severity"
   ]
  },
  "OwnedApiKey": {

@@ -35,12 +35,12 @@ function head(opp: Opportunity, cases: OpportunityCases): string[] {
     `**Created:** ${opp.created_at}`,
     `**Updated:** ${opp.updated_at}`,
     '',
+    ...(cases.steps.length > 0 ? ['## Start here', '', ...stepLines(cases)] : []),
     ...problem(opp, cases),
     '## Recommendation',
     '',
     opp.recommendation,
     '',
-    ...stepLines(cases),
   ];
 }
 
