@@ -31,13 +31,15 @@ export default function FindingsPage() {
   const [path, setPath] = useQueryState("path");
   const [typed, setTyped] = useState(path);
   const [offset, setOffset] = useState(0);
-  const summary = useLiveApi(() => getFindingsSummary(), []);
-  const findings = useLiveApi(
-    () => getFindings({ severity: severity || undefined, category: category || undefined, dimension: dimension || undefined, rule: rule || undefined, path: path || undefined, limit: PAGE_SIZE, offset }),
-    [severity, category, dimension, rule, path, offset],
-  );
-  const categories = Object.keys(summary.data?.by_category ?? {}).sort();
-  const rules = summary.data?.by_rule ?? [];
+  // One filter asks the list and its counts: what stands above the list is the list's
+  const asked = { severity: severity || undefined, category: category || undefined, dimension: dimension || undefined, rule: rule || undefined, path: path || undefined };
+  const summary = useLiveApi(() => getFindingsSummary(asked), [severity, category, dimension, rule, path]);
+  const findings = useLiveApi(() => getFindings({ ...asked, limit: PAGE_SIZE, offset }), [severity, category, dimension, rule, path, offset]);
+  // Each choice offers what choosing it would give, the rest of the filter kept; the one in force is offered even at none
+  const counts = summary.data;
+  const categories = [...new Set([...Object.keys(counts?.by_category ?? {}), ...(category ? [category] : [])])].sort();
+  const rules = counts?.by_rule ?? [];
+  const narrowed = Object.values(asked).some(Boolean);
   const opportunityOf = useOpportunityByRule();
 
   return (
@@ -48,7 +50,7 @@ export default function FindingsPage() {
       <DataView state={summary} loadingLabel="Loading summary…">
         {(s) => (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
-            <Stat label="Total" value={s.total} />
+            <Stat label={narrowed ? "Listed" : "Total"} value={s.total} />
             {SEVERITIES.map((sev) => (
               <Stat key={sev} label={humanize(sev)} value={s.by_severity[sev] ?? 0} />
             ))}
@@ -70,7 +72,7 @@ export default function FindingsPage() {
             <option value="">All</option>
             {SEVERITIES.map((s) => (
               <option key={s} value={s}>
-                {humanize(s)}
+                {humanize(s)}{counts ? ` (${formatCount(counts.by_severity[s] ?? 0)})` : ""}
               </option>
             ))}
           </select>
@@ -88,7 +90,7 @@ export default function FindingsPage() {
             <option value="">All</option>
             {categories.map((c) => (
               <option key={c} value={c}>
-                {humanize(c)}
+                {humanize(c)} ({formatCount(counts?.by_category[c] ?? 0)})
               </option>
             ))}
           </select>

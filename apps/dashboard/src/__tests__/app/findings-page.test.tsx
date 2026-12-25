@@ -138,5 +138,41 @@ describe('Findings page', () => {
     expect(screen.queryByText(/Scored in the/)).not.toBeInTheDocument();
     await waitFor(() => expect(asked().at(-1)).not.toContain('dimension='));
   });
-});
 
+  it('counts above the list what the list holds: the summary is asked by the page\'s own filter, and each choice says what it would give', async () => {
+    // Seen on a page asked by path: "Total 39" above a list of four
+    serve([finding('f1', 'security.no-match', [{ file: 'src/billing/orders.ts', start_line: 7 }]), finding('f2', 'architecture.import-cycle', [{ file: 'src/billing/tax.ts', start_line: 1 }])]);
+    const counted = (): string[] => fetchMock.mock.calls.map(([u]) => String(u)).filter((u) => u.startsWith('/api/v1/findings/summary'));
+    renderProjectPage(<FindingsPage />, '/findings?path=src%2Fbilling&severity=high');
+    await screen.findByRole('list', { name: 'Findings' });
+    // the same filter asks the list and its counts
+    for (const part of ['path=src%2Fbilling', 'severity=high']) {
+      expect(asked().at(-1)).toContain(part);
+      expect(counted().at(-1)).toContain(part);
+    }
+    // what is counted is said to be what is listed, and each severity and category offers what it would list
+    expect(await screen.findByText('Listed')).toBeInTheDocument();
+    expect(screen.queryByText('Total')).not.toBeInTheDocument();
+    expect(within(screen.getByLabelText('Severity')).getByRole('option', { name: 'High (2)' })).toBeInTheDocument();
+    expect(within(screen.getByLabelText('Severity')).getByRole('option', { name: 'Low (0)' })).toBeInTheDocument();
+    expect(within(screen.getByLabelText('Category')).getByRole('option', { name: 'Security (2)' })).toBeInTheDocument();
+
+    // a choice changed asks the counts again
+    fireEvent.change(screen.getByLabelText('Severity'), { target: { value: '' } });
+    await waitFor(() => expect(counted().at(-1)).not.toContain('severity='));
+    expect(counted().at(-1)).toContain('path=src%2Fbilling');
+  });
+
+  it('counts the whole analysis when nothing is asked, and offers a category in force even when nothing is listed of it', async () => {
+    serve([finding('f1', 'security.no-match', [{ file: 'src/index.ts', start_line: 12 }])]);
+    renderProjectPage(<FindingsPage />, '/findings');
+    await screen.findByRole('list', { name: 'Findings' });
+    expect(await screen.findByText('Total')).toBeInTheDocument();
+    expect(screen.queryByText('Listed')).not.toBeInTheDocument();
+
+    serve([finding('f1', 'security.no-match', [{ file: 'src/index.ts', start_line: 12 }])]);
+    renderProjectPage(<FindingsPage />, '/findings?category=performance');
+    await waitFor(() => expect(screen.getAllByLabelText('Category').at(-1)).toHaveValue('performance'));
+    expect(within(screen.getAllByLabelText('Category').at(-1)!).getByRole('option', { name: 'Performance (0)' })).toBeInTheDocument();
+  });
+});

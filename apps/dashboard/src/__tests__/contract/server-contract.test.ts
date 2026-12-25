@@ -185,6 +185,8 @@ describe('the dashboard\'s API client against the real server', () => {
     const findings = await call('getFindings', { limit: 50 });
     await call('getFinding', findings.data[0]!.id);
     await call('getFindingsSummary');
+    // asked by the listing's own filter: the same shape, of what is listed
+    await call('getFindingsSummary', { severity: findings.data[0]!.severity, path: findings.data[0]!.locations[0]?.file });
     await call('getSuppressions');
     await call('getTopCategories');
     const opportunities = await call('getOpportunities', { limit: 50 });
