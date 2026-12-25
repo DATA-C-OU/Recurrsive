@@ -111,7 +111,7 @@ export async function trade(refresh: string, clientId: string): Promise<Passes |
   if (!agent || agent.clientId !== clientId) return null;
   if (pass.tradedAt !== null && Date.now() - pass.tradedAt > TRADED_AGAIN_MS) {
     logger.warn(`A pass of agent ${agent.id} that was traded already came back: the agent is ended`);
-    await endAgent(agent.id);
+    await endAgents([agent.id]);
     return null;
   }
   if (pass.tradedAt === null) await store.set<Pass>(PASSES, key, { ...pass, tradedAt: Date.now() });
@@ -147,28 +147,25 @@ export async function agentsOf(userId?: string): Promise<Agent[]> {
   return all.filter((a) => userId === undefined || a.userId === userId).sort((a, b) => inTextOrder(heardOf(b), heardOf(a)));
 }
 
-/** Ends an agent: every pass it has stops working. Whether there was one. */
-export async function endAgent(id: string): Promise<boolean> {
-  used.delete(id);
-  const passes = (await store.entries<Pass>(PASSES)).filter(([, p]) => p.is !== 'code' && p.agent === id);
-  const [was] = await Promise.all([store.delete(AGENTS, id), ...passes.map(([key]) => store.delete(PASSES, key))]);
-  return was;
+/** Ends agents: every pass they have stops working. */
+export async function endAgents(ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const over = new Set(ids);
+  const passes = (await store.entries<Pass>(PASSES)).filter(([, p]) => p.is !== 'code' && over.has(p.agent));
+  await Promise.all([...ids.map((id) => store.delete(AGENTS, id)), ...passes.map(([key]) => store.delete(PASSES, key))]);
+  for (const id of ids) used.delete(id);
 }
 
 /** Ends the agent a pass is of, asked by the agent itself. */
 export async function giveBack(text: string): Promise<void> {
   const pass = await store.get<Pass>(PASSES, hashOf(text));
-  if (pass && pass.is !== 'code') await endAgent(pass.agent);
+  if (pass && pass.is !== 'code') await endAgents([pass.agent]);
 }
 
 /** Ends every agent of a person: their account is deleted. */
-export async function endAgentsOf(userId: string): Promise<void> {
-  for (const agent of await agentsOf(userId)) await endAgent(agent.id);
-}
+export const endAgentsOf = async (userId: string): Promise<void> => endAgents((await agentsOf(userId)).map((a) => a.id));
 
-async function makeRoom(userId: string): Promise<void> {
-  for (const agent of (await agentsOf(userId)).slice(MOST_AGENTS - 1)) await endAgent(agent.id);
-}
+const makeRoom = async (userId: string): Promise<void> => endAgents((await agentsOf(userId)).slice(MOST_AGENTS - 1).map((a) => a.id));
 
 /** Forgets the passes that ran out, and the agents that none is left of: they were not used for as long as the last one worked. */
 export async function pruneAgents(now = Date.now()): Promise<void> {
@@ -176,8 +173,6 @@ export async function pruneAgents(now = Date.now()): Promise<void> {
   const [gone, left] = [passes.filter(([, p]) => p.until <= now), passes.filter(([, p]) => p.until > now)];
   await Promise.all(gone.map(([key]) => store.delete(PASSES, key)));
   const working = new Set(left.flatMap(([, p]) => (p.is === 'code' ? [] : [p.agent])));
-  for (const agent of await agentsOf()) {
-    // One being made has no pass for a moment
-    if (!working.has(agent.id) && Date.parse(agent.createdAt) < now - MINUTE_MS) await endAgent(agent.id);
-  }
+  // One being made has no pass for a moment
+  await endAgents((await agentsOf()).filter((a) => !working.has(a.id) && Date.parse(a.createdAt) < now - MINUTE_MS).map((a) => a.id));
 }

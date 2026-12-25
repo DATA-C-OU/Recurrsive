@@ -12,7 +12,7 @@
  */
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { agree, collect, endAgent, agentsOf, findAgent, giveBack, trade, type Agent, type Passes } from '../agents/grants.js';
+import { agree, collect, endAgents, agentsOf, findAgent, giveBack, trade, type Agent, type Passes } from '../agents/grants.js';
 import { ClientError, clientOf, isRegistered, registerClient, type Client } from '../agents/clients.js';
 import { dashboardLink } from '../dashboard-links.js';
 import type { AuthUser } from '../middleware/auth.js';
@@ -244,7 +244,7 @@ export async function registerAgentRoutes(app: FastifyInstance): Promise<void> {
     const user = userOf(request);
     const agent = await findAgent(request.params.id);
     if (!agent || (agent.userId !== user.id && user.role !== 'admin')) return reply.status(404).send({ error: 'Not Found', message: 'There is no such agent of yours.' });
-    await endAgent(agent.id);
+    await endAgents([agent.id]);
     return reply.status(204).send();
   });
 }
