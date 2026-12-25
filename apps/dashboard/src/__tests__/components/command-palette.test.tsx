@@ -110,6 +110,9 @@ describe('Command palette', () => {
     expect(searches()).toEqual([`/api/v1/search?q=sql&limit=5&project=${PROJECT.slug}`]);
     const opportunity = within(screen.getByRole('group', { name: 'Opportunities' })).getByRole('option');
     expect(opportunity).toHaveTextContent('SQL built from request inputHighAcceptedsrc/db.ts:4');
+    // What was found reads whole: its name is not cut, and its place keeps its line in one piece
+    expect(opportunity.innerHTML).not.toMatch(/\btruncate\b/);
+    expect(within(opportunity).getByTestId('place-lines')).toHaveTextContent(':4');
     // The kind of the closest comes first, as the server ranks them; found by its text, what was found is shown
     expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Opportunities', 'Findings', 'Code', 'Search']);
     expect(screen.getByRole('group', { name: 'Findings' })).toHaveTextContent('the sql is concatenated');

@@ -99,6 +99,10 @@ they remain in the git history.
   takes a few milliseconds however far into the graph it is, and an analysis
   written again is a third faster, since an unchanged entity is no longer
   indexed again for search.
+- A text is cut short only where that was decided. A project's repository
+  address and a search result's name and place read whole on a phone; every
+  place the dashboard still cuts a text is listed in a test with why, and a
+  new cut is refused until it is too.
 - The Overview's rows read whole on a phone: what an opportunity is and where
   come first on the whole width, how grave and how long under them, and its
   place is never cut ("litellm/caching/caching_han…" named neither the file
