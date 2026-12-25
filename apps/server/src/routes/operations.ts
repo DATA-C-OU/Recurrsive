@@ -84,7 +84,7 @@ export const AREAS: readonly Area[] = [
     operations: {
       'GET /api/v1/findings': 'The findings, the most severe first, a page at a time, with their places, evidence and confidence. Asked by severity, category, health dimension, rule, or where: a text a place\'s path contains, so what was found in a file or a directory.',
       'GET /api/v1/findings/:id': 'One finding, with the code of its places.',
-      'GET /api/v1/findings/summary': 'How many findings there are of each severity and category, and the rules that found something with how many findings and places each has.',
+      'GET /api/v1/findings/summary': 'What a listing of findings counts, asked by the listing\'s own filter: how many it holds, and how many findings each severity, category, analyzer and rule has with the rest of the filter kept. Asked nothing, the counts of the whole analysis.',
       'GET /api/v1/findings/suppressed': 'What the repository says to leave out, with each reason; the suppressions that matched nothing, and those that cannot apply.',
       'GET /api/v1/health-score': 'The health index and each dimension’s score, with the formula.',
       'GET /api/v1/health-score/history': 'The health index at the end of each completed analysis on record, oldest first, with a letter grade.',

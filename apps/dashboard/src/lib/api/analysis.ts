@@ -133,6 +133,11 @@ export interface FindingWithCode extends Finding {
   code_note: string | null;
 }
 
+/**
+ * What a listing of findings counts under the filter it is asked by: how many
+ * it holds, and how many findings each severity, category, analyzer and rule
+ * has with the rest of the filter kept (what choosing it would give).
+ */
 export interface FindingsSummary {
   total: number;
   by_severity: Partial<Record<Severity, number>>;
@@ -323,9 +328,12 @@ export function getFinding(id: string): Promise<FindingWithCode> {
   return apiFetch<FindingWithCode>(`/api/v1/findings/${seg(id)}`);
 }
 
-/** `GET /api/v1/findings/summary` */
-export function getFindingsSummary(): Promise<FindingsSummary> {
-  return apiFetch<FindingsSummary>('/api/v1/findings/summary');
+/**
+ * `GET /api/v1/findings/summary`: what a listing asked by the same filter
+ * counts. Asked nothing, the counts of the whole analysis.
+ */
+export function getFindingsSummary(filter: Omit<FindingsQuery, 'limit' | 'offset'> = {}): Promise<FindingsSummary> {
+  return apiFetch<FindingsSummary>(`/api/v1/findings/summary${query({ ...filter })}`);
 }
 
 export interface Suppressions {

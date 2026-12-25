@@ -644,8 +644,45 @@
     "method": "GET",
     "path": "/api/v1/findings/summary",
     "role": "viewer",
-    "says": "How many findings there are of each severity and category, and the rules that found something with how many findings and places each has.",
-    "query": [],
+    "says": "What a listing of findings counts, asked by the listing's own filter: how many it holds, and how many findings each severity, category, analyzer and rule has with the rest of the filter kept. Asked nothing, the counts of the whole analysis.",
+    "query": [
+     {
+      "name": "severity",
+      "takes": "critical, high, medium, low or info",
+      "required": false,
+      "says": "Severity"
+     },
+     {
+      "name": "category",
+      "takes": "architecture, performance, security, cost, ai_quality, reliability, ux, accessibility, privacy, compliance, developer_experience, product, data, documentation or infrastructure",
+      "required": false,
+      "says": "Category"
+     },
+     {
+      "name": "dimension",
+      "takes": "security, reliability, architecture, ai, operational, data, documentation, developer_experience or product",
+      "required": false,
+      "says": "Health dimension: the findings in the categories it scores"
+     },
+     {
+      "name": "analyzer",
+      "takes": "text, at most 100 characters",
+      "required": false,
+      "says": "Analyzer ID, as GET /api/v1/rules lists it"
+     },
+     {
+      "name": "rule",
+      "takes": "text, at most 100 characters",
+      "required": false,
+      "says": "Rule ID, as GET /api/v1/rules lists it: the findings its opportunity is made of"
+     },
+     {
+      "name": "path",
+      "takes": "text, at most 500 characters",
+      "required": false,
+      "says": "Where: a text the path of one of the finding's places contains, so a file or a directory (letter case aside)"
+     }
+    ],
     "body": []
    },
    {

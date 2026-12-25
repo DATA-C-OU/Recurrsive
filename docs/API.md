@@ -203,8 +203,10 @@ asked by one filter on every surface (`findingsWhere` in `@recurrsive/engine`; t
 `list_findings` take the same names): `severity`, `category`, `dimension`, `analyzer`, `rule` (a rule's ID: the
 findings its opportunity is made of) and `path` (a text the path of one of a finding's places contains, letter
 case aside: `src/billing` is a directory, `invoice.ts` a file wherever it lies). `GET /api/v1/findings/summary`
-names the rules that found something in `by_rule` (`{ rule, title, findings, places }`, the one with the most
-findings first). `evidence_skipped` lists each rule
+takes the same filter and answers what a listing asked by it counts: `total`, how many it holds, and `by_severity`,
+`by_category`, `by_analyzer` and `by_rule` (`{ rule, title, findings, places }`, the one with the most findings
+first), each counted with the rest of the filter kept, so each says what choosing a value would list. Asked
+nothing, they are the counts of the whole analysis. `evidence_skipped` lists each rule
 not run because evidence it reads was unavailable, as `{ rule_id, need_id,
 state, reason }` (`need_id` is `code`, `code.importers.npm`, `code.routes`, `git.history`,
 `git.history.complete-window` or `vulnerabilities.lookup`; `state` is

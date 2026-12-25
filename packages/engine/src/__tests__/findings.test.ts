@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Finding } from '@recurrsive/core';
-import { FINDINGS_FILTERS, findingsWhere, placesIn, rulesFound } from '../findings.js';
+import { FINDINGS_FILTERS, findingsCounted, findingsWhere, placesIn, rulesFound } from '../findings.js';
 
 const finding = (id: string, rule: string, severity: Finding['severity'], files: string[], category: Finding['category'] = 'architecture'): Finding => ({
   id, analyzer_id: rule.split('.')[0]!, title: `Found by ${rule}`, description: '', severity, category, evidence: [],
@@ -68,5 +68,49 @@ describe('a listing of findings, narrowed', () => {
       { rule: 'security.sql-built-from-input', title: 'Found by security.sql-built-from-input', findings: 1, places: 2 },
     ]);
     expect(rulesFound([])).toEqual([]);
+  });
+
+  it('counts what a listing holds: asked nothing, every finding by each thing it can be narrowed by', () => {
+    expect(findingsCounted(all)).toEqual({
+      total: 4,
+      by_severity: { low: 1, high: 2, medium: 1 },
+      by_category: { architecture: 3, security: 1 },
+      by_analyzer: { architecture: 3, security: 1 },
+      by_rule: rulesFound(all),
+    });
+    expect(findingsCounted([])).toEqual({ total: 0, by_severity: {}, by_category: {}, by_analyzer: {}, by_rule: [] });
+  });
+
+  it('counts under the filter the listing is asked by, and offers of each choice what choosing it would give', () => {
+    // Under src/billing: three findings, and their severities, categories and rules are those found there
+    const there = findingsCounted(all, { path: 'src/billing' });
+    expect(there.total).toBe(findingsWhere(all, { path: 'src/billing' }).length);
+    expect(there).toMatchObject({ total: 3, by_severity: { low: 1, high: 1, medium: 1 }, by_category: { architecture: 2, security: 1 } });
+    expect(there.by_rule.map((r) => [r.rule, r.findings])).toEqual([['architecture.complex-function', 1], ['architecture.import-cycle', 1], ['security.sql-built-from-input', 1]]);
+
+    // With a severity chosen too, the list is that severity's; the other severities are still offered, with what each would list
+    const high = findingsCounted(all, { path: 'src/billing', severity: 'high' });
+    expect(high.total).toBe(1);
+    expect(high.by_severity).toEqual(there.by_severity);
+    // every other count is of what is listed
+    expect(high.by_category).toEqual({ security: 1 });
+    expect(high.by_rule.map((r) => r.rule)).toEqual(['security.sql-built-from-input']);
+
+    // A rule chosen: the other rules stay offered, and the severities are that rule's
+    const rule = findingsCounted(all, { rule: 'architecture.complex-function' });
+    expect(rule.total).toBe(2);
+    expect(rule.by_rule).toEqual(rulesFound(all));
+    expect(rule.by_severity).toEqual({ low: 1, high: 1 });
+  });
+
+  it('counts each value as the listing asked for it holds, whatever is asked', () => {
+    for (const filter of [{}, { path: 'src/billing' }, { severity: 'high' }, { category: 'architecture', path: 'users' }, { dimension: 'security' }, { rule: 'no.such-rule' }]) {
+      const counted = findingsCounted(all, filter);
+      expect(counted.total, JSON.stringify(filter)).toBe(findingsWhere(all, filter).length);
+      for (const [severity, n] of Object.entries(counted.by_severity)) expect(findingsWhere(all, { ...filter, severity }).length, `${JSON.stringify(filter)} ${severity}`).toBe(n);
+      for (const [category, n] of Object.entries(counted.by_category)) expect(findingsWhere(all, { ...filter, category }).length, `${JSON.stringify(filter)} ${category}`).toBe(n);
+      for (const [analyzer, n] of Object.entries(counted.by_analyzer)) expect(findingsWhere(all, { ...filter, analyzer }).length, `${JSON.stringify(filter)} ${analyzer}`).toBe(n);
+      for (const r of counted.by_rule) expect(findingsWhere(all, { ...filter, rule: r.rule }).length, `${JSON.stringify(filter)} ${r.rule}`).toBe(r.findings);
+    }
   });
 });

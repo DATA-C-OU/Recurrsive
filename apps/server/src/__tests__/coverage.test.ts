@@ -14,7 +14,7 @@ import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { ANALYZER_DEFINITIONS, standingRules } from '@recurrsive/analyzers';
 
-import { CATEGORY_DIMENSION, dimensionScore, FINDINGS_FILTERS, findingsWhere, rulesFound } from '@recurrsive/engine';
+import { CATEGORY_DIMENSION, dimensionScore, FINDINGS_FILTERS, findingsCounted, findingsWhere, rulesFound } from '@recurrsive/engine';
 import { createServer } from '../index.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually } from './helpers/eventually.js';
@@ -139,6 +139,19 @@ describe('what an analysis checked', () => {
     expect(summary.by_rule).toEqual(rulesFound(all));
     expect(summary.by_rule.reduce((n, r) => n + r.findings, 0)).toBe(summary.total);
     for (const r of summary.by_rule.slice(0, 3)) expect((await listed(`&rule=${encodeURIComponent(r.rule)}`)).total, r.rule).toBe(r.findings);
+
+    // The counts are asked by the listing's own filter, by each of its names: what stands beside a list is the list's
+    expect(await get('/api/v1/findings/summary')).toEqual(findingsCounted(all));
+    for (const name of FINDINGS_FILTERS) {
+      const counted = await get<ReturnType<typeof findingsCounted>>(`/api/v1/findings/summary?${name}=${encodeURIComponent(asked[name])}`);
+      expect(counted, name).toEqual(findingsCounted(all, { [name]: asked[name] }));
+      expect(counted.total, name).toBe((await listed(`&${name}=${encodeURIComponent(asked[name])}`)).total);
+    }
+    const both = await get<ReturnType<typeof findingsCounted>>(`/api/v1/findings/summary?path=${encodeURIComponent(asked.path)}&severity=${asked.severity}`);
+    expect(both).toEqual(findingsCounted(all, { path: asked.path, severity: asked.severity }));
+    // the other severities found there stay offered
+    expect(both.by_severity).toEqual(findingsCounted(all, { path: asked.path }).by_severity);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/findings/summary?where=src', headers: auth })).statusCode).toBe(400);
   });
 
   it('an analysis limited to one analyzer scores only what it measured and says the rest was not', async () => {

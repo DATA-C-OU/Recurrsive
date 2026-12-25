@@ -99,6 +99,11 @@ they remain in the git history.
   takes a few milliseconds however far into the graph it is, and an analysis
   written again is a third faster, since an unchanged entity is no longer
   indexed again for search.
+- The counts beside a list of findings are the list's. `GET
+  /api/v1/findings/summary` takes the listing's own filter and counts what it
+  lists; each of severity, category, analyzer and rule is counted with the
+  rest of the filter kept, so a choice says what choosing it would give. The
+  dashboard's Findings page said "Total 39" above a list of four.
 - A place's name reads whole at any width. A long path wraps after a slash
   and never inside its line numbers (a page had "…form.tsx:92" and, on the
   next row, "9–936"), on every page of the dashboard; on a phone the header

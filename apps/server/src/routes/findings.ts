@@ -11,7 +11,7 @@ import { sendNoAnalysis } from './errors.js';
 import * as Q from './query.js';
 import { projectState } from '../project-states.js';
 import { createLogger, placesWithCode, whyNoCode } from '@recurrsive/core';
-import { findingsWhere, HEALTH_DIMENSIONS, rulesFound } from '@recurrsive/engine';
+import { findingsCounted, findingsWhere, HEALTH_DIMENSIONS, type FindingsFilter } from '@recurrsive/engine';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendError } from '../middleware/error-handler.js';
 
@@ -43,6 +43,16 @@ interface FindingParams {
 // Route registration
 // ---------------------------------------------------------------------------
 
+/** The one filter a listing of findings and its counts are asked by (`FINDINGS_FILTERS`), as a query declares it. */
+const NARROWED_BY = {
+  severity: Q.severity,
+  category: Q.category,
+  dimension: Q.oneOf(HEALTH_DIMENSIONS, 'Health dimension: the findings in the categories it scores'),
+  analyzer: Q.text('Analyzer ID, as GET /api/v1/rules lists it', 100),
+  rule: Q.text('Rule ID, as GET /api/v1/rules lists it: the findings its opportunity is made of', 100),
+  path: Q.text('Where: a text the path of one of the finding\'s places contains, so a file or a directory (letter case aside)', 500),
+};
+
 /**
  * Register findings query routes.
  *
@@ -60,7 +70,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
     '/api/v1/findings',
     {
       preHandler: [authMiddleware],
-      schema: { querystring: Q.queryOf({ severity: Q.severity, category: Q.category, dimension: Q.oneOf(HEALTH_DIMENSIONS, 'Health dimension: the findings in the categories it scores'), analyzer: Q.text('Analyzer ID, as GET /api/v1/rules lists it', 100), rule: Q.text('Rule ID, as GET /api/v1/rules lists it: the findings its opportunity is made of', 100), path: Q.text('Where: a text the path of one of the finding\'s places contains, so a file or a directory (letter case aside)', 500), ...Q.page(50, 500) }) },
+      schema: { querystring: Q.queryOf({ ...NARROWED_BY, ...Q.page(50, 500) }) },
     },
     async (request, reply) => {
       const state = await projectState(request);
@@ -98,7 +108,10 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
   /**
    * GET /api/v1/findings/summary
    *
-   * Get a summary of findings grouped by severity and category.
+   * What a listing of findings counts, asked by the listing's own filter: how
+   * many it holds, and by how severe, category, analyzer and rule how many
+   * findings each value has with the rest of the filter kept. Asked nothing,
+   * the counts of the whole analysis.
    */
   /**
    * GET /api/v1/findings/suppressed
@@ -114,44 +127,14 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
     return reply.send({ data: { applied: s.applied, unused: s.unused, invalid: s.invalid } });
   });
 
-  app.get('/api/v1/findings/summary', { preHandler: [authMiddleware] }, async (request, reply) => {
+  app.get<{ Querystring: FindingsFilter }>('/api/v1/findings/summary', { preHandler: [authMiddleware], schema: { querystring: Q.queryOf(NARROWED_BY) } }, async (request, reply) => {
     const state = await projectState(request);
     try {
       const cache = state.getAnalysisCache();
       if (!cache) {
         return sendNoAnalysis(reply);
       }
-
-      const { findings } = cache;
-
-      // Group by severity
-      const bySeverity: Record<string, number> = {};
-      for (const f of findings) {
-        bySeverity[f.severity] = (bySeverity[f.severity] ?? 0) + 1;
-      }
-
-      // Group by category
-      const byCategory: Record<string, number> = {};
-      for (const f of findings) {
-        byCategory[f.category] = (byCategory[f.category] ?? 0) + 1;
-      }
-
-      // Group by analyzer
-      const byAnalyzer: Record<string, number> = {};
-      for (const f of findings) {
-        byAnalyzer[f.analyzer_id] = (byAnalyzer[f.analyzer_id] ?? 0) + 1;
-      }
-
-      return reply.status(200).send({
-        data: {
-          total: findings.length,
-          by_severity: bySeverity,
-          by_category: byCategory,
-          by_analyzer: byAnalyzer,
-          // The rules that found something, the one with the most findings first: what a listing can be asked for by `rule`
-          by_rule: rulesFound(findings),
-        },
-      });
+      return reply.status(200).send({ data: findingsCounted(cache.findings, request.query) });
     } catch (err) {
       return sendError(request, reply, err, 'Failed to generate findings summary');
     }
