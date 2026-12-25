@@ -13,7 +13,7 @@ import Link from 'next/link';
 import { CheckCircle2, ChevronRight } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 import { SeverityBadge } from '@/components/category-badge';
-import { CodeBlock } from '@/components/code-block';
+import { CodeBlock, PlaceText } from '@/components/code-block';
 import { useFew } from '@/components/few';
 import { Inline } from '@/components/inline';
 import { OpportunityStatusBadge } from '@/components/opportunity-status-badge';
@@ -31,12 +31,11 @@ const ACT: Readonly<Record<NonNullable<InboxItem['action']>, string>> = {
   analyze: 'Open it',
 };
 
-/** Where an opportunity is: its first place, and how many more. */
-function where(item: InboxItem): string | null {
-  return item.first_place && item.places > 1 ? `${item.first_place} and ${plural(item.places - 1, 'more place')}` : item.first_place;
+/** How many more places an opportunity has than its first, in words; nothing when it has one. */
+function morePlaces(item: InboxItem): string | null {
+  return item.first_place && item.places > 1 ? `and ${plural(item.places - 1, 'more place')}` : null;
 }
 
-/** The one thing to do next, open: what is wrong and its code, why it comes first, and the way in. */
 function NextUp({ item }: { item: InboxItem }) {
   const href = useProjectHref();
   const full = useLiveApi(() => getOpportunity(item.id), [item.id]);
@@ -65,24 +64,34 @@ function NextUp({ item }: { item: InboxItem }) {
   );
 }
 
-/** One opportunity in a line: how grave, what, where, and how long. */
+/**
+ * One opportunity in a list: how grave, what, where, and how long. On a wide
+ * page a line of columns; on a phone what it is and where come first, each
+ * on the whole width, and how grave and how long under them. Its place is
+ * written whole at any width (`PlaceText`): cut short, "litellm/caching/caching_han…"
+ * named neither the file nor the line.
+ */
 function Row({ item }: { item: InboxItem }) {
   const href = useProjectHref();
-  const place = where(item);
+  const more = morePlaces(item);
   const closed = item.status === 'validated' || item.status === 'archived';
   return (
     <li>
-      <Link href={href(`/opportunities/${encodeURIComponent(item.id)}`)} className="flex items-center gap-4 px-5 py-3 hover:bg-raised max-sm:gap-3">
-        <span className="w-20 shrink-0 max-sm:w-auto"><SeverityBadge severity={item.severity} /></span>
-        <span className="min-w-0 flex-1">
+      <Link href={href(`/opportunities/${encodeURIComponent(item.id)}`)} className="flex items-center gap-4 px-5 py-3 hover:bg-raised max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-1.5">
+        <span className="w-20 shrink-0 max-sm:order-2 max-sm:w-auto"><SeverityBadge severity={item.severity} /></span>
+        <span className="min-w-0 flex-1 max-sm:order-1 max-sm:basis-full">
           <span className="block text-sm font-medium text-ink">{item.title}</span>
           {/* Of one the analysis closed, what became of it is all there is to say */}
           {closed
             ? <span className="block text-xs text-muted">{item.why}</span>
-            : place && <span className="block truncate font-mono text-xs text-muted">{place}</span>}
+            : item.first_place && (
+              <span className="block font-mono text-xs text-muted wrap-anywhere" data-testid="row-place">
+                <PlaceText name={item.first_place} />{more && <span className="font-sans"> {more}</span>}
+              </span>
+            )}
         </span>
-        {(item.status === 'accepted' || item.status === 'in_progress') && <OpportunityStatusBadge status={item.status} />}
-        {item.action !== null && item.effort_hours !== null && <span className="shrink-0 text-xs tabular-nums text-muted">{formatHours(item.effort_hours)}</span>}
+        {(item.status === 'accepted' || item.status === 'in_progress') && <span className="max-sm:order-3"><OpportunityStatusBadge status={item.status} /></span>}
+        {item.action !== null && item.effort_hours !== null && <span className="shrink-0 text-xs tabular-nums text-muted max-sm:order-4">{formatHours(item.effort_hours)}</span>}
         <ChevronRight className="h-4 w-4 shrink-0 text-faint max-sm:hidden" aria-hidden="true" />
       </Link>
     </li>
