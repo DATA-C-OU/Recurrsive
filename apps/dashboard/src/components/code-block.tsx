@@ -12,6 +12,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import clsx from 'clsx';
 import { CopyButton } from '@/components/copy-button';
+import { afterSlashes } from '@/components/inline';
 import { SeverityBadge } from '@/components/category-badge';
 import type { CodeExcerpt, PlaceWithCode } from '@/lib/api';
 import { codeLanguageOf } from '@/lib/code-language';
@@ -47,11 +48,10 @@ export function PlaceText({ name, strong = false }: { name: string; strong?: boo
   const at = name.search(/:\d[\d–\-, ]*$/);
   const [path, lines] = at < 0 ? [name, ''] : [name.slice(0, at), name.slice(at)];
   const cut = path.lastIndexOf('/') + 1;
-  const directories = path.slice(0, cut).split('/').slice(0, -1);
   const stretches = lines ? lines.split(', ') : [];
   return (
     <>
-      {directories.map((part, i) => <Fragment key={`${i}-${part}`}>{part}/<wbr /></Fragment>)}
+      {cut > 0 && <>{afterSlashes(path.slice(0, cut))}<wbr /></>}
       <span className={strong ? 'font-semibold text-ink' : undefined}>
         {path.slice(cut)}
         {stretches.length > 0 && (

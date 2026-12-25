@@ -38,12 +38,15 @@ export function Callout({ tone, title, icon, spin = false, action, detail, class
   return (
     <div className={clsx('flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm text-ink', look.box, className)} {...rest}>
       <Icon className={clsx('mt-0.5 h-4 w-4 shrink-0', look.mark, spin && 'animate-spin')} aria-hidden="true" />
-      <div className="min-w-0 flex-1 break-words">
-        {title && <p className="font-medium">{title}</p>}
-        {children}
-        {detail && <More summary={detail.summary} className="mt-0.5">{detail.body}</More>}
+      {/* The words keep a line's worth of room: where what is pressed would leave them less (a phone), it goes under them */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-1 basis-64 break-words">
+          {title && <p className="font-medium">{title}</p>}
+          {children}
+          {detail && <More summary={detail.summary} className="mt-0.5">{detail.body}</More>}
+        </div>
+        {action && <div className="shrink-0">{action}</div>}
       </div>
-      {action && <div className="shrink-0">{action}</div>}
     </div>
   );
 }

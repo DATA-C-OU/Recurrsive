@@ -36,7 +36,7 @@ describe('a place', () => {
     const p = written('ui/src/components/agents/add_agent_form.tsx:929–936');
     expect(p.querySelectorAll('wbr')).toHaveLength(4);
     // each break stands right after its slash
-    expect([...p.querySelectorAll('wbr')].map((b) => b.previousSibling?.textContent)).toEqual(['/', '/', '/', '/']);
+    expect([...p.querySelectorAll('wbr')].map((b) => b.previousSibling?.textContent)).toEqual(['ui/', 'src/', 'components/', 'agents/']);
   });
 
   it('keeps each stretch of its lines whole, and may wrap between two', () => {

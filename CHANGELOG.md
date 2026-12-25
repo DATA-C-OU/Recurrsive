@@ -99,6 +99,9 @@ they remain in the git history.
   takes a few milliseconds however far into the graph it is, and an analysis
   written again is a third faster, since an unchanged entity is no longer
   indexed again for search.
+- On a phone, a notice keeps a line's worth of room for its words and puts
+  what is pressed under them, and a path inside a sentence wraps between its
+  parts where it broke in the middle of a name.
 - The counts beside a list of findings are the list's. `GET
   /api/v1/findings/summary` takes the listing's own filter and counts what it
   lists; each of severity, category, analyzer and rule is counted with the
