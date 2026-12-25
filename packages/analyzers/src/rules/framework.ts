@@ -28,7 +28,7 @@ import type {
   Severity,
 } from '@recurrsive/core';
 import { addUnder, ecosystemOf, knownName, HISTORY_DEFAULTS, PROGRAMMING_LANGUAGES, listed, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, isUnknownKind, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks, inTextOrder } from '@recurrsive/core';
-import type { Judged, PlaceBeside, RuleFeedback, WayStep } from '@recurrsive/core';
+import type { FixStep, Judged, PlaceBeside, RuleFeedback, WayStep } from '@recurrsive/core';
 import { SeveritySchema } from '@recurrsive/core';
 import { CallGraph } from './call-graph.js';
 import { RequestData } from './request-data.js';
@@ -59,6 +59,13 @@ export interface RuleHit {
    * written with, not of every framework the rule knows.
    */
   fix?: string;
+  /**
+   * The changes that fix it, when others of the rule's hits may be fixed by
+   * the same ones: an upgrade that takes several packages along, a command
+   * that takes a name after another. An opportunity says each once, with how
+   * many of its findings it is for.
+   */
+  steps?: FixStep[];
   /**
    * The commits the hit was made from, when it was made from the history
    * (`commitEvidence`): kept on the finding as `historical` evidence, so
@@ -856,6 +863,7 @@ export function hitToFinding(analyzerId: string, rule: Rule, hit: RuleHit, colle
       ...(rule.quantifiableWith ? { quantifiable_with: rule.quantifiableWith } : {}),
       ...(hit.data ? { data: hit.data } : {}),
       ...(hit.verification ? { verification: hit.verification } : {}),
+      ...(hit.steps && hit.steps.length > 0 ? { steps: hit.steps } : {}),
     },
     created_at: collectedAt,
   };

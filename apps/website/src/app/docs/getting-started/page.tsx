@@ -168,7 +168,8 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
           sets it, with the first version that fixes all its advisories (the database is asked about that version too) and with how the
           project reaches the package: the product imports it, or which of your own dependencies it is installed for, and whether that is for
           development alone. That sets its severity: what only development installs warns, and does not fail the default gate. Of a Go module it says whether
-          the part at fault is imported. It does not trace whether the vulnerable function is called. A lookup that does not complete is said, and the gate does not pass on it.
+          the part at fault is imported. What to do is said once for many: the command that takes every fix your packages allow already, then the
+          dependencies that keep others back. It does not trace whether the vulnerable function is called. A lookup that does not complete is said, and the gate does not pass on it.
         </p>
       </Section>
 

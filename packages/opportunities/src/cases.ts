@@ -5,7 +5,7 @@
  * so this is what every surface shows first.
  */
 
-import { placesWithCode, whyNoCode, type CodeSource, type Evidence, type Finding, type Opportunity, type PlaceWithCode, type Severity } from '@recurrsive/core';
+import { addUnder, counted, FixStepSchema, listed, plural, placesWithCode, whyNoCode, type CodeSource, type Evidence, type Finding, type FixStep, type Opportunity, type PlaceWithCode, type Severity } from '@recurrsive/core';
 import { findingsOfRule, statementOf } from './builder.js';
 import { ruleOf } from './outcomes.js';
 
@@ -26,7 +26,21 @@ export interface OpportunityCase {
   evidence: Evidence[];
 }
 
+/** One change that settles several findings of an opportunity, or that one command makes. */
+export interface OpportunityStep {
+  /** What to do, in a sentence or two. */
+  says: string;
+  /** The command that does it, and the directory of the project to run it in ('' for its own); null when it is done by hand. */
+  run: { command: string; dir: string } | null;
+  /** What it changes, by name: the packages. */
+  about: string[];
+  /** How many of the opportunity's findings it is for. */
+  finding_count: number;
+}
+
 export interface OpportunityCases {
+  /** What to do first, where one change is for several findings or a command makes it: the change for the most findings first. */
+  steps: OpportunityStep[];
   /** The most severe first; none when the latest analysis found nothing of this rule (a fix, a rule that did not run). */
   cases: OpportunityCase[];
   /** How many there are in all. */
@@ -40,6 +54,46 @@ export function caseOf(f: Finding, source: CodeSource, withCode?: number): Oppor
   return { finding_id: f.id, statement: statementOf(f), severity: f.severity, locations: placesWithCode(f.locations, source, withCode), evidence: f.evidence.filter((e) => e.type !== 'code') };
 }
 
+/**
+ * A word a shell takes as it stands, and that is no option. What a command
+ * is made of comes from the repository (a package's name, a version), and a
+ * person or an agent runs it as it is shown: one with anything else in it is
+ * never written.
+ */
+const PLAIN_WORD = /^@?\w[\w.+/@-]*$/;
+
+/** The changes findings ask for, each once: those that are for several of them, and those a command makes. */
+export function stepsOf(findings: readonly Finding[]): OpportunityStep[] {
+  const parts = new Map<string, FixStep[]>();
+  for (const f of findings) {
+    const its = FixStepSchema.array().safeParse(f.metadata?.['steps']);
+    for (const step of its.success ? its.data : []) if ((step.run?.with ?? []).every((word) => PLAIN_WORD.test(word))) addUnder(parts, step.key, step);
+  }
+  return [...parts.values()].flatMap((its): OpportunityStep[] => {
+    const [{ says, run }] = its as [FixStep];
+    if (!run && its.length < 2) return [];
+    // A name once: two versions of one package are two findings and one word
+    const words = [...new Set(its.flatMap((s) => s.run?.with ?? []))].flatMap((word) => (run?.option ? [run.option, word] : [word]));
+    return [{
+      says,
+      run: run ? { command: `${[run.command, ...words].join(' ')}${run.then ? ` && ${run.then}` : ''}`, dir: run.dir } : null,
+      about: [...new Set(its.flatMap((s) => s.about))],
+      finding_count: its.length,
+    }];
+  }).sort((a, b) => b.finding_count - a.finding_count);
+}
+
+/** Names a step that is done by hand spells out; the rest are counted. A command names them itself. */
+const NAMES_SHOWN = 5;
+
+/** What a step is for, in words: "For 3 of the 70 findings: `a`, `b` and `c`." Nothing where the opportunity is one finding. */
+export function stepIsFor({ about, finding_count: its, run }: OpportunityStep, of: number): string {
+  if (of < 2) return '';
+  const more = about.length - NAMES_SHOWN;
+  const names = run ? '' : `: ${listed([...about.slice(0, NAMES_SHOWN).map((n) => `\`${n}\``), ...(more > 0 ? [`${counted(more)} more`] : [])])}`;
+  return `For ${its === of ? `${of === 2 ? 'both' : `all ${counted(of)}`} findings` : `${counted(its)} of the ${plural(of, 'finding')}`}${names}.`;
+}
+
 /** An opportunity's cases in the analysis that made these findings. */
 export function casesOf(opportunity: Pick<Opportunity, 'tags' | 'reasoning'>, findings: readonly Finding[], source: CodeSource, { cases: most = 100, withCode = 100 }: CasesSize = {}): OpportunityCases {
   const group = findingsOfRule(findings, ruleOf(opportunity));
@@ -49,5 +103,5 @@ export function casesOf(opportunity: Pick<Opportunity, 'tags' | 'reasoning'>, fi
     room = Math.max(0, room - one.locations.length);
     return one;
   });
-  return { cases, case_count: group.length, code_note: whyNoCode(cases.flatMap((c) => c.locations), source.kept, withCode) };
+  return { steps: stepsOf(group), cases, case_count: group.length, code_note: whyNoCode(cases.flatMap((c) => c.locations), source.kept, withCode) };
 }

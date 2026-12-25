@@ -20,6 +20,7 @@ import { keyShown, moveKey, moveLabel, RejectForm, sayDecided, takeBack } from '
 import { EvidenceCommits } from '@/components/evidence-commits';
 import { FixWith } from '@/components/fix-with';
 import { Opens, Rows, RowSummary } from '@/components/opens';
+import { Steps } from '@/components/steps';
 import {
   CLOSED_STATUSES,
   STATUS_MOVES,
@@ -350,11 +351,12 @@ function WrittenByModel({ explanation: e }: { explanation: OpportunityExplanatio
   );
 }
 
-/** How to fix it: what the rule recommends, the model's plan for this project when it wrote one, and the way to hand it to a coding agent. */
+/** How to fix it: what to change first, what the rule recommends, the model's plan for this project when it wrote one, and the way to hand it to a coding agent. */
 function HowToFix({ opportunity: o }: { opportunity: Opportunity & Partial<OpportunityWithCases> }) {
   const plan = o.explanation?.steps ?? [];
   return (
     <>
+      <Steps steps={o.steps ?? []} count={o.case_count ?? 0} />
       <p className="max-w-[var(--rc-reading-max)] text-sm text-ink"><Inline text={o.recommendation} /></p>
       {plan.length > 0 && (
         <div className="mt-3 max-w-[var(--rc-reading-max)]" data-testid="explanation-plan">

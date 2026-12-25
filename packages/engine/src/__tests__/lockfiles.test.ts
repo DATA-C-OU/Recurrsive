@@ -9,7 +9,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { extractFacts } from '../index.js';
-import { broughtBy, lockedPackages, lockfileEcosystem, pythonPackageName, type Declared } from '../extract/lockfiles.js';
+import { lockedPackages, lockfileEcosystem, overridesIn, packageManagerOf, pythonPackageName, whyInstalled, type Declared } from '../extract/lockfiles.js';
 
 const brief = (path: string, content: string): string[] => lockedPackages(path, content).map((p) => `${p.name}@${p.version}${p.line ? `:${p.line}` : ''}`);
 
@@ -184,7 +184,7 @@ describe('what a lockfile installs', () => {
 
 describe('which of the project\'s own dependencies bring a package', () => {
   const said = (path: string, content: string, declared: Declared[], ...wanted: string[]) =>
-    Object.fromEntries([...broughtBy(path, content, declared, new Set(wanted))].map(([id, by]) => [id, by.map((b) => `${b.dir ? `${b.dir}: ` : ''}${b.path.join(' > ')}${b.development ? ' (development)' : ''}`)]));
+    Object.fromEntries([...whyInstalled(path, content, declared, new Set(wanted))].filter(([, { by }]) => by.length > 0).map(([id, { by }]) => [id, by.map((b) => `${b.dir ? `${b.dir}: ` : ''}${b.path.join(' > ')}${b.development ? ' (development)' : ''}`)]));
   const declares = (name: string, range: string, development = false, dir = ''): Declared => ({ name, range, development, dir });
 
   it('npm: by the nearest `node_modules`, as Node finds it, for each package of a workspace', () => {
@@ -289,6 +289,60 @@ describe('which of the project\'s own dependencies bring a package', () => {
     expect(said('go.mod', mod, [], 'golang.org/x/net@v0.7.0', 'golang.org/x/tools@v0.30.0', 'github.com/acme/deep@v0.0.0-20200128174031-69ecbb4d6d5d')).toEqual({
       'golang.org/x/net@v0.7.0': ['golang.org/x/net'], 'golang.org/x/tools@v0.30.0': ['golang.org/x/tools (development)'],
     });
+  });
+
+  /** What holds a version where it is: the versions asked for, those the project sets, or that something stands in for it. */
+  const holds = (path: string, content: string, id: string, declared: Declared[] = []): unknown => {
+    const { asked, overrides, standsIn } = whyInstalled(path, content, declared, new Set([id])).get(id)!;
+    return standsIn ? 'stands in' : overrides.length > 0 ? { overrides } : asked ?? 'not said';
+  };
+
+  it('says in which versions a package is asked for, where the lockfile keeps it: all of them or none', () => {
+    const npm = JSON.stringify({ lockfileVersion: 3, packages: {
+      '': { dependencies: { a: '1' } },
+      'node_modules/a': { version: '1.0.0', dependencies: { deep: '^1.0.0' }, peerDependencies: { host: '>=2' }, peerDependenciesMeta: { host: { optional: true } } },
+      'node_modules/a/node_modules/deep': { version: '1.0.0' },
+      'node_modules/b': { version: '1.0.0', optionalDependencies: { deep: '~1.0.0' } },
+      'node_modules/b/node_modules/deep': { version: '1.0.0' },
+      'node_modules/host': { version: '2.0.0' },
+    } });
+    // One version in two directories moves when both may
+    expect(holds('package-lock.json', npm, 'deep@1.0.0')).toEqual(['^1.0.0', '~1.0.0']);
+    expect(holds('package-lock.json', npm, 'host@2.0.0')).toEqual([]);
+    const pnpm = ['importers:', '  .:', '    dependencies:', '      a:', '        specifier: ^1', '        version: 1.0.0', 'packages:', '  a@1.0.0:', '    resolution: {integrity: x}', '  deep@2.0.0:', '    resolution: {integrity: x}', 'snapshots:', '  a@1.0.0:', '    dependencies:', '      deep: 2.0.0', '  deep@2.0.0: {}'].join('\n');
+    expect(holds('pnpm-lock.yaml', pnpm, 'deep@2.0.0')).toBe('not said');
+    // What nothing but the project's own packages needs is asked for by nobody else, whatever the format keeps
+    expect(holds('pnpm-lock.yaml', pnpm, 'a@1.0.0')).toEqual([]);
+    const berry = ['__metadata:', '  version: 8', '', '"deep@npm:^2.0.0":', '  version: 2.0.0', '  resolution: "deep@npm:2.0.0"', '', '"a@npm:^1.0.0":', '  version: 1.1.0', '  resolution: "a@npm:1.1.0"', '  dependencies:', '    deep: "npm:^2.0.0"', ''].join('\n');
+    expect(holds('yarn.lock', berry, 'deep@2.0.0')).toEqual(['^2.0.0']);
+    const bun = '{ "packages": { "a": ["a@1.0.0", "", { "dependencies": { "deep": "^2" } }, "x"], "deep": ["deep@2.0.0", "", {}, "x"] } }';
+    expect(holds('bun.lock', bun, 'deep@2.0.0')).toEqual(['^2']);
+    const poetry = (asks: string) => ['[[package]]', 'name = "kit"', 'version = "1.0.0"', '', '[package.dependencies]', `Deep = ${asks}`, '', '[[package]]', 'name = "deep"', 'version = "1.0.0"'].join('\n');
+    expect(holds('poetry.lock', poetry('">=1,<2"'), 'deep@1.0.0')).toEqual(['>=1,<2']);
+    expect(holds('poetry.lock', poetry('{version = ">=1", markers = "python_version < \\"4\\""}'), 'deep@1.0.0')).toEqual(['>=1']);
+    // Different versions in different places: not one that holds
+    expect(holds('poetry.lock', poetry('[{version = ">=1", python = "<3.9"}, {version = ">=2", python = ">=3.9"}]'), 'deep@1.0.0')).toBe('not said');
+    const pdm = (asks: string) => ['[[package]]', 'name = "kit"', 'version = "1.0.0"', 'dependencies = [', `    "${asks}",`, ']', '', '[[package]]', 'name = "deep"', 'version = "1.0.0"'].join('\n');
+    expect(holds('pdm.lock', pdm('deep[x]<2,>=1; python_version < \'3.12\''), 'deep@1.0.0')).toEqual(['<2,>=1']);
+    expect(holds('pdm.lock', pdm('deep'), 'deep@1.0.0')).toEqual(['*']);
+    // pipenv and a requirements file do not say what needs what
+    expect(holds('requirements.txt', 'deep==1.0.0', 'deep@1.0.0')).toBe('not said');
+  });
+
+  it('says which versions the project sets whoever asks, and what stands in for a module', () => {
+    expect(overridesIn({ a: '1', '@s/b@<2.0.0': '^2', 'a@1>c': '3', 'c@>=1 <2': '4', '**/d': '5', 'e/@s/f': '6', g: { '.': '7', h: '8', i: { j: '9' } }, bad: 1 })).toEqual([
+      { name: 'a', range: '1' }, { name: '@s/b', range: '^2' }, { name: 'c', range: '3' }, { name: 'c', range: '4' }, { name: 'd', range: '5' }, { name: '@s/f', range: '6' },
+      { name: 'g', range: '7' }, { name: 'h', range: '8' }, { name: 'j', range: '9' },
+    ]);
+    expect(holds('pnpm-lock.yaml', ['overrides:', '  deep@<2: 2.0.0', 'packages:', '  deep@2.0.0:', '    resolution: {integrity: x}'].join('\n'), 'deep@2.0.0')).toEqual({ overrides: ['2.0.0'] });
+    expect(holds('bun.lock', '{ "overrides": { "deep": "2.0.0" }, "packages": { "deep": ["deep@2.0.0", "", {}, "x"] } }', 'deep@2.0.0')).toEqual({ overrides: ['2.0.0'] });
+    expect(holds('go.mod', 'require a.com/x v1.0.0\nreplace a.com/x => b.com/x v1.0.1', 'b.com/x@v1.0.1')).toBe('stands in');
+  });
+
+  it('knows what writes each lockfile, and one yarn from the other', () => {
+    expect(['web/package-lock.json', 'pnpm-lock.yaml', 'bun.lockb', 'uv.lock', 'go.sum', 'requirements-dev.txt'].map((path) => packageManagerOf(path, ''))).toEqual(['npm', 'pnpm', 'bun', 'uv', 'go', 'pip']);
+    expect(packageManagerOf('yarn.lock', '# yarn lockfile v1\n')).toBe('yarn-classic');
+    expect(packageManagerOf('yarn.lock', '__metadata:\n  version: 8\n')).toBe('yarn');
   });
 
   it('names the extra that needs a package, and not the package whose extra nobody asked for', () => {

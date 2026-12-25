@@ -11906,6 +11906,12 @@
      "required": true
     },
     {
+     "name": "steps",
+     "takes": "list of OpportunityStep",
+     "required": true,
+     "says": "What to do first, where one change is for several findings or a command makes it: the change for the most findings first."
+    },
+    {
      "name": "cases",
      "takes": "list of OpportunityCase",
      "required": true,
@@ -11922,6 +11928,47 @@
      "takes": "text or null",
      "required": true,
      "says": "Why some places have no code, when some have none."
+    }
+   ]
+  },
+  {
+   "name": "OpportunityStep",
+   "says": "One change that settles several findings of an opportunity, or that one command makes.",
+   "of": [],
+   "fields": [
+    {
+     "name": "says",
+     "takes": "text",
+     "required": true,
+     "says": "What to do, in a sentence or two."
+    },
+    {
+     "name": "run",
+     "takes": "object or null",
+     "required": true,
+     "says": "The command that does it, and the directory of the project to run it in ('' for its own); null when it is done by hand."
+    },
+    {
+     "name": "run.command",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "run.dir",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "about",
+     "takes": "list of text",
+     "required": true,
+     "says": "What it changes, by name: the packages."
+    },
+    {
+     "name": "finding_count",
+     "takes": "number",
+     "required": true,
+     "says": "How many of the opportunity's findings it is for."
     }
    ]
   },

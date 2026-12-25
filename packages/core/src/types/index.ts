@@ -83,7 +83,7 @@ export {
 } from './opportunities.js';
 
 // Findings
-export { FindingSchema, type Finding } from './findings.js';
+export { FindingSchema, FixStepSchema, type Finding, type FixStep } from './findings.js';
 
 // Analyzers
 export {

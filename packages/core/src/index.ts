@@ -82,7 +82,9 @@ export {
   type Opportunity,
   // Findings
   FindingSchema,
+  FixStepSchema,
   type Finding,
+  type FixStep,
   // Analyzers
   AnalyzerMetadataSchema,
   type GraphClient,

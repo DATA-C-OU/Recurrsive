@@ -20,8 +20,8 @@ export type { BuildOptions, ImpactEstimator } from './builder.js';
 export type { PriorityBreakdown, Ranking } from './ranking.js';
 
 // What an opportunity is made of, case by case, with the code of each
-export { caseOf, casesOf } from './cases.js';
-export type { CasesSize, OpportunityCase, OpportunityCases } from './cases.js';
+export { caseOf, casesOf, stepIsFor } from './cases.js';
+export type { CasesSize, OpportunityCase, OpportunityCases, OpportunityStep } from './cases.js';
 
 // What to do now
 export { INBOX_SECTIONS, inboxOf } from './inbox.js';

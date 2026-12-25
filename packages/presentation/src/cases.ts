@@ -9,7 +9,7 @@
  */
 
 import { evidenceLines, inCode, placeCount, placeShown, plural, renderExcerpt, type PlaceWithCode, counted } from '@recurrsive/core';
-import type { OpportunityCase, OpportunityCases } from '@recurrsive/opportunities';
+import { stepIsFor, type OpportunityCase, type OpportunityCases } from '@recurrsive/opportunities';
 
 /** Text between fences longer than any run of backticks in it: whatever a repository's code holds, the block ends where it ends. */
 export function fenced(text: string): string[] {
@@ -57,6 +57,16 @@ export function caseBody(c: OpportunityCase): string[] {
       return [description, '', ...rest.map((line) => `- ${inCode(line, 200)}`), ...(rest.length > 0 ? [''] : [])];
     }),
   ];
+}
+
+/** What to change first, as Markdown lines: each step with what it is for, its command under it. Nothing where no change is for several findings and none is a command. */
+export function stepLines({ steps, case_count: count }: Pick<OpportunityCases, 'steps' | 'case_count'>): string[] {
+  if (steps.length === 0) return [];
+  return ['Start here:', '', ...steps.flatMap((step, i) => [
+    `${i + 1}. ${[step.says, stepIsFor(step, count)].filter(Boolean).join(' ')}${step.run?.dir ? ` Run it in \`${step.run.dir}\`.` : ''}`,
+    '',
+    ...(step.run ? [...fenced(step.run.command), ''] : []),
+  ])];
 }
 
 /** Cases as Markdown lines, numbered, with how many more there are and why some have no code. */

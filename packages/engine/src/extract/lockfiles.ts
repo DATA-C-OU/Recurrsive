@@ -14,12 +14,13 @@
  * nobody takes it for one that installs nothing.
  *
  * A lockfile also says what needs what, so that of an installed package can
- * be said which of the project's own dependencies brings it (`broughtBy`).
+ * be said which of the project's own dependencies brings it, and what keeps
+ * it at its version (`whyInstalled`).
  */
 
 import { posix } from 'node:path';
-import { addUnder, appendAll } from '@recurrsive/core';
-import type { Ecosystem } from '@recurrsive/core';
+import { addUnder, appendAll, inTextOrder } from '@recurrsive/core';
+import type { Ecosystem, PackageManager } from '@recurrsive/core';
 import yaml from 'js-yaml';
 import ts from 'typescript';
 
@@ -37,8 +38,16 @@ export interface LockedPackage {
 
 /** An entry of a lockfile, with the entries it needs where the format says which: asked only when somebody wants to know. */
 interface Installed extends LockedPackage {
-  needs?: () => readonly Installed[];
+  needs?: () => readonly Needed[];
+  /** Another package stands in for the one that is asked for (Go's `replace`): asking for another version does not move it. */
+  standsIn?: boolean;
 }
+
+/** An entry another one needs, and in which versions, as that one writes it, where the lockfile keeps it. */
+interface Needed { it: Installed; range?: string }
+
+/** A need met by an entry; none when the lockfile has none for it (an optional one that was left out). */
+const met = (it: Installed | undefined, range?: unknown): Needed[] => (it ? [{ it, ...(typeof range === 'string' ? { range } : {}) }] : []);
 
 /** A dependency of the project's own: what it is called, the entry that is, and what it is for. */
 export interface OwnDependency {
@@ -62,7 +71,12 @@ interface Lock {
   own?: () => readonly Own[];
   /** The entry a manifest's dependency was resolved to, where only the manifest says what the project needs. */
   resolved?: (name: string, range: string) => Installed | undefined;
+  /** The versions the project sets for packages whoever asks for them, where the lockfile repeats them. */
+  overrides?: Override[];
 }
+
+/** A version the project sets for a package, over what the packages that need it ask for. */
+export interface Override { name: string; range: string }
 
 /** The string-valued entries of what may be a table (`dependencies`, `peerDependencies`); nothing for anything else. */
 export function record(v: unknown): Record<string, string> {
@@ -110,6 +124,22 @@ const field = (v: unknown, name: string): unknown => (v && typeof v === 'object'
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const found = <T>(items: ReadonlyArray<T | undefined>): T[] => items.filter((i): i is T => i !== undefined);
 
+/**
+ * What a table of overrides sets, each by the package it is for: npm writes
+ * them inside one another (`{ a: { ".": "1", b: "2" } }`), pnpm and yarn by
+ * the way there (`a@1>b`, `a/b`, `**` + `/b`), each perhaps with the versions
+ * it is for (`b@<1.2.3`).
+ */
+export function overridesIn(value: unknown): Override[] {
+  return table(value).flatMap(([key, to]) => {
+    // pnpm's own rule: a `>` that belongs to a range follows its `@`, a space or a `|`
+    const last = key.split(/(?<=[^ |@])>/).at(-1)!;
+    const name = key === '.' ? key : /((?:@[^/@]+\/)?[^/@]+)(?:@[^/@]*)?$/.exec(last)?.[1] ?? '';
+    if (typeof to === 'string') return name === '' ? [] : [{ name, range: to }];
+    return overridesIn(to).map((o) => (o.name === '.' ? { ...o, name } : o));
+  });
+}
+
 /** The tables of a package that name what it needs to run. */
 const RUNS_WITH = ['dependencies', 'optionalDependencies'] as const;
 
@@ -149,7 +179,7 @@ function npmLock(content: string): Lock {
     at.set(key, {
       name: nameIn(key), version: typeof version === 'string' ? version : '', peers: record(field(entry, 'peerDependencies')), ...(line === undefined ? {} : { line }),
       // An optional peer is used where it is, and is there for somebody else
-      needs: () => found([...RUNS_WITH, 'peerDependencies'].flatMap((kind) => table(field(entry, kind)).filter(([name]) => kind !== 'peerDependencies' || field(field(field(entry, 'peerDependenciesMeta'), name), 'optional') !== true).map(([name]) => nearest(key, name)))),
+      needs: () => [...RUNS_WITH, 'peerDependencies'].flatMap((kind) => table(field(entry, kind)).filter(([name]) => kind !== 'peerDependencies' || field(field(field(entry, 'peerDependenciesMeta'), name), 'optional') !== true).flatMap(([name, range]) => met(nearest(key, name), range))),
     });
   }
   return {
@@ -170,7 +200,7 @@ const PNPM_DEVELOPS = ['devDependencies', 'configDependencies', 'packageManagerD
 function pnpmLock(content: string): Lock {
   const lines = linesOf(content, /^ {2}['"]?\/?([^'":\s][^'":]*)['"]?:\s*$/);
   const parts = yaml.loadAll(content).map((doc) => pnpmDocument(doc, lines));
-  return { installed: parts.flatMap((p) => p.installed), own: () => parts.flatMap((p) => p.own?.() ?? []) };
+  return { installed: parts.flatMap((p) => p.installed), own: () => parts.flatMap((p) => p.own?.() ?? []), overrides: parts.flatMap((p) => p.overrides ?? []) };
 }
 
 /** The packages, what each needs (`snapshots`, once with each set of peers; in older files beside the package), and what each package of the project's own needs (`importers`). */
@@ -192,12 +222,14 @@ function pnpmDocument(doc: unknown, lines: ReadonlyMap<string, number>): Lock {
     if (end <= 0 || !entry || typeof entry !== 'object') continue;
     at.set(idOf(key), {
       name: id.slice(0, end), version: idOf(id).slice(end + 1), peers: record(field(entry, 'peerDependencies')), ...(lines.has(id) ? { line: lines.get(id)! } : {}),
-      needs: () => found((snapshots.get(idOf(key)) ?? []).flatMap((s) => RUNS_WITH.flatMap((kind) => table(field(s, kind)).map(([name, to]) => resolved(name, to))))),
+      // It keeps what each need was resolved to, and not what was asked
+      needs: () => (snapshots.get(idOf(key)) ?? []).flatMap((s) => RUNS_WITH.flatMap((kind) => table(field(s, kind)).flatMap(([name, to]) => met(resolved(name, to))))),
     });
   }
   const importers = table(field(doc, 'importers'));
   return {
     installed: [...at.values()],
+    overrides: overridesIn(field(doc, 'overrides')),
     // A file of one package has what it needs at its top
     own: () => (importers.length > 0 ? importers : [['.', doc] as const]).flatMap(([dir, importer]) => [...RUNS_WITH, ...PNPM_DEVELOPS].flatMap((kind) => table(field(importer, kind)).flatMap(([name, to]) => {
       const entry = resolved(name, to);
@@ -210,7 +242,7 @@ function pnpmDocument(doc: unknown, lines: ReadonlyMap<string, number>): Lock {
 function yarnOf(entries: ReadonlyArray<{ ranges: readonly string[]; needs: ReadonlyArray<readonly [name: string, range: string]>; it: Installed }>): Lock {
   const byRange = new Map(entries.flatMap(({ ranges, it }) => ranges.map((range) => [range, it] as const)));
   const resolved = (name: string, range: string): Installed | undefined => byRange.get(`${name}@${range}`) ?? byRange.get(`${name}@npm:${range}`);
-  for (const { needs, it } of entries) it.needs = () => found(needs.map(([name, range]) => resolved(name, range)));
+  for (const { needs, it } of entries) it.needs = () => needs.flatMap(([name, range]) => met(resolved(name, range), range.replace(/^npm:(?=[^@]*$)/, '')));
   return { installed: entries.map((e) => e.it), resolved };
 }
 
@@ -254,10 +286,12 @@ function yarnClassic(content: string): Lock {
   return yarnOf(out);
 }
 
-const yarnLock = (content: string): Lock => (/^__metadata:/m.test(content) ? yarnBerry(content) : yarnClassic(content));
+/** Whether a `yarn.lock` is of yarn 2 or later. */
+const isBerry = (content: string): boolean => /^__metadata:/m.test(content);
+const yarnLock = (content: string): Lock => (isBerry(content) ? yarnBerry(content) : yarnClassic(content));
 
-/** What a package of a TOML lockfile asks for: by name, where two versions are there by version, and with which of its extras. */
-interface Need { name: string; version?: string; extras: string[] }
+/** What a package of a TOML lockfile asks for: by name, where two versions are there by version, with which of its extras, and in which versions (poetry's and pdm's say). */
+interface Need { name: string; version?: string; extras: string[]; range?: string }
 
 /** One `[[package]]` table of a TOML lockfile. */
 interface TomlPackage {
@@ -273,14 +307,14 @@ interface TomlPackage {
 }
 
 /** What names another package in an array: uv's `{ name = "idna", version = "3.7", source = { registry = "…" }, extra = ["x"] }`, and `"idna[x]>=3.4; python_version < '3.9'"` of pdm and of poetry's extras. */
-const NAMED_IN_ARRAY = /\{\s*name\s*=\s*"([^"]+)"((?:[^{}]|\{[^{}]*\})*)\}|"([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[([^\]]*)\])?/g;
+const NAMED_IN_ARRAY = /\{\s*name\s*=\s*"([^"]+)"((?:[^{}]|\{[^{}]*\})*)\}|"([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[([^\]]*)\])?\s*\(?([^";)]*)/g;
 /** The names between the quotes of a list. */
 const quoted = (list: string | undefined): string[] => [...(list ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
 
 function needsIn(line: string): Need[] {
-  return [...line.matchAll(NAMED_IN_ARRAY)].map(([, name, rest = '', bare, extras]) => {
+  return [...line.matchAll(NAMED_IN_ARRAY)].map(([, name, rest = '', bare, extras, range]) => {
     const version = /\bversion\s*=\s*"([^"]+)"/.exec(rest)?.[1];
-    return { name: pythonPackageName((name ?? bare)!), ...(version ? { version } : {}), extras: name ? quoted(/\bextra\s*=\s*\[([^\]]*)\]/.exec(rest)?.[1]) : (extras ?? '').split(',').map((e) => e.trim()).filter(Boolean) };
+    return { name: pythonPackageName((name ?? bare)!), ...(version ? { version } : {}), ...(range === undefined ? {} : { range: range.trim() || '*' }), extras: name ? quoted(/\bextra\s*=\s*\[([^\]]*)\]/.exec(rest)?.[1]) : (extras ?? '').split(',').map((e) => e.trim()).filter(Boolean) };
   });
 }
 
@@ -318,7 +352,9 @@ function tomlPackages(content: string): TomlPackage[] {
       if (source !== undefined) entry.local = source;
     }
     if (inTable === '[package.dependencies]') {
-      if (key && !/\boptional\s*=\s*true\b/.test(value)) entry.runs.push({ name: pythonPackageName(key), extras: quoted(/\bextras\s*=\s*\[([^\]]*)\]/.exec(value)?.[1]) });
+      // As text, or in a table with what else is said of it; several tables ask for different versions in different places
+      const range = /^"([^"]*)"/.exec(value)?.[1] ?? /^\{[^{]*?\bversion\s*=\s*"([^"]*)"/.exec(value)?.[1];
+      if (key && !/\boptional\s*=\s*true\b/.test(value)) entry.runs.push({ name: pythonPackageName(key), extras: quoted(/\bextras\s*=\s*\[([^\]]*)\]/.exec(value)?.[1]), ...(range === undefined ? {} : { range }) });
       return;
     }
     if (!value.startsWith('[')) return;
@@ -345,8 +381,9 @@ function tomlLock(content: string): Lock {
   const entriesOf = ({ name, version, extras: asked }: Need): Installed[] => (byName.get(name) ?? []).filter((it) => version === undefined || it.version === version)
     .flatMap((it) => [it, ...found(asked.map((extra) => extras.get(idOf(it, extra))))]);
   for (const { p, it } of its) {
-    it.needs = () => p.runs.flatMap(entriesOf);
-    for (const [extra, needs] of p.extras) extras.set(idOf(it, extra), { name: `${it.name}[${extra}]`, version: it.version, peers: {}, needs: () => needs.flatMap(entriesOf) });
+    const needed = (needs: readonly Need[]) => (): Needed[] => needs.flatMap((need) => entriesOf(need).flatMap((entry) => met(entry, need.range)));
+    it.needs = needed(p.runs);
+    for (const [extra, needs] of p.extras) extras.set(idOf(it, extra), { name: `${it.name}[${extra}]`, version: it.version, peers: {}, needs: needed(needs) });
   }
   const own = read.filter((p) => p.local !== undefined);
   return {
@@ -415,11 +452,12 @@ function bunLock(content: string): Lock {
     const says = rest.find((r) => r !== null && typeof r === 'object');
     at.set(way, {
       name, version, peers: record(field(says, 'peerDependencies')), ...(lines.has(way) ? { line: lines.get(way)! } : {}),
-      needs: () => found([...RUNS_WITH, 'peerDependencies'].flatMap((kind) => table(field(says, kind)).filter(([n]) => kind !== 'peerDependencies' || !list(field(says, 'optionalPeers')).includes(n)).map(([n]) => nearest(way, n)))),
+      needs: () => [...RUNS_WITH, 'peerDependencies'].flatMap((kind) => table(field(says, kind)).filter(([n]) => kind !== 'peerDependencies' || !list(field(says, 'optionalPeers')).includes(n)).flatMap(([n, range]) => met(nearest(way, n), range))),
     });
   }
   return {
     installed: [...at.values()],
+    overrides: overridesIn(field(doc, 'overrides')),
     own: () => table(field(doc, 'workspaces')).flatMap(([dir, own]) => [...RUNS_WITH, 'devDependencies'].flatMap((kind) => table(field(own, kind)).flatMap(([name]) => {
       // What a package of a workspace gets for itself is under the name it has there
       const its = nearest(String(field(own, 'name') ?? ''), name);
@@ -453,7 +491,7 @@ function goModules(content: string): Lock {
   for (const { from, only, to } of replaced) {
     const it = at.get(from);
     if (only !== undefined && it?.version !== only) continue;
-    if (it && to) Object.assign(it, to);
+    if (it && to) Object.assign(it, to, { standsIn: true });
     else at.delete(from);
   }
   const runs = (name: string): boolean => tools.some((tool) => tool === name || tool.startsWith(`${name}/`));
@@ -479,6 +517,19 @@ const READERS: ReadonlyArray<{ file: RegExp; ecosystem: Ecosystem; read: Reader 
 
 const readerOf = (path: string): (typeof READERS)[number] | undefined => READERS.find((r) => r.file.test(posix.basename(path)));
 
+/** What writes each lockfile that is known by its name alone; a requirements file is read by pip. */
+const MANAGERS: Readonly<Record<string, PackageManager>> = {
+  'package-lock.json': 'npm', 'npm-shrinkwrap.json': 'npm', 'pnpm-lock.yaml': 'pnpm', 'bun.lock': 'bun', 'bun.lockb': 'bun',
+  'poetry.lock': 'poetry', 'uv.lock': 'uv', 'pdm.lock': 'pdm', 'Pipfile.lock': 'pipenv', 'go.mod': 'go', 'go.sum': 'go',
+};
+
+/** What writes a lockfile: for yarn's its content says which of the two it is of. */
+export function packageManagerOf(path: string, content: string): PackageManager {
+  const name = posix.basename(path);
+  if (name === 'yarn.lock') return isBerry(content) ? 'yarn' : 'yarn-classic';
+  return MANAGERS[name] ?? 'pip';
+}
+
 /** The ecosystem a file's packages are installed from, when it is a lockfile this reads. */
 export function lockfileEcosystem(path: string): Ecosystem | undefined {
   return readerOf(path)?.ecosystem;
@@ -486,28 +537,40 @@ export function lockfileEcosystem(path: string): Ecosystem | undefined {
 
 /** Every package a lockfile installs, at the version it pins; none for a format that is not read. Throws for a file that does not parse. */
 export const lockedPackages = (path: string, content: string): LockedPackage[] =>
-  (readerOf(path)?.read(content).installed ?? []).filter((pkg) => pkg.name !== '').map(({ needs: _needs, ...pkg }) => pkg);
+  (readerOf(path)?.read(content).installed ?? []).filter((pkg) => pkg.name !== '').map(({ needs: _needs, standsIn: _standsIn, ...pkg }) => pkg);
 
 /** A dependency of the project's own that brings an installed package in, and the packages on the way, itself first and the installed one last. */
 export type Bringing = OwnDependency & { path: string[] };
 
+/** Why a lockfile installs a package at the version it does. */
+export interface WhyInstalled {
+  /** The project's own dependencies it is there for, each by the shortest way. A package the project declares itself brings itself. */
+  by: Bringing[];
+  /** The versions the packages that need it ask for; absent where the lockfile does not say of each. */
+  asked?: string[];
+  /** The versions the project sets for it, where the lockfile repeats them. */
+  overrides: string[];
+  /** Another package stands in for it (Go's `replace`): asking for another version does not move it. */
+  standsIn: boolean;
+}
+
 /**
- * For each of some installed versions (`name@version`), the project's own
- * dependencies it is installed for, each by the shortest way. A package the
- * project declares itself brings itself.
+ * For each of some installed versions (`name@version`), why it is there.
  *
  * @param declared - What the manifests the lockfile is for say they need: read where the lockfile does not say it.
  */
-export function broughtBy(path: string, content: string, declared: readonly Declared[], wanted: ReadonlySet<string>): Map<string, Bringing[]> {
+export function whyInstalled(path: string, content: string, declared: readonly Declared[], wanted: ReadonlySet<string>): Map<string, WhyInstalled> {
   const lock = readerOf(path)?.read(content) ?? { installed: [] };
   const own: readonly Own[] = lock.own?.() ?? declared.flatMap(({ range, ...its }) => {
     const entry = lock.resolved?.(its.name, range);
     return entry ? [{ ...its, entry }] : [];
   });
-  const neededBy = new Map<Installed, Installed[]>();
-  if (own.length > 0) for (const it of [...lock.installed, ...(lock.extras?.() ?? [])]) for (const needed of it.needs?.() ?? []) addUnder(neededBy, needed, it);
+  /** Whether the format says what needs what at all. */
+  const says = lock.installed.some((it) => it.needs !== undefined);
+  const neededBy = new Map<Installed, Array<{ by: Installed; range?: string }>>();
+  for (const by of [...lock.installed, ...(lock.extras?.() ?? [])]) for (const { it, range } of by.needs?.() ?? []) addUnder(neededBy, it, { by, ...(range === undefined ? {} : { range }) });
 
-  const out = new Map<string, Bringing[]>();
+  const out = new Map<string, WhyInstalled>();
   for (const it of lock.installed) {
     const key = `${it.name}@${it.version}`;
     if (!wanted.has(key)) continue;
@@ -515,14 +578,24 @@ export function broughtBy(path: string, content: string, declared: readonly Decl
     const below = new Map<Installed, Installed | undefined>([[it, undefined]]);
     const queue = [it];
     for (let at = queue.shift(); at; at = queue.shift()) {
-      for (const by of neededBy.get(at) ?? []) if (!below.has(by)) { below.set(by, at); queue.push(by); }
+      for (const { by } of neededBy.get(at) ?? []) if (!below.has(by)) { below.set(by, at); queue.push(by); }
     }
-    for (const { entry, ...its } of own) {
-      if (!below.has(entry)) continue;
+    const by = own.flatMap(({ entry, ...its }): Bringing[] => {
+      if (!below.has(entry)) return [];
       const way: string[] = [];
       for (let at: Installed | undefined = entry; at; at = below.get(at)) way.push(at.name);
-      addUnder(out, key, { ...its, path: way });
-    }
+      return [{ ...its, path: way }];
+    });
+    // One version installed in two places (npm's directories) is one package: it moves when both may
+    const before = out.get(key);
+    const ranges = (neededBy.get(it) ?? []).map((n) => n.range);
+    const known = says && ranges.every((r) => r !== undefined) && (before === undefined || before.asked !== undefined);
+    out.set(key, {
+      by: [...(before?.by ?? []), ...by],
+      ...(known ? { asked: [...new Set([...(before?.asked ?? []), ...ranges])].sort(inTextOrder) } : {}),
+      overrides: [...new Set((lock.overrides ?? []).filter((o) => o.name === it.name).map((o) => o.range))],
+      standsIn: it.standsIn === true,
+    });
   }
   return out;
 }

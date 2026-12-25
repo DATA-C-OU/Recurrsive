@@ -8,7 +8,7 @@ import { WithActions } from '../../components/with-actions';
 import OpportunityDetail, { impactLabel, splitAssumptions } from '../../components/opportunity-detail';
 import { fetchMock, jsonResponse, makeOpportunity } from '../fixtures';
 import type { Role } from '../../lib/auth-context';
-import type { OpportunityStatus } from '../../lib/api';
+import type { OpportunityStatus, OpportunityStep } from '../../lib/api';
 
 const authState: { user: { userId: string; username: string; role: Role }; loading: boolean } = {
   user: { userId: 'u1', username: 'ana', role: 'analyst' },
@@ -94,6 +94,25 @@ describe('OpportunityDetail', () => {
     expect(rows.map((row) => row.querySelector('summary')!.textContent)).toEqual([
       'Priority Rank 1 of 4 open', 'Effort 0.6 h, size XS', 'Confidence 95%', 'Impact Not quantified', 'How a fix is verified By the next analysis', 'Risk of the change Medium', 'Rule dependency.missing-lockfile',
     ]);
+  });
+
+  it('starts how to fix it with the changes that are for many findings, each command there to be copied', () => {
+    const step = (finding_count: number, over: Partial<OpportunityStep> = {}): OpportunityStep => ({ says: `Upgrade \`kit-${finding_count}\`.`, run: null, about: ['a', 'b'], finding_count, ...over });
+    const steps = [step(41, { says: 'Take each to its fixed version.', run: { command: 'npm update a b', dir: 'web' } }), step(6, { about: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] }), step(5), step(4), step(3), step(2)];
+    const { rerender } = render(<OpportunityDetail opportunity={{ ...makeOpportunity(), steps, cases: [], case_count: 72 }} onChanged={vi.fn()} />);
+    const plan = within(screen.getByRole('heading', { name: 'How to fix it' }).closest('section')!).getByTestId('steps');
+    expect(within(plan).getAllByRole('listitem').map((li) => li.querySelector('p')!.textContent)).toEqual([
+      'Take each to its fixed version. For 41 of the 72 findings. Run it in web.', 'Upgrade kit-6. For 6 of the 72 findings: a, b, c, d, e and 2 more.', 'Upgrade kit-5. For 5 of the 72 findings: a, b.', 'Upgrade kit-4. For 4 of the 72 findings: a, b.',
+    ]);
+    expect(within(plan).getByLabelText('The command')).toHaveTextContent('npm update a b');
+    expect(within(plan).getAllByRole('button', { name: 'Copy the command' })).toHaveLength(1);
+    fireEvent.click(within(plan).getByRole('button', { name: 'Show 2 more' }));
+    expect(within(plan).getAllByRole('listitem')).toHaveLength(6);
+    // None to say, or a server that does not say it yet
+    for (const none of [{ steps: [] }, {}]) {
+      rerender(<OpportunityDetail opportunity={{ ...makeOpportunity(), ...none, cases: [], case_count: 2 }} onChanged={vi.fn()} />);
+      expect(screen.queryByTestId('steps')).toBeNull();
+    }
   });
 
   it('is titled by its page when it is the page, its parts one level up', () => {

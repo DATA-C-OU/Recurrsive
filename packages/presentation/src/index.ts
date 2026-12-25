@@ -7,7 +7,7 @@
  */
 
 // An opportunity's cases, with their code, as Markdown
-export { caseLines } from './cases.js';
+export { caseLines, stepLines } from './cases.js';
 
 // What a change does, as Markdown
 export { changeMarkdown } from './change.js';

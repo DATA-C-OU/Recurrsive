@@ -38,7 +38,7 @@ import {
   severityColor,
   severityBadge,
 } from '../output/terminal.js';
-import { printCases } from '../output/cases.js';
+import { printCases, printSteps } from '../output/cases.js';
 import { wholeNumber } from '../options.js';
 
 // ---------------------------------------------------------------------------
@@ -180,6 +180,7 @@ function printDetail(opp: Opportunity, cases: OpportunityCases, ranking?: Rankin
 
   header('How to Fix It');
   console.log(`  ${withCode(opp.recommendation)}`);
+  printSteps(cases);
 
   printDecision(opp);
   printBasis(opp, ranking);

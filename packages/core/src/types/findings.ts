@@ -48,3 +48,28 @@ export const FindingSchema = z.object({
 
 /** Inferred TypeScript type for {@link FindingSchema}. */
 export type Finding = z.infer<typeof FindingSchema>;
+
+/**
+ * One change a finding asks for that other findings of its rule may ask for
+ * too: an upgrade that takes several packages along, one command that takes a
+ * name after another. A finding carries its part (`metadata.steps`); the
+ * parts with one `key` are one change, made once for all of them.
+ */
+export const FixStepSchema = z.object({
+  /** What tells the change from another one of the same rule. */
+  key: z.string(),
+  /** What to do, in a sentence or two. */
+  says: z.string(),
+  /** What the finding brings to it, by name: a package. */
+  about: z.array(z.string()),
+  /** The command that does it, where there is one: how it begins, the option that stands before each name when it takes one, the names the finding adds, and a command to run after it. */
+  run: z.object({
+    command: z.string(),
+    option: z.string().optional(),
+    with: z.array(z.string()),
+    then: z.string().optional(),
+    /** The directory of the project to run it in ('' for its own). */
+    dir: z.string(),
+  }).optional(),
+});
+export type FixStep = z.infer<typeof FixStepSchema>;

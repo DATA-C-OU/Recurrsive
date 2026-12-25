@@ -11,7 +11,7 @@ import { Bot } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 import { Tag } from '@/components/callout';
 import { ConfirmButton } from '@/components/confirm-button';
-import { CopyButton } from '@/components/copy-button';
+import { ToCopy } from '@/components/to-copy';
 import { DataView, isEmptyList } from '@/components/data-state';
 import { Feedback, type Result } from '@/components/feedback';
 import { Section } from '@/components/page';
@@ -58,11 +58,7 @@ export function ConnectAgent() {
         <p className="mb-4"><a href={kind.opens(address)} className={buttonClass('primary', 'sm')}>Add to {kind.name}</a></p>
       )}
       <p className="mb-2 text-sm text-muted">{kind.opens ? `Or by hand, ${kind.where.charAt(0).toLowerCase()}${kind.where.slice(1)}` : kind.where}:</p>
-      {/* On a phone the button stands below: beside the text it took the room an address needs to stand whole */}
-      <div className="flex items-start gap-2 rounded-lg border border-line bg-canvas py-2 pl-3 pr-2 max-sm:flex-col max-sm:gap-1">
-        <pre className="min-w-0 max-w-full flex-1 whitespace-pre-wrap wrap-anywhere py-1.5 text-sm text-ink" aria-label={`For ${kind.name}`}><code>{text}</code></pre>
-        <CopyButton text={text} name={`what ${kind.name} is given`} label="Copy" />
-      </div>
+      <ToCopy text={text} label={`For ${kind.name}`} name={`what ${kind.name} is given`} />
       <p className="mt-3 text-sm text-muted">{kind.then}</p>
       <p className="mt-1 text-sm text-muted">In a repository that is a project here, ask it: <span className="text-ink">“What should I fix first here, and why?”</span></p>
     </Section>

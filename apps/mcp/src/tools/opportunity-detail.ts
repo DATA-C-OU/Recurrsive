@@ -8,7 +8,7 @@
 
 import type { Opportunity } from '@recurrsive/core';
 import { effortSaid, evidenceLines, placeName, plural, counted } from '@recurrsive/core';
-import { caseLines, debateLine, debateRoundLines, problemStatements, readingLine } from '@recurrsive/presentation';
+import { caseLines, debateLine, debateRoundLines, problemStatements, readingLine, stepLines } from '@recurrsive/presentation';
 import { priorityFormula, rankingOf, type OpportunityCases } from '@recurrsive/opportunities';
 
 /** A titled list, or nothing when the list is empty. */
@@ -40,6 +40,7 @@ function head(opp: Opportunity, cases: OpportunityCases): string[] {
     '',
     opp.recommendation,
     '',
+    ...stepLines(cases),
   ];
 }
 

@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Finding } from '@recurrsive/core';
+import type { Finding, Opportunity } from '@recurrsive/core';
 import { runCli } from '../helpers/run-cli.js';
 
 let dir = '';
@@ -91,6 +91,13 @@ describe('recurrsive analyze --vulnerabilities', () => {
     const report = await readFile(join(dir, '.recurrsive', 'reports', 'analysis-report.md'), 'utf8');
     expect(report).toMatch(/All \d+ rules ran\. osv\.dev was asked about 2 installed package versions/);
     expect(report).toContain('Installed packages with known vulnerabilities');
+    // the fix is within what the manifest asks for: the command that takes it, whole and on a line of its own, wherever the opportunity is read
+    expect(report).toContain('npm update lodash');
+    const opportunities = JSON.parse(await readFile(join(dir, '.recurrsive', 'opportunities.json'), 'utf8')) as Opportunity[];
+    const { id } = opportunities.find((o) => o.title.startsWith('Installed packages with known vulnerabilities'))!;
+    const shown = await runCli(dir, 'opportunities', id.slice(0, 8));
+    expect(shown.output).toMatch(/How to Fix It[^]*Start here:[^]*Take each to its fixed version or a later one: what needs them allows it already\.\n +npm update lodash\n/);
+    expect((await runCli(dir, 'opportunities', '--prompt', id.slice(0, 8))).output).toContain('Run: npm update lodash');
   });
 
   it('asks in every run when the project\'s configuration says so', async () => {
