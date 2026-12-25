@@ -88,6 +88,17 @@ export interface Rule {
   /** Reads evidence gathered only when an analysis asks for it (the lookup of known vulnerabilities): no part of an analysis that did not ask. */
   when_asked: boolean;
   enabled: boolean;
+  /** What it found in the projects analyzed here, and what became of that. */
+  found: FoundInProject[];
+}
+
+/** What a rule found in one project: open (nobody has decided), accepted, its fix verified, or rejected (as wrong, or as not worth doing). */
+export interface FoundInProject {
+  project: { id: string; slug: string; name: string };
+  opportunity: string;
+  state: 'open' | 'accepted' | 'fixed' | 'false_positive' | 'set_aside';
+  /** In how many places it is now; none once it is fixed. */
+  places: number;
 }
 
 export type OutcomeKind = 'validated' | 'progress' | 'grown' | 'recounted' | 'regressed' | 'resolved_untracked' | 'suppressed' | 'new';

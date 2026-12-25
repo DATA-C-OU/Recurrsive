@@ -3,7 +3,8 @@
 /**
  * @module Rules
  *
- * What the analysis checks, by analyzer, and how precise each rule is. An
+ * What the analysis checks, by analyzer, how precise each rule is, and what
+ * it found in the projects here and came to. An
  * admin switches an analyzer or a rule here, and each switch takes effect when
  * it is changed (for every project on this server, from the next analysis):
  * one place and one way to say what runs.
@@ -11,6 +12,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import clsx from "clsx";
 import { Page, Section, inputClass } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { SeverityBadge } from "@/components/category-badge";
@@ -21,6 +23,7 @@ import { errorMessage } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth-context";
 import { hasRole } from "@/lib/navigation";
 import { AlsoCalled } from '@/components/also-called';
+import { FoundHere, foundInWords } from '@/components/found-here';
 import { Tag } from '@/components/callout';
 import { formatHours, formatPercent, humanize, plural } from "@/lib/format";
 
@@ -29,7 +32,8 @@ const SEVERITIES = ["critical", "high", "medium", "low", "info"];
 function RuleDetails({ rule: r }: { rule: Rule }) {
   return (
     <div className="space-y-3 pt-3 text-sm">
-      <AlsoCalled names={r.known_as} />
+      <FoundHere found={r.found} />
+      {r.known_as && r.known_as.length > 0 && <p><AlsoCalled names={r.known_as} /></p>}
       <p>
         <span className="font-medium text-ink">Detection basis: </span>
         <span className="text-muted">{r.basis}</span>
@@ -107,9 +111,10 @@ function RuleRow({
 
   return (
     <li className="py-3">
-      <div className="flex items-start gap-3">
-        <details className="group min-w-0 flex-1">
-          <summary className="cursor-pointer list-none rounded-lg hover:bg-fill">
+      {/* The switch stands beside the rule's own line; what opens under it has the whole width, on a phone too */}
+      <div className="relative">
+        <details className="group">
+          <summary className={clsx("cursor-pointer list-none rounded-lg hover:bg-fill", canEdit && "mr-28")}>
             <span className="block text-sm font-medium text-ink group-open:underline">{r.title}</span>
             <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
               <SeverityBadge severity={r.severity} />
@@ -121,10 +126,11 @@ function RuleRow({
               {!canEdit && !enabled && <Tag tone="warning">off</Tag>}
               {enabled && !analyzerOn && <span>not run while its analyzer is off</span>}
             </span>
+            {r.found.length > 0 && <span className="mt-0.5 block text-xs text-ink">Here: {foundInWords(r.found)}</span>}
           </summary>
           <RuleDetails rule={r} />
         </details>
-        {canEdit && <Switch checked={enabled} onChange={toggle} saving={saving} label={`Run the rule ${r.title}`} />}
+        {canEdit && <span className="absolute right-0 top-0"><Switch checked={enabled} onChange={toggle} saving={saving} label={`Run the rule ${r.title}`} /></span>}
       </div>
       {error && (
         <p role="alert" className="mt-2 text-sm text-danger">
@@ -187,6 +193,7 @@ export default function RulesPage() {
   const [search, setSearch] = useState("");
   const [severity, setSeverity] = useState("");
   const [state, setState] = useState("");
+  const [here, setHere] = useState("");
 
   const runningAnalyzers = useMemo(
     () => analyzersOn ?? new Set((config.data?.analyzers ?? []).filter((a) => a.enabled).map((a) => a.id)),
@@ -210,7 +217,8 @@ export default function RulesPage() {
     return (
       (!q || [r.title, r.id, r.category, ...(r.known_as ?? []).map((k) => k.name)].some((name) => name.toLowerCase().includes(q))) &&
       (!severity || r.severity === severity) &&
-      (!state || (state === "on" ? runs(r) : !runs(r)))
+      (!state || (state === "on" ? runs(r) : !runs(r))) &&
+      (!here || (here === "nothing" ? r.found.length === 0 : r.found.some((f) => f.state === here)))
     );
   });
   const groups = new Map<string, { name: string; rules: Rule[] }>();
@@ -222,12 +230,12 @@ export default function RulesPage() {
   const off = all.filter((r) => !runs(r)).length;
 
   return (
-    <Page title="Rules" subtitle="What the analysis checks in every project, and how precise each rule is. What re-analysis confirmed is in each project's History.">
+    <Page title="Rules" subtitle="What the analysis checks in every project, how precise each rule is, and what it found here.">
       <DataView state={rules} loadingLabel="Loading rules…" isEmpty={isEmptyList} empty={<EmptyState title="No rules reported by the server" description="An analysis on this server would check nothing. The server's log says why its rules did not load." />}>
         {() => (
           <div className="space-y-6">
             <div className="card space-y-3 p-4">
-              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
                 <label className="block text-xs text-muted">
                   <span className="mb-1 block">Search rules</span>
                   <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className={inputClass} />
@@ -251,6 +259,17 @@ export default function RulesPage() {
                     <option value="off">Does not run</option>
                   </select>
                 </label>
+                {all.some((r) => r.found.length > 0) && (
+                  <label className="block text-xs text-muted">
+                    <span className="mb-1 block">In the projects here</span>
+                    <select value={here} onChange={(e) => setHere(e.target.value)} className={inputClass}>
+                      <option value="">All</option>
+                      <option value="open">Has something open</option>
+                      <option value="false_positive">Was rejected as a false positive</option>
+                      <option value="nothing">Found nothing</option>
+                    </select>
+                  </label>
+                )}
               </div>
               <p className="text-xs text-muted" aria-live="polite">
                 {shown.length} of {plural(all.length, "rule")}
@@ -260,7 +279,7 @@ export default function RulesPage() {
                   : "Only an admin switches analyzers and rules."}
               </p>
             </div>
-            {groups.size === 0 && <EmptyState title="No rules match these filters" description="Clear the search, or choose All in Severity and Runs." />}
+            {groups.size === 0 && <EmptyState title="No rules match these filters" description="Clear the search, or choose All in the lists beside it." />}
             {[...groups.entries()].map(([id, g]) => (
               <Section
                 key={id}

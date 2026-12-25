@@ -4069,7 +4069,7 @@
      "method": "GET",
      "path": "/api/v1/rules",
      "role": "viewer",
-     "says": "Every rule: what it finds, how sure it is and why, the languages it reads, its fix, and whether it is on.",
+     "says": "Every rule: what it finds, how sure it is and why, the languages it reads, its fix, what it found in the projects here and what was decided of it, and whether it is on.",
      "query": [],
      "body": [],
      "answers": [
@@ -4182,6 +4182,11 @@
         {
          "name": "data[].enabled",
          "takes": "true or false",
+         "required": true
+        },
+        {
+         "name": "data[].found",
+         "takes": "list of FoundInProject",
          "required": true
         },
         {
@@ -9360,6 +9365,35 @@
    ]
   },
   {
+   "name": "FoundInProject",
+   "says": "What a rule found in one of the projects.",
+   "of": [],
+   "fields": [
+    {
+     "name": "project",
+     "takes": "About",
+     "required": true
+    },
+    {
+     "name": "opportunity",
+     "takes": "text",
+     "required": true,
+     "says": "The opportunity's id."
+    },
+    {
+     "name": "state",
+     "takes": "accepted, false_positive, open, fixed or set_aside",
+     "required": true
+    },
+    {
+     "name": "places",
+     "takes": "number",
+     "required": true,
+     "says": "In how many places it is now; none once it is fixed."
+    }
+   ]
+  },
+  {
    "name": "GateHit",
    "says": "An open opportunity the gate fails on or warns about.",
    "of": [],
@@ -9399,7 +9433,7 @@
     },
     {
      "name": "stated_by",
-     "takes": "category, project or rule",
+     "takes": "category, rule or project",
      "required": true,
      "says": "Where that threshold is stated."
     }

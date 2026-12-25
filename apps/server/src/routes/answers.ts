@@ -3303,6 +3303,12 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
         },
         "enabled": {
          "type": "boolean"
+        },
+        "found": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/FoundInProject"
+         }
         }
        },
        "required": [
@@ -3323,7 +3329,8 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
         "quantifiable_with",
         "languages",
         "when_asked",
-        "enabled"
+        "enabled",
+        "found"
        ]
       }
      },
@@ -8325,6 +8332,39 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "github"
   ]
  },
+ "FoundInProject": {
+  "description": "What a rule found in one of the projects.",
+  "type": "object",
+  "properties": {
+   "project": {
+    "$ref": "#/components/schemas/About"
+   },
+   "opportunity": {
+    "type": "string",
+    "description": "The opportunity's id."
+   },
+   "state": {
+    "type": "string",
+    "enum": [
+     "accepted",
+     "false_positive",
+     "open",
+     "fixed",
+     "set_aside"
+    ]
+   },
+   "places": {
+    "type": "number",
+    "description": "In how many places it is now; none once it is fixed."
+   }
+  },
+  "required": [
+   "project",
+   "opportunity",
+   "state",
+   "places"
+  ]
+ },
  "GateHit": {
   "description": "An open opportunity the gate fails on or warns about.",
   "type": "object",
@@ -8388,8 +8428,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "type": "string",
     "enum": [
      "category",
-     "project",
-     "rule"
+     "rule",
+     "project"
     ],
     "description": "Where that threshold is stated."
    }

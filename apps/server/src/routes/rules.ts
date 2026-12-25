@@ -5,7 +5,7 @@
  * why), per-deployment rule configuration, and the outcome log produced by
  * re-analysis.
  *
- * - GET  /api/v1/rules           — catalog with enabled state (viewer)
+ * - GET  /api/v1/rules           — catalog with enabled state and what each found here (viewer)
  * - PUT  /api/v1/rules/:id       — enable/disable a rule (admin)
  * - GET  /api/v1/outcomes        — verified outcomes, newest first (viewer)
  */
@@ -18,11 +18,12 @@ import { outcomeCounts } from '@recurrsive/opportunities';
 import { outcomesOf } from '../run-history.js';
 import { knownName } from '@recurrsive/core';
 import * as Q from './query.js';
+import { foundHere, type FoundInProject } from '../standings.js';
 import { getRuleConfig, RULE_CONFIG_ID as CONFIG_ID, RULE_CONFIG_TABLE as CONFIG_TABLE, type RuleConfig } from '../rule-config.js';
 
 export { getRuleConfig, type RuleConfig };
 
-function catalog(disabled: Set<string>) {
+function catalog(disabled: Set<string>, found: ReadonlyMap<string, readonly FoundInProject[]>) {
   return ANALYZER_DEFINITIONS.flatMap((a) => a.rules.map((r) => ({
     id: r.id,
     analyzer: a.id,
@@ -46,13 +47,15 @@ function catalog(disabled: Set<string>) {
     // reads evidence gathered only when an analysis asks for it: no part of an analysis that did not
     when_asked: isOptIn(r),
     enabled: !disabled.has(r.id),
+    // what it found in the projects analyzed here, and what was decided of it
+    found: found.get(r.id) ?? [],
   })));
 }
 
 export async function registerRuleRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/v1/rules', async (_request, reply) => {
     const config = await getRuleConfig();
-    const rules = catalog(new Set(config.disabled));
+    const rules = catalog(new Set(config.disabled), await foundHere());
     return reply.send({ data: rules, total: rules.length });
   });
 

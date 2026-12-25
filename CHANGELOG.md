@@ -54,6 +54,11 @@ they remain in the git history.
   documented commands and uses what they host. **Upgrading** a machine that ran
   the earlier file: its volumes are those of the project `docker`, so add
   `COMPOSE_PROJECT_NAME=docker` to `.env` to go on with them.
+- The Rules page, and `GET /api/v1/rules` (`found`), say what each rule found
+  in the projects here and what was decided of it: open, accepted, fixed,
+  rejected as a false positive or as not worth doing, with the link to each.
+  Those rejected as wrong are found with one choice, which is what a rule is
+  switched off for.
 - One way in for people: a link, by which each chooses their own password. An
   admin invites one address or several at once, and makes a link to a new
   password for whoever forgot theirs; nobody sets a password for somebody
