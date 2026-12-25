@@ -16,6 +16,10 @@ export interface Answer {
 
 /** By operation, then by status. */
 export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>> = {
+ "DELETE /api/v1/agents/:id": {
+  "204": {},
+  "404": {}
+ },
  "DELETE /api/v1/api-keys/:id": {
   "200": {
    "media": [
@@ -234,11 +238,147 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
   },
   "404": {}
  },
+ "GET /.well-known/oauth-authorization-server": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "issuer": {
+      "type": "string"
+     },
+     "authorization_endpoint": {
+      "type": "string"
+     },
+     "token_endpoint": {
+      "type": "string"
+     },
+     "registration_endpoint": {
+      "type": "string"
+     },
+     "revocation_endpoint": {
+      "type": "string"
+     },
+     "response_types_supported": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "grant_types_supported": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "code_challenge_methods_supported": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "token_endpoint_auth_methods_supported": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "revocation_endpoint_auth_methods_supported": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "client_id_metadata_document_supported": {
+      "type": "boolean"
+     },
+     "authorization_response_iss_parameter_supported": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "issuer",
+     "authorization_endpoint",
+     "token_endpoint",
+     "registration_endpoint",
+     "revocation_endpoint",
+     "response_types_supported",
+     "grant_types_supported",
+     "code_challenge_methods_supported",
+     "token_endpoint_auth_methods_supported",
+     "revocation_endpoint_auth_methods_supported",
+     "client_id_metadata_document_supported",
+     "authorization_response_iss_parameter_supported"
+    ]
+   }
+  },
+  "404": {}
+ },
+ "GET /.well-known/oauth-protected-resource/mcp": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "resource": {
+      "type": "string"
+     },
+     "authorization_servers": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "bearer_methods_supported": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "resource_name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "resource",
+     "authorization_servers",
+     "bearer_methods_supported",
+     "resource_name"
+    ]
+   }
+  },
+  "404": {}
+ },
  "GET /api/docs": {
   "200": {
    "media": [
     "text/html"
    ]
+  }
+ },
+ "GET /api/v1/agents": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ShownAgent"
+      }
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
   }
  },
  "GET /api/v1/analysis/brief": {
@@ -840,6 +980,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
          "authMethod": {
           "type": "string",
           "enum": [
+           "agent",
            "jwt",
            "api-key"
           ]
@@ -880,6 +1021,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
          "authMethod": {
           "type": "string",
           "enum": [
+           "agent",
            "jwt",
            "api-key"
           ]
@@ -4224,11 +4366,18 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
           "expiresAt"
          ]
         }
+       },
+       "agents": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/ShownAgent"
+        }
        }
       },
       "required": [
        "sessions",
-       "apiKeys"
+       "apiKeys",
+       "agents"
       ]
      }
     },
@@ -4553,6 +4702,119 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    ]
   },
   "404": {}
+ },
+ "POST /api/v1/agents": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "goes_to": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "goes_to"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "AGENT_REFUSED"
+   ]
+  },
+  "403": {}
+ },
+ "POST /api/v1/agents/asking": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "site": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "answered_at": {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "anyOf": [
+           {
+            "type": "string",
+            "enum": [
+             "site"
+            ]
+           },
+           {
+            "type": "string",
+            "enum": [
+             "computer"
+            ]
+           }
+          ]
+         },
+         "name": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "kind",
+         "name"
+        ],
+        "description": "Where the answer goes: a program on the person's own computer, or a site."
+       },
+       "roles": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "enum": [
+          "admin",
+          "analyst",
+          "viewer"
+         ]
+        },
+        "description": "What it may be let do: no more than who is asked."
+       }
+      },
+      "required": [
+       "name",
+       "site",
+       "answered_at",
+       "roles"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "AGENT_REFUSED"
+   ]
+  }
  },
  "POST /api/v1/analyze": {
   "202": {
@@ -6021,6 +6283,119 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    ],
    "schema": {
     "$ref": "#/components/schemas/McpAnswer"
+   }
+  }
+ },
+ "POST /oauth/register": {
+  "201": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "client_id": {
+      "type": "string"
+     },
+     "client_name": {
+      "type": "string"
+     },
+     "redirect_uris": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "client_id_issued_at": {
+      "type": "number"
+     },
+     "token_endpoint_auth_method": {
+      "type": "string",
+      "enum": [
+       "none"
+      ]
+     },
+     "grant_types": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "response_types": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "client_id",
+     "client_name",
+     "redirect_uris",
+     "client_id_issued_at",
+     "token_endpoint_auth_method",
+     "grant_types",
+     "response_types"
+    ]
+   }
+  },
+  "400": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "$ref": "#/components/schemas/OAuthError"
+   }
+  }
+ },
+ "POST /oauth/revoke": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object"
+   }
+  }
+ },
+ "POST /oauth/token": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "access_token": {
+      "type": "string"
+     },
+     "token_type": {
+      "type": "string",
+      "enum": [
+       "Bearer"
+      ]
+     },
+     "expires_in": {
+      "type": "number"
+     },
+     "refresh_token": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "access_token",
+     "token_type",
+     "expires_in",
+     "refresh_token"
+    ]
+   }
+  },
+  "400": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "$ref": "#/components/schemas/OAuthError"
    }
   }
  },
@@ -9818,6 +10193,28 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "commit"
   ]
  },
+ "OAuthError": {
+  "description": "What went wrong for a program, in the form its library reads (RFC 6749, 5.2).",
+  "type": "object",
+  "properties": {
+   "error": {
+    "type": "string",
+    "enum": [
+     "invalid_request",
+     "invalid_grant",
+     "invalid_client_metadata",
+     "unsupported_grant_type"
+    ]
+   },
+   "error_description": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "error",
+   "error_description"
+  ]
+ },
  "OpenSession": {
   "description": "A browser or a device signed in to an account.",
   "type": "object",
@@ -12333,6 +12730,54 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "name",
    "match",
    "place"
+  ]
+ },
+ "ShownAgent": {
+  "description": "An agent of a person's, as a list shows it: never what it gets in with.",
+  "type": "object",
+  "properties": {
+   "owner": {
+    "type": "string"
+   },
+   "id": {
+    "type": "string"
+   },
+   "createdAt": {
+    "type": "string"
+   },
+   "name": {
+    "type": "string",
+    "description": "What it calls itself, and the site that says so when one does."
+   },
+   "site": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "role": {
+    "type": "string",
+    "enum": [
+     "admin",
+     "analyst",
+     "viewer"
+    ],
+    "description": "The most it may do; never more than its person may, whenever it is used."
+   },
+   "lastUsedAt": {
+    "type": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "required": [
+   "id",
+   "createdAt",
+   "name",
+   "site",
+   "role",
+   "lastUsedAt"
   ]
  },
  "SourceLocation": {

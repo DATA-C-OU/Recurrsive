@@ -890,11 +890,15 @@ The owner asked for the entire product to be understood, not only the code (ever
     - **The protocol as it is now.** The library's second generation serves the version of 2026-07-28, where one exchange is one request, and every earlier one from the same definitions. Nothing of an agent is kept between two exchanges, so any copy of a server answers any of them.
     - **An agent is told how to work, once, when it connects**: what to ask first, which project is the one of the repository it is in, and that only a person's word makes a decision.
     - **A prompt is a job with an end.** Eleven report templates (a matrix of P0 to P3, the SOLID principles, "chaos testing") asked an agent for what it does when it is simply asked. Three stay, each a command: `fix`, `brief`, `review_change`; none needs an argument.
-    - **Nobody copies a key** (next): the agent opens the dashboard, the person who is signed in there says yes, and sees which agents may act for them, each revocable.
+    - **Nobody copies a key**: the agent opens the dashboard, the person who is signed in there says yes, and sees which agents may act for them, each revocable.
+    - **One address, the dashboard's.** It is the one a person knows, and the only one a small installation shows to the outside. It passes on what is for agents.
+    - **Let to decide, not to administer**, unless its person says otherwise: an agent that may only read cannot take on what it is asked to fix, and webhooks are nobody's daily work.
 
     **(1) The server speaks MCP: built** (2026-12-25). `claude mcp add --transport http recurrsive https://<server>/mcp --header "X-API-Key: …"`. Tested over a real connection with the protocol's own client, in its newest version and the one before: the rights of the key's owner, the audit trail under their name and the agent's, a page of another site refused, no stream left open.
 
     - *Found on the way*: a server with several projects could not answer three of its own MCP pages. "The" project's summary and timeline are now a page of every project, listed by name; the server's status no longer speaks of a project (the route behind it, which nothing else read, is gone).
+
+    **(2) Let in with no key: built** (2026-12-25, branch `claude/agents-sign-in`). `/connect` asks, *Agents* lists and connects. Tested by the protocol's own client from the 401 to the tool's answer, and with what an attacker would try: another's address to answer to, an address that runs, another server's name, no challenge, a code used twice or by another, a pass used on the API, a pass copied and brought back. Walked with Claude Code 2.1.358 on the built product: given the address alone, it opened the page, was let in and said *Connected*.
 
 ## Phase 0 — Stop the bleeding (now)
 

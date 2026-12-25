@@ -235,8 +235,8 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     const user = (request as typeof request & { user: AuthUser }).user;
     const { name, expiresAt } = request.body ?? {};
 
-    if (user.authMethod === 'api-key') {
-      return reply.status(403).send({ error: 'Forbidden', message: 'API keys are created by a person signed in, not with another key.' });
+    if (user.authMethod !== 'jwt') {
+      return reply.status(403).send({ error: 'Forbidden', message: 'API keys are created by a person signed in, not with another key or by an agent.' });
     }
     if (!name || typeof name !== 'string' || name.trim().length === 0) {
       return reply.status(400).send({ error: 'Bad Request', message: 'Field "name" is required and cannot be blank.' });

@@ -66,6 +66,12 @@ export const SENT: readonly Sent[] = [
     code: ['apps/server/src/connections/issues.ts'],
   },
   {
+    to: 'The site a coding agent says describes it',
+    what: 'A request for the address the agent gave, and nothing else.',
+    when: 'Somebody is asked whether that agent may act for them',
+    code: ['apps/server/src/agents/clients.ts'],
+  },
+  {
     to: 'Webhook addresses you register: a channel in Slack, Microsoft Teams, Google Chat or Discord, or a system of yours',
     what: 'What happened: the project’s name, counts, and the titles, rules, severities and status changes of opportunities, with the reason written for a change, why an analysis failed, and a link to the dashboard. No code.',
     when: 'An admin registers an address, for the events, projects and severities it is to be sent',
@@ -97,6 +103,12 @@ export const KEPT: readonly Kept[] = [
     holds: 'A key’s name, owner and last use; for a link, the invited e-mail address and role or whose account it is; the key and the link themselves only as hashes',
     until: 'A key is revoked or loses its owner; a link is used, replaced or withdrawn, or 30 days after it ran out',
     tables: ['api_keys', 'api_key_id_index', 'links'],
+  },
+  {
+    what: 'Agents that may act for a person',
+    holds: 'What the agent calls itself and the site that says so, whose it is, what it may do, when it was last used; what it gets in with only as hashes',
+    until: 'Its person or an admin ends it, nobody uses it for 90 days, or the account is deleted',
+    tables: ['agents', 'agent_passes'],
   },
   {
     what: 'The audit trail',

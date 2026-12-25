@@ -5,6 +5,7 @@
  * status, the signed-in account's sessions, password and API keys.
  */
 
+import type { Agent } from './agents';
 import { apiFetch, apiFetchPage, apiSend, seg } from './client';
 import type { Role } from '../auth-context';
 
@@ -37,8 +38,8 @@ export async function getPeople(): Promise<Person[]> {
   return (await apiFetchPage<Person>('/api/v1/users')).data;
 }
 
-/** `GET /api/v1/users/:id/access`: each session and each key. */
-export function getAccess(id: string): Promise<{ sessions: Session[]; apiKeys: ApiKeyInfo[] }> {
+/** `GET /api/v1/users/:id/access`: each session, each key and each agent. */
+export function getAccess(id: string): Promise<{ sessions: Session[]; apiKeys: ApiKeyInfo[]; agents: Agent[] }> {
   return apiFetch(`/api/v1/users/${seg(id)}/access`);
 }
 

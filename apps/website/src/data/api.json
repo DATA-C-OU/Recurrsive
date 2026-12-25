@@ -2358,13 +2358,13 @@
   {
    "id": "agents",
    "name": "Agents, over MCP",
-   "says": "This server is a Model Context Protocol server at `/mcp`: an agent is given that address and an API key, as `X-API-Key` or as a bearer, and nothing is installed beside it. `?project=` in the address names the project it is about when a call names none.",
+   "says": "This server is a Model Context Protocol server at `/mcp`: an agent is given that address, asks its person in the dashboard, and acts for them with the role they give it. An API key works too, as `X-API-Key` or as a bearer. `?project=` in the address names the project it is about when a call names none.",
    "operations": [
     {
      "method": "POST",
      "path": "/mcp",
      "role": "viewer",
-     "says": "One message of the protocol (Streamable HTTP, without sessions). The tools and resources offered are those the role of the key’s owner may use, and each goes through the operations of this page, as them.",
+     "says": "One message of the protocol (Streamable HTTP, without sessions). The tools and resources offered are those the role may use, and each goes through the operations of this page, as the person it acts for.",
      "query": [],
      "body": [
       {
@@ -2464,6 +2464,580 @@
      "query": [],
      "body": [],
      "answers": []
+    },
+    {
+     "method": "GET",
+     "path": "/.well-known/oauth-protected-resource/mcp",
+     "role": "public",
+     "says": "Where an agent asks to be let in (RFC 9728): every 401 of `/mcp` names this address.",
+     "query": [],
+     "body": [],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "resource",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "authorization_servers",
+         "takes": "list of text",
+         "required": true
+        },
+        {
+         "name": "bearer_methods_supported",
+         "takes": "list of text",
+         "required": true
+        },
+        {
+         "name": "resource_name",
+         "takes": "text",
+         "required": true
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 404,
+       "media": [],
+       "fields": [],
+       "codes": []
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/.well-known/oauth-authorization-server",
+     "role": "public",
+     "says": "How it asks: OAuth 2.1 with a code and an S256 challenge, for programs that keep no secret (RFC 8414).",
+     "query": [],
+     "body": [],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "issuer",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "authorization_endpoint",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "token_endpoint",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "registration_endpoint",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "revocation_endpoint",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "response_types_supported",
+         "takes": "list of text",
+         "required": true
+        },
+        {
+         "name": "grant_types_supported",
+         "takes": "list of text",
+         "required": true
+        },
+        {
+         "name": "code_challenge_methods_supported",
+         "takes": "list of text",
+         "required": true
+        },
+        {
+         "name": "token_endpoint_auth_methods_supported",
+         "takes": "list of text",
+         "required": true
+        },
+        {
+         "name": "revocation_endpoint_auth_methods_supported",
+         "takes": "list of text",
+         "required": true
+        },
+        {
+         "name": "client_id_metadata_document_supported",
+         "takes": "true or false",
+         "required": true
+        },
+        {
+         "name": "authorization_response_iss_parameter_supported",
+         "takes": "true or false",
+         "required": true
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 404,
+       "media": [],
+       "fields": [],
+       "codes": []
+      }
+     ]
+    },
+    {
+     "method": "POST",
+     "path": "/oauth/register",
+     "role": "public",
+     "says": "An agent says what it is called and where it is answered, and gets an id made of that (RFC 7591). One that has a description at an https address of its own uses that address instead.",
+     "query": [],
+     "body": [
+      {
+       "name": "client_name",
+       "takes": "text, at most 200 characters",
+       "required": false,
+       "says": "What the program is called"
+      },
+      {
+       "name": "redirect_uris",
+       "takes": "list of text, at most 500 characters",
+       "required": false,
+       "says": "Where it may be answered"
+      }
+     ],
+     "answers": [
+      {
+       "status": 201,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "client_id",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "client_name",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "redirect_uris",
+         "takes": "list of text",
+         "required": true
+        },
+        {
+         "name": "client_id_issued_at",
+         "takes": "number",
+         "required": true
+        },
+        {
+         "name": "token_endpoint_auth_method",
+         "takes": "none",
+         "required": true
+        },
+        {
+         "name": "grant_types",
+         "takes": "list of text",
+         "required": true
+        },
+        {
+         "name": "response_types",
+         "takes": "list of text",
+         "required": true
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 400,
+       "media": [
+        "application/json"
+       ],
+       "holds": "OAuthError",
+       "fields": [],
+       "codes": []
+      }
+     ]
+    },
+    {
+     "method": "POST",
+     "path": "/oauth/token",
+     "role": "public",
+     "says": "What its person agreed to, traded for a pass that works an hour and one that gets the next.",
+     "query": [],
+     "body": [
+      {
+       "name": "grant_type",
+       "takes": "text, at most 4000 characters",
+       "required": true,
+       "says": "`authorization_code`, or `refresh_token`"
+      },
+      {
+       "name": "client_id",
+       "takes": "text, at most 4000 characters",
+       "required": true,
+       "says": "Which program asks"
+      },
+      {
+       "name": "code",
+       "takes": "text, at most 4000 characters",
+       "required": false,
+       "says": "What its person’s yes was answered with"
+      },
+      {
+       "name": "redirect_uri",
+       "takes": "text, at most 4000 characters",
+       "required": false,
+       "says": "Where that was answered"
+      },
+      {
+       "name": "code_verifier",
+       "takes": "text, at most 4000 characters",
+       "required": false,
+       "says": "What the challenge was made of"
+      },
+      {
+       "name": "refresh_token",
+       "takes": "text, at most 4000 characters",
+       "required": false,
+       "says": "The pass to trade for the next"
+      }
+     ],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "access_token",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "token_type",
+         "takes": "Bearer",
+         "required": true
+        },
+        {
+         "name": "expires_in",
+         "takes": "number",
+         "required": true
+        },
+        {
+         "name": "refresh_token",
+         "takes": "text",
+         "required": true
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 400,
+       "media": [
+        "application/json"
+       ],
+       "holds": "OAuthError",
+       "fields": [],
+       "codes": []
+      }
+     ]
+    },
+    {
+     "method": "POST",
+     "path": "/oauth/revoke",
+     "role": "public",
+     "says": "The agent is done: every pass it has stops working (RFC 7009).",
+     "query": [],
+     "body": [
+      {
+       "name": "token",
+       "takes": "text, at most 4000 characters",
+       "required": true,
+       "says": "Either pass of the agent that is done"
+      }
+     ],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "holds": "object",
+       "fields": [],
+       "codes": []
+      }
+     ]
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/agents/asking",
+     "role": "viewer",
+     "says": "Which program asks, where it is answered, and what you may let it do: what the page of the dashboard shows you.",
+     "query": [],
+     "body": [
+      {
+       "name": "response_type",
+       "takes": "text, at most 4000 characters",
+       "required": true,
+       "says": "`code`"
+      },
+      {
+       "name": "client_id",
+       "takes": "text, at most 4000 characters",
+       "required": true,
+       "says": "Which program asks"
+      },
+      {
+       "name": "redirect_uri",
+       "takes": "text, at most 4000 characters",
+       "required": true,
+       "says": "Where it is answered"
+      },
+      {
+       "name": "code_challenge",
+       "takes": "text, at most 4000 characters",
+       "required": true,
+       "says": "What shows, later, that the program that collects is the one that asked (S256)"
+      },
+      {
+       "name": "code_challenge_method",
+       "takes": "text, at most 4000 characters",
+       "required": true,
+       "says": "`S256`"
+      },
+      {
+       "name": "resource",
+       "takes": "text, at most 4000 characters",
+       "required": true,
+       "says": "What it is to act on: the address of this server for agents"
+      },
+      {
+       "name": "state",
+       "takes": "text, at most 4000 characters",
+       "required": false,
+       "says": "Its own mark, given back as it is"
+      },
+      {
+       "name": "scope",
+       "takes": "text, at most 4000 characters",
+       "required": false,
+       "says": "Not used: its person says what it may do"
+      }
+     ],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "data",
+         "takes": "object",
+         "required": true
+        },
+        {
+         "name": "data.name",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data.site",
+         "takes": "text or null",
+         "required": true
+        },
+        {
+         "name": "data.answered_at",
+         "takes": "object",
+         "required": true,
+         "says": "Where the answer goes: a program on the person's own computer, or a site."
+        },
+        {
+         "name": "data.answered_at.kind",
+         "takes": "site or computer",
+         "required": true
+        },
+        {
+         "name": "data.answered_at.name",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data.roles",
+         "takes": "list of admin, analyst or viewer",
+         "required": true,
+         "says": "What it may be let do: no more than who is asked."
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 400,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "AGENT_REFUSED"
+       ]
+      }
+     ]
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/agents",
+     "role": "viewer",
+     "says": "Let it act for you, up to a role that is not above yours, or say no; the answer is where your browser takes that. Only a person signed in says this.",
+     "query": [],
+     "body": [
+      {
+       "name": "response_type",
+       "takes": "text, at most 4000 characters",
+       "required": true,
+       "says": "`code`"
+      },
+      {
+       "name": "client_id",
+       "takes": "text, at most 4000 characters",
+       "required": true,
+       "says": "Which program asks"
+      },
+      {
+       "name": "redirect_uri",
+       "takes": "text, at most 4000 characters",
+       "required": true,
+       "says": "Where it is answered"
+      },
+      {
+       "name": "code_challenge",
+       "takes": "text, at most 4000 characters",
+       "required": true,
+       "says": "What shows, later, that the program that collects is the one that asked (S256)"
+      },
+      {
+       "name": "code_challenge_method",
+       "takes": "text, at most 4000 characters",
+       "required": true,
+       "says": "`S256`"
+      },
+      {
+       "name": "resource",
+       "takes": "text, at most 4000 characters",
+       "required": true,
+       "says": "What it is to act on: the address of this server for agents"
+      },
+      {
+       "name": "role",
+       "takes": "admin, analyst or viewer or null",
+       "required": true,
+       "says": "The most it may do; `null` says no"
+      },
+      {
+       "name": "state",
+       "takes": "text, at most 4000 characters",
+       "required": false,
+       "says": "Its own mark, given back as it is"
+      },
+      {
+       "name": "scope",
+       "takes": "text, at most 4000 characters",
+       "required": false,
+       "says": "Not used: its person says what it may do"
+      }
+     ],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "data",
+         "takes": "object",
+         "required": true
+        },
+        {
+         "name": "data.goes_to",
+         "takes": "text",
+         "required": true
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 400,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "AGENT_REFUSED"
+       ]
+      },
+      {
+       "status": 403,
+       "media": [],
+       "fields": [],
+       "codes": []
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/agents",
+     "role": "viewer",
+     "says": "The agents that may act for you, the last used first.",
+     "query": [],
+     "body": [],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "data",
+         "takes": "list of ShownAgent",
+         "required": true
+        }
+       ],
+       "codes": []
+      }
+     ]
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/v1/agents/:id",
+     "role": "viewer",
+     "says": "End one of your agents, or anyone’s as an admin: what it gets in with stops working at once.",
+     "query": [],
+     "body": [],
+     "answers": [
+      {
+       "status": 204,
+       "media": [],
+       "fields": [],
+       "codes": []
+      },
+      {
+       "status": 404,
+       "media": [],
+       "fields": [],
+       "codes": []
+      }
+     ]
     }
    ]
   },
@@ -6420,7 +6994,7 @@
      "method": "GET",
      "path": "/api/v1/users/:id/access",
      "role": "admin",
-     "says": "What an account can get in with now: each open session and each API key. End one with `DELETE /api/v1/auth/sessions/{id}`, revoke the other with `DELETE /api/v1/api-keys/{id}`.",
+     "says": "What an account can get in with now: each open session, each API key and each agent that acts for it. They are ended with `DELETE /api/v1/auth/sessions/{id}`, `/api/v1/api-keys/{id}` and `/api/v1/agents/{id}`.",
      "query": [],
      "body": [],
      "answers": [
@@ -6491,6 +7065,11 @@
          "takes": "text or null",
          "required": true,
          "says": "Optional ISO-8601 expiry timestamp. `null` means no expiry."
+        },
+        {
+         "name": "data.agents",
+         "takes": "list of ShownAgent",
+         "required": true
         }
        ],
        "codes": []
@@ -10859,6 +11438,23 @@
    ]
   },
   {
+   "name": "OAuthError",
+   "says": "What went wrong for a program, in the form its library reads (RFC 6749, 5.2).",
+   "of": [],
+   "fields": [
+    {
+     "name": "error",
+     "takes": "invalid_request, invalid_grant, invalid_client_metadata or unsupported_grant_type",
+     "required": true
+    },
+    {
+     "name": "error_description",
+     "takes": "text",
+     "required": true
+    }
+   ]
+  },
+  {
    "name": "OpenSession",
    "says": "A browser or a device signed in to an account.",
    "of": [],
@@ -13079,6 +13675,50 @@
      "takes": "text",
      "required": false,
      "says": "Of an entity: `file`, `function`, `api_route`, …"
+    }
+   ]
+  },
+  {
+   "name": "ShownAgent",
+   "says": "An agent of a person's, as a list shows it: never what it gets in with.",
+   "of": [],
+   "fields": [
+    {
+     "name": "id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "createdAt",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "name",
+     "takes": "text",
+     "required": true,
+     "says": "What it calls itself, and the site that says so when one does."
+    },
+    {
+     "name": "site",
+     "takes": "text or null",
+     "required": true
+    },
+    {
+     "name": "role",
+     "takes": "admin, analyst or viewer",
+     "required": true,
+     "says": "The most it may do; never more than its person may, whenever it is used."
+    },
+    {
+     "name": "lastUsedAt",
+     "takes": "text or null",
+     "required": true
+    },
+    {
+     "name": "owner",
+     "takes": "text",
+     "required": false
     }
    ]
   },

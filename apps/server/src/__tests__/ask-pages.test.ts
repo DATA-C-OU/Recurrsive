@@ -20,7 +20,7 @@ const addressOf = (file: string): string => `/${relative(APP, file).replace(/\/?
 
 const LEFT_OUT = new Map([
   ['/login', 'signing in'], ['/setup', 'the first account'], ['/link', 'an invitation, or a new password'],
-  ['/account', 'the person\'s own account'], ['/projects', 'the list of projects by an older address'], ['/ask', 'where the answer is read'],
+  ['/account', 'the person\'s own account'], ['/projects', 'the list of projects by an older address'], ['/ask', 'where the answer is read'], ['/connect', 'where an agent asks to be let in'],
 ]);
 
 describe('the pages an answer links to', () => {

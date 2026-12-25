@@ -31,7 +31,7 @@ export default function McpPage() {
       intro={
         <p>
           Recurrsive speaks the Model Context Protocol, in its newest version and the ones before. Your server does it itself: an
-          agent needs its address and a key. A program beside your agent does it for the directories of your machine. Between them
+          agent needs its address, and asks you. A program beside your agent does it for the directories of your machine. Between them
           they have {MCP.tools.length} tools, {MCP.resources.length} resources and {MCP.prompts.length} prompts, all printed below
           from what they tell a client.
         </p>
@@ -39,37 +39,40 @@ export default function McpPage() {
     >
       <Section title="Connect it to your server">
         <p>
-          Nothing to install. Make a key under <em>Your account → API keys</em> and give your agent the address of your server&apos;s
-          API with <code>/mcp</code> after it. The key acts as you, never above your current role: the agent is only shown
-          the tools you may use, and what it does is in the audit trail under your name and its own.
+          Nothing to install and no key to copy. <em>Agents</em>, in your dashboard, has the line for your agent with your own address in it: the address of
+          the dashboard with <code>/mcp</code> after it.
         </p>
-        <Code label="Claude Code">{`claude mcp add --transport http recurrsive https://recurrsive.example.com/mcp \\
-  --header "X-API-Key: <api key>"`}</Code>
-        <p>Clients that keep their servers in a file take the same address, and find the key in each person&apos;s environment, so a team can commit the file:</p>
-        <Code label="Claude Code and VS Code: .mcp.json">{`{
+        <Code label="Claude Code">{`claude mcp add --transport http recurrsive https://recurrsive.example.com/mcp`}</Code>
+        <p>
+          Then type <code>/mcp</code> in Claude Code, choose recurrsive and sign in. Your dashboard opens and asks what the agent may do: read; read and
+          decide; or, for an admin, administer as well. It acts as you, up to that and never above your current role; it is only shown the tools it may use,
+          and what it does is in the audit trail under your name and its own. You see your agents under <em>Agents</em>, and end one with a press.
+        </p>
+        <Code label="VS Code: .mcp.json">{`{
   "mcpServers": {
-    "recurrsive": {
-      "type": "http",
-      "url": "https://recurrsive.example.com/mcp",
-      "headers": { "Authorization": "Bearer \${RECURRSIVE_API_KEY}" }
-    }
+    "recurrsive": { "type": "http", "url": "https://recurrsive.example.com/mcp" }
   }
 }`}</Code>
         <Code label="Cursor (Grok Build): .cursor/mcp.json">{`{
   "mcpServers": {
-    "recurrsive": {
-      "url": "https://recurrsive.example.com/mcp",
-      "headers": { "Authorization": "Bearer \${env:RECURRSIVE_API_KEY}" }
-    }
+    "recurrsive": { "url": "https://recurrsive.example.com/mcp" }
   }
 }`}</Code>
-        <Code label="Codex: .codex/config.toml">{`[mcp_servers.recurrsive]
-url = "https://recurrsive.example.com/mcp"
-bearer_token_env_var = "RECURRSIVE_API_KEY"`}</Code>
+        <Code label="Codex: .codex/config.toml, then codex mcp login recurrsive">{`[mcp_servers.recurrsive]
+url = "https://recurrsive.example.com/mcp"`}</Code>
         <p>
-          The key goes in <code>X-API-Key</code> or as a bearer token, whichever your client sends. On a server with several projects, <code>?project=</code> and
+          These files hold no secret, so a team can commit them. On a server with several projects, <code>?project=</code> and
           a project&apos;s slug after the address says which one is meant when nobody names one.
         </p>
+      </Section>
+
+      <Section title="Where nobody can sign in">
+        <p>
+          A pipeline, or a client that does not know how to ask, takes an API key from <em>Your account → API keys</em>, in <code>X-API-Key</code> or as a
+          bearer token. The key acts as you, never above your current role.
+        </p>
+        <Code label="Claude Code, with a key">{`claude mcp add --transport http recurrsive https://recurrsive.example.com/mcp \\
+  --header "X-API-Key: <api key>"`}</Code>
       </Section>
 
       <Section title="Give it the directories of your machine">

@@ -13,7 +13,7 @@ import { useAssistant } from "@/hooks/useAssistant";
 import { useKept } from "@/hooks/useKept";
 import { getOpportunities } from "@/lib/api";
 import { isActive, navFor, projectNavFor } from "@/lib/navigation";
-import { isPublicPage } from "@/lib/public-pages";
+import { standsAlone } from "@/lib/public-pages";
 import { plural } from "@/lib/format";
 
 /** One row of the sidebar: as high as a finger on a phone, as a line of a dense tool beside a mouse. */
@@ -28,7 +28,7 @@ export default function Sidebar() {
   const [width, setWidth] = useKept("sidebar", ["wide", "narrow"]);
   const collapsed = width === "narrow";
   const [mobileOpen, setMobileOpen] = useState(false);
-  const isPublic = isPublicPage(pathname);
+  const alone = standsAlone(pathname);
   const assistant = useAssistant();
 
   // Inside a project: its pages (while it loads too), and once it is known to have been analyzed the count of
@@ -40,7 +40,7 @@ export default function Sidebar() {
   const opportunityTotal = useLiveApi(
     () => getOpportunities({ status: 'open', limit: 1, project: countRef ?? '' }),
     [countRef],
-    { enabled: !isPublic && !!user && !!countRef },
+    { enabled: !alone && !!user && !!countRef },
   );
 
   // Escape closes the mobile drawer.
@@ -53,7 +53,7 @@ export default function Sidebar() {
     return () => document.removeEventListener("keydown", onKey);
   }, [mobileOpen]);
 
-  if (isPublic || !user) return null;
+  if (alone || !user) return null;
 
   const sections = projectRef ? projectNavFor(projectRef, current?.name) : navFor(user.role, assistant?.answers);
   const total = countRef ? opportunityTotal.data?.total : undefined;

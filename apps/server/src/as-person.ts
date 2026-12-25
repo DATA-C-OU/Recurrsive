@@ -10,6 +10,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Connection } from '@recurrsive/tools';
 import type { AuthUser } from './middleware/auth.js';
+import { FROM_WITHIN } from './within.js';
 
 /** Who a request is made by, and a connection to this server's routes as them. */
 export interface Person {
@@ -39,7 +40,7 @@ export function personOf(app: FastifyInstance, request: FastifyRequest, client: 
       async send({ method, path, headers, body }) {
         const res = await app.inject({
           method: METHOD.parse(method), url: path, remoteAddress: request.ip,
-          headers: { ...headers, ...own, 'user-agent': client },
+          headers: { ...headers, ...own, ...FROM_WITHIN, 'user-agent': client },
           ...(body === undefined ? {} : { payload: body }),
         });
         return { status: res.statusCode, statusText: res.statusMessage, text: res.body };

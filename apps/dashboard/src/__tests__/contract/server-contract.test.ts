@@ -15,7 +15,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer as createHttpServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -288,6 +288,21 @@ describe('the dashboard\'s API client against the real server', () => {
     const key = await call('createApiKey', 'contract key');
     await call('getApiKeys');
     await call('revokeApiKey', key.id);
+
+    // An agent asks, is let in and is ended
+    const redirect = 'http://localhost:1/callback';
+    const verifier = 'v'.repeat(43);
+    const registered = (await app.inject({ method: 'POST', url: '/oauth/register', payload: { client_name: 'An agent', redirect_uris: [redirect] } })).json() as { client_id: string };
+    const asks = {
+      response_type: 'code', client_id: registered.client_id, redirect_uri: redirect, resource: 'https://app.example.test/mcp',
+      code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
+    };
+    await call('getAgentAsking', asks);
+    const code = new URL(await call('answerAgent', asks, 'viewer')).searchParams.get('code') ?? '';
+    await app.inject({ method: 'POST', url: '/oauth/token', payload: { grant_type: 'authorization_code', code, client_id: asks.client_id, redirect_uri: redirect, code_verifier: verifier } });
+    const [agent] = await call('getAgents');
+    expect(agent).toMatchObject({ name: 'An agent', role: 'viewer' });
+    await call('endAgent', agent!.id);
     await call('getSessions');
     // A second session of the same account, to revoke one and then the others
     await issueSessionToken({ id: (await api.getMe()).id, role: 'admin', username: 'contract-admin' }, undefined, 'password');

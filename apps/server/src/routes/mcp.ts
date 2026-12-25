@@ -18,7 +18,8 @@ import { createRemoteServer } from '@recurrsive/tools/mcp';
 import { personOf } from '../as-person.js';
 import { hasMinRole } from '../middleware/rbac.js';
 import { mayComeFrom } from '../origins.js';
-import { publicAddress } from '../public-address.js';
+import { addressAsked, publicAddress } from '../public-address.js';
+import { whereToAsk } from './agents.js';
 
 /** What the server says back, in the protocol's own form. */
 interface McpAnswer {
@@ -52,12 +53,14 @@ export async function registerMcpRoutes(app: FastifyInstance): Promise<void> {
     // What a tool does asks for its own role, on its own route, and is written in the audit trail there
     config: { access: 'viewer', changes: false },
     schema: { body: MESSAGE },
+    // Whoever is not let in is told where to ask
+    onSend: async (request, reply) => { if (reply.statusCode === 401) reply.header('WWW-Authenticate', whereToAsk(request)); },
   }, async (request, reply) => {
     // The protocol asks it: a page of another site, opened in somebody's browser, does not speak to a server that browser can reach
     if (!mayComeFrom(request.headers.origin)) return reply.status(403).send({ error: 'Forbidden', message: 'A web page of this address may not connect here: CORS_ORIGIN lists the ones that may.' });
 
     const agent = typeof request.headers['user-agent'] === 'string' ? ` (${request.headers['user-agent'].slice(0, 100)})` : '';
-    const address = publicAddress(request);
+    const address = addressAsked(request) ?? publicAddress(request);
     const { role, connection } = personOf(app, request, `recurrsive-mcp/${VERSION}${agent}`, address);
     const project = request.projectSelector;
 

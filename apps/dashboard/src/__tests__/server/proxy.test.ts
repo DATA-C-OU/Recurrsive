@@ -9,6 +9,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { GET, POST } from '../../app/api/v1/[...path]/route';
+import { GET as wellKnown } from '../../app/.well-known/[...path]/route';
+import { POST as mcp } from '../../app/mcp/route';
+import { POST as oauth } from '../../app/oauth/[step]/route';
 import { BUILD_COMMIT_HEADER, contentSecurityPolicy, proxy, socketSource } from '../../proxy';
 import { SESSION_COOKIE } from '../../lib/server/session';
 import nextConfig from '../../../next.config';
@@ -132,6 +135,37 @@ describe('API proxy route', () => {
     expect(fetchMock.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal);
     expect(res.status).toBe(504);
     expect(await res.json()).toMatchObject({ error: 'Gateway Timeout', message: 'The Recurrsive API server did not answer within 60 s.' });
+  });
+});
+
+describe('the addresses agents use', () => {
+  beforeEach(() => fetchMock.mockReset());
+
+  it('go to the server, told at which address they were asked, and never with the session of the browser', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(new Response('{}', { status: 401, headers: { 'www-authenticate': 'Bearer resource_metadata="x"' } })));
+    const asked = req('/mcp?project=web', { method: 'POST', cookie: VALID, site: 'cross-site', body: {} });
+    asked.headers.set('x-forwarded-host', 'app.example.test');
+    asked.headers.set('x-forwarded-proto', 'https');
+    const res = await mcp(asked);
+    expect([res.status, res.headers.get('www-authenticate')]).toEqual([401, 'Bearer resource_metadata="x"']);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toMatch(/\/mcp\?project=web$/);
+    const headers = init.headers as Headers;
+    expect([headers.get('authorization'), headers.get('cookie'), headers.get('x-forwarded-host'), headers.get('x-forwarded-proto')]).toEqual([null, null, 'app.example.test', 'https']);
+
+    // Straight to the dashboard, with nothing before it: the host it was asked at
+    await oauth(new NextRequest('http://localhost:3100/oauth/token', { method: 'POST', headers: { host: 'localhost:3100' }, body: 'grant_type=refresh_token' }), { params: Promise.resolve({ step: 'token' }) });
+    const direct = fetchMock.mock.calls[1]![1].headers as Headers;
+    expect([direct.get('x-forwarded-host'), direct.get('x-forwarded-proto')]).toEqual(['localhost:3100', 'http']);
+  });
+
+  it('are those and no others: the rest of the server is not reached through them', async () => {
+    expect((await oauth(req('/oauth/authorize', { method: 'POST' }), { params: Promise.resolve({ step: 'authorize' }) })).status).toBe(404);
+    expect((await wellKnown(req('/.well-known/security.txt'), params('security.txt'))).status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+    // and need no session: an agent has none
+    for (const path of ['/mcp', '/oauth/token', '/.well-known/oauth-authorization-server']) expect(proxy(req(path)).headers.get('location'), path).toBeNull();
+    expect(proxy(req('/connect?client_id=x')).headers.get('location')).toContain('/login?redirect=%2Fconnect%3Fclient_id%3Dx');
   });
 });
 

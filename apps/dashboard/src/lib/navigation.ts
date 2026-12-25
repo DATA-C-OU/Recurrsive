@@ -10,6 +10,7 @@ import type { LucideIcon } from 'lucide-react';
 import {
   Activity,
   BookCheck,
+  Bot,
   Calendar,
   CircleDot,
   Clock,
@@ -58,6 +59,7 @@ export const WORKSPACE_NAV: readonly NavSection[] = [
     items: [
       { href: '/', label: 'Projects', icon: FolderGit2, keywords: ['repository', 'analyze', 'home', 'add'] },
       { href: '/ask', label: 'Ask', icon: MessageCircleQuestionMark, asks: true, keywords: ['assistant', 'question', 'conversations', 'chat', 'ai'] },
+      { href: '/agents', label: 'Agents', icon: Bot, keywords: ['mcp', 'connect', 'claude code', 'cursor', 'codex', 'vs code', 'coding agent', 'integration'] },
       { href: '/scheduling', label: 'Schedules', icon: Calendar, keywords: ['cron', 'reports'] },
       { href: '/rules', label: 'Rules', icon: BookCheck, keywords: ['catalog', 'precision'] },
       { href: '/settings', label: 'Settings', icon: Settings, keywords: ['analysis', 'repository access', 'push', 'deployment'] },

@@ -11,6 +11,7 @@
 import type { FastifyInstance } from 'fastify';
 
 import { registerAskRoutes } from './ask.js';
+import { registerAgentRoutes } from './agents.js';
 import { registerMcpRoutes } from './mcp.js';
 import { registerHealthRoutes } from './health.js';
 import { registerSetupRoutes } from './setup.js';
@@ -100,4 +101,5 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await registerSSORoutes(app);
   await registerAskRoutes(app);
   await registerMcpRoutes(app);
+  await registerAgentRoutes(app);
 }

@@ -9,7 +9,9 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import * as S from '../schemas.js';
 import { createLogger, plural } from '@recurrsive/core';
+import { agentsOf, endAgentsOf } from '../agents/grants.js';
 import { forgetConversationsOf } from '../ask/conversations.js';
+import { shownAgent } from './agents.js';
 import { listApiKeys } from '../middleware/api-keys.js';
 import { authMiddleware, type AuthUser } from '../middleware/auth.js';
 import { forgetLinksOf } from '../middleware/links.js';
@@ -53,8 +55,8 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string } }>('/api/v1/users/:id/access', admin, async (request, reply) => {
     const user = await findUserById(request.params.id);
     if (!user) return notFound(reply);
-    const [sessions, apiKeys] = await Promise.all([openSessions(user.id), listApiKeys(user.id)]);
-    return reply.status(200).send({ data: { sessions: sessions.map((s) => sessionShown(s, asker(request).sessionId)), apiKeys: apiKeys.map((k) => ({ ...k, owner: user.username })) } });
+    const [sessions, apiKeys, agents] = await Promise.all([openSessions(user.id), listApiKeys(user.id), agentsOf(user.id)]);
+    return reply.status(200).send({ data: { sessions: sessions.map((s) => sessionShown(s, asker(request).sessionId)), apiKeys: apiKeys.map((k) => ({ ...k, owner: user.username })), agents: agents.map(shownAgent) } });
   });
 
   /** Sign an account out of every browser it is signed in to. Its API keys go on. */
@@ -111,7 +113,7 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
       if (err instanceof AccountConflictError) return conflict(reply, err);
       throw err;
     }
-    await Promise.all([forgetLinksOf(id), forgetConversationsOf(id)]);
+    await Promise.all([forgetLinksOf(id), forgetConversationsOf(id), endAgentsOf(id)]);
 
     logger.info(`Admin deleted user '${id}'`);
     return reply.status(200).send({ data: { id }, message: 'User deleted' });
