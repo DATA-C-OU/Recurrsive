@@ -83,13 +83,18 @@ describe('how many rules the product says it has', () => {
     expect(said.analyzers).toBeGreaterThan(2);
   });
 
+  it('the package\'s README lists each rule of each analyzer', () => {
+    const table = [...readFileSync(resolve(ROOT, 'packages/analyzers/README.md'), 'utf8').matchAll(/^\| `([\w-]+)`[^|]*\| ([\w, -]+) \|$/gm)].map(([, id, rules]) => [id, rules!.split(', ')]);
+    expect(table).toEqual(ANALYZER_DEFINITIONS.map((a) => [a.id, a.rules.map((r) => r.id.slice(r.id.indexOf('.') + 1))]));
+  });
+
   it('the README and the website say of how many of the rules that read code Go is checked by, and name each', () => {
     const readCode = allRules().filter((rule) => rule.languages !== undefined);
     const go = readCode.filter((rule) => rule.languages!.includes('go')).map((rule) => rule.id).sort();
     // What each is called where a person reads it: a rule that comes to read Go is one to name
     const named: Record<string, RegExp> = {
       'api.duplicate-route': /duplicate routes/, 'api.spec-drift': /drift from an OpenAPI description/, 'architecture.change-coupling': /files that change together|what the git history says of the code/,
-      'architecture.complex-function': /complex functions/, 'architecture.hotspot': /hotspots|what the git history says of the code/, 'architecture.knowledge-concentration': /code only one person changes|what the git history says of the code/,
+      'architecture.complex-function': /complex functions/, 'architecture.copied-function': /copied functions/, 'architecture.hotspot': /hotspots|what the git history says of the code/, 'architecture.knowledge-concentration': /code only one person changes|what the git history says of the code/,
       'docs.undocumented-env-vars': /undocumented variables/, 'reliability.http-call-without-timeout': /HTTP requests that may wait without end/, 'reliability.swallowed-error': /dropped errors/,
       'security.request-chooses-server-url': /choosing the address the server connects to/, 'security.shell-command-from-input': /given to a shell/, 'security.sql-built-from-input': /request data written into SQL/,
       'security.tls-verification-disabled': /certificates that are not checked/,

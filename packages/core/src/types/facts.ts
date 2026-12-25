@@ -119,6 +119,15 @@ export interface SymbolFact {
   complexity: number;
   parameterCount: number;
   /**
+   * What a function's code is, without comments and layout: a fingerprint of
+   * its parameters and body, and of what the names in it stand for in its
+   * file; and how many names, values and signs it has. Two with one
+   * fingerprint are one function written twice. `calls` are the functions it
+   * calls that its file neither declares nor imports: in Go, those another
+   * file of its package declares. Absent for what is no function.
+   */
+  written?: { hash: string; tokens: number; calls?: string[] };
+  /**
    * The parameters a function checks: its code says what the value it is
    * handed there, or something it took from it, may be (a schema's parse, a
    * function named for checking, a test of its kind). For a parameter that

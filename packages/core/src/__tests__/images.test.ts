@@ -41,12 +41,14 @@ function importsOf(text: string): string[] {
   return found.map((m) => m[1] ?? m[2] ?? m[3] ?? '');
 }
 
-/** The workspace directory a path outside the app falls in (`packages/brand`), as the repository lays them out. */
-function workspaceDir(path: string): string {
-  return path.split('/').slice(0, 2).join('/');
+/** The file an import names, in the workspace: as it is written, or with the ending it leaves out. */
+function fileNamed(path: string): string {
+  const file = ['', '.ts', '.tsx', '/index.ts'].map((ending) => `${path}${ending}`).find((p) => existsSync(join(ROOT, p)) && statSync(join(ROOT, p)).isFile());
+  if (!file) throw new Error(`${path} is imported, and is not in the repository`);
+  return file;
 }
 
-/** Every path of the workspace outside the app that the app reads: its imports that leave its directory, and its run-time workspace packages. */
+/** Every path of the workspace outside the app that the app reads: the files its imports name outside its directory, and its run-time workspace packages. */
 function readsFromWorkspace(app: string): string[] {
   const out = new Set<string>();
   // An app's scripts are run by a person in the repository, and are no part of its build
@@ -54,7 +56,7 @@ function readsFromWorkspace(app: string): string[] {
   for (const file of sources(join(ROOT, app)).filter((path) => !path.startsWith(scripts))) {
     for (const spec of importsOf(readFileSync(file, 'utf8'))) {
       const target = posix(relative(ROOT, resolve(dirname(file), spec)));
-      if (!target.startsWith(`${app}/`) && !target.startsWith('..')) out.add(workspaceDir(target));
+      if (!target.startsWith(`${app}/`) && !target.startsWith('..')) out.add(fileNamed(target));
     }
   }
   const manifest = JSON.parse(readFileSync(join(ROOT, app, 'package.json'), 'utf8')) as { dependencies?: Record<string, string> };
@@ -97,8 +99,9 @@ describe('what each image is built from', () => {
 
   it('reads what the apps read from the workspace', () => {
     // the shared brand tokens, imported by both frontends' stylesheets, and the server's workspace packages
-    expect(readsFromWorkspace('apps/dashboard')).toContain('packages/brand');
-    expect(readsFromWorkspace('apps/website')).toContain('packages/brand');
+    // and how every surface writes, a file of the core that the dashboard reads as it is
+    expect(readsFromWorkspace('apps/dashboard')).toEqual(expect.arrayContaining(['packages/brand/tokens.css', 'packages/core/src/words.ts']));
+    expect(readsFromWorkspace('apps/website')).toContain('packages/brand/tokens.css');
     expect(readsFromWorkspace('apps/server')).toEqual(expect.arrayContaining(['packages/core', 'packages/engine']));
     expect(importsOf('@import "../../../../packages/brand/tokens.css";\nimport x from "../y.js";\nconst z = require("./z")')).toEqual(['../../../../packages/brand/tokens.css', '../y.js', './z']);
     expect(copiedBy('COPY --from=deps /app/node_modules ./node_modules\nCOPY apps/web/ ./apps/web/\nCOPY a b ./\nCOPY . .')).toEqual(['apps/web', 'a', 'b', '.']);

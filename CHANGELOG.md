@@ -16,7 +16,7 @@ they remain in the git history.
   TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used
   by the CLI, the server and MCP: the same code gives the same IDs, ranking
   and output.
-- 54 rules in 11 analyzers, each stating its detection precision and basis;
+- 55 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
 - The list of projects says which one needs someone first, and why: whether
   each passes its gate, what it asks ("2 came back, 5 to decide") and the one
@@ -54,6 +54,11 @@ they remain in the git history.
   documented commands and uses what they host. **Upgrading** a machine that ran
   the earlier file: its volumes are those of the project `docker`, so add
   `COMPOSE_PROJECT_NAME=docker` to `.env` to go on with them.
+- A rule for copied code: a function written the same in several product files
+  of TypeScript, JavaScript, Python or Go (`architecture.copied-function`),
+  whatever each copy is called and however it is laid out. What the names in
+  it stand for counts too: the same words that call another `query` of their
+  own file are no copy. `recurrsive change` says it of a copy a change adds.
 - The Rules page, and `GET /api/v1/rules` (`found`), say what each rule found
   in the projects here and what was decided of it: open, accepted, fixed,
   rejected as a false positive or as not worth doing, with the link to each.

@@ -117,7 +117,7 @@ Always build from the root with `pnpm build`; Turborepo parallelises and caches.
 | --- | --- |
 | `packages/core` | Types and schemas (entities, facts, findings, opportunities), IDs, calibration |
 | `packages/engine` | The pipeline: inventory, extraction (TypeScript compiler, tree-sitter for Python and Go), graph build, suppressions, `analyzeProject()`, the gate, production metrics |
-| `packages/analyzers` | The rule framework and the 54 rules in 11 analyzers |
+| `packages/analyzers` | The rule framework and the 55 rules in 11 analyzers |
 | `packages/opportunities` | Opportunity building, ranking, decisions and outcome reconciliation, SARIF |
 | `packages/graph` | The SQLite knowledge graph: what each entity is connected to, what depends on it, search |
 | `packages/reasoning` | Optional language-model explanations with a grounding guard |

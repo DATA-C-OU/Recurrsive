@@ -9,7 +9,7 @@
  * a clean result.
  */
 
-import { listed } from './utils/text.js';
+import { listed } from './words.js';
 
 /** A framework that answers HTTP requests, by the name an analysis gives it (`frameworks` in the facts). */
 export interface WebFramework {

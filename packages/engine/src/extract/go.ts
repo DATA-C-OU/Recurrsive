@@ -30,6 +30,7 @@ import { holdsSql, runsAsSql } from './sql-text.js';
 import type { SyntaxNode } from './syntax-tree.js';
 import { treeOf } from './tree-parser.js';
 import { UrlGuards } from './url-guard.js';
+import { moduleOfGo, writtenGo, type WrittenCode } from './written.js';
 
 /** A function handed the name of a variable takes few arguments. */
 const MOST_ASKED = 6;
@@ -45,6 +46,8 @@ const isExported = (name: string): boolean => /^\p{Lu}/u.test(name);
 class GoFile {
   readonly out: FileFacts = noFacts();
   private readonly scopes: GoScopes;
+  /** What each function's code is, told by the file it is in. */
+  private readonly written: WrittenCode;
   private readonly names: GoNames;
   private readonly routes: GoRoutes;
   private readonly requests: GoRequests;
@@ -60,6 +63,7 @@ class GoFile {
 
   constructor(private readonly path: string, private readonly content: string, private readonly root: SyntaxNode, private readonly followed: boolean) {
     this.scopes = new GoScopes(root);
+    this.written = moduleOfGo(root);
     this.names = new GoNames(path, this.scopes);
     const loc = (n: SyntaxNode): FactLocation => this.loc(n);
     this.routes = new GoRoutes({ path, names: this.names, loc, out: this.out });
@@ -191,6 +195,7 @@ class GoFile {
       id: stableId('symbol', this.path, q), kind: fn.type === 'method_declaration' ? 'method' : 'function',
       name: isNamed ? last : `function at line ${l.line}`, qualifiedName: `${this.path}#${q}`, loc: l,
       exported: fn.type !== 'func_literal' && isExported(last), async: false, lineCount, complexity, parameterCount: parametersOf(fn).length,
+      ...writtenGo(fn, last, this.written),
       ...(gives !== undefined && !BUILT_IN.has(gives) && fn.type !== 'func_literal' ? { returns: gives } : {}),
       ...(answers ? { answers } : {}),
     };

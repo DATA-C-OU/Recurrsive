@@ -8,7 +8,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import OpportunityDetail from '../../components/opportunity-detail';
 import { CodeBlock, placeName } from '../../components/code-block';
 import { Places } from '../../components/cases';
-import { inlinePieces } from '../../components/inline';
+import { inlinePieces } from '../../../../../packages/core/src/words';
 import { highlightLines } from '../../lib/highlight';
 import { codeLanguageOf } from '../../lib/code-language';
 import type { OpportunityCase, PlaceWithCode } from '../../lib/api';

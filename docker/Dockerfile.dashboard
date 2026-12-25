@@ -44,6 +44,8 @@ COPY apps/dashboard/ ./apps/dashboard/
 # the app's imports)
 COPY packages/brand/ ./packages/brand/
 COPY packages/pages/ ./packages/pages/
+# How every surface writes counts, hours and code in a sentence: one file, which imports nothing
+COPY packages/core/src/words.ts ./packages/core/src/words.ts
 
 WORKDIR /app/apps/dashboard
 

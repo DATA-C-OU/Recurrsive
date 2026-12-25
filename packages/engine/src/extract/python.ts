@@ -29,6 +29,7 @@ import { asksForUnchecked, MOST_BEFORE, offersUnchecked } from './tls-choice.js'
 import { UrlGuards } from './url-guard.js';
 import { readDjango } from './python-django.js';
 import { pythonSavedOver } from './python-saved-over.js';
+import { moduleOfPython, writtenPython, type WrittenCode } from './written.js';
 
 /** A node of the file's tree, as the extractor reads it (./syntax-tree.ts). */
 type TSNode = SyntaxNode;
@@ -231,6 +232,8 @@ class PythonFile {
   readonly out: FileFacts = noFacts();
   /** A local name → the module it was imported from. */
   private readonly importedFrom = new Map<string, string>();
+  /** What each function's code is, told by the file it is in. */
+  private readonly written: WrittenCode;
   /** The variables the file gives its own environment a value it works out for. */
   private readonly workedOut = new Set<EnvVarFact>();
   private readonly clients = new Map<string, { provider: LlmProvider; timeout: Presence }>();
@@ -247,6 +250,7 @@ class PythonFile {
 
   constructor(private readonly path: string, private readonly content: string, /** The file's syntax tree: what module-level code is read from. */ private readonly root: TSNode, private readonly followed: boolean) {
     this.carried = new PythonCarried(root, this.importedFrom);
+    this.written = moduleOfPython(root);
     this.declared = (name) => this.carried.scopes.declaredAtTop(name);
     this.calls = new PythonCallRecorder(this.out, (callee) => this.carried.named(callee), (n) => this.loc(n));
     this.routes = new PythonRoutes({ path, declared: this.declared, importedFrom: this.importedFrom, loc: (n) => this.loc(n), out: this.out });
@@ -454,7 +458,7 @@ class PythonFile {
       async: isAsync,
       lineCount: (l.endLine ?? l.line) - l.line + 1, complexity: isFn ? pythonComplexity(n) : 0,
       parameterCount: isFn ? (n.childForFieldName('parameters')?.namedChildren.filter((p) => p.text !== 'self' && p.text !== 'cls').length ?? 0) : 0,
-      ...declaredTypes(n, this.declared), ...(isFn ? this.routes.takesBody(n) : {}),
+      ...(isFn ? writtenPython(n, name, this.written) : {}), ...declaredTypes(n, this.declared), ...(isFn ? this.routes.takesBody(n) : {}),
     });
     const decorated = n.parent?.type === 'decorated_definition' ? n.parent : null;
     if (decorated) this.routes.decorated(n, decorated, q, this.around);

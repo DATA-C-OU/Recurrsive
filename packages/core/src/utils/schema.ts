@@ -10,7 +10,7 @@
  * @packageDocumentation
  */
 
-import { listed } from './text.js';
+import { listed } from '../words.js';
 
 type Schema = Readonly<Record<string, unknown>>;
 

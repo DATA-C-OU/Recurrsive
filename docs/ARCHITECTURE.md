@@ -733,7 +733,7 @@ rule keeps both numbers (`stated`, `judged`). Every finding's
 findings, or the estimate alone. `rule_basis` stays what the rule detects, so
 a change of judged counts is not a change of rule.
 
-There are 54 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
+There are 55 rules in 11 analyzers (`rules/index.ts`, `ANALYZER_DEFINITIONS`).
 Every rule that reads code names the languages it reads (`languages`; the
 compiler refuses one that does not), and a test finds something with each rule
 in each language it names. In a project with no code in any of them the rule is

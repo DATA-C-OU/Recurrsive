@@ -8,8 +8,19 @@ import type { FactLocation, PerformanceFact, ProjectFacts, WayStep } from '@recu
 import type { FactIndex, Rule, RuleHit } from './framework.js';
 import { commitEvidence, fileLoc, listedCommits, perFile, quantile, wholeFile } from './framework.js';
 import { CallGraph } from './call-graph.js';
+import { copiedFunctions, type SharedCopies } from './copies.js';
 import { asCall, callStep } from './request-data.js';
 import type { GraphNode, Reached } from './call-graph.js';
+
+/** `parseDate` (24 lines) is written the same in a.ts and b.ts; which of them exports it already is where to keep it. */
+function copiesInWords({ files, functions }: SharedCopies): string {
+  const shown = functions.slice(0, 3).map(([s]) => `\`${s!.name}\` (${plural(s!.lineCount, 'line')})`);
+  const more = functions.length - shown.length;
+  const where = listed(files.length > 4 ? [...files.slice(0, 3), plural(files.length - 3, 'more file')] : files);
+  const kept = functions.length === 1 ? functions[0]!.filter((s) => s.exported).map((s) => s.loc.file) : [];
+  return `${listed(more > 0 ? [...shown, `${counted(more)} more`] : shown)} ${functions.length === 1 ? 'is' : 'are'} written the same in ${where}`
+    + (kept.length === 1 ? `; it is exported by ${kept[0]} already.` : '.');
+}
 
 export const reliabilityRules: Rule[] = [
   {
@@ -558,6 +569,25 @@ export const architectureRules: Rule[] = [
     check: (facts, ix) => facts.files
       .filter((f) => f.lines >= 1500 && ix.isProduct(f.path) && f.language !== 'sql')
       .map((f): RuleHit => ({ key: f.path, message: `${f.path} has ${counted(f.lines)} lines.`, locations: [wholeFile(f.path, f.lines)], data: { lines: f.lines } })),
+  },
+  {
+    id: 'architecture.copied-function',
+    languages: ['js', 'python', 'go'],
+    title: 'The same function written in several files',
+    knownAs: ['duplicated code', 'code clone', 'copy and paste', 'CWE-1041'],
+    category: 'architecture',
+    severity: 'low',
+    precision: 0.85,
+    basis: 'In TypeScript, JavaScript, Python and Go. Functions and methods of 50 names, values and signs or more whose parameters and body are the same to the last one, in two product files or more, whatever each is called; comments, layout, trailing commas and the kind of quotes are left out. Functions that the same files share are one finding; one written inside another that is a copy is said with it. Copies that differ in a single name are not reported',
+    rationale: 'What is fixed in one copy stays wrong in the others, and nothing in either says that the others exist. Where it was measured, changes that reached some copies and not others were very frequent, and a significant number of them were faults (Juergens et al. 2009).',
+    fix: 'Keep one where every place that needs it can import it, and delete the others. Where they are meant to go separate ways, or live in parts that can share no code, suppress it with the reason.',
+    effort: { baseHours: 0.25, perOccurrenceHours: 0.25 },
+    check: (facts, ix) => copiedFunctions(facts.symbols, (file) => ix.isProduct(file)).map((shared) => ({
+      key: shared.files.join(' '),
+      message: copiesInWords(shared),
+      locations: shared.functions.flat().map((s) => s.loc),
+      data: { files: shared.files, functions: shared.functions.map(([first]) => ({ name: first!.name, lines: first!.lineCount, tokens: first!.written!.tokens })) },
+    })),
   },
   {
     id: 'architecture.unused-export',

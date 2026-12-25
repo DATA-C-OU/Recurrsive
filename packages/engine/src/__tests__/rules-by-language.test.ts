@@ -37,8 +37,17 @@ const analyzed = (root: string): Promise<AnalysisRun> => analyzeProject(root, { 
 const lines = (...text: string[]): string => `${text.join('\n')}\n`;
 const times = (n: number, each: (i: number) => string): string[] => Array.from({ length: n }, (_, i) => each(i));
 
+/** One function, for two files of a project to hold: in each language, more than a few names and lines. */
+const COPIED = {
+  ts: lines('export function owed(rows: Array<{ price: number; paid: boolean; due: string }>, today: string) {', '  let sum = 0;', '  for (const row of rows) {', '    if (row.paid || row.due > today) continue;', '    sum += row.price;', '  }', '  const rounded = Math.round(sum * 100) / 100;', '  return { sum: rounded, late: rounded > 0 };', '}'),
+  py: lines('def owed(rows, today):', '    total = 0', '    for row in rows:', '        if row.paid or row.due > today:', '            continue', '        total += row.price', '    rounded = round(total * 100) / 100', '    return {"sum": rounded, "late": rounded > 0, "rows": len(rows)}'),
+  go: (name: string) => lines(`package ${name}`, '', 'type Row struct { Price int; Paid bool; Due string }', '', 'func Owed(rows []Row, today string) (int, bool) {', '\tsum := 0', '\tfor _, row := range rows {', '\t\tif row.Paid || row.Due > today {', '\t\t\tcontinue', '\t\t}', '\t\tsum += row.Price', '\t}', '\treturn sum, sum > 0', '}'),
+};
+
 /** What the sample application does not show of TypeScript and JavaScript. */
 const TYPESCRIPT: Record<string, string> = {
+  'src/owed/orders.ts': COPIED.ts,
+  'src/owed/refunds.ts': COPIED.ts,
   ...Object.fromEntries(times(4, (i) => `src/models/m${i}.ts`).map((file) => [file, lines("import OpenAI from 'openai';", 'const client = new OpenAI({ timeout: 1000 });', "export const ask = (q: string) => client.chat.completions.create({ model: 'gpt-4.1', max_tokens: 9, messages: [{ role: 'user', content: q }] });")])),
   'src/more.ts': lines(
     "import express from 'express';",
@@ -82,6 +91,8 @@ const PYTHON: Record<string, string> = {
   '.env.example': 'KNOWN=1\n',
   'openapi.yaml': lines('openapi: 3.0.0', 'info: { title: t, version: "1" }', 'paths:', '  /items:', '    get: { responses: { "200": { description: ok } } }'),
   'app/__init__.py': '',
+  'app/owed_orders.py': COPIED.py,
+  'app/owed_refunds.py': COPIED.py,
   'app/first.py': lines('from app import second', '', '', 'def one():', '    return second.two()'),
   'app/second.py': lines('from app import first', '', '', 'def two():', '    return first.one()'),
   ...Object.fromEntries(times(4, (i) => `app/ask${i}.py`).map((file) => [file, lines('from openai import OpenAI', '', 'client = OpenAI(timeout=9)', '', '', 'def ask(q):', '    return client.chat.completions.create(model="gpt-4.1", max_tokens=9, messages=[{"role": "user", "content": q}])')])),
@@ -111,6 +122,8 @@ const PYTHON: Record<string, string> = {
 
 const GO: Record<string, string> = {
   'go.mod': 'module example.com/shop\n\ngo 1.23\n',
+  'orders/owed.go': COPIED.go('orders'),
+  'refunds/owed.go': COPIED.go('refunds'),
   '.env.example': 'KNOWN=1\n',
   'openapi.yaml': PYTHON['openapi.yaml']!,
   'main.go': lines(
