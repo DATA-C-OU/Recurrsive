@@ -5,8 +5,8 @@
  * so this is what every surface shows first.
  */
 
-import { addUnder, counted, FixStepSchema, listed, plural, placesWithCode, whyNoCode, type CodeSource, type Evidence, type Finding, type FixStep, type Opportunity, type PlaceWithCode, type Severity } from '@recurrsive/core';
-import { findingsOfRule, statementOf } from './builder.js';
+import { addUnder, counted, listed, plural, placesWithCode, whyNoCode, type CodeSource, type Evidence, type Finding, type FixStep, type Opportunity, type PlaceWithCode, type Severity } from '@recurrsive/core';
+import { findingsOfRule, statementOf, stepsIn } from './builder.js';
 import { ruleOf } from './outcomes.js';
 import { SEVERITY_WEIGHT } from './ranking.js';
 
@@ -69,8 +69,7 @@ const PLAIN_WORD = /^@?\w[\w.+/@-]*$/;
 export function stepsOf(findings: readonly Finding[]): OpportunityStep[] {
   const parts = new Map<string, Array<FixStep & { severity: Severity }>>();
   for (const f of findings) {
-    const its = FixStepSchema.array().safeParse(f.metadata?.['steps']);
-    for (const step of its.success ? its.data : []) if ((step.run?.with ?? []).every((word) => PLAIN_WORD.test(word))) addUnder(parts, step.key, { ...step, severity: f.severity });
+    for (const step of stepsIn(f)) if ((step.run?.with ?? []).every((word) => PLAIN_WORD.test(word))) addUnder(parts, step.key, { ...step, severity: f.severity });
   }
   /** What its findings weigh in the ranking, summed. */
   const weightOf = (its: ReadonlyArray<{ severity: Severity }>): number => its.reduce((sum, { severity }) => sum + (SEVERITY_WEIGHT[severity] ?? 0), 0);

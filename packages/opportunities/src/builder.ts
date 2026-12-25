@@ -2,7 +2,8 @@
  * Deterministic opportunity builder: findings → opportunities, without an LLM.
  *
  * One opportunity per rule (all of its occurrences), with:
- * - effort from the rule's stated formula (base + per-occurrence hours),
+ * - effort from the rule's stated formula (base + hours for each occurrence,
+ *   or for each change where one settles several of them),
  * - confidence from the detection precision of the underlying findings,
  * - a validation plan that re-checks the same rule,
  * - impact that is quantified only from collected evidence (see
@@ -13,6 +14,7 @@
 import type {
   EffortEstimate,
   Finding,
+  FixStep,
   ImpactQuantification,
   Opportunity,
   OpportunityCategory,
@@ -21,7 +23,7 @@ import type {
   Severity,
   ValidationPlan,
 } from '@recurrsive/core';
-import { addUnder, counted, estimated, stableId, nowISO, plural, type KnownName } from '@recurrsive/core';
+import { addUnder, counted, estimated, FixStepSchema, stableId, nowISO, plural, type KnownName } from '@recurrsive/core';
 import { SEVERITY_WEIGHT } from './ranking.js';
 
 const SEVERITY_ORDER: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
@@ -142,6 +144,26 @@ function validationPlanOf(ruleId: string, group: readonly Finding[], occurrences
   return validation;
 }
 
+/** The changes a finding asks for that others of its rule may ask for too, as its rule stated them. */
+export function stepsIn(f: Pick<Finding, 'metadata'>): FixStep[] {
+  const its = FixStepSchema.array().safeParse(f.metadata?.['steps']);
+  return its.success ? its.data : [];
+}
+
+const occurrencesOf = (f: Finding): number => Number((f.metadata as { occurrences?: number } | undefined)?.occurrences) || f.locations.length;
+
+/** How many changes fix these findings: one an occurrence, and one for all the findings that name the same change. */
+function changesToMake(group: readonly Finding[]): number {
+  const shared = new Set<string>();
+  let each = 0;
+  for (const f of group) {
+    const steps = stepsIn(f);
+    for (const { key } of steps) shared.add(key);
+    if (steps.length === 0) each += occurrencesOf(f);
+  }
+  return shared.size + each;
+}
+
 /** Group findings by rule and turn each group into a fully specified opportunity. */
 export function buildOpportunities(findings: Finding[], options: BuildOptions): Opportunity[] {
   const now = options.now ?? nowISO();
@@ -166,11 +188,12 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
       const each = problems === f.locations.length;
       return sum + (each ? f.locations.reduce((n, l) => n + SEVERITY_WEIGHT[l.severity ?? f.severity], 0) : SEVERITY_WEIGHT[f.severity] * problems);
     }, 0) * 10) / 10;
-    const occurrences = group.reduce((n, f) => n + (Number((f.metadata as { occurrences?: number } | undefined)?.occurrences) || f.locations.length), 0);
+    const occurrences = group.reduce((n, f) => n + occurrencesOf(f), 0);
     const files = new Set(locations.map((l) => l.file));
     const effortModel = m.effort ?? { baseHours: 1, perOccurrenceHours: 0.5 };
+    const changes = changesToMake(group);
     // The sum the rule's author's terms give, and the estimate it is: said at an estimate's precision, once, here
-    const summed = effortModel.baseHours + effortModel.perOccurrenceHours * occurrences;
+    const summed = effortModel.baseHours + effortModel.perOccurrenceHours * changes;
     const hours = estimated(summed);
     // Weighted by occurrences: one high-confidence hit should not be diluted by many weak ones.
     const confidence = Math.round((group.reduce((s, f) => s + f.confidence * f.locations.length, 0) / Math.max(1, locations.length)) * 100) / 100;
@@ -229,7 +252,7 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
       ...(m.rule_basis ? { rule_basis: m.rule_basis } : {}),
       ...(m.known_as ? { known_as: m.known_as } : {}),
       assumptions: [
-        `Effort = ${effortModel.baseHours}h + ${effortModel.perOccurrenceHours}h × ${plural(occurrences, 'occurrence')} ${Math.abs(hours - summed) < 1e-9 ? '=' : '≈'} ${hours}h (rule estimate, not measured).`,
+        `Effort = ${effortModel.baseHours}h + ${effortModel.perOccurrenceHours}h × ${changes === occurrences ? plural(occurrences, 'occurrence') : `${plural(changes, 'change')} for ${plural(occurrences, 'occurrence')}`} ${Math.abs(hours - summed) < 1e-9 ? '=' : '≈'} ${hours}h (rule estimate, not measured).`,
         `Confidence = detection precision of the rule (${m.confidence_basis ?? 'see rule'}), weighted by occurrences.`,
       ],
       tags: [ruleId, lead.category],

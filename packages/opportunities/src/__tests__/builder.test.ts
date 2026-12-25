@@ -60,6 +60,19 @@ describe('the effort an opportunity estimates', () => {
   });
 });
 
+describe('the effort where one change settles several findings', () => {
+  it('counts the change once for all of them, and an occurrence for each of the others', () => {
+    const step = (key: string) => ({ key, says: 'Do it.', about: ['a'] });
+    const effort = { baseHours: 0.5, perOccurrenceHours: 0.25 };
+    const its = (n: number, ...keys: string[]): Finding => ({ ...finding(n), metadata: { ...finding(n).metadata, effort, ...(keys.length > 0 ? { steps: keys.map(step) } : {}) } });
+    const made = (...findings: Finding[]) => { const [o] = buildOpportunities(findings, { project: 'sample', now: at }); return [o!.effort.estimated_hours, o!.assumptions![0]]; };
+    // One command for three, one upgrade two of them wait for, and one finding alone
+    expect(made(its(1, 'update'), its(2, 'update'), its(3, 'update'), its(4, 'kit'), its(5, 'kit', 'update'), its(6))).toEqual([1.3, 'Effort = 0.5h + 0.25h × 3 changes for 6 occurrences ≈ 1.3h (rule estimate, not measured).']);
+    // As many changes as findings: nothing is shared, and nothing more is said
+    expect(made(its(1, 'a'), its(2, 'b'))).toEqual([1, 'Effort = 0.5h + 0.25h × 2 occurrences = 1h (rule estimate, not measured).']);
+  });
+});
+
 describe('how severe each place of an opportunity is', () => {
   const two = (n: number, severity: Finding['severity'], locations: Finding['locations']): Finding => ({ ...finding(n), severity, locations, metadata: { ...finding(n).metadata, occurrences: locations.length, problems: locations.length } });
 

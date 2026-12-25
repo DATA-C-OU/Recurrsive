@@ -64,7 +64,7 @@ they remain in the git history.
   already, then the dependencies that keep others back, each with how many
   findings it is for. In the dashboard, the command line, the reports, the API
   (`steps`), MCP and the prompt for a coding agent. Packages to declare or to
-  take out have their command too.
+  take out have their command too. The effort counts such a change once.
 - Of a package installed in several versions, each is held to who it is there
   for: the version another dependency brings no longer points at your own
   declaration, nor counts as imported by the product. An override that holds a
