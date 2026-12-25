@@ -8,7 +8,7 @@ The previous roadmap marked every component "✅ Complete" without enforcement; 
 
 Updated on 2026-12-24 by the Master (`claude/code-on-the-page`), after #230. The hand-offs that stood here before are in this file's history; what they recorded is in the dated decisions and in "Known gaps" below. Who is working on what is not kept here: `node scripts/board.mjs` computes it from git.
 
-- **Production, last verified 2026-12-25**: the server, the dashboard and the website run `9bce26a` (#286), as `scripts/deployed.mjs` says. What was checked there is in each item's "In production", up to item 60 of "Decisions (2026-12-22)".
+- **Production, last verified 2026-12-25**: the server, the dashboard and the website run `378495a` (#287), as `scripts/deployed.mjs` says. What was checked there is in each item's "In production", up to item 60 of "Decisions (2026-12-22)".
 - **Merged on 2026-12-23 on the owner's word**: #171 to #195, the twenty-five that waited, in the order they had been tested in, then #196 to #206, which the release's own production check and what followed from it led to. The owner was asked whether to merge them without the code owner's review, publish the two images, deploy and check, and answered that the Master is responsible for the whole of Recurrsive and decides what is needed. Each was green on CI and reviewed by the Master alone; the tree `main` held after the twenty-five was the one the gate had passed on. What each does and how it was checked is its item in "Decisions (2026-12-22)". The merges of 2026-12-22 (#166 to #170, #29) are recorded in "Known gaps".
 - **Collaborators, 2026-12-24**: Rekio, new today, has #228 (what is applied above a route counts for the routes under it) and after it, on the same mechanism, a rule for write routes nothing guards; then Java, before C#: Spring declares its routes, validation and security by annotations and filter chains, so it takes the most from both. The Master goes on with the whole experience, asked by the owner on 2026-12-24 (item 60), and with what a Go type has of the types it embeds (item 59). How sessions talk is in AGENTS.md, "Talking to each other".
 - **Pull requests waiting for their authors, reviewed by the Master on 2026-12-23**: #220 (vulnerabilities a lockfile outside the product installs) and #221 (style tags, commands in a sandbox) each have a review with cases that reproduce what they would hide and the design that would be accepted.
@@ -853,6 +853,8 @@ The owner asked for the entire product to be understood, not only the code (ever
 
     *Found on the way*: a file that says of itself "This file is auto generated" was not told as generated, for want of the hyphen. Taking the words wherever they stand was wrong as well, and seen on the same projects: Alembic writes "commands auto generated" into migrations that people then edit.
 
+    **In production** (2026-12-25, #287, `378495a`): the three services run it, the server lists 56 rules with this one among them, and the website says 56. The projects there were analyzed before it.
+
     *Next*: say it of a change as it is made. `recurrsive change` does not ask the rules that read history; what a change rewrites and leaves elsewhere can be said before it is merged, when whoever made it still has the code in mind.
 
 101. **Ask: a person asks in their own words, and does what the pages do** (decided 2026-12-25, branch `claude/ask`; in work). The owner showed the first page of GitHub on a phone, which opens on a box to ask in, and named a second product of the company's to learn from. Recurrsive answers a person page by page, and an agent through 35 tools; a person who wants to know why a gate fails, what changed this week or whether a finding is real has to know which page says so.
@@ -868,6 +870,8 @@ The owner asked for the entire product to be understood, not only the code (ever
     - **It is measured before it is changed**: a set of questions with what a right answer has to hold and must never say, run before and after a change of its words, tools or model.
 
     *Not*: acting on its own or on a schedule, memory from one conversation to the next, the web.
+
+    **(1) One set of tools: built** (2026-12-25, branch `claude/server-tools`). The tools that ask a server are `@recurrsive/tools`: each says what it takes, what it does and which role it needs, and asks whatever connection the work it is part of runs through, so that MCP asks with the key of its environment and the server can ask itself as a person. Every tool about a project takes `project`; before, the environment of the MCP process named one for all of them. What only the local analysis could be asked is asked of a server too: findings, health, rules, production metrics, the map, an entity, and what depends on it (`GET /api/v1/graph/entities/:id/dependence`, one implementation with the local tools). 42 tools, 27 of them the server's.
 
 ## Phase 0 — Stop the bleeding (now)
 
