@@ -69,11 +69,12 @@ describe('a place', () => {
    * into a page as it is. A page that did would wrap it anywhere.
    */
   it('is put into a page through PlaceText alone', () => {
-    const STRAIGHT = /(?<![=$])\{(?:placeName\([^{}]*\)|(?:[\w?]+\.)+(?:file|location|qualified_name|at))\}/;
+    const STRAIGHT = /(?<![=$])\{(?:placeName\([^{}]*\)|(?:[\w?]+\.)+(?:file|location|qualified_name|first_place|at))\}/;
     expect(STRAIGHT.test('<code>{placeName(place)}</code>')).toBe(true);
     expect(STRAIGHT.test('<code className="x">{f.location}</code>')).toBe(true);
     expect(STRAIGHT.test('found in {e.source_location?.file}')).toBe(true);
     expect(STRAIGHT.test('at <code>{i.at}</code>')).toBe(true);
+    expect(STRAIGHT.test('<span className="truncate">{item.first_place}</span>')).toBe(true);
     // handed to the component, read into a key, or part of a template: not written
     expect(STRAIGHT.test('<PlaceText name={placeName(l)} />')).toBe(false);
     expect(STRAIGHT.test('<PlaceText name={f.location} />')).toBe(false);

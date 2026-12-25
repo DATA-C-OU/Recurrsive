@@ -99,6 +99,10 @@ they remain in the git history.
   takes a few milliseconds however far into the graph it is, and an analysis
   written again is a third faster, since an unchanged entity is no longer
   indexed again for search.
+- The Overview's rows read whole on a phone: what an opportunity is and where
+  come first on the whole width, how grave and how long under them, and its
+  place is never cut ("litellm/caching/caching_han…" named neither the file
+  nor the line).
 - On a phone, a notice keeps a line's worth of room for its words and puts
   what is pressed under them, and a path inside a sentence wraps between its
   parts where it broke in the middle of a name.

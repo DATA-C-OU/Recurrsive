@@ -101,6 +101,10 @@ describe('Overview: what to do now', () => {
     expect(link).toHaveAttribute('href', at('o3'));
     expect(link).toHaveTextContent(/Medium.*Outbound calls without a timeout.*src\/db\.ts:12.*Accepted.*2 h/);
     expect(link).not.toHaveTextContent('more place');
+    // Where it is stands whole, its line kept in one piece: cut short on a phone it named neither the file nor the line
+    const place = within(accepted).getByTestId('row-place');
+    expect(place.className).not.toContain('truncate');
+    expect(within(place).getByTestId('place-lines')).toHaveTextContent(':12');
     // What the analysis closed says what became of it, not where it was
     const fixed = screen.getByRole('list', { name: 'Fixed' });
     expect(fixed).toHaveTextContent('Verified by re-analysis: 3 → 0.');
