@@ -11,8 +11,8 @@
 
 import { plural } from '@recurrsive/core';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { apiGet, getBaseUrl, apiResourceError } from '../api.js';
-import type { ServerHealth } from '../server-types.js';
+import { apiGet, connection, apiResourceError } from '@recurrsive/tools';
+import type { ServerHealth } from '@recurrsive/tools';
 import { cell, markdownContents } from './markdown.js';
 
 function duration(seconds: number): string {
@@ -46,7 +46,7 @@ export function registerPlatformResources(server: McpServer): void {
       const lines = [
         '# Server status',
         '',
-        `**Server:** ${getBaseUrl()}`,
+        `**Server:** ${connection().address}`,
         `**Version:** ${cell(status.version)}`,
         `**Uptime:** ${duration(status.uptime_seconds)}`,
         `**Store:** ${cell(status.store)}`,

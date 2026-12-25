@@ -9,12 +9,13 @@
 
 import { Readable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
-import { EntityTypeSchema, RelationTypeSchema, type RelationType, counted } from '@recurrsive/core';
-import { partAt, type Part, type SystemMap, CONNECTIONS_SHOWN, type ConnectionDirection, graphExportFormatOf, GRAPH_EXPORT_FILE_TYPES, GRAPH_EXPORT_FORMATS } from '@recurrsive/graph';
+import { type Entity, EntityTypeSchema, RelationTypeSchema, type RelationType, counted } from '@recurrsive/core';
+import { dependence, DEPENDENCE_SHOWN, type ExtendedGraphClient, partAt, type Part, type SystemMap, CONNECTIONS_SHOWN, type ConnectionDirection, unnamedWords, graphExportFormatOf, GRAPH_EXPORT_FILE_TYPES, GRAPH_EXPORT_FORMATS } from '@recurrsive/graph';
 import { sendNoAnalysis } from './errors.js';
 import * as Q from './query.js';
 import { projectState } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { HttpError } from '../http-error.js';
 import { sendError } from '../middleware/error-handler.js';
 
 // ---------------------------------------------------------------------------
@@ -55,6 +56,14 @@ export const MAX_NEIGHBORS = 500;
 
 /** The kinds of entity and of relationship the graph holds: what a `type` filter takes. */
 const ENTITY_TYPE = Q.oneOf(EntityTypeSchema.options, 'Kind of entity');
+
+/** The entity a request names by its path, its qualified name, its id, or its name when only one has it. */
+async function entityNamed(graph: ExtendedGraphClient, word: string): Promise<Entity> {
+  const named = await graph.named(word);
+  if (named.entity) return named.entity;
+  const { says, candidates } = unnamedWords(word, named, 'GET /api/v1/graph/search finds them');
+  throw new HttpError(404, [says, candidates.map((e) => `${e.qualified_name} (${e.type}, ${e.id})`).join(', ')].filter(Boolean).join(' '), candidates.length > 0 ? 'SEVERAL_ENTITIES' : 'UNKNOWN_ENTITY');
+}
 
 // ---------------------------------------------------------------------------
 // Route registration
@@ -165,7 +174,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
   /**
    * GET /api/v1/graph/entities/:id
    *
-   * Retrieve a single entity by UUID, with what it is connected to: its own
+   * Retrieve a single entity by its id, its path or its qualified name, with what it is connected to: its own
    * relationships a kind at a time (one type, one way), each with its words
    * (`label`), how many there are (`total`) and the first of them with the
    * entity at the other end. The rest: `…/connections`, below.
@@ -183,16 +192,8 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
 
       try {
         const graph = state.getGraph();
-        const entity = await graph.getEntity(id);
-
-        if (!entity) {
-          return reply.status(404).send({
-            error: 'Not found',
-            message: `Entity ${id} not found`,
-          });
-        }
-
-        return reply.status(200).send({ data: { entity, connections: await graph.connections(id) } });
+        const entity = await entityNamed(graph, id);
+        return reply.status(200).send({ data: { entity, connections: await graph.connections(entity.id) } });
       } catch (err) {
         return sendError(request, reply, err, 'Failed to fetch entity by ID');
       }
@@ -234,10 +235,8 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
 
       try {
         const graph = state.getGraph();
-        if (!(await graph.getEntity(id))) {
-          return reply.status(404).send({ error: 'Not found', message: `Entity ${id} not found` });
-        }
-        return reply.status(200).send({ data: await graph.connections(id, request.query), limit, offset });
+        const entity = await entityNamed(graph, id);
+        return reply.status(200).send({ data: await graph.connections(entity.id, request.query), limit, offset });
       } catch (err) {
         return sendError(request, reply, err, 'Failed to fetch the connections of an entity');
       }
@@ -276,16 +275,8 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
       try {
         const graph = state.getGraph();
 
-        // Verify the entity exists
-        const entity = await graph.getEntity(id);
-        if (!entity) {
-          return reply.status(404).send({
-            error: 'Not found',
-            message: `Entity ${id} not found`,
-          });
-        }
-
-        const neighborhood = await graph.getNeighbors(id, depth, { limit: MAX_NEIGHBORS });
+        const entity = await entityNamed(graph, id);
+        const neighborhood = await graph.getNeighbors(entity.id, depth, { limit: MAX_NEIGHBORS });
 
         return reply.status(200).send({
           data: {
@@ -305,6 +296,40 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
         });
       } catch (err) {
         return sendError(request, reply, err, 'Failed to fetch entity neighbors');
+      }
+    },
+  );
+
+  /**
+   * GET /api/v1/graph/entities/:id/dependence
+   *
+   * What depends on an entity, directly and through others (`in`, the
+   * default: what a change of it could affect), or what it depends on
+   * (`out`): how many, of which kinds, and the nearest of them; with `to`,
+   * the shortest way from the one to the other.
+   */
+  app.get<{ Params: EntityParams; Querystring: { direction: ConnectionDirection; to?: string; limit: number } }>(
+    '/api/v1/graph/entities/:id/dependence',
+    {
+      preHandler: [authMiddleware],
+      schema: {
+        querystring: Q.queryOf({
+          direction: { ...Q.oneOf(['in', 'out'], 'What depends on it (`in`), or what it depends on (`out`)'), default: 'in' },
+          to: Q.text('Another entity, by its path, qualified name or id: the shortest way to it', 1000),
+          limit: Q.page(DEPENDENCE_SHOWN, 500).limit,
+        }),
+      },
+    },
+    async (request, reply) => {
+      const state = await projectState(request);
+      if (!state.isInitialized()) return sendNoAnalysis(reply);
+      const { direction, to, limit } = request.query;
+      try {
+        const graph = state.getGraph();
+        const [entity, other] = await Promise.all([entityNamed(graph, request.params.id), to === undefined ? undefined : entityNamed(graph, to)]);
+        return reply.status(200).send({ data: await dependence(graph, entity, direction, { limit, ...(other ? { to: other } : {}) }) });
+      } catch (err) {
+        return sendError(request, reply, err, 'Failed to follow what depends on an entity');
       }
     },
   );

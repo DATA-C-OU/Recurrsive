@@ -19,7 +19,7 @@ the order they are published.
 | --- | --- |
 | `@recurrsive/cli` | The `recurrsive` executable. What people install. |
 | `@recurrsive/mcp` | The `recurrsive-mcp` server for AI assistants. What people install. |
-| `@recurrsive/core`, `analyzers`, `opportunities`, `engine`, `graph`, `presentation`, `reasoning` | The libraries those two are built from, published so that they install. Their APIs are not a stable interface. |
+| `@recurrsive/core`, `analyzers`, `opportunities`, `engine`, `graph`, `presentation`, `reasoning`, `tools` | The libraries those two are built from, published so that they install. Their APIs are not a stable interface. |
 
 Why the libraries are published as they are, not bundled into the two: the
 files npm delivers are then the files the tests ran, with no second build to

@@ -11,8 +11,8 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { apiGet, apiResourceError } from '../api.js';
-import type { AnalyticsSummary, HealthScore } from '../server-types.js';
+import { apiGet, apiResourceError } from '@recurrsive/tools';
+import type { AnalyticsSummary, HealthScore } from '@recurrsive/tools';
 import { cell, markdownContents } from './markdown.js';
 
 /** How the health score moved since the run before, in words: `+3`, `-2`, `unchanged`; or that there is no run before. */

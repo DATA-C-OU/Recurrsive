@@ -14,7 +14,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { schemaFields, type SchemaField } from '@recurrsive/core';
 import { createServer } from './server.js';
-import { ROLE, WHERE } from './tools/define.js';
+import { ROLE, WHERE } from './tools/toolbox.js';
 
 /** A tool, as a client is told of it. */
 export interface ToolReference {

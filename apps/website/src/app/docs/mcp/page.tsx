@@ -62,7 +62,7 @@ export default function McpPage() {
           rows={[
             [<code key="v">RECURRSIVE_API_URL</code>, 'The address of the Recurrsive server the tools of the second list ask.'],
             [<code key="v">RECURRSIVE_API_KEY</code>, 'Your API key on it.'],
-            [<code key="v">RECURRSIVE_PROJECT</code>, 'The project they read, by id or slug. Needed once the server has several.'],
+            [<code key="v">RECURRSIVE_PROJECT</code>, 'The project they are about when a call does not name one with project, by id or slug.'],
             [<code key="v">RECURRSIVE_LLM_API_KEY</code>, 'A language model’s key, for the two tools that can ask one: analyze_project with include_reasoning, and explain_entity.'],
           ]}
         />

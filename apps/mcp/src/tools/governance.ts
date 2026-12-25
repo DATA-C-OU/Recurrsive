@@ -12,12 +12,11 @@
  */
 
 import * as path from 'node:path';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { analyzeChange, describeGateRules, describeGateVerdict, userFactCacheFile, type SideAnalysis } from '@recurrsive/engine';
 import { state } from '../state.js';
-import { errorResult, jsonResult, noAnalysisResult } from './result.js';
-import { defineTool, onThisMachine } from './define.js';
+import { defineTool, errorResult, jsonResult, onThisMachine, type Toolbox } from '@recurrsive/tools';
+import { noAnalysisResult } from './result.js';
 
 // ---------------------------------------------------------------------------
 // Tool Registration
@@ -26,13 +25,13 @@ import { defineTool, onThisMachine } from './define.js';
 /**
  * Register all governance tools with the MCP server.
  *
- * @param server - The MCP server instance to register tools on.
+ * @param box - Where they are put.
  */
-export function registerGovernanceTools(server: McpServer): void {
+export function registerGovernanceTools(box: Toolbox): void {
   // ── what_next ──────────────────────────────────────────────────────────
 
   defineTool(
-    server,
+    box,
     'what_next',
     onThisMachine(),
     'What to do now in the analyzed project, and why: `next` is the one thing to do next (what a person or an agent should start with), ' +
@@ -47,7 +46,7 @@ export function registerGovernanceTools(server: McpServer): void {
   // ── check_gate ─────────────────────────────────────────────────────────
 
   defineTool(
-    server,
+    box,
     'check_gate',
     onThisMachine(),
     'Whether the analyzed project passes its gate as it stands: the verdict `recurrsive analyze --gate` exits with. ' +
@@ -68,7 +67,7 @@ export function registerGovernanceTools(server: McpServer): void {
   // A base commit analyzed by the same rules gives the same findings: kept for the session, so asking again after an edit analyzes only the working tree
   const bases = new Map<string, SideAnalysis>();
   defineTool(
-    server,
+    box,
     'check_change',
     onThisMachine(),
     'What the working tree\'s change does against its base, before it lands: the findings it introduces (a new one, more places of one, or a place made more severe, such as a new route into an old command; each judged by the project\'s gate: ' +

@@ -102,7 +102,7 @@ Turborepo orders the builds from the workspace dependencies:
 ```
 core ─┬─► analyzers ──┐
       ├─► opportunities ─┼─► engine ─┐
-      ├─► graph · reasoning · presentation (presentation also uses opportunities and the engine)
+      ├─► graph · reasoning · presentation · tools (the last two also use opportunities and the engine)
       └──────────────────────────────┴─► cli · server · mcp
 dashboard and website talk to the server over HTTP only
 ```
@@ -122,6 +122,7 @@ Always build from the root with `pnpm build`; Turborepo parallelises and caches.
 | `packages/graph` | The SQLite knowledge graph: what each entity is connected to, what depends on it, search |
 | `packages/reasoning` | Optional language-model explanations with a grounding guard |
 | `packages/presentation` | Markdown, HTML and JSON reports |
+| `packages/tools` | What can be asked of a server, as tools an agent calls |
 | `apps/server` | Fastify API (REST and WebSocket), PostgreSQL or SQLite store |
 | `apps/dashboard` | Next.js dashboard |
 | `apps/cli` | Command-line interface |

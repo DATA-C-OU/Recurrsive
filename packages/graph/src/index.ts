@@ -58,6 +58,10 @@ export {
 
 export { circleWords, mapOf, mapWords, partAt, type Part, type PartsInput, type PartUse, type SystemMap } from './parts.js';
 
+// ─── What depends on what ────────────────────────────────────────────────────
+
+export { dependence, DEPENDENCE_SHOWN, isRecorded, unnamedWords, type Dependence } from './dependence.js';
+
 // ─── The graph as a file ─────────────────────────────────────────────────────
 
 export {

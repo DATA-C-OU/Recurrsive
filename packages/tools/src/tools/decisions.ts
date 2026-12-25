@@ -1,10 +1,7 @@
 /**
- * @module @recurrsive/mcp/tools/decisions
- *
- * The opportunities of the selected project on the Recurrsive server, and the
- * team's decisions on them. Server-backed. A decision recorded here is the
- * team's record, made as the API key's owner (an analyst or admin) and kept
- * in the audit trail: an accepted opportunity is the one the next analysis
+ * The opportunities of a project on the Recurrsive server, and the team's
+ * decisions on them. A decision recorded here is the team's record, made as
+ * whoever the connection is (an analyst or admin) and kept in the audit trail: an accepted opportunity is the one the next analysis
  * verifies, and, when the project is tracked in its repository's issues, the
  * one opened there; a rejection says whether the finding was wrong here,
  * which recalibrates its rule for the project.
@@ -13,17 +10,14 @@
  * - `get_server_opportunity` — one opportunity with its evidence, rank and issue
  * - `decide_opportunities` — record a decision on one or several: take on, mark the work done, set aside
  * - `undo_decisions` — take the latest decision back
- *
- * @packageDocumentation
  */
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { OpportunityCategorySchema, OpportunityStatusSchema, placeName, placeShown, renderExcerpt, SeveritySchema } from '@recurrsive/core';
 import { apiGet, apiGetList, apiPost, apiErrorResult } from '../api.js';
 import type { ServerOpportunity, ServerOpportunityWithCases } from '../server-types.js';
 import { errorResult, jsonResult } from './result.js';
-import { defineTool, onServer } from './define.js';
+import { defineTool, ofProject, type Toolbox } from './define.js';
 
 /** The statuses a person (or an agent acting for one) may set: "validated" is the next analysis's to set. */
 const DECIDABLE = OpportunityStatusSchema.options.filter((s) => s !== 'validated');
@@ -78,19 +72,19 @@ function inFull({ cases, evidence, locations, fix: _prompt, ...o }: ServerOpport
 }
 
 /**
- * Register the decision tools with the MCP server.
+ * Put the decision tools in a box.
  *
- * @param server - The MCP server instance to register tools on.
+ * @param box - Where they are put.
  */
-export function registerDecisionTools(server: McpServer): void {
+export function registerDecisionTools(box: Toolbox): void {
   defineTool(
-    server,
+    box,
     'list_server_opportunities',
-    onServer('viewer'),
-    'List the opportunities of the selected project on the Recurrsive server, in rank order (the highest priority open ' +
+    ofProject('viewer'),
+    'List the opportunities of a project on the Recurrsive server, in rank order (the highest priority open ' +
     'one first), as its latest analysis and the decisions recorded since leave them: id, rank, title, severity, category, ' +
     'status and where it is. Filter by status ("open" for those not yet resolved, or one status), category or severity. ' +
-    'These are the team\'s opportunities, with their decisions; get_opportunities reads an analysis run in this process instead.',
+    'These are the team\'s opportunities, with their decisions.',
     {
       status: z.enum([...OpportunityStatusSchema.options, 'open', 'closed']).optional().describe('One status, or "open" (not yet decided or resolved) or "closed"'),
       category: OpportunityCategorySchema.optional().describe('Only this category'),
@@ -112,10 +106,10 @@ export function registerDecisionTools(server: McpServer): void {
   );
 
   defineTool(
-    server,
+    box,
     'get_server_opportunity',
-    onServer('viewer'),
-    'Get one opportunity of the selected project on the Recurrsive server by its id (from list_server_opportunities): ' +
+    ofProject('viewer'),
+    'Get one opportunity of a project on the Recurrsive server by its id (from list_server_opportunities): ' +
     'what is wrong case by case with the code at each place and, where a rule followed calls or imports to it, the steps that lead there, each with its line (the 20 most severe cases; case_count says how many there are), recommendation, effort, impact, validation plan, rank and priority, the ' +
     'decision recorded on it with its reason, and the issue it is tracked in when its project is tracked in its ' +
     'repository\'s issues.',
@@ -134,11 +128,11 @@ export function registerDecisionTools(server: McpServer): void {
   const ids = z.array(z.string().min(1).max(64)).min(1).max(200).describe('The opportunities\' ids; one or several');
 
   defineTool(
-    server,
+    box,
     'decide_opportunities',
-    onServer('analyst', 'writes'),
-    'Record a decision on one or several opportunities of the selected project on the Recurrsive server, as the API key\'s ' +
-    'owner (analyst or admin; kept in the audit trail). "accepted" takes them on: the next analysis then verifies the fix, and ' +
+    ofProject('analyst', 'writes'),
+    'Record a decision on one or several opportunities of a project on the Recurrsive server, in the name of whoever ' +
+    'asks (kept in the audit trail). "accepted" takes them on: the next analysis then verifies the fix, and ' +
     'a project tracked in its repository\'s issues opens one for each. "in_progress" and "implemented" follow the work. ' +
     '"rejected" sets them aside and needs false_positive: true when the finding is wrong here (lowers the rule\'s ' +
     'confidence for the project), false when it is real but not worth doing; give the reason. "archived" sets them aside ' +
@@ -163,10 +157,10 @@ export function registerDecisionTools(server: McpServer): void {
   );
 
   defineTool(
-    server,
+    box,
     'undo_decisions',
-    onServer('analyst', 'writes'),
-    'Take back the latest decision on one or several opportunities of the selected project on the Recurrsive server, for a ' +
+    ofProject('analyst', 'writes'),
+    'Take back the latest decision on one or several opportunities of a project on the Recurrsive server, for a ' +
     'decision made by mistake: each is again as it was before it, its earlier reason included, and an issue the decision ' +
     'opened is closed. Only a decision made since the latest analysis can be undone; the audit trail keeps both.',
     { ids },

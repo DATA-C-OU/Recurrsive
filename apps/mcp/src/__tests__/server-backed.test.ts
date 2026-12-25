@@ -26,7 +26,7 @@ import { createServer as createApiServer } from '@recurrsive/server';
 import { issueSessionToken } from '@recurrsive/server/dist/middleware/auth.js';
 import { createUser } from '@recurrsive/server/dist/middleware/users.js';
 import { createServer as createMcpServer } from '../server.js';
-import { WEBHOOK_EVENTS, WEBHOOK_FORMATS } from '../server-types.js';
+import { WEBHOOK_EVENTS, WEBHOOK_FORMATS } from '@recurrsive/tools';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 const ENV_KEYS = ['RECURRSIVE_API_URL', 'RECURRSIVE_API_KEY', 'RECURRSIVE_API_TOKEN', 'RECURRSIVE_ALLOWED_PATHS', 'OUTBOUND_ALLOWED_HOSTS', 'JWT_SECRET'];
@@ -246,7 +246,7 @@ describe('configuration and credential errors', () => {
   it('RECURRSIVE_PROJECT names an unknown project: says how to choose one', async () => {
     const { text, isError } = await withEnv({ RECURRSIVE_PROJECT: 'no-such-project' }, () => callTool('get_timeline'));
     expect(isError).toBe(true);
-    expect(text).toMatch(/no project "no-such-project".*Set RECURRSIVE_PROJECT/);
+    expect(text).toMatch(/no project "no-such-project"\. Pass `project`.*or set RECURRSIVE_PROJECT/);
   });
 
   it('an unreachable server says to start it or set RECURRSIVE_API_URL', async () => {
@@ -564,6 +564,62 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     await toolJson('manage_webhook', { webhook_id: hook.id, action: 'delete' });
   });
 
+  it('the findings, by rule and by where, with what each says; and the health with what takes points off it', async () => {
+    const all = await toolJson('list_server_findings', { limit: 200 });
+    const direct = (await app.inject({ method: 'GET', url: '/api/v1/findings?limit=200', headers: adminAuth })).json() as { data: Array<{ id: string }>; total: number };
+    expect(all.total).toBe(direct.total);
+    expect(all.findings.map((f: { id: string }) => f.id)).toEqual(direct.data.map((f) => f.id));
+    const { rule } = all.findings[0];
+    const ofRule = await toolJson('list_server_findings', { rule });
+    expect(ofRule.findings.every((f: { rule: string }) => f.rule === rule)).toBe(true);
+    expect(ofRule.total).toBe(all.findings.filter((f: { rule: string }) => f.rule === rule).length);
+    // Asked where, a finding is given by its places there
+    const there = await toolJson('list_server_findings', { path: 'src/server.ts' });
+    expect(there.findings.length).toBeGreaterThan(0);
+    for (const f of there.findings) expect(f.at.every((at: string) => at.startsWith('src/server.ts'))).toBe(true);
+
+    const health = await toolJson('get_server_health');
+    expect(health).toMatchObject({ findings: all.total, formula: expect.stringContaining('100') });
+    expect(health.dimensions.every((d: { dimension: string; evidence: string[] }) => d.dimension && Array.isArray(d.evidence))).toBe(true);
+  });
+
+  it('the rules in short, by category and language, and one in full with what it found here', async () => {
+    const all = await toolJson('list_server_rules');
+    expect(all.total).toBeGreaterThan(50);
+    expect(Object.keys(all.rules[0]).sort()).toEqual(['category', 'enabled', 'found', 'id', 'languages', 'severity', 'title']);
+    const go = await toolJson('list_server_rules', { language: 'Go', category: 'security' });
+    expect(go.total).toBeLessThan(all.total);
+    expect(go.rules.every((r: { category: string; languages: string[] | null }) => r.category === 'security' && (r.languages === null || r.languages.includes('go')))).toBe(true);
+    const one = await toolJson('list_server_rules', { rule: 'security.insecure-random-token' });
+    expect(one).toMatchObject({ rationale: expect.any(String), fix: expect.any(String), precision: expect.any(Number) });
+    expect(one.found[0]).toMatchObject({ state: 'fixed' });
+    expect(await callTool('list_server_rules', { rule: 'no.such-rule' })).toMatchObject({ isError: true, text: expect.stringContaining('No rule has the id "no.such-rule"') });
+  });
+
+  it('the map, an entity by its path, and what a change of it could affect', async () => {
+    const map = await toolJson('map_server_project');
+    expect(map.parts.length).toBeGreaterThan(0);
+    expect(map.parts.reduce((n: number, p: { open_opportunities: number }) => n + p.open_opportunities, 0)).toBeGreaterThan(0);
+
+    const file = await toolJson('get_server_entity', { entity: 'src/db.ts' });
+    expect(file).toMatchObject({ name: 'src/db.ts', type: 'file' });
+    const importedBy = file.connections.find((c: { kind: string }) => c.kind === 'Imported by');
+    expect(importedBy.with.map((e: { name: string }) => e.name)).toContain('src/server.ts');
+
+    const affected = await toolJson('trace_server_entity', { entity: 'src/db.ts' });
+    expect(affected).toMatchObject({ direction: 'in', of: { name: 'src/db.ts' } });
+    expect(affected.nearest).toContainEqual(expect.objectContaining({ name: 'src/server.ts', steps: 1 }));
+    expect(affected.direct).toBe(importedBy.total);
+    const chain = await toolJson('trace_server_entity', { entity: 'src/server.ts', direction: 'out', to: 'src/db.ts' });
+    expect(chain.chain.map((e: { name: string }) => e.name)).toEqual(['src/server.ts', 'src/db.ts']);
+    expect((await toolJson('trace_server_entity', { entity: 'src/db.ts', direction: 'out', to: 'src/server.ts' })).chain).toBeNull();
+    expect(await callTool('get_server_entity', { entity: 'no/such/file.ts' })).toMatchObject({ isError: true, text: expect.stringContaining('Entity not found: no/such/file.ts') });
+  });
+
+  it('a project connected to no metrics says so', async () => {
+    expect(await toolJson('get_server_production')).toEqual({ source: null, read: null });
+  });
+
   it('register_webhook refuses an address the server may not call, with the server\'s reason', async () => {
     const { text, isError } = await callTool('register_webhook', { url: 'http://10.0.0.1/hook', events: ['analysis.complete'] });
     expect(isError).toBe(true);
@@ -581,31 +637,43 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(await withEnv({ RECURRSIVE_PROJECT: project.slug }, () => analyzed())).toMatchObject({ phase: 'complete', project_id: project.id, waiting: null });
     expect(await runs()).toBe(before + 1);
 
-    // Another target is asked for whatever project the tools read: a project by its slug, a directory by its address
+    // What is named is asked for whatever project the connection is for: a project by its slug, a repository by its address
     await withEnv({ RECURRSIVE_PROJECT: 'another-one' }, async () => {
-      for (const target of [project.slug, dir]) {
-        expect(await toolJson('start_analysis', { target, include_reasoning: false })).toMatchObject({ project: { id: project.id } });
+      for (const named of [{ project: project.slug }, { repository: dir }]) {
+        expect(await toolJson('start_analysis', { ...named, include_reasoning: false })).toMatchObject({ project: { id: project.id } });
         await analyzed(project.slug);
       }
       expect(await runs()).toBe(before + 3);
-      const refused = await callTool('start_analysis', { target: '/etc' });
+      const refused = await callTool('start_analysis', { repository: '/etc' });
       expect(refused).toMatchObject({ isError: true, text: expect.stringContaining('is not under an allowed directory') });
+      // Both at once say two things, and a project's slug is no repository
+      expect(await callTool('start_analysis', { project: project.slug, repository: dir })).toMatchObject({ isError: true, text: expect.stringContaining('not both') });
+      expect(await callTool('start_analysis', { repository: project.slug })).toMatchObject({ isError: true, text: expect.stringContaining('goes in `project`') });
     });
 
     // A project the server does not have is said as every server tool says it
     const unknown = await withEnv({ RECURRSIVE_PROJECT: 'no-such-project' }, () => callTool('start_analysis'));
     expect(unknown.isError).toBe(true);
-    expect(unknown.text).toMatch(/no project "no-such-project".*Set RECURRSIVE_PROJECT/);
+    expect(unknown.text).toMatch(/no project "no-such-project"\. Pass `project`.*or set RECURRSIVE_PROJECT/);
   });
 
-  it('with several projects, says to name one, and reads the one RECURRSIVE_PROJECT names', async () => {
+  it('with several projects, says to name one, and reads the one a tool is told, or else the one RECURRSIVE_PROJECT names', async () => {
     const analyzed = (await toolJson('list_projects')).projects[0];
     await api('POST', '/api/v1/projects', { name: 'second', repository: join(tmpdir(), 'mcp-second-project') });
     const unnamed = await callTool('get_timeline');
     expect(unnamed.isError).toBe(true);
-    expect(unnamed.text).toMatch(/several projects and none is named: set RECURRSIVE_PROJECT.*list_projects/);
+    expect(unnamed.text).toMatch(/several projects and none is named\. Pass `project`, an id or slug from list_projects \(or set RECURRSIVE_PROJECT/);
     expect(unnamed.text).toContain(analyzed.slug);
     const named = await withEnv({ RECURRSIVE_PROJECT: analyzed.slug }, () => callTool('get_timeline'));
     expect(named.isError).toBeFalsy();
+    // Told one, whatever the environment names; and every tool that is about one takes it
+    expect(await withEnv({ RECURRSIVE_PROJECT: 'second' }, () => callTool('get_timeline', { project: analyzed.slug }))).toEqual(named);
+    const { tools } = await client.listTools();
+    const takes = tools.filter((t) => t._meta?.['com.recurrsive/where'] === 'server' && 'project' in (t.inputSchema.properties ?? {})).map((t) => t.name).sort();
+    expect(takes).toEqual([
+      'compare_analysis_runs', 'decide_opportunities', 'export_report', 'get_analysis_brief', 'get_analysis_status', 'get_gate', 'get_inbox',
+      'get_server_entity', 'get_server_health', 'get_server_opportunity', 'get_server_production', 'get_timeline', 'list_server_findings',
+      'list_server_opportunities', 'map_server_project', 'search_codebase', 'start_analysis', 'trace_server_entity', 'undo_decisions',
+    ]);
   });
 });

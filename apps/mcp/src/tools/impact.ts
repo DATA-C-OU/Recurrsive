@@ -1,73 +1,45 @@
 /**
  * @module @recurrsive/mcp/tools/impact
  *
- * What depends on an entity (`analyze_impact`) and what an entity depends on
- * (`trace_dependency`): the same relationships (imports, package
- * dependencies and model use), followed transitively one way or the other.
- * Symbols inside a file have only "contains" edges (calls are not
- * extracted), so a function, class or endpoint is answered for its file, and
- * the answer says so.
+ * How the local tools say what depends on an entity (`analyze_impact`) and
+ * what an entity depends on (`trace_dependency`), as the graph answers both
+ * (`dependence`).
  *
  * @packageDocumentation
  */
 
-import { plural, type Entity, counted } from '@recurrsive/core';
-import { DEPENDENCE, type ExtendedGraphClient, type Reach } from '@recurrsive/graph';
+import { counted, plural, type Entity } from '@recurrsive/core';
+import { isRecorded, type Dependence } from '@recurrsive/graph';
 
-const TRACKED = new Set(['file', 'module', 'dependency', 'model']);
-/** Entities a list shows, the nearest ones: an answer's length is paid for by whoever reads it. */
-const SHOWN = 30;
-
-/** The entity whose dependence is recorded, and what was said about the choice; a sentence when there is none. */
-export async function answeredFor(graph: ExtendedGraphClient, asked: Entity): Promise<{ entity: Entity; notes: string[] } | string> {
-  if (TRACKED.has(asked.type)) return { entity: asked, notes: [] };
-  const file = (await graph.connections(asked.id, { direction: 'in', type: 'contains' }))[0]?.connections.find((c) => c.entity.type === 'file')?.entity;
-  if (!file) {
-    return `${asked.name} is a ${asked.type}: what depends on it, and what it depends on, is not recorded in the graph (calls between functions are not extracted), and no file contains it.`;
-  }
-  return {
-    entity: file,
-    notes: [`${asked.name} is a ${asked.type}; calls between functions are not extracted, so this answers for its file, ${file.qualified_name}. What holds for the file may not hold for this ${asked.type}.`],
-  };
-}
-
-/** What depends on the entity, directly or through others (`in`), or what it depends on (`out`). */
-export const dependenceOf = (graph: ExtendedGraphClient, entity: Entity, direction: 'in' | 'out'): Promise<Reach> =>
-  graph.reach(entity.id, { direction, types: DEPENDENCE });
-
-/** The entities reached, but for the one asked about: how many of each type, then the nearest of them. */
-function reachedLines(reached: Reach, title: string): string[] {
-  const others = reached.entities.filter((e) => reached.hops[e.id] !== 0);
-  const byType = new Map<string, number>();
-  for (const e of others) byType.set(e.type, (byType.get(e.type) ?? 0) + 1);
-  const shown = others.slice(0, SHOWN);
+/** The entities reached: how many of each type, then the nearest of them. */
+function reachedLines({ all, by_type, nearest }: Dependence, title: string): string[] {
   return [
     '| Type | Count |',
     '| --- | --- |',
-    ...[...byType.entries()].sort(([, a], [, b]) => b - a).map(([type, count]) => `| ${type} | ${count} |`),
+    ...by_type.map(({ type, count }) => `| ${type} | ${count} |`),
     '',
-    `## ${title} (${shown.length}${others.length > SHOWN ? ` of ${others.length}` : ''}, nearest first)`,
+    `## ${title} (${nearest.length}${all > nearest.length ? ` of ${all}` : ''}, nearest first)`,
     '',
-    ...shown.map((e) => `- **${e.qualified_name}** (${e.type}, ${reached.hops[e.id] === 1 ? 'direct' : `${reached.hops[e.id]} steps away`}) — \`${e.id}\``),
-    ...(others.length > SHOWN ? ['', `*… and ${counted(others.length - SHOWN)} more*`] : []),
+    ...nearest.map(({ entity: e, steps }) => `- **${e.qualified_name}** (${e.type}, ${steps === 1 ? 'direct' : `${steps} steps away`}) — \`${e.id}\``),
+    ...(all > nearest.length ? ['', `*… and ${counted(all - nearest.length)} more*`] : []),
   ];
 }
 
-/** How many entities were reached, directly and in all. */
-const reachOf = (reached: Reach): { direct: number; all: number } => {
-  const steps = Object.values(reached.hops).filter((n) => n > 0);
-  return { direct: steps.filter((n) => n === 1).length, all: steps.length };
-};
+/** What both answers begin with. */
+const headed = (title: string, { entity, notes }: Dependence): string[] => [
+  `# ${title}`,
+  '',
+  `**Entity:** ${entity.qualified_name} (\`${entity.type}\`) · **ID:** ${entity.id}`,
+  ...notes.map((n) => `> ${n}`),
+  '',
+];
 
-/** The answer: the entity, how many depend on it directly and in all, and which. */
-export function impactReport(entity: Entity, notes: readonly string[], dependents: Reach): string {
-  const { direct, all } = reachOf(dependents);
+/** The entity, how many depend on it directly and in all, and which. */
+export function impactReport(dependents: Dependence): string {
+  if (!isRecorded(dependents)) return dependents.notes.join(' ');
+  const { entity, direct, all } = dependents;
   return [
-    `# What depends on ${entity.name}`,
-    '',
-    `**Entity:** ${entity.qualified_name} (\`${entity.type}\`) · **ID:** ${entity.id}`,
-    ...notes.map((n) => `> ${n}`),
-    '',
+    ...headed(`What depends on ${entity.name}`, dependents),
     `- **Direct dependents:** ${direct}`,
     `- **All dependents (transitively):** ${all}`,
     '',
@@ -80,39 +52,21 @@ export function impactReport(entity: Entity, notes: readonly string[], dependent
   ].join('\n');
 }
 
-/** The shortest chain by which an entity depends on another: each entity on it, from the first to the last. */
-function chainTo(reached: Reach, target: string): Entity[] {
-  const byId = new Map(reached.entities.map((e) => [e.id, e]));
-  const chain: Entity[] = [];
-  for (let at: string | undefined = target; at !== undefined; at = reached.via[at]) {
-    const entity = byId.get(at);
-    if (entity) chain.unshift(entity);
-  }
-  return chain;
+/** Whether a chain leads to the entity asked for, and its steps. */
+function chainLines(target: Entity, chain: readonly Entity[]): string[] {
+  const answer = chain.length === 0 ? ['No: no chain of imports, package dependencies or model use leads to it.']
+    : chain.length === 1 ? ['It is the same entity.']
+      : [`Yes, ${chain.length === 2 ? 'directly' : `by ${plural(chain.length - 1, 'step')}`}. The shortest chain:`, '', ...chain.map((e, i) => `${i + 1}. **${e.qualified_name}** (${e.type}) — \`${e.id}\``)];
+  return [`## Does it depend on ${target.qualified_name}?`, '', ...answer, ''];
 }
 
 /** What an entity depends on, directly and through others; and, for a target, the shortest chain that leads to it. */
-export function dependencyReport(source: Entity, notes: readonly string[], dependencies: Reach, target?: Entity): string {
-  const { direct, all } = reachOf(dependencies);
-  const chain = target && dependencies.hops[target.id] !== undefined ? chainTo(dependencies, target.id) : [];
+export function dependencyReport(dependencies: Dependence, target?: Entity): string {
+  if (!isRecorded(dependencies)) return dependencies.notes.join(' ');
+  const { entity, direct, all } = dependencies;
   return [
-    `# What ${source.name} depends on`,
-    '',
-    `**Entity:** ${source.qualified_name} (\`${source.type}\`) · **ID:** ${source.id}`,
-    ...notes.map((n) => `> ${n}`),
-    '',
-    ...(target
-      ? [
-          `## Does it depend on ${target.qualified_name}?`,
-          '',
-          ...(chain.length === 0
-            ? ['No: no chain of imports, package dependencies or model use leads to it.']
-            : chain.length === 1
-              ? ['It is the same entity.']
-              : [`Yes, ${chain.length === 2 ? 'directly' : `by ${plural(chain.length - 1, 'step')}`}. The shortest chain:`, '', ...chain.map((e, i) => `${i + 1}. **${e.qualified_name}** (${e.type}) — \`${e.id}\``)]),
-          '',
-        ]
-      : []),
+    ...headed(`What ${entity.name} depends on`, dependencies),
+    ...(target ? chainLines(target, dependencies.chain ?? []) : []),
     `- **Direct dependencies:** ${direct}`,
     `- **All dependencies (transitively):** ${all}`,
     '',
