@@ -909,6 +909,14 @@ function codeInItsLanguages(facts: ProjectFacts, readers: readonly CodeReader[] 
     : { id: 'code', state: 'not_applicable', reason: `for ${names} code, which this project does not have` };
 }
 
+/** What the git history that was read lacks of what a rule needs of it, in words; undefined where it has it. */
+function lackingOfHistory(need: EvidenceNeedId, history: HistoryFact | undefined): string | undefined {
+  if (!history) return NO_HISTORY;
+  if (need === 'git.history.complete-window' && history.window.truncated) return HISTORY_SHORT;
+  if (need === 'git.history.versions' && !history.missedRepairs) return 'the clone does not hold the older versions of its files (it was made with --filter=blob:none)';
+  return undefined;
+}
+
 function evidenceFor(need: EvidenceNeedId, facts: ProjectFacts, rule: RuleEvidence): EvidenceRequirementResult {
   if (need === 'code') {
     if (facts.files.some((file) => file.parsed)) return codeInItsLanguages(facts, rule.languages);
@@ -942,14 +950,8 @@ function evidenceFor(need: EvidenceNeedId, facts: ProjectFacts, rule: RuleEviden
       ? { id: need, state: 'available' }
       : { id: need, state: 'unavailable', reason: `${plural(unread.length, 'file')} that can import what the rule reports ${unread.length === 1 ? 'was' : 'were'} not read (${byLanguage(unread)})` };
   }
-  if (!facts.history) return { id: need, state: 'unavailable', reason: NO_HISTORY };
-  if (need === 'git.history.complete-window' && facts.history.window.truncated) {
-    return { id: need, state: 'unavailable', reason: HISTORY_SHORT };
-  }
-  if (need === 'git.history.versions' && !facts.history.missedRepairs) {
-    return { id: need, state: 'unavailable', reason: 'the clone does not hold the older versions of its files (it was made with --filter=blob:none)' };
-  }
-  return { id: need, state: 'available' };
+  const lacks = lackingOfHistory(need, facts.history);
+  return lacks === undefined ? { id: need, state: 'available' } : { id: need, state: 'unavailable', reason: lacks };
 }
 
 export class RuleAnalyzer implements Analyzer {

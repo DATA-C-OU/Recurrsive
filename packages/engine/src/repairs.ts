@@ -16,7 +16,7 @@
  * knows the code to say: most copies are, some differ on purpose.
  */
 
-import { inTextOrder, isProgrammingLanguage } from '@recurrsive/core';
+import { batchProcess, inTextOrder, isProgrammingLanguage } from '@recurrsive/core';
 import type { FactLocation, FileFact, FileRole, MissedRepairFact } from '@recurrsive/core';
 import { git } from './git.js';
 import { languageOf, roleOf } from './inventory.js';
@@ -47,8 +47,9 @@ const AROUND = 20;
 const SHARED_AT_LEAST = 0.6;
 /** Code written in more places than this is how the project writes it, and a repair of one of them departed from it. */
 const LEFT_AT_MOST = 10;
-/** Files of commits asked of git at once: what one answer can hold is bounded. */
-const AT_ONCE = 64;
+/** Files of commits in one question to git, and questions asked side by side: what their answers can hold is bounded. */
+const FILES_ASKED = 64;
+const ASKED_AT_ONCE = 4;
 
 const NOT_ASKED: ReadonlySet<FileRole> = new Set<FileRole>(['test', 'fixture', 'example', 'generated', 'vendored', 'docs', 'migration', 'asset']);
 /** What is no programming language and is written by hand as code is: queries, scripts, containers, markup, templates, styles, and the workflows of a CI. */
@@ -307,6 +308,15 @@ export async function versionsLacking(root: string, repaired: readonly RepairedF
   return [...versions].sort();
 }
 
+/** The hunks of some files of repairing commits, asked of git in one question. */
+async function hunksAsked(root: string, some: readonly RepairedFile[]): Promise<ReturnType<typeof hunksOf>> {
+  const diff = await git(root, [
+    'diff-tree', '--stdin', '-r', '-p', `-U${CONTEXT}`, '--diff-filter=AM', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', '--diff-algorithm=myers',
+    '--src-prefix=a/', '--dst-prefix=b/', '--relative', '--format=%x1e%H', '--', ...new Set(some.map((r) => `:(literal)${r.path}`)),
+  ], `${[...new Set(some.map((r) => r.id))].join('\n')}\n`);
+  return hunksOf(diff, new Map(some.map((r) => [`${r.id}\n${r.path}`, r])));
+}
+
 /**
  * The repairs whose code from before them still stands elsewhere, newest
  * first, in the order the commits were read; undefined where the clone does
@@ -317,15 +327,8 @@ export async function versionsLacking(root: string, repaired: readonly RepairedF
 export async function missedRepairs(root: string, repaired: readonly RepairedFile[], files: ReadonlyMap<string, string>): Promise<MissedRepairFact[] | undefined> {
   const asked = repaired.filter((r) => files.has(r.now) && canMiss(r));
   if ((await versionsLacking(root, asked)).length > 0) return undefined;
-  const hunks: ReturnType<typeof hunksOf> = [];
-  for (let from = 0; from < asked.length; from += AT_ONCE) {
-    const some = asked.slice(from, from + AT_ONCE);
-    const diff = await git(root, [
-      'diff-tree', '--stdin', '-r', '-p', `-U${CONTEXT}`, '--diff-filter=AM', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', '--diff-algorithm=myers',
-      '--src-prefix=a/', '--dst-prefix=b/', '--relative', '--format=%x1e%H', '--', ...new Set(some.map((r) => `:(literal)${r.path}`)),
-    ], `${[...new Set(some.map((r) => r.id))].join('\n')}\n`);
-    for (const hunk of hunksOf(diff, new Map(some.map((r) => [`${r.id}\n${r.path}`, r])))) hunks.push(hunk);
-  }
+  const questions = Array.from({ length: Math.ceil(asked.length / FILES_ASKED) }, (_, i) => asked.slice(i * FILES_ASKED, (i + 1) * FILES_ASKED));
+  const hunks = (await batchProcess(questions, (some) => hunksAsked(root, some), { batchSize: ASKED_AT_ONCE })).flat();
   const added = new Map<number, Set<string>>();
   for (const { file, lines } of hunks) {
     const its = added.get(file.commit) ?? new Set<string>();
