@@ -22,7 +22,7 @@ import type {
   RuleFeedback,
   RuleExecutionResult,
 } from '@recurrsive/core';
-import { addUnder, keepCode, nowISO, plural, type CodePlace, type GateRulesInForce, type KeptCode, appendAll, wayPlaces } from '@recurrsive/core';
+import { addUnder, keepCode, nowISO, plural, type CodePlace, type GateRulesInForce, type KeptCode, appendAll, placesShownWith } from '@recurrsive/core';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { allRules, ANALYZER_DEFINITIONS, codeRead, createDefaultAnalyzers, notAskedFor, partialEvidence, viewsOf } from '@recurrsive/analyzers';
@@ -197,7 +197,7 @@ async function codeOf(facts: ProjectFacts, ranked: readonly Opportunity[], byWor
   for (const o of ranked) {
     const first = o.locations.slice(0, FIRST_PLACES);
     appendAll(places, first);
-    appendAll(places, wayPlaces(first));
+    appendAll(places, placesShownWith(first));
   }
   for (const o of ranked) appendAll(places, o.locations.slice(FIRST_PLACES));
   const here = new Set(facts.files.map((f) => f.path));

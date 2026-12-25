@@ -9,7 +9,7 @@
  */
 
 import { z } from 'zod';
-import type { SourceLocation, WayStep } from './types/opportunities.js';
+import type { PlaceBeside, SourceLocation, WayStep } from './types/opportunities.js';
 import { largest } from './utils/lists.js';
 import { counted, plural } from './words.js';
 import { redactSecrets } from './utils/secrets.js';
@@ -269,8 +269,8 @@ export function codeAt(kept: KeptCode | null | undefined, place: CodePlace): Cod
 /** What happens on a line of the way to a place. */
 export const stepAt = (says: string, { file, line }: { file: string; line: number }): WayStep => ({ says, file, start_line: line });
 
-/** The lines a way leads over, as places whose code is to be kept. */
-export const wayPlaces = (places: readonly SourceLocation[]): CodePlace[] => places.flatMap((p) => p.way ?? []);
+/** What is shown with some places, as places whose code is to be kept too: the lines the ways to them lead over, and those they are read beside. */
+export const placesShownWith = (places: readonly SourceLocation[]): CodePlace[] => places.flatMap((p) => [...(p.way ?? []), ...(p.beside ? [p.beside] : [])]);
 
 /** A way in one line: what happens at each step, and where. */
 export const wayShown = (way: readonly WayStep[]): string => way.map((step) => `${step.says} (${step.file}:${step.start_line})`).join(' → ');
@@ -278,6 +278,10 @@ export const wayShown = (way: readonly WayStep[]): string => way.map((step) => `
 /** Whether two places are reached the same way: by the same steps, or neither by any. */
 const sameWay = (a: readonly WayStep[] | undefined, b: readonly WayStep[] | undefined): boolean =>
   (a?.length ?? 0) === (b?.length ?? 0) && (a ?? []).every((step, i) => step.says === b![i]!.says && step.file === b![i]!.file && step.start_line === b![i]!.start_line);
+
+/** Whether two places are read beside the same one, or neither beside any. */
+const sameBeside = (a: PlaceBeside | undefined, b: PlaceBeside | undefined): boolean =>
+  a?.says === b?.says && a?.file === b?.file && a?.start_line === b?.start_line && a?.end_line === b?.end_line;
 
 /** One line as it was kept, without what it is indented by. */
 function lineAt(kept: KeptCode | null | undefined, { file, start_line: n }: WayStep): string | undefined {
@@ -290,9 +294,11 @@ function lineAt(kept: KeptCode | null | undefined, { file, start_line: n }: WayS
 export type PlaceAbout = { kind: 'file'; lines: number } | { kind: 'missing' } | { kind: 'project' };
 
 /** A place with the code kept for it, its address on the repository's host and what it is about, each when there is one. */
-export type PlaceWithCode = Omit<SourceLocation, 'way'> & {
+export type PlaceWithCode = Omit<SourceLocation, 'way' | 'beside'> & {
   /** How it is reached, each step with the line it is on and its address on the host, each when there is one. */
   way?: Array<WayStep & { text?: string; url?: string }>;
+  /** The place to read beside it, with the code there and its address on the host, each when there is one. */
+  beside?: PlaceBeside & { code?: CodeExcerpt; url?: string };
   code?: CodeExcerpt;
   url?: string;
   about?: PlaceAbout;
@@ -352,8 +358,8 @@ function together(places: readonly SourceLocation[], kept: KeptCode | null | und
     const near = last && stretch && first && end && last.place.file === next.file && stretch.from >= first.from
       && stretch.from <= end.to + 2 * CONTEXT + 1 && Math.max(end.to, stretch.to) - first.from + 1 + 2 * CONTEXT <= KEPT_SIZE.max
       && !aboutOf(next, kept) && !aboutOf(last.place, kept)
-      // What is said of one is said of all of them: how they are reached, and how severe they are
-      && sameWay(next.way, last.place.way) && next.severity === last.place.severity;
+      // What is said of one is said of all of them: how they are reached, what they are read beside, and how severe they are
+      && sameWay(next.way, last.place.way) && sameBeside(next.beside, last.place.beside) && next.severity === last.place.severity;
     if (!near) {
       out.push({ place: next, of: [next] });
       continue;
@@ -382,6 +388,11 @@ export function placesWithCode(places: readonly SourceLocation[], source: CodeSo
 
 function addressed(places: readonly PlaceWithCode[], { kept, repository, commit }: CodeSource, most: number): PlaceWithCode[] {
   const host = repository ? hostedRepository(repository) : null;
+  const besideWithCode = ({ says, file, start_line, end_line }: PlaceBeside): PlaceWithCode['beside'] => {
+    const at = { file, start_line, ...(end_line === undefined ? {} : { end_line }) };
+    const code = codeAt(kept, at);
+    return { says, ...at, ...(code ? { code } : {}), ...(host && commit ? { url: sourceUrl(host, commit, at) } : {}) };
+  };
   return places.map((place, i) => {
     const code = i < most ? codeAt(kept, place) : null;
     const about = aboutOf(place, kept);
@@ -392,7 +403,8 @@ function addressed(places: readonly PlaceWithCode[], { kept, repository, commit 
       const text = i < most && !again ? lineAt(kept, step) : undefined;
       return { says: step.says, file: step.file, start_line: step.start_line, ...(text !== undefined ? { text } : {}), ...(host && commit ? { url: sourceUrl(host, commit, step) } : {}) };
     });
-    return { ...place, ...(way ? { way } : {}), ...(code ? { code } : {}), ...(url ? { url } : {}), ...(about ? { about } : {}) };
+    const beside = place.beside && besideWithCode(place.beside);
+    return { ...place, ...(way ? { way } : {}), ...(beside ? { beside } : {}), ...(code ? { code } : {}), ...(url ? { url } : {}), ...(about ? { about } : {}) };
   });
 }
 

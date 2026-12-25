@@ -1,7 +1,7 @@
 {
  "made": {
   "on": "2026-12-25",
-  "by": "f1bd2e730e",
+  "by": "9bce26a1b1",
   "cores": 4
  },
  "example": {
@@ -12,9 +12,9 @@
    "repository": "https://github.com/OWASP/NodeGoat",
    "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8"
   },
-  "analyzed_at": "2026-12-25T15:50:34.838Z",
+  "analyzed_at": "2026-12-25T16:57:07.389Z",
   "findings": 8,
-  "rules": 54,
+  "rules": 55,
   "gate": {
    "verdict": "fail",
    "says": "3 open opportunities fail the gate (at or above \"high\")."
@@ -1789,7 +1789,7 @@
      ]
     }
    ],
-   "says": "── Fixed (1) ─────────────────────────────────────────\n\n  critical · Dynamic code evaluation · `security.dynamic-code-evaluation` · app/routes/contributions.js:32–34\n\nℹ 4 rules that read the git history are not asked of a change: they judge the branch.\n\n  This change introduces no finding and fixes 1 finding. It passes."
+   "says": "── Fixed (1) ─────────────────────────────────────────\n\n  critical · Dynamic code evaluation · `security.dynamic-code-evaluation` · app/routes/contributions.js:32–34\n\nℹ 5 rules that read the git history are not asked of a change: they judge the branch.\n\n  This change introduces no finding and fixes 1 finding. It passes."
   }
  },
  "projects": [
@@ -1837,21 +1837,21 @@
    "commit": "2ce4a9b3f6",
    "files": 1500,
    "lines": 71304,
-   "seconds": 7.7,
-   "findings": 120,
-   "opportunities": 28
+   "seconds": 7.2,
+   "findings": 121,
+   "opportunities": 29
   },
   {
    "name": "Recurrsive",
    "what": "this product, by itself",
    "language": "TypeScript",
    "repository": "https://github.com/DATA-C-OU/Recurrsive",
-   "commit": "f1bd2e730e",
-   "files": 1122,
-   "lines": 95438,
-   "seconds": 16.1,
-   "findings": 7,
-   "opportunities": 4
+   "commit": "9bce26a1b1",
+   "files": 1127,
+   "lines": 95773,
+   "seconds": 15.5,
+   "findings": 6,
+   "opportunities": 3
   }
  ]
 }

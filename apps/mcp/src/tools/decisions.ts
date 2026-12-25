@@ -68,6 +68,8 @@ function inFull({ cases, evidence, locations, fix: _prompt, ...o }: ServerOpport
         // How it is reached: each step, where it is and its line
         ...(l.way ? { way: l.way.map((step) => ({ says: step.says, at: `${step.file}:${step.start_line}`, ...(step.text ? { code: step.text } : {}) })) } : {}),
         ...(l.code ? { code: renderExcerpt(l.code) } : {}),
+        // What to read beside it: the copy that was repaired
+        ...(l.beside ? { beside: { says: l.beside.says, at: placeShown(l.beside).name, ...(l.beside.code ? { code: renderExcerpt(l.beside.code) } : {}) } } : {}),
         ...(l.url ? { url: l.url } : {}),
       })),
       ...(c.evidence.length > 0 ? { evidence: c.evidence } : {}),

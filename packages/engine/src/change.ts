@@ -17,7 +17,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { VERSION, inTextOrder, keepCode, knownName, placeNames, plural, wayPlaces, whyNoCode, type CodePlace, type Finding, type GateRulesInForce, type KeptCode, type KnownName, type Severity, counted } from '@recurrsive/core';
+import { VERSION, inTextOrder, keepCode, knownName, placeNames, placesShownWith, plural, whyNoCode, type CodePlace, type Finding, type GateRulesInForce, type KeptCode, type KnownName, type Severity, counted } from '@recurrsive/core';
 import { allRules } from '@recurrsive/analyzers';
 import { caseOf, type OpportunityCase } from '@recurrsive/opportunities';
 import { atCommit } from './at-commit.js';
@@ -354,7 +354,7 @@ async function addDetail(root: string, base: string, at: ChangeReport['head'], i
     const written = finding.locations.filter((l) => isWritten(l) || l.way?.some(isWritten));
     return [{ change, finding: written.length > 0 ? { ...finding, locations: written } : finding, onWrittenLines: written.length > 0 }];
   });
-  const places = parts.flatMap(({ finding }) => { const first = finding.locations.slice(0, MOST_PLACES); return [...first, ...wayPlaces(first)]; });
+  const places = parts.flatMap(({ finding }) => { const first = finding.locations.slice(0, MOST_PLACES); return [...first, ...placesShownWith(first)]; });
   const kept: KeptCode = head.codeOff ? { files: {}, off: head.codeOff } : await keepCode(places, (file) => readCheckoutLines(root, file));
   const rules = new Map(allRules().map((r) => [r.id, r]));
   for (const { change, finding, onWrittenLines } of parts) {
@@ -363,6 +363,7 @@ async function addDetail(root: string, base: string, at: ChangeReport['head'], i
     for (const place of said.locations) {
       if (uncommitted.has(place.file)) delete place.url;
       for (const step of place.way ?? []) if (uncommitted.has(step.file)) delete step.url;
+      if (place.beside && uncommitted.has(place.beside.file)) delete place.beside.url;
     }
     change.detail = {
       ...said, on_written_lines: onWrittenLines, fix: finding.suggested_fix ?? null, known_as: (rules.get(change.rule)?.knownAs ?? []).map(knownName),

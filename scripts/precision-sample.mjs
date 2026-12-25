@@ -43,7 +43,7 @@ const { analyzeProject } = await import(join(ROOT, 'packages/engine/dist/index.j
 const { allRules } = await import(join(ROOT, 'packages/analyzers/dist/index.js'));
 const basis = new Map(allRules().map((r) => [r.id, r.basis]));
 
-const dir = checkout(cache, url, commit);
+const dir = await checkout(cache, url, commit);
 const run = await analyzeProject(dir);
 
 /** Every reported location, with the sentence its finding said. */

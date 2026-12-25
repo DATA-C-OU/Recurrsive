@@ -130,7 +130,7 @@ for (const repo of corpus.repositories) {
     for (const p of passes) console.log(`  ${p.opportunity.reasoning.proposer.replace('rule:', '')} (rules at ${p.rulesAt}): ${[...p.want].join(', ')}`);
     continue;
   }
-  const dir = checkout(cache, repo.url, repo.commit);
+  const dir = await checkout(cache, repo.url, repo.commit);
   const context = codeContext(dir, (await analyzeProject(dir)).facts);
   await pool(passes, 4, async (p) => {
     // Only the labeled locations are shown, to the first reader and to the debate alike

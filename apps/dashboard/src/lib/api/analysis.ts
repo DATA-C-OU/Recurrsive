@@ -57,6 +57,16 @@ export interface WayStep {
   url?: string;
 }
 
+/** A place another is read beside: what stands there, where, and with its code and its address on the repository's host when they are known. */
+export interface PlaceBeside {
+  says: string;
+  file: string;
+  start_line: number;
+  end_line?: number;
+  code?: CodeExcerpt;
+  url?: string;
+}
+
 export interface SourceLocation {
   file: string;
   start_line?: number;
@@ -67,6 +77,8 @@ export interface SourceLocation {
   commit?: string;
   /** How what is wrong there is reached, when that is not at the place itself. */
   way?: WayStep[];
+  /** Another place to read beside it, where what is wrong shows only next to what is right. */
+  beside?: PlaceBeside;
   /** How severe it is there, when that is not what it is listed under says. */
   severity?: Severity;
 }

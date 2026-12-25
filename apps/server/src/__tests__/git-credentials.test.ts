@@ -95,6 +95,18 @@ describe('private repositories', () => {
     expect((await app.inject({ method: 'DELETE', url: `/api/v1/git-credentials/${encodeURIComponent(host)}`, headers: auth })).statusCode).toBe(204);
   });
 
+  it('fetches the older versions of files a rule reads, with the same token, and finds the copy a fix missed', async () => {
+    const sum = (name: string, skipped: string): string => `export function ${name}(rows) {\n  let sum = 0;\n  let seen = 0;\n  for (const row of rows) {\n    seen = seen + 1;\n    if (${skipped}) continue;\n    sum = sum + row.price * row.count;\n    note(seen, row.name, sum);\n  }\n  if (sum > LIMIT) throw new Error('over the limit');\n  report(seen, sum, rows.length);\n  return Math.round(sum * 100) / 100;\n}\n`;
+    await gitServer.commit({ 'src/orders.js': sum('orders', 'row.deleted'), 'src/refunds.js': sum('refunds', 'row.deleted') }, 'Two sums');
+    await gitServer.commit({ 'src/orders.js': sum('orders', 'row.deleted || row.archived') }, 'fix: archived orders were counted');
+    await app.inject({ method: 'PUT', url: `/api/v1/git-credentials/${encodeURIComponent(host)}`, headers: auth, payload: { token: TOKEN } });
+    expect(await analyze(`https://${host}/app.git`)).toEqual({ status: 202 });
+    const opportunities = (await app.inject({ method: 'GET', url: '/api/v1/opportunities?limit=50', headers: auth })).json().data as Array<{ tags: string[]; locations: Array<{ file: string; start_line: number; beside: { file: string; start_line: number } }> }>;
+    const [missed] = opportunities.filter((o) => o.tags.includes('reliability.fix-missed-copy'));
+    expect(missed?.locations).toMatchObject([{ file: 'src/refunds.js', start_line: 6, beside: { file: 'src/orders.js', start_line: 6 } }]);
+    expect((await app.inject({ method: 'DELETE', url: `/api/v1/git-credentials/${encodeURIComponent(host)}`, headers: auth })).statusCode).toBe(204);
+  });
+
   it('says what to do when a stored token can no longer be decrypted', async () => {
     await app.inject({ method: 'PUT', url: `/api/v1/git-credentials/${encodeURIComponent(host)}`, headers: auth, payload: { token: TOKEN } });
     const stored = await store.get<Record<string, unknown>>('git_credentials', host);

@@ -29,7 +29,7 @@ const SECONDS = PROJECTS.map((p) => p.seconds).sort((a, b) => a - b);
 const LOOKS_FOR: Readonly<Record<string, string>> = {
   ai: 'Model calls without a timeout or an output cap, answers parsed without a check, retired models, no observability.',
   security: 'Request data followed across functions and files into SQL, a command, evaluated code or an address the server connects to; committed credentials; queries that bypass access control; TLS checks turned off; CI actions that are not pinned.',
-  reliability: 'Files that keep needing fixes, outbound HTTP without a timeout, errors swallowed in silence, waits and retries that give up without saying so.',
+  reliability: 'Files that keep needing fixes, fixes that other copies of the code did not get, outbound HTTP without a timeout, errors swallowed in silence, waits and retries that give up without saying so.',
   performance: 'Independent awaits run one by one, and blocking work a request reaches through the call graph.',
   architecture: 'Complex code that changes often, files that always change together, code one person alone changes, import cycles, functions too complex to change safely, the same function written in several files, exported code nothing uses.',
   dependency: 'Imports that are not declared, dependencies nothing imports, version drift, no lockfile; installed versions with known vulnerabilities when you ask for the lookup.',

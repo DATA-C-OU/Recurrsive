@@ -89,6 +89,12 @@ export function Places({ places, readingOf, all = false }: { places: readonly Pl
       <>
         {place.way && place.way.length > 0 && <Way way={place.way} />}
         <CodeBlock place={place} />
+        {place.beside && (
+          <div className="space-y-1.5" data-testid="beside">
+            <p className="text-sm text-muted">Beside it, {place.beside.says}:</p>
+            <CodeBlock place={place.beside} />
+          </div>
+        )}
         {reading && <><p className="sr-only">The model&apos;s reading of it:</p><Reading reading={reading} /></>}
       </>
     );

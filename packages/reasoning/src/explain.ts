@@ -156,11 +156,13 @@ export interface ShownCode {
   line: number;
   endLine?: number;
   text: string;
+  /** The place to read beside it, with the code there. */
+  beside?: { says: string; at: string; file: string; text: string };
 }
 
 /** The files whose code an opportunity's explanation may show: those of the locations {@link excerptsOf} looks at. */
 export function excerptedFiles(o: Opportunity): string[] {
-  return o.locations.slice(0, MAX_EXCERPTS * 2).filter((l) => l.start_line).map((l) => l.file);
+  return o.locations.slice(0, MAX_EXCERPTS * 2).filter((l) => l.start_line).flatMap((l) => [l.file, ...(l.beside ? [l.beside.file] : [])]);
 }
 
 /** The code around the first locations that have it (at most {@link MAX_EXCERPTS}), each with the location as the model must name it. */
@@ -168,7 +170,10 @@ export function excerptsOf(o: Opportunity, excerpt?: ExplainOptions['excerpt']):
   if (!excerpt) return [];
   return o.locations.slice(0, MAX_EXCERPTS * 2).flatMap((l) => {
     const text = l.start_line ? excerpt(l.file, l.start_line, l.end_line) : null;
-    return text && l.start_line ? [{ at: `${l.file}:${l.start_line}`, file: l.file, line: l.start_line, ...(l.end_line !== undefined ? { endLine: l.end_line } : {}), text }] : [];
+    if (!text || !l.start_line) return [];
+    const other = l.beside ? excerpt(l.beside.file, l.beside.start_line, l.beside.end_line) : null;
+    const beside = l.beside && other ? { beside: { says: l.beside.says, at: `${l.beside.file}:${l.beside.start_line}`, file: l.beside.file, text: other } } : {};
+    return [{ at: `${l.file}:${l.start_line}`, file: l.file, line: l.start_line, ...(l.end_line !== undefined ? { endLine: l.end_line } : {}), text, ...beside }];
   }).slice(0, MAX_EXCERPTS);
 }
 
@@ -183,8 +188,8 @@ export function explanationInput(o: Opportunity, excerpt?: ExplainOptions['excer
  * line each. A finding made from the history is checked against these, not
  * against the code alone.
  */
-function historyOf(o: Opportunity, code: ReadonlyArray<{ file: string }>): string[] {
-  const shown = new Set(code.map((c) => c.file));
+function historyOf(o: Opportunity, code: ReadonlyArray<Pick<ShownCode, 'file' | 'beside'>>): string[] {
+  const shown = new Set(code.flatMap((c) => [c.file, ...(c.beside ? [c.beside.file] : [])]));
   return o.evidence.flatMap((e) => {
     const history = historyEvidenceOf(e);
     return history && shown.has(history.file) && history.commits.length > 0
@@ -193,7 +198,7 @@ function historyOf(o: Opportunity, code: ReadonlyArray<{ file: string }>): strin
   });
 }
 
-export function inputWithExcerpts(o: Opportunity, code: ReadonlyArray<Pick<ShownCode, 'at' | 'file' | 'text'>>): string {
+export function inputWithExcerpts(o: Opportunity, code: ReadonlyArray<Pick<ShownCode, 'at' | 'file' | 'text' | 'beside'>>): string {
   const locations = o.locations.slice(0, MAX_LOCATIONS).map((l) => `${l.file}${l.start_line ? `:${l.start_line}` : ''}${l.way ? `, reached by ${wayShown(l.way)}` : ''}`);
   return [
     `Title: ${o.title}`,
@@ -208,7 +213,7 @@ export function inputWithExcerpts(o: Opportunity, code: ReadonlyArray<Pick<Shown
     `Risk of the change: ${o.risk.level}${o.risk.description ? `. ${o.risk.description}` : ''}`,
     `Locations (${o.locations.length} total${locations.length < o.locations.length ? `, first ${locations.length}` : ''}):\n${locations.join('\n')}`,
     ...(code.length > 0
-      ? code.map((c) => `Code at ${c.at}:\n\`\`\`\n${c.text}\n\`\`\``)
+      ? code.map((c) => `Code at ${c.at}:\n\`\`\`\n${c.text}\n\`\`\`${c.beside ? `\n\nBeside it, ${c.beside.says} (${c.beside.at}):\n\`\`\`\n${c.beside.text}\n\`\`\`` : ''}`)
       : ['No code is shown, so "findings" is an empty list.']),
     ...historyOf(o, code),
   ].join('\n\n');

@@ -75,6 +75,15 @@ describe('SARIF export', () => {
     expect(here).not.toHaveProperty('codeFlows');
   });
 
+  it('names the place another is read beside as related to it', () => {
+    const beside = { says: 'the same code since the fix in c0', file: 'src/orders.ts', start_line: 6, end_line: 7 };
+    const log = JSON.parse(exportToSarif([opp({ locations: [{ file: 'src/invoices.ts', start_line: 4, beside }, { file: 'src/b.ts', start_line: 5 }] })]));
+    expect(validate(log)).toBe(true);
+    const [left, alone] = log.runs[0].results;
+    expect(left.relatedLocations).toEqual([{ physicalLocation: { artifactLocation: { uri: 'src/orders.ts', uriBaseId: '%SRCROOT%' }, region: { startLine: 6, endLine: 7 } }, message: { text: beside.says } }]);
+    expect(alone).not.toHaveProperty('relatedLocations');
+  });
+
   it('gives a place that says how severe it is its own level', () => {
     const log = JSON.parse(exportToSarif([opp({ severity: 'high', locations: [{ file: 'src/a.ts', start_line: 2 }, { file: 'src/b.ts', start_line: 5, severity: 'medium' }] })]));
     expect(validate(log)).toBe(true);

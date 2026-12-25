@@ -25,7 +25,7 @@ import { readFile } from 'node:fs/promises';
 import { HISTORY_DEFAULTS, redactSecrets, repairsItsFiles, inTextOrder } from '@recurrsive/core';
 import type { ChangeCoupling, CommitFact, FileHistory, HistoryFact } from '@recurrsive/core';
 import { git } from './git.js';
-
+import { canMiss, missedRepairs, versionsLacking, type RepairedFile } from './repairs.js';
 
 export interface HistoryOptions {
   /** The window's span before HEAD, in days (HISTORY_DEFAULTS.days). */
@@ -44,7 +44,7 @@ const MAX_SUBJECT_CHARS = 200;
 const MAX_SUBJECT_READ = 1_000;
 
 interface Commit {
-  /** The first ten characters of its id. */
+  /** Its full id; ten characters of it are shown. */
   id: string;
   time: number;
   /** The author's email in lower case, or '' for an automated account (a bot or a coding agent is not someone who knows the code). */
@@ -78,7 +78,9 @@ const NOT_CORRECTIVE = /^(feat|feature|perf|docs?|style|chore|test|tests|ci|buil
  * of a repair; never a commit whose type says it is something else (a
  * feature, docs, style, tests, tooling), nor a typo.
  */
-const TYPED_FIX = /^(fix|hotfix|revert)(\([^)]*\))?!?:|^revert\b/i;
+const TYPED_FIX = /^(fix|hotfix|revert)(\([^)]*\))?!?:|^revert(ed|s)?\b/i;
+/** A commit made once more, by the name git gives it: it is what it was. */
+const AGAIN = /^(?:reapply|reland)\s+"(.+)"/i;
 /** Words that name a fault: a commit that speaks of one repairs it. */
 const FAULT = /\b(bug(s|fix(es)?)?|hotfix(es)?|regression(s)?|defect(s)?|crash(es|ed|ing)?|broken)\b/i;
 /** A subject that says what a fix is, or what is none: it speaks of fixes and makes none. */
@@ -107,8 +109,8 @@ const STAYS = /^(-|\s+(width|size|point|position|height|length|rate|price|cost)s
  * ("its fix", "after the validation fix", "with fixed salts").
  */
 function repairs(subject: string): boolean {
-  // Quotes say nothing of what a word does
-  const text = subject.replace(/["'`“”‘’]/g, '');
+  // What stands between double quotes is a name ("Add the "Fix it" button"); an apostrophe says nothing of what a word does
+  const text = subject.replace(/"[^"]*"|“[^”]*”/g, ' … ').replace(/["'`“”‘’]/g, '');
   for (const use of text.matchAll(/(?<![\p{L}\p{N}_])fix(es|ed|ing)?(?![\p{L}\p{N}_])/giu)) {
     const [before, after] = [text.slice(0, use.index), text.slice(use.index + use[0].length)];
     if (before.endsWith('--')) continue; // a flag
@@ -151,10 +153,15 @@ export function isAutomated(email: string, name = ''): boolean {
     || NO_REPLY.test(email);
 }
 
+/** What was repaired, by the subject, is what checks the code or builds it, not what the code does: "fix the build", "fix failing tests", whatever names a linter or a type checker. */
+const REPAIRS_THE_TOOLS = /\bfix(es|ed|ing)?\s+(?:(?:the|some|all|failing|broken|flaky|unit)\s+)*(builds?|compil\w+|(\w+\s)?tests?|types?|typings?|formatting|warnings?|ci)\b|\b((es|type)?lint(er|ing|s)?|type\s?check(er|ing|s)?|type errors?|prettier|biome|tsc|mypy|pyright|ruff|flake8|pylint|clippy|rubocop|golangci\S*|phpstan|psalm)\b/i;
+
 /** Whether a commit subject says the commit repairs something. */
 export function isFix(subject: string): boolean {
   if (NOT_CORRECTIVE.test(subject) || /\btypos?\b/i.test(subject)) return false;
   if (TYPED_FIX.test(subject)) return true;
+  const again = AGAIN.exec(subject)?.[1];
+  if (again !== undefined) return isFix(again);
   // "a disappearance is not a fix", "analyzing again is a fix": they speak of fixes
   if (ABOUT_FIXES.test(subject)) return false;
   return FAULT.test(subject) || repairs(subject);
@@ -183,7 +190,7 @@ export function parseLog(text: string, skip: ReadonlySet<string> = new Set()): C
       if (/^[RC]/.test(status) && second) changes.push({ status: status[0]!, path: second, from: first });
       else changes.push({ status: status[0]!, path: first });
     }
-    read.push({ id: hash.slice(0, 10), time: Number(time), email, name: name.trim(), subject: shownSubject(subject), fix: isFix(subject), changes });
+    read.push({ id: hash, time: Number(time), email, name: name.trim(), subject: shownSubject(subject), fix: isFix(subject), changes });
   }
   const automatedNames = new Set(read.filter((c) => c.name && isAutomated(c.email, c.name)).map((c) => c.name));
   return read.map(({ email, name, ...commit }) => ({
@@ -194,14 +201,39 @@ export function parseLog(text: string, skip: ReadonlySet<string> = new Set()): C
 
 interface FileTally { changes: number[]; fixes: number; authors: Map<string, number>; last: number; added?: number }
 
-/**
- * The commits read once, newest first: what was done to each file that is
- * still in the tree, by whom, and which files changed together. A rename
- * carries a file's older commits to its current name.
- */
-class HistoryTally {
+/** The names files have now, from the names commits call them by; asked newest first: a rename carries a file's older commits to its current name. */
+class NamesNow {
   /** A name in older commits → the name it has now. */
   private readonly current = new Map<string, string>();
+
+  constructor(private readonly present: ReadonlySet<string>) {}
+
+  /** The name the file a commit changed has now; none for one that is no longer in the tree. */
+  of(change: Commit['changes'][number]): string | undefined {
+    const now = this.current.get(change.path) ?? change.path;
+    if (change.from) this.current.set(change.from, now); // older commits name it `from`
+    return change.status === 'D' || !this.present.has(now) ? undefined : now;
+  }
+}
+
+/** The files that repairing commits wrote and that are still in the tree, newest first. */
+export function repairedFiles(commits: readonly Commit[], present: ReadonlySet<string>): RepairedFile[] {
+  const names = new NamesNow(present);
+  return commits.flatMap((commit, index) => {
+    const repairs = repairsItsFiles({ fix: commit.fix, files: commit.changes.length }) && !REPAIRS_THE_TOOLS.test(commit.subject);
+    return commit.changes.flatMap((change) => {
+      const now = names.of(change);
+      return repairs && now !== undefined ? [{ commit: index, id: commit.id, path: change.path, now }] : [];
+    });
+  });
+}
+
+/**
+ * The commits read once, newest first: what was done to each file that is
+ * still in the tree, by whom, and which files changed together.
+ */
+class HistoryTally {
+  private readonly names: NamesNow;
   readonly perFile = new Map<string, FileTally>();
   /** How often each pair of files changed in one small commit, by `a\0b`. */
   readonly together = new Map<string, number>();
@@ -212,7 +244,9 @@ class HistoryTally {
   readonly commitsBy = new Map<string, number>();
   fixes = 0;
 
-  constructor(private readonly present: ReadonlySet<string>) {}
+  constructor(present: ReadonlySet<string>) {
+    this.names = new NamesNow(present);
+  }
 
   add(commit: Commit, index: number): void {
     if (commit.author) {
@@ -234,9 +268,8 @@ class HistoryTally {
   private touchedBy(commit: Commit): Set<string> {
     const touched = new Set<string>();
     for (const change of commit.changes) {
-      const now = this.current.get(change.path) ?? change.path;
-      if (change.from) this.current.set(change.from, now); // older commits name it `from`
-      if (change.status === 'D' || !this.present.has(now)) continue;
+      const now = this.names.of(change);
+      if (now === undefined) continue;
       touched.add(now);
       const f = this.perFile.get(now) ?? { changes: [], fixes: 0, authors: new Map<string, number>(), last: commit.time };
       if (change.status === 'A') f.added = commit.time;
@@ -308,12 +341,23 @@ export function historyOf(commits: readonly Commit[], present: ReadonlySet<strin
   for (const [index, commit] of commits.entries()) tally.add(commit, index); // newest first
   const files = fileHistories(tally);
   const regularAuthors = [...tally.commitsBy.values()].filter((n) => n >= HISTORY_DEFAULTS.regularAuthorCommits).length;
-  const shown: CommitFact[] = commits.map((c) => ({ id: c.id, at: isoOf(c.time), subject: c.subject, fix: c.fix, files: c.changes.length }));
+  const shown: CommitFact[] = commits.map((c) => ({ id: c.id.slice(0, 10), at: isoOf(c.time), subject: c.subject, fix: c.fix, files: c.changes.length }));
   return { commits: shown, files, coupling: changeCouplings(tally, files).slice(0, MAX_PAIRS), authors: tally.lastActive.size, regularAuthors, fixes: tally.fixes };
 }
 
-/** The history of the repository at `root`, or undefined when it is not a git repository or has no commits. */
-export async function readHistory(root: string, present: ReadonlySet<string>, options: HistoryOptions = {}): Promise<HistoryFact | undefined> {
+/** What is read of a repository's log: its commits, newest first, and the window they are from. */
+interface Log {
+  commits: Commit[];
+  headTime: number;
+  since: number;
+  /** The log was cut at the most commits read. */
+  reachedCap: boolean;
+  /** The clone begins somewhere: it is shallow. */
+  shallow: boolean;
+}
+
+/** The commits in the window that ends at HEAD, or undefined when it is not a git repository or has none. */
+async function readLog(root: string, options: HistoryOptions): Promise<Log | undefined> {
   const days = options.days ?? HISTORY_DEFAULTS.days;
   const maxCommits = options.maxCommits ?? HISTORY_DEFAULTS.maxCommits;
   let headTime: number;
@@ -344,19 +388,30 @@ export async function readHistory(root: string, present: ReadonlySet<string>, op
     // repository reads the commits that touched it, never the whole repository's
     '--format=%x1e%H%x1f%ct%x1f%aE%x1f%s%x1f%aN', '--name-status', '--relative', 'HEAD', '--', '.',
   ]);
-  const commits = parseLog(log, boundary);
+  return { commits: parseLog(log, boundary), headTime, since, reachedCap: log.split('\x1e').filter((b) => b.trim()).length >= maxCommits, shallow: boundary.size > 0 };
+}
+
+/**
+ * The history of the repository at `root`, or undefined when it is not a git repository or has no commits.
+ *
+ * @param maintained - The code of the files a repair could have missed, by path; left out, no repair is looked at.
+ */
+export async function readHistory(root: string, present: ReadonlySet<string>, options: HistoryOptions = {}, maintained?: ReadonlyMap<string, string>): Promise<HistoryFact | undefined> {
+  const log = await readLog(root, options);
+  if (!log) return undefined;
+  const { commits, headTime, since, reachedCap, shallow } = log;
   const untracked = (await git(root, ['ls-files', '-z', '--others', '--exclude-standard'])).split('\0').filter((p) => p && present.has(p)).sort();
-  const reachedCap = log.split('\x1e').filter((b) => b.trim()).length >= maxCommits;
   const oldest = commits.length > 0 ? commits[commits.length - 1]!.time : headTime;
   const read = historyOf(commits, present);
+  const missed = maintained ? await missedRepairs(root, repairedFiles(commits, present), maintained) : undefined;
   return {
     window: {
       since: new Date(since * 1000).toISOString(),
       until: new Date(headTime * 1000).toISOString(),
-      first: new Date((commits.length > 0 && (reachedCap || boundary.size > 0) ? oldest : since) * 1000).toISOString(),
+      first: new Date((commits.length > 0 && (reachedCap || shallow) ? oldest : since) * 1000).toISOString(),
       commits: commits.length,
       // The clone stops inside the window, or the cap cut it short
-      truncated: reachedCap || (boundary.size > 0 && oldest > since),
+      truncated: reachedCap || (shallow && oldest > since),
     },
     authors: read.authors,
     regularAuthors: read.regularAuthors,
@@ -365,5 +420,29 @@ export async function readHistory(root: string, present: ReadonlySet<string>, op
     files: read.files,
     uncommitted: untracked,
     coupling: read.coupling,
+    ...(missed ? { missedRepairs: missed } : {}),
   };
 }
+
+/**
+ * The older versions of files that {@link readHistory} reads and this clone
+ * does not hold, as git names them: for whoever clones without them (a
+ * clone of the commits and the files of HEAD alone) and can still ask the
+ * remote. An analysis asks no remote for anything.
+ */
+export async function versionsToFetch(root: string, options: HistoryOptions = {}): Promise<string[]> {
+  const log = await readLog(root, options);
+  if (!log) return [];
+  const present = (await git(root, ['ls-files', '-z'])).split('\0').filter(Boolean);
+  return versionsLacking(root, repairedFiles(log.commits, new Set(present)).filter(canMiss));
+}
+
+/**
+ * How git is asked for them, all in one request (their names on its standard
+ * input), as it asks for one that is missing: left to itself it would ask
+ * for each apart.
+ */
+export const FETCH_VERSIONS: readonly string[] = [
+  '-c', 'fetch.negotiationAlgorithm=noop',
+  'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', '--no-auto-maintenance', '--recurse-submodules=no', '--filter=blob:none', '--stdin', 'origin',
+];

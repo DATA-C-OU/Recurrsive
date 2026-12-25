@@ -51,6 +51,8 @@ interface SarifResult {
   partialFingerprints: Record<string, string>;
   /** How the place is reached, a step a location, ending at the place: a viewer walks it. */
   codeFlows?: Array<{ threadFlows: Array<{ locations: Array<{ location: SarifLocation & { message: { text: string } } }> }> }>;
+  /** The place it is read beside, with what stands there. */
+  relatedLocations?: Array<SarifLocation & { message: { text: string } }>;
   properties: Record<string, unknown>;
 }
 
@@ -143,6 +145,7 @@ function sarifResults(o: Opportunity, id: string, index: number, code: KeptCode 
       message: { text: `${o.title}: ${o.recommendation}` },
       locations: loc ? [{ physicalLocation: physicalLocation(loc, code) }] : [],
       ...(loc?.way ? { codeFlows: [{ threadFlows: [{ locations: [...loc.way.map((step) => ({ at: step, says: step.says })), { at: loc, says: title }].map(({ at, says }) => ({ location: { physicalLocation: physicalLocation(at, code), message: { text: says } } })) }] }] } : {}),
+      ...(loc?.beside ? { relatedLocations: [{ physicalLocation: physicalLocation(loc.beside, code), message: { text: loc.beside.says } }] } : {}),
       partialFingerprints: { 'recurrsive/v1': `${id}:${loc?.file ?? ''}:${loc?.start_line ?? 0}` },
       properties: {
         opportunityId: o.id,

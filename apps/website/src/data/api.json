@@ -10724,6 +10724,32 @@
    ]
   },
   {
+   "name": "PlaceBeside",
+   "of": [],
+   "fields": [
+    {
+     "name": "says",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "file",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "start_line",
+     "takes": "number",
+     "required": true
+    },
+    {
+     "name": "end_line",
+     "takes": "number",
+     "required": false
+    }
+   ]
+  },
+  {
    "name": "PlaceWithCode",
    "says": "A place with the code kept for it, its address on the repository's host and what it is about, each when there is one.",
    "of": [],
@@ -10775,6 +10801,12 @@
      "takes": "list of WayStep and object with text, url",
      "required": false,
      "says": "How it is reached, each step with the line it is on and its address on the host, each when there is one."
+    },
+    {
+     "name": "beside",
+     "takes": "PlaceBeside and object with code, url",
+     "required": false,
+     "says": "The place to read beside it, with the code there and its address on the host, each when there is one."
     },
     {
      "name": "code",
@@ -12304,6 +12336,12 @@
      "takes": "list of WayStep",
      "required": false,
      "says": "How what is wrong there is reached: the calls that hand a request's data on, or that lead to the work. Absent when it all happens at the place itself."
+    },
+    {
+     "name": "beside",
+     "takes": "PlaceBeside",
+     "required": false,
+     "says": "Another place to read beside it, where what is wrong shows only next to what is right: the copy of the code that was repaired."
     },
     {
      "name": "severity",

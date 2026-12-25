@@ -15,6 +15,7 @@ import type {
 } from '@recurrsive/core';
 import { COMPONENT_LANGUAGES, turn, appendAll, counted } from '@recurrsive/core';
 import { readHistory, type HistoryOptions } from './history.js';
+import { isMaintained } from './repairs.js';
 import { codeLines, embeddedCode } from './extract/embedded.js';
 import { gitHead, inventory, LOCKFILE, PARSED_LANGUAGES } from './inventory.js';
 import { frameworkOfPackage } from './extract/frameworks.js';
@@ -457,7 +458,9 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   // Every reader of a file's content reads it through this: a file it cannot read is named, and the rest are read
   const reading = new Reading(forgetParses);
   const [entries, commit] = await Promise.all([inventory(root, reading), gitHead(root)]);
-  const history = options.gitHistory === false ? undefined : await readHistory(root, new Set(entries.map((e) => e.path)), options.gitHistory);
+  const history = options.gitHistory === false ? undefined : await readHistory(
+    root, new Set(entries.map((e) => e.path)), options.gitHistory, new Map(entries.flatMap((e) => (e.content !== undefined && isMaintained(e) ? [[e.path, e.content]] : []))),
+  );
 
   const packages = extractPackages(entries, reading);
   const lockedPackages = reading.each(entries, extractLockedPackages);

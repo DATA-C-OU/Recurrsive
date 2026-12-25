@@ -13,7 +13,7 @@
  * @packageDocumentation
  */
 
-import { namesOf, placeCount, placeShown, plural, wayShown, type Opportunity } from '@recurrsive/core';
+import { namesOf, placeCount, placeName, placeShown, plural, wayShown, type Opportunity } from '@recurrsive/core';
 import { isClosed, ruleOf, type OpportunityCase, type OpportunityCases } from '@recurrsive/opportunities';
 import { problemStatements, verdictWords } from './reports/index.js';
 
@@ -45,10 +45,12 @@ function caseLine({ statement, locations }: OpportunityCase, most: number, readi
   const named = locations.slice(0, most);
   const left = placeCount(locations.slice(most));
   const reached = locations.find((l) => l.way);
+  const besides = [...new Map(named.flatMap(({ beside }) => (beside ? [[placeName(beside), beside.says] as const] : []))).entries()].map(([name, says]) => ({ name, says }));
   // A place that says how severe it is says it here too: of several, the one to start with
   const said = (l: (typeof locations)[number]): string => `${placeShown(l).name}${l.severity ? ` (${l.severity})` : ''}`;
   return `- ${named.map(said).join(', ')}${left > 0 ? ` and ${plural(left, 'more place')}` : ''}: ${statement}${doubt ? ` (${doubt})` : ''}${
-    reached?.way ? `\n  The way to ${placeShown(reached).name}: ${wayShown(reached.way)}` : ''}`;
+    reached?.way ? `\n  The way to ${placeShown(reached).name}: ${wayShown(reached.way)}` : ''}${
+    besides.map(({ name, says }) => `\n  Read it beside ${name}: ${says}.`).join('')}`;
 }
 
 /**

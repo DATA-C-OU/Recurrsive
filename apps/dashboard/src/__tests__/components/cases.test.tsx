@@ -51,6 +51,18 @@ describe('how a place is reached', () => {
   });
 });
 
+describe('a place read beside another', () => {
+  it('shows both with their code, the other after it and said what it is', () => {
+    const beside = { says: 'the same code since the fix in c0', file: 'src/routes/find.ts', start_line: 3, code: { lines: [{ n: 3, text: "await pool.query('select $1', [name]);" }] } };
+    render(<Places places={[place({ beside })]} />);
+    const [here, other] = screen.getAllByRole('region');
+    expect(here).toHaveAccessibleName('Code at src/routes/search.ts:8');
+    expect(other).toHaveAccessibleName('Code at src/routes/find.ts:3');
+    expect(screen.getByTestId('beside')).toHaveTextContent('Beside it, the same code since the fix in c0:');
+    expect(screen.getByTestId('beside')).toContainElement(other!);
+  });
+});
+
 describe('how severe a place is', () => {
   it('is said on the place when it says so, open or as a row, and not when it is as severe as what lists it', () => {
     render(<Places places={[place({ severity: 'critical' }), place({ file: 'src/b.ts', severity: 'high' }), place({ file: 'src/c.ts' })]} />);

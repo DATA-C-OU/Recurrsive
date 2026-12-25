@@ -603,6 +603,28 @@
     "languages": null
    },
    {
+    "id": "reliability.fix-missed-copy",
+    "title": "A fix that other copies of the code did not get",
+    "severity": "medium",
+    "precision": 0.65,
+    "judged": false,
+    "basis": "Git history, in every language, compared as text: a line that a fix commit wrote anew in the 365 days before HEAD, which still stands as it was before in another place of the project, while the repaired place still has the fix. Both have the same code around it: 9 lines or more one after another, and 6 in 10 of the 20 on each side. A fix commit is one whose subject says it repairs something, that changed 30 files or fewer and does not say that it repaired a build, a test or what a linter says. Not reported: a fix that only added or only removed lines, comments, imports and what is logged; tests, generated and copied-in files, migrations and translations; parts written for different databases or systems; and code left in more than 10 places, which is how the project writes it",
+    "knownAs": [
+     {
+      "name": "unpatched code clone"
+     },
+     {
+      "name": "inconsistent bug fix"
+     },
+     {
+      "name": "missed copy"
+     }
+    ],
+    "why": "The fault was found once and is known; where the code was copied before that, it is still there, and nothing at either place says that the other exists. Where it was measured, changes that reached some copies and not others were very frequent, and a significant number of them were faults (Juergens et al. 2009).",
+    "fix": "Read the two places side by side. Where the fault is the same, make the same change there, and keep one of them where both can use it, so that the next fix reaches both. Where they differ on purpose, suppress it with the reason.",
+    "languages": null
+   },
+   {
     "id": "reliability.client-function-called-on-server",
     "title": "Pages that call a browser function on the server",
     "severity": "high",

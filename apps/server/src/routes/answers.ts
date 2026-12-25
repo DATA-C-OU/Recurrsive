@@ -9875,6 +9875,28 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "by"
   ]
  },
+ "PlaceBeside": {
+  "type": "object",
+  "properties": {
+   "says": {
+    "type": "string"
+   },
+   "file": {
+    "type": "string"
+   },
+   "start_line": {
+    "type": "number"
+   },
+   "end_line": {
+    "type": "number"
+   }
+  },
+  "required": [
+   "says",
+   "file",
+   "start_line"
+  ]
+ },
  "PlaceWithCode": {
   "description": "A place with the code kept for it, its address on the repository's host and what it is about, each when there is one.",
   "type": "object",
@@ -9933,6 +9955,25 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      ]
     },
     "description": "How it is reached, each step with the line it is on and its address on the host, each when there is one."
+   },
+   "beside": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/PlaceBeside"
+     },
+     {
+      "type": "object",
+      "properties": {
+       "code": {
+        "$ref": "#/components/schemas/CodeExcerpt"
+       },
+       "url": {
+        "type": "string"
+       }
+      }
+     }
+    ],
+    "description": "The place to read beside it, with the code there and its address on the host, each when there is one."
    },
    "code": {
     "$ref": "#/components/schemas/CodeExcerpt"
@@ -11675,6 +11716,10 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "$ref": "#/components/schemas/WayStep"
     },
     "description": "How what is wrong there is reached: the calls that hand a request's data on, or that lead to the work. Absent when it all happens at the place itself."
+   },
+   "beside": {
+    "$ref": "#/components/schemas/PlaceBeside",
+    "description": "Another place to read beside it, where what is wrong shows only next to what is right: the copy of the code that was repaired."
    },
    "severity": {
     "type": "string",
