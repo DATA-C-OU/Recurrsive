@@ -76,8 +76,8 @@ export interface AnalysisCoverage {
   notRun: string[];
   /** Rules turned off, in analyzers that ran. */
   disabledRules: string[];
-  /** Rules skipped because declared required evidence was not available. */
-  evidenceSkipped: EvidenceCoverageSkip[];
+  /** Rules skipped because declared required evidence was not available. Absent in coverage recorded before it was. */
+  evidenceSkipped?: EvidenceCoverageSkip[];
   /** Rules that ran on evidence that shows what is there but not what is not: what they did not find was not checked. Absent in coverage recorded before it was. */
   evidencePartial?: EvidencePartial[];
   /** Files a rule ran over but could not judge, and why: a finding that left them was not fixed. Absent when every rule judged every file it reads. */

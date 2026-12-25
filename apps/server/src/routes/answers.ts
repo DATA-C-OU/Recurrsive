@@ -6159,7 +6159,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "items": {
      "$ref": "#/components/schemas/EvidenceCoverageSkip"
     },
-    "description": "Rules skipped because declared required evidence was not available."
+    "description": "Rules skipped because declared required evidence was not available. Absent in coverage recorded before it was."
    },
    "evidencePartial": {
     "type": "array",
@@ -6403,7 +6403,6 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "failed",
    "notRun",
    "disabledRules",
-   "evidenceSkipped",
    "dimensions",
    "complete"
   ]

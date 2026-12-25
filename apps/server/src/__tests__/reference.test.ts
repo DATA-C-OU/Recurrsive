@@ -138,7 +138,7 @@ describe('what an operation answers', () => {
     expect(of(200, { data: fix, note: null })).toEqual([]);
     expect(of(200, { data: { ...fix, password_hash: 'x' } }), 'a field nobody described, which is how one leaks').toEqual(['data.password_hash is not described']);
     expect(of(200, { data: { prompt: 'Do this' } })).toEqual(['data.github is not there']);
-    expect(of(200, { data: { prompt: 7, github: null } })).toEqual(['data.prompt is 7, not string']);
+    expect(of(200, { data: { prompt: 7, github: null } })).toEqual(['data.prompt is not string']);
     expect(of(202, { data: fix })).toEqual(['this status is not described']);
     expect(of(200, 'a,b', 'text/csv')).toEqual(['it is text/csv, not application/json']);
     expect(of(204, { data: fix })).toEqual(['something is in it, and nothing is described']);

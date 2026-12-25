@@ -211,6 +211,7 @@ export {
   ruleOfFinding,
   inTextOrder,
   schemaFields,
+  schemaMismatches,
   schemaWords,
   type SchemaField,
   addUnder,

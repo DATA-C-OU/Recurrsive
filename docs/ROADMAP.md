@@ -691,6 +691,14 @@ The owner asked for the entire product to be understood, not only the code (ever
 
     *Checked here*, on the builds, on the same connection: the mark is drawn in the same frame as the name beside it, on the website's home and API reference and on the sign-in page.
 
+84. **A running server is held to what it says of itself** (2026-12-25, branch `claude/a-server-held-to-its-document`). The check of #270 in production found what no test could: a server answers from data that earlier versions kept, and one field was said to be always there and was not. The check was a script beside the work, for that day.
+
+    *Decided*: it is part of a release. `scripts/api-answers.mjs --server <url>` asks a server everything that only reads, of every project the account may see, and holds each answer to the OpenAPI document that same server publishes. What to ask is read from the document, so an operation added tomorrow is asked without anyone listing it here: a part of an address is filled in from the list it goes on from, a parameter that must be given with the first of its values, and what it finds nothing to ask with is named. It prints names of fields and never what is in them, changes nothing and signs out. The comparison itself is one function (`schemaMismatches` in `@recurrsive/core`), which the server's tests hold every answer with as well.
+
+    *Corrected*: `evidenceSkipped` is said to be absent in coverage recorded before it was, as its neighbours are; what reads it already allowed for that. `docs/DEPLOYMENT.md` still told how to release #128; that paragraph is gone.
+
+    *Checked here*: against production (`cdda752`, read only), 225 answers over the six projects in 1 min 44 s, that one field its only word, as the script written for that day found in 360. The tests run it against a server that answers as it says, one that refuses the sign-in, and one that sends a field nobody described: it names the field and prints nothing of its value.
+
 ## Phase 0 — Stop the bleeding (now)
 
 - [x] CI workflow: install, build, typecheck, lint, hermetic tests on every PR
