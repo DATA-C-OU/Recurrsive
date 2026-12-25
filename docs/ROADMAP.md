@@ -900,6 +900,10 @@ The owner asked for the entire product to be understood, not only the code (ever
 
     **(2) Let in with no key: built** (2026-12-25, branch `claude/agents-sign-in`). `/connect` asks, *Agents* lists and connects. Tested by the protocol's own client from the 401 to the tool's answer, and with what an attacker would try: another's address to answer to, an address that runs, another server's name, no challenge, a code used twice or by another, a pass used on the API, a pass copied and brought back. Walked with Claude Code 2.1.358 on the built product: given the address alone, it opened the page, was let in and said *Connected*.
 
+    **(3) The command line signs in the same way: built** (2026-12-25, branch `claude/cli-signs-in`). Reading `recurrsive login` against (2) showed two faults of its own: it took a password alone, so whoever signs in through a provider could not use it, and what it saved ended after an hour and was never renewed. It is one more program that asks: for all of the API rather than the tools, which only a program on the person's own computer may, and with everything its person may do unless they say less. `recurrsive ask` asks the assistant, and does what it proposes when somebody at the terminal says yes. A command that needs a project takes the one of the repository it is run in: what an agent is told to do, the command line does.
+
+    *Next*: the program beside an agent (`apps/mcp`) takes what `recurrsive login` saved, so that nobody copies a key there either; a link that installs the server in an editor, where the editor has one.
+
 ## Phase 0 — Stop the bleeding (now)
 
 - [x] CI workflow: install, build, typecheck, lint, hermetic tests on every PR

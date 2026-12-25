@@ -53,12 +53,15 @@ afterEach(async () => {
 });
 
 describe('recurrsive login', () => {
-  it('unwraps { data: { token, user } } and saves token + server with mode 0600', async () => {
+  it('on a server that has no dashboard, takes a password and says that it works an hour', async () => {
+    api.on('GET /.well-known/oauth-authorization-server', { status: 404, body: { error: 'Not Found', message: 'Nobody can be asked here' } });
+    api.on('GET /api/v1/auth/me', { body: { data: { id: 'user-admin', username: 'admin', role: 'admin' } } });
     withStdin('admin\n');
-    const { output, exitCode } = await runCli(home, 'login', '-u', 'admin', '--password-stdin', '--server', api.url);
+    const { output, exitCode } = await runCli(home, 'login', api.url, '-u', 'admin', '--password-stdin');
 
     expect(exitCode).toBe(0);
-    expect(output).toContain('Logged in as admin (admin)');
+    expect(output).toContain('Signed in as admin (admin)');
+    expect(output).toContain('for an hour');
     expect(api.requests[0]).toMatchObject({ method: 'POST', path: '/api/v1/auth/login', body: { username: 'admin', password: 'admin' } });
     expect(api.requests[0]!.headers['authorization']).toBeUndefined();
     expect(readUserConfig()).toEqual({ server: api.url, token: 'tok-123', username: 'admin' });
@@ -67,19 +70,25 @@ describe('recurrsive login', () => {
 
   it('reports the server message on bad credentials and saves nothing', async () => {
     withStdin('wrong\n');
-    const { output, exitCode } = await runCli(home, 'login', '-u', 'admin', '--password-stdin', '--server', api.url);
+    const { output, exitCode } = await runCli(home, 'login', api.url, '-u', 'admin', '--password-stdin');
 
     expect(exitCode).toBe(1);
-    expect(output).toContain('Login failed (HTTP 401): Invalid username or password');
+    expect(output).toMatch(/Not signed in: .*Invalid username or password/);
     expect(readUserConfig().token).toBeUndefined();
   });
 
   it('reports an unreachable server', async () => {
-    withStdin('admin\n');
     const server = `http://127.0.0.1:${await unusedPort()}`;
-    const { output, exitCode } = await runCli(home, 'login', '-u', 'admin', '--password-stdin', '--server', server);
+    const { output, exitCode } = await runCli(home, 'login', server);
     expect(exitCode).toBe(1);
     expect(output).toContain(`Could not reach the Recurrsive server at ${server}`);
+  });
+
+  it('is not sent elsewhere by a server that answers for another address', async () => {
+    api.on('GET /.well-known/oauth-authorization-server', { body: { issuer: 'https://other.example.test' } });
+    const { output, exitCode } = await runCli(home, 'login', api.url);
+    expect(exitCode).toBe(1);
+    expect(output).toContain('recurrsive login https://other.example.test');
   });
 });
 
@@ -92,7 +101,7 @@ describe('recurrsive whoami', () => {
 
     expect(exitCode).toBe(0);
     expect(api.requests[0]!.headers['authorization']).toBe('Bearer tok-123');
-    expect(output).toContain('Logged in as admin');
+    expect(output).toContain('Signed in as admin');
     expect(output).toContain('Role:        admin');
   });
 
@@ -134,7 +143,7 @@ describe('recurrsive logout', () => {
     expect(api.requests[0]!.headers['authorization']).toBe('Bearer tok-123');
     expect(tokenOnDiskDuringRevoke).toBe('tok-123');
     expect(readUserConfig()).toEqual({ server: api.url, username: 'admin' });
-    expect(output).toContain('Session revoked');
+    expect(output).toContain(`Signed out of ${api.url}.`);
   });
 
   it('keeps the token when the server cannot be reached, unless --force', async () => {
@@ -162,7 +171,7 @@ describe('recurrsive logout', () => {
 
   it('does nothing when not logged in', async () => {
     const { output } = await runCli(home, 'logout');
-    expect(output).toContain('Not logged in');
+    expect(output).toContain('Not signed in');
     expect(api.requests).toHaveLength(0);
   });
 });

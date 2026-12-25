@@ -3,11 +3,11 @@
  *
  * `recurrsive login` / `logout` / `whoami` — server authentication.
  *
- * - `login` posts the credentials to `POST /api/v1/auth/login`, takes the
- *   session token from the `{ data: { token, user } }` response and stores it
- *   with the server URL in `~/.recurrsive/config` (mode 0600).
- * - `logout` revokes the session with `POST /api/v1/auth/logout` and only then
- *   deletes the saved token.
+ * - `login` opens the dashboard, where the person signs in the way they
+ *   always do (single sign-on too) and says yes; or takes a name and a
+ *   password, where there is no browser. What it gets is saved with the server
+ *   in `~/.recurrsive/config` (mode 0600), and lasts as long as it is used.
+ * - `logout` ends that on the server and only then deletes what was saved.
  * - `whoami` shows the identity the server sees (`GET /api/v1/auth/me`).
  *
  * @packageDocumentation
@@ -15,20 +15,9 @@
 
 import { createInterface } from 'node:readline';
 import type { Command } from 'commander';
-import {
-  apiGet,
-  apiPost,
-  ApiError,
-  ApiConnectionError,
-  readUserConfig,
-  writeUserConfig,
-  resolveServerUrl,
-  resolveAuth,
-  userConfigPath,
-  normalizeServerUrl,
-  DEFAULT_SERVER_URL,
-} from '../config.js';
+import { apiGet, ApiError, keepLogin, resolveAuth, resolveServerUrl, savedLogin, userConfigPath, type Login } from '../config.js';
 import { reportApiError } from '../api-errors.js';
+import { openInBrowser, SignInError, signInThroughBrowser, signInWithPassword, signOut } from '../sign-in.js';
 import { header, success, error, info, warning, bold, cyan, dim } from '../output/terminal.js';
 
 // ---------------------------------------------------------------------------
@@ -86,11 +75,6 @@ async function readStdin(): Promise<string> {
 // Response shapes (data inside the { data } envelope)
 // ---------------------------------------------------------------------------
 
-interface LoginData {
-  token: string;
-  user: { id: string; username: string; role: string; displayName?: string };
-}
-
 interface MeData {
   id: string;
   username: string;
@@ -98,6 +82,37 @@ interface MeData {
   authMethod?: string;
   displayName?: string;
   email?: string;
+}
+
+// ---------------------------------------------------------------------------
+// The two ways to sign in
+// ---------------------------------------------------------------------------
+
+/** Asks in the browser. Null when the server has no dashboard to send anybody to. */
+async function throughBrowser(server: string, open: boolean): Promise<Login | null> {
+  // A browser on another computer cannot bring the answer here: the address it ends at can be pasted
+  const lines = process.stdin.isTTY ? createInterface({ input: process.stdin, output: process.stdout }) : null;
+  try {
+    return await signInThroughBrowser(server, {
+      onAddress: (address) => {
+        info(open ? 'Opening your browser. If nothing opens, go to:' : 'Go to:');
+        console.log(`\n  ${address}\n`);
+        if (open) openInBrowser(address);
+        if (lines) console.log(dim('  Is the browser on another computer? Paste the address it ends at here.'));
+      },
+      ...(lines ? { pasted: new Promise<string>((resolve) => { lines.once('line', (line) => resolve(line.trim())); }) } : {}),
+    });
+  } finally {
+    lines?.close();
+  }
+}
+
+/** Takes a name and a password. */
+async function withPassword(server: string, opts: { username?: string; passwordStdin?: boolean }): Promise<Login> {
+  const username = (opts.username ?? (await prompt(`  ${bold('Username')}: `))).trim();
+  const password = opts.passwordStdin ? await readStdin() : await prompt(`  ${bold('Password')}: `, true);
+  if (!username || !password) throw new SignInError('A username and a password are needed.');
+  return signInWithPassword(server, username, password);
 }
 
 // ---------------------------------------------------------------------------
@@ -109,88 +124,63 @@ export function registerLoginCommand(program: Command): void {
   // ── login ────────────────────────────────────────────────────────────
   program
     .command('login')
-    .description('Sign in to a Recurrsive server and save the session token')
-    .option('-u, --username <username>', 'Username')
+    .description('Sign in to a Recurrsive server: in the browser, or with a name and a password')
+    .argument('[address]', 'The address of your dashboard (default: RECURRSIVE_API_URL, the server of the last sign-in, or http://localhost:3000)')
+    .option('-u, --username <username>', 'Sign in with a password instead of the browser, as this account')
     .option('--password-stdin', 'Read the password from stdin (for scripts)')
-    .option('-s, --server <url>', 'Server URL (default: RECURRSIVE_API_URL, the saved server, or http://localhost:3000)')
-    .action(async (opts: { username?: string; passwordStdin?: boolean; server?: string }) => {
-      const server = resolveServerUrl(opts.server);
+    .option('--no-browser', 'Show the address to open, and open nothing')
+    .action(async (address: string | undefined, opts: { username?: string; passwordStdin?: boolean; browser: boolean }) => {
+      const server = resolveServerUrl(address);
       header('Login');
       info(`Server: ${cyan(server)}`);
-
-      const username = (opts.username ?? (await prompt(`  ${bold('Username')}: `))).trim();
-      const password = opts.passwordStdin ? await readStdin() : await prompt(`  ${bold('Password')}: `, true);
-      if (!username || !password) {
-        error('Username and password are required.');
-        process.exitCode = 1;
-        return;
-      }
-
-      let data: LoginData;
       try {
-        data = await apiPost<LoginData>('/api/v1/auth/login', { username, password }, { server, auth: false });
+        const login = (opts.username || opts.passwordStdin ? null : await throughBrowser(server, opts.browser)) ?? await withPassword(server, opts);
+        const me = await apiGet<MeData>('/api/v1/auth/me', { server, token: login.token });
+        keepLogin(login, me.username);
+        success(`Signed in as ${bold(me.username)} (${me.role})`);
+        console.log(dim(`  Kept in ${userConfigPath()} (mode 0600)${login.refresh ? '; it lasts as long as you use it, 90 days after the last time' : ', for an hour'}`));
       } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
-          error(`Login failed (HTTP 401): ${err.serverMessage || 'invalid credentials'}`);
+        if (err instanceof SignInError) {
+          error(err.message);
           process.exitCode = 1;
         } else {
-          reportApiError('Login failed', err);
+          reportApiError('Not signed in', err);
         }
         return;
       }
-      if (!data || typeof data.token !== 'string' || !data.token) {
-        error('Login failed: the server response did not contain a token.');
-        process.exitCode = 1;
-        return;
-      }
-
-      const config = readUserConfig();
-      writeUserConfig({ ...config, server, token: data.token, username: data.user?.username ?? username });
-
-      success(`Logged in as ${bold(data.user?.username ?? username)}${data.user?.role ? ` (${data.user.role})` : ''}`);
-      console.log(dim(`  Token saved to ${userConfigPath()} (mode 0600)`));
       if (process.env['RECURRSIVE_API_KEY']) {
-        warning('RECURRSIVE_API_KEY is set and takes precedence over the saved token.');
+        warning('RECURRSIVE_API_KEY is set and is used instead.');
       }
     });
 
   // ── logout ───────────────────────────────────────────────────────────
   program
     .command('logout')
-    .description('Revoke the saved session on the server and delete the token')
-    .option('--force', 'Delete the saved token even if the server cannot be reached to revoke it')
+    .description('End the sign-in on the server and forget it here')
+    .option('--force', 'Forget it here even if the server cannot be reached to end it')
     .action(async (opts: { force?: boolean }) => {
       header('Logout');
-      const config = readUserConfig();
-      if (typeof config.token !== 'string' || !config.token) {
-        info('Not logged in: no saved token.');
+      const login = savedLogin();
+      if (!login) {
+        info('Not signed in: nothing is saved.');
         return;
       }
-      const server = normalizeServerUrl(typeof config.server === 'string' ? config.server : DEFAULT_SERVER_URL);
-
-      let revoked = false;
+      let ended = false;
       try {
-        await apiPost('/api/v1/auth/logout', undefined, { server, token: config.token });
-        revoked = true;
+        await signOut(login);
+        ended = true;
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
-          info('The session had already expired or been revoked on the server.');
-        } else if (err instanceof ApiConnectionError && !opts.force) {
-          error(`Could not revoke the session: ${err.message}`);
-          info('The token was kept so you can retry. Use `recurrsive logout --force` to delete it without revoking.');
-          process.exitCode = 1;
-          return;
+          info('The server had ended it already.');
         } else if (!opts.force) {
-          reportApiError('Could not revoke the session (token kept; retry or use --force)', err);
+          reportApiError('Not ended on the server, so it is kept (try again, or forget it here with `recurrsive logout --force`)', err);
           return;
         } else {
-          warning('The session could not be revoked on the server; it stays valid until it expires.');
+          warning('The server could not be told: it goes on there until it runs out, or is ended in the dashboard under Agents.');
         }
       }
-
-      const { token: _token, ...rest } = config;
-      writeUserConfig(rest);
-      success(revoked ? `Session revoked on ${server}; token deleted.` : 'Token deleted.');
+      keepLogin(null);
+      success(ended ? `Signed out of ${login.server}.` : 'Forgotten here.');
     });
 
   // ── whoami ───────────────────────────────────────────────────────────
@@ -203,7 +193,7 @@ export function registerLoginCommand(program: Command): void {
       const server = resolveServerUrl(opts.server);
       const auth = resolveAuth(server);
       if (auth.source === 'none') {
-        error(`Not logged in to ${server}. Run \`recurrsive login\` or set RECURRSIVE_API_KEY.`);
+        error(`Not signed in to ${server}. Run \`recurrsive login\` or set RECURRSIVE_API_KEY.`);
         process.exitCode = 1;
         return;
       }
@@ -219,12 +209,12 @@ export function registerLoginCommand(program: Command): void {
         return;
       }
       header('Current User');
-      success(`Logged in as ${bold(me.username)}`);
+      success(`Signed in as ${bold(me.username)}`);
       info(`Role:        ${me.role}`);
       if (me.displayName) info(`Name:        ${me.displayName}`);
       if (me.email) info(`Email:       ${me.email}`);
       if (me.authMethod) info(`Auth method: ${me.authMethod}`);
       info(`Server:      ${server}`);
-      info(`Credentials: ${auth.source === 'login' ? `saved token (${userConfigPath()})` : auth.source}`);
+      info(`Credentials: ${auth.source === 'login' ? `recurrsive login (${userConfigPath()})` : auth.source}`);
     });
 }

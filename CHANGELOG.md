@@ -41,6 +41,15 @@ they remain in the git history.
   their own or registered on the way; what an agent gets in with is good for
   its tools and not for the API behind them. API keys go on working, and are
   taken as `Authorization: Bearer` too, everywhere.
+- `recurrsive login <address of your dashboard>` signs in through the browser,
+  single sign-on included, and stays signed in as long as it is used. It took a
+  password alone, which who signs in through a provider does not have, and
+  ended after an hour. It is listed under *Agents*, and ended there. With
+  `-u <name>` it asks for a password, as before; `--server` is the argument now.
+- `recurrsive ask "why does the gate fail?"`: the assistant at the command line.
+  A change it proposes is asked about, and done when you say yes.
+- A command of the CLI that needs a project, on a server with several, takes the
+  one of the repository it is run in, and says so.
 - MCP in its version of 2026-07-28, over HTTP and stdio; clients of earlier
   versions are served as before. An agent is told how to work with the tools
   when it connects.

@@ -29,6 +29,13 @@ export const AGENT_MAY: Readonly<Record<Role, { word: string; says: string }>> =
   admin: { word: 'Read, decide and administer', says: 'It also changes webhooks and reads the audit trail.' },
 };
 
+/** The same for a program that is another way to use this server, as its person: the command line. */
+export const COMMAND_LINE_MAY: typeof AGENT_MAY = {
+  viewer: { word: 'Read', says: 'Everything you may read. It changes nothing.' },
+  analyst: { word: 'Read and decide', says: 'It also adds projects, records decisions and starts analyses.' },
+  admin: { word: 'Everything you may do', says: 'People, connections, settings and the audit trail included.' },
+};
+
 const never = (): (() => void) => () => undefined;
 /** The address an agent is given: this dashboard's, wherever it is opened. Empty until the page is in a browser. */
 const useAddress = (): string => useSyncExternalStore(never, () => `${window.location.origin}/mcp`, () => '');
@@ -68,7 +75,7 @@ export function AgentList({ agents, onEnd }: { agents: readonly Agent[]; onEnd: 
             <p className="text-ink">
               <Bot className="mr-2 inline h-4 w-4 text-muted" aria-hidden="true" />
               {a.name}
-              <Tag className="ml-2">{AGENT_MAY[a.role].word}</Tag>
+              <Tag className="ml-2">{(a.opens === 'api' ? COMMAND_LINE_MAY : AGENT_MAY)[a.role].word}</Tag>
             </p>
             <p className="text-xs text-muted">
               {a.site ? `${a.site} · ` : ''}connected {formatDateTime(a.createdAt)} · last used {a.lastUsedAt ? formatDateTime(a.lastUsedAt) : 'never'}

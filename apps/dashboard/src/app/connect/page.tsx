@@ -12,7 +12,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { AGENT_MAY } from '@/components/agents';
+import { AGENT_MAY, COMMAND_LINE_MAY } from '@/components/agents';
 import { AuthCard, authButtonClass } from '@/components/auth-card';
 import { buttonClass } from '@/components/button-class';
 import { Callout } from '@/components/callout';
@@ -28,12 +28,13 @@ function goesTo({ kind, name }: AgentAsking['answered_at']): string {
   return /^(?:localhost|127\.|\[)/.test(name) ? 'a program on this computer' : `the program on this computer that opens ${name}: addresses`;
 }
 
-/** The most it is let do unless its person says otherwise: to decide, where they may; never to administer. */
-const usual = (roles: readonly Role[]): Role => (roles.includes('analyst') ? 'analyst' : 'viewer');
+/** The most it is let do unless its person says otherwise: an agent decides, where they may, and never administers; at the command line it is the person who does. */
+const usual = ({ roles, opens }: AgentAsking): Role => (opens === 'api' ? roles.at(-1) : roles.find((r) => r === 'analyst')) ?? 'viewer';
 
 function Question({ asking, onAnswer }: { asking: AgentAsking; onAnswer: (role: Role | null) => Promise<void> }) {
   const { user } = useAuth();
-  const [role, setRole] = useState<Role>(usual(asking.roles));
+  const [role, setRole] = useState<Role>(usual(asking));
+  const may = asking.opens === 'api' ? COMMAND_LINE_MAY : AGENT_MAY;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const answer = (said: Role | null) => {
@@ -49,7 +50,7 @@ function Question({ asking, onAnswer }: { asking: AgentAsking; onAnswer: (role: 
       <h2 className="mb-2 text-lg font-semibold text-ink">Let {asking.name} act for you?</h2>
       <p className="mb-5 text-sm text-muted">
         {asking.site ? <>It is a program of <span className="font-medium text-ink">{asking.site}</span>.</> : 'The name is what it calls itself.'}{' '}
-        The answer goes to <span className="font-medium text-ink">{goesTo(asking.answered_at)}</span>. Go on only if you have just connected it yourself.
+        The answer goes to <span className="font-medium text-ink">{goesTo(asking.answered_at)}</span>. Go on only if you have just started this yourself.
       </p>
       <fieldset disabled={busy} className="mb-5">
         <legend className="mb-2 text-sm font-medium text-ink">What it may do</legend>
@@ -57,8 +58,8 @@ function Question({ asking, onAnswer }: { asking: AgentAsking; onAnswer: (role: 
           {asking.roles.map((r) => (
             <label key={r} className="grid cursor-pointer grid-cols-[auto_1fr] gap-x-3 rounded-lg border border-line p-3 text-sm has-checked:border-brand has-checked:bg-brand/5">
               <input type="radio" name="role" value={r} checked={r === role} onChange={() => setRole(r)} aria-labelledby={`may-${r}`} aria-describedby={`means-${r}`} className="row-span-2 mt-0.5 self-start" />
-              <span id={`may-${r}`} className="font-medium text-ink">{AGENT_MAY[r].word}</span>
-              <span id={`means-${r}`} className="text-muted">{AGENT_MAY[r].says}</span>
+              <span id={`may-${r}`} className="font-medium text-ink">{may[r].word}</span>
+              <span id={`means-${r}`} className="text-muted">{may[r].says}</span>
             </label>
           ))}
         </div>

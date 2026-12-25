@@ -34,6 +34,7 @@ import { VERSION } from '@recurrsive/core';
 import {
   registerInitCommand,
   registerAnalyzeCommand,
+  registerAskCommand,
   registerNextCommand,
   registerOpportunitiesCommand,
   registerGraphCommand,
@@ -74,7 +75,7 @@ export function createProgram(): Command {
     .name('recurrsive')
     .description('Engineering intelligence for your codebase: analyze a repository, rank opportunities, and track what later analyses detect')
     .version(VERSION)
-    .option('--project <id-or-slug>', 'server commands: the project to read, by id or slug (required once the server has several; or set RECURRSIVE_PROJECT)')
+    .option('--project <id-or-slug>', 'server commands: the project to read, by id or slug (default: the only one, or that of the repository you are in; or set RECURRSIVE_PROJECT)')
     .hook('preAction', (command) => {
       const project = command.opts<{ project?: string }>().project;
       if (project) process.env['RECURRSIVE_PROJECT'] = project;
@@ -87,7 +88,7 @@ export function createProgram(): Command {
   ]);
   registerAs('server', program, [
     registerWebhooksCommand, registerAuditCommand, registerAnalyticsCommand,
-    registerComparisonsCommand, registerProjectsCommand, registerLoginCommand,
+    registerComparisonsCommand, registerProjectsCommand, registerAskCommand, registerLoginCommand,
   ]);
 
   return program;

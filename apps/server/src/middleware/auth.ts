@@ -232,8 +232,7 @@ async function authenticateRequest(request: FastifyRequest): Promise<AuthUser | 
     const token = authHeader.slice(7).trim();
     // Many clients know one way to send a credential: an API key is told by how it begins, and taken there too
     if (token.startsWith(API_KEY_PREFIX)) return userOfApiKey(token);
-    // An agent's pass is for what the server does for agents, not for the API behind it
-    if (token.startsWith(PASS_PREFIX.access)) return request.routeOptions.url === '/mcp' || isFromWithin(request.headers) ? userOfAgent(token) : null;
+    if (token.startsWith(PASS_PREFIX.access)) return userOfAgent(token, request);
     return userOfToken(token);
   }
   const apiKey = request.headers['x-api-key'];
@@ -260,8 +259,10 @@ async function userOfToken(token: string): Promise<AuthUser | null> {
 }
 
 /** Who an agent acts for: the person who let it, as they are now, and with no more than it was given. */
-async function userOfAgent(token: string): Promise<AuthUser | null> {
+async function userOfAgent(token: string, request: FastifyRequest): Promise<AuthUser | null> {
   const agent = await agentOf(token);
+  // One that may use the tools gets in where they are, and by what the server does for it there
+  if (agent?.opens === 'tools' && request.routeOptions.url !== '/mcp' && !isFromWithin(request.headers)) return null;
   const person = agent && (await findUserById(agent.userId));
   if (!agent || !person || !accountMayAct(person)) return null;
   return {

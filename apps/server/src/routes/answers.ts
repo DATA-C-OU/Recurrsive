@@ -4755,6 +4755,13 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
          "null"
         ]
        },
+       "opens": {
+        "type": "string",
+        "enum": [
+         "tools",
+         "api"
+        ]
+       },
        "answered_at": {
         "type": "object",
         "properties": {
@@ -4800,6 +4807,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
       "required": [
        "name",
        "site",
+       "opens",
        "answered_at",
        "roles"
       ]
@@ -12749,6 +12757,13 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "type": "string",
     "description": "What it calls itself, and the site that says so when one does."
    },
+   "opens": {
+    "type": "string",
+    "enum": [
+     "tools",
+     "api"
+    ]
+   },
    "site": {
     "type": [
      "string",
@@ -12775,6 +12790,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "id",
    "createdAt",
    "name",
+   "opens",
    "site",
    "role",
    "lastUsedAt"

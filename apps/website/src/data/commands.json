@@ -2,7 +2,7 @@
  "globalOptions": [
   [
    "--project <id-or-slug>",
-   "server commands: the project to read, by id or slug (required once the server has several; or set RECURRSIVE_PROJECT)"
+   "server commands: the project to read, by id or slug (default: the only one, or that of the repository you are in; or set RECURRSIVE_PROJECT)"
   ]
  ],
  "commands": [
@@ -509,22 +509,39 @@
    ]
   },
   {
-   "name": "login",
-   "usage": "login [options]",
+   "name": "ask",
+   "usage": "ask [options] <question...>",
    "scope": "server",
-   "description": "Sign in to a Recurrsive server and save the session token",
+   "description": "Ask the server's assistant in your own words: what to fix first, why the gate fails, whether a finding is real",
+   "options": [
+    [
+     "-c, --continue",
+     "Go on with your last conversation"
+    ],
+    [
+     "--json",
+     "Output the answer as JSON, and do nothing it proposes"
+    ]
+   ],
+   "subcommands": []
+  },
+  {
+   "name": "login",
+   "usage": "login [options] [address]",
+   "scope": "server",
+   "description": "Sign in to a Recurrsive server: in the browser, or with a name and a password",
    "options": [
     [
      "-u, --username <username>",
-     "Username"
+     "Sign in with a password instead of the browser, as this account"
     ],
     [
      "--password-stdin",
      "Read the password from stdin (for scripts)"
     ],
     [
-     "-s, --server <url>",
-     "Server URL (default: RECURRSIVE_API_URL, the saved server, or http://localhost:3000)"
+     "--no-browser",
+     "Show the address to open, and open nothing"
     ]
    ],
    "subcommands": []
@@ -533,11 +550,11 @@
    "name": "logout",
    "usage": "logout [options]",
    "scope": "server",
-   "description": "Revoke the saved session on the server and delete the token",
+   "description": "End the sign-in on the server and forget it here",
    "options": [
     [
      "--force",
-     "Delete the saved token even if the server cannot be reached to revoke it"
+     "Forget it here even if the server cannot be reached to end it"
     ]
    ],
    "subcommands": []

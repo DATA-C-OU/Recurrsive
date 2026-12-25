@@ -8,6 +8,7 @@
 
 export { registerInitCommand } from './init.js';
 export { registerAnalyzeCommand } from './analyze.js';
+export { registerAskCommand } from './ask.js';
 export { registerNextCommand } from './next.js';
 export { registerOpportunitiesCommand } from './opportunities.js';
 export { registerGraphCommand } from './graph.js';

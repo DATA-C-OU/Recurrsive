@@ -114,7 +114,7 @@ describe('an agent that is given an address and nothing else', () => {
     await client.close();
 
     const mine = (await app.inject({ method: 'GET', url: '/api/v1/agents', headers: admin.headers })).json().data;
-    expect(mine).toEqual([{ id: expect.any(String), name: 'A coding agent', site: null, role: 'viewer', createdAt: expect.any(String), lastUsedAt: expect.any(String) }]);
+    expect(mine).toEqual([{ id: expect.any(String), name: 'A coding agent', site: null, opens: 'tools', role: 'viewer', createdAt: expect.any(String), lastUsedAt: expect.any(String) }]);
     expect((await app.inject({ method: 'GET', url: '/api/v1/agents', headers: analyst.headers })).json().data).toEqual([]);
   });
 
@@ -178,7 +178,7 @@ const collectWith = (body: Record<string, string>) => app.inject({ method: 'POST
 
 describe('who may ask, and for what', () => {
   it('is answered only where it said it is: not at another address, another port of a site, or an address that runs', async () => {
-    expect((await post('/api/v1/agents/asking', await asks(), analyst)).json().data).toEqual({ name: 'An agent', site: null, answered_at: { kind: 'computer', name: 'localhost' }, roles: ['viewer', 'analyst'] });
+    expect((await post('/api/v1/agents/asking', await asks(), analyst)).json().data).toEqual({ name: 'An agent', site: null, opens: 'tools', answered_at: { kind: 'computer', name: 'localhost' }, roles: ['viewer', 'analyst'] });
     for (const redirect_uri of ['https://evil.example.test/callback', 'http://localhost:51703/other', 'http://localhost.evil.example.test/callback']) {
       const res = await post('/api/v1/agents', { ...await asks({ redirect_uri }), role: 'viewer' }, analyst);
       expect([res.statusCode, res.json().code], redirect_uri).toEqual([400, 'AGENT_REFUSED']);
@@ -194,7 +194,7 @@ describe('who may ask, and for what', () => {
   });
 
   it('asks for this server and with a challenge, or is refused: a pass for here is given to nobody who names another', async () => {
-    for (const changed of [{ resource: 'https://evil.example.test/mcp' }, { resource: `${address}/api/v1` }, { code_challenge_method: 'plain' }, { code_challenge: 'short' }, { response_type: 'token' }, { client_id: 'whoever' }]) {
+    for (const changed of [{ resource: 'https://evil.example.test/mcp' }, { resource: `${address}/api` }, { code_challenge_method: 'plain' }, { code_challenge: 'short' }, { response_type: 'token' }, { client_id: 'whoever' }]) {
       const res = await post('/api/v1/agents', { ...await asks(changed), role: 'viewer' }, analyst);
       expect([res.statusCode, res.json().code], JSON.stringify(changed)).toEqual([400, 'AGENT_REFUSED']);
     }
@@ -259,6 +259,22 @@ describe('what an agent gets in with', () => {
     expect((await app.inject({ method: 'GET', url: '/api/v1/projects', headers: { ...headers, 'x-recurrsive-within': 'a guess' } })).statusCode).toBe(401);
     expect((await app.inject({ method: 'POST', url: '/api/v1/api-keys', headers, payload: { name: 'mine now' } })).statusCode).toBe(401);
     expect((await app.inject({ method: 'POST', url: '/mcp', headers, payload: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).statusCode).toBe(200);
+  });
+
+  it('is good for all of the API where that is what it asked for, and only a program on the person\'s own computer may', async () => {
+    const asked = await asks({ resource: `${address}/api/v1` });
+    expect((await post('/api/v1/agents/asking', asked, admin)).json().data).toMatchObject({ opens: 'api', roles: ['viewer', 'analyst', 'admin'] });
+    const { access_token } = (await collectWith({ grant_type: 'authorization_code', code: await codeOf(asked), client_id: asked['client_id']!, redirect_uri: BACK, code_verifier: verifier })).json() as { access_token: string };
+    const headers = { authorization: `Bearer ${access_token}` };
+    expect((await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers })).json().data).toMatchObject({ username: 'agents-analyst', role: 'analyst' });
+    // Still not a person who is signed in: it makes no key and lets nobody else in
+    expect((await app.inject({ method: 'POST', url: '/api/v1/api-keys', headers, payload: { name: 'mine now' } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: '/api/v1/agents', headers, payload: { ...await asks(), role: 'viewer' } })).statusCode).toBe(403);
+
+    for (const redirect of ['https://a.example.test/cb', 'cursor://an.app/cb']) {
+      const { client_id } = (await register([redirect])).json() as { client_id: string };
+      expect((await post('/api/v1/agents/asking', { ...asked, client_id, redirect_uri: redirect }, admin)).json(), redirect).toMatchObject({ code: 'AGENT_REFUSED', message: expect.stringContaining('only a program on your own computer') });
+    }
   });
 
   it('ends for whoever copied it: a pass that was traded already and comes back later ends the agent', async () => {

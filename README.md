@@ -258,7 +258,8 @@ the report of the analysis in Markdown, HTML, JSON or SARIF 2.1.0 (validated aga
 schema). `recurrsive report --format html > report.html` prints it again in any format: the same report
 the server and MCP give, with the health index, what the analysis checked and every open opportunity
 in rank order. Commands that need the server (`projects`, `webhooks`, `audit`, …) use
-`recurrsive login --server <url>` or `RECURRSIVE_API_URL` and `RECURRSIVE_API_TOKEN` (or `RECURRSIVE_API_KEY`).
+`recurrsive login <address of your dashboard>`, which opens it in your browser, or `RECURRSIVE_API_URL` and
+`RECURRSIVE_API_KEY` in a pipeline.
 
 ### The gate
 

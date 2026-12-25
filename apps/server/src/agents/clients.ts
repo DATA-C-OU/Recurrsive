@@ -49,6 +49,7 @@ const KNOWN_FOR_MS = 10 * 60_000;
 /** Schemes a browser answers itself, or runs: an address that is no other program's. */
 const NOT_A_PROGRAM = new Set(['javascript:', 'data:', 'vbscript:', 'file:', 'blob:', 'filesystem:', 'about:', 'view-source:', 'ftp:', 'ws:', 'wss:']);
 
+/** Whether an address is of the computer it is opened on. */
 const isLoopback = (host: string): boolean => host === 'localhost' || host === '[::1]' || (isIP(host) === 4 && host.startsWith('127.'));
 
 /** Whether an answer may be sent there: a site over https, this computer, or a program that opens addresses of its own kind. */
@@ -58,6 +59,9 @@ export function mayBeAnswered(address: string): boolean {
   if (hash || username || password || NOT_A_PROGRAM.has(protocol)) return false;
   return protocol !== 'http:' || isLoopback(hostname);
 }
+
+/** Whether an answer goes to a program on the person's own computer, and so to nobody else. */
+export const staysHere = (address: string): boolean => URL.canParse(address) && new URL(address).protocol === 'http:' && isLoopback(new URL(address).hostname);
 
 /** Whether an address asked for is a registered one: the same to the letter, but for the port on this computer, which a program takes as it finds it (RFC 8252, 7.3). */
 export function isRegistered(address: string, registered: readonly string[]): boolean {
