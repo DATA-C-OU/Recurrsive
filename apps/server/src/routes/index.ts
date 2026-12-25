@@ -11,6 +11,7 @@
 import type { FastifyInstance } from 'fastify';
 
 import { registerAskRoutes } from './ask.js';
+import { registerMcpRoutes } from './mcp.js';
 import { registerHealthRoutes } from './health.js';
 import { registerSetupRoutes } from './setup.js';
 import { registerAuthRoutes } from './auth.js';
@@ -63,6 +64,7 @@ import { registerSSORoutes } from './sso.js';
  * - `/api/v1/openapi` — OpenAPI specification and docs
  * - `/api/v1/rules`, `/api/v1/outcomes` — Rule catalog/configuration and verified outcomes
  * - `/api/v1/ask/*` — Questions asked in words, their answers and conversations
+ * - `/mcp` — This server over the Model Context Protocol, for agents
  * - `/api/v1/sso/*` — SAML single sign-on (admins configure providers)
  *
  * @param app - The Fastify application instance.
@@ -97,4 +99,5 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await registerProductionRoutes(app);
   await registerSSORoutes(app);
   await registerAskRoutes(app);
+  await registerMcpRoutes(app);
 }

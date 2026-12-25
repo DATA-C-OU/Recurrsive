@@ -13,13 +13,13 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createServer as createNetServer, type AddressInfo } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { InMemoryTransport } from '@modelcontextprotocol/client';
 import { VERSION } from '@recurrsive/core';
-import { buildReference } from '../reference.js';
+import { buildReference } from '../../scripts/reference.mjs';
 import { createServer } from '../server.js';
-import { ROLE, WHERE } from '../tools/toolbox.js';
+import { ROLE, WHERE } from '@recurrsive/tools/mcp';
 
 /** Tools that run the engine in the MCP process. */
 const LOCAL_TOOLS = [
@@ -47,26 +47,16 @@ const LOCAL_RESOURCES = [
 ];
 
 const SERVER_RESOURCES = [
-  'recurrsive://webhooks/status', 'recurrsive://analytics/summary', 'recurrsive://platform/status',
-  'recurrsive://projects/list', 'recurrsive://projects/comparison', 'recurrsive://projects/timeline',
+  'recurrsive://webhooks/status', 'recurrsive://platform/status', 'recurrsive://projects/list', 'recurrsive://projects/comparison',
 ];
 
-const PROMPTS = [
-  'interpret_health_report', 'plan_improvement_cycle', 'explain_opportunity',
-  'architecture_review', 'security_assessment',
-  'gate_report', 'fix_opportunity',
-  'audit_review',
-  'deep_dive_finding', 'compare_snapshots', 'generate_action_items',
-];
+/** What there is of every project, each listed by the project's name once a server answers. */
+const PROJECT_PAGES = ['recurrsive://projects/{project}/summary', 'recurrsive://projects/{project}/timeline'];
 
-/** Values for the prompts' required arguments. */
-const PROMPT_ARGS: Record<string, string> = {
-  finding_type: 'security',
-  timeframe: 'month',
-  focus: 'all',
-  project_count: '3',
-  opportunity_id: 'opp-1',
-};
+const PROMPTS = ['brief', 'fix', 'review_change'];
+
+/** The words of a text that are written as a tool's name is, but for the names of arguments and answers. */
+const namedIn = (text: string): string[] => [...text.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].map(([name]) => name).filter((name) => name !== 'false_positive');
 
 let client: Client;
 
@@ -182,9 +172,11 @@ describe('MCP server', () => {
   it('registers exactly the local and server-backed resources', async () => {
     const { resources } = await client.listResources();
     expect(resources.map((r) => r.uri).sort()).toEqual([...LOCAL_RESOURCES, ...SERVER_RESOURCES].sort());
-    for (const r of resources) {
-      expect(r.mimeType, r.uri).toBe('text/markdown');
-      expect(r.description?.length ?? 0, r.uri).toBeGreaterThan(30);
+    const { resourceTemplates } = await client.listResourceTemplates();
+    expect(resourceTemplates.map((t) => t.uriTemplate).sort()).toEqual(PROJECT_PAGES);
+    for (const r of [...resources, ...resourceTemplates]) {
+      expect(r.mimeType, r.name).toBe('text/markdown');
+      expect(r.description?.length ?? 0, r.name).toBeGreaterThan(30);
     }
   });
 
@@ -204,20 +196,19 @@ describe('MCP server', () => {
     const tools = new Set((await client.listTools()).tools.map((t) => t.name));
     const { prompts } = await client.listPrompts();
     for (const prompt of prompts) {
-      const args: Record<string, string> = {};
-      for (const a of prompt.arguments ?? []) {
-        if (a.required) args[a.name] = PROMPT_ARGS[a.name] ?? 'x';
-      }
-      const { messages } = await client.getPrompt({ name: prompt.name, arguments: args });
-      const text = messages.map((m) => (m.content.type === 'text' ? m.content.text : '')).join('\n');
-      const mentioned = [...text.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!);
-      for (const name of mentioned) expect(tools.has(name), `${prompt.name} mentions \`${name}\``).toBe(true);
+      // Every argument is a person's to leave out: the job is clear without one
+      expect((prompt.arguments ?? []).filter((a) => a.required), prompt.name).toEqual([]);
+      const { messages } = await client.getPrompt({ name: prompt.name });
+      expect(namedIn(messages.map((m) => (m.content.type === 'text' ? m.content.text : '')).join('\n')).filter((name) => !tools.has(name)), prompt.name).toEqual([]);
     }
+    const told = client.getInstructions() ?? '';
+    expect(told).toContain('analyze_project first');
+    expect(namedIn(told).filter((name) => !tools.has(name))).toEqual([]);
   });
 });
 
 describe('the recurrsive-mcp binary over stdio', () => {
-  it('starts, lists its tools and explains an unreachable server', async () => {
+  it.each([['the newest version', { pin: '2026-07-28' }], ['an earlier version', 'legacy']] as const)('starts, lists its tools and explains an unreachable server, to a client of %s', async (_name, mode) => {
     const probe = createNetServer();
     await new Promise<void>((r) => probe.listen(0, '127.0.0.1', () => r()));
     const { port } = probe.address() as AddressInfo;
@@ -229,7 +220,7 @@ describe('the recurrsive-mcp binary over stdio', () => {
       env: { RECURRSIVE_API_URL: `http://127.0.0.1:${port}`, RECURRSIVE_API_KEY: 'unused' },
       stderr: 'pipe',
     });
-    const stdioClient = new Client({ name: 'stdio-test', version: '1.0.0' });
+    const stdioClient = new Client({ name: 'stdio-test', version: '1.0.0' }, { versionNegotiation: { mode } });
     await stdioClient.connect(transport);
     try {
       expect(stdioClient.getServerVersion()).toMatchObject({ name: 'recurrsive', version: VERSION });

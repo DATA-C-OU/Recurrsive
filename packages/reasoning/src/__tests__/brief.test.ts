@@ -1,6 +1,6 @@
 /**
  * The analysis brief: what the model is given (the ranked open opportunities
- * with the rules' numbers, health points per opportunity, the explanations'
+ * with the rules' numbers, health weight per opportunity, the explanations'
  * readings), what it may answer (only open opportunities, only figures from
  * its input), and reuse while its input is unchanged. Only the model is
  * replaced.
@@ -10,7 +10,7 @@ import { describe, it, expect } from 'vitest';
 import type { Finding, Opportunity, OpportunityStatus } from '@recurrsive/core';
 import type { LLMAdapter, LLMMessage, LLMOptions, LLMResponse } from '../llm/adapter.js';
 import { briefInput, briefProject, briefStillStands, type BriefSource } from '../brief.js';
-import { healthOfPoints } from '@recurrsive/engine';
+import { healthOfWeight } from '@recurrsive/engine';
 
 function opp(id: string, rule: string, severity: Opportunity['severity'], locations: number, status: OpportunityStatus = 'proposed'): Opportunity {
   return {
@@ -41,8 +41,8 @@ function source(overrides: Partial<BriefSource> = {}): BriefSource {
       finding('ai.llm-call-without-timeout', 'medium'), finding('ai.llm-call-without-timeout', 'medium'), finding('docs.no-readme', 'low'),
     ],
     health: { overall: 90, previous: 88, size: 1, dimensions: [{ dimension: 'security', score: 74 }, { dimension: 'ai', score: 82 }] },
-    severityPoints: { critical: 10, high: 5, medium: 2, low: 0.5, info: 0 },
-    indexOfPoints: (points) => healthOfPoints(points, undefined),
+    severityWeight: { critical: 10, high: 5, medium: 2, low: 0.5, info: 0 },
+    indexOfWeight: (points) => healthOfWeight(points, undefined),
     ...overrides,
   };
 }
@@ -61,25 +61,25 @@ class Model implements LLMAdapter {
 
 const GOOD = JSON.stringify({
   summary: 'The health index rose from 88 to 90; the SQL built from request input is the one high-severity risk left open.',
-  start_with: [{ opportunity: '[11111111]', why: 'High severity and the largest share of health points; a small fix.' }, { opportunity: '22222222', why: 'Two calls, a one-line timeout each.' }],
+  start_with: [{ opportunity: '[11111111]', why: 'High severity and the largest share of the health weight; a small fix.' }, { opportunity: '22222222', why: 'Two calls, a one-line timeout each.' }],
   likely_noise: [],
   health: 'The 3 SQL findings carry 15 of the 19.5 points; fixing them would move the index most.',
 });
 
 describe('what the brief is written from', () => {
-  it('the open opportunities in rank order, with the rules\' numbers, health points and decided ones counted', () => {
+  it('the open opportunities in rank order, with the rules\' numbers, health weight and decided ones counted', () => {
     const { open, text } = briefInput(source());
     expect(open.map((o) => o.id)).toEqual([A, B]);
     expect(text).toContain('Health index (rule engine): 90 of 100; previous analysis 88.');
-    expect(text).toContain('Total points: 19.5, from 6 findings.');
-    expect(text).toMatch(/#1 \[11111111\] security\.sql-injection \(3\): proposed; severity high; confidence 90%; priority 6\.75; effort 4 hours \(S\); 3 occurrences; health points 15 \(index 98 without them\); impact not quantified/);
+    expect(text).toContain('Total weight: 19.5, from 6 findings.');
+    expect(text).toMatch(/#1 \[11111111\] security\.sql-injection \(3\): proposed; severity high; confidence 90%; priority 6\.75; effort 4 hours \(S\); 3 occurrences; health weight 15 \(index 98 without them\); impact not quantified/);
     // What the brief is asked (what would move the index most) is computed by the engine, opportunity by opportunity:
     // 19.5 points give 91, 4.5 without the SQL findings give 98, 15.5 without the two timeouts give 93
-    expect(healthOfPoints(19.5, undefined)).toBe(91);
-    expect(text).toMatch(/#2 \[22222222\] [^\n]*health points 4 \(index 93 without them\)/);
+    expect(healthOfWeight(19.5, undefined)).toBe(91);
+    expect(text).toMatch(/#2 \[22222222\] [^\n]*health weight 4 \(index 93 without them\)/);
     // An opportunity whose findings carry no points says so, and nothing about the index
     const none = briefInput(source({ opportunities: [opp(A, 'dependency.version-drift', 'info', 2)], findings: [finding('dependency.version-drift', 'info')] })).text;
-    expect(none).toMatch(/health points 0; impact/);
+    expect(none).toMatch(/health weight 0; impact/);
     expect(text).toMatch(/#2 \[22222222\] ai\.llm-call-without-timeout/);
     expect(text).toContain('Decided opportunities: 1 rejected.');
     expect(text).not.toContain('docs.no-readme (1):'); // a decided one is counted, not described

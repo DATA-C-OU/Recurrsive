@@ -194,8 +194,8 @@ and those they did not by language (one Recurrsive does not parse, or a file
 it could not). `complete` is true only when every rule ran and all of the
 source was read; with none of it read, the rules that read code are in
 `evidence_skipped` and the gate cannot pass.
-The index is `100 × e^(−points / (200 × size))` (`formula` says it in one
-sentence): each finding adds severity points, and `size` (in the response) is
+The index is `100 × e^(−weight / (200 × size))` (`formula` says it in one
+sentence): each finding adds a weight by its severity, and `size` (in the response) is
 the product code in units of 20,000 lines, at least 1, from `product_lines`
 (the lines of product source the analysis read: not tests, fixtures, scripts,
 generated or vendored files, nor files in a language that is not parsed). A project of up to 20,000 lines is counted

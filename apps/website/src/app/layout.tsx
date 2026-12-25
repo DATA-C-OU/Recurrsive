@@ -3,6 +3,7 @@ import { Inter, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
+import { CopyCode } from '@/components/CopyCode';
 import { SITE_URL } from '@/lib/site';
 import { THEME_SCRIPT } from '../../../../packages/brand/theme';
 
@@ -61,6 +62,7 @@ export default function RootLayout({
         <Navbar />
         <main id="main-content">{children}</main>
         <Footer />
+        <CopyCode />
       </body>
     </html>
   );

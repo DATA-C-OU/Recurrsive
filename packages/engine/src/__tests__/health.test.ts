@@ -1,13 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { OpportunityCategorySchema } from '@recurrsive/core';
 import { ANALYZER_DEFINITIONS, isOptIn } from '@recurrsive/analyzers';
-import { CATEGORY_DIMENSION, describeHealthSize, dimensionScore, healthIndex, healthOfPoints, sameHealthScale, scoreFindings, sizeFactor } from '../health.js';
+import { CATEGORY_DIMENSION, describeHealthSize, dimensionScore, healthIndex, healthOfWeight, sameHealthScale, scoreFindings, sizeFactor } from '../health.js';
 import { COVERAGE_NOT_RECORDED, coverageOf, coverageReport, describeCoverage, describeUnreadable, fullCoverage, isConclusive, storedCoverage, UNREADABLE_KEPT } from '../coverage.js';
 
 const f = (severity: string, category = 'security') => ({ severity, category }) as never;
 
 describe('health index', () => {
-  it('is 100 with no findings and falls with severity points', () => {
+  it('is 100 with no findings and falls with severity weights', () => {
     expect(scoreFindings([], undefined).overall).toBe(100);
     expect(scoreFindings([f('critical')], undefined).overall).toBe(95); // 100·e^(−10/200)
     expect(scoreFindings(Array.from({ length: 20 }, () => f('high')), undefined).overall).toBe(61); // 100 points
@@ -49,19 +49,19 @@ describe('health index', () => {
 describe('the health index over a project\'s size', () => {
   it('keeps the plain scale up to 20,000 lines of product code, and when the size was not recorded', () => {
     expect([sizeFactor(undefined), sizeFactor(0), sizeFactor(8_000), sizeFactor(20_000)]).toEqual([1, 1, 1, 1]);
-    expect(healthOfPoints(100, undefined)).toBe(61);
-    expect(healthOfPoints(100, 15_000)).toBe(61);
+    expect(healthOfWeight(100, undefined)).toBe(61);
+    expect(healthOfWeight(100, 15_000)).toBe(61);
     expect(dimensionScore(10, 15_000)).toBe(dimensionScore(10, undefined));
   });
 
   it('divides a larger project\'s points over its size: the same density gives the same index at any size', () => {
     expect(sizeFactor(60_000)).toBe(3);
-    expect(healthOfPoints(300, 60_000)).toBe(healthOfPoints(100, 20_000));
+    expect(healthOfWeight(300, 60_000)).toBe(healthOfWeight(100, 20_000));
     expect(dimensionScore(30, 60_000)).toBe(dimensionScore(10, undefined));
     // Counted whole, a large system with 1,347 points read 0 whatever it fixed; over 390,000 lines it reads, and moves
-    expect(healthOfPoints(1347, undefined)).toBe(0);
-    expect(healthOfPoints(1347, 390_000)).toBe(71);
-    expect(healthOfPoints(1347 - 200, 390_000)).toBeGreaterThan(healthOfPoints(1347, 390_000));
+    expect(healthOfWeight(1347, undefined)).toBe(0);
+    expect(healthOfWeight(1347, 390_000)).toBe(71);
+    expect(healthOfWeight(1347 - 200, 390_000)).toBeGreaterThan(healthOfWeight(1347, 390_000));
   });
 
   it('is what the analysis\'s coverage says the size is, on every surface that reads it', () => {

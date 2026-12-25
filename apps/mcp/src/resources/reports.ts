@@ -15,7 +15,7 @@
  * @packageDocumentation
  */
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/server';
 import { generateReport, type ReportOptions } from '@recurrsive/presentation';
 import { state } from '../state.js';
 import { NO_ANALYSIS_YET } from '../tools/result.js';
@@ -32,7 +32,7 @@ import { NO_ANALYSIS_YET } from '../tools/result.js';
 export function registerReportResources(server: McpServer): void {
   /** A resource that is a part of the one report of the latest analysis. */
   const reportResource = (name: string, uri: string, description: string, options: ReportOptions) => {
-    server.resource(name, uri, { description, mimeType: 'text/markdown' }, async (u) => {
+    server.registerResource(name, uri, { description, mimeType: 'text/markdown' }, async (u) => {
       const input = state.reportInput();
       return {
         contents: [input
@@ -63,7 +63,7 @@ export function registerReportResources(server: McpServer): void {
 
   // ── recurrsive://graph/summary ─────────────────────────────────────────
 
-  server.resource(
+  server.registerResource(
     'graph-summary',
     'recurrsive://graph/summary',
     {

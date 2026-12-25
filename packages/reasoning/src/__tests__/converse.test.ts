@@ -43,6 +43,23 @@ describe('an answer', () => {
     expect(converser.told[1]!.turns.at(-1)).toEqual({ by: 'tools', answers: [{ id: 'c0', text: 'gate of {"at":0}' }, { id: 'c1', text: 'gate of {"at":1}' }] });
   });
 
+  it('is what the model says with something it puts beside it, and ends there: nothing more is looked up', async () => {
+    const card: AnsweringTool = { ...gate, name: 'propose', beside: true };
+    const said = { text: 'Two came back. Take on the first.', calls: calls('propose') };
+    const whole = await ask(model(said, { text: 'Press the card.' }), { tools: [gate, card] });
+    expect([whole.text, whole.unfinished, whole.recorded.length]).toEqual([said.text, null, 1]);
+    expect(whole.events.map((e) => e.is)).toEqual(['text', 'step', 'step_done']);
+
+    // Said with a look-up as well, or beside something that could not be put there, it is not the answer yet
+    const looking = await ask(model({ ...said, calls: calls('propose', 'get_gate') }, { text: 'It passes.' }), { tools: [gate, card] });
+    expect(looking.text).toBe('It passes.');
+    const refused = await ask(model(said, { text: 'It is not there.' }), { tools: [{ ...card, run: () => Promise.reject(new Error('No such opportunity')) }] });
+    expect(refused.text).toBe('It is not there.');
+    expect(refused.events.map((e) => e.is)).toEqual(['text', 'step', 'step_done', 'aside', 'text']);
+    // Nor is a card with no word to it an answer
+    expect((await ask(model({ calls: calls('propose') }, { text: 'Press it to take it on.' }), { tools: [card] })).text).toBe('Press it to take it on.');
+  });
+
   it('goes on when a tool fails, does not exist, or refuses its arguments: the model is told why', async () => {
     const failing: AnsweringTool = { ...gate, name: 'fails', run: () => Promise.resolve({ text: 'No analysis yet.', failed: true }) };
     const strict: AnsweringTool = { ...gate, name: 'strict', run: () => Promise.reject(new Error('Unrecognized key: "x"')) };

@@ -27,6 +27,13 @@ const OPEN_BODY: Record<string, string> = {
   'POST /api/v1/hooks/github': 'GitHub chooses what it sends; its signature is what is checked',
 };
 
+/** Operations no request is answered well by, each with why it is there. */
+const NEVER_ANSWERED: Record<string, string> = {
+  'GET /ws': 'the event stream answers no request; its events are described where it is',
+  'GET /mcp': 'the protocol asks for a 405 of a server that says nothing unasked',
+  'DELETE /mcp': 'the same of one that keeps no session',
+};
+
 /** What an answer may hold of any kind, each with why its type cannot say more. */
 const OF_ANY_KIND: Record<string, string> = {
   'Entity.properties.*': 'what an entity has depends on what it is',
@@ -36,6 +43,8 @@ const OF_ANY_KIND: Record<string, string> = {
   'GET /api/v1/findings/:id 200.data.metadata.*': 'the same, of one finding',
   'TimelineEvent.metadata.*': 'what an event has depends on what happened',
   'Card.args.*': 'what a change is asked with depends on the change',
+  'McpAnswer.result.*': 'the protocol says what each method gives',
+  'McpAnswer.error.data': 'the same, of what an error carries',
   'GET /api/v1/openapi.json 200.*': 'the document itself: OpenAPI says what it holds',
 };
 
@@ -96,8 +105,7 @@ describe('what an operation answers', () => {
   });
 
   it('is said of every operation, down to each field, or is listed here with why it is not', () => {
-    // The event stream answers no request; its events are described where it is
-    expect(operations().filter((o) => !o.answers.some((a) => a.status < 400)).map((o) => `${o.method} ${o.path}`)).toEqual(['GET /ws']);
+    expect(operations().filter((o) => !o.answers.some((a) => a.status < 400)).map((o) => `${o.method} ${o.path}`).sort()).toEqual(Object.keys(NEVER_ANSWERED).sort());
     expect(read.unsaid).toEqual(Object.keys(OF_ANY_KIND).sort());
   });
 

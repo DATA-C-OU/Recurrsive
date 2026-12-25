@@ -9,10 +9,11 @@
 
 import { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { createLogger, generateId, nowISO, redactSecretLines } from '@recurrsive/core';
+import { createLogger, generateId, nowISO, redactSecretLines, VERSION } from '@recurrsive/core';
 import { defaultLLMModel, llmFromEnvironment } from '@recurrsive/reasoning';
 import { getAnalysisSettings } from '../analysis-settings.js';
-import { answeringFor, ask, type AskEvent, AT_ONCE, isAnswering, personOf, press, stopAnswer } from '../ask/answering.js';
+import { answeringFor, ask, type AskEvent, AT_ONCE, isAnswering, press, stopAnswer } from '../ask/answering.js';
+import { personOf } from '../as-person.js';
 import { type Card, type Conversation, conversationFor, conversationsOf, forgetConversation, keepConversation, pruneConversations, titleOf } from '../ask/conversations.js';
 import { namesIn } from '../ask/pages.js';
 import { HttpError } from '../http-error.js';
@@ -22,6 +23,8 @@ import * as Q from './query.js';
 
 const logger = createLogger({ context: { component: 'server:routes:ask' } });
 
+/** What a change made here is said to come from, in the audit trail. */
+const CLIENT = `recurrsive-assistant/${VERSION}`;
 /** A question is a question: a file does not go through it. */
 const LONGEST_QUESTION = 4_000;
 /** While the model thinks nothing is said: a line every so often keeps what stands between from closing the connection. */
@@ -96,7 +99,7 @@ export async function registerAskRoutes(app: FastifyInstance): Promise<void> {
     const not = await whyNot();
     const llm = llmFromEnvironment();
     if (not || !llm) throw new HttpError(409, not?.why ?? 'No model is configured on this server.', not?.code ?? 'NO_MODEL');
-    const person = personOf(app, request);
+    const person = personOf(app, request, CLIENT);
     if (answeringFor(person.id) >= AT_ONCE) throw new HttpError(429, `${AT_ONCE} answers of yours are being made. Stop one, or wait for it.`, 'ANSWERING');
     // A credential typed into a question is kept nowhere and sent to nobody
     const question = redactSecretLines(request.body.question.trim().split('\n')).join('\n');
@@ -151,7 +154,7 @@ export async function registerAskRoutes(app: FastifyInstance): Promise<void> {
     schema: { body: { type: 'object', required: ['do'], additionalProperties: false, properties: { do: { type: 'string', enum: ['press', 'dismiss'], description: '`press` does what the card says, as you; `dismiss` sets it aside' } } } },
   }, async (request, reply) => {
     const { id, card } = request.params;
-    const settled = await settleCard(await ownConversation(request, id), card, (open) => (request.body.do === 'press' ? press(personOf(app, request), open) : Promise.resolve({ ...open, state: 'dismissed' })));
+    const settled = await settleCard(await ownConversation(request, id), card, (open) => (request.body.do === 'press' ? press(personOf(app, request, CLIENT), open) : Promise.resolve({ ...open, state: 'dismissed' })));
     return reply.send({ data: settled });
   });
 }

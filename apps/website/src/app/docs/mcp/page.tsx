@@ -30,24 +30,55 @@ export default function McpPage() {
       title="Give your coding agent the analysis"
       intro={
         <p>
-          A Model Context Protocol server, over stdio, with {MCP.tools.length} tools, {MCP.resources.length} resources
-          and {MCP.prompts.length} prompts. An agent reads the same list you do, asks whether each of its edits helped, and records what you
-          decide. Everything below is printed from what the server tells a client.
+          Recurrsive speaks the Model Context Protocol, in its newest version and the ones before. Your server does it itself: an
+          agent needs its address and a key. A program beside your agent does it for the directories of your machine. Between them
+          they have {MCP.tools.length} tools, {MCP.resources.length} resources and {MCP.prompts.length} prompts, all printed below
+          from what they tell a client.
         </p>
       }
     >
-      <Section title="Set it up">
-        <p>Build it as the command line is built, then name it to your agent. It analyzes directories of your machine, in its own process.</p>
-        <Code label="Claude Code">{`claude mcp add recurrsive -- node /path/to/Recurrsive/apps/mcp/dist/bin.js`}</Code>
+      <Section title="Connect it to your server">
         <p>
-          To let it read and change your Recurrsive server too, give it the server&apos;s address and your own API key,
-          from <em>Your account → API keys</em>. The key acts as you, never above your current role.
+          Nothing to install. Make a key under <em>Your account → API keys</em> and give your agent the address of your server&apos;s
+          API with <code>/mcp</code> after it. The key acts as you, never above your current role: the agent is only shown
+          the tools you may use, and what it does is in the audit trail under your name and its own.
         </p>
-        <Code label="Claude Code, with a server">{`claude mcp add recurrsive \\
-  -e RECURRSIVE_API_URL=https://recurrsive.example.com \\
-  -e RECURRSIVE_API_KEY=<api key> \\
-  -- node /path/to/Recurrsive/apps/mcp/dist/bin.js`}</Code>
-        <p>Cursor, Claude Desktop and other clients take the same command in their configuration:</p>
+        <Code label="Claude Code">{`claude mcp add --transport http recurrsive https://recurrsive.example.com/mcp \\
+  --header "X-API-Key: <api key>"`}</Code>
+        <p>Clients that keep their servers in a file take the same address, and find the key in each person&apos;s environment, so a team can commit the file:</p>
+        <Code label="Claude Code and VS Code: .mcp.json">{`{
+  "mcpServers": {
+    "recurrsive": {
+      "type": "http",
+      "url": "https://recurrsive.example.com/mcp",
+      "headers": { "Authorization": "Bearer \${RECURRSIVE_API_KEY}" }
+    }
+  }
+}`}</Code>
+        <Code label="Cursor (Grok Build): .cursor/mcp.json">{`{
+  "mcpServers": {
+    "recurrsive": {
+      "url": "https://recurrsive.example.com/mcp",
+      "headers": { "Authorization": "Bearer \${env:RECURRSIVE_API_KEY}" }
+    }
+  }
+}`}</Code>
+        <Code label="Codex: .codex/config.toml">{`[mcp_servers.recurrsive]
+url = "https://recurrsive.example.com/mcp"
+bearer_token_env_var = "RECURRSIVE_API_KEY"`}</Code>
+        <p>
+          The key goes in <code>X-API-Key</code> or as a bearer token, whichever your client sends. On a server with several projects, <code>?project=</code> and
+          a project&apos;s slug after the address says which one is meant when nobody names one.
+        </p>
+      </Section>
+
+      <Section title="Give it the directories of your machine">
+        <p>
+          To analyze code that is not pushed yet, and to ask whether an edit helped, the agent runs a program beside it, over standard
+          input and output. Build it as the command line is built, then name it to your agent. It needs no server.
+        </p>
+        <Code label="Claude Code">{`claude mcp add recurrsive -- node /path/to/Recurrsive/apps/mcp/dist/bin.js`}</Code>
+        <p>With your server&apos;s address and key it has the server&apos;s tools as well, so one of the two is enough:</p>
         <Code label="The configuration of other clients">{`{
   "mcpServers": {
     "recurrsive": {
@@ -70,10 +101,14 @@ export default function McpPage() {
 
       <Section title="What to ask it">
         <p>
-          &ldquo;Analyze this repository and fix what comes first&rdquo; is enough. The agent calls <code>analyze_project</code>,
-          then <code>what_next</code>; works on the code; and asks <code>check_change</code> between two edits, which says what the edit
-          introduced and what it fixed. The prompt <code>fix_opportunity</code> holds that loop, until the change passes.
+          &ldquo;What should I fix first here, and why?&rdquo; is enough: it is told how to work with the tools when it connects, and finds the project
+          by the address of the repository it is in. Three jobs also start by name, as a command in most clients:
         </p>
+        <ul>
+          <li><code>fix</code> works what comes first, or the opportunity you name, to a fix that can be verified.</li>
+          <li><code>brief</code> says in a few sentences where the project stands and the one thing to do next.</li>
+          <li><code>review_change</code> reviews what you changed on your machine before you push it.</li>
+        </ul>
       </Section>
 
       <Section title="What it may do unasked">
@@ -87,12 +122,12 @@ export default function McpPage() {
       </Section>
 
       <Section title="Tools on your machine">
-        <p>They run the engine in the server&apos;s own process, and read what its latest analysis found: <code>analyze_project</code> comes first.</p>
+        <p>Only the program beside your agent has these. They run the engine in its own process, and read what its latest analysis found: <code>analyze_project</code> comes first.</p>
         {HERE.map((t) => <ToolEntry key={t.name} tool={t} />)}
       </Section>
 
       <Section title="Tools on your Recurrsive server">
-        <p>When the server cannot be reached, refuses the key or has not analyzed anything yet, the tool says so and what to do.</p>
+        <p>Both ways have these. When the server cannot be reached, refuses the key or has not analyzed anything yet, the tool says so and what to do.</p>
         {ON_SERVER.map((t) => <ToolEntry key={t.name} tool={t} />)}
       </Section>
 

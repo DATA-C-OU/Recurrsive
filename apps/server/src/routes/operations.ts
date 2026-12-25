@@ -89,6 +89,14 @@ export const AREAS: readonly Area[] = [
     },
   },
   {
+    id: 'agents', name: 'Agents, over MCP', says: 'This server is a Model Context Protocol server at `/mcp`: an agent is given that address and an API key, as `X-API-Key` or as a bearer, and nothing is installed beside it. `?project=` in the address names the project it is about when a call names none.',
+    operations: {
+      'POST /mcp': 'One message of the protocol (Streamable HTTP, without sessions). The tools and resources offered are those the role of the key’s owner may use, and each goes through the operations of this page, as them.',
+      'GET /mcp': 'Answers 405, as the protocol asks of a server that says nothing unasked.',
+      'DELETE /mcp': 'Answers 405: there is no session to end.',
+    },
+  },
+  {
     id: 'findings', name: 'Findings and health', says: 'What the rules found in the latest analysis, place by place, before it is grouped into things to do.',
     operations: {
       'GET /api/v1/findings': 'The findings, the most severe first, a page at a time, with their places, evidence and confidence. Asked by severity, category, health dimension, rule, or where: a text a place\'s path contains, so what was found in a file or a directory.',
@@ -97,7 +105,6 @@ export const AREAS: readonly Area[] = [
       'GET /api/v1/findings/suppressed': 'What the repository says to leave out, with each reason; the suppressions that matched nothing, and those that cannot apply.',
       'GET /api/v1/health-score': 'The health index and each dimension’s score, with the formula.',
       'GET /api/v1/health-score/history': 'The health index at the end of each completed analysis on record, oldest first, with a letter grade.',
-      'GET /api/v1/health/dashboard': 'The project’s health index, where its analysis is and the size of its graph, with the server’s memory, load, uptime and version.',
       'GET /api/v1/analytics/summary': 'How findings, opportunities and health moved over the analyses.',
       'GET /api/v1/analytics/top-categories': 'The findings by category, the most frequent first.',
     },
@@ -226,7 +233,7 @@ export const AREAS: readonly Area[] = [
     operations: {
       'GET /health': 'Whether the server answers, and which version and commit it runs.',
       'GET /api/v1/health': 'The same, for whoever is signed in.',
-      'GET /api/v1/health/detailed': 'The server’s process: memory, processor and platform.',
+      'GET /api/v1/health/detailed': 'The server’s process: its build, store, memory, processor and platform.',
       'GET /api/v1/setup/status': 'Whether the first account is still to be created.',
       'POST /api/v1/setup': 'Create the first account, an admin, and sign in. The setup token is needed in production, or where one is set. Refused once there is an account.',
       'GET /api/v1/backups': 'The backups kept, newest first, and how often one is taken.',

@@ -2335,126 +2335,6 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    ]
   }
  },
- "GET /api/v1/health/dashboard": {
-  "200": {
-   "media": [
-    "application/json"
-   ],
-   "schema": {
-    "type": "object",
-    "properties": {
-     "data": {
-      "type": "object",
-      "properties": {
-       "overall_score": {
-        "type": [
-         "number",
-         "null"
-        ]
-       },
-       "analysis": {
-        "type": "object",
-        "properties": {
-         "phase": {
-          "type": "string",
-          "enum": [
-           "reasoning",
-           "error",
-           "idle",
-           "collecting",
-           "parsing",
-           "analyzing",
-           "complete"
-          ]
-         },
-         "completed_at": {
-          "type": [
-           "string",
-           "null"
-          ]
-         },
-         "error": {
-          "type": [
-           "string",
-           "null"
-          ]
-         }
-        },
-        "required": [
-         "phase",
-         "completed_at",
-         "error"
-        ]
-       },
-       "graph": {
-        "type": [
-         "object",
-         "null"
-        ],
-        "properties": {
-         "entities": {
-          "type": "number"
-         },
-         "relationships": {
-          "type": "number"
-         }
-        },
-        "required": [
-         "entities",
-         "relationships"
-        ]
-       },
-       "store": {
-        "type": "string",
-        "enum": [
-         "sqlite",
-         "postgres"
-        ]
-       },
-       "memory_rss_bytes": {
-        "type": "number"
-       },
-       "load_average": {
-        "type": "array",
-        "items": {
-         "type": "number"
-        }
-       },
-       "uptime_seconds": {
-        "type": "number"
-       },
-       "version": {
-        "type": "string"
-       }
-      },
-      "required": [
-       "overall_score",
-       "analysis",
-       "graph",
-       "store",
-       "memory_rss_bytes",
-       "load_average",
-       "uptime_seconds",
-       "version"
-      ]
-     }
-    },
-    "required": [
-     "data"
-    ]
-   }
-  },
-  "400": {
-   "codes": [
-    "PROJECT_REQUIRED"
-   ]
-  },
-  "404": {
-   "codes": [
-    "UNKNOWN_PROJECT"
-   ]
-  }
- },
  "GET /api/v1/health/detailed": {
   "200": {
    "media": [
@@ -2474,6 +2354,19 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
      },
      "version": {
       "type": "string"
+     },
+     "commit": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "store": {
+      "type": "string",
+      "enum": [
+       "sqlite",
+       "postgres"
+      ]
      },
      "system": {
       "type": "object",
@@ -2563,6 +2456,8 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
      "timestamp",
      "uptime",
      "version",
+     "commit",
+     "store",
      "system",
      "process"
     ]
@@ -6099,6 +5994,35 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    }
   },
   "404": {}
+ },
+ "POST /mcp": {
+  "200": {
+   "media": [
+    "application/json",
+    "text/event-stream"
+   ],
+   "schema": {
+    "$ref": "#/components/schemas/McpAnswer"
+   }
+  },
+  "202": {},
+  "400": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "$ref": "#/components/schemas/McpAnswer"
+   }
+  },
+  "403": {},
+  "404": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "$ref": "#/components/schemas/McpAnswer"
+   }
+  }
  },
  "PUT /api/v1/auth/change-password": {
   "200": {
@@ -9808,6 +9732,56 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "trend",
    "evidence",
    "recommendations"
+  ]
+ },
+ "McpAnswer": {
+  "description": "What the server says back, in the protocol's own form.",
+  "type": "object",
+  "properties": {
+   "jsonrpc": {
+    "type": "string",
+    "enum": [
+     "2.0"
+    ]
+   },
+   "id": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "type": "number"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "description": "Of the message it answers."
+   },
+   "result": {
+    "type": "object",
+    "additionalProperties": {},
+    "description": "What the method gives; the protocol says what each one does."
+   },
+   "error": {
+    "type": "object",
+    "properties": {
+     "code": {
+      "type": "number"
+     },
+     "message": {
+      "type": "string"
+     },
+     "data": {}
+    },
+    "required": [
+     "code",
+     "message"
+    ]
+   }
+  },
+  "required": [
+   "jsonrpc"
   ]
  },
  "NotAlive": {

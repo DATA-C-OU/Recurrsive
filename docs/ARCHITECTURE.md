@@ -1382,10 +1382,17 @@ Fastify 5. `createServer()` in `src/index.ts`:
 - `apps/cli`: commander. `analyze` runs the engine locally and writes
   `.recurrsive/`. Local commands read those outputs, and server commands use
   `RECURRSIVE_API_URL` and a token.
-- `apps/mcp`: the MCP SDK over stdio. Local tools run the same engine in the
-  MCP process and read its graph; the server's tools are those of
-  `packages/tools`. They are tested against the real server started in the
-  test process.
+- `apps/mcp`: MCP over stdio. Local tools run the same engine in the
+  MCP process and read its graph; the server's tools, resources and prompts
+  are those of `packages/tools`. They are tested against the real server
+  started in the test process.
+- `POST /mcp` on the server (`apps/server/src/routes/mcp.ts`): the same tools,
+  resources and prompts at an address. Each exchange is one request, by the
+  protocol's 2026-07-28 version; a client of an earlier one is served by the
+  same code. The MCP server of an exchange is made for it, with what the role
+  of whoever the key is of may use, and asks this server's own routes as them
+  (`as-person.ts`, as the assistant does): authentication, limits and the
+  audit trail are those of the API. Nothing is kept between two exchanges.
 - `packages/tools`: what can be asked of a server, as tools: each with its
   arguments (one it does not take is refused by name), whether it reads,
   writes or removes, and the role it needs. A tool asks whatever connection
@@ -1393,6 +1400,9 @@ Fastify 5. `createServer()` in `src/index.ts`:
   the key of a process's environment, or another one as somebody. An
   unreachable server, 401, 403 or `NO_ANALYSIS` becomes a message saying what
   whoever asks can do. A tool about a project takes `project`.
+  `@recurrsive/tools/mcp` puts them on an MCP server, for both of the above,
+  with a page of every project as a resource template
+  (`recurrsive://projects/{project}/summary`) and the three prompts.
 - `apps/website`: the public site and docs.
 
 ## Deployment

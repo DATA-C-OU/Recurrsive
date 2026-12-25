@@ -12,8 +12,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer as createHttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { plural, VERSION, type GateVerdict } from '@recurrsive/core';
 import { analyzeProject, describeGateRules, describeGateVerdict, evaluateGate, FINDINGS_FILTERS, findingsWhere, projectInbox, scoreFindings, type ProjectInbox } from '@recurrsive/engine';
 import { generateReport } from '@recurrsive/presentation';
@@ -127,12 +126,12 @@ describe('local tools on a real analysis', () => {
       expect(isError, `${name} ${JSON.stringify(args)}`).toBe(true);
       return text;
     };
-    expect(await refused('get_opportunities', { severity: 'urgent' })).toContain('expected one of "critical"|"high"|"medium"|"low"|"info" at severity');
+    expect(await refused('get_opportunities', { severity: 'urgent' })).toContain('severity: Invalid option: expected one of "critical"|"high"|"medium"|"low"|"info"');
     expect(await refused('get_opportunities', { status: 'open' })).toContain('"proposed"');
     expect(await refused('get_opportunities', { category: 'style' })).toContain('"security"');
-    expect(await refused('list_findings', { severity: 'urgent' })).toContain('at severity');
-    expect(await refused('list_findings', { category: 'style' })).toContain('at category');
-    expect(await refused('list_findings', { dimension: 'speed' })).toContain('at dimension');
+    expect(await refused('list_findings', { severity: 'urgent' })).toContain('severity: ');
+    expect(await refused('list_findings', { category: 'style' })).toContain('category: ');
+    expect(await refused('list_findings', { dimension: 'speed' })).toContain('dimension: ');
     expect(await refused('query_graph', { query: 'server', entity_type: 'widget' })).toContain('"function"');
     expect(await refused('search_graph', { query: 'server', type: 'widget' })).toContain('"function"');
     expect(await refused('search_graph', { query: 'server', limit: 1000 })).toContain('limit');
@@ -457,7 +456,7 @@ describe('local tools on a real analysis', () => {
       summary: 'One local analysis; its open opportunities are listed in rank order with their readings.',
       start_with: [{ opportunity: /^#1 \[([0-9a-f-]+)\]/m.exec(input)?.[1] ?? 'none', why: 'Ranked first and confirmed where its code was read.' }],
       likely_noise: [],
-      health: 'The findings of the first opportunity carry the most health points here.',
+      health: 'The findings of the first opportunity carry the most health weight here.',
     });
     // the challenger of the debate lets every verdict stand
     const challenge = (input: string) => JSON.stringify({

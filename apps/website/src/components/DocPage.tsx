@@ -83,12 +83,18 @@ export function Section({ id, title, level = 2, children }: { id?: string; title
   );
 }
 
+/** Code to take is called something, which is shown over it with a button that copies it; code that only shows how something reads is not. */
 export function Code({ children, label }: { children: string; label?: string }) {
+  // tabIndex: keyboard users can scroll wide code blocks
+  const block = <pre className="code-block" aria-label={label ?? 'Code example'} tabIndex={0}><code>{children}</code></pre>;
+  if (!label) return block;
   return (
-    // tabIndex: keyboard users can scroll wide code blocks
-    <pre className="code-block" aria-label={label ?? 'Code example'} tabIndex={0} style={{ overflowX: 'auto', maxWidth: '100%' }}>
-      <code>{children}</code>
-    </pre>
+    <figure className="code-figure">
+      <figcaption>{label}</figcaption>
+      {/* CopyCode, in the layout, answers it */}
+      <button type="button" className="code-copy" aria-label={`Copy: ${label}`} />
+      {block}
+    </figure>
   );
 }
 

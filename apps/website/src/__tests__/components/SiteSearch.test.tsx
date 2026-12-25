@@ -59,7 +59,7 @@ describe('what the search finds', () => {
     ['docker', '/docs/deployment#docker-compose'],
     ['self host', '/docs/deployment'],
     ['telemetry', '/docs/your-data#sent'],
-    ['cursor', '/docs/mcp#set-it-up'],
+    ['cursor', '/docs/mcp#connect-it-to-your-server'],
     ['which languages', '/docs/limits#not-every-rule-reads-every-language'],
     ['sso', '/docs/api-reference#sso'],
     ['single sign on', '/docs/api-reference#sso'],

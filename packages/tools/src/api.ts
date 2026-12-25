@@ -204,7 +204,7 @@ function describeRefusal(error: ApiError, { address, project, as }: Connection):
   const server = `The Recurrsive server at ${address}`;
   if (error.serverCode === 'UNKNOWN_PROJECT') return `${server} has no project "${project ?? ''}". ${REMEDY.name(as)}`;
   if (error.serverCode === 'PROJECT_REQUIRED') return `${server} has several projects and none is named. ${REMEDY.name(as)} ${error.serverMessage}`;
-  if (error.serverCode === 'NO_ANALYSIS') return `${server} has no analysis yet (HTTP 404 NO_ANALYSIS). ${REMEDY.analyze(as)}`;
+  if (error.serverCode === 'NO_ANALYSIS') return `${server} has no analysis ${project ? `of "${project}" ` : ''}yet (HTTP 404 NO_ANALYSIS). ${REMEDY.analyze(as)}`;
   if (error.status === 401) return `${server} requires authentication (HTTP 401${said}). ${REMEDY.signIn(as)}`;
   if (error.status === 403) return `Permission denied (HTTP 403${said}). ${REMEDY.permit(as)}`;
   if (error.status === 404) return `Not found (HTTP 404${said}).`;

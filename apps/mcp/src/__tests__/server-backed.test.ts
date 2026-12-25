@@ -19,8 +19,7 @@ import { createServer as createHttpServer, type Server as HttpServer } from 'nod
 import { createServer as createNetServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { VERSION } from '@recurrsive/core';
 import { createServer as createApiServer } from '@recurrsive/server';
 import { issueSessionToken } from '@recurrsive/server/dist/middleware/auth.js';
@@ -223,16 +222,14 @@ describe('before the server has analyzed anything', () => {
   });
 
   it('a server-backed resource fails its read with the same explanation', async () => {
-    await expect(client.readResource({ uri: 'recurrsive://analytics/summary' })).rejects.toThrow(/has no analysis yet \(HTTP 404 NO_ANALYSIS\)/);
-    await expect(client.readResource({ uri: 'recurrsive://projects/timeline' })).rejects.toThrow(/Run an analysis on the server first/);
+    await expect(client.readResource({ uri: 'recurrsive://projects/nothing-here/summary' })).rejects.toThrow(/has no project "nothing-here"/);
   });
 
   it('the status resource reports the server as it is', async () => {
     const text = await readResource('recurrsive://platform/status');
     expect(text).toContain(`**Server:** ${apiUrl}`);
     expect(text).toContain(`**Version:** ${VERSION}`);
-    expect(text).toContain('**Health score:** no analysis yet');
-    expect(text).toContain('**Knowledge graph:** no project loaded');
+    expect(text).toMatch(/\*\*Store:\*\* \w+/);
     // The process's own memory, in a unit that says something (a share of the host's rounds to 0%)
     expect(Number(/\*\*Server process memory:\*\* (\d+) MB/.exec(text)?.[1])).toBeGreaterThan(10);
   });
@@ -503,12 +500,15 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(list).toContain(`| ${health.overall}/100 |`);
     expect(await readResource('recurrsive://projects/comparison')).toContain(`**Average health of the 1 analyzed project:** ${health.overall}/100`);
 
-    const timeline = await readResource('recurrsive://projects/timeline');
+    // The pages of the project are listed by its name: nobody has to know its slug
+    const { resources } = await client.listResources();
+    const page = (title: string): string => resources.find((r) => r.uri.startsWith('recurrsive://projects/') && r.title?.endsWith(`: ${title}`))?.uri ?? '';
+    const timeline = await readResource(page('timeline'));
     expect(timeline).toContain('**Completed analyses:** 2');
     expect(timeline).toMatch(new RegExp(`\\| 2 \\| [^|]+ \\| ${health.overall}/100 \\|`));
     expect(timeline).toContain('**Fix verified: ');
 
-    const analytics = await readResource('recurrsive://analytics/summary');
+    const analytics = await readResource(page('summary'));
     const gained = health.overall - health.previous_score!;
     expect(analytics).toContain(`**Health score:** ${health.overall}/100 (${gained === 0 ? 'unchanged' : `+${gained}`} since the previous run)`);
     expect(analytics).toContain('**Fixes verified by re-analysis:** 1');
@@ -517,9 +517,6 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(analytics).toMatch(/\| Dimension \| Score \| Trend \| Basis \|/);
     expect(analytics).not.toMatch(/undefined|null|NaN/);
 
-    const status = await readResource('recurrsive://platform/status');
-    expect(status).toContain(`**Health score:** ${health.overall}/100`);
-    expect(status).toMatch(/\*\*Knowledge graph:\*\* \d+ entities, \d+ relationships/);
   });
 
   it('webhooks: register, test (a real delivery), disable, list and delete', async () => {

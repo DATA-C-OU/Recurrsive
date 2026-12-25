@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { scoreChange } from '../../resources/analytics.js';
+import { scoreChange } from '@recurrsive/tools/mcp';
 
 describe('how the health score moved', () => {
   it('says the direction with its sign, and says when nothing moved', () => {

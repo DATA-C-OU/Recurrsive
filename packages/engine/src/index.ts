@@ -23,8 +23,8 @@ export type { AnalyzeOptions, AnalysisRun, PipelineStage } from './pipeline.js';
 export { factsToGraph, entityId } from './graph.js';
 export type { GraphData } from './graph.js';
 export {
-  scoreFindings, healthIndex, healthOfPoints, dimensionScore, sizeFactor, sameHealthScale, describeHealthSize,
-  HEALTH_DIMENSIONS, CATEGORY_DIMENSION, SEVERITY_HEALTH_POINTS, HEALTH_INDEX_EXPLANATION,
+  scoreFindings, healthIndex, healthOfWeight, dimensionScore, sizeFactor, sameHealthScale, describeHealthSize,
+  HEALTH_DIMENSIONS, CATEGORY_DIMENSION, SEVERITY_WEIGHT, HEALTH_INDEX_EXPLANATION,
 } from './health.js';
 export type { DimensionHealth, HealthCoverage, HealthIndex } from './health.js';
 export { FINDINGS_FILTERS, findingsCounted, findingsWhere, placesIn, rulesFound } from './findings.js';

@@ -26,8 +26,4 @@ process.on('unhandledRejection', (reason) => {
   process.exit(1);
 });
 
-startServer().catch((error: unknown) => {
-  const message = error instanceof Error ? error.message : String(error);
-  process.stderr.write(`[recurrsive-mcp] Fatal error: ${message}\n`);
-  process.exit(1);
-});
+startServer();

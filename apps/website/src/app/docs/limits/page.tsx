@@ -68,7 +68,8 @@ export default function LimitsPage() {
         <p>
           What it answers rests on what the analysis kept: findings with a few lines of code around each, how files are connected, history and
           decisions. It cannot open another file, run anything, or tell whether a rule missed something. A link in an answer leads to something
-          it read; its words are a language model&apos;s, and how often they are right has not been measured yet.
+          it read; its words are a language model&apos;s, and can be wrong. On 25 December 2026 it was asked twelve questions about
+          Recurrsive&apos;s own project whose answers are known, and each answer was right when we read it. Twelve questions are a check, not a rate.
         </p>
       </Section>
       <Section title="Verified means the rule no longer finds it">

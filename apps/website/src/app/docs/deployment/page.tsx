@@ -18,7 +18,7 @@ export default function DeploymentPage() {
       }
     >
       <Section title="Docker Compose">
-        <Code>{SELF_HOST}</Code>
+        <Code label="On one machine">{SELF_HOST}</Code>
         <p>
           Open the dashboard on port 3100, enter the <code>SETUP_TOKEN</code> and create the first admin. Without the token nobody who merely
           reaches a fresh deployment can claim it. Every setting goes in <code>.env</code>, and <code>docker compose up -d</code> applies a

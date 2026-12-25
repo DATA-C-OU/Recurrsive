@@ -13,6 +13,8 @@ import type { TokenBudget } from './llm/budget.js';
 
 /** A tool with what it does when it is called. */
 export interface AnsweringTool extends ModelTool {
+  /** It puts something beside the answer and looks nothing up: what the model says with it is the answer itself. */
+  readonly beside?: boolean;
   /** Its answer to arguments it reads for itself; it rejects those it does not take. */
   run(input: unknown): Promise<{ text: string; failed?: boolean }>;
 }
@@ -109,10 +111,9 @@ class Answering {
     return turn;
   }
 
-  /** Makes the calls of a turn, together, and tells of each. */
-  private async lookUp(calls: readonly ToolCall[], last: boolean): Promise<void> {
+  /** Makes the calls of a turn, together, and tells of each; whether all of them could be made. */
+  private async make(calls: readonly ToolCall[], last: boolean): Promise<boolean> {
     const { onEvent } = this.options;
-    onEvent?.({ is: 'aside' });
     const answers = await Promise.all(calls.map(async (call) => {
       onEvent?.({ is: 'step', id: call.id, tool: call.name, input: call.input });
       const answer = await answerOf(call, this.tools);
@@ -121,6 +122,7 @@ class Answering {
     }));
     const [final] = answers.slice(-1);
     this.said.push({ by: 'tools', answers: last && final ? [...answers.slice(0, -1), { ...final, text: `${final.text}\n\n${NO_MORE}` }] : answers });
+    return answers.every((a) => !a.failed);
   }
 
   async run(): Promise<Answer> {
@@ -133,7 +135,7 @@ class Answering {
   }
 
   private async answered(): Promise<Answer> {
-    const { budget, signal, steps = MOST_STEPS } = this.options;
+    const { budget, signal, onEvent, steps = MOST_STEPS } = this.options;
     for (let step = 1; ; step++) {
       if (signal?.aborted) return this.ended('', 'stopped');
       if (this.tokens >= budget.tokens) return this.ended('', 'budget_spent');
@@ -141,7 +143,12 @@ class Answering {
       if (cut) return this.ended(text, 'too_long');
       if (calls.length === 0) return this.ended(text, null);
       if (step > steps) return this.ended(text, 'too_many_steps');
-      await this.lookUp(calls, step === steps);
+      const answersWith = text.trim() !== '' && calls.every((c) => this.tools.get(c.name)?.beside);
+      if (!answersWith) onEvent?.({ is: 'aside' });
+      const made = await this.make(calls, step === steps);
+      if (!answersWith) continue;
+      if (made) return this.ended(text, null);
+      onEvent?.({ is: 'aside' }); // what it said rests on something that could not be put there: it says it anew
     }
   }
 }

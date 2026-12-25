@@ -369,11 +369,17 @@ created with the operator's `SETUP_TOKEN`. `.env` holds every setting. See
 
 ### MCP server
 
-`apps/mcp` exposes analysis, the graph, findings and opportunities to MCP clients
-(Claude Code, Claude Desktop, IDEs) over stdio. Its local tools run the engine
-on a directory of your machine; with `RECURRSIVE_API_URL` and an API key
-(`RECURRSIVE_API_KEY`), its server-backed tools read a Recurrsive server's
-projects, timeline, reports, webhooks and audit log. See
+A Recurrsive server speaks the Model Context Protocol itself: an agent needs its
+address and an API key, and has the tools its owner's role may use.
+
+```bash
+claude mcp add --transport http recurrsive https://recurrsive.example.com/mcp --header "X-API-Key: <api key>"
+```
+
+`apps/mcp` is a program beside the agent, over stdio, for the directories of your
+machine: it runs the engine there, and says after an edit what the edit fixed and
+introduced. With `RECURRSIVE_API_URL` and `RECURRSIVE_API_KEY` it has the server's
+tools too. See
 [apps/mcp/README.md](apps/mcp/README.md).
 
 ## Repository
@@ -391,7 +397,7 @@ projects, timeline, reports, webhooks and audit log. See
 | `apps/server` | API server |
 | `apps/dashboard` | Web dashboard |
 | `apps/cli` | Command-line interface |
-| `apps/mcp` | MCP server |
+| `apps/mcp` | MCP server for the directories of a machine |
 | `apps/website` | Public website and docs |
 
 ## Status

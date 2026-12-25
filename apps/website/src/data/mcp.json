@@ -1032,10 +1032,6 @@
    "says": "Webhooks registered on the Recurrsive server: where each posts, what it is sent, its state and how its deliveries went, and the events the server can send."
   },
   {
-   "uri": "recurrsive://analytics/summary",
-   "says": "Analytics of the project RECURRSIVE_PROJECT names (or the Recurrsive server's only project): analysis runs, the health score with its change and per-dimension scores, open opportunities, verified fixes, regressions, and the health and counts recorded by each run."
-  },
-  {
    "uri": "recurrsive://projects/list",
    "says": "The projects registered on the Recurrsive server, first the one that needs someone most: whether each passes its gate, what it asks and what to do next, with its repository, language, latest health score and last analysis time."
   },
@@ -1044,147 +1040,64 @@
    "says": "The projects on the Recurrsive server ranked by the health score of their latest analysis, with the average over the analyzed ones."
   },
   {
-   "uri": "recurrsive://projects/timeline",
-   "says": "The timeline of the project RECURRSIVE_PROJECT names (or the server's only project): one row per completed analysis with its recorded health score, findings, open opportunities and outcomes, then the newest events."
+   "uri": "recurrsive://platform/status",
+   "says": "How the Recurrsive server itself runs: its version and the commit it was built from, uptime, store, memory and load."
   },
   {
-   "uri": "recurrsive://platform/status",
-   "says": "Status of the Recurrsive server this MCP server is configured for: version, uptime, store, the analysis pipeline's phase, knowledge-graph size, current health score, memory and load."
+   "uri": "recurrsive://projects/{project}/summary",
+   "says": "How a project stands: its analysis runs, the health score with its change and per-dimension scores, open opportunities, verified fixes, regressions, and the health and counts recorded by each run."
+  },
+  {
+   "uri": "recurrsive://projects/{project}/timeline",
+   "says": "What happened to a project: one row per completed analysis with its recorded health score, findings, open opportunities and outcomes, then the newest events."
   }
  ],
  "prompts": [
   {
-   "name": "interpret_health_report",
-   "says": "Guide for interpreting a Recurrsive health report. Provides a structured framework for reading the dimension scores, identifying priority areas, and creating an action plan.",
+   "name": "fix",
+   "says": "Works one problem to a fix that can be verified: the one that comes first, or the opportunity named. Reads it with its evidence, changes the code, checks the change and says what is left.",
    "takes": [
     {
-     "name": "health_score",
+     "name": "opportunity",
      "takes": "text",
      "required": false,
-     "says": "The overall health score (0-100). If omitted, fetches from latest analysis."
+     "says": "The opportunity to fix, by id (default: what comes first)"
     },
     {
-     "name": "focus_area",
+     "name": "project",
      "takes": "text",
      "required": false,
-     "says": "Optional dimension to focus on: architecture, ai, security, operational, product, developer_experience, reliability, data, documentation, testing"
+     "says": "The project on the server, by id or slug (default: that of the repository you are in)"
     }
    ]
   },
   {
-   "name": "plan_improvement_cycle",
-   "says": "Template for planning an improvement cycle based on opportunities. Helps organize opportunities into phases with clear milestones.",
+   "name": "brief",
+   "says": "A short answer to where a project stands: whether it passes its gate, what changed since the analysis before, and the one thing to do next.",
    "takes": [
     {
-     "name": "cycle_length",
+     "name": "project",
      "takes": "text",
      "required": false,
-     "says": "Length of the improvement cycle (e.g. \"2 weeks\", \"1 sprint\", \"1 quarter\"). Defaults to \"2 weeks\"."
+     "says": "The project on the server, by id or slug (default: that of the repository you are in)"
+    }
+   ]
+  },
+  {
+   "name": "review_change",
+   "says": "Reviews what you changed in a repository of this machine before you push it: what the change introduces, what it fixes, whether it passes the gate, and what else depends on it.",
+   "takes": [
+    {
+     "name": "path",
+     "takes": "text",
+     "required": false,
+     "says": "The repository, by its path (default: the one you are in)"
     },
     {
-     "name": "max_opportunities",
+     "name": "base",
      "takes": "text",
      "required": false,
-     "says": "Maximum number of opportunities to include in the plan. Defaults to 5."
-    },
-    {
-     "name": "focus_categories",
-     "takes": "text",
-     "required": false,
-     "says": "Comma-separated list of categories to focus on (e.g. \"security,performance\"). Defaults to all categories."
-    }
-   ]
-  },
-  {
-   "name": "explain_opportunity",
-   "says": "Template for explaining a specific opportunity to stakeholders, in their words, from the opportunity's own evidence, effort estimate and impact.",
-   "takes": [
-    {
-     "name": "opportunity_id",
-     "takes": "text",
-     "required": true,
-     "says": "UUID of the opportunity to explain."
-    },
-    {
-     "name": "audience",
-     "takes": "text",
-     "required": false,
-     "says": "Target audience: \"technical\" (engineers), \"management\" (eng managers), or \"executive\" (C-level). Defaults to \"management\"."
-    }
-   ]
-  },
-  {
-   "name": "architecture_review",
-   "says": "Provides a structured prompt template for reviewing system architecture. Guides the AI through analyzing coupling, modularity, dependency patterns, and architectural anti-patterns using the knowledge graph.",
-   "takes": [
-    {
-     "name": "focus_area",
-     "takes": "text",
-     "required": false,
-     "says": "Optional focus area for the review: coupling, modularity, dependencies, patterns. Defaults to a comprehensive review."
-    }
-   ]
-  },
-  {
-   "name": "security_assessment",
-   "says": "Report what the analysis found about the security of the analyzed project: the findings of the security rules, the write endpoints that take input unchecked, and known vulnerabilities of installed packages when the analysis asked for the lookup. Says what the analysis does not check.",
-   "takes": []
-  },
-  {
-   "name": "gate_report",
-   "says": "Report on the analyzed project's gate: whether it passes as it stands, what fails it and why, and what clears it, in the order to work in.",
-   "takes": []
-  },
-  {
-   "name": "fix_opportunity",
-   "says": "Work one opportunity of the analyzed project to a verified fix: read it, change the code, and check after every edit what the change does (check_change) until its findings are fixed and nothing the gate fails on is introduced.",
-   "takes": [
-    {
-     "name": "opportunity_id",
-     "takes": "text",
-     "required": false,
-     "says": "The opportunity to work (default: the highest-ranked open one)"
-    }
-   ]
-  },
-  {
-   "name": "audit_review",
-   "says": "Review the Recurrsive server's recent audit trail and identify patterns: who did what through the API, failures, refused requests and unusual activity.",
-   "takes": []
-  },
-  {
-   "name": "deep_dive_finding",
-   "says": "Investigate a specific finding in depth. Guides a thorough investigation of security, performance, architecture, or reliability findings with structured analysis steps.",
-   "takes": [
-    {
-     "name": "finding_type",
-     "takes": "text",
-     "required": true,
-     "says": "The type of finding to investigate: security, performance, architecture, or reliability."
-    }
-   ]
-  },
-  {
-   "name": "compare_snapshots",
-   "says": "Compare the analysis snapshots a Recurrsive server recorded over a timeframe to identify drift: health score, findings, open opportunities, dimension scores and the fixes verified or regressed in between.",
-   "takes": [
-    {
-     "name": "timeframe",
-     "takes": "text",
-     "required": true,
-     "says": "The timeframe for snapshot comparison: week, month, or quarter."
-    }
-   ]
-  },
-  {
-   "name": "generate_action_items",
-   "says": "Generate prioritized action items from analysis results. Creates a structured list of actionable improvements sorted by impact and effort, each resting on an opportunity and its evidence.",
-   "takes": [
-    {
-     "name": "focus",
-     "takes": "text",
-     "required": true,
-     "says": "The focus area for action items: security, performance, or all."
+     "says": "What to compare with: a branch, tag or commit (default: where the branch left the main one)"
     }
    ]
   }

@@ -1,20 +1,19 @@
 /**
- * @module @recurrsive/mcp/resources/governance
+ * @module @recurrsive/tools/mcp/resources/governance
  *
  * MCP resource definitions for governance data.
  *
  * Resources are identified by URIs and provide structured data that
  * AI assistants can read without side effects:
  *
- * - `recurrsive://webhooks/status` — Webhooks on the Recurrsive server (server-backed: needs
- *   RECURRSIVE_API_URL and credentials)
+ * - `recurrsive://webhooks/status` — Webhooks on the Recurrsive server
  *
  * @packageDocumentation
  */
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { apiGet, apiGetList, apiResourceError } from '@recurrsive/tools';
-import type { Webhook } from '@recurrsive/tools';
+import type { McpServer } from '@modelcontextprotocol/server';
+import { apiGet, apiGetList, apiResourceError } from '../../api.js';
+import type { Webhook } from '../../server-types.js';
 import { cell, markdownContents } from './markdown.js';
 
 // ---------------------------------------------------------------------------
@@ -27,9 +26,9 @@ import { cell, markdownContents } from './markdown.js';
  * @param server - The MCP server instance to register resources on.
  */
 export function registerGovernanceResources(server: McpServer): void {
-  // ── recurrsive://webhooks/status (server-backed) ─────────────────────
+  // ── recurrsive://webhooks/status ─────────────────────
 
-  server.resource(
+  server.registerResource(
     'webhooks-status',
     'recurrsive://webhooks/status',
     {
