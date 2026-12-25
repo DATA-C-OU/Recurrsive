@@ -25,6 +25,12 @@ export interface AnalysisSettings {
    * say no for itself (`output.code`).
    */
   keep_code?: boolean;
+  /**
+   * Whether people may ask in words, answered by the configured model from
+   * what they may read. On wherever a model is configured unless an admin
+   * turns it off; without a model there is nothing to turn on.
+   */
+  assistant?: boolean;
   updated_at?: string;
 }
 

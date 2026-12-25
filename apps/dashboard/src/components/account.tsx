@@ -52,7 +52,7 @@ export function ChangePasswordForm() {
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-3 md:grid-cols-3" noValidate aria-label="Change password">
+    <form onSubmit={submit} className="grid gap-3 @3xl/page:grid-cols-3" noValidate aria-label="Change password">
       <label className="text-xs text-muted">
         <span className="mb-1 block">Current password</span>
         <input required type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={inputClass} />
@@ -74,7 +74,7 @@ export function ChangePasswordForm() {
         <span className="mb-1 block">Confirm new password</span>
         <input required type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
       </label>
-      <div className="flex flex-wrap items-center gap-3 md:col-span-3">
+      <div className="flex flex-wrap items-center gap-3 @3xl/page:col-span-3">
         <button type="submit" disabled={saving || !current || !next} className={buttonClass('primary')}>
           {saving ? 'Saving…' : 'Change password'}
         </button>

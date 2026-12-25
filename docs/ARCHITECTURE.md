@@ -1037,6 +1037,37 @@ Overview (`GET /api/v1/inbox`), `recurrsive next` and MCP (`what_next`,
 - What closed is news once: `verified` and `gone` hold what was closed since
   the latest analysis started, and the next analysis starts them again.
 
+### Asking in words (`apps/server/src/ask`)
+
+A person asks in their own words; the configured model answers from what
+Recurrsive holds. Four parts, each used by nothing else than its own job:
+
+- **The conversation with the model** (`packages/reasoning`: `llm/conversation.ts`,
+  `converse.ts`). Both adapters stream a turn and take tools. `answer()` goes
+  on turn by turn: the model asks for tools, several at once if it likes, is
+  given what they answer (no credential in it, 40,000 characters of each at
+  most) and in the end says something. At most 12 look-ups; the budget is
+  checked before every turn; what ends it early is said (`stopped`,
+  `too_long`, `too_many_steps`, `budget_spent`), never passed off as an answer.
+- **The tools** (`packages/tools`), those MCP gives an agent. Their connection
+  is this server's own routes (`app.inject`) with the headers of the request
+  that asked: the same authentication, role, validation and audit entry as if
+  the person had asked each. The model is given the tools of their role; one
+  that takes an address anyone could post to is left out.
+- **Cards** (`Card`). A tool that writes or removes does not run: the call is
+  checked, kept with the titles of what it is about, and shown with what a
+  press of it does. Pressing runs that call, once, as the person.
+- **What is kept** (`conversations.ts`, the table `conversations`): the
+  questions, the answers, what was looked up in words, and the cards with
+  what became of them; not what the tools answered. The next question is
+  asked with the last twelve questions and answers as text.
+
+`POST /api/v1/ask` tells the answer as server-sent events. Leaving does not
+end it: it is made to its end and kept, and whoever comes back finds it. A
+link stays in an answer only when every name in its address was read
+(`pages.ts`, which lists the dashboard's pages; a test holds the list to
+them).
+
 ### Reasoning (`packages/reasoning`)
 
 Optional, and never the source of a number: findings, ranking, scores, effort

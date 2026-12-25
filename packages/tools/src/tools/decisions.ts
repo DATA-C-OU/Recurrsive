@@ -13,14 +13,21 @@
  */
 
 import { z } from 'zod';
-import { OpportunityCategorySchema, OpportunityStatusSchema, placeName, placeShown, renderExcerpt, SeveritySchema } from '@recurrsive/core';
+import { OpportunityCategorySchema, OpportunityStatusSchema, placeName, placeShown, plural, renderExcerpt, SeveritySchema } from '@recurrsive/core';
 import { apiGet, apiGetList, apiPost, apiErrorResult } from '../api.js';
 import type { ServerOpportunity, ServerOpportunityWithCases } from '../server-types.js';
 import { errorResult, jsonResult } from './result.js';
-import { defineTool, ofProject, type Toolbox } from './define.js';
+import { defineTool, narrowed, ofProject, type Toolbox } from './define.js';
 
 /** The statuses a person (or an agent acting for one) may set: "validated" is the next analysis's to set. */
-const DECIDABLE = OpportunityStatusSchema.options.filter((s) => s !== 'validated');
+const DECIDABLE = OpportunityStatusSchema.exclude(['validated']).options;
+
+/** A decision in the words its button has. */
+function decisionWords(status: (typeof DECIDABLE)[number], what: string, wrong: boolean | undefined): string {
+  if (status === 'rejected') return `Reject ${what}: ${wrong ? 'wrong here' : 'real, but not worth doing'}`;
+  if (status === 'implemented') return `Mark ${what} fixed`;
+  return `${{ proposed: 'Reopen', accepted: 'Accept', in_progress: 'Start work on', archived: 'Archive' }[status]} ${what}`;
+}
 
 /** One opportunity as a list shows it: enough to choose one and ask for it by id. */
 function summary(o: ServerOpportunity) {
@@ -103,6 +110,7 @@ export function registerDecisionTools(box: Toolbox): void {
         return apiErrorResult(error, 'list the server\'s opportunities');
       }
     },
+    ({ status, severity, category }) => narrowed('Opportunities', status, severity, category),
   );
 
   defineTool(
@@ -123,6 +131,7 @@ export function registerDecisionTools(box: Toolbox): void {
         return apiErrorResult(error, `get opportunity ${id}`);
       }
     },
+    () => 'An opportunity, case by case',
   );
 
   const ids = z.array(z.string().min(1).max(64)).min(1).max(200).describe('The opportunities\' ids; one or several');
@@ -154,6 +163,7 @@ export function registerDecisionTools(box: Toolbox): void {
       }
       return changed('decided', '/api/v1/opportunities/decisions', { ids: on, status, ...(reason ? { reason } : {}), ...(falsePositive !== undefined ? { false_positive: falsePositive } : {}) }, `record "${status}"`);
     },
+    ({ ids: on, status, false_positive: wrong }) => decisionWords(status, plural(on.length, 'opportunity', 'opportunities'), wrong),
   );
 
   defineTool(
@@ -165,6 +175,7 @@ export function registerDecisionTools(box: Toolbox): void {
     'opened is closed. Only a decision made since the latest analysis can be undone; the audit trail keeps both.',
     { ids },
     async ({ ids: on }) => changed('undone', '/api/v1/opportunities/decisions/undo', { ids: on }, 'undo the decision'),
+    ({ ids: on }) => `Take back the latest decision on ${plural(on.length, 'opportunity', 'opportunities')}`,
   );
 }
 

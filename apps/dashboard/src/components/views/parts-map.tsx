@@ -202,7 +202,7 @@ function MapOf({ map }: { map: SystemMap }) {
       <Circles map={map} />
       {map.uses.length > 0 && (
         <Section
-          className="max-lg:hidden"
+          className="@max-3xl/page:hidden"
           title={map.within === null ? 'How the parts depend on each other' : 'How it is made, and what it is connected to'}
           description={<>A part stands above what it imports. Choose one to see all it imports and all that imports it{map.circles.length > 0 && '; a dashed line goes against the order and closes a circle'}{map.parts.some((p) => p.outside) && '; a dashed frame is a part outside this folder'}.</>}
         >

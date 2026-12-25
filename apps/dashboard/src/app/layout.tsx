@@ -4,6 +4,7 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { Inter } from "next/font/google";
 import "./globals.css";
+import { AskPanel } from "@/components/ask/panel";
 import Sidebar from "@/components/sidebar";
 import { Providers } from "@/components/providers";
 import { THEME_SCRIPT } from "../../../../packages/brand/theme";
@@ -57,6 +58,7 @@ export default async function RootLayout({
             <main id="main-content" className="min-w-0 flex-1">
               {children}
             </main>
+            <AskPanel />
           </div>
         </Providers>
       </body>

@@ -10,6 +10,7 @@
  */
 
 import { logLevel, plural } from '@recurrsive/core';
+import { stopAnswers } from './ask/answering.js';
 import { projects } from './project-states.js';
 import { BlockList, isIP } from 'node:net';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -276,7 +277,7 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   // Closing: nothing new starts, what runs on a worker is stopped, and what was running records how it ended
   // while the stores are still open; what has not ended in time is closed as interrupted at the next boot
   app.addHook('preClose', async () => {
-    await projects.stopTaking();
+    await Promise.all([projects.stopTaking(), stopAnswers()]);
     await stopJobs(STOPPED);
     const left = await settleBackground(CLOSE_WAIT_MS);
     if (left > 0) app.log.warn(`${plural(left, 'piece of background work was', 'pieces of background work were')} still running at close; the next boot closes what they left as interrupted`);

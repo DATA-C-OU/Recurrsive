@@ -199,12 +199,14 @@ const inOneOrder = (shape) => JSON.stringify(shape, (key, value) => (key === 're
 /**
  * The name each type has in the product's own packages and the server: what a
  * shape is called. An exported name comes before one a file keeps to itself.
+ * `packages/tools` reads the answers, and says again in words of its own what
+ * they are: a shape is not named after its reader.
  */
 function typeNames(program, checker) {
   const names = new Map();
   const taken = new Set();
   const own = program.getSourceFiles()
-    .filter((f) => !f.isDeclarationFile && (f.fileName.startsWith(`${ROOT}${sep}src`) || f.fileName.startsWith(`${PACKAGES}${sep}`)))
+    .filter((f) => !f.isDeclarationFile && (f.fileName.startsWith(`${ROOT}${sep}src`) || (f.fileName.startsWith(`${PACKAGES}${sep}`) && !f.fileName.startsWith(`${PACKAGES}${sep}tools${sep}`))))
     .sort((a, b) => (a.fileName < b.fileName ? -1 : 1));
   const declared = own.flatMap((file) => file.statements.filter((s) => ts.isInterfaceDeclaration(s) || ts.isTypeAliasDeclaration(s)));
   const isExported = (s) => Boolean(ts.getCombinedModifierFlags(s) & ts.ModifierFlags.Export);

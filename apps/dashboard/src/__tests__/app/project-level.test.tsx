@@ -20,7 +20,7 @@ const auth: { user: { userId: string; username: string; role: Role } } = { user:
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
 
 /** The workspace's settings as the server gives them: the parts a project's settings read. */
-const CONFIG = { data: { vulnerabilities: { source: 'osv.dev', lookup_by_default: true } } };
+const CONFIG = { data: { reasoning: { configured: true, provider: 'anthropic', enabled_by_default: false }, vulnerabilities: { source: 'osv.dev', lookup_by_default: true } } };
 
 function serve(extra: (url: string, init?: RequestInit) => Response | null = () => null) {
   fetchMock.mockReset();
@@ -197,16 +197,33 @@ describe('project settings', () => {
     const select = await screen.findByLabelText('Known vulnerabilities for this project');
     expect(select).toHaveValue('follow');
     expect(await screen.findByText(/The workspace's setting is on\./)).toBeInTheDocument();
-    expect(screen.getByText(/This project's choice wins; when it follows, the repository's own configuration/)).toBeInTheDocument();
+    expect(select.closest('section')).toHaveTextContent(/This project's choice wins; when it follows, the repository's own configuration/);
     fireEvent.change(select, { target: { value: 'never' } });
     await waitFor(() => expect(sent).toEqual({ lookupVulnerabilities: false }));
   });
 
-  it('shows the lookup choice to someone who is not an admin, without letting them change it', async () => {
+  it('keeps a project from every model when an admin says so', async () => {
+    let sent: unknown;
+    serve((url, init) => {
+      if (url.startsWith(`/api/v1/projects/${PROJECT.id}`) && init?.method === 'PUT') {
+        sent = JSON.parse(String(init.body));
+        return jsonResponse({ data: { ...PROJECT, modelReads: false } });
+      }
+      return null;
+    });
+    renderProjectPage(<ProjectSettingsPage />, '/settings');
+    const read = await screen.findByRole('checkbox', { name: /Let the language model read this project/ });
+    expect(read).toBeChecked();
+    fireEvent.click(read);
+    await waitFor(() => expect(sent).toEqual({ modelReads: false }));
+  });
+
+  it('shows what is sent outside to someone who is not an admin, without letting them change it', async () => {
     auth.user = { userId: 'u2', username: 'ana', role: 'analyst' };
     serve();
     renderProjectPage(<ProjectSettingsPage />, '/settings');
     expect(await screen.findByLabelText('Known vulnerabilities for this project')).toBeDisabled();
-    expect(screen.getByText(/Only an admin changes it\./)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Let the language model read this project/ })).toBeDisabled();
+    expect(screen.getByText('Only an admin changes these.')).toBeInTheDocument();
   });
 });

@@ -19,6 +19,7 @@ import {
   History,
   KeyRound,
   LayoutDashboard,
+  MessageCircleQuestionMark,
   Lightbulb,
   Network,
   Settings,
@@ -36,6 +37,8 @@ export interface NavItem {
   readonly keywords?: readonly string[];
   /** A project's page that has something of its own before the first analysis (how to start, the metrics source, the settings); every other shows what an analysis found. */
   readonly beforeAnalysis?: true;
+  /** There only where questions are answered. */
+  readonly asks?: true;
 }
 
 export interface NavSection {
@@ -54,6 +57,7 @@ export const WORKSPACE_NAV: readonly NavSection[] = [
     label: 'Workspace',
     items: [
       { href: '/', label: 'Projects', icon: FolderGit2, keywords: ['repository', 'analyze', 'home', 'add'] },
+      { href: '/ask', label: 'Ask', icon: MessageCircleQuestionMark, asks: true, keywords: ['assistant', 'question', 'conversations', 'chat', 'ai'] },
       { href: '/scheduling', label: 'Schedules', icon: Calendar, keywords: ['cron', 'reports'] },
       { href: '/rules', label: 'Rules', icon: BookCheck, keywords: ['catalog', 'precision'] },
       { href: '/settings', label: 'Settings', icon: Settings, keywords: ['analysis', 'repository access', 'push', 'deployment'] },
@@ -145,9 +149,9 @@ export function hasRole(role: Role | undefined, minRole: Role | undefined): bool
   return RANK[role] >= RANK[minRole];
 }
 
-/** The workspace's pages a role can open. */
-export function navFor(role: Role | undefined): NavSection[] {
-  return WORKSPACE_NAV.map((s) => ({ ...s, items: s.items.filter((i) => hasRole(role, i.minRole)) })).filter(
+/** The workspace's pages a role can open; asking is one of them where questions are answered. */
+export function navFor(role: Role | undefined, answers = false): NavSection[] {
+  return WORKSPACE_NAV.map((s) => ({ ...s, items: s.items.filter((i) => hasRole(role, i.minRole) && (answers || !i.asks)) })).filter(
     (s) => s.items.length > 0,
   );
 }

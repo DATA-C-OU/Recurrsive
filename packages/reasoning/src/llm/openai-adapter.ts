@@ -11,6 +11,7 @@
  * - Timeout handling via AbortController
  * - Token usage parsing
  * - JSON mode for structured output
+ * - Conversations with tools, streamed (`openai-turns.ts`)
  * - Error classification (rate-limit, auth, network)
  *
  * @module
@@ -18,6 +19,8 @@
 
 import { ReasoningError } from '@recurrsive/core';
 import type { LLMAdapter, LLMMessage, LLMOptions, LLMResponse, TokenUsage } from './adapter.js';
+import type { Converser, Exchange, ExchangeOptions, ModelTurn } from './conversation.js';
+import { readTurn, turnRequest } from './openai-turns.js';
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -74,6 +77,9 @@ interface OpenAIErrorResponse {
   };
 }
 
+/** Whether a request was ended from here: stopped, or out of time. */
+const wasEnded = (err: unknown): boolean => err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError');
+
 // ---------------------------------------------------------------------------
 // Adapter implementation
 // ---------------------------------------------------------------------------
@@ -94,7 +100,7 @@ interface OpenAIErrorResponse {
  * ]);
  * ```
  */
-export class OpenAIAdapter implements LLMAdapter {
+export class OpenAIAdapter implements LLMAdapter, Converser {
   private readonly apiKey: string;
   private readonly model: string;
   private readonly provider: string;
@@ -123,8 +129,23 @@ export class OpenAIAdapter implements LLMAdapter {
   /** @inheritdoc */
   async chat(messages: LLMMessage[], options?: LLMOptions): Promise<LLMResponse> {
     const body = this.buildRequestBody(messages, options);
-    const raw = await this.executeWithRetry(body, options?.timeout_ms);
-    return this.parseResponse(raw);
+    const timeout = options?.timeout_ms ?? this.defaultTimeoutMs;
+    return this.parseResponse(await this.withRetries(() => this.doFetch(body, timeout)));
+  }
+
+  /** @inheritdoc */
+  async converse(exchange: Exchange, options: ExchangeOptions = {}): Promise<ModelTurn> {
+    const body = { model: this.model, temperature: this.defaultTemperature, max_tokens: options.max_tokens ?? this.defaultMaxTokens, ...turnRequest(exchange) };
+    // The whole answer has this long, not its first word alone
+    const signal = AbortSignal.any([AbortSignal.timeout(options.timeout_ms ?? this.defaultTimeoutMs), ...(options.signal ? [options.signal] : [])]);
+    try {
+      const response = await this.withRetries(() => this.post(body, signal));
+      return await readTurn(response, this.model, options.onText);
+    } catch (err) {
+      if (options.signal?.aborted) throw new ReasoningError('The answer was stopped', 'LLM_STOPPED', err);
+      if (signal.aborted) throw new ReasoningError('The LLM request timed out', 'LLM_TIMEOUT', err);
+      throw err;
+    }
   }
 
   /** @inheritdoc */
@@ -211,22 +232,16 @@ export class OpenAIAdapter implements LLMAdapter {
    * - HTTP 401/403 (auth errors)
    * - Timeout (AbortError)
    *
-   * @param body - Request body object.
-   * @param timeoutMs - Per-request timeout in milliseconds.
-   * @returns Parsed API response.
+   * @param attempt - One request.
+   * @returns What the first that succeeds answers.
    * @throws {ReasoningError} After all retries are exhausted or on non-retryable errors.
    */
-  private async executeWithRetry(
-    body: Record<string, unknown>,
-    timeoutMs?: number,
-  ): Promise<OpenAIChatResponse> {
-    const timeout = timeoutMs ?? this.defaultTimeoutMs;
+  private async withRetries<T>(attempt: () => Promise<T>): Promise<T> {
     let lastError: Error | undefined;
 
-    for (let attempt = 0; attempt < this.maxRetries; attempt++) {
+    for (let made = 0; made < this.maxRetries; made++) {
       try {
-        const result = await this.doFetch(body, timeout);
-        return result;
+        return await attempt();
       } catch (err) {
         lastError = err instanceof Error ? err : new Error(String(err));
 
@@ -236,8 +251,8 @@ export class OpenAIAdapter implements LLMAdapter {
         }
 
         // Exponential backoff: 1s, 2s, 4s …
-        if (attempt < this.maxRetries - 1) {
-          const delayMs = Math.pow(2, attempt) * 1000;
+        if (made < this.maxRetries - 1) {
+          const delayMs = Math.pow(2, made) * 1000;
           await this.sleep(delayMs);
         }
       }
@@ -261,10 +276,21 @@ export class OpenAIAdapter implements LLMAdapter {
     body: Record<string, unknown>,
     timeoutMs: number,
   ): Promise<OpenAIChatResponse> {
-    const url = `${this.baseUrl}/chat/completions`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return (await (await this.post(body, controller.signal)).json()) as OpenAIChatResponse;
+    } catch (err) {
+      if (wasEnded(err)) throw new ReasoningError(`LLM request timed out after ${timeoutMs}ms`, 'LLM_TIMEOUT', err);
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
+  /** Sends a request; an answer that is not a success is an error that says why. */
+  private async post(body: Record<string, unknown>, signal: AbortSignal): Promise<Response> {
+    const url = `${this.baseUrl}/chat/completions`;
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
@@ -279,26 +305,15 @@ export class OpenAIAdapter implements LLMAdapter {
         method: 'POST',
         headers,
         body: JSON.stringify(body),
-        signal: controller.signal,
+        signal,
       });
     } catch (err) {
-      clearTimeout(timer);
-
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        throw new ReasoningError(
-          `LLM request timed out after ${timeoutMs}ms`,
-          'LLM_TIMEOUT',
-          err,
-        );
-      }
-
+      if (wasEnded(err)) throw err;
       throw new ReasoningError(
         `Network error connecting to LLM at ${url}: ${err instanceof Error ? err.message : String(err)}`,
         'LLM_NETWORK_ERROR',
         err,
       );
-    } finally {
-      clearTimeout(timer);
     }
 
     // Handle error responses
@@ -328,9 +343,7 @@ export class OpenAIAdapter implements LLMAdapter {
       throw error;
     }
 
-    // Parse successful response
-    const json = (await response.json()) as OpenAIChatResponse;
-    return json;
+    return response;
   }
 
   /**
@@ -390,7 +403,8 @@ export class OpenAIAdapter implements LLMAdapter {
       const nonRetryableCodes = ['LLM_AUTH_ERROR', 'LLM_BAD_REQUEST', 'LLM_TIMEOUT'];
       return nonRetryableCodes.includes(err.code);
     }
-    return false;
+    // A request that was ended is not sent again
+    return wasEnded(err);
   }
 
   /**

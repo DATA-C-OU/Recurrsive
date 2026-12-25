@@ -60,7 +60,7 @@ function WhichProjects({ only, onChange }: { only: string[] | null; onChange: (o
   const { projects } = useProjects();
   const name = useId();
   return (
-    <fieldset className="text-sm text-ink md:col-span-2">
+    <fieldset className="text-sm text-ink @3xl/page:col-span-2">
       <legend className="mb-2 text-xs text-muted">Projects</legend>
       <div className="flex flex-wrap gap-x-5 gap-y-2">
         <label className="flex items-center gap-2">
@@ -98,7 +98,7 @@ function Choices({ sent, chosen, onChoose, events, formats, signed }: {
   signed: boolean;
 }) {
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid gap-4 @3xl/page:grid-cols-2">
       <Field label="Sent as">
         <select value={sent.format} onChange={(e) => onChoose({ ...chosen, format: e.target.value })} className={inputClass}>
           {formats.map((f) => <option key={f.format} value={f.format}>{f.format === 'json' ? 'JSON, for a system' : `A message in ${f.name}`}</option>)}
@@ -109,9 +109,9 @@ function Choices({ sent, chosen, onChoose, events, formats, signed }: {
           {SEVERITIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </Field>
-      <fieldset className="md:col-span-2">
+      <fieldset className="@3xl/page:col-span-2">
         <legend className="mb-2 text-xs text-muted">Events</legend>
-        <div className="grid gap-2 md:grid-cols-2">
+        <div className="grid gap-2 @3xl/page:grid-cols-2">
           {events.map((ev) => (
             <label key={ev.event} className="flex items-start gap-2 text-sm text-ink">
               <input

@@ -110,6 +110,22 @@ describe('API proxy route', () => {
     expect((await res.json()).message).toContain('ECONNREFUSED');
   });
 
+  it('hands on what is told as it is made, a piece as it comes', async () => {
+    let more: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const body = new ReadableStream<Uint8Array>({ start: (c) => { more = c; } });
+    fetchMock.mockResolvedValueOnce(new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache, no-transform' } }));
+    const res = await POST(req('/api/v1/ask', { method: 'POST', cookie: VALID, body: { question: 'x' } }), params('ask'));
+    expect(res.headers.get('cache-control')).toBe('no-cache, no-transform');
+    const reader = res.body!.getReader();
+    // The first is read while the second is not made yet
+    for (const piece of ['data: 1\n\n', 'data: 2\n\n']) {
+      more!.enqueue(new TextEncoder().encode(piece));
+      expect(new TextDecoder().decode((await reader.read()).value)).toBe(piece);
+    }
+    more!.close();
+    expect((await reader.read()).done).toBe(true);
+  });
+
   it('bounds every request and answers 504 when the server does not answer in time', async () => {
     fetchMock.mockRejectedValueOnce(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
     const res = await GET(req('/api/v1/findings', { cookie: VALID }), params('findings'));

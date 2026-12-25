@@ -46,7 +46,7 @@ export const AREAS: readonly Area[] = [
       'GET /api/v1/projects': 'The projects, first the one that needs someone most: each with whether it passes its gate, what it asks, the one thing to do next, its latest health index and when it was analyzed.',
       'POST /api/v1/projects': 'Add a project without analyzing it yet.',
       'GET /api/v1/projects/:id': 'One project.',
-      'PUT /api/v1/projects/:id': 'Rename a project, or change its repository and branch before its first analysis. An admin can also give the new address of a repository that moved, and say whether installed packages are looked up for known vulnerabilities.',
+      'PUT /api/v1/projects/:id': 'Rename a project, or change its repository and branch before its first analysis. An admin can also give the new address of a repository that moved, and say whether installed packages are looked up for known vulnerabilities and whether a model may read it.',
       'DELETE /api/v1/projects/:id': 'Delete a project and everything recorded about it.',
       'GET /api/v1/projects/compare/health': 'The projects ranked by their latest health index, with the average.',
     },
@@ -74,6 +74,18 @@ export const AREAS: readonly Area[] = [
       'POST /api/v1/opportunities/decisions/undo': 'Take back the latest decision on each of up to 200: it stands again as it did before. One decided before the latest analysis cannot be taken back, and is named with why.',
       'GET /api/v1/gate': 'Whether the project passes its gate as it stands, what fails it, and the rules in force.',
       'GET /api/v1/outcomes': 'What analyses verified of the opportunities: fixes, progress, fixes that came back, what is no longer detected. Newest first, 100 unless you ask for more.',
+    },
+  },
+  {
+    id: 'asking', name: 'Asking in words', says: 'A question is answered by the model configured on the server, from what the person who asks may read: it looks things up through the operations of this page, as them. A conversation is its person’s own; nobody else reads it, an admin included.',
+    operations: {
+      'GET /api/v1/ask': 'Whether questions are answered here and by which model, or why they are not.',
+      'POST /api/v1/ask': 'Ask. The answer is told as it is made, as events of a stream (`data:` and a JSON object that says what it `is`): `conversation` (its id and title), `step` and `step_done` for each thing looked up, `text` a piece at a time, `aside` when the pieces so far were said on the way to a look-up, `card` for a change it proposes, and `done` with the answer as it is kept. Leaving does not end it: the answer is kept with the conversation. Refused without a model, when an admin turned it off, and while three of your answers are being made.',
+      'GET /api/v1/ask/conversations': 'Your conversations, the latest first. The newest 100 are kept.',
+      'GET /api/v1/ask/conversations/:id': 'One of your conversations: what was asked, what was answered, what was looked up for it, and the cards with what became of each.',
+      'DELETE /api/v1/ask/conversations/:id': 'Delete one of your conversations.',
+      'POST /api/v1/ask/conversations/:id/stop': 'Stop the answer being made. What was looked up is kept, and that you stopped it.',
+      'POST /api/v1/ask/conversations/:id/cards/:card': 'Do what a card says (`press`), as you and through the operation of the page’s own button, with its role and its place in the audit trail; or set it aside (`dismiss`). Once.',
     },
   },
   {
@@ -134,7 +146,7 @@ export const AREAS: readonly Area[] = [
       'GET /api/v1/rules': 'Every rule: what it finds, how sure it is and why, the languages it reads, its fix, what it found in the projects here and what was decided of it, and whether it is on.',
       'PUT /api/v1/rules/:id': 'Turn a rule on or off for every project.',
       'GET /api/v1/config': 'The settings in force.',
-      'PATCH /api/v1/config': 'Change what every analysis does by default: the analyzers it runs, whether a model reads it, whether installed packages are looked up, whether lines of code are kept. Turning the last one off deletes the lines already kept.',
+      'PATCH /api/v1/config': 'Change what every analysis does by default: the analyzers it runs, whether a model reads it, whether installed packages are looked up, whether lines of code are kept; and whether people may ask in words. Turning off the keeping of lines deletes the lines already kept.',
     },
   },
   {

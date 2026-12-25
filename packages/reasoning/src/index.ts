@@ -15,6 +15,9 @@
 
 export { createLLMAdapter, defaultLLMModel, OpenAIAdapter, AnthropicAdapter, DEFAULT_ANTHROPIC_MODEL, TokenBudgetAdapter, TokenBudgetSpentError, withTokenBudget } from './llm/index.js';
 export type {
+  Converser,
+  Exchange,
+  ExchangeOptions,
   LLMAdapter,
   LLMConfig,
   LLMMessage,
@@ -23,7 +26,12 @@ export type {
   TokenUsage,
   OpenAIAdapterConfig,
   AnthropicAdapterConfig,
+  ModelTool,
+  ModelTurn,
   TokenBudget,
+  ToolAnswer,
+  ToolCall,
+  Turn,
 } from './llm/index.js';
 
 export {
@@ -41,6 +49,8 @@ export { codeContext, importedNames, ShownLines } from './context.js';
 export type { CodeContext, Evidence, LookupOrigin } from './context.js';
 export { debateVerdicts, debatable, withoutStaleDebates, citationProblem, DEFAULT_DEBATE_ROUNDS, DEFAULT_MAX_DEBATED } from './debate.js';
 export type { DebateOptions, DebateResult } from './debate.js';
+export { answer, MOST_STEPS } from './converse.js';
+export type { Answer, AnswerEvent, AnsweringTool, AnswerOptions, Unfinished } from './converse.js';
 export { reasonOverAnalysis, llmFromEnvironment } from './step.js';
 export type { ReasoningRecord, ReasoningInput, ReasoningOptions, ReasoningResult } from './step.js';
 export { briefProject, briefInput, briefInputHash, briefStillStands } from './brief.js';

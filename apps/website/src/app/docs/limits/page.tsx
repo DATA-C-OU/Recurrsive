@@ -64,6 +64,13 @@ export default function LimitsPage() {
           says &ldquo;not quantified&rdquo; with the data that would quantify it. Per-call LLM usage (Langfuse, Helicone, OpenTelemetry) is not read yet.
         </p>
       </Section>
+      <Section title="The assistant reads the analysis, not your repository">
+        <p>
+          What it answers rests on what the analysis kept: findings with a few lines of code around each, how files are connected, history and
+          decisions. It cannot open another file, run anything, or tell whether a rule missed something. A link in an answer leads to something
+          it read; its words are a language model&apos;s, and how often they are right has not been measured yet.
+        </p>
+      </Section>
       <Section title="Verified means the rule no longer finds it">
         <p>
           An opportunity is verified when its rule stops reporting it after the code it was found in changed, or after you accepted it and worked on it.

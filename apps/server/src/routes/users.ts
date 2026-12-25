@@ -9,6 +9,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import * as S from '../schemas.js';
 import { createLogger, plural } from '@recurrsive/core';
+import { forgetConversationsOf } from '../ask/conversations.js';
 import { listApiKeys } from '../middleware/api-keys.js';
 import { authMiddleware, type AuthUser } from '../middleware/auth.js';
 import { forgetLinksOf } from '../middleware/links.js';
@@ -110,7 +111,7 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
       if (err instanceof AccountConflictError) return conflict(reply, err);
       throw err;
     }
-    await forgetLinksOf(id);
+    await Promise.all([forgetLinksOf(id), forgetConversationsOf(id)]);
 
     logger.info(`Admin deleted user '${id}'`);
     return reply.status(200).send({ data: { id }, message: 'User deleted' });

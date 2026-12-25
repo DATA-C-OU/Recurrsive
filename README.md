@@ -342,7 +342,9 @@ summary.
 A Fastify API (REST and WebSocket) with a Next.js dashboard. It analyses local
 paths or git URLs, keeps decisions and outcomes, and tells a channel in Slack,
 Microsoft Teams, Google Chat or Discord what needs somebody, or a system of
-yours everything that happens. A project can be worked in its repository's own GitHub issues:
+yours everything that happens. With a language model of yours, people ask in
+their own words: it looks things up with the rights of whoever asks, links to
+what it read, and proposes changes that happen only when they are pressed. A project can be worked in its repository's own GitHub issues:
 an accepted opportunity opens an issue, the analysis that verifies the fix
 closes it with the evidence, a regression reopens it, and a rejection closes it
 as not planned. Access is deny-by-default with roles (admin, analyst, viewer),

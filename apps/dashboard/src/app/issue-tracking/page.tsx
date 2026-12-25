@@ -82,7 +82,7 @@ function TokensSection({ data, onChanged }: { data: IssueConnections; onChanged:
       title="Tokens"
       description="One per GitHub host, used for every tracked project on it. Use a fine-grained token limited to the tracked repositories with Issues: read and write and nothing else: issues and comments appear as the token's owner. It is not the read-only token Repository access uses to clone."
     >
-      <form onSubmit={save} className="grid gap-2 md:grid-cols-4 md:items-end" aria-label="Save an issues token">
+      <form onSubmit={save} className="grid gap-2 @3xl/page:grid-cols-4 @3xl/page:items-end" aria-label="Save an issues token">
         <label className="text-xs text-muted">
           <span className="mb-1 block">Host</span>
           <input required value={host} onChange={(e) => setHost(e.target.value)} className={inputClass} placeholder="github.com" />

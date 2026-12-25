@@ -50,6 +50,7 @@ export function registerCodeTools(box: Toolbox): void {
         return apiErrorResult(error, 'map the project');
       }
     },
+    ({ within }) => (within ? `The map of ${within}` : 'The map of the code'),
   );
 
   defineTool(
@@ -84,6 +85,7 @@ export function registerCodeTools(box: Toolbox): void {
         return apiErrorResult(error, `get ${word}`);
       }
     },
+    ({ entity }) => `What ${entity} is connected to`,
   );
 
   defineTool(
@@ -115,5 +117,6 @@ export function registerCodeTools(box: Toolbox): void {
         return apiErrorResult(error, `follow what ${direction === 'out' ? `${word} depends on` : `depends on ${word}`}`);
       }
     },
+    ({ entity, direction, to }) => (to ? `The way from ${entity} to ${to}` : direction === 'out' ? `What ${entity} depends on` : `What depends on ${entity}`),
   );
 }

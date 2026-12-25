@@ -27,6 +27,7 @@ import { spawn } from 'node:child_process';
 import { cpSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { startModel } from './lib/model.mjs';
 import { ROOT, startStack } from './lib/stack.mjs';
 
 const OUT = process.env.UI_CHECK_OUT ?? mkdtempSync(join(tmpdir(), 'recurrsive-ui-check-'));
@@ -41,10 +42,13 @@ function sweep(env) {
 
 let exit = 0;
 let stack;
+// What stands for the model's provider, so that asking is checked as a person meets it
+const model = await startModel();
 let notAnalyzed = '';
 try {
   stack = await startStack({
     first: Number(process.env.UI_CHECK_PORT ?? 3810),
+    settings: model.settings,
     // The sample app, where the server may analyze it, and a copy that stays as it was added
     prepare: (work) => {
       const path = join(work, 'sample-app');
@@ -59,7 +63,7 @@ try {
   await stack.call('POST', '/api/v1/projects', { name: 'Not analyzed', repository: notAnalyzed });
   const passed = Object.fromEntries(['SWEEP_VIEWS', 'SWEEP_EXECUTABLE'].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])));
   console.log(`\nThe dashboard, signed in as the admin first-run setup made:`);
-  const dashboard = await sweep({ ...passed, SWEEP_URL: urls.dashboard, SWEEP_USER: account.username, SWEEP_PASSWORD: account.password, SWEEP_OUT: join(OUT, 'dashboard') });
+  const dashboard = await sweep({ ...passed, SWEEP_URL: urls.dashboard, SWEEP_USER: account.username, SWEEP_PASSWORD: account.password, SWEEP_ASKS: '1', SWEEP_OUT: join(OUT, 'dashboard') });
   console.log(`\nThe website, every page its sitemap lists, the report it shows and a page that is not there:`);
   const website = await sweep({ ...passed, SWEEP_URL: urls.website, SWEEP_PAGES: 'sitemap,/example/report.html,/no-page-here', SWEEP_OUT: join(OUT, 'website') });
   console.log(`\nThe server's own page, the API's description:`);
@@ -77,6 +81,7 @@ try {
   exit = 2;
 } finally {
   stack?.stop();
+  await model.stop();
 }
 console.log(`Reports and screenshots: ${OUT}`);
 process.exit(exit);

@@ -57,6 +57,10 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
           provider: process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic',
           enabled_by_default: settings.enable_reasoning ?? false,
         },
+        assistant: {
+          // whether people may ask in words: on unless an admin turned it off, and answered only where a model is configured
+          enabled: settings.assistant !== false,
+        },
         vulnerabilities: {
           // which database is asked, and whether every analysis here asks it (a repository's own configuration can ask for itself)
           source: 'osv.dev',
@@ -77,7 +81,7 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
     });
   });
 
-  app.patch<{ Body: { enabled_analyzers?: string[]; enable_reasoning?: boolean; lookup_vulnerabilities?: boolean; keep_code?: boolean } }>('/api/v1/config', {
+  app.patch<{ Body: { enabled_analyzers?: string[]; enable_reasoning?: boolean; lookup_vulnerabilities?: boolean; keep_code?: boolean; assistant?: boolean } }>('/api/v1/config', {
     schema: {
       body: {
         type: 'object',
@@ -88,6 +92,7 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
           enable_reasoning: { type: 'boolean', description: 'Whether the model configured reads every analysis' },
           lookup_vulnerabilities: { type: 'boolean', description: 'Whether osv.dev is asked about what the lockfiles install' },
           keep_code: { type: 'boolean', description: 'Whether the lines a result points at are kept with it' },
+          assistant: { type: 'boolean', description: 'Whether people may ask in words, answered by the model configured' },
         },
       },
     },
@@ -103,6 +108,7 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
     if (request.body.enable_reasoning !== undefined) next.enable_reasoning = request.body.enable_reasoning;
     if (request.body.lookup_vulnerabilities !== undefined) next.lookup_vulnerabilities = request.body.lookup_vulnerabilities;
     if (request.body.keep_code !== undefined) next.keep_code = request.body.keep_code;
+    if (request.body.assistant !== undefined) next.assistant = request.body.assistant;
     await saveAnalysisSettings(next);
     // Off deletes what was kept too
     if (request.body.keep_code === false) await forgetKeptCode();

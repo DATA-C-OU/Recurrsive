@@ -12,13 +12,14 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronRight, FolderGit2, Search, Zap } from 'lucide-react';
+import { ChevronRight, FolderGit2, MessageCircleQuestionMark, Search, Zap } from 'lucide-react';
 import clsx from 'clsx';
 import { Dialog } from '@/components/dialog';
 import { Kbd } from '@/components/kbd';
 import { KIND_NAME, resultPath, ResultRow } from '@/components/search-result';
 import { useApi } from '@/hooks/useApi';
 import { useActionGroups } from '@/hooks/useActions';
+import { readsAsAsked, useAskIt } from '@/hooks/useAskIt';
 import { searchAll } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
@@ -90,20 +91,13 @@ const plain = (icon: ReactNode, text: string, end?: ReactNode) => (
   </>
 );
 
-export function CommandPalette({ onClose }: { onClose: () => void }) {
+/** What can be taken before anything is asked of the server: what can be done here, then where to go, the nearest first, then what can be done anywhere. */
+function useKnown(answers: boolean): ReadonlyArray<{ name: string; options: Known[] }> {
   const router = useRouter();
   const { user } = useAuth();
   const { projects, current } = useProjects();
   const groups = useActionGroups();
-  const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
-  const listId = useId();
-  const list = useRef<HTMLDivElement>(null);
-
-  const asked = useSettled(query.trim());
-  const found = useApi(() => searchAll(asked, { limit: OF_A_KIND }), [asked], { enabled: current != null && asked.length > 1 });
-
-  const known = useMemo(() => {
+  return useMemo(() => {
     const go = (href: string) => () => router.push(href);
     const pages = (s: ReturnType<typeof navFor>[number]) => ({
       name: s.label,
@@ -118,33 +112,60 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     });
     const others = (projects ?? []).filter((p) => p.id !== current?.id);
     return [
-      // What can be done here, then where to go, the nearest first, then what can be done anywhere
       ...groups.filter((g) => g.scope !== 'anywhere').map(act),
       ...(current ? projectNavFor(current.slug, current.name) : []).map(pages),
       {
         name: current ? 'Other projects' : 'Projects',
         options: others.map((p): Known => ({ key: p.id, label: p.name, words: [p.slug, p.repository], take: go(`/projects/${encodeURIComponent(p.slug)}`), row: plain(<FolderGit2 className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />, p.name) })),
       },
-      ...navFor(user?.role).map(pages),
+      ...navFor(user?.role, answers).map(pages),
       ...groups.filter((g) => g.scope === 'anywhere').map(act),
     ];
-  }, [groups, projects, current, user?.role, router]);
+  }, [groups, projects, current, user?.role, router, answers]);
+}
 
-  const base = current ? `/projects/${encodeURIComponent(current.slug)}` : null;
+/**
+ * What the project that is open has with what is typed, a section a kind, the
+ * closest kind first: a file asked for by its name before what only mentions
+ * it. What was found for what was typed before stays until the next is found:
+ * the list does not blink.
+ */
+function useFound(typed: string): { sections: Section[]; waiting: boolean; error: Error | null } {
+  const router = useRouter();
+  const { current } = useProjects();
+  const asked = useSettled(typed);
+  const found = useApi(() => searchAll(asked, { limit: OF_A_KIND }), [asked], { enabled: current != null && asked.length > 1 });
+  if (!current || typed.length < 2) return { sections: [], waiting: false, error: found.error };
+
+  const base = `/projects/${encodeURIComponent(current.slug)}`;
+  const results = found.data ?? [];
+  const waiting = found.loading || asked !== typed;
+  const sections = [...new Set(results.map((r) => r.type))].map((type): Section => ({
+    name: KIND_NAME[type],
+    options: results.filter((r) => r.type === type).map((r) => ({ key: r.id, take: () => router.push(`${base}${resultPath(r)}`), row: <ResultRow result={r} /> })),
+  }));
+  if (waiting || results.length > 0) {
+    const all = `${base}/system-map?tab=search&q=${encodeURIComponent(typed)}`;
+    sections.push({ name: 'Search', options: [{ key: 'all', take: () => router.push(all), row: plain(<Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />, `Everything in ${current.name} with “${typed}”`, <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />) }] });
+  }
+  return { sections, waiting, error: found.error };
+}
+
+export function CommandPalette({ onClose }: { onClose: () => void }) {
+  const { current } = useProjects();
+  const askIt = useAskIt();
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const listId = useId();
+  const list = useRef<HTMLDivElement>(null);
+
   const typed = query.trim();
-  const waiting = base !== null && typed.length > 1 && (found.loading || asked !== typed);
-  const sections: Section[] = matching(known, query);
-  if (base && typed.length > 1) {
-    // What was found for what was typed before stays until the next is found: the list does not blink.
-    // The kind of the closest result comes first: a file asked for by its name before what only mentions it
-    const results = found.data ?? [];
-    for (const type of new Set(results.map((r) => r.type))) {
-      sections.push({ name: KIND_NAME[type], options: results.filter((r) => r.type === type).map((r): Option => ({ key: r.id, take: () => router.push(`${base}${resultPath(r)}`), row: <ResultRow result={r} /> })) });
-    }
-    if (waiting || results.length > 0) {
-      const all = `${base}/system-map?tab=search&q=${encodeURIComponent(typed)}`;
-      sections.push({ name: 'Search', options: [{ key: 'all', take: () => router.push(all), row: plain(<Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />, `Everything in ${current!.name} with “${typed}”`, <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />) }] });
-    }
+  const known = useKnown(askIt !== null);
+  const { sections: found, waiting, error } = useFound(typed);
+  const sections = [...matching(known, query), ...found];
+  if (askIt && typed.length > 1) {
+    // What is typed can be asked as it stands: first when it reads as a question, last when it reads as a name
+    sections[readsAsAsked(typed) ? 'unshift' : 'push']({ name: 'Ask', options: [{ key: 'ask', take: () => askIt(typed), row: plain(<MessageCircleQuestionMark className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />, `Ask “${typed}”`) }] });
   }
   const options = sections.flatMap((s) => s.options);
   const at = Math.min(active, Math.max(options.length - 1, 0));
@@ -218,10 +239,10 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
             })}
           </div>
         ))}
-        {options.length === 0 && !found.error && (
+        {options.length === 0 && !error && (
           <p className="px-4 py-8 text-center text-sm text-muted">{current ? `Nothing in ${current.name} has “${typed}”, and no page is called that.` : `Nothing here is called “${typed}”. Open a project to search in it.`}</p>
         )}
-        {found.error && <p role="alert" className="px-4 py-2 text-sm text-danger">The project could not be searched: {errorMessage(found.error)}</p>}
+        {error && <p role="alert" className="px-4 py-2 text-sm text-danger">The project could not be searched: {errorMessage(error)}</p>}
       </div>
     </Dialog>
   );

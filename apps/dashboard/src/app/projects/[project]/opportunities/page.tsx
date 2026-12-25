@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useQueryHref, useQueryState } from "@/lib/query-state";
-import { STACKED, useMediaQuery } from "@/lib/media";
+import { useStacked } from "@/lib/media";
 import { useProjectHref } from "@/lib/projects-context";
 import clsx from "clsx";
 import { Search } from "lucide-react";
@@ -39,7 +39,7 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
   const router = useRouter();
   const href = useProjectHref();
   // On a narrow screen the detail would open below the whole list, out of sight: an opportunity opens on its own page
-  const stacked = useMediaQuery(STACKED);
+  const stacked = useStacked();
   // The one decided on stays open, even when it was only shown as the first of the list
   const [pinned, setPinned] = useState<string | null>(null);
   const selectedId = searchParams.get("selected") ?? pinned;
@@ -98,7 +98,7 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
   ]);
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[400px_1fr]">
+    <div className="grid gap-6 @5xl/page:grid-cols-[400px_1fr]">
       <div className="space-y-3">
         <div className="card space-y-3 p-4">
           <label className="field-frame flex items-center gap-2 rounded-lg border border-field bg-input px-3 py-2 focus-within:ring-1 focus-within:ring-brand">
@@ -182,7 +182,7 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
       {/* Beside the list and in sight wherever the list is scrolled to; another one starts at its top. Where there is no
           room beside it there is none: hidden, its keys would decide on an opportunity nobody sees */}
       {!stacked && (
-      <div key={selected?.id} className="card min-w-0 p-5 xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6.5rem)] xl:self-start xl:overflow-y-auto xl:[--stick:0rem]">
+      <div key={selected?.id} className="card min-w-0 p-5 @5xl/page:sticky @5xl/page:top-20 @5xl/page:max-h-[calc(100dvh-6.5rem)] @5xl/page:self-start @5xl/page:overflow-y-auto @5xl/page:[--stick:0rem]">
         {selected ? (
           <>
             {leftFilter && (

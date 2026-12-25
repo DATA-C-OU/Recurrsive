@@ -28,6 +28,8 @@ import { generateApiKey } from '@recurrsive/server/dist/middleware/api-keys.js';
 import { createUser as createAccount } from '@recurrsive/server/dist/middleware/users.js';
 import * as api from '@/lib/api';
 import { setProjectScope } from '@/lib/project-selection';
+import { scriptedModel } from '../../../../server/src/__tests__/helpers/scripted-model';
+import { networkFetch } from '../network';
 import { dashboardProgram, mismatches, resolvedTypes, type Mismatch } from './shape';
 import type ts from 'typescript';
 
@@ -58,6 +60,7 @@ let token: string;
 let dir: string;
 let receiver: HttpServer;
 let receiverUrl: string;
+let model: Awaited<ReturnType<typeof scriptedModel>>;
 const answers: Called = {};
 const realFetch = globalThis.fetch;
 let compiled: ts.Program | null = null;
@@ -120,6 +123,7 @@ beforeAll(async () => {
   process.env['PUBLIC_URL'] = 'https://api.example.test';
   process.env['DASHBOARD_URL'] = 'https://app.example.test';
 
+  model = await scriptedModel();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
   const admin = await createAccount({ username: 'contract-admin', email: 'contract-admin@example.com', password: PASSWORD, role: 'admin' });
@@ -127,6 +131,8 @@ beforeAll(async () => {
 
   // The dashboard's requests, as its proxy forwards them: the session as a bearer token
   globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    // The server is in this process too: what it asks of its model goes over the network
+    if (/^https?:/.test(String(input))) return networkFetch(input, init);
     const headers: Record<string, string> = { ...(init.headers as Record<string, string> | undefined), authorization: `Bearer ${token}` };
     const res = await app.inject({
       method: (init.method ?? 'GET') as 'GET',
@@ -144,6 +150,7 @@ afterAll(async () => {
   globalThis.fetch = realFetch;
   setProjectScope(null);
   await app?.close();
+  await model?.close();
   await new Promise<void>((r) => (receiver ? receiver.close(() => r()) : r()));
   await rm(dir, { recursive: true, force: true });
   for (const k of ENV) {
@@ -235,6 +242,7 @@ describe('the dashboard\'s API client against the real server', () => {
     await call('describeProject', extra.id, { name: 'Renamed', description: 'What it is for' });
     await call('setProjectLookup', extra.id, false);
     await call('setProjectLookup', extra.id, null);
+    await call('setModelReads', extra.id, false);
     await call('deleteProject', extra.id);
 
     const schedule = await call('createSchedule', { name: 'Weekly', schedule: '0 9 * * 1', projectId: project.id, formats: ['markdown'] });
@@ -314,6 +322,19 @@ describe('the dashboard\'s API client against the real server', () => {
     await call('getSsoAddresses', 'contract-idp');
     await call('getSsoSignInProviders');
     await call('deleteSsoProvider', 'contract-idp');
+
+    // Asking in words, with a model that says what it is told to: an answer with a look-up and a card, then one that is stopped
+    model.says({ calls: [{ name: 'get_gate', args: { project: project.slug } }, { name: 'start_analysis', args: { project: project.slug } }] }, { text: 'It fails.' });
+    await call('getAssistant');
+    const told: api.AskEvent[] = [];
+    await call('askQuestion', { question: 'Does it pass?' }, (event) => told.push(event));
+    expect(told.map((e) => e.is)).toEqual(expect.arrayContaining(['conversation', 'aside', 'step', 'step_done', 'card', 'text', 'done']));
+    const conversation = (await call('getConversations')).data[0]!;
+    const { messages } = await call('getConversation', conversation.id);
+    const [card] = messages.flatMap((m) => (m.by === 'assistant' ? m.cards : []));
+    await call('settleCard', conversation.id, card!.id, 'dismiss');
+    await call('stopAnswer', conversation.id);
+    await call('deleteConversation', conversation.id);
 
     await call('takeBackup');
     await call('getBackups');

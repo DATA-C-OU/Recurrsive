@@ -35,6 +35,7 @@ const OF_ANY_KIND: Record<string, string> = {
   'Finding.metadata.*': 'what a rule keeps beside a finding is its own',
   'GET /api/v1/findings/:id 200.data.metadata.*': 'the same, of one finding',
   'TimelineEvent.metadata.*': 'what an event has depends on what happened',
+  'Card.args.*': 'what a change is asked with depends on the change',
   'GET /api/v1/openapi.json 200.*': 'the document itself: OpenAPI says what it holds',
 };
 

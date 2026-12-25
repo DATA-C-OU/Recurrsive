@@ -28,7 +28,7 @@ const LOOP = [
 const SURFACES = [
   ['Command line', 'What to do now and why, every opportunity with its code, reports in Markdown, HTML, JSON and SARIF, health, history and search. The gate gives a build its exit code.'],
   ['GitHub Action', 'Judges what a pull request does against its base: older findings do not block it. Code scanning shows the results in the diff.'],
-  ['Dashboard', 'Each project on its own pages, starting with what to do now; find anything or do anything from one place (Ctrl K). For the workspace: projects, schedules, rules, issue tracking, messages in Slack, Microsoft Teams, Google Chat or Discord, people, single sign-on and the audit trail.'],
+  ['Dashboard', 'Each project on its own pages, starting with what to do now; find anything or do anything from one place (Ctrl K). With a language model of yours, ask in your own words beside any page: it links to what it read, and changes nothing until you press. For the workspace: projects, schedules, rules, issue tracking, messages in Slack, Microsoft Teams, Google Chat or Discord, people, single sign-on and the audit trail.'],
   ['Coding agents, over MCP', 'The analysis, the graph and the decisions for an assistant, a check after each edit, and a prompt that takes an agent through a fix until its check passes.'],
   ['API', 'REST and WebSocket. The OpenAPI description is generated from the routes the server registers, with the role each needs.'],
 ];

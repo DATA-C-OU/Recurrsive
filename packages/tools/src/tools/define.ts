@@ -46,6 +46,8 @@ export interface Tool {
   readonly title: string;
   readonly nature: ToolNature;
   readonly description: string;
+  /** What a call of it is, in words a person reads: what it looks at, or what it would do. */
+  says(args: unknown): string;
   /** Its arguments; one it does not declare is refused. */
   readonly input: z.ZodType<Record<string, unknown>>;
   /** Its answer to arguments, read against `input` first. */
@@ -63,6 +65,12 @@ const NEEDS: Readonly<Record<ToolRole, string>> = { viewer: '', analyst: ' Needs
 /** `compare_analysis_runs` as a person reads it. */
 const titleOf = (name: string): string => `${name[0]!.toUpperCase()}${name.slice(1).replaceAll('_', ' ')}`;
 
+/** What was asked for, and what it was narrowed to: `Findings: high, src/db.ts`. */
+export const narrowed = (what: string, ...to: ReadonlyArray<string | undefined>): string => {
+  const by = to.filter((t) => t !== undefined);
+  return by.length > 0 ? `${what}: ${by.join(', ')}` : what;
+};
+
 /** How a project is named, in every tool that is about one. */
 export const PROJECT = z.string().min(1).optional().describe('The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server\'s only one');
 
@@ -75,6 +83,7 @@ export const PROJECT = z.string().min(1).optional().describe('The project it is 
  * @param description - What it does, as whoever may call it is told.
  * @param shape - Its arguments, each a zod schema with a description. One about a project takes `project` as well.
  * @param handler - What it answers for arguments that passed the schema.
+ * @param says - What a call with these arguments is, in words a person reads; its title when there is no more to say.
  */
 export function defineTool<Shape extends z.ZodRawShape>(
   box: Toolbox,
@@ -83,21 +92,28 @@ export function defineTool<Shape extends z.ZodRawShape>(
   description: string,
   shape: Shape,
   handler: (args: z.infer<z.ZodObject<Shape>>) => Promise<TextResult>,
+  says: (args: z.infer<z.ZodObject<Shape>>) => string = () => titleOf(name),
 ): void {
   // Strict: a key outside the shape fails the schema, and the schema a client lists says no other is accepted
   const own = z.strictObject(shape);
   const input = nature.ofProject ? own.extend({ project: PROJECT }) : own;
+  /** The arguments as its handler takes them, and the project they name. */
+  const read = (args: unknown): { project?: string; its: z.infer<z.ZodObject<Shape>> } => {
+    if (!nature.ofProject) return { its: own.parse(args) };
+    const given: Record<string, unknown> = input.parse(args);
+    const { project, ...rest } = given;
+    return { its: own.parse(rest), ...(typeof project === 'string' ? { project } : {}) };
+  };
   box.add({
     name,
     title: titleOf(name),
     nature,
     description: `${description}${nature.role ? NEEDS[nature.role] : ''}`,
     input,
+    says: (args) => says(read(args).its),
     async run(args) {
-      if (!nature.ofProject) return handler(own.parse(args));
-      const given: Record<string, unknown> = input.parse(args);
-      const { project, ...rest } = given;
-      return about(typeof project === 'string' ? project : undefined, () => handler(own.parse(rest)));
+      const { project, its } = read(args);
+      return about(project, () => handler(its));
     },
   });
 }

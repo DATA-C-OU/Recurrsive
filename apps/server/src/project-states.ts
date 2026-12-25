@@ -19,6 +19,7 @@
 import * as path from 'node:path';
 import type { FastifyRequest } from 'fastify';
 import { createLogger, generateId, nowISO, plural } from '@recurrsive/core';
+import { forgetConversationsAbout } from './ask/conversations.js';
 import { store } from './store.js';
 import { rename, rm } from 'node:fs/promises';
 import { assertFetchable, cloneRepository, removeClone, repositoryHeads, RepositoryTooLargeError } from './checkout.js';
@@ -135,6 +136,11 @@ function checkedRepository(request: AnalysisRequest): RequestedRepository {
 /** A project's repository as a request would give it: its address and branch, or where it is on this server. */
 function addressOf(project: Pick<ProjectRecord, 'repository' | 'branch'>): RequestedRepository {
   return isGitUrl(project.repository) ? { gitUrl: project.repository, branch: project.branch ?? null } : { path: project.repository };
+}
+
+/** The project whose repository and branch these are, when there is one. */
+async function recordAt(analysedPath: string): Promise<ProjectRecord | undefined> {
+  return (await store.all<ProjectRecord>('projects')).find((p) => analysedPathOfProject(p) === analysedPath);
 }
 
 /** Where an analysis runs and what it is called. A local path must be under an allowed root (403); a git URL is cloned when its turn comes. */
@@ -342,8 +348,11 @@ export class ProjectStates {
   private async requested(request: AnalysisRequest): Promise<AnalysisTarget> {
     const addressed = Boolean(request.gitUrl || request.path);
     const named = request.project !== undefined || !addressed ? (await this.selected(request.project, 'analyze')).record : null;
-    if (named && !addressed) return targetOf(addressOf(named));
-    const target = await targetOf(checkedRepository(request));
+    const target = await targetOf(named && !addressed ? addressOf(named) : checkedRepository(request));
+    const its = named ?? (await recordAt(target.analysedPath));
+    if (request.includeReasoning === true && its?.modelReads === false) {
+      throw new HttpError(409, `No model may read ${its.name}: its settings say so. Ask for the analysis without its explanations.`, 'NOT_FOR_MODELS');
+    }
     if (named && analysedPathOfProject(named) !== target.analysedPath) {
       throw new HttpError(400, `?project=${request.project} is the project "${named.name}", and the address given is not its repository: say what to analyze one way.`, 'PROJECT_MISMATCH');
     }
@@ -378,12 +387,12 @@ export class ProjectStates {
       this.assertTaking();
       // Recorded before any work: a restart from here on is closed as an interrupted run at the next boot
       // (boot-recovery.ts). The reasoning default is read once, here, for the run and its record alike
-      includeReasoning = request.includeReasoning ?? (await getAnalysisSettings()).enable_reasoning ?? false;
       const { analysedPath, name, branch } = target;
+      const known = await recordAt(analysedPath);
+      includeReasoning = known?.modelReads !== false && (request.includeReasoning ?? (await getAnalysisSettings()).enable_reasoning ?? false);
       await store.set<RunningAnalysis>(RUNNING_ANALYSES, analysedPath, { analysedPath, name, trigger: request.trigger, startedAt, includeReasoning, instance: INSTANCE });
       if (waited) await store.delete(WAITING_ANALYSES, waited);
       // A project the server has says that its analysis began before its repository is fetched: a clone can take minutes
-      const known = (await store.all<ProjectRecord>('projects')).find((p) => analysedPathOfProject(p) === analysedPath);
       if (known) begunState = await this.begin(known, analysedPath, request.trigger, target.gitUrl ? 'Fetching the repository…' : undefined);
       if (target.gitUrl) cloned = await cloneFor(target.gitUrl, branch);
       const project = await ensureProjectRecord({ repository: target.gitUrl ?? analysedPath, branch, analysedPath, name: branch ? `${name} (${branch})` : name });
@@ -570,6 +579,7 @@ export class ProjectStates {
     if (facts) await rm(facts, { force: true });
     await deleteProductionSource(record.id);
     await forgetProject(record.id);
+    await forgetConversationsAbout(record.id);
     // A schedule belongs to its project: it goes with it, with every report it wrote
     for (const [id, schedule] of await store.entries<{ projectId: string }>('schedules')) {
       if (schedule.projectId === record.id) await store.delete('schedules', id);

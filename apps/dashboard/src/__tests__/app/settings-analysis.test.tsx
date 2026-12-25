@@ -21,6 +21,7 @@ const config = (kept: boolean): EffectiveConfig => ({
   reasoning: { configured: false, provider: 'anthropic', enabled_by_default: false },
   vulnerabilities: { source: 'osv.dev', lookup_by_default: false },
   code: { kept },
+  assistant: { enabled: true },
   security: { session_max_age_minutes: 60, rate_limit: null, sso_providers: 0, setup_token_required: true },
   updated_at: null,
 });

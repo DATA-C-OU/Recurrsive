@@ -33,5 +33,6 @@ export function registerExportTools(box: Toolbox): void {
         return apiErrorResult(error, `export the ${format} report`);
       }
     },
+    () => 'The report',
   );
 }

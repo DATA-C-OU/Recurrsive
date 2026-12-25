@@ -167,12 +167,13 @@ const _sinceLastTrim: Record<string, number> = { [AUDIT_TABLE]: 0, [READS_TABLE]
  * @param method - HTTP method.
  * @param url - Request URL path.
  * @param access - The access level of the route that served it, when known.
+ * @param changes - `false` for a route that says it changes nothing, whatever its method.
  * @returns The classified {@link AuditAction}.
  */
-export function classifyAction(method: string, url: string, access?: Access): AuditAction {
+export function classifyAction(method: string, url: string, access?: Access, changes?: false): AuditAction {
   const upperMethod = method.toUpperCase();
   const normalizedUrl = url.split('?')[0] ?? url;
-  const reading = upperMethod === 'GET' || upperMethod === 'HEAD' || upperMethod === 'OPTIONS';
+  const reading = changes === false || upperMethod === 'GET' || upperMethod === 'HEAD' || upperMethod === 'OPTIONS';
 
   // Auth patterns
   if (/\/api\/v1\/auth(\/|$)/i.test(normalizedUrl)) {
@@ -288,7 +289,7 @@ export function registerAuditMiddleware(app: FastifyInstance): void {
       method: request.method,
       url,
       statusCode: reply.statusCode,
-      action: classifyAction(request.method, request.url, routeAccess.get(`${request.method.toUpperCase()} ${request.routeOptions.url ?? ''}`)),
+      action: classifyAction(request.method, request.url, routeAccess.get(`${request.method.toUpperCase()} ${request.routeOptions.url ?? ''}`), request.routeOptions.config.changes),
       duration_ms: Math.round(reply.elapsedTime),
       ip: request.ip ?? 'unknown',
       userAgent: (request.headers['user-agent'] as string) ?? '',

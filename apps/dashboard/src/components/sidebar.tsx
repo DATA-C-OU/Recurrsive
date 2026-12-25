@@ -9,6 +9,7 @@ import { ArrowLeft, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react"
 import { LogoMark } from "./logo";
 import { useAuth } from "@/lib/auth-context";
 import { useLiveApi } from "@/hooks/useApi";
+import { useAssistant } from "@/hooks/useAssistant";
 import { useKept } from "@/hooks/useKept";
 import { getOpportunities } from "@/lib/api";
 import { isActive, navFor, projectNavFor } from "@/lib/navigation";
@@ -28,6 +29,7 @@ export default function Sidebar() {
   const collapsed = width === "narrow";
   const [mobileOpen, setMobileOpen] = useState(false);
   const isPublic = isPublicPage(pathname);
+  const assistant = useAssistant();
 
   // Inside a project: its pages (while it loads too), and once it is known to have been analyzed the count of
   // its open opportunities (closed ones need no work): before its first analysis there is none to count, and
@@ -53,7 +55,7 @@ export default function Sidebar() {
 
   if (isPublic || !user) return null;
 
-  const sections = projectRef ? projectNavFor(projectRef, current?.name) : navFor(user.role);
+  const sections = projectRef ? projectNavFor(projectRef, current?.name) : navFor(user.role, assistant?.answers);
   const total = countRef ? opportunityTotal.data?.total : undefined;
   const opportunitiesHref = projectRef ? `/projects/${encodeURIComponent(projectRef)}/opportunities` : null;
 

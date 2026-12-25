@@ -8,6 +8,7 @@
 
 export { apiFetch, apiFetchPage, ApiError, errorMessage, type Page } from './client';
 export * from './analysis';
+export * from './ask';
 export * from './opportunities';
 export * from './inbox';
 export * from './health';

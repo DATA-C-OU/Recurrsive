@@ -33,6 +33,12 @@ export interface ProjectRecord {
    * configuration decides, then the workspace's setting.
    */
   lookupVulnerabilities?: boolean | null;
+  /**
+   * Whether a model may read it. false, an admin's choice: no analysis of it
+   * is explained by one, and the assistant cannot look into it. Absent or
+   * true: it may, where the workspace has a model.
+   */
+  modelReads?: boolean;
   lastAnalysis: string | null;
   /** The analysis after it failed, and why: what the project shows is what the one before found. Null or absent once one completes. */
   lastFailure?: { at: string; error: string } | null;

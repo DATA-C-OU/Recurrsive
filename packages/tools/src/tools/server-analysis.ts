@@ -51,6 +51,7 @@ export function registerServerAnalysisTools(box: Toolbox): void {
         return about(project, () => Promise.resolve(apiErrorResult(error, 'start the analysis')));
       }
     },
+    ({ project, repository }) => (repository ? `Analyze ${repository}` : `Analyze ${project ?? 'the project'} again`),
   );
 
   defineTool(
@@ -69,5 +70,6 @@ export function registerServerAnalysisTools(box: Toolbox): void {
         return apiErrorResult(error, 'get the analysis status');
       }
     },
+    () => 'How far the analysis is',
   );
 }

@@ -90,8 +90,8 @@ function ScheduleForm({ schedule, onSaved, onCancel }: { schedule?: ReportSchedu
 
   return (
     <Section title={title}>
-      <form onSubmit={submit} className="grid gap-3 md:grid-cols-4">
-        <label className="text-xs text-muted md:col-span-2">
+      <form onSubmit={submit} className="grid gap-3 @3xl/page:grid-cols-4">
+        <label className="text-xs text-muted @3xl/page:col-span-2">
           <span className="mb-1 block">Name</span>
           <input required value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
         </label>
@@ -125,7 +125,7 @@ function ScheduleForm({ schedule, onSaved, onCancel }: { schedule?: ReportSchedu
             </span>
           </label>
         )}
-        <fieldset className="text-xs text-muted md:col-span-2">
+        <fieldset className="text-xs text-muted @3xl/page:col-span-2">
           <legend className="mb-1 block">Formats (a run writes one file of each)</legend>
           <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1.5">
             {REPORT_FORMATS.map((f) => (
@@ -141,13 +141,13 @@ function ScheduleForm({ schedule, onSaved, onCancel }: { schedule?: ReportSchedu
           </div>
         </fieldset>
         {schedule ? (
-          <p className="text-xs text-muted md:col-span-2">
+          <p className="text-xs text-muted @3xl/page:col-span-2">
             <span className="mb-1 block">Project</span>
             <span className="block py-2 text-sm text-ink">{projects?.find((p) => p.id === schedule.projectId)?.name ?? "…"}</span>
             A schedule keeps its project: its runs are reports of it.
           </p>
         ) : (
-          <label className="text-xs text-muted md:col-span-2">
+          <label className="text-xs text-muted @3xl/page:col-span-2">
             <span className="mb-1 block">Project</span>
             <select required value={projectId} onChange={(e) => setChosen(e.target.value)} className={inputClass}>
               <option value="" disabled>Choose a project</option>
@@ -157,7 +157,7 @@ function ScheduleForm({ schedule, onSaved, onCancel }: { schedule?: ReportSchedu
             </select>
           </label>
         )}
-        <label className="flex items-start gap-2 text-xs text-muted md:col-span-2 md:self-end">
+        <label className="flex items-start gap-2 text-xs text-muted @3xl/page:col-span-2 @3xl/page:self-end">
           <input type="checkbox" checked={reanalyze} onChange={(e) => setReanalyze(e.target.checked)} className="mt-0.5" />
           <span>
             <span className="block text-ink">Re-analyze first</span>
@@ -165,11 +165,11 @@ function ScheduleForm({ schedule, onSaved, onCancel }: { schedule?: ReportSchedu
           </span>
         </label>
         {error && (
-          <p role="alert" className="text-sm text-danger md:col-span-4">
+          <p role="alert" className="text-sm text-danger @3xl/page:col-span-4">
             {error}
           </p>
         )}
-        <div className="flex gap-2 md:col-span-4">
+        <div className="flex gap-2 @3xl/page:col-span-4">
           <button type="submit" disabled={saving} className={buttonClass("primary")}>
             {schedule ? (saving ? "Saving…" : "Save changes") : saving ? "Creating…" : "Create schedule"}
           </button>

@@ -76,7 +76,7 @@ function SourceForm({ current, onSaved, onResult }: { current: Production["sourc
   }
 
   return (
-    <form onSubmit={save} aria-label="Production metrics source" className="grid gap-2 md:grid-cols-[2fr_1fr_auto] md:items-end">
+    <form onSubmit={save} aria-label="Production metrics source" className="grid gap-2 @3xl/page:grid-cols-[2fr_1fr_auto] @3xl/page:items-end">
       <label className="text-xs text-muted">
         <span className="mb-1 block">Metrics URL</span>
         <input
@@ -164,7 +164,7 @@ function LatestRead({ signals }: { signals: ProductionSignals }) {
   return (
     <>
       <Section title="Latest read" description={`${signals.source} at ${formatDateTime(signals.read_at)}, in ${signals.duration_ms} ms`}>
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 @3xl/page:grid-cols-4">
           <Stat label="Series" value={signals.series_count} />
           <Stat label="Alerts firing" value={signals.alerts.length > 0 ? firing.length : "—"} hint={signals.alerts.length > 0 ? `of ${signals.alerts.length} alerts` : "No alert series found"} />
           <Stat

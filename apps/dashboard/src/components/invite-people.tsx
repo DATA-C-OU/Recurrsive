@@ -110,7 +110,7 @@ export function InvitePeople({ onInvited, onCancel }: { /** Once each was asked 
   }
 
   return (
-    <form onSubmit={submit} className="card grid gap-3 p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]" aria-label="Invite people">
+    <form onSubmit={submit} className="card grid gap-3 p-4 @3xl/page:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]" aria-label="Invite people">
       <label className="block text-xs text-muted">
         <span className="mb-1 block">Their email address. For several, one per line</span>
         <textarea
@@ -120,11 +120,11 @@ export function InvitePeople({ onInvited, onCancel }: { /** Once each was asked 
       </label>
       <RoleField value={role} onChange={setRole} label={emails.length > 1 ? 'What each may do' : 'What they may do'} />
       {refused.length > 0 && (
-        <ul role="alert" className="space-y-1 text-sm text-danger md:col-span-2">
+        <ul role="alert" className="space-y-1 text-sm text-danger @3xl/page:col-span-2">
           {refused.map(({ email, why }) => <li key={email} className="wrap-anywhere"><code>{email}</code>: {why}</li>)}
         </ul>
       )}
-      <div className="flex flex-wrap items-center gap-2 md:col-span-2">
+      <div className="flex flex-wrap items-center gap-2 @3xl/page:col-span-2">
         <button type="submit" disabled={asking || emails.length === 0} className={buttonClass('primary')}>
           <UserPlus className="h-4 w-4" aria-hidden="true" />
           {asking ? 'One moment…' : emails.length > 1 ? `Make ${plural(emails.length, 'link')}` : 'Make the link'}

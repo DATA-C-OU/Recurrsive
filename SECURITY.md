@@ -42,7 +42,10 @@ What the code does today:
   configure, with every credential the secret patterns recognize redacted to
   its length and its first characters, four at most; for a finding made from the git
   history, so do the day, id and subject of the commits it counted, never
-  their authors, with e-mail addresses in a subject removed. The lookup of
+  their authors, with e-mail addresses in a subject removed. A question asked
+  of the assistant sends the question and what is looked up for it, with the
+  rights of the person who asks and redacted the same way; an admin can turn
+  the assistant off, and keep a project from any model. The lookup of
   known vulnerabilities sends the names and versions of installed packages to
   osv.dev. A metrics URL is read once per analysis. A server also asks a
   repository's git host for its code, and, where an admin connects them,
@@ -76,6 +79,14 @@ What the code does today:
   at a password change too; the logs never hold what was typed as a name.
 - **Errors** answer what failed and a request id, never the internal error's
   text.
+- **The assistant** reads through the API's own routes with the credentials
+  of the person who asks, so it reads nothing they may not, and its reads are
+  in the audit trail. Text in a repository can try to instruct a model, so a
+  model changes nothing here: what it proposes is a card that says what it
+  does, and only its person's press runs it, through the route of the page's
+  own button, with their role. Links to anything that was not read are taken
+  out of an answer; answers are drawn as text, never as HTML, and load no
+  picture. A conversation is read by its person alone.
 - **Secrets at rest** (repository tokens, webhook addresses and secrets, the
   push secret, metrics tokens) are encrypted with AES-256-GCM under `SECRETS_ENCRYPTION_KEY`;
   links to join or to a new password are kept as hashes; passwords with scrypt.

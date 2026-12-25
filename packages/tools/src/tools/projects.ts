@@ -39,6 +39,7 @@ export function registerProjectTools(box: Toolbox): void {
         return apiErrorResult(error, 'list projects');
       }
     },
+    () => 'The projects',
   );
 
   defineTool(
@@ -58,6 +59,7 @@ export function registerProjectTools(box: Toolbox): void {
         return apiErrorResult(error, `get project ${id}`);
       }
     },
+    ({ id }) => `The project ${id}`,
   );
 
   defineTool(
@@ -80,6 +82,7 @@ export function registerProjectTools(box: Toolbox): void {
         return apiErrorResult(error, 'compare project health');
       }
     },
+    () => 'The health of every project',
   );
 
   defineTool(
@@ -100,6 +103,7 @@ export function registerProjectTools(box: Toolbox): void {
         return apiErrorResult(error, 'get the analysis brief');
       }
     },
+    () => 'The brief of the latest analysis',
   );
 
   defineTool(
@@ -118,6 +122,7 @@ export function registerProjectTools(box: Toolbox): void {
         return apiErrorResult(error, 'get what to do next');
       }
     },
+    () => 'What to do now',
   );
 
   defineTool(
@@ -136,5 +141,6 @@ export function registerProjectTools(box: Toolbox): void {
         return apiErrorResult(error, 'get the gate');
       }
     },
+    () => 'The gate',
   );
 }
