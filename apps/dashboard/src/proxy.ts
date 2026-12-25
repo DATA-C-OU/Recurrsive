@@ -16,6 +16,10 @@
  *    puts it on its own), so markup that reached a page some other way does
  *    not run. Pages are rendered per request (`dynamic = 'force-dynamic'` in
  *    the root layout), which a nonce needs.
+ *
+ * A proxy that adds a script of its own to the pages it passes copies the
+ * page's nonce onto it, so this policy lets it run. That is refused where
+ * every page leaves the server, not here: `instrumentation.ts`.
  */
 
 import { NextResponse, type NextRequest } from 'next/server';

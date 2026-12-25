@@ -35,8 +35,8 @@ const SHARED = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.docke
 /** What each service's image is built from (docker/Dockerfile*): a change anywhere else does not change the image. */
 const BUILT_FROM = {
   server: [...SHARED, 'apps/server', 'packages', 'turbo.json', 'tsconfig.base.json', 'docker/Dockerfile'],
-  dashboard: [...SHARED, 'apps/dashboard', 'packages/brand', 'docker/Dockerfile.dashboard'],
-  website: [...SHARED, 'apps/website', 'packages/brand', 'docker/Dockerfile.website'],
+  dashboard: [...SHARED, 'apps/dashboard', 'packages/brand', 'packages/pages', 'docker/Dockerfile.dashboard'],
+  website: [...SHARED, 'apps/website', 'packages/brand', 'packages/pages', 'docker/Dockerfile.website'],
 };
 /**
  * What .dockerignore keeps out of every image (tests, documents), as git names paths to leave out. A line that brings

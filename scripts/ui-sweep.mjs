@@ -30,7 +30,9 @@
  * credentials are read from the environment and never printed.
  *
  * Exit code: 0 when no page has a violation, sideways scroll, console error or
- * failed request; 1 otherwise; 2 when the sweep itself could not run.
+ * failed request, and each says nothing on its way may rewrite it
+ * (`Cache-Control: no-transform`); 1 otherwise; 2 when the sweep itself could
+ * not run.
  */
 
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -71,8 +73,13 @@ mkdirSync(join(OUT, 'shots'), { recursive: true });
 
 /** Before signing in. An invitation link that is not valid shows what a person with an expired one sees. */
 const SIGNED_OUT = ['/login', '/invite/not-a-valid-invitation'];
-/** A failed request a page makes on purpose, and handles: the invitation it is shown is not valid. */
-const EXPECTED = [/^4\d\d (GET|POST) \/api\/(auth\/|v1\/)?invites?\/not-a-valid-invitation/];
+/** A page that is not there: what a person with a mistyped or an old address sees, on the site and in the dashboard. */
+const NOT_THERE = '/no-page-here';
+/**
+ * A failed request a page makes on purpose, and handles: the invitation it is shown is not valid; and the page that
+ * is not there, which answers 404 as it should.
+ */
+const EXPECTED = [/^4\d\d (GET|POST) \/api\/(auth\/|v1\/)?invites?\/not-a-valid-invitation/, new RegExp(`^404 GET ${NOT_THERE}$`)];
 /**
  * The dashboard's pages, read from its one definition of them
  * (apps/dashboard/src/lib/navigation.ts), so a page added there is swept
@@ -86,7 +93,7 @@ function navigationPages(block) {
   return pages;
 }
 /** The workspace's pages, and those reached from them rather than from the navigation. */
-const WORKSPACE = [...new Set([...navigationPages('WORKSPACE_NAV'), '/projects', '/account', '/batch'])];
+const WORKSPACE = [...new Set([...navigationPages('WORKSPACE_NAV'), '/projects', '/account', '/batch', NOT_THERE])];
 const PROJECT = navigationPages('PROJECT_NAV');
 /** The detail pages a project's lists link to: the first of each is visited. */
 const DETAILS = [['/opportunities', /\/opportunities\/[^/?#]+$/], ['/findings', /\/findings\/[^/?#]+$/], ['/system-map', /\/system-map\/[^/?#]+$/]];
@@ -142,6 +149,9 @@ async function visit(page, path, view, errors, failed, opened) {
   errors.length = 0;
   failed.length = 0;
   const response = await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle', timeout: 60_000 });
+  // What the page says of its own keeping: a CDN that adds a script to the pages it passes leaves alone one that says
+  // no-transform (packages/pages/unaltered.ts). Read off the answer that became the page, after any redirect.
+  const caching = (await response?.headerValue('cache-control')) ?? '';
   // Pages that load in steps settle on their content, not on the first paint
   await page.waitForTimeout(400);
   if (opened) {
@@ -168,6 +178,7 @@ async function visit(page, path, view, errors, failed, opened) {
   await page.screenshot({ path: join(OUT, 'shots', shot), fullPage: !opened });
   return {
     path, ...(opened ? { opened: opened.what } : {}), ...(at !== path ? { at } : {}), view: view.name, status: response?.status() ?? null, title, h1, overflow, axe,
+    caching, mayBeRewritten: !caching.split(',').some((directive) => directive.trim().toLowerCase() === 'no-transform'),
     // A console error that only reports a refused request the page expects says nothing more than the request
     consoleErrors: errors.filter((e) => !(EXPECTED.length && failed.some((f) => EXPECTED.some((x) => x.test(f))) && /status of 4\d\d/.test(e))),
     failedRequests: failed.filter((f) => !EXPECTED.some((x) => x.test(f))),
@@ -236,13 +247,14 @@ for (const p of pages) {
   // A tab with no name shows an address
   p.untitled = !/\S/.test(p.title);
 }
-const problems = pages.filter((p) => p.axe.length > 0 || p.overflow > 0 || p.consoleErrors.length > 0 || p.failedRequests.length > 0 || p.sharesTitleWith.length > 0 || p.untitled);
+const problems = pages.filter((p) => p.axe.length > 0 || p.overflow > 0 || p.consoleErrors.length > 0 || p.failedRequests.length > 0 || p.sharesTitleWith.length > 0 || p.untitled || p.mayBeRewritten);
 writeFileSync(join(OUT, 'report.json'), `${JSON.stringify({ url: BASE, views: VIEWS.map((v) => v.name), pages }, null, 1)}\n`);
 for (const p of problems) {
   const said = [
     ...p.axe.map((v) => `axe ${v.impact} ${v.id} (${v.nodes}): ${v.help}`),
     ...(p.overflow > 0 ? [`scrolls sideways by ${p.overflow}px`] : []),
     ...(p.untitled ? ['the page has no title: its tab shows an address'] : []),
+    ...(p.mayBeRewritten ? [`may be rewritten on its way: its Cache-Control ("${p.caching}") does not say no-transform`] : []),
     ...(p.sharesTitleWith.length > 0 ? [`title "${p.title}" is also the title of ${p.sharesTitleWith.slice(0, 3).join(', ')}${p.sharesTitleWith.length > 3 ? ', …' : ''}`] : []),
     ...p.consoleErrors.map((e) => `console: ${e}`),
     ...p.failedRequests.map((r) => `request: ${r}`),

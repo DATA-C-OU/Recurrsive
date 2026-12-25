@@ -140,14 +140,24 @@ from it. Both were found and fixed on the product's own deployment at
   `X-Forwarded-For` on, as EasyPanel's Traefik does.)
 
 - **Pages that are not altered.** A CDN may add its own script to the pages it
-  proxies; Cloudflare's Web Analytics does so by default. The website promises
-  to load nothing from another origin and its content policy refuses such a
-  script, which leaves an error in every visitor's console. The website's
-  pages therefore say `Cache-Control: … no-transform`, which Cloudflare
-  honours by leaving them alone. The dashboard's pages are private and never
-  stored (`private, no-store`), and were not altered either. Features that
-  rewrite pages (Rocket Loader, e-mail obfuscation, minification) should stay
-  off for the dashboard's host: its scripts carry a per-request nonce.
+  proxies; Cloudflare's Web Analytics does so by default, to every page that
+  does not refuse it. A page refuses with `Cache-Control: … no-transform`,
+  which Cloudflare honours by leaving it alone. Every page the product serves
+  says it, whatever made the page and whatever its status: the dashboard and
+  the website add it as an answer's head is written
+  (`packages/pages/unaltered.ts`, started by each app's
+  `instrumentation.ts`), and the API server says it of its own pages. It
+  matters most on the dashboard: its policy lets a script run only when it
+  carries the page's nonce, and Cloudflare copies that nonce onto the script
+  it adds, so the policy lets it run among the pages of people signed in.
+  That was seen in production on 2026-12-25, on every page of the dashboard
+  and on the website's "no page here", while the pages that already said
+  `no-transform` were left alone; until then only the website's listed pages
+  and the server's said it. To check a deployment:
+  `curl -s https://<dashboard>/login | grep -c cloudflareinsights` answers 0.
+  Features that rewrite pages (Rocket Loader, e-mail obfuscation,
+  minification) are refused the same way, and should stay off for the
+  dashboard's host all the same.
 
 The event stream (`wss://…/ws`) passes through Cloudflare as it is. Set the
 CDN to connect to the origin over HTTPS and to verify its certificate

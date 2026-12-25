@@ -7,9 +7,9 @@
  * the setup token, an analysis of the engine's sample app, and a second
  * project that is never analyzed: what a person sees before the first
  * analysis is swept too), then every page
- * of both, and the page the server describes its API on, swept by scripts/ui-sweep.mjs at each width: WCAG 2.1 A and AA,
- * sideways scroll, console errors, failed requests, titles shared by two
- * pages. CI runs it on every pull request; color contrast and layout are seen
+ * of both, a page of each that is not there, and the page the server describes its API on, swept by scripts/ui-sweep.mjs
+ * at each width: WCAG 2.1 A and AA, sideways scroll, console errors, failed requests, titles shared by two pages, and
+ * that the page says nothing on its way may rewrite it. CI runs it on every pull request; color contrast and layout are seen
  * only by a browser, and jsdom draws nothing.
  *
  *   pnpm build && node scripts/ui-check.mjs
@@ -60,8 +60,8 @@ try {
   const passed = Object.fromEntries(['SWEEP_VIEWS', 'SWEEP_EXECUTABLE'].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])));
   console.log(`\nThe dashboard, signed in as the admin first-run setup made:`);
   const dashboard = await sweep({ ...passed, SWEEP_URL: urls.dashboard, SWEEP_USER: account.username, SWEEP_PASSWORD: account.password, SWEEP_OUT: join(OUT, 'dashboard') });
-  console.log(`\nThe website, every page its sitemap lists and the report it shows:`);
-  const website = await sweep({ ...passed, SWEEP_URL: urls.website, SWEEP_PAGES: 'sitemap,/example/report.html', SWEEP_OUT: join(OUT, 'website') });
+  console.log(`\nThe website, every page its sitemap lists, the report it shows and a page that is not there:`);
+  const website = await sweep({ ...passed, SWEEP_URL: urls.website, SWEEP_PAGES: 'sitemap,/example/report.html,/no-page-here', SWEEP_OUT: join(OUT, 'website') });
   console.log(`\nThe server's own page, the API's description:`);
   const server = await sweep({ ...passed, SWEEP_URL: urls.server, SWEEP_PAGES: '/api/docs', SWEEP_OUT: join(OUT, 'server') });
   exit = Math.max(dashboard, website, server);
