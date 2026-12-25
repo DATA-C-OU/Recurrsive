@@ -855,6 +855,20 @@ The owner asked for the entire product to be understood, not only the code (ever
 
     *Next*: say it of a change as it is made. `recurrsive change` does not ask the rules that read history; what a change rewrites and leaves elsewhere can be said before it is merged, when whoever made it still has the code in mind.
 
+101. **Ask: a person asks in their own words, and does what the pages do** (decided 2026-12-25, branch `claude/ask`; in work). The owner showed the first page of GitHub on a phone, which opens on a box to ask in, and named a second product of the company's to learn from. Recurrsive answers a person page by page, and an agent through 35 tools; a person who wants to know why a gate fails, what changed this week or whether a finding is real has to know which page says so.
+
+    *Decided*:
+    - **It reads what the asking person may read, and does nothing by itself.** A question is answered by a model that calls Recurrsive's own tools under the person's session and role. What only reads runs at once. What changes or removes something is a card that says exactly what it will do; the person presses it, and it goes through the same route, role and audit as the page's button. Text in a repository can carry instructions, so the worst it can bring about is a card nobody presses.
+    - **One set of tools, whoever asks.** The tools MCP gives an agent already say where they work, what they do (read, write, remove) and which role they need (`ToolNature`). They become a package both the MCP server and this one use. What the assistant lacks an agent lacks too: findings, an entity and what depends on it, the map and the rules are asked of the local analysis alone today.
+    - **Where a person is.** The first page opens on the box, with what needs the person under it; from any other page it answers in a panel beside that page, told what the page is about; on a phone it is a page of its own.
+    - **An answer rests on something.** What it cites is a link to it (an opportunity, a place in the code); what no tool returned is not said; it is marked as a model's words. Each step is named as it happens, a person can stop it, and an answer cut short says so and is not kept as one.
+    - **Without a model the box still works**: it finds projects, opportunities, files and pages by their words, as the search does.
+    - **It spends within the day's budget** the model already has (`RECURRSIVE_LLM_DAILY_TOKENS`), and a person's questions within a share of it. A setting turns it off; a project whose code is not to be sent to a model is not sent.
+    - **A conversation is its person's own**: nobody else reads it, it can be deleted, and it goes with the account.
+    - **It is measured before it is changed**: a set of questions with what a right answer has to hold and must never say, run before and after a change of its words, tools or model.
+
+    *Not*: acting on its own or on a schedule, memory from one conversation to the next, the web.
+
 ## Phase 0 — Stop the bleeding (now)
 
 - [x] CI workflow: install, build, typecheck, lint, hermetic tests on every PR
