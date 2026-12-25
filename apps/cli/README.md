@@ -36,6 +36,7 @@ These commands read those files:
 | Command | What it shows |
 |---------|---------------|
 | `next` | What to do now, and why: the one thing to do next with its code and the commands that decide it, then every opportunity that asks for a decision, a fix or an analysis, each in one section, and what the latest analysis found fixed; `--all`, `--json` |
+| `findings` | What the rules found in the latest run, the most severe first, each rule's findings under its name once with their places and the opportunity they belong to. Asked by `--severity`, `--category`, `--dimension`, `--analyzer`, `--rule <id>` (what an opportunity is made of) or `--path <text>` (what was found in a file or a directory: a text a place's path contains); `--limit`, `--json` |
 | `health` | Latest run: findings by severity and category, coverage, top open items, and the health index (0–100) with its formula stated |
 | `opportunities` | List, `opportunities <id>` (what is wrong case by case with the code of each place, how to fix it, how to decide it, then what it rests on: the formula of its rank, effort, confidence and its basis, impact quantified or what is missing, and how a fix is verified), `--prompt <id>` (the prompt that hands it to a coding agent, and nothing else), `--accept/--reject/--reopen <id...>` (one or several, recorded in this checkout), `--undo <id...>` (each is again as it was before the latest decision), `--json` |
 | `timeline` | Finding counts per run from `history.jsonl`; `--compare 1,3` shows per-rule changes |

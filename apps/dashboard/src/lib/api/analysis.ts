@@ -138,6 +138,8 @@ export interface FindingsSummary {
   by_severity: Partial<Record<Severity, number>>;
   by_category: Record<string, number>;
   by_analyzer: Record<string, number>;
+  /** The rules that found something, the one with the most findings first: what a listing can be asked for by `rule`. */
+  by_rule: Array<{ rule: string; title: string; findings: number; places: number }>;
 }
 
 export interface AnalysisStatus {
@@ -303,6 +305,10 @@ export interface FindingsQuery {
   /** A health dimension: the findings in the categories it scores. */
   dimension?: string;
   analyzer?: string;
+  /** A rule's ID: the findings its opportunity is made of. */
+  rule?: string;
+  /** A text the path of one of a finding's places contains: a file or a directory. */
+  path?: string;
   limit?: number;
   offset?: number;
 }

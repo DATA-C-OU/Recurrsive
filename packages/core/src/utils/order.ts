@@ -21,7 +21,8 @@ export function inTextOrder(a: string, b: string): number {
   return english.compare(a, b);
 }
 
-function ruleOf(f: Finding): string {
+/** The rule a finding is of: its rule's ID, or its analyzer's where a finding names no rule. */
+export function ruleOfFinding(f: Finding): string {
   const rule = f.metadata?.['rule_id'];
   return typeof rule === 'string' ? rule : f.analyzer_id;
 }
@@ -31,7 +32,7 @@ export function inListingOrder(findings: readonly Finding[]): Finding[] {
   return [...findings].sort(
     (a, b) =>
       weight(b) - weight(a) ||
-      inTextOrder(ruleOf(a), ruleOf(b)) ||
+      inTextOrder(ruleOfFinding(a), ruleOfFinding(b)) ||
       inTextOrder(a.locations[0]?.file ?? '', b.locations[0]?.file ?? '') ||
       inTextOrder(a.id, b.id),
   );

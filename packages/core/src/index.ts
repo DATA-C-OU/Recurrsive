@@ -208,6 +208,7 @@ export {
   batchProcess,
   turn,
   inListingOrder,
+  ruleOfFinding,
   inTextOrder,
   schemaFields,
   schemaWords,

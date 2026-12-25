@@ -85,6 +85,8 @@ describe('OpportunityDetail', () => {
     const decision = within(article).getByRole('region', { name: 'Decision' });
     const order = [wrong!, fix!, decision, rests!];
     for (const [i, el] of order.slice(1).entries()) expect(order[i]!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Every finding of it is one link away: the Findings page, asked for its rule
+    expect(within(wrong!.closest('section')!).getByTestId('its-findings').getAttribute('href')).toMatch(/\/findings\?rule=dependency\.missing-lockfile$/);
     // Why it matters is said at its head; the rest is one line each, with what it comes to
     expect(screen.getByTestId('why-it-matters')).toHaveTextContent('Without a lockfile every install resolves versions anew.');
     const rows = [...rests!.closest('section')!.querySelectorAll('details')];

@@ -1,7 +1,9 @@
 /**
- * Findings page: each finding says where it is (its first file and line, and
- * how many more places), counts with words, and links to the opportunity of its
- * rule, where it is decided on. Only fetch (the network) is replaced.
+ * Findings page: a rule's findings stand under its name once, each saying
+ * where it is (its first file and line, and how many more places), with the
+ * opportunity of the rule, where it is decided on. The page is asked by its
+ * address: how severe, the category, a health dimension, a rule, and where.
+ * Only fetch (the network) is replaced.
  */
 
 import { describe, it, expect, vi } from 'vitest';
@@ -13,12 +15,12 @@ import { fetchMock, jsonResponse, makeOpportunity } from '../fixtures';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ada', role: 'analyst' }, loading: false }) }));
 
-const finding = (id: string, rule: string, locations: Finding['locations'], occurrences?: number): Finding => ({
+const finding = (id: string, rule: string, locations: Finding['locations'], occurrences?: number, severity: Finding['severity'] = 'high'): Finding => ({
   id,
   analyzer_id: rule.split('.')[0]!,
   title: `Found by ${rule}`,
   description: '',
-  severity: 'high',
+  severity,
   category: 'security',
   evidence: [],
   locations,
@@ -36,15 +38,19 @@ function serve(findings: Finding[]) {
     const url = String(input);
     const projects = answerProjects(url);
     if (projects) return Promise.resolve(projects);
-    if (url.startsWith('/api/v1/findings/suppressed')) return Promise.resolve(jsonResponse({ applied: [], unused: [], invalid: [] }));
+    if (url.startsWith('/api/v1/findings/suppressed')) return Promise.resolve(jsonResponse({ data: { applied: [], unused: [], invalid: [] } }));
     if (url.startsWith('/api/v1/findings/summary')) {
-      return Promise.resolve(jsonResponse({ total: findings.length, by_severity: { high: findings.length }, by_category: { security: findings.length }, by_analyzer: {} }));
+      const rules = [...new Set(findings.map((f) => f.metadata!.rule_id!))];
+      const by_rule = rules.map((rule) => ({ rule, title: `Found by ${rule}`, findings: findings.filter((f) => f.metadata!.rule_id === rule).length, places: 0 }));
+      return Promise.resolve(jsonResponse({ data: { total: findings.length, by_severity: { high: findings.length }, by_category: { security: findings.length }, by_analyzer: {}, by_rule } }));
     }
     if (url.startsWith('/api/v1/findings')) return Promise.resolve(jsonResponse({ data: findings, total: findings.length, limit: 50, offset: 0, has_more: false }));
     if (url.startsWith('/api/v1/opportunities')) return Promise.resolve(jsonResponse({ data: [lockfile], total: 1, limit: 200, offset: 0, has_more: false }));
     return Promise.resolve(jsonResponse({ error: 'not served' }, 404));
   });
 }
+
+const asked = (): string[] => fetchMock.mock.calls.map(([u]) => String(u)).filter((u) => u.startsWith('/api/v1/findings?'));
 
 describe('Findings page', () => {
   it('says where each finding is, counts in words and links to its opportunity', async () => {
@@ -53,19 +59,64 @@ describe('Findings page', () => {
       finding('f2', 'security.no-match', [{ file: 'src/index.ts', start_line: 12 }]),
     ]);
     renderProjectPage(<FindingsPage />, '/findings');
-    const list = await screen.findByRole('list', { name: 'Findings' });
-    const [first, second] = within(list).getAllByRole('listitem');
+    await screen.findByRole('list', { name: 'Findings' });
+    const [first, second] = screen.getAllByTestId('findings-of-rule');
 
-    expect(within(first!).getByText('apps/server/package.json:3 and 2 more places')).toBeInTheDocument();
+    expect(within(first!).getByRole('heading', { name: 'Found by dependency.missing-lockfile' })).toBeInTheDocument();
     expect(within(first!).getByText('3 occurrences')).toBeInTheDocument();
     const link = await within(first!).findByRole('link', { name: 'Opportunity: Dependencies without a lockfile' });
     expect(link.getAttribute('href')).toBe(`/projects/werhythm-production/opportunities/${lockfile.id}`);
-    expect(within(first!).getByRole('link', { name: 'Found by dependency.missing-lockfile' }).getAttribute('href')).toBe('/projects/werhythm-production/findings/f1');
+    // the finding is opened by where it is
+    expect(within(first!).getByRole('link', { name: 'apps/server/package.json:3 and 2 more places' }).getAttribute('href')).toBe('/projects/werhythm-production/findings/f1');
 
     // one place, one occurrence; a rule with no opportunity in the list gets no link
-    expect(within(second!).getByText('src/index.ts:12')).toBeInTheDocument();
+    expect(within(second!).getByRole('link', { name: 'src/index.ts:12' })).toBeInTheDocument();
     expect(within(second!).getByText('1 occurrence')).toBeInTheDocument();
     expect(within(second!).queryByRole('link', { name: /^Opportunity:/ })).not.toBeInTheDocument();
+  });
+
+  it('says a rule\'s name once for the findings of it that follow one another, and again where they are not as severe', async () => {
+    // Seen in production: eight rows down a page, each with the same title, rule and opportunity
+    const complex = 'architecture.complex-function';
+    serve([
+      finding('f1', complex, [{ file: 'src/a.py', start_line: 10 }], 4),
+      finding('f2', complex, [{ file: 'src/b.py', start_line: 20 }], 6),
+      finding('f3', complex, [{ file: 'src/c.py', start_line: 30 }]),
+      finding('f4', 'security.no-match', [{ file: 'src/index.ts', start_line: 12 }]),
+      finding('f5', complex, [{ file: 'src/d.py', start_line: 40 }], undefined, 'low'),
+    ]);
+    renderProjectPage(<FindingsPage />, '/findings');
+    await screen.findByRole('list', { name: 'Findings' });
+    const groups = screen.getAllByTestId('findings-of-rule');
+    expect(groups.map((g) => within(g).getByRole('heading').textContent)).toEqual([`Found by ${complex}`, 'Found by security.no-match', `Found by ${complex}`]);
+    expect(groups.map((g) => within(within(g).getByRole('list')).getAllByRole('listitem').length)).toEqual([3, 1, 1]);
+    // each finding under the name is opened by its place, and keeps its own count
+    expect(within(groups[0]!).getAllByRole('link').map((l) => l.textContent)).toEqual(['src/a.py:10 and 3 more places', 'src/b.py:20 and 5 more places', 'src/c.py:30']);
+    expect(screen.getAllByText(`Found by ${complex}`, { selector: 'h2' })).toHaveLength(2);
+  });
+
+  it('is asked by rule and by where from its address, offers the rules that found something, and shows the places there', async () => {
+    const cycle = finding('f1', 'architecture.import-cycle', [{ file: 'src/billing/invoice.ts', start_line: 1 }, { file: 'src/billing/tax.ts', start_line: 1 }, { file: 'lib/money.ts', start_line: 1 }]);
+    serve([cycle, finding('f2', 'security.no-match', [{ file: 'src/billing/orders.ts', start_line: 7 }])]);
+    renderProjectPage(<FindingsPage />, '/findings?rule=architecture.import-cycle&path=src%2Fbilling');
+    await screen.findByRole('list', { name: 'Findings' });
+    expect(asked().at(-1)).toContain('rule=architecture.import-cycle');
+    expect(asked().at(-1)).toContain('path=src%2Fbilling');
+    // the filters in force are the ones shown; the rules are offered by name with how many findings each has
+    const rule = await screen.findByLabelText('Rule');
+    await waitFor(() => expect(within(rule).getByRole('option', { name: 'Found by architecture.import-cycle (1)' })).toBeInTheDocument());
+    expect(rule).toHaveValue('architecture.import-cycle');
+    expect(screen.getByLabelText('Path contains (press Enter)')).toHaveValue('src/billing');
+    // asked where: the first place there, how many more there, and how many elsewhere
+    expect(screen.getByRole('link', { name: 'src/billing/invoice.ts:1 and 1 more place there (1 place elsewhere)' })).toBeInTheDocument();
+
+    // another place is asked for by typing it and pressing Enter; another rule by choosing it
+    const where = screen.getByLabelText('Path contains (press Enter)');
+    fireEvent.change(where, { target: { value: ' lib/money.ts ' } });
+    fireEvent.submit(where.closest('form')!);
+    await waitFor(() => expect(asked().at(-1)).toContain('path=lib%2Fmoney.ts'));
+    fireEvent.change(rule, { target: { value: '' } });
+    await waitFor(() => expect(asked().at(-1)).not.toContain('rule='));
   });
 
   it('reads its filters from the address, so a count elsewhere can link to them', async () => {
@@ -73,14 +124,13 @@ describe('Findings page', () => {
     renderProjectPage(<FindingsPage />, '/findings?severity=high');
     await screen.findByRole('list', { name: 'Findings' });
     expect(screen.getByLabelText('Severity')).toHaveValue('high');
-    expect(fetchMock.mock.calls.map(([u]) => String(u)).some((u) => u.startsWith('/api/v1/findings?') && u.includes('severity=high'))).toBe(true);
+    expect(asked().some((u) => u.includes('severity=high'))).toBe(true);
   });
 
   it('shows the findings a health dimension counts when a score links here, and lets the dimension go', async () => {
     serve([finding('f1', 'security.no-match', [{ file: 'src/index.ts', start_line: 12 }])]);
     renderProjectPage(<FindingsPage />, '/findings?dimension=security');
     await screen.findByRole('list', { name: 'Findings' });
-    const asked = () => fetchMock.mock.calls.map(([u]) => String(u)).filter((u) => u.startsWith('/api/v1/findings?'));
     expect(asked().some((u) => u.includes('dimension=security'))).toBe(true);
     expect(screen.getByText(/Scored in the/)).toHaveTextContent('Scored in the Security health dimension');
 

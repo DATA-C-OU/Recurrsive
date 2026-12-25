@@ -57,6 +57,14 @@ export default function EntityPage() {
                 </dl>
               )}
               {e.source && <p className="mt-3 text-xs text-muted">Source: {e.source}</p>}
+              {/* What the rules found where it lies: the Findings page, asked for its file */}
+              {e.source_location?.file && (
+                <p className="mt-3 text-sm">
+                  <Link href={href(`/findings?path=${encodeURIComponent(e.source_location.file)}`)} className="text-link" data-testid="findings-there">
+                    What the rules found in {e.source_location.file}
+                  </Link>
+                </p>
+              )}
             </Section>
             {connections.length === 0 && (
               <Section title="Connections">

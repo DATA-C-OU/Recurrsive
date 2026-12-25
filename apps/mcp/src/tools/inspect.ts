@@ -18,8 +18,8 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { Entity, Finding } from '@recurrsive/core';
-import { EntityTypeSchema, OpportunityCategorySchema, RelationTypeSchema, SeveritySchema, inListingOrder, placeName, plural, counted } from '@recurrsive/core';
-import { CATEGORY_DIMENSION, HEALTH_DIMENSIONS } from '@recurrsive/engine';
+import { EntityTypeSchema, OpportunityCategorySchema, RelationTypeSchema, SeveritySchema, placeName, plural, counted, ruleOfFinding } from '@recurrsive/core';
+import { findingsWhere, HEALTH_DIMENSIONS, placesIn } from '@recurrsive/engine';
 import type { ExtendedGraphClient } from '@recurrsive/graph';
 import { state } from '../state.js';
 import { noAnalysisResult } from './result.js';
@@ -38,10 +38,12 @@ import { EXPLAINED_CONNECTIONS, formatEntityDetail, modelExplanation, structured
  * @param finding - The finding to format.
  * @returns A multi-line text summary.
  */
-function formatFindingSummary(finding: Finding): string {
+/** A finding in a listing; asked where, its places there, and how many it has elsewhere. */
+function formatFindingSummary(finding: Finding, path?: string): string {
   const lines = [
     `## ${finding.title}`,
     `- **ID:** ${finding.id}`,
+    `- **Rule:** ${ruleOfFinding(finding)}`,
     `- **Analyzer:** ${finding.analyzer_id}`,
     `- **Severity:** ${finding.severity}`,
     `- **Category:** ${finding.category}`,
@@ -55,9 +57,11 @@ function formatFindingSummary(finding: Finding): string {
     lines.push('', `**Suggested Fix:** ${finding.suggested_fix}`);
   }
 
-  if (finding.locations.length > 0) {
-    lines.push('', '**Locations:**');
-    for (const loc of finding.locations) lines.push(`- \`${placeName(loc)}\``);
+  const there = placesIn(finding, path);
+  if (there.length > 0) {
+    const elsewhere = finding.locations.length - there.length;
+    lines.push('', elsewhere > 0 ? `**Locations there** (it has ${plural(elsewhere, 'more place')} elsewhere):` : '**Locations:**');
+    for (const loc of there) lines.push(`- \`${placeName(loc)}\``);
   }
 
   return lines.join('\n');
@@ -95,14 +99,18 @@ export function registerInspectTools(server: McpServer): void {
     onThisMachine(),
     'List analysis findings from the most recent analysis run. ' +
     'Findings are the rules\' observations, one per rule and place; each rule\'s findings are grouped, ' +
-    'deterministically, into one opportunity. Supports severity, category and health-dimension filters.',
+    'deterministically, into one opportunity. Ask by severity, category, health dimension, rule, or where: ' +
+    'give `path` a file or a directory to learn what was found there, before changing it.',
     {
       severity: SeveritySchema.optional().describe('Only findings of this severity'),
       category: OpportunityCategorySchema.optional().describe('Only findings of this category'),
       dimension: z.enum(HEALTH_DIMENSIONS).optional().describe('Only the findings a health dimension\'s score is computed from (those in the categories it covers)'),
+      analyzer: z.string().min(1).max(100).optional().describe('Only the findings of this analyzer, by its ID (e.g. "architecture")'),
+      rule: z.string().min(1).max(100).optional().describe('Only the findings of this rule, by its ID (e.g. "architecture.complex-function"): what its opportunity is made of'),
+      path: z.string().min(1).max(500).optional().describe('Only findings with a place whose path contains this text: a file ("src/billing/invoice.ts") or a directory ("src/billing")'),
       limit: z.number().int().min(1).optional().describe('Maximum number of findings to return (default: 20)'),
     },
-    async ({ severity, category, dimension, limit }) => {
+    async ({ limit, ...filter }) => {
       try {
         if (!state.isInitialized()) {
           return noAnalysisResult();
@@ -113,13 +121,9 @@ export function registerInspectTools(server: McpServer): void {
           return noAnalysisResult();
         }
 
-        // The order every surface lists findings in, on a copy: the cache keeps the engine's order
-        let findings = inListingOrder(cache.findings);
-
-        // A value outside a filter's vocabulary never reaches here: the tool's schema refuses it
-        if (severity !== undefined) findings = findings.filter((f) => f.severity === severity);
-        if (category !== undefined) findings = findings.filter((f) => f.category === category);
-        if (dimension !== undefined) findings = findings.filter((f) => CATEGORY_DIMENSION[f.category] === dimension);
+        // The one filter and the one order every surface lists findings by. A value outside a filter's
+        // vocabulary never reaches here: the tool's schema refuses it
+        const findings = findingsWhere(cache.findings, filter);
 
         const maxResults = limit ?? 20;
         const limited = findings.slice(0, maxResults);
@@ -139,7 +143,7 @@ export function registerInspectTools(server: McpServer): void {
         ];
 
         for (const finding of limited) {
-          output.push(formatFindingSummary(finding));
+          output.push(formatFindingSummary(finding, filter.path));
           output.push('', '---', '');
         }
 

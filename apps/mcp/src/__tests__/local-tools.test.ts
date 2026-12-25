@@ -15,7 +15,7 @@ import type { AddressInfo } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { plural, VERSION, type GateVerdict } from '@recurrsive/core';
-import { analyzeProject, describeGateRules, describeGateVerdict, evaluateGate, projectInbox, scoreFindings, type ProjectInbox } from '@recurrsive/engine';
+import { analyzeProject, describeGateRules, describeGateVerdict, evaluateGate, FINDINGS_FILTERS, findingsWhere, projectInbox, scoreFindings, type ProjectInbox } from '@recurrsive/engine';
 import { generateReport } from '@recurrsive/presentation';
 import { createServer } from '../server.js';
 import { state } from '../state.js';
@@ -93,6 +93,32 @@ describe('local tools on a real analysis', () => {
     expect(graph.text).toContain('server.ts');
     const search = await callTool('search_graph', { query: 'server' });
     expect(search.isError).toBe(false);
+  });
+
+  it('list_findings takes the one filter every surface has: by rule, and where, with the places there', async () => {
+    const total = (text: string): number => Number(/\(\S+ of (\S+) total\)/.exec(text)?.[1]?.replace(/,/g, '') ?? 0);
+    const run = { findings: state.getAnalysisCache()!.findings };
+    const one = run.findings.find((f) => f.locations.length > 0)!;
+    const asked: Record<(typeof FINDINGS_FILTERS)[number], string> = {
+      severity: one.severity, category: one.category, dimension: 'security', analyzer: one.analyzer_id, rule: String(one.metadata?.['rule_id']), path: one.locations[0]!.file,
+    };
+    // Each name the filter has is one the tool takes, and it lists what the engine's filter leaves
+    for (const name of FINDINGS_FILTERS) {
+      const answer = await callTool('list_findings', { [name]: asked[name], limit: 1 });
+      expect(answer.isError, `${name}: ${answer.text.slice(0, 200)}`).toBe(false);
+      expect(total(answer.text), name).toBe(findingsWhere(run.findings, { [name]: asked[name] }).length);
+    }
+    // Asked where: its rule is named, and the places are those there, with how many it has elsewhere
+    const spread = run.findings.find((f) => new Set(f.locations.map((l) => l.file)).size > 1);
+    const there = await callTool('list_findings', { path: one.locations[0]!.file, limit: 100 });
+    expect(there.text).toContain(`- **Rule:** ${asked.rule}`);
+    expect(there.text).toContain(`\`${one.locations[0]!.file}`);
+    if (spread) {
+      const file = spread.locations[0]!.file;
+      const elsewhere = spread.locations.filter((l) => !l.file.toLowerCase().includes(file.toLowerCase())).length;
+      expect((await callTool('list_findings', { path: file, rule: String(spread.metadata?.['rule_id']), limit: 100 })).text).toContain(`**Locations there** (it has ${plural(elsewhere, 'more place')} elsewhere):`);
+    }
+    expect((await callTool('list_findings', { path: 'no/such/place' })).text).toBe('No findings match the specified filters.');
   });
 
   it('a filter outside its vocabulary is refused, naming the values it takes, never ignored', async () => {

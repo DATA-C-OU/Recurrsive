@@ -91,7 +91,7 @@ export default function SystemMapPage() {
               <option value="">All types</option>
               {types.map((t) => (
                 <option key={t} value={t}>
-                  {humanize(t)} ({stats.data?.entities_by_type[t]})
+                  {humanize(t)} ({formatCount(stats.data?.entities_by_type[t])})
                 </option>
               ))}
             </select>

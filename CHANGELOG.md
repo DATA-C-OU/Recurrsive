@@ -89,6 +89,17 @@ they remain in the git history.
   what is gone. The same answer from `recurrsive next`, `GET /api/v1/inbox`
   and MCP's `what_next` and `get_inbox`. The numbers over time are on Health,
   History and Findings.
+- What was found in a file, or by a rule, can be asked on every surface. A
+  listing of findings takes one filter everywhere: how severe, the category,
+  a health dimension, the analyzer, a rule, and where (a text a place's path
+  contains: a directory, or a file wherever it lies). `GET /api/v1/findings`
+  takes `rule` and `path`, and its summary names the rules that found
+  something; MCP's `list_findings` takes the same, so an agent can ask what
+  was found in a file before changing it; `recurrsive findings` is new. The
+  dashboard's Findings page says a rule's name once for its findings (a page
+  showed one title eight times), is asked by rule and by path from its
+  address, and is one link from an opportunity ("Its findings, listed") and
+  from an entity of the system map ("What the rules found in" its file).
 - One moment and one figure, said the same everywhere. "Analyzed" is when the
   analysis completed, on every page (the Overview, Reports, Analytics and the
   comparison of analyses wrote when it started, 13 minutes earlier on a large

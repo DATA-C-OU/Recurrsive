@@ -119,7 +119,7 @@
   },
   {
    "name": "list_findings",
-   "says": "List analysis findings from the most recent analysis run. Findings are the rules' observations, one per rule and place; each rule's findings are grouped, deterministically, into one opportunity. Supports severity, category and health-dimension filters.",
+   "says": "List analysis findings from the most recent analysis run. Findings are the rules' observations, one per rule and place; each rule's findings are grouped, deterministically, into one opportunity. Ask by severity, category, health dimension, rule, or where: give `path` a file or a directory to learn what was found there, before changing it.",
    "where": "this machine",
    "does": "reads",
    "takes": [
@@ -140,6 +140,24 @@
      "takes": "security, reliability, architecture, ai, operational, data, documentation, developer_experience or product",
      "required": false,
      "says": "Only the findings a health dimension's score is computed from (those in the categories it covers)"
+    },
+    {
+     "name": "analyzer",
+     "takes": "text, at most 100 characters",
+     "required": false,
+     "says": "Only the findings of this analyzer, by its ID (e.g. \"architecture\")"
+    },
+    {
+     "name": "rule",
+     "takes": "text, at most 100 characters",
+     "required": false,
+     "says": "Only the findings of this rule, by its ID (e.g. \"architecture.complex-function\"): what its opportunity is made of"
+    },
+    {
+     "name": "path",
+     "takes": "text, at most 500 characters",
+     "required": false,
+     "says": "Only findings with a place whose path contains this text: a file (\"src/billing/invoice.ts\") or a directory (\"src/billing\")"
     },
     {
      "name": "limit",

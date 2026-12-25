@@ -25,6 +25,7 @@ import {
   STATUS_MOVES,
   getAnalysisHistory,
   getOpportunity,
+  ruleOf,
   updateOpportunityStatus,
   type AnalysisRun,
   type FindingReading,
@@ -39,7 +40,7 @@ import { errorMessage } from '@/lib/api/client';
 import { useLiveApi } from '@/hooks/useApi';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
-import { DASH, formatDateTime, formatHours, formatPercent, humanize, plural } from '@/lib/format';
+import { DASH, formatCount, formatDateTime, formatHours, formatPercent, humanize, plural } from '@/lib/format';
 import { useActions } from '@/lib/actions';
 import { kindLabel } from '@/lib/opportunity-kinds';
 import { AlsoCalled } from './also-called';
@@ -460,14 +461,17 @@ function MissingExplanation({ opportunityId, isAdmin }: { opportunityId: string;
  */
 function WhatIsWrong({ opportunity: o, under }: { opportunity: Opportunity & Partial<OpportunityWithCases>; under: 1 | 2 }) {
   const [all, setAll] = useState(false);
+  const href = useProjectHref();
   const cases = o.cases ?? [];
   const count = o.case_count ?? cases.length;
+  // Its findings as the Findings page lists them: every one, a page at a time, to be asked where
+  const findings = <Link href={href(`/findings?rule=${encodeURIComponent(ruleOf(o))}`)} className="text-sm text-link" data-testid="its-findings">Its findings, listed</Link>;
   if (cases.length > 0) {
     return (
       <Part
         under={under}
-        title={count > 1 ? `What is wrong, and where (${count})` : 'What is wrong, and where'}
-        action={someClosed(cases) && <button type="button" aria-pressed={all} onClick={() => setAll((v) => !v)} className="text-sm text-link">{all ? 'Open the first alone' : 'Open every place'}</button>}
+        title={count > 1 ? `What is wrong, and where (${formatCount(count)})` : 'What is wrong, and where'}
+        action={<span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">{someClosed(cases) && <button type="button" aria-pressed={all} onClick={() => setAll((v) => !v)} className="text-sm text-link">{all ? 'Open the first alone' : 'Open every place'}</button>}{findings}</span>}
       >
         <Cases cases={cases} count={count} note={o.code_note ?? null} readings={o.explanation?.findings ?? []} all={all} />
       </Part>
@@ -475,7 +479,7 @@ function WhatIsWrong({ opportunity: o, under }: { opportunity: Opportunity & Par
   }
   const counted = o.evidence.filter((ev) => ev.type !== 'code');
   return (
-    <Part under={under} title="What is wrong, and where">
+    <Part under={under} title="What is wrong, and where" action={o.locations.length > 0 && findings}>
       <Statements text={o.problem} />
       {o.locations.length > 0 && <FoundAt places={o.locations} />}
       {counted.map((ev) => (

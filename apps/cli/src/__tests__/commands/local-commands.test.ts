@@ -4,7 +4,7 @@
  * removed in between), and each local command runs on the real files.
  */
 
-import { scoreFindings } from '@recurrsive/engine';
+import { FINDINGS_FILTERS, findingsWhere, scoreFindings } from '@recurrsive/engine';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { cp, mkdtemp, readFile, readdir, rm, mkdir, writeFile } from 'node:fs/promises';
@@ -74,6 +74,39 @@ describe('commands on real analyze output', () => {
     expect(text).toContain(`Health index: ${scoreFindings(findings, data.coverage.product_lines).overall}/100`);
     expect(text).toContain('The weights are a choice, not a measurement');
     expect(text).not.toMatch(/Health Score/i);
+  });
+
+  it('findings lists what the rules found by the one filter every surface has: by rule, and where', async () => {
+    const findings = await readJson<Finding[]>(join(dir, '.recurrsive', 'findings.json'));
+    const listed = async (...args: string[]): Promise<{ total: number; findings: Finding[] }> => {
+      const { output, exitCode } = await run(dir, 'findings', '--json', '--limit', '1000', ...args);
+      expect(exitCode, args.join(' ')).toBe(0);
+      return JSON.parse(output) as { total: number; findings: Finding[] };
+    };
+    expect((await listed()).findings.map((f) => f.id)).toEqual(findingsWhere(findings, {}).map((f) => f.id));
+
+    // Each name the filter has is an option of the command, and narrows as the engine's filter does
+    const one = findings.find((f) => f.locations.length > 0)!;
+    const asked: Record<(typeof FINDINGS_FILTERS)[number], string> = {
+      severity: one.severity, category: one.category, dimension: 'security', analyzer: one.analyzer_id, rule: String(one.metadata?.['rule_id']), path: one.locations[0]!.file,
+    };
+    const help = (await run(dir, 'findings', '--help')).output;
+    for (const name of FINDINGS_FILTERS) {
+      expect(help, name).toContain(`--${name} <`);
+      expect((await listed(`--${name}`, asked[name])).findings.map((f) => f.id), name).toEqual(findingsWhere(findings, { [name]: asked[name] }).map((f) => f.id));
+    }
+
+    // As a person reads it: a rule's name once, each finding's place under it, and the opportunity it belongs to
+    const text = (await run(dir, 'findings', '--rule', asked.rule)).output;
+    expect(text.split(one.title).length - 1).toBe(findingsWhere(findings, { rule: asked.rule }).some((f) => f.severity !== one.severity) ? 2 : 1);
+    expect(text).toContain(asked.rule);
+    expect(text).toMatch(/its opportunity: recurrsive opportunities [0-9a-f]{8}/);
+    expect((await run(dir, 'findings', '--path', 'no/such/place')).output).toContain('matches.');
+
+    // A value outside a filter's vocabulary is refused in words, with a failing exit code
+    const refusal = await run(dir, 'findings', '--severity', 'grave');
+    expect(refusal.exitCode).toBe(1);
+    expect(refusal.output).toContain('--severity must be one of critical, high, medium, low, info');
   });
 
   it('a first run says what each number is of: the rule it was not asked to run, the kinds under their own words, the fix\'s risk as the fix\'s', async () => {

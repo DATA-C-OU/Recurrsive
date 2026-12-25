@@ -98,7 +98,7 @@ Local (run `analyze_project` first):
 | `analyze_project` | Analyze a directory of this machine; optionally add LLM explanations to every open opportunity and a brief of the analysis (where to start, likely noise, what drives the health index) |
 | `get_opportunities` | Ranked opportunities, filtered by category, severity or status |
 | `get_opportunity_detail` | One opportunity: what is wrong case by case with the code at each place, impact, effort, risk, validation and rollback plan |
-| `list_findings` | Findings, filtered by severity, category or health dimension |
+| `list_findings` | Findings, asked by severity, category, health dimension, analyzer, rule, or where: `path` takes a file or a directory, so an agent learns what was found there before changing it |
 | `query_graph` | Knowledge-graph entities by type or name, each with how many connections of each kind it has |
 | `search_graph` | Entities whose name, qualified name or description contains a term of the query, the closest first (a file's own path finds that file first) |
 | `get_entity` | One entity (by its path, name or id, as every tool below takes one) and what it is connected to: its own relationships a kind at a time ("Imported by"), a page of each |

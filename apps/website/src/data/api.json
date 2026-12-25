@@ -579,7 +579,7 @@
     "method": "GET",
     "path": "/api/v1/findings",
     "role": "viewer",
-    "says": "The findings, the most severe first, a page at a time, with their places, evidence and confidence.",
+    "says": "The findings, the most severe first, a page at a time, with their places, evidence and confidence. Asked by severity, category, health dimension, rule, or where: a text a place's path contains, so what was found in a file or a directory.",
     "query": [
      {
       "name": "severity",
@@ -604,6 +604,18 @@
       "takes": "text, at most 100 characters",
       "required": false,
       "says": "Analyzer ID, as GET /api/v1/rules lists it"
+     },
+     {
+      "name": "rule",
+      "takes": "text, at most 100 characters",
+      "required": false,
+      "says": "Rule ID, as GET /api/v1/rules lists it: the findings its opportunity is made of"
+     },
+     {
+      "name": "path",
+      "takes": "text, at most 500 characters",
+      "required": false,
+      "says": "Where: a text the path of one of the finding's places contains, so a file or a directory (letter case aside)"
      },
      {
       "name": "limit",
@@ -632,7 +644,7 @@
     "method": "GET",
     "path": "/api/v1/findings/summary",
     "role": "viewer",
-    "says": "How many findings there are of each severity and category.",
+    "says": "How many findings there are of each severity and category, and the rules that found something with how many findings and places each has.",
     "query": [],
     "body": []
    },
