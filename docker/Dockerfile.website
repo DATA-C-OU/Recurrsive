@@ -31,9 +31,11 @@ COPY --from=deps /app/apps/website/node_modules ./apps/website/node_modules
 
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/website/ ./apps/website/
-# What the app reads from the rest of the workspace: the shared brand tokens its stylesheet imports
-# (scripts/deployed.mjs counts it as an input of this image; a test holds the two to the app's imports)
+# What the app reads from the rest of the workspace: the shared brand tokens its stylesheet imports, and what keeps
+# its pages unaltered on their way (scripts/deployed.mjs counts them as inputs of this image; a test holds the two to
+# the app's imports)
 COPY packages/brand/ ./packages/brand/
+COPY packages/pages/ ./packages/pages/
 
 WORKDIR /app/apps/website
 

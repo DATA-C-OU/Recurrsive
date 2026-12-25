@@ -99,6 +99,11 @@ they remain in the git history.
   takes a few milliseconds however far into the graph it is, and an analysis
   written again is a third faster, since an unchanged entity is no longer
   indexed again for search.
+- No page the product serves is rewritten on its way. Every HTML answer of
+  the dashboard and the website says `Cache-Control: no-transform`, the
+  framework's own "not found" and error pages included, as the server's pages
+  did: a CDN had added its analytics script to the dashboard's pages, with the
+  page's nonce copied onto it. The browser check holds every page to it.
 - A text is cut short only where that was decided. A project's repository
   address and a search result's name and place read whole on a phone; every
   place the dashboard still cuts a text is listed in a test with why, and a
