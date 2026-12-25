@@ -17,6 +17,27 @@ export interface Field {
   says?: string;
 }
 
+/** What an operation answers with one status. */
+export interface Answer {
+  status: number;
+  /** The kinds of content it may be; none when there is nothing in it. */
+  media: string[];
+  /** What it holds when that is not an object said field by field: a shape's name, or `file`. */
+  holds?: string;
+  fields: Field[];
+  /** Of a refusal: the reasons it may give in `code`. */
+  codes: string[];
+}
+
+/** A shape that answers are made of. */
+export interface Shape {
+  name: string;
+  says?: string;
+  /** The shapes it has every field of, beside its own. */
+  of: string[];
+  fields: Field[];
+}
+
 /** One operation of the API. */
 export interface Operation {
   method: string;
@@ -25,9 +46,11 @@ export interface Operation {
   says: string;
   query: Field[];
   body: Field[];
+  answers: Answer[];
 }
 
-export const API: ReadonlyArray<{ id: string; name: string; says: string; operations: Operation[] }> = api;
+export const API: ReadonlyArray<{ id: string; name: string; says: string; operations: Operation[] }> = api.areas;
+export const SHAPES: readonly Shape[] = api.shapes;
 export const OPERATIONS = API.flatMap((a) => a.operations);
 
 /** One tool of the MCP server: where it works, what it does there and the role it needs. */

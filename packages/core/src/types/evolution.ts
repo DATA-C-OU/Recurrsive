@@ -17,7 +17,6 @@ export const MaturityDimensionSchema = z.enum([
   'reliability',
   'data',
   'documentation',
-  'testing',
 ]);
 
 /** Inferred TypeScript type for {@link MaturityDimensionSchema}. */

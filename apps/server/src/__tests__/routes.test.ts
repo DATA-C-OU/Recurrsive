@@ -48,32 +48,25 @@ vi.mock('@recurrsive/graph', async (importOriginal) => ({
 }));
 
 // the ranking is the real one; only the manager's store is replaced
-vi.mock('@recurrsive/opportunities', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  OpportunityManager: vi.fn(function () { return {
-    list: vi.fn().mockReturnValue([
-      {
-        id: 'opp-1',
-        title: 'Test Opportunity',
-        description: 'A test opportunity.',
-        category: 'performance',
-        severity: 'high',
-        status: 'proposed',
-        confidence: 0.9,
-        locations: [{ file: 'src/auth.ts', start_line: 1 }],
-        effort: { t_shirt: 's', estimated_hours: 2, skills_required: [], dependencies: [] },
-      },
-    ]),
-    getTopN: vi.fn().mockReturnValue([]),
-    getById: vi.fn().mockReturnValue(undefined),
-    get: vi.fn().mockReturnValue(undefined),
-    updateStatus: vi.fn().mockReturnValue(true),
-    add: vi.fn(),
-    export: vi.fn().mockReturnValue('{}'),
-    exportSARIF: vi.fn().mockReturnValue('{}'),
-    exportMarkdown: vi.fn().mockReturnValue('# Report'),
-  }; }),
-}));
+vi.mock('@recurrsive/opportunities', async (importOriginal) => {
+  const { opportunityOf } = await import('./helpers/opportunity.js');
+  return {
+    ...(await importOriginal<object>()),
+    OpportunityManager: vi.fn(function () { return {
+      list: vi.fn().mockReturnValue([
+        opportunityOf({ id: '00000000-0000-4000-8000-000000000001', title: 'Test Opportunity', problem: 'A test opportunity.', category: 'performance', severity: 'high', locations: [{ file: 'src/auth.ts', start_line: 1 }] }),
+      ]),
+      getTopN: vi.fn().mockReturnValue([]),
+      getById: vi.fn().mockReturnValue(undefined),
+      get: vi.fn().mockReturnValue(undefined),
+      updateStatus: vi.fn().mockReturnValue(true),
+      add: vi.fn(),
+      export: vi.fn().mockReturnValue('{}'),
+      exportSARIF: vi.fn().mockReturnValue('{}'),
+      exportMarkdown: vi.fn().mockReturnValue('# Report'),
+    }; }),
+  };
+});
 
 vi.mock('@recurrsive/analyzers', async (importOriginal) => ({
   ...(await importOriginal<object>()),

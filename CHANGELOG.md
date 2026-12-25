@@ -19,8 +19,9 @@ they remain in the git history.
 - 53 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
 - Every reference is printed from the surface it describes: the API's 130
-  operations with what each does, the role it needs and what it takes, on the
-  website and by the server itself at `/api/docs` (a page that loads nothing,
+  operations with what each does, the role it needs, what it takes and what it
+  answers (each status, each field, the reasons a refusal gives a program), on
+  the website and by the server itself at `/api/docs` (a page that loads nothing,
   in place of Swagger UI from a CDN); the MCP server's tools, resources and
   prompts at `/docs/mcp`; the commands and the rules as before.
 - What a change introduces is said where it is read: `recurrsive change`, the

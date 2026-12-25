@@ -1,11 +1,11 @@
 import Link from 'next/link';
-import { BookOpen, Bot, CircleSlash, Code2, Database, ListChecks, Network, Server, Terminal, type LucideIcon } from 'lucide-react';
+import { BookOpen, Bot, Braces, CircleSlash, Code2, Database, ListChecks, Network, Server, Terminal, type LucideIcon } from 'lucide-react';
 import { DOC_GROUPS, DOCS, pageMetadata } from '@/lib/pages';
 
 export const metadata = pageMetadata('/docs');
 
 const ICON: Readonly<Record<string, LucideIcon>> = {
-  '/docs/getting-started': BookOpen, '/docs/rules': ListChecks, '/docs/cli-reference': Terminal, '/docs/api-reference': Code2,
+  '/docs/getting-started': BookOpen, '/docs/rules': ListChecks, '/docs/cli-reference': Terminal, '/docs/api-reference': Code2, '/docs/api-shapes': Braces,
   '/docs/mcp': Bot, '/docs/deployment': Server, '/docs/your-data': Database, '/docs/architecture': Network, '/docs/limits': CircleSlash,
 };
 

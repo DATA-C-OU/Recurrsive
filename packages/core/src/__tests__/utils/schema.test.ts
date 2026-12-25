@@ -21,6 +21,12 @@ describe('a JSON Schema in words', () => {
       [{ type: 'object' }, 'object'],
       [{ type: ['string', 'null'] }, 'text or null'],
       [{ anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] }, 'text or list of text'],
+      [{ type: 'array', items: { type: 'object', properties: { id: {} } } }, 'list of objects with id'],
+      [{ type: 'object', additionalProperties: { type: 'number' } }, 'object, each value number'],
+      [{ type: 'object', additionalProperties: {} }, 'object'],
+      [{ $ref: '#/components/schemas/Finding' }, 'Finding'],
+      [{ allOf: [{ $ref: '#/components/schemas/Opportunity' }, { type: 'object', properties: { ranking: {} } }] }, 'Opportunity and object with ranking'],
+      [{ anyOf: [{ $ref: '#/components/schemas/Fix' }, { type: 'null' }] }, 'Fix or null'],
       [{}, 'anything'],
       [undefined, 'anything'],
     ];
@@ -32,6 +38,19 @@ describe('a JSON Schema in words', () => {
       { name: 'ids', takes: 'list of text', required: true },
       { name: 'reason', takes: 'text', required: false, says: 'Why' },
     ]);
+    // An object inside is said field by field, wherever it is: itself, in a list, beside null, as each value of another; one with a name is not
+    const project = { type: 'object', required: ['slug'], properties: { slug: { type: 'string', description: 'Its short name' } } };
+    const answer = { type: 'object', required: ['project', 'items', 'fix'], properties: { project, items: { type: 'array', items: project }, last: { anyOf: [{ type: 'null' }, project] }, by_name: { type: 'object', additionalProperties: project }, fix: { $ref: '#/components/schemas/Fix' } } };
+    expect(schemaFields(answer).map((f) => `${f.name}: ${f.takes}`)).toEqual([
+      'project: object', 'project.slug: text', 'items: list of objects', 'items[].slug: text', 'fix: Fix',
+      'last: null or object', 'last.slug: text', 'by_name: object, each value object', 'by_name.*.slug: text',
+    ]);
+    // An object whose every field is the same object says that one once, after their names
+    const counted = { type: 'object', required: ['run'], properties: { run: { type: 'number' } } };
+    expect(schemaFields({ type: 'object', properties: { dimensions: { type: 'object', properties: { security: counted, data: counted, product: counted } } } }).map((f) => `${f.name}: ${f.takes}`)).toEqual([
+      'dimensions: object with security, data, product', 'dimensions.*.run: number',
+    ]);
+    expect(schemaFields({ allOf: [{ $ref: '#/components/schemas/Opportunity' }, project] })).toEqual([{ name: 'slug', takes: 'text', required: true, says: 'Its short name' }]);
     expect(schemaFields({ type: 'string' })).toEqual([]);
     expect(schemaFields(undefined)).toEqual([]);
   });

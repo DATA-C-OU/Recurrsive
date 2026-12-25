@@ -8,12 +8,12 @@
 
 import type { FastifyInstance } from 'fastify';
 import { rankingOf } from '@recurrsive/opportunities';
-import { plural } from '@recurrsive/core';
+import { plural, type OpportunityStatus } from '@recurrsive/core';
 import { projects, projectState } from '../project-states.js';
 import type { ProjectRecord } from '../project-records.js';
 import { authMiddleware, type AuthUser } from '../middleware/auth.js';
 import { reasoningRequestRefusal } from '../analysis-settings.js';
-import type { ServerState } from '../state.js';
+import type { AnalysisStatus, ServerState } from '../state.js';
 
 interface AnalyzeBody {
   path?: string;
@@ -23,18 +23,18 @@ interface AnalyzeBody {
   include_reasoning?: boolean;
 }
 
-/**
- * Register analysis management routes.
- *
- * @param app - Fastify instance.
- */
-/**
- * A project's analysis status as every route gives it: its own phase,
- * progress and error, the project, whether an analysis of it waits for its
- * turn (and how many run before it), and what the server is running and has
- * queued now, whichever project that is for.
- */
-function statusOf(state: ServerState, project: Pick<ProjectRecord, 'id' | 'repository' | 'branch'> | null) {
+/** A project's analysis status as every route gives it: its own phase, progress and error, and its place among the server's. */
+interface ProjectAnalysisStatus extends AnalysisStatus {
+  project_id: string | null;
+  /** While an analysis of it waits for its turn: how many run before it. */
+  waiting: { ahead: number } | null;
+  /** What the server analyzes now, whichever project that is of. */
+  running: ReturnType<typeof projects.runningAnalysis>;
+  /** How many analyses the server has queued, of any project. */
+  queued: number;
+}
+
+function statusOf(state: ServerState, project: Pick<ProjectRecord, 'id' | 'repository' | 'branch'> | null): ProjectAnalysisStatus {
   const ahead = project ? projects.aheadOf(project) : null;
   return {
     ...state.getAnalysisStatus(),
@@ -45,9 +45,17 @@ function statusOf(state: ServerState, project: Pick<ProjectRecord, 'id' | 'repos
   };
 }
 
+/** An opportunity the brief names, as it is now, and what the brief says of it. */
+interface BriefedOpportunity { opportunity_id: string; why: string; title: string; status: OpportunityStatus; rank: number | null }
+
 /** "2 analyses run before it", "it is next". */
 const placeInLine = (ahead: number): string => (ahead === 0 ? 'it is next' : `${plural(ahead, 'analysis runs', 'analyses run')} before it`);
 
+/**
+ * Register analysis management routes.
+ *
+ * @param app - Fastify instance.
+ */
 export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void> {
   /**
    * POST /api/v1/analyze
@@ -156,7 +164,7 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
     if (!brief) return reply.send({ data: null });
     const manager = state.getOpportunities();
     const ranking = rankingOf(manager.list());
-    const named = (items: Array<{ opportunity_id: string; why: string }>) => items.flatMap((i) => {
+    const named = (items: Array<{ opportunity_id: string; why: string }>): BriefedOpportunity[] => items.flatMap((i) => {
       const o = manager.get(i.opportunity_id);
       return o ? [{ ...i, title: o.title, status: o.status, rank: ranking.get(o.id)?.rank ?? null }] : [];
     });

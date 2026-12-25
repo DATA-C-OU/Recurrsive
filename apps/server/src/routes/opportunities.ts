@@ -21,21 +21,33 @@ import { sendError } from '../middleware/error-handler.js';
 import { issueJson, linkOf } from '../connections/issues.js';
 
 
+/** An opportunity and where it ranks among the project's open ones. */
+type RankedOpportunity = Opportunity & { ranking: Ranking };
+
 /**
  * Each opportunity with where it ranks among the project's open ones and what
  * its priority is made of (the rules' numbers, computed on read so they always
  * match the current decisions).
  */
-function withRanking(manager: OpportunityManager, opportunities: Opportunity[]): Array<Opportunity & { ranking: Ranking }> {
+function withRanking(manager: OpportunityManager, opportunities: Opportunity[]): RankedOpportunity[] {
   const ranking = rankingOf(manager.list());
   return opportunities.map((o) => ({ ...o, ranking: ranking.get(o.id)! }));
 }
 
 /** What hands an opportunity to a coding agent: the prompt, and the repository on GitHub it is of, when it is there. */
-type Fix = { prompt: string; github: string | null };
+interface Fix { prompt: string; github: string | null }
 
-/** One opportunity as its page reads it: its rank, its cases in the latest analysis with their code, what hands it to a coding agent (null when it is closed), and the issue it is tracked in (null when it is not). */
-async function inFull(state: ServerState, opportunity: Opportunity): Promise<Opportunity & OpportunityCases & { ranking: Ranking; fix: Fix | null; issue: ReturnType<typeof issueJson> | null }> {
+/** An opportunity as its page reads it. */
+interface OpportunityPage extends OpportunityCases {
+  ranking: Ranking;
+  /** What hands it to a coding agent; null when it is closed. */
+  fix: Fix | null;
+  /** The issue it is tracked in; null when it is not. */
+  issue: ReturnType<typeof issueJson> | null;
+}
+
+/** One opportunity as its page reads it: its rank, its cases in the latest analysis with their code, its fix and its issue. */
+async function inFull(state: ServerState, opportunity: Opportunity): Promise<Opportunity & OpportunityPage> {
   const projectId = state.getProjectId();
   const link = projectId ? await linkOf(projectId, opportunity.id) : null;
   const source = await state.codeSource();

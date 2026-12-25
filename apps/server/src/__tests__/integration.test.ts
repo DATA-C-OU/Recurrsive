@@ -66,43 +66,26 @@ vi.mock('@recurrsive/graph', async (importOriginal) => ({
 }));
 
 // the ranking is the real one; only the manager's store is replaced
-vi.mock('@recurrsive/opportunities', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  OpportunityManager: vi.fn(function () { return {
-    list: vi.fn().mockReturnValue([
-      {
-        id: 'opp-1',
-        title: 'Refactor Auth Module',
-        description: 'Auth module has high cyclomatic complexity.',
-        category: 'architecture',
-        severity: 'high',
-        status: 'proposed',
-        confidence: 0.9,
-        locations: [{ file: 'src/auth.ts', start_line: 1 }],
-        effort: { t_shirt: 's', estimated_hours: 2, skills_required: [], dependencies: [] },
-      },
-      {
-        id: 'opp-2',
-        title: 'Add API Rate Limiting',
-        description: 'Public API lacks rate limiting.',
-        category: 'security',
-        severity: 'critical',
-        status: 'proposed',
-        confidence: 0.9,
-        locations: [{ file: 'src/api.ts', start_line: 1 }],
-        effort: { t_shirt: 's', estimated_hours: 2, skills_required: [], dependencies: [] },
-      },
-    ]),
-    getTopN: vi.fn().mockReturnValue([]),
-    getById: vi.fn().mockReturnValue(undefined),
-    get: vi.fn().mockReturnValue(undefined),
-    updateStatus: vi.fn().mockReturnValue(true),
-    add: vi.fn(),
-    export: vi.fn().mockReturnValue('{}'),
-    exportSARIF: vi.fn().mockReturnValue('{}'),
-    exportMarkdown: vi.fn().mockReturnValue('# Report'),
-  }; }),
-}));
+vi.mock('@recurrsive/opportunities', async (importOriginal) => {
+  const { opportunityOf } = await import('./helpers/opportunity.js');
+  return {
+    ...(await importOriginal<object>()),
+    OpportunityManager: vi.fn(function () { return {
+      list: vi.fn().mockReturnValue([
+        opportunityOf({ id: '00000000-0000-4000-8000-000000000001', title: 'Refactor Auth Module', problem: 'Auth module has high cyclomatic complexity.', category: 'architecture', severity: 'high', locations: [{ file: 'src/auth.ts', start_line: 1 }] }),
+        opportunityOf({ id: '00000000-0000-4000-8000-000000000002', title: 'Add API Rate Limiting', problem: 'Public API lacks rate limiting.', category: 'security', severity: 'critical', locations: [{ file: 'src/api.ts', start_line: 1 }] }),
+      ]),
+      getTopN: vi.fn().mockReturnValue([]),
+      getById: vi.fn().mockReturnValue(undefined),
+      get: vi.fn().mockReturnValue(undefined),
+      updateStatus: vi.fn().mockReturnValue(true),
+      add: vi.fn(),
+      export: vi.fn().mockReturnValue('{}'),
+      exportSARIF: vi.fn().mockReturnValue('{}'),
+      exportMarkdown: vi.fn().mockReturnValue('# Report'),
+    }; }),
+  };
+});
 
 vi.mock('@recurrsive/analyzers', async (importOriginal) => ({
   ...(await importOriginal<object>()),

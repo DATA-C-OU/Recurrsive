@@ -1,0 +1,11779 @@
+/**
+ * What each operation of the API answers.
+ *
+ * Generated from the routes by apps/server/scripts/answers.mjs; do not edit.
+ */
+
+/** What an operation answers with one status. */
+export interface Answer {
+  /** The kinds of content it may be; none when there is nothing in it. */
+  readonly media?: readonly string[];
+  /** The JSON Schema of what it holds, the shapes below referred to by name; none when it is a file. An error with none is the one every error is (ErrorResponse). */
+  readonly schema?: Readonly<Record<string, unknown>>;
+  /** Of an error: the reasons it may give, as its code. */
+  readonly codes?: readonly string[];
+}
+
+/** By operation, then by status. */
+export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>> = {
+ "DELETE /api/v1/api-keys/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id"
+      ]
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "data",
+     "message"
+    ]
+   }
+  },
+  "404": {}
+ },
+ "DELETE /api/v1/auth/sessions/:id": {
+  "204": {},
+  "404": {}
+ },
+ "DELETE /api/v1/connections/issues/hosts/:host": {
+  "204": {},
+  "404": {}
+ },
+ "DELETE /api/v1/git-credentials/:host": {
+  "204": {},
+  "404": {}
+ },
+ "DELETE /api/v1/invites/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id"
+      ]
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "data",
+     "message"
+    ]
+   }
+  },
+  "400": {},
+  "404": {}
+ },
+ "DELETE /api/v1/production/source": {
+  "204": {},
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_PRODUCTION_SOURCE",
+    "NO_PROJECT",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "DELETE /api/v1/projects/:id": {
+  "204": {},
+  "404": {},
+  "409": {
+   "codes": [
+    "ANALYSIS_RUNNING"
+   ]
+  }
+ },
+ "DELETE /api/v1/push-hook": {
+  "204": {},
+  "404": {}
+ },
+ "DELETE /api/v1/schedules/:id": {
+  "204": {},
+  "404": {}
+ },
+ "DELETE /api/v1/sso/providers/:id": {
+  "204": {},
+  "404": {},
+  "409": {
+   "codes": [
+    "LAST_ADMIN"
+   ]
+  }
+ },
+ "DELETE /api/v1/sso/sessions/:id": {
+  "204": {},
+  "404": {}
+ },
+ "DELETE /api/v1/users/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id"
+      ]
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "data",
+     "message"
+    ]
+   }
+  },
+  "404": {},
+  "409": {
+   "codes": [
+    "LAST_ADMIN",
+    "OWN_ACCOUNT"
+   ]
+  }
+ },
+ "DELETE /api/v1/webhooks/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "deleted": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "id",
+       "deleted"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "404": {}
+ },
+ "GET /api/docs": {
+  "200": {
+   "media": [
+    "text/html"
+   ]
+  }
+ },
+ "GET /api/v1/analysis/brief": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "start_with": {
+          "type": "array",
+          "items": {
+           "$ref": "#/components/schemas/BriefedOpportunity"
+          }
+         },
+         "likely_noise": {
+          "type": "array",
+          "items": {
+           "$ref": "#/components/schemas/BriefedOpportunity"
+          }
+         },
+         "summary": {
+          "type": "string",
+          "description": "The state of the project as the analysis shows it, and what changed since the previous one."
+         },
+         "health": {
+          "type": "string",
+          "description": "What drives the health index and what would move it most."
+         },
+         "model": {
+          "type": "string"
+         },
+         "generated_at": {
+          "type": "string"
+         },
+         "input_hash": {
+          "type": "string",
+          "description": "SHA-256 of everything the model was given; the brief is reused while it is unchanged."
+         }
+        },
+        "required": [
+         "start_with",
+         "likely_noise",
+         "summary",
+         "health",
+         "model",
+         "generated_at",
+         "input_hash"
+        ]
+       }
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/analysis/compare": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "comparison": {
+          "type": "null"
+         },
+         "is_first_run": {
+          "type": "boolean"
+         },
+         "current": {
+          "$ref": "#/components/schemas/RunCounts"
+         }
+        },
+        "required": [
+         "comparison",
+         "is_first_run",
+         "current"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "comparison": {
+          "$ref": "#/components/schemas/ComparisonResult"
+         },
+         "is_first_run": {
+          "type": "boolean"
+         },
+         "current": {
+          "$ref": "#/components/schemas/RunCounts"
+         },
+         "baseline": {
+          "$ref": "#/components/schemas/RunCounts"
+         }
+        },
+        "required": [
+         "comparison",
+         "is_first_run",
+         "current",
+         "baseline"
+        ]
+       }
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/analysis/history": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/SuccessfulRun"
+        },
+        {
+         "$ref": "#/components/schemas/FailedRun"
+        }
+       ]
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/analysis/queue": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "running": {
+        "type": [
+         "object",
+         "null"
+        ],
+        "properties": {
+         "projectId": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "trigger": {
+          "type": "string",
+          "enum": [
+           "manual",
+           "batch",
+           "schedule",
+           "push"
+          ]
+         }
+        },
+        "required": [
+         "projectId",
+         "name",
+         "trigger"
+        ]
+       },
+       "queued": {
+        "type": "number"
+       },
+       "waiting": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "projectId": {
+           "type": "string"
+          },
+          "name": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "projectId",
+          "name"
+         ]
+        }
+       }
+      },
+      "required": [
+       "running",
+       "queued",
+       "waiting"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/analysis/status": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/ProjectAnalysisStatus"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/analytics/summary": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/AnalyticsSummary"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/analytics/top-categories": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/CategoryStat"
+      }
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/api-keys": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/OwnedApiKey"
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  },
+  "403": {}
+ },
+ "GET /api/v1/audit": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AuditEvent"
+      }
+     },
+     "total": {
+      "type": "number"
+     },
+     "limit": {
+      "type": "number"
+     },
+     "offset": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total",
+     "limit",
+     "offset"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/auth/me": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "role": {
+          "type": "string",
+          "enum": [
+           "admin",
+           "analyst",
+           "viewer"
+          ]
+         },
+         "authMethod": {
+          "type": "string",
+          "enum": [
+           "jwt",
+           "api-key"
+          ]
+         },
+         "displayName": {
+          "type": "string"
+         },
+         "username": {
+          "type": "string"
+         },
+         "email": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "id",
+         "role",
+         "authMethod",
+         "displayName",
+         "username",
+         "email"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "role": {
+          "type": "string",
+          "enum": [
+           "admin",
+           "analyst",
+           "viewer"
+          ]
+         },
+         "authMethod": {
+          "type": "string",
+          "enum": [
+           "jwt",
+           "api-key"
+          ]
+         },
+         "displayName": {
+          "type": "string"
+         },
+         "username": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "id",
+         "role",
+         "authMethod",
+         "displayName",
+         "username"
+        ]
+       }
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/auth/sessions": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "created_at": {
+         "type": "string"
+        },
+        "last_seen_at": {
+         "type": "string"
+        },
+        "expires_at": {
+         "type": "string"
+        },
+        "ip_address": {
+         "type": "string"
+        },
+        "user_agent": {
+         "type": "string"
+        },
+        "method": {
+         "type": "string",
+         "enum": [
+          "password",
+          "sso",
+          "setup",
+          "invite"
+         ]
+        },
+        "current": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "id",
+        "created_at",
+        "last_seen_at",
+        "expires_at",
+        "ip_address",
+        "user_agent",
+        "method",
+        "current"
+       ]
+      }
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/backups": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Backup"
+      }
+     },
+     "total": {
+      "type": "number"
+     },
+     "directory": {
+      "type": "string"
+     },
+     "keep": {
+      "type": "number"
+     },
+     "every_hours": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total",
+     "directory",
+     "keep",
+     "every_hours"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/batch/history": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/BatchRun"
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/batch/status/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/BatchRun"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "404": {}
+ },
+ "GET /api/v1/config": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "version": {
+        "type": "string"
+       },
+       "graph": {
+        "type": "object",
+        "properties": {
+         "provider": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "provider"
+        ]
+       },
+       "store": {
+        "type": "object",
+        "properties": {
+         "backend": {
+          "type": "string",
+          "enum": [
+           "sqlite",
+           "postgres"
+          ]
+         }
+        },
+        "required": [
+         "backend"
+        ]
+       },
+       "analyzers": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "name": {
+           "type": "string"
+          },
+          "enabled": {
+           "type": "boolean"
+          },
+          "rules": {
+           "type": "number"
+          },
+          "rules_disabled": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "id",
+          "name",
+          "enabled",
+          "rules",
+          "rules_disabled"
+         ]
+        }
+       },
+       "reasoning": {
+        "type": "object",
+        "properties": {
+         "configured": {
+          "type": "boolean"
+         },
+         "provider": {
+          "type": "string"
+         },
+         "enabled_by_default": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "configured",
+         "provider",
+         "enabled_by_default"
+        ]
+       },
+       "vulnerabilities": {
+        "type": "object",
+        "properties": {
+         "source": {
+          "type": "string"
+         },
+         "lookup_by_default": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "source",
+         "lookup_by_default"
+        ]
+       },
+       "code": {
+        "type": "object",
+        "properties": {
+         "kept": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "kept"
+        ]
+       },
+       "security": {
+        "type": "object",
+        "properties": {
+         "session_max_age_minutes": {
+          "type": "number"
+         },
+         "rate_limit": {
+          "type": [
+           "object",
+           "null"
+          ],
+          "properties": {
+           "max": {
+            "type": "number"
+           },
+           "account_max": {
+            "type": "number"
+           },
+           "window_seconds": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "max",
+           "account_max",
+           "window_seconds"
+          ]
+         },
+         "sso_providers": {
+          "type": "number"
+         },
+         "setup_token_required": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "session_max_age_minutes",
+         "rate_limit",
+         "sso_providers",
+         "setup_token_required"
+        ]
+       },
+       "updated_at": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "version",
+       "graph",
+       "store",
+       "analyzers",
+       "reasoning",
+       "vulnerabilities",
+       "code",
+       "security",
+       "updated_at"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/connections/issues": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "hosts": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/IssueHostView"
+        }
+       },
+       "projects": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "project_id": {
+           "type": "string"
+          },
+          "project": {
+           "type": "string"
+          },
+          "slug": {
+           "type": "string"
+          },
+          "repository": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "host": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "tracked": {
+           "type": "boolean"
+          },
+          "enabled_at": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "enabled_by": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "last_error": {
+           "type": [
+            "object",
+            "null"
+           ],
+           "properties": {
+            "at": {
+             "type": "string"
+            },
+            "message": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "at",
+            "message"
+           ]
+          },
+          "to_open": {
+           "type": "number"
+          },
+          "to_close": {
+           "type": "number"
+          },
+          "public": {
+           "type": [
+            "boolean",
+            "null"
+           ]
+          },
+          "withheld": {
+           "type": "number"
+          },
+          "open_issues": {
+           "type": "number"
+          },
+          "closed_issues": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "project_id",
+          "project",
+          "slug",
+          "repository",
+          "host",
+          "tracked",
+          "enabled_at",
+          "enabled_by",
+          "last_error",
+          "to_open",
+          "to_close",
+          "public",
+          "withheld",
+          "open_issues",
+          "closed_issues"
+         ]
+        }
+       }
+      },
+      "required": [
+       "hosts",
+       "projects"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/findings": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Finding"
+      }
+     },
+     "total": {
+      "type": "number"
+     },
+     "offset": {
+      "type": "number"
+     },
+     "limit": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total",
+     "offset",
+     "limit"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/findings/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "locations": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/PlaceWithCode"
+        }
+       },
+       "code_note": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "id": {
+        "type": "string",
+        "description": "Globally unique identifier (UUID v4)."
+       },
+       "analyzer_id": {
+        "type": "string",
+        "description": "Identifier of the analyzer that produced this finding."
+       },
+       "title": {
+        "type": "string",
+        "description": "Human-readable title."
+       },
+       "description": {
+        "type": "string",
+        "description": "Detailed description of the finding."
+       },
+       "severity": {
+        "type": "string",
+        "enum": [
+         "critical",
+         "high",
+         "medium",
+         "low",
+         "info"
+        ],
+        "description": "Severity / priority."
+       },
+       "category": {
+        "type": "string",
+        "enum": [
+         "performance",
+         "accessibility",
+         "architecture",
+         "security",
+         "cost",
+         "ai_quality",
+         "reliability",
+         "ux",
+         "privacy",
+         "compliance",
+         "developer_experience",
+         "product",
+         "data",
+         "documentation",
+         "infrastructure"
+        ],
+        "description": "High-level category."
+       },
+       "evidence": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/Evidence"
+        },
+        "description": "Supporting evidence."
+       },
+       "confidence": {
+        "type": "number",
+        "description": "Analyzer's confidence in this finding (0–1)."
+       },
+       "tags": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "description": "Tags for filtering and grouping."
+       },
+       "created_at": {
+        "type": "string",
+        "description": "ISO-8601 creation timestamp."
+       },
+       "suggested_fix": {
+        "type": "string",
+        "description": "Optional suggestion for how to fix the issue."
+       },
+       "estimated_impact": {
+        "$ref": "#/components/schemas/EstimatedImpact",
+        "description": "Partial impact estimate (may be incomplete at finding stage)."
+       },
+       "metadata": {
+        "type": "object",
+        "additionalProperties": {},
+        "description": "Arbitrary structured metadata from the analyzer."
+       }
+      },
+      "required": [
+       "locations",
+       "code_note",
+       "id",
+       "analyzer_id",
+       "title",
+       "description",
+       "severity",
+       "category",
+       "evidence",
+       "confidence",
+       "tags",
+       "created_at"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/findings/summary": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/FindingsCounted"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/findings/suppressed": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "applied": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/SuppressedLocation"
+        }
+       },
+       "unused": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "rules": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "reason": {
+           "type": "string"
+          },
+          "at": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "rules",
+          "reason",
+          "at"
+         ]
+        }
+       },
+       "invalid": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "at": {
+           "type": "string"
+          },
+          "text": {
+           "type": "string"
+          },
+          "problem": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "at",
+          "text",
+          "problem"
+         ]
+        }
+       }
+      },
+      "required": [
+       "applied",
+       "unused",
+       "invalid"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/gate": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "summary": {
+        "type": "string",
+        "description": "The verdict and the rules in force, each in the one sentence every surface says."
+       },
+       "rules_summary": {
+        "type": "string"
+       },
+       "analyzed_at": {
+        "type": "string"
+       },
+       "verdict": {
+        "type": "string",
+        "enum": [
+         "pass",
+         "fail"
+        ]
+       },
+       "failing": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/GateHit"
+        },
+        "description": "Open opportunities that fail it, in rank order."
+       },
+       "warnings": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/GateHit"
+        },
+        "description": "Open opportunities that warn, in rank order."
+       },
+       "reasons": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "description": "Why it does not pass, one sentence per reason; empty when it passes."
+       },
+       "notes": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "description": "What the rules name that the analysis does not know (a rule that does not exist): said, and gating nothing."
+       },
+       "open": {
+        "type": "number",
+        "description": "How many open opportunities were judged."
+       },
+       "in_force": {
+        "$ref": "#/components/schemas/GateRulesInForce",
+        "description": "The rules that judged them, and where they come from."
+       }
+      },
+      "required": [
+       "summary",
+       "rules_summary",
+       "analyzed_at",
+       "verdict",
+       "failing",
+       "warnings",
+       "reasons",
+       "notes",
+       "open",
+       "in_force"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/git-credentials": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/GitCredentialInfo"
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/graph/entities": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ListedEntity"
+      }
+     },
+     "total": {
+      "type": "number"
+     },
+     "limit": {
+      "type": "number"
+     },
+     "offset": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total",
+     "limit",
+     "offset"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/graph/entities/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "entity": {
+        "$ref": "#/components/schemas/Entity"
+       },
+       "connections": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/ConnectionGroup"
+        }
+       }
+      },
+      "required": [
+       "entity",
+       "connections"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/graph/entities/:id/connections": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ConnectionGroup"
+      }
+     },
+     "limit": {
+      "type": "number"
+     },
+     "offset": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "limit",
+     "offset"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/graph/entities/:id/neighbors": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "note": {
+        "type": "string"
+       },
+       "center": {
+        "$ref": "#/components/schemas/Entity"
+       },
+       "entities": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/Entity"
+        }
+       },
+       "relationships": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/Relationship"
+        }
+       },
+       "hops": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "number"
+        }
+       },
+       "depth": {
+        "type": "number"
+       },
+       "entity_count": {
+        "type": "number"
+       },
+       "relationship_count": {
+        "type": "number"
+       },
+       "limit": {
+        "type": "number"
+       },
+       "truncated": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "center",
+       "entities",
+       "relationships",
+       "hops",
+       "depth",
+       "entity_count",
+       "relationship_count",
+       "limit",
+       "truncated"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/graph/export/:format": {
+  "200": {
+   "media": [
+    "application/json",
+    "application/xml"
+   ]
+  },
+  "400": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "supported_formats": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "json",
+        "graphml"
+       ]
+      }
+     }
+    },
+    "required": [
+     "error",
+     "message",
+     "supported_formats"
+    ]
+   },
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/graph/search": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Entity"
+      }
+     },
+     "total": {
+      "type": "number"
+     },
+     "limit": {
+      "type": "number"
+     },
+     "query": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "data",
+     "total",
+     "limit",
+     "query"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/graph/stats": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "total_entities": {
+        "type": "number"
+       },
+       "total_relationships": {
+        "type": "number"
+       },
+       "entities_by_type": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "number"
+        }
+       },
+       "relationships_by_type": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "number"
+        }
+       }
+      },
+      "required": [
+       "total_entities",
+       "total_relationships",
+       "entities_by_type",
+       "relationships_by_type"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/health": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "$ref": "#/components/schemas/Liveness"
+   }
+  },
+  "503": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "$ref": "#/components/schemas/NotAlive"
+   }
+  }
+ },
+ "GET /api/v1/health-score": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "overall": {
+        "type": "number"
+       },
+       "score": {
+        "type": "number"
+       },
+       "overall_health": {
+        "type": "number"
+       },
+       "dimensions": {
+        "type": "object",
+        "additionalProperties": {
+         "type": [
+          "number",
+          "null"
+         ]
+        }
+       },
+       "dimension_details": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/MaturityScore"
+        }
+       },
+       "coverage": {
+        "$ref": "#/components/schemas/CoverageReport",
+        "description": "What the analysis checked: the index and the scores are computed from the rules that ran."
+       },
+       "previous_score": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "formula": {
+        "type": "string",
+        "description": "What the number is and how it is computed (the engine's one formula)."
+       },
+       "size": {
+        "type": "number",
+        "description": "The size the points were divided over: product lines ÷ 20,000, at least 1 (1 when not recorded)."
+       },
+       "change": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "finding_count": {
+        "type": "number"
+       },
+       "opportunity_count": {
+        "type": "number",
+        "description": "Open opportunities (closed ones stay in the cache for history)."
+       },
+       "analyzed_at": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "overall",
+       "score",
+       "overall_health",
+       "dimensions",
+       "dimension_details",
+       "coverage",
+       "previous_score",
+       "formula",
+       "size",
+       "change",
+       "finding_count",
+       "opportunity_count",
+       "analyzed_at"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/health-score/history": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "timestamp": {
+         "type": "string"
+        },
+        "score": {
+         "type": "number"
+        },
+        "grade": {
+         "type": "string"
+        },
+        "complete": {
+         "type": [
+          "boolean",
+          "null"
+         ]
+        },
+        "same_scale": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "timestamp",
+        "score",
+        "grade",
+        "complete",
+        "same_scale"
+       ]
+      }
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/health/dashboard": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "overall_score": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "analysis": {
+        "type": "object",
+        "properties": {
+         "phase": {
+          "type": "string",
+          "enum": [
+           "idle",
+           "collecting",
+           "parsing",
+           "analyzing",
+           "reasoning",
+           "complete",
+           "error"
+          ]
+         },
+         "completed_at": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "error": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "required": [
+         "phase",
+         "completed_at",
+         "error"
+        ]
+       },
+       "graph": {
+        "type": [
+         "object",
+         "null"
+        ],
+        "properties": {
+         "entities": {
+          "type": "number"
+         },
+         "relationships": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "entities",
+         "relationships"
+        ]
+       },
+       "store": {
+        "type": "string",
+        "enum": [
+         "sqlite",
+         "postgres"
+        ]
+       },
+       "memory_rss_bytes": {
+        "type": "number"
+       },
+       "load_average": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        }
+       },
+       "uptime_seconds": {
+        "type": "number"
+       },
+       "version": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "overall_score",
+       "analysis",
+       "graph",
+       "store",
+       "memory_rss_bytes",
+       "load_average",
+       "uptime_seconds",
+       "version"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/health/detailed": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "status": {
+      "type": "string"
+     },
+     "timestamp": {
+      "type": "string"
+     },
+     "uptime": {
+      "type": "number"
+     },
+     "version": {
+      "type": "string"
+     },
+     "system": {
+      "type": "object",
+      "properties": {
+       "platform": {
+        "type": "string",
+        "enum": [
+         "aix",
+         "android",
+         "darwin",
+         "freebsd",
+         "haiku",
+         "linux",
+         "openbsd",
+         "sunos",
+         "win32",
+         "cygwin",
+         "netbsd"
+        ]
+       },
+       "arch": {
+        "type": "string"
+       },
+       "node_version": {
+        "type": "string"
+       },
+       "cpus": {
+        "type": "number"
+       },
+       "load_average": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        }
+       },
+       "total_memory": {
+        "type": "number"
+       },
+       "free_memory": {
+        "type": "number"
+       },
+       "memory_usage_percent": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "platform",
+       "arch",
+       "node_version",
+       "cpus",
+       "load_average",
+       "total_memory",
+       "free_memory",
+       "memory_usage_percent"
+      ]
+     },
+     "process": {
+      "type": "object",
+      "properties": {
+       "pid": {
+        "type": "number"
+       },
+       "rss": {
+        "type": "number"
+       },
+       "heap_total": {
+        "type": "number"
+       },
+       "heap_used": {
+        "type": "number"
+       },
+       "external": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "pid",
+       "rss",
+       "heap_total",
+       "heap_used",
+       "external"
+      ]
+     }
+    },
+    "required": [
+     "status",
+     "timestamp",
+     "uptime",
+     "version",
+     "system",
+     "process"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/inbox": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "analyzed_at": {
+        "type": "string"
+       },
+       "gate": {
+        "type": "object",
+        "properties": {
+         "verdict": {
+          "type": "string",
+          "enum": [
+           "pass",
+           "fail"
+          ]
+         },
+         "summary": {
+          "type": "string"
+         },
+         "not_judged": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "required": [
+         "verdict",
+         "summary",
+         "not_judged"
+        ],
+        "description": "Whether the project passes its gate as it stands, that in the sentence every surface says, and why it fails beyond the opportunities listed: what the analysis could not judge, which deciding or fixing one does not clear."
+       },
+       "sections": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/InboxSection"
+        },
+        "description": "The sections that hold something, in order."
+       },
+       "next": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/InboxItem"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "The one thing to do next: the first item that asks something. Null when nothing does."
+       },
+       "open": {
+        "type": "number",
+        "description": "How many opportunities ask something."
+       }
+      },
+      "required": [
+       "analyzed_at",
+       "gate",
+       "sections",
+       "next",
+       "open"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/invites": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "status": {
+         "type": "string",
+         "enum": [
+          "pending",
+          "accepted",
+          "expired"
+         ]
+        },
+        "expiresAt": {
+         "type": "string"
+        },
+        "createdAt": {
+         "type": "string"
+        },
+        "email": {
+         "type": "string"
+        },
+        "role": {
+         "type": "string",
+         "enum": [
+          "admin",
+          "analyst",
+          "viewer"
+         ]
+        },
+        "invitedBy": {
+         "type": "string"
+        },
+        "acceptedAt": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id",
+        "status",
+        "expiresAt",
+        "createdAt",
+        "email",
+        "role",
+        "invitedBy"
+       ]
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/invites/:token/validate": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "email": {
+        "type": "string"
+       },
+       "role": {
+        "type": "string",
+        "enum": [
+         "admin",
+         "analyst",
+         "viewer"
+        ]
+       },
+       "expiresAt": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "email",
+       "role",
+       "expiresAt"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {},
+  "404": {},
+  "410": {}
+ },
+ "GET /api/v1/metrics/performance": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "type": "string"
+        },
+        "value": {
+         "type": "string"
+        },
+        "unit": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "label",
+        "value",
+        "unit"
+       ]
+      }
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/notifications/channels": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ChannelInfo"
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/notifications/history": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/NotificationRecord"
+      }
+     },
+     "total": {
+      "type": "number"
+     },
+     "max_retained": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total",
+     "max_retained"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/openapi.json": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "additionalProperties": {}
+   }
+  }
+ },
+ "GET /api/v1/opportunities": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RankedOpportunity"
+      }
+     },
+     "total": {
+      "type": "number"
+     },
+     "limit": {
+      "type": "number"
+     },
+     "offset": {
+      "type": "number"
+     },
+     "has_more": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "data",
+     "total",
+     "limit",
+     "offset",
+     "has_more"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/opportunities/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Opportunity"
+       },
+       {
+        "$ref": "#/components/schemas/OpportunityPage"
+       }
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/outcomes": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "anyOf": [
+       {
+        "type": "array",
+        "items": {
+         "type": "object"
+        }
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "counts": {
+           "type": "string"
+          },
+          "opportunityId": {
+           "type": "string"
+          },
+          "ruleId": {
+           "type": "string"
+          },
+          "kind": {
+           "type": "string",
+           "enum": [
+            "progress",
+            "recounted",
+            "validated",
+            "suppressed",
+            "grown",
+            "regressed",
+            "resolved_untracked",
+            "new"
+           ]
+          },
+          "before": {
+           "type": "number"
+          },
+          "after": {
+           "type": "number"
+          },
+          "suppressed": {
+           "type": "number",
+           "description": "Of the locations that left the count, how many left by a suppression written in the repository, not by a fix. Absent when none did."
+          },
+          "cause": {
+           "type": "string",
+           "enum": [
+            "suppressed",
+            "rule_changed",
+            "engine_changed",
+            "not_judged",
+            "code_unchanged"
+           ],
+           "description": "Of a count that shows no change to the code: why it moved."
+          },
+          "since": {
+           "type": "string",
+           "description": "Of a verified fix: when the opportunity was first reported."
+          },
+          "at": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "counts",
+          "opportunityId",
+          "ruleId",
+          "kind",
+          "before",
+          "after",
+          "at"
+         ]
+        }
+       }
+      ]
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/production": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "project": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "id",
+         "name"
+        ]
+       },
+       "source": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/ProductionSourceInfo"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "signals": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/ProductionSignals"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "required": [
+       "project",
+       "source",
+       "signals"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_PROJECT",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/projects": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "allOf": [
+        {
+         "$ref": "#/components/schemas/ProjectRecord"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "commitsUrl": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "engineChanged": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "commitsUrl",
+          "engineChanged"
+         ]
+        }
+       ]
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/projects/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/ProjectRecord"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "commitsUrl": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "engineChanged": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "commitsUrl",
+         "engineChanged"
+        ]
+       }
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "404": {}
+ },
+ "GET /api/v1/projects/compare/health": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "slug": {
+         "type": "string"
+        },
+        "healthScore": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "language": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "frameworks": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "lastAnalysis": {
+         "type": [
+          "string",
+          "null"
+         ]
+        }
+       },
+       "required": [
+        "id",
+        "name",
+        "slug",
+        "healthScore",
+        "language",
+        "frameworks",
+        "lastAnalysis"
+       ]
+      }
+     },
+     "total": {
+      "type": "number"
+     },
+     "avgHealth": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "description": "Average over analyzed projects only; null when none has been analyzed."
+     }
+    },
+    "required": [
+     "data",
+     "total",
+     "avgHealth"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/push-hook": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       },
+       "url": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "configured": {
+        "type": "boolean"
+       },
+       "createdAt": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "createdBy": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "path",
+       "url",
+       "configured",
+       "createdAt",
+       "createdBy"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/push-hook/deliveries": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PushDelivery"
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/reports/:format": {
+  "200": {
+   "media": [
+    "application/json",
+    "application/sarif+json",
+    "text/html",
+    "text/markdown"
+   ]
+  },
+  "400": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "supported_formats": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "markdown",
+        "html",
+        "json",
+        "sarif"
+       ]
+      }
+     }
+    },
+    "required": [
+     "error",
+     "message",
+     "supported_formats"
+    ]
+   },
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/rules": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "analyzer": {
+         "type": "string"
+        },
+        "analyzer_name": {
+         "type": "string"
+        },
+        "title": {
+         "type": "string"
+        },
+        "known_as": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/KnownName"
+         }
+        },
+        "category": {
+         "type": "string",
+         "enum": [
+          "performance",
+          "accessibility",
+          "architecture",
+          "security",
+          "cost",
+          "ai_quality",
+          "reliability",
+          "ux",
+          "privacy",
+          "compliance",
+          "developer_experience",
+          "product",
+          "data",
+          "documentation",
+          "infrastructure"
+         ]
+        },
+        "severity": {
+         "type": "string",
+         "enum": [
+          "critical",
+          "high",
+          "medium",
+          "low",
+          "info"
+         ]
+        },
+        "precision": {
+         "type": "number"
+        },
+        "stated_precision": {
+         "type": "number"
+        },
+        "judged": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/Judged"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "basis": {
+         "type": "string"
+        },
+        "rationale": {
+         "type": "string"
+        },
+        "fix": {
+         "type": "string"
+        },
+        "effort": {
+         "type": "object",
+         "properties": {
+          "baseHours": {
+           "type": "number"
+          },
+          "perOccurrenceHours": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "baseHours",
+          "perOccurrenceHours"
+         ]
+        },
+        "quantifiable_with": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "languages": {
+         "type": [
+          "array",
+          "null"
+         ],
+         "items": {
+          "type": "string"
+         }
+        },
+        "when_asked": {
+         "type": "boolean"
+        },
+        "enabled": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "id",
+        "analyzer",
+        "analyzer_name",
+        "title",
+        "known_as",
+        "category",
+        "severity",
+        "precision",
+        "stated_precision",
+        "judged",
+        "basis",
+        "rationale",
+        "fix",
+        "effort",
+        "quantifiable_with",
+        "languages",
+        "when_asked",
+        "enabled"
+       ]
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/schedules": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ScheduledReport"
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/schedules/history": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ReportRun"
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/schedules/runs/:runId/:format": {
+  "200": {
+   "media": [
+    "application/json",
+    "application/sarif+json",
+    "text/html",
+    "text/markdown"
+   ]
+  },
+  "404": {}
+ },
+ "GET /api/v1/search": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SearchResult"
+      }
+     },
+     "total": {
+      "type": "number"
+     },
+     "query": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "data",
+     "total",
+     "query"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/setup/status": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "setupRequired": {
+        "type": "boolean"
+       },
+       "hasUsers": {
+        "type": "boolean"
+       },
+       "tokenRequired": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "setupRequired",
+       "hasUsers",
+       "tokenRequired"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/sso/login/:provider": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "redirectUrl": {
+      "type": "string"
+     },
+     "provider": {
+      "type": "string"
+     },
+     "entityId": {
+      "type": "string"
+     },
+     "acsUrl": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "redirectUrl",
+     "provider",
+     "entityId",
+     "acsUrl"
+    ]
+   }
+  },
+  "404": {},
+  "503": {}
+ },
+ "GET /api/v1/sso/metadata/:provider": {
+  "200": {
+   "media": [
+    "application/samlmetadata+xml"
+   ]
+  },
+  "404": {},
+  "503": {}
+ },
+ "GET /api/v1/sso/providers": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "provider": {
+         "type": "string"
+        },
+        "displayName": {
+         "type": "string"
+        },
+        "entityId": {
+         "type": "string"
+        },
+        "ssoUrl": {
+         "type": "string"
+        },
+        "autoProvision": {
+         "type": "boolean"
+        },
+        "defaultRole": {
+         "type": "string",
+         "enum": [
+          "admin",
+          "analyst",
+          "viewer"
+         ]
+        },
+        "groupRoleMapping": {
+         "type": "object",
+         "additionalProperties": {
+          "type": "string",
+          "enum": [
+           "admin",
+           "analyst",
+           "viewer"
+          ]
+         }
+        },
+        "createdAt": {
+         "type": "string"
+        },
+        "serviceProvider": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "properties": {
+          "acsUrl": {
+           "type": "string"
+          },
+          "entityId": {
+           "type": "string"
+          },
+          "metadataUrl": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "acsUrl",
+          "entityId",
+          "metadataUrl"
+         ]
+        }
+       },
+       "required": [
+        "id",
+        "provider",
+        "displayName",
+        "entityId",
+        "ssoUrl",
+        "autoProvision",
+        "defaultRole",
+        "groupRoleMapping",
+        "createdAt",
+        "serviceProvider"
+       ]
+      }
+     },
+     "total": {
+      "type": "number"
+     },
+     "problem": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "data",
+     "total",
+     "problem"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/sso/providers/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/SSOProvider"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "404": {}
+ },
+ "GET /api/v1/sso/public": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "anyOf": [
+       {
+        "type": "array",
+        "items": {
+         "type": "object"
+        }
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "displayName": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "id",
+          "displayName"
+         ]
+        }
+       }
+      ]
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/sso/service-provider/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "acsUrl": {
+        "type": "string"
+       },
+       "entityId": {
+        "type": "string"
+       },
+       "metadataUrl": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "acsUrl",
+       "entityId",
+       "metadataUrl"
+      ]
+     },
+     "problem": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "data",
+     "problem"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/sso/sessions": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "sessionId": {
+         "type": "string"
+        },
+        "userId": {
+         "type": "string"
+        },
+        "email": {
+         "type": "string"
+        },
+        "provider": {
+         "type": "string"
+        },
+        "createdAt": {
+         "type": "string"
+        },
+        "expiresAt": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "sessionId",
+        "userId",
+        "email",
+        "provider",
+        "createdAt",
+        "expiresAt"
+       ]
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/timeline": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/Timeline"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/timeline/events": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TimelineEvent"
+      }
+     },
+     "total": {
+      "type": "number"
+     },
+     "limit": {
+      "type": "number"
+     },
+     "offset": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total",
+     "limit",
+     "offset"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/timeline/months": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TimelineMonth"
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/timeline/snapshots": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TimelineSnapshot"
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/timeline/trends": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/TrendSeries"
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/users": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PublicUser"
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/users/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "username": {
+        "type": "string"
+       },
+       "email": {
+        "type": "string"
+       },
+       "role": {
+        "type": "string",
+        "enum": [
+         "admin",
+         "analyst",
+         "viewer"
+        ]
+       },
+       "displayName": {
+        "type": "string"
+       },
+       "createdAt": {
+        "type": "string"
+       },
+       "updatedAt": {
+        "type": "string"
+       },
+       "authMethod": {
+        "type": "string",
+        "enum": [
+         "local",
+         "sso"
+        ]
+       },
+       "ssoProvider": {
+        "type": "string"
+       },
+       "status": {
+        "type": "string",
+        "enum": [
+         "pending",
+         "disabled",
+         "active"
+        ]
+       }
+      },
+      "required": [
+       "id",
+       "username",
+       "email",
+       "role",
+       "displayName",
+       "createdAt",
+       "updatedAt",
+       "authMethod",
+       "status"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "404": {}
+ },
+ "GET /api/v1/webhooks": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PublicWebhook"
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  }
+ },
+ "GET /api/v1/webhooks/:id/deliveries": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/DeliveryLogEntry"
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  },
+  "404": {}
+ },
+ "GET /api/v1/webhooks/events": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "event": {
+         "type": "string"
+        },
+        "description": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "event",
+        "description"
+       ]
+      }
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  }
+ },
+ "GET /health": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "$ref": "#/components/schemas/Liveness"
+   }
+  },
+  "503": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "$ref": "#/components/schemas/NotAlive"
+   }
+  }
+ },
+ "GET /ws": {},
+ "PATCH /api/v1/config": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/AnalysisSettings"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {}
+ },
+ "PATCH /api/v1/opportunities/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Opportunity"
+       },
+       {
+        "$ref": "#/components/schemas/OpportunityPage"
+       }
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  },
+  "409": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "allowed": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "rejected",
+        "proposed",
+        "accepted",
+        "in_progress",
+        "implemented",
+        "validated",
+        "archived"
+       ]
+      }
+     }
+    },
+    "required": [
+     "error",
+     "message",
+     "allowed"
+    ]
+   }
+  }
+ },
+ "PATCH /api/v1/webhooks/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/PublicWebhook"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {},
+  "404": {}
+ },
+ "POST /api/v1/analyze": {
+  "202": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "message": {
+      "type": "string"
+     },
+     "project": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "slug": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "name",
+       "slug"
+      ]
+     },
+     "status": {
+      "$ref": "#/components/schemas/ProjectAnalysisStatus"
+     },
+     "endpoints": {
+      "type": "object",
+      "properties": {
+       "status": {
+        "type": "string"
+       },
+       "opportunities": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "status",
+       "opportunities"
+      ]
+     }
+    },
+    "required": [
+     "message",
+     "project",
+     "status",
+     "endpoints"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_MISMATCH",
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "403": {
+   "codes": [
+    "REASONING_OFF"
+   ]
+  },
+  "404": {
+   "codes": [
+    "UNKNOWN_PROJECT"
+   ]
+  },
+  "409": {
+   "codes": [
+    "ANALYSIS_RUNNING"
+   ]
+  },
+  "422": {
+   "codes": [
+    "CLONE_FAILED",
+    "REPOSITORY_TOO_LARGE"
+   ]
+  },
+  "429": {
+   "codes": [
+    "QUEUE_FULL"
+   ]
+  },
+  "503": {
+   "codes": [
+    "SERVER_STOPPING"
+   ]
+  }
+ },
+ "POST /api/v1/api-keys": {
+  "201": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "key": {
+        "type": "string"
+       },
+       "info": {
+        "$ref": "#/components/schemas/OwnedApiKey"
+       }
+      },
+      "required": [
+       "id",
+       "key",
+       "info"
+      ]
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "data",
+     "message"
+    ]
+   }
+  },
+  "400": {},
+  "403": {},
+  "409": {}
+ },
+ "POST /api/v1/auth/login": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "token": {
+        "type": "string"
+       },
+       "user": {
+        "$ref": "#/components/schemas/PublicUser"
+       }
+      },
+      "required": [
+       "token",
+       "user"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {},
+  "401": {},
+  "429": {
+   "codes": [
+    "LOGIN_THROTTLED"
+   ]
+  }
+ },
+ "POST /api/v1/auth/logout": {
+  "204": {}
+ },
+ "POST /api/v1/auth/refresh": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "token": {
+        "type": "string"
+       },
+       "user": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "role": {
+          "type": "string",
+          "enum": [
+           "admin",
+           "analyst",
+           "viewer"
+          ]
+         }
+        },
+        "required": [
+         "id",
+         "role"
+        ]
+       }
+      },
+      "required": [
+       "token",
+       "user"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "401": {}
+ },
+ "POST /api/v1/auth/sessions/revoke-others": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "revoked": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "revoked"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  }
+ },
+ "POST /api/v1/auth/ws-ticket": {
+  "201": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "ticket": {
+        "type": "string"
+       },
+       "expires_in": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "ticket",
+       "expires_in"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "429": {
+   "codes": [
+    "TOO_MANY_TICKETS"
+   ]
+  }
+ },
+ "POST /api/v1/backups": {
+  "201": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/BackupResult"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "409": {
+   "codes": [
+    "BACKUP_IN_PROGRESS"
+   ]
+  }
+ },
+ "POST /api/v1/batch/analyze": {
+  "202": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/BatchRun"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {},
+  "429": {
+   "codes": [
+    "QUEUE_FULL"
+   ]
+  }
+ },
+ "POST /api/v1/hooks/github": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "result": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "result",
+       "message"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "result": {
+        "type": "string",
+        "enum": [
+         "queued",
+         "analyzed",
+         "already_queued",
+         "ignored",
+         "rejected",
+         "failed"
+        ]
+       },
+       "message": {
+        "type": "string"
+       },
+       "projects": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "name": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "id",
+          "name"
+         ]
+        }
+       }
+      },
+      "required": [
+       "result",
+       "message",
+       "projects"
+      ]
+     }
+    ]
+   }
+  },
+  "202": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "result": {
+      "type": "string",
+      "enum": [
+       "queued",
+       "analyzed",
+       "already_queued",
+       "ignored",
+       "rejected",
+       "failed"
+      ]
+     },
+     "message": {
+      "type": "string"
+     },
+     "projects": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id",
+        "name"
+       ]
+      }
+     }
+    },
+    "required": [
+     "result",
+     "message",
+     "projects"
+    ]
+   }
+  },
+  "400": {},
+  "401": {},
+  "404": {},
+  "429": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "result": {
+      "type": "string",
+      "enum": [
+       "queued",
+       "analyzed",
+       "already_queued",
+       "ignored",
+       "rejected",
+       "failed"
+      ]
+     },
+     "message": {
+      "type": "string"
+     },
+     "projects": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id",
+        "name"
+       ]
+      }
+     }
+    },
+    "required": [
+     "result",
+     "message",
+     "projects"
+    ]
+   },
+   "codes": [
+    "QUEUE_FULL"
+   ]
+  }
+ },
+ "POST /api/v1/invites": {
+  "201": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "token": {
+        "type": "string"
+       },
+       "id": {
+        "type": "string"
+       },
+       "status": {
+        "type": "string",
+        "enum": [
+         "pending",
+         "accepted",
+         "expired"
+        ]
+       },
+       "expiresAt": {
+        "type": "string"
+       },
+       "createdAt": {
+        "type": "string"
+       },
+       "email": {
+        "type": "string"
+       },
+       "role": {
+        "type": "string",
+        "enum": [
+         "admin",
+         "analyst",
+         "viewer"
+        ]
+       },
+       "invitedBy": {
+        "type": "string"
+       },
+       "acceptedAt": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "token",
+       "id",
+       "status",
+       "expiresAt",
+       "createdAt",
+       "email",
+       "role",
+       "invitedBy"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {},
+  "409": {}
+ },
+ "POST /api/v1/invites/:token/accept": {
+  "201": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "token": {
+        "type": "string"
+       },
+       "user": {
+        "$ref": "#/components/schemas/PublicUser"
+       }
+      },
+      "required": [
+       "token",
+       "user"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {},
+  "404": {},
+  "409": {
+   "codes": [
+    "EMAIL_TAKEN",
+    "USERNAME_TAKEN"
+   ]
+  },
+  "410": {}
+ },
+ "POST /api/v1/notifications/test": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "failed",
+       "sent"
+      ]
+     },
+     "channel": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "channel",
+     "message"
+    ]
+   }
+  },
+  "400": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "valid_channels": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "slack"
+       ]
+      }
+     }
+    },
+    "required": [
+     "error",
+     "message",
+     "valid_channels"
+    ]
+   }
+  }
+ },
+ "POST /api/v1/opportunities/decisions": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "changed": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/RankedOpportunity"
+        }
+       },
+       "refused": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "id",
+          "message"
+         ]
+        }
+       }
+      },
+      "required": [
+       "changed",
+       "refused"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "POST /api/v1/opportunities/decisions/undo": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "changed": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/RankedOpportunity"
+        }
+       },
+       "refused": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "id",
+          "message"
+         ]
+        }
+       }
+      },
+      "required": [
+       "changed",
+       "refused"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "POST /api/v1/production/read": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/ProductionSignals"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_PRODUCTION_SOURCE",
+    "NO_PROJECT",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "POST /api/v1/projects": {
+  "201": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/ProjectRecord"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "commitsUrl": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "engineChanged": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "commitsUrl",
+         "engineChanged"
+        ]
+       }
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {},
+  "409": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "code": {
+      "type": "string"
+     },
+     "project": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "slug": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "slug"
+      ]
+     }
+    },
+    "required": [
+     "error",
+     "message",
+     "code",
+     "project"
+    ]
+   },
+   "codes": [
+    "PROJECT_EXISTS",
+    "SLUG_TAKEN"
+   ]
+  }
+ },
+ "POST /api/v1/push-hook/secret": {
+  "201": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       },
+       "url": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "configured": {
+        "type": "boolean"
+       },
+       "createdAt": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "createdBy": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "secret": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "path",
+       "url",
+       "configured",
+       "createdAt",
+       "createdBy",
+       "secret"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  }
+ },
+ "POST /api/v1/schedules": {
+  "201": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/ScheduledReport"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {},
+  "409": {}
+ },
+ "POST /api/v1/schedules/:id/run": {
+  "202": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "files": {
+        "type": "array",
+        "items": {
+         "type": "object"
+        }
+       },
+       "id": {
+        "type": "string"
+       },
+       "scheduleId": {
+        "type": "string"
+       },
+       "project": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "id",
+         "name"
+        ],
+        "description": "The project reported on, as it was named when the run started."
+       },
+       "reanalyzed": {
+        "type": "boolean",
+        "description": "Whether this run re-analyzed the project first."
+       },
+       "status": {
+        "type": "string",
+        "enum": [
+         "failed",
+         "completed",
+         "generating"
+        ]
+       },
+       "format": {
+        "type": "string",
+        "enum": [
+         "markdown",
+         "html",
+         "json",
+         "sarif"
+        ],
+        "description": "First requested format (kept for list views); every file is in `files`."
+       },
+       "opportunityCount": {
+        "type": "number"
+       },
+       "startedAt": {
+        "type": "string"
+       },
+       "completedAt": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "durationMs": {
+        "type": "number"
+       },
+       "sizeBytes": {
+        "type": "number"
+       },
+       "error": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "instance": {
+        "type": "string",
+        "description": "The server process that runs it (instance.ts): a restart closes it only once that process has stopped."
+       }
+      },
+      "required": [
+       "files",
+       "id",
+       "scheduleId",
+       "project",
+       "reanalyzed",
+       "status",
+       "format",
+       "opportunityCount",
+       "startedAt",
+       "completedAt",
+       "durationMs",
+       "sizeBytes",
+       "error"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "404": {},
+  "429": {
+   "codes": [
+    "QUEUE_FULL"
+   ]
+  }
+ },
+ "POST /api/v1/setup": {
+  "201": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "token": {
+        "type": "string"
+       },
+       "user": {
+        "$ref": "#/components/schemas/PublicUser"
+       }
+      },
+      "required": [
+       "token",
+       "user"
+      ]
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "data",
+     "message"
+    ]
+   }
+  },
+  "400": {},
+  "403": {},
+  "409": {}
+ },
+ "POST /api/v1/sso/callback/:provider": {
+  "303": {},
+  "404": {},
+  "503": {}
+ },
+ "POST /api/v1/sso/exchange": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "token": {
+        "type": "string"
+       },
+       "user": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "username": {
+          "type": "string"
+         },
+         "email": {
+          "type": "string"
+         },
+         "role": {
+          "type": "string",
+          "enum": [
+           "admin",
+           "analyst",
+           "viewer"
+          ]
+         },
+         "displayName": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "id",
+         "username",
+         "email",
+         "role",
+         "displayName"
+        ]
+       }
+      },
+      "required": [
+       "token",
+       "user"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "401": {
+   "codes": [
+    "SSO_CODE_INVALID"
+   ]
+  },
+  "403": {}
+ },
+ "POST /api/v1/users": {
+  "201": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/PublicUser"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {},
+  "409": {
+   "codes": [
+    "EMAIL_TAKEN",
+    "USERNAME_TAKEN"
+   ]
+  }
+ },
+ "POST /api/v1/webhooks": {
+  "201": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/PublicWebhook"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {}
+ },
+ "POST /api/v1/webhooks/:id/test": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "delivered": {
+        "type": "boolean"
+       },
+       "webhook_id": {
+        "type": "string"
+       },
+       "payload": {
+        "$ref": "#/components/schemas/WebhookPayload"
+       },
+       "delivery": {
+        "$ref": "#/components/schemas/DeliveryResult"
+       }
+      },
+      "required": [
+       "delivered",
+       "webhook_id",
+       "payload",
+       "delivery"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "404": {}
+ },
+ "PUT /api/v1/auth/change-password": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "message"
+    ]
+   }
+  },
+  "400": {},
+  "401": {},
+  "404": {},
+  "429": {
+   "codes": [
+    "LOGIN_THROTTLED"
+   ]
+  }
+ },
+ "PUT /api/v1/connections/issues/hosts/:host": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/IssueHostView"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {}
+ },
+ "PUT /api/v1/connections/issues/projects/:project": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "project_id": {
+          "type": "string"
+         },
+         "enabled": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "project_id",
+         "enabled"
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "project_id": {
+          "type": "string"
+         },
+         "enabled": {
+          "type": "boolean"
+         },
+         "repository": {
+          "type": "string"
+         },
+         "host": {
+          "type": "string"
+         },
+         "changed": {
+          "type": "number"
+         },
+         "error": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "required": [
+         "project_id",
+         "enabled",
+         "repository",
+         "host",
+         "changed",
+         "error"
+        ]
+       }
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "NOT_A_GITHUB_REPOSITORY"
+   ]
+  },
+  "404": {
+   "codes": [
+    "UNKNOWN_PROJECT"
+   ]
+  },
+  "409": {
+   "codes": [
+    "NO_TOKEN",
+    "TOKEN_UNREADABLE"
+   ]
+  },
+  "422": {
+   "codes": [
+    "TRACKER_REFUSED"
+   ]
+  }
+ },
+ "PUT /api/v1/git-credentials/:host": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/GitCredentialInfo"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {}
+ },
+ "PUT /api/v1/production/source": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "project": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "id",
+         "name"
+        ]
+       },
+       "source": {
+        "$ref": "#/components/schemas/ProductionSourceInfo"
+       },
+       "signals": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/ProductionSignals"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "required": [
+       "project",
+       "source",
+       "signals"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "INVALID_METRICS_URL",
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_PROJECT",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "PUT /api/v1/projects/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/ProjectRecord"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "commitsUrl": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "engineChanged": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "commitsUrl",
+         "engineChanged"
+        ]
+       }
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {},
+  "403": {},
+  "404": {},
+  "409": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "code": {
+      "type": "string",
+      "enum": [
+       "PROJECT_EXISTS",
+       "SLUG_TAKEN",
+       "REPOSITORY_ANALYSED"
+      ]
+     },
+     "project": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "slug": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "slug"
+      ]
+     }
+    },
+    "required": [
+     "error",
+     "message",
+     "code"
+    ]
+   },
+   "codes": [
+    "ANALYSIS_RUNNING",
+    "PROJECT_EXISTS",
+    "REPOSITORY_ANALYSED",
+    "SLUG_TAKEN"
+   ]
+  }
+ },
+ "PUT /api/v1/rules/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "enabled": {
+        "type": "boolean"
+       },
+       "disabled": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "id",
+       "enabled",
+       "disabled"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "404": {}
+ },
+ "PUT /api/v1/schedules/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/ScheduledReport"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {},
+  "404": {}
+ },
+ "PUT /api/v1/sso/providers/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/SSOProvider"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "201": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/SSOProvider"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {}
+ },
+ "PUT /api/v1/users/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/PublicUser"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "404": {},
+  "409": {
+   "codes": [
+    "EMAIL_TAKEN",
+    "LAST_ADMIN",
+    "OWN_ACCOUNT",
+    "SSO_ACCOUNT",
+    "USERNAME_TAKEN"
+   ]
+  }
+ },
+ "PUT /api/v1/users/:id/reset-password": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/PublicUser"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "data",
+     "message"
+    ]
+   }
+  },
+  "400": {},
+  "404": {},
+  "409": {
+   "codes": [
+    "SSO_ACCOUNT"
+   ]
+  }
+ }
+};
+
+/** The shapes answers are made of, by name. */
+export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+ "AgentProvenance": {
+  "type": "object",
+  "properties": {
+   "proposer": {
+    "type": "string",
+    "description": "What proposed this opportunity: `rule:<rule id>`."
+   },
+   "reasoning_trace": {
+    "type": "string",
+    "description": "The detection basis of the rule that proposed it."
+   }
+  },
+  "required": [
+   "proposer"
+  ]
+ },
+ "AnalysisCoverage": {
+  "type": "object",
+  "properties": {
+   "rules": {
+    "type": "object",
+    "properties": {
+     "run": {
+      "type": "number"
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "run",
+     "total"
+    ],
+    "description": "Rules that ran, of the rules this analysis had: every rule, less those reading evidence it did not ask for."
+   },
+   "failed": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "error": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "error"
+     ]
+    },
+    "description": "Analyzers that could not finish, with why."
+   },
+   "notRun": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Analyzers left out on purpose."
+   },
+   "disabledRules": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Rules turned off, in analyzers that ran."
+   },
+   "evidenceSkipped": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/EvidenceCoverageSkip"
+    },
+    "description": "Rules skipped because declared required evidence was not available."
+   },
+   "evidencePartial": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/EvidencePartial"
+    },
+    "description": "Rules that ran on evidence that shows what is there but not what is not: what they did not find was not checked. Absent in coverage recorded before it was."
+   },
+   "notAssessed": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/RuleNotAssessed"
+    },
+    "description": "Files a rule ran over but could not judge, and why: a finding that left them was not fixed. Absent when every rule judged every file it reads."
+   },
+   "asked": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "What the analysis asked outside the repository, each in a sentence (the lookup of known vulnerabilities: which database, about how many package versions). Absent when it asked nothing."
+   },
+   "notAsked": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/RuleNotAsked"
+    },
+    "description": "The rules that were no part of the analysis, each reading evidence it did not ask for (the lookup of known vulnerabilities, which sends what a project installs to an advisory database). They are not in `rules`, and are named beside it. Absent when the analysis had every rule, and in coverage recorded before it was kept."
+   },
+   "dimensions": {
+    "type": "object",
+    "properties": {
+     "architecture": {
+      "type": "object",
+      "properties": {
+       "run": {
+        "type": "number"
+       },
+       "total": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "run",
+       "total"
+      ]
+     },
+     "security": {
+      "type": "object",
+      "properties": {
+       "run": {
+        "type": "number"
+       },
+       "total": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "run",
+       "total"
+      ]
+     },
+     "reliability": {
+      "type": "object",
+      "properties": {
+       "run": {
+        "type": "number"
+       },
+       "total": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "run",
+       "total"
+      ]
+     },
+     "developer_experience": {
+      "type": "object",
+      "properties": {
+       "run": {
+        "type": "number"
+       },
+       "total": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "run",
+       "total"
+      ]
+     },
+     "product": {
+      "type": "object",
+      "properties": {
+       "run": {
+        "type": "number"
+       },
+       "total": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "run",
+       "total"
+      ]
+     },
+     "data": {
+      "type": "object",
+      "properties": {
+       "run": {
+        "type": "number"
+       },
+       "total": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "run",
+       "total"
+      ]
+     },
+     "documentation": {
+      "type": "object",
+      "properties": {
+       "run": {
+        "type": "number"
+       },
+       "total": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "run",
+       "total"
+      ]
+     },
+     "ai": {
+      "type": "object",
+      "properties": {
+       "run": {
+        "type": "number"
+       },
+       "total": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "run",
+       "total"
+      ]
+     },
+     "operational": {
+      "type": "object",
+      "properties": {
+       "run": {
+        "type": "number"
+       },
+       "total": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "run",
+       "total"
+      ]
+     }
+    },
+    "required": [
+     "architecture",
+     "security",
+     "reliability",
+     "developer_experience",
+     "product",
+     "data",
+     "documentation",
+     "ai",
+     "operational"
+    ],
+    "description": "For each health dimension: its rules that ran, of its rules."
+   },
+   "complete": {
+    "type": "boolean",
+    "description": "Every rule ran, and the rules that read code read all of the project's source."
+   },
+   "code": {
+    "type": "object",
+    "properties": {
+     "files": {
+      "type": "number"
+     },
+     "read": {
+      "type": "number"
+     },
+     "unread": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "number"
+      }
+     },
+     "unknown": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "number"
+      }
+     }
+    },
+    "required": [
+     "files",
+     "read",
+     "unread"
+    ],
+    "description": "The project's source files (product code in a programming language), how many of them the rules that read code read, and those they did not by language; where there is no code Recurrsive knows, the files of kinds nobody lists (`unknown`, by extension). Absent in coverage recorded before it was."
+   },
+   "unreadable": {
+    "type": "object",
+    "properties": {
+     "count": {
+      "type": "number"
+     },
+     "files": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/UnreadableFile"
+      }
+     }
+    },
+    "required": [
+     "count",
+     "files"
+    ],
+    "description": "The files that could not be read though Recurrsive reads their kind (a parser failed on one, or it held the reader longer than a file is given), whatever their role: how many, and the first `UNREADABLE_KEPT` of them by name, each with why. Absent when every file was read, and in coverage recorded before it was."
+   },
+   "productLines": {
+    "type": "number",
+    "description": "Lines of product source code that was read (not tests, fixtures, scripts, generated or vendored files, nor files in a language that is not parsed): the size the health index divides its points over. Absent in coverage recorded before it was, when the index uses the size its scale is set for."
+   }
+  },
+  "required": [
+   "rules",
+   "failed",
+   "notRun",
+   "disabledRules",
+   "evidenceSkipped",
+   "dimensions",
+   "complete"
+  ]
+ },
+ "AnalysisSettings": {
+  "type": "object",
+  "properties": {
+   "enabled_analyzers": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Analyzer IDs to run by default; absent = all."
+   },
+   "enable_reasoning": {
+    "type": "boolean",
+    "description": "Generate LLM explanations by default (requires RECURRSIVE_LLM_API_KEY)."
+   },
+   "lookup_vulnerabilities": {
+    "type": "boolean",
+    "description": "Ask an advisory database (osv.dev) about what each project's lockfiles install, in every analysis on this server. Off unless an admin turns it on: it sends the names and versions of projects' dependencies to a third party. A repository whose own configuration asks for the lookup (`vulnerabilities.lookup`) gets it either way."
+   },
+   "keep_code": {
+    "type": "boolean",
+    "description": "Keep the lines of code each analysis' results point at, credentials redacted, so that whoever reads a result sees the code. On unless an admin turns it off, which also deletes what was kept; a repository can say no for itself (`output.code`)."
+   },
+   "updated_at": {
+    "type": "string"
+   }
+  }
+ },
+ "AnalyticsSummary": {
+  "type": "object",
+  "properties": {
+   "analysis_runs": {
+    "type": "number",
+    "description": "On record: recent runs are all kept, of older ones the last that completed in each week (run-history.ts)."
+   },
+   "successful_runs": {
+    "type": "number"
+   },
+   "total_findings": {
+    "type": "number"
+   },
+   "open_opportunities": {
+    "type": "number"
+   },
+   "opportunities_validated": {
+    "type": "number",
+    "description": "Fixes checked by re-analysis: the rule stopped reporting them after a tracked change, or after the code they were found in changed."
+   },
+   "no_longer_detected": {
+    "type": "number",
+    "description": "Stopped firing with neither, or under a rule that changed (not counted as fixes)."
+   },
+   "regressions": {
+    "type": "number"
+   },
+   "health_score": {
+    "type": [
+     "number",
+     "null"
+    ]
+   },
+   "trends": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/TrendPoint"
+    }
+   }
+  },
+  "required": [
+   "analysis_runs",
+   "successful_runs",
+   "total_findings",
+   "open_opportunities",
+   "opportunities_validated",
+   "no_longer_detected",
+   "regressions",
+   "health_score",
+   "trends"
+  ]
+ },
+ "AuditEvent": {
+  "description": "A single audit log event.",
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string",
+    "description": "Unique event identifier."
+   },
+   "timestamp": {
+    "type": "string",
+    "description": "ISO-8601 timestamp of when the request completed."
+   },
+   "userId": {
+    "type": "string",
+    "description": "Authenticated user ID, if present."
+   },
+   "username": {
+    "type": "string",
+    "description": "Authenticated username (derived from userId), if present."
+   },
+   "role": {
+    "type": "string",
+    "description": "Authenticated user role, if present."
+   },
+   "method": {
+    "type": "string",
+    "description": "HTTP method (GET, POST, PUT, PATCH, DELETE)."
+   },
+   "url": {
+    "type": "string",
+    "description": "Request URL path."
+   },
+   "statusCode": {
+    "type": "number",
+    "description": "HTTP response status code."
+   },
+   "action": {
+    "type": "string",
+    "enum": [
+     "admin",
+     "read",
+     "write",
+     "delete",
+     "auth"
+    ],
+    "description": "Classified action."
+   },
+   "duration_ms": {
+    "type": "number",
+    "description": "Request duration in milliseconds."
+   },
+   "ip": {
+    "type": "string",
+    "description": "Client IP address."
+   },
+   "userAgent": {
+    "type": "string",
+    "description": "Client User-Agent header."
+   },
+   "resourceType": {
+    "type": "string",
+    "description": "Extracted resource type from the URL, if applicable."
+   },
+   "resourceId": {
+    "type": "string",
+    "description": "Extracted resource ID from the URL, if applicable."
+   }
+  },
+  "required": [
+   "id",
+   "timestamp",
+   "method",
+   "url",
+   "statusCode",
+   "action",
+   "duration_ms",
+   "ip",
+   "userAgent"
+  ]
+ },
+ "Backup": {
+  "description": "A backup that was taken, or one found on disk.",
+  "type": "object",
+  "properties": {
+   "name": {
+    "type": "string"
+   },
+   "taken_at": {
+    "type": "string"
+   },
+   "store": {
+    "type": "string",
+    "enum": [
+     "sqlite",
+     "postgres"
+    ],
+    "description": "What holds the server's state: a SQLite file copied here, or PostgreSQL (not copied here)."
+   },
+   "files": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/BackupFile"
+    }
+   },
+   "bytes": {
+    "type": "number"
+   }
+  },
+  "required": [
+   "name",
+   "taken_at",
+   "store",
+   "files",
+   "bytes"
+  ]
+ },
+ "BackupFile": {
+  "description": "One file of a backup.",
+  "type": "object",
+  "properties": {
+   "file": {
+    "type": "string"
+   },
+   "bytes": {
+    "type": "number"
+   }
+  },
+  "required": [
+   "file",
+   "bytes"
+  ]
+ },
+ "BackupResult": {
+  "description": "A backup just taken, with what was removed to keep the newest ones and what it leaves out.",
+  "type": "object",
+  "properties": {
+   "directory": {
+    "type": "string"
+   },
+   "removed": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "note": {
+    "type": "string"
+   },
+   "name": {
+    "type": "string"
+   },
+   "taken_at": {
+    "type": "string"
+   },
+   "store": {
+    "type": "string",
+    "enum": [
+     "sqlite",
+     "postgres"
+    ],
+    "description": "What holds the server's state: a SQLite file copied here, or PostgreSQL (not copied here)."
+   },
+   "files": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/BackupFile"
+    }
+   },
+   "bytes": {
+    "type": "number"
+   }
+  },
+  "required": [
+   "directory",
+   "removed",
+   "name",
+   "taken_at",
+   "store",
+   "files",
+   "bytes"
+  ]
+ },
+ "BatchProject": {
+  "description": "A single project entry within a batch.",
+  "type": "object",
+  "properties": {
+   "target": {
+    "type": "string",
+    "description": "What was asked for: a project's ID or slug, a git URL, or a directory on the server."
+   },
+   "project": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "slug": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "slug",
+     "name"
+    ],
+    "description": "The project it is here, known once its analysis has started."
+   },
+   "status": {
+    "type": "string",
+    "enum": [
+     "failed",
+     "pending",
+     "running",
+     "completed"
+    ],
+    "description": "Current analysis status."
+   },
+   "started_at": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "ISO timestamp of when analysis started (null if pending)."
+   },
+   "completed_at": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "ISO timestamp of when analysis completed (null if not done)."
+   },
+   "error": {
+    "type": "string",
+    "description": "Error message if analysis failed."
+   },
+   "findings_count": {
+    "type": "number",
+    "description": "What the completed analysis found."
+   },
+   "opportunities_count": {
+    "type": "number"
+   }
+  },
+  "required": [
+   "target",
+   "status",
+   "started_at",
+   "completed_at"
+  ]
+ },
+ "BatchRun": {
+  "description": "A batch analysis run.",
+  "type": "object",
+  "properties": {
+   "batch_id": {
+    "type": "string",
+    "description": "Unique batch run ID."
+   },
+   "status": {
+    "type": "string",
+    "enum": [
+     "failed",
+     "pending",
+     "running",
+     "completed",
+     "partial"
+    ],
+    "description": "Overall batch status."
+   },
+   "projects": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/BatchProject"
+    },
+    "description": "Projects in the batch with individual status."
+   },
+   "created_at": {
+    "type": "string",
+    "description": "ISO timestamp of when the batch was submitted."
+   },
+   "completed_at": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "ISO timestamp of when the batch completed (null if still running)."
+   },
+   "instance": {
+    "type": "string",
+    "description": "The server process that runs it (instance.ts): a restart closes it only once that process has stopped."
+   }
+  },
+  "required": [
+   "batch_id",
+   "status",
+   "projects",
+   "created_at",
+   "completed_at"
+  ]
+ },
+ "BriefedOpportunity": {
+  "description": "An opportunity the brief names, as it is now, and what the brief says of it.",
+  "type": "object",
+  "properties": {
+   "opportunity_id": {
+    "type": "string"
+   },
+   "why": {
+    "type": "string"
+   },
+   "title": {
+    "type": "string"
+   },
+   "status": {
+    "type": "string",
+    "enum": [
+     "rejected",
+     "proposed",
+     "accepted",
+     "in_progress",
+     "implemented",
+     "validated",
+     "archived"
+    ]
+   },
+   "rank": {
+    "type": [
+     "number",
+     "null"
+    ]
+   }
+  },
+  "required": [
+   "opportunity_id",
+   "why",
+   "title",
+   "status",
+   "rank"
+  ]
+ },
+ "CategoryStat": {
+  "type": "object",
+  "properties": {
+   "name": {
+    "type": "string"
+   },
+   "count": {
+    "type": "number"
+   },
+   "percentage": {
+    "type": "number"
+   }
+  },
+  "required": [
+   "name",
+   "count",
+   "percentage"
+  ]
+ },
+ "ChannelInfo": {
+  "description": "Channel configuration status.",
+  "type": "object",
+  "properties": {
+   "channel": {
+    "type": "string",
+    "enum": [
+     "slack"
+    ],
+    "description": "Channel name."
+   },
+   "description": {
+    "type": "string",
+    "description": "Human-readable description."
+   },
+   "configured": {
+    "type": "boolean",
+    "description": "Whether the channel is configured and available."
+   },
+   "config_hint": {
+    "type": "string",
+    "description": "Configuration hints for the channel."
+   }
+  },
+  "required": [
+   "channel",
+   "description",
+   "configured",
+   "config_hint"
+  ]
+ },
+ "Citation": {
+  "type": "object",
+  "properties": {
+   "at": {
+    "type": "string"
+   },
+   "quote": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "at",
+   "quote"
+  ]
+ },
+ "CodeExcerpt": {
+  "type": "object",
+  "properties": {
+   "lines": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "n": {
+       "type": "number"
+      },
+      "text": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "n",
+      "text"
+     ]
+    }
+   },
+   "gap": {
+    "type": "object",
+    "properties": {
+     "from": {
+      "type": "number"
+     },
+     "to": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "from",
+     "to"
+    ],
+    "description": "Lines left out of a construct too long to show whole."
+   }
+  },
+  "required": [
+   "lines"
+  ]
+ },
+ "ComparisonResult": {
+  "description": "Two runs' counts compared: the differences, and one sentence saying them.",
+  "type": "object",
+  "properties": {
+   "finding_delta": {
+    "type": "number",
+    "description": "Findings of the latest run minus the baseline's."
+   },
+   "opportunity_delta": {
+    "type": "number",
+    "description": "Opportunities of the latest run minus the baseline's."
+   },
+   "summary": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "finding_delta",
+   "opportunity_delta",
+   "summary"
+  ]
+ },
+ "ConnectionGroup": {
+  "description": "An entity's connections of one kind: the relationships of one type, one way.",
+  "type": "object",
+  "properties": {
+   "direction": {
+    "type": "string",
+    "enum": [
+     "out",
+     "in"
+    ]
+   },
+   "type": {
+    "type": "string",
+    "enum": [
+     "imports",
+     "exports",
+     "calls",
+     "contains",
+     "implements",
+     "extends",
+     "overrides",
+     "references",
+     "instantiates",
+     "uses_model",
+     "uses_tool",
+     "has_prompt",
+     "invokes_agent",
+     "retrieves_from",
+     "embeds_with",
+     "evaluates_with",
+     "queries_table",
+     "writes_to",
+     "reads_from",
+     "migrates",
+     "depends_on",
+     "deploys_to",
+     "routes_to",
+     "caches",
+     "load_balances",
+     "scales_with",
+     "owns",
+     "maintains",
+     "reviews",
+     "triggers",
+     "produces",
+     "consumes",
+     "transforms",
+     "monitors",
+     "alerts_on",
+     "supersedes",
+     "conflicts_with",
+     "enables",
+     "blocks",
+     "tests",
+     "validates",
+     "authenticates",
+     "rate_limits"
+    ]
+   },
+   "label": {
+    "type": "string",
+    "description": "What they are in words, said from the entity: `Imports`, `Imported by`."
+   },
+   "total": {
+    "type": "number",
+    "description": "How many there are in all."
+   },
+   "connections": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "relationship": {
+       "$ref": "#/components/schemas/Relationship"
+      },
+      "entity": {
+       "$ref": "#/components/schemas/Entity"
+      }
+     },
+     "required": [
+      "relationship",
+      "entity"
+     ]
+    },
+    "description": "Those asked for, by the qualified name of the entity at the other end."
+   }
+  },
+  "required": [
+   "direction",
+   "type",
+   "label",
+   "total",
+   "connections"
+  ]
+ },
+ "CoverageReport": {
+  "description": "Coverage as every surface reports it (API, CLI --json, MCP): one shape.",
+  "type": "object",
+  "properties": {
+   "recorded": {
+    "type": "boolean",
+    "description": "Whether the analysis recorded what it checked (one stored before the record existed did not)."
+   },
+   "complete": {
+    "type": [
+     "boolean",
+     "null"
+    ],
+    "description": "Every rule ran; null when not recorded."
+   },
+   "conclusive": {
+    "type": [
+     "boolean",
+     "null"
+    ],
+    "description": "No analyzer failed, no rule lacked required evidence and none ran on part of it; null when not recorded."
+   },
+   "rules": {
+    "type": [
+     "object",
+     "null"
+    ],
+    "properties": {
+     "run": {
+      "type": "number"
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "run",
+     "total"
+    ],
+    "description": "Rules that ran, of the rules the analysis had (every rule, less those in `not_asked`); null when not recorded."
+   },
+   "failed": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "error": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "error"
+     ]
+    },
+    "description": "Analyzers that could not finish, and why."
+   },
+   "not_run": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Analyzers left out on purpose."
+   },
+   "disabled_rules": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Rules turned off."
+   },
+   "evidence_skipped": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "rule_id": {
+       "type": "string"
+      },
+      "need_id": {
+       "type": "string"
+      },
+      "state": {
+       "type": "string",
+       "enum": [
+        "failed",
+        "unavailable"
+       ]
+      },
+      "reason": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "rule_id",
+      "need_id",
+      "state",
+      "reason"
+     ]
+    },
+    "description": "Rules skipped because required evidence was unavailable, in the report's own spelling."
+   },
+   "evidence_partial": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/RuleNeed"
+    },
+    "description": "Rules that ran on evidence that shows what is there but not what is not: what they did not find was not checked."
+   },
+   "asked": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "What the analysis asked outside the repository, each in a sentence."
+   },
+   "not_asked": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/RuleNeed"
+    },
+    "description": "Rules that were no part of the analysis, reading evidence it did not ask for: not counted in `rules`, and named here."
+   },
+   "not_assessed": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "rule_id": {
+       "type": "string"
+      },
+      "files": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "reason": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "rule_id",
+      "files",
+      "reason"
+     ]
+    },
+    "description": "Files a rule ran over but could not judge, and why: what it did not find there was not checked."
+   },
+   "code": {
+    "type": [
+     "object",
+     "null"
+    ],
+    "properties": {
+     "files": {
+      "type": "number"
+     },
+     "read": {
+      "type": "number"
+     },
+     "unread": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "number"
+      }
+     },
+     "unknown": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "number"
+      }
+     }
+    },
+    "required": [
+     "files",
+     "read",
+     "unread"
+    ],
+    "description": "The project's source files, how many the rules that read code read, and those they did not by language; null when not recorded."
+   },
+   "unreadable": {
+    "type": [
+     "object",
+     "null"
+    ],
+    "properties": {
+     "count": {
+      "type": "number"
+     },
+     "files": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/UnreadableFile"
+      }
+     }
+    },
+    "required": [
+     "count",
+     "files"
+    ],
+    "description": "The files that could not be read, whatever their role: how many, and the first of them by name with why; null when every file was, or it was not recorded."
+   },
+   "product_lines": {
+    "type": [
+     "number",
+     "null"
+    ],
+    "description": "Lines of product source code the analysis read (what the health index is divided over); null when not recorded."
+   },
+   "summary": {
+    "type": "string",
+    "description": "All of it, in words."
+   }
+  },
+  "required": [
+   "recorded",
+   "complete",
+   "conclusive",
+   "rules",
+   "failed",
+   "not_run",
+   "disabled_rules",
+   "evidence_skipped",
+   "evidence_partial",
+   "asked",
+   "not_asked",
+   "not_assessed",
+   "code",
+   "unreadable",
+   "product_lines",
+   "summary"
+  ]
+ },
+ "DebateRound": {
+  "type": "object",
+  "properties": {
+   "lookups": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/Lookup"
+    },
+    "description": "What the repository was asked for this round (the first round's are chosen by rule; later ones were asked for by the debaters)."
+   },
+   "evidence": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "What was shown that had not been shown before, one label each (e.g. `definition of keep at src/a.ts:12-30`)."
+   },
+   "challenge": {
+    "type": "object",
+    "properties": {
+     "stands": {
+      "type": "boolean",
+      "description": "The verdict stands against this evidence."
+     },
+     "verdict": {
+      "type": "string",
+      "enum": [
+       "confirmed",
+       "likely_false_positive",
+       "unclear"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     },
+     "cites": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Citation"
+      }
+     },
+     "ungrounded": {
+      "type": "boolean",
+      "description": "It proposed another verdict without citing a line it was shown, twice: an objection that is not grounded does not count."
+     }
+    },
+    "required": [
+     "stands",
+     "verdict",
+     "reason",
+     "cites"
+    ],
+    "description": "The challenger's answer; absent when the exchange failed."
+   },
+   "defense": {
+    "type": "object",
+    "properties": {
+     "concedes": {
+      "type": "boolean"
+     },
+     "reason": {
+      "type": "string"
+     },
+     "cites": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Citation"
+      }
+     },
+     "ungrounded": {
+      "type": "boolean",
+      "description": "It held without citing a line it was shown, twice: a defense that is not grounded counts as conceding."
+     }
+    },
+    "required": [
+     "concedes",
+     "reason",
+     "cites"
+    ],
+    "description": "The answer to a challenge: conceding, or holding with the lines that answer it."
+   }
+  },
+  "required": [
+   "lookups",
+   "evidence"
+  ]
+ },
+ "DeliveryLogEntry": {
+  "description": "A single webhook delivery log entry.",
+  "type": "object",
+  "properties": {
+   "attempts": {
+    "type": "number"
+   },
+   "webhook_id": {
+    "type": "string"
+   },
+   "event": {
+    "type": "string",
+    "enum": [
+     "analysis.complete",
+     "analysis.failed",
+     "opportunity.created",
+     "opportunity.updated",
+     "outcome.validated",
+     "outcome.regressed",
+     "outcome.grown",
+     "report.generated"
+    ]
+   },
+   "timestamp": {
+    "type": "string"
+   },
+   "status": {
+    "type": "string",
+    "enum": [
+     "success",
+     "failure"
+    ]
+   },
+   "response_code": {
+    "type": "number"
+   },
+   "duration_ms": {
+    "type": "number",
+    "description": "Duration of the delivery attempt in milliseconds."
+   },
+   "error": {
+    "type": "string",
+    "description": "Error message when the delivery failed."
+   }
+  },
+  "required": [
+   "webhook_id",
+   "event",
+   "timestamp",
+   "status"
+  ]
+ },
+ "DeliveryResult": {
+  "description": "Result returned by `deliverWebhook`.",
+  "type": "object",
+  "properties": {
+   "success": {
+    "type": "boolean",
+    "description": "Whether the HTTP request succeeded (2xx status)."
+   },
+   "status_code": {
+    "type": "number",
+    "description": "HTTP status code, or `undefined` when the request never completed."
+   },
+   "duration_ms": {
+    "type": "number",
+    "description": "Wall-clock duration of the delivery attempt in milliseconds."
+   },
+   "error": {
+    "type": "string",
+    "description": "Error message when the delivery failed."
+   },
+   "retry_after_s": {
+    "type": "number",
+    "description": "Seconds the receiver asked us to wait (Retry-After)."
+   },
+   "attempts": {
+    "type": "number",
+    "description": "Attempts made (1 = no retry)."
+   }
+  },
+  "required": [
+   "success",
+   "duration_ms"
+  ]
+ },
+ "EffortEstimate": {
+  "type": "object",
+  "properties": {
+   "t_shirt": {
+    "type": "string",
+    "enum": [
+     "xs",
+     "s",
+     "m",
+     "l",
+     "xl"
+    ],
+    "description": "Rough t-shirt size."
+   },
+   "skills_required": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Skills / expertise areas required."
+   },
+   "dependencies": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "IDs of prerequisite opportunities."
+   },
+   "estimated_hours": {
+    "type": "number",
+    "description": "Estimated engineering hours."
+   },
+   "estimated_days": {
+    "type": "number",
+    "description": "Estimated calendar days."
+   }
+  },
+  "required": [
+   "t_shirt",
+   "skills_required",
+   "dependencies"
+  ]
+ },
+ "Entity": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string",
+    "description": "Globally unique identifier (UUID v4)."
+   },
+   "type": {
+    "type": "string",
+    "enum": [
+     "function",
+     "file",
+     "repository",
+     "class",
+     "module",
+     "endpoint",
+     "prompt",
+     "agent",
+     "tool",
+     "model",
+     "dataset",
+     "table",
+     "collection",
+     "query",
+     "index",
+     "dependency",
+     "config",
+     "secret",
+     "mcp_server",
+     "mcp_tool",
+     "mcp_resource",
+     "workflow",
+     "pipeline",
+     "job",
+     "step",
+     "user",
+     "team",
+     "organization",
+     "incident",
+     "alert",
+     "cost_metric",
+     "business_metric",
+     "performance_metric",
+     "infrastructure_resource",
+     "deployment",
+     "environment",
+     "experiment",
+     "feature_flag",
+     "evaluation",
+     "document",
+     "adr",
+     "rfc",
+     "api_contract"
+    ],
+    "description": "Discriminated entity type."
+   },
+   "name": {
+    "type": "string",
+    "description": "Short human-readable name."
+   },
+   "qualified_name": {
+    "type": "string",
+    "description": "Fully qualified name (e.g. `repo:file:class:method`)."
+   },
+   "source": {
+    "type": "string",
+    "description": "Identifier of the collector that produced this entity."
+   },
+   "properties": {
+    "type": "object",
+    "additionalProperties": {},
+    "description": "Arbitrary key-value properties specific to the entity type."
+   },
+   "tags": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Free-form tags for filtering and grouping."
+   },
+   "created_at": {
+    "type": "string",
+    "description": "ISO-8601 creation timestamp."
+   },
+   "updated_at": {
+    "type": "string",
+    "description": "ISO-8601 last-update timestamp."
+   },
+   "last_seen_at": {
+    "type": "string",
+    "description": "ISO-8601 timestamp of when this entity was last observed."
+   },
+   "description": {
+    "type": "string",
+    "description": "Optional longer description."
+   },
+   "source_location": {
+    "$ref": "#/components/schemas/SourceLocationRef",
+    "description": "Where in the source tree this entity was found."
+   }
+  },
+  "required": [
+   "id",
+   "type",
+   "name",
+   "qualified_name",
+   "source",
+   "properties",
+   "tags",
+   "created_at",
+   "updated_at",
+   "last_seen_at"
+  ]
+ },
+ "ErrorResponse": {
+  "description": "What a refusal or a failure is answered with.",
+  "type": "object",
+  "properties": {
+   "error": {
+    "type": "string",
+    "description": "HTTP's name for the status."
+   },
+   "message": {
+    "type": "string",
+    "description": "What is wrong, in words written for whoever asked."
+   },
+   "code": {
+    "type": "string",
+    "description": "The reason, for a program, where there is one (e.g. UNKNOWN_PROJECT)."
+   },
+   "statusCode": {
+    "type": "number"
+   },
+   "requestId": {
+    "type": "string",
+    "description": "The request in the server's log."
+   },
+   "retryAfter": {
+    "type": "number",
+    "description": "Of a 429: the seconds until it is worth asking again, as the `Retry-After` header says it."
+   }
+  },
+  "required": [
+   "error",
+   "message"
+  ]
+ },
+ "EstimatedImpact": {
+  "type": "object",
+  "properties": {
+   "summary": {
+    "type": "string",
+    "description": "One-line summary of the impact."
+   },
+   "quantification": {
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/QuantifiedImpact"
+     },
+     {
+      "type": "object",
+      "properties": {
+       "status": {
+        "type": "string",
+        "enum": [
+         "not_quantified"
+        ]
+       },
+       "missing_data": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "description": "Which data would allow quantification (e.g. \"LLM usage from Langfuse\")."
+       }
+      },
+      "required": [
+       "status",
+       "missing_data"
+      ]
+     }
+    ],
+    "description": "Evidence-based quantification, or an explicit statement that there is none."
+   },
+   "metrics": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/ImpactMetric"
+    },
+    "description": "Quantified metrics affected by this opportunity."
+   },
+   "affected_services": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Service names affected."
+   },
+   "affected_users": {
+    "type": "string",
+    "description": "Description of affected user segment."
+   },
+   "business_value": {
+    "type": "string",
+    "description": "Qualitative business value statement."
+   },
+   "interest_rate": {
+    "type": "string",
+    "description": "Cost of inaction per unit time (compound interest metaphor)."
+   }
+  }
+ },
+ "Evidence": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string",
+    "description": "Globally unique identifier (UUID v4)."
+   },
+   "type": {
+    "type": "string",
+    "enum": [
+     "code",
+     "test",
+     "telemetry",
+     "metric",
+     "trace",
+     "log",
+     "review",
+     "ticket",
+     "benchmark",
+     "historical"
+    ],
+    "description": "Kind of evidence."
+   },
+   "source": {
+    "type": "string",
+    "description": "Human-readable source label (e.g. collector or analyzer ID)."
+   },
+   "description": {
+    "type": "string",
+    "description": "Natural language description of the evidence."
+   },
+   "entity_ids": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "IDs of knowledge-graph entities this evidence relates to."
+   },
+   "collected_at": {
+    "type": "string",
+    "description": "ISO-8601 timestamp of when this evidence was collected."
+   },
+   "confidence": {
+    "type": "number",
+    "description": "Confidence in the evidence quality (0–1)."
+   },
+   "data": {
+    "type": "object",
+    "additionalProperties": {},
+    "description": "Arbitrary structured data payload."
+   }
+  },
+  "required": [
+   "id",
+   "type",
+   "source",
+   "description",
+   "entity_ids",
+   "collected_at",
+   "confidence"
+  ]
+ },
+ "EvidenceCoverageSkip": {
+  "type": "object",
+  "properties": {
+   "ruleId": {
+    "type": "string"
+   },
+   "needId": {
+    "type": "string"
+   },
+   "state": {
+    "type": "string",
+    "enum": [
+     "failed",
+     "unavailable"
+    ]
+   },
+   "reason": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "ruleId",
+   "needId",
+   "state",
+   "reason"
+  ]
+ },
+ "EvidencePartial": {
+  "description": "A rule that ran on evidence that can show what is there, not what is not.",
+  "type": "object",
+  "properties": {
+   "ruleId": {
+    "type": "string"
+   },
+   "needId": {
+    "type": "string"
+   },
+   "reason": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "ruleId",
+   "needId",
+   "reason"
+  ]
+ },
+ "ExplanationOutcome": {
+  "description": "What the reasoning step of a run did.",
+  "type": "object",
+  "properties": {
+   "requested": {
+    "type": "boolean",
+    "description": "Whether the run asked for the model's readings (the request, or the analysis default)."
+   },
+   "considered": {
+    "type": "number",
+    "description": "Open opportunities the step covered (every one: decided opportunities are not asked about again)."
+   },
+   "explained": {
+    "type": "number",
+    "description": "Explanations written by the model in this run."
+   },
+   "reused": {
+    "type": "number",
+    "description": "Explanations kept from an earlier run: the same input, so the model was not asked again."
+   },
+   "failed": {
+    "type": "number"
+   },
+   "stale_dropped": {
+    "type": "number",
+    "description": "Explanations dropped because what they described changed."
+   },
+   "model": {
+    "type": "string",
+    "description": "The model that answered."
+   },
+   "error": {
+    "type": "string",
+    "description": "Why the step did not run, or the first failure."
+   },
+   "failures": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "opportunity_id": {
+       "type": "string"
+      },
+      "error": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "opportunity_id",
+      "error"
+     ]
+    },
+    "description": "Each opportunity left without an explanation by a failure, and why (the next run tries again)."
+   },
+   "duration_ms": {
+    "type": "number",
+    "description": "How long the step took in this run, in milliseconds, when the model was asked: part of the run's duration, and most of it on a first run."
+   },
+   "usage": {
+    "type": "object",
+    "properties": {
+     "input_tokens": {
+      "type": "number"
+     },
+     "output_tokens": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "input_tokens",
+     "output_tokens"
+    ],
+    "description": "Tokens the model was sent and wrote in this run, every part together (none when everything was reused)."
+   },
+   "debate": {
+    "type": "object",
+    "properties": {
+     "debated": {
+      "type": "number"
+     },
+     "reused": {
+      "type": "number"
+     },
+     "upheld": {
+      "type": "number"
+     },
+     "changed": {
+      "type": "number"
+     },
+     "disputed": {
+      "type": "number"
+     },
+     "unresolved": {
+      "type": "number"
+     },
+     "stale_dropped": {
+      "type": "number"
+     },
+     "error": {
+      "type": "string",
+      "description": "The first failure, when a debate could not finish (the next run holds it again)."
+     }
+    },
+    "required": [
+     "debated",
+     "reused",
+     "upheld",
+     "changed",
+     "disputed",
+     "unresolved",
+     "stale_dropped"
+    ],
+    "description": "The debate on verdicts: how many the model debated in this run, how many debates were kept from an earlier one (the code they read unchanged) or dropped (it changed), and how the debated verdicts of the open opportunities stand, whichever run debated them."
+   },
+   "brief": {
+    "type": "object",
+    "properties": {
+     "status": {
+      "type": "string",
+      "enum": [
+       "failed",
+       "none",
+       "reused",
+       "written"
+      ]
+     },
+     "error": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "status"
+    ],
+    "description": "What happened to the analysis brief (requested runs only); `none` when no opportunity was open."
+   }
+  },
+  "required": [
+   "requested",
+   "considered",
+   "explained",
+   "reused",
+   "failed",
+   "stale_dropped"
+  ]
+ },
+ "FailedRun": {
+  "description": "A run that did not complete, and why.",
+  "type": "object",
+  "properties": {
+   "status": {
+    "type": "string",
+    "enum": [
+     "error"
+    ]
+   },
+   "error": {
+    "type": "string"
+   },
+   "findingCount": {
+    "type": "number",
+    "enum": [
+     0
+    ]
+   },
+   "opportunityCount": {
+    "type": "number",
+    "enum": [
+     0
+    ]
+   },
+   "id": {
+    "type": "string",
+    "description": "Unique run identifier."
+   },
+   "startedAt": {
+    "type": "string",
+    "description": "ISO-8601 timestamp of when the analysis started."
+   },
+   "completedAt": {
+    "type": "string",
+    "description": "ISO-8601 timestamp of when the analysis completed."
+   },
+   "durationMs": {
+    "type": "number",
+    "description": "Duration in milliseconds."
+   },
+   "includeReasoning": {
+    "type": "boolean",
+    "description": "Whether reasoning was included."
+   }
+  },
+  "required": [
+   "status",
+   "error",
+   "findingCount",
+   "opportunityCount",
+   "id",
+   "startedAt",
+   "completedAt",
+   "durationMs",
+   "includeReasoning"
+  ]
+ },
+ "Finding": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string",
+    "description": "Globally unique identifier (UUID v4)."
+   },
+   "analyzer_id": {
+    "type": "string",
+    "description": "Identifier of the analyzer that produced this finding."
+   },
+   "title": {
+    "type": "string",
+    "description": "Human-readable title."
+   },
+   "description": {
+    "type": "string",
+    "description": "Detailed description of the finding."
+   },
+   "severity": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info"
+    ],
+    "description": "Severity / priority."
+   },
+   "category": {
+    "type": "string",
+    "enum": [
+     "performance",
+     "accessibility",
+     "architecture",
+     "security",
+     "cost",
+     "ai_quality",
+     "reliability",
+     "ux",
+     "privacy",
+     "compliance",
+     "developer_experience",
+     "product",
+     "data",
+     "documentation",
+     "infrastructure"
+    ],
+    "description": "High-level category."
+   },
+   "evidence": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/Evidence"
+    },
+    "description": "Supporting evidence."
+   },
+   "locations": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/SourceLocation"
+    },
+    "description": "Relevant source locations."
+   },
+   "confidence": {
+    "type": "number",
+    "description": "Analyzer's confidence in this finding (0–1)."
+   },
+   "tags": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Tags for filtering and grouping."
+   },
+   "created_at": {
+    "type": "string",
+    "description": "ISO-8601 creation timestamp."
+   },
+   "suggested_fix": {
+    "type": "string",
+    "description": "Optional suggestion for how to fix the issue."
+   },
+   "estimated_impact": {
+    "$ref": "#/components/schemas/EstimatedImpact",
+    "description": "Partial impact estimate (may be incomplete at finding stage)."
+   },
+   "metadata": {
+    "type": "object",
+    "additionalProperties": {},
+    "description": "Arbitrary structured metadata from the analyzer."
+   }
+  },
+  "required": [
+   "id",
+   "analyzer_id",
+   "title",
+   "description",
+   "severity",
+   "category",
+   "evidence",
+   "locations",
+   "confidence",
+   "tags",
+   "created_at"
+  ]
+ },
+ "FindingDebate": {
+  "type": "object",
+  "properties": {
+   "outcome": {
+    "type": "string",
+    "enum": [
+     "upheld",
+     "changed",
+     "disputed",
+     "unresolved"
+    ]
+   },
+   "first": {
+    "type": "object",
+    "properties": {
+     "verdict": {
+      "type": "string",
+      "enum": [
+       "confirmed",
+       "likely_false_positive",
+       "unclear"
+      ]
+     },
+     "reason": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "verdict",
+     "reason"
+    ],
+    "description": "The first reading, before the debate."
+   },
+   "rounds": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/DebateRound"
+    }
+   },
+   "model": {
+    "type": "string"
+   },
+   "generated_at": {
+    "type": "string"
+   },
+   "input_hash": {
+    "type": "string",
+    "description": "SHA-256 of the reading it debated and every piece of evidence shown: the debate stands while they are unchanged."
+   },
+   "error": {
+    "type": "string",
+    "description": "Why the debate could not finish, when unresolved."
+   }
+  },
+  "required": [
+   "outcome",
+   "first",
+   "rounds",
+   "model",
+   "generated_at",
+   "input_hash"
+  ]
+ },
+ "FindingReading": {
+  "type": "object",
+  "properties": {
+   "location": {
+    "type": "string"
+   },
+   "verdict": {
+    "type": "string",
+    "enum": [
+     "confirmed",
+     "likely_false_positive",
+     "unclear"
+    ]
+   },
+   "reason": {
+    "type": "string"
+   },
+   "debate": {
+    "$ref": "#/components/schemas/FindingDebate"
+   }
+  },
+  "required": [
+   "location",
+   "verdict",
+   "reason"
+  ]
+ },
+ "FindingsCounted": {
+  "description": "What a listing of findings counts, under the filter the listing is asked by: how many it holds, and of each thing it can be narrowed by (how severe, the category, the analyzer, the rule) how many findings each value has with every other part of the filter kept. So the counts beside a list are the list's, and what a choice offers is what choosing it would give: asked for one directory, the rules are those that found something there, and with one of them chosen the others are still offered.",
+  "type": "object",
+  "properties": {
+   "total": {
+    "type": "number"
+   },
+   "by_severity": {
+    "type": "object",
+    "additionalProperties": {
+     "type": "number"
+    }
+   },
+   "by_category": {
+    "type": "object",
+    "additionalProperties": {
+     "type": "number"
+    }
+   },
+   "by_analyzer": {
+    "type": "object",
+    "additionalProperties": {
+     "type": "number"
+    }
+   },
+   "by_rule": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/RuleFound"
+    },
+    "description": "The rules that found something, the one with the most findings first."
+   }
+  },
+  "required": [
+   "total",
+   "by_severity",
+   "by_category",
+   "by_analyzer",
+   "by_rule"
+  ]
+ },
+ "Fix": {
+  "description": "What hands an opportunity to a coding agent: the prompt, and the repository on GitHub it is of, when it is there.",
+  "type": "object",
+  "properties": {
+   "prompt": {
+    "type": "string"
+   },
+   "github": {
+    "type": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "required": [
+   "prompt",
+   "github"
+  ]
+ },
+ "GateHit": {
+  "description": "An open opportunity the gate fails on or warns about.",
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string",
+    "description": "The opportunity."
+   },
+   "title": {
+    "type": "string"
+   },
+   "severity": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info"
+    ]
+   },
+   "category": {
+    "type": "string",
+    "enum": [
+     "performance",
+     "accessibility",
+     "architecture",
+     "security",
+     "cost",
+     "ai_quality",
+     "reliability",
+     "ux",
+     "privacy",
+     "compliance",
+     "developer_experience",
+     "product",
+     "data",
+     "documentation",
+     "infrastructure"
+    ]
+   },
+   "rule": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "The rule that found it, when it names one."
+   },
+   "threshold": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info"
+    ],
+    "description": "The threshold it reached."
+   },
+   "stated_by": {
+    "type": "string",
+    "enum": [
+     "project",
+     "category",
+     "rule"
+    ],
+    "description": "Where that threshold is stated."
+   }
+  },
+  "required": [
+   "id",
+   "title",
+   "severity",
+   "category",
+   "rule",
+   "threshold",
+   "stated_by"
+  ]
+ },
+ "GateLevels": {
+  "type": "object",
+  "properties": {
+   "fail_on": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info",
+     "none"
+    ],
+    "description": "At or above this severity an open opportunity fails the gate."
+   },
+   "warn_on": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info",
+     "none"
+    ],
+    "description": "At or above this severity (and below `fail_on`) it warns."
+   }
+  }
+ },
+ "GateRules": {
+  "type": "object",
+  "properties": {
+   "fail_on": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info",
+     "none"
+    ],
+    "description": "At or above this severity an open opportunity fails the gate (default `high`)."
+   },
+   "warn_on": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info",
+     "none"
+    ],
+    "description": "At or above this severity, and below `fail_on`, an open opportunity warns (default `medium`)."
+   },
+   "categories": {
+    "type": "object",
+    "properties": {
+     "performance": {
+      "$ref": "#/components/schemas/GateLevels"
+     },
+     "accessibility": {
+      "$ref": "#/components/schemas/GateLevels"
+     },
+     "architecture": {
+      "$ref": "#/components/schemas/GateLevels"
+     },
+     "security": {
+      "$ref": "#/components/schemas/GateLevels"
+     },
+     "cost": {
+      "$ref": "#/components/schemas/GateLevels"
+     },
+     "ai_quality": {
+      "$ref": "#/components/schemas/GateLevels"
+     },
+     "reliability": {
+      "$ref": "#/components/schemas/GateLevels"
+     },
+     "ux": {
+      "$ref": "#/components/schemas/GateLevels"
+     },
+     "privacy": {
+      "$ref": "#/components/schemas/GateLevels"
+     },
+     "compliance": {
+      "$ref": "#/components/schemas/GateLevels"
+     },
+     "developer_experience": {
+      "$ref": "#/components/schemas/GateLevels"
+     },
+     "product": {
+      "$ref": "#/components/schemas/GateLevels"
+     },
+     "data": {
+      "$ref": "#/components/schemas/GateLevels"
+     },
+     "documentation": {
+      "$ref": "#/components/schemas/GateLevels"
+     },
+     "infrastructure": {
+      "$ref": "#/components/schemas/GateLevels"
+     }
+    },
+    "description": "Thresholds of a category's opportunities."
+   },
+   "rules": {
+    "type": "object",
+    "additionalProperties": {
+     "$ref": "#/components/schemas/GateLevels"
+    },
+    "description": "Thresholds of one rule's opportunity, by rule ID (`security.sql-injection`)."
+   }
+  },
+  "required": [
+   "fail_on",
+   "warn_on",
+   "categories",
+   "rules"
+  ]
+ },
+ "GateRulesInForce": {
+  "description": "Where the rules in force come from.",
+  "type": "object",
+  "properties": {
+   "rules": {
+    "$ref": "#/components/schemas/GateRules"
+   },
+   "source": {
+    "type": "string",
+    "enum": [
+     "default",
+     "repository",
+     "run"
+    ],
+    "description": "`default`: the project states none; `repository`: its configuration file; `run`: this run's `--fail-on`, over either."
+   },
+   "file": {
+    "type": "string",
+    "description": "The configuration file they were read from, relative to the project root."
+   },
+   "problem": {
+    "type": "string",
+    "description": "Why the project's own rules could not be read, when they could not: the gate then fails, saying so."
+   }
+  },
+  "required": [
+   "rules",
+   "source"
+  ]
+ },
+ "GitCredentialInfo": {
+  "type": "object",
+  "properties": {
+   "host": {
+    "type": "string"
+   },
+   "username": {
+    "type": "string"
+   },
+   "createdAt": {
+    "type": "string"
+   },
+   "updatedAt": {
+    "type": "string"
+   },
+   "createdBy": {
+    "type": "string"
+   },
+   "lastUsedAt": {
+    "type": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "required": [
+   "host",
+   "username",
+   "createdAt",
+   "updatedAt",
+   "createdBy",
+   "lastUsedAt"
+  ]
+ },
+ "Impact": {
+  "type": "object",
+  "properties": {
+   "summary": {
+    "type": "string",
+    "description": "One-line summary of the impact."
+   },
+   "metrics": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/ImpactMetric"
+    },
+    "description": "Quantified metrics affected by this opportunity."
+   },
+   "affected_services": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Service names affected."
+   },
+   "quantification": {
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/QuantifiedImpact"
+     },
+     {
+      "type": "object",
+      "properties": {
+       "status": {
+        "type": "string",
+        "enum": [
+         "not_quantified"
+        ]
+       },
+       "missing_data": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "description": "Which data would allow quantification (e.g. \"LLM usage from Langfuse\")."
+       }
+      },
+      "required": [
+       "status",
+       "missing_data"
+      ]
+     }
+    ],
+    "description": "Evidence-based quantification, or an explicit statement that there is none."
+   },
+   "affected_users": {
+    "type": "string",
+    "description": "Description of affected user segment."
+   },
+   "business_value": {
+    "type": "string",
+    "description": "Qualitative business value statement."
+   },
+   "interest_rate": {
+    "type": "string",
+    "description": "Cost of inaction per unit time (compound interest metaphor)."
+   }
+  },
+  "required": [
+   "summary",
+   "metrics",
+   "affected_services"
+  ]
+ },
+ "ImpactMetric": {
+  "type": "object",
+  "properties": {
+   "name": {
+    "type": "string"
+   },
+   "current_value": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "type": "number"
+     }
+    ]
+   },
+   "expected_value": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "type": "number"
+     }
+    ]
+   },
+   "change_percent": {
+    "type": "number"
+   },
+   "direction": {
+    "type": "string",
+    "enum": [
+     "increase",
+     "decrease",
+     "unchanged"
+    ]
+   }
+  },
+  "required": [
+   "name"
+  ]
+ },
+ "InboxItem": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "title": {
+    "type": "string"
+   },
+   "severity": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info"
+    ]
+   },
+   "category": {
+    "type": "string",
+    "enum": [
+     "performance",
+     "accessibility",
+     "architecture",
+     "security",
+     "cost",
+     "ai_quality",
+     "reliability",
+     "ux",
+     "privacy",
+     "compliance",
+     "developer_experience",
+     "product",
+     "data",
+     "documentation",
+     "infrastructure"
+    ]
+   },
+   "status": {
+    "type": "string",
+    "enum": [
+     "rejected",
+     "proposed",
+     "accepted",
+     "in_progress",
+     "implemented",
+     "validated",
+     "archived"
+    ]
+   },
+   "ranking": {
+    "$ref": "#/components/schemas/Ranking",
+    "description": "Where it ranks among the open ones and what its priority is made of."
+   },
+   "confidence": {
+    "type": "number"
+   },
+   "effort_hours": {
+    "type": [
+     "number",
+     "null"
+    ]
+   },
+   "places": {
+    "type": "number",
+    "description": "How many places it was found in, and the first of them, named: `src/a.ts:12`, `SECURITY.md (missing)`."
+   },
+   "first_place": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "why": {
+    "type": "string",
+    "description": "Why it stands in its section, in a sentence."
+   },
+   "action": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "enum": [
+     "fix",
+     "analyze",
+     "decide",
+     null
+    ]
+   },
+   "next": {
+    "type": "string",
+    "description": "The action in words, for a surface that has no button for it; empty when nothing is asked."
+   }
+  },
+  "required": [
+   "id",
+   "title",
+   "severity",
+   "category",
+   "status",
+   "ranking",
+   "confidence",
+   "effort_hours",
+   "places",
+   "first_place",
+   "why",
+   "action",
+   "next"
+  ]
+ },
+ "InboxSection": {
+  "type": "object",
+  "properties": {
+   "key": {
+    "type": "string",
+    "enum": [
+     "verified",
+     "came_back",
+     "fails_gate",
+     "to_decide",
+     "to_fix",
+     "to_verify",
+     "to_know",
+     "gone"
+    ]
+   },
+   "title": {
+    "type": "string"
+   },
+   "says": {
+    "type": "string"
+   },
+   "items": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/InboxItem"
+    },
+    "description": "In rank order; the closed ones by severity."
+   }
+  },
+  "required": [
+   "key",
+   "title",
+   "says",
+   "items"
+  ]
+ },
+ "IssueHostView": {
+  "description": "A host's token as it is listed: whose it is and since when, never the token.",
+  "type": "object",
+  "properties": {
+   "host": {
+    "type": "string"
+   },
+   "api_url": {
+    "type": "string"
+   },
+   "created_at": {
+    "type": "string"
+   },
+   "created_by": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "host",
+   "api_url",
+   "created_at",
+   "created_by"
+  ]
+ },
+ "Judged": {
+  "description": "What reviewers judged of a rule's findings, read against the code: true, false, or true as written and arguable as a problem.",
+  "type": "object",
+  "properties": {
+   "true_positive": {
+    "type": "number"
+   },
+   "false_positive": {
+    "type": "number"
+   },
+   "debatable": {
+    "type": "number"
+   }
+  },
+  "required": [
+   "true_positive",
+   "false_positive",
+   "debatable"
+  ]
+ },
+ "KnownName": {
+  "description": "What the rest of the world calls a problem: the names people search for (\"SSRF\"), and the entries of the catalogs other tools report by (`CWE-918`, `WCAG 1.1.1`). An entry has an address in its catalog and a tag that readers of SARIF know, said here once so that no surface makes its own.",
+  "type": "object",
+  "properties": {
+   "name": {
+    "type": "string"
+   },
+   "address": {
+    "type": "string",
+    "description": "Where its catalog describes it, for an entry of one."
+   },
+   "tag": {
+    "type": "string",
+    "description": "As readers of SARIF (GitHub code scanning) know an entry of a catalog."
+   }
+  },
+  "required": [
+   "name"
+  ]
+ },
+ "Lines": {
+  "description": "Lines of a file, from one to another.",
+  "type": "object",
+  "properties": {
+   "from": {
+    "type": "number"
+   },
+   "to": {
+    "type": "number"
+   }
+  },
+  "required": [
+   "from",
+   "to"
+  ]
+ },
+ "ListedEntity": {
+  "description": "An entity as a listing gives it: with how many entities depend on it directly.",
+  "allOf": [
+   {
+    "$ref": "#/components/schemas/Entity"
+   },
+   {
+    "type": "object",
+    "properties": {
+     "dependents": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "dependents"
+    ]
+   }
+  ]
+ },
+ "Liveness": {
+  "description": "A server that answers, as it says so.",
+  "type": "object",
+  "properties": {
+   "status": {
+    "type": "string",
+    "enum": [
+     "ok"
+    ]
+   },
+   "timestamp": {
+    "type": "string"
+   },
+   "uptime": {
+    "type": "number"
+   },
+   "version": {
+    "type": "string"
+   },
+   "commit": {
+    "type": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "required": [
+   "status",
+   "timestamp",
+   "uptime",
+   "version",
+   "commit"
+  ]
+ },
+ "Lookup": {
+  "type": "object",
+  "properties": {
+   "kind": {
+    "type": "string",
+    "enum": [
+     "definition",
+     "mentions"
+    ]
+   },
+   "term": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "kind",
+   "term"
+  ]
+ },
+ "MaturityScore": {
+  "description": "The score of one dimension of the health index, with what it was computed from. A score is a count of findings folded into a number: it carries no name of a maturity level.",
+  "type": "object",
+  "properties": {
+   "dimension": {
+    "type": "string",
+    "enum": [
+     "architecture",
+     "security",
+     "reliability",
+     "developer_experience",
+     "product",
+     "data",
+     "documentation",
+     "ai",
+     "operational"
+    ],
+    "description": "Which dimension this score covers."
+   },
+   "score": {
+    "type": [
+     "number",
+     "null"
+    ],
+    "description": "Numeric score (0–100); null when none of the dimension's rules ran: not measured is not 100."
+   },
+   "rules": {
+    "type": "object",
+    "properties": {
+     "run": {
+      "type": "number"
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "run",
+     "total"
+    ],
+    "description": "The dimension's rules that ran in the analysis, of its rules."
+   },
+   "trend": {
+    "type": "string",
+    "enum": [
+     "stable",
+     "improving",
+     "declining"
+    ],
+    "description": "Directional trend since last snapshot."
+   },
+   "evidence": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Evidence supporting this score."
+   },
+   "recommendations": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "What would raise the score: the open opportunities behind it."
+   }
+  },
+  "required": [
+   "dimension",
+   "score",
+   "rules",
+   "trend",
+   "evidence",
+   "recommendations"
+  ]
+ },
+ "NotAlive": {
+  "description": "A server whose store does not answer.",
+  "type": "object",
+  "properties": {
+   "status": {
+    "type": "string",
+    "enum": [
+     "unavailable"
+    ]
+   },
+   "reason": {
+    "type": "string"
+   },
+   "timestamp": {
+    "type": "string"
+   },
+   "version": {
+    "type": "string"
+   },
+   "commit": {
+    "type": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "required": [
+   "status",
+   "reason",
+   "timestamp",
+   "version",
+   "commit"
+  ]
+ },
+ "NotificationRecord": {
+  "description": "A record of a sent notification.",
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string",
+    "description": "Unique notification ID."
+   },
+   "channel": {
+    "type": "string",
+    "enum": [
+     "slack"
+    ],
+    "description": "Channel the notification was sent on."
+   },
+   "message": {
+    "type": "string",
+    "description": "Notification message content."
+   },
+   "sent_at": {
+    "type": "string",
+    "description": "ISO timestamp of when the notification was sent."
+   },
+   "status": {
+    "type": "string",
+    "enum": [
+     "failed",
+     "sent"
+    ],
+    "description": "Delivery status."
+   },
+   "error": {
+    "type": "string",
+    "description": "Optional error message if delivery failed."
+   }
+  },
+  "required": [
+   "id",
+   "channel",
+   "message",
+   "sent_at",
+   "status"
+  ]
+ },
+ "Opportunity": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string",
+    "description": "Globally unique identifier (UUID v4)."
+   },
+   "title": {
+    "type": "string",
+    "description": "Human-readable title."
+   },
+   "type": {
+    "type": "string",
+    "enum": [
+     "opportunity",
+     "risk",
+     "debt"
+    ],
+    "description": "Whether this is an opportunity, risk, or debt item."
+   },
+   "category": {
+    "type": "string",
+    "enum": [
+     "performance",
+     "accessibility",
+     "architecture",
+     "security",
+     "cost",
+     "ai_quality",
+     "reliability",
+     "ux",
+     "privacy",
+     "compliance",
+     "developer_experience",
+     "product",
+     "data",
+     "documentation",
+     "infrastructure"
+    ],
+    "description": "High-level category."
+   },
+   "severity": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info"
+    ],
+    "description": "Severity / priority."
+   },
+   "problem": {
+    "type": "string",
+    "description": "Clear statement of the problem or gap."
+   },
+   "evidence": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/Evidence"
+    },
+    "description": "Supporting evidence from collectors and analyzers."
+   },
+   "recommendation": {
+    "type": "string",
+    "description": "Actionable recommendation."
+   },
+   "expected_impact": {
+    "$ref": "#/components/schemas/Impact",
+    "description": "Quantified expected impact."
+   },
+   "confidence": {
+    "type": "number",
+    "description": "Overall confidence in the opportunity (0–1)."
+   },
+   "effort": {
+    "$ref": "#/components/schemas/EffortEstimate",
+    "description": "Effort estimation."
+   },
+   "risk": {
+    "$ref": "#/components/schemas/RiskAssessment",
+    "description": "Risk assessment for implementing this change."
+   },
+   "validation": {
+    "$ref": "#/components/schemas/ValidationPlan",
+    "description": "How to validate success post-implementation."
+   },
+   "rollback": {
+    "$ref": "#/components/schemas/RollbackPlan",
+    "description": "How to roll back if things go wrong."
+   },
+   "reasoning": {
+    "$ref": "#/components/schemas/AgentProvenance",
+    "description": "Which agents proposed / debated this opportunity."
+   },
+   "locations": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/SourceLocation"
+    }
+   },
+   "related": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "IDs of related opportunities."
+   },
+   "status": {
+    "type": "string",
+    "enum": [
+     "rejected",
+     "proposed",
+     "accepted",
+     "in_progress",
+     "implemented",
+     "validated",
+     "archived"
+    ],
+    "description": "Current lifecycle status."
+   },
+   "created_at": {
+    "type": "string",
+    "description": "ISO-8601 creation timestamp."
+   },
+   "updated_at": {
+    "type": "string",
+    "description": "ISO-8601 last-update timestamp."
+   },
+   "severity_total": {
+    "type": "number",
+    "description": "The severity this opportunity removes: the weight of each problem at its own severity, summed (one problem a location, at the location's severity, or one for a finding whose locations are parts of one problem). The ranking's cost of delay; computed when the opportunity is built."
+   },
+   "rule_basis": {
+    "type": "string",
+    "description": "What the rule that found this detects, as the rule stated it when the opportunity was last built (never the text calibrated with a project's decisions). Two analyses compare as before and after only when this is the same in both: a rule that changed in between checked something else."
+   },
+   "known_as": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "name": {
+       "type": "string"
+      },
+      "address": {
+       "type": "string"
+      },
+      "tag": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "name"
+     ]
+    },
+    "description": "What the rest of the world calls what its rule finds, the most common name first; an entry of a public catalog (`CWE-89`) with its address there and the tag readers of SARIF know."
+   },
+   "found_in": {
+    "type": "object",
+    "additionalProperties": {
+     "type": "string"
+    },
+    "description": "The files this was found in, each with the hash of its content when the opportunity was last built. The next analysis tells from it whether the code at its place changed: one the rule no longer reports is a fix when it did, and only \"no longer detected\" when it did not. Absent on one built before this was recorded."
+   },
+   "decision_reason": {
+    "type": "string",
+    "description": "Human- or agent-authored reason for acceptance/rejection."
+   },
+   "false_positive": {
+    "type": "boolean",
+    "description": "Set on a rejected opportunity: `true` when the person rejected it because the finding is wrong here (a false positive, which lowers the rule's confidence for this project), `false` when it is real but not worth doing. Every rejection carries it; other statuses never do."
+   },
+   "assumptions": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Assumptions made during analysis — critical for trust and explainability."
+   },
+   "tags": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Free-form tags for filtering and grouping."
+   },
+   "actual_impact": {
+    "$ref": "#/components/schemas/Impact",
+    "description": "Measured impact after implementation (filled post-validation)."
+   },
+   "explanation": {
+    "$ref": "#/components/schemas/OpportunityExplanation"
+   },
+   "implemented_at": {
+    "type": "string",
+    "description": "ISO-8601 timestamp of when the change was deployed."
+   },
+   "validated_at": {
+    "type": "string",
+    "description": "ISO-8601 timestamp of when validation completed."
+   },
+   "resolution": {
+    "type": "string",
+    "enum": [
+     "no_longer_detected",
+     "verified",
+     "suppressed"
+    ],
+    "description": "How a closed opportunity was closed by re-analysis: `verified` (its rule stopped reporting it after it was accepted, or after the code it was found in changed) or `no_longer_detected` (it stopped being reported with no change to the code it was found in and without having been accepted, or its rule changed between the two analyses) or `suppressed` (every location is suppressed in the repository with a `recurrsive-ignore` comment or `.recurrsiveignore`). Absent when a person closed it."
+   },
+   "came_back_at": {
+    "type": "string",
+    "description": "When an analysis opened it again after it had been closed: found again after it was verified as fixed, or found in more places than when it was rejected as a false positive. Kept until somebody decides on it."
+   },
+   "before_decision": {
+    "type": "object",
+    "properties": {
+     "at": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "rejected",
+       "proposed",
+       "accepted",
+       "in_progress",
+       "implemented",
+       "validated",
+       "archived"
+      ]
+     },
+     "decision_reason": {
+      "type": "string"
+     },
+     "false_positive": {
+      "type": "boolean"
+     },
+     "came_back_at": {
+      "type": "string"
+     },
+     "implemented_at": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "at",
+     "status"
+    ],
+    "description": "What the latest decision replaced and when, so that it can be undone as if it had not been made. Gone with the next analysis, which judges what is decided then, and once it is undone."
+   }
+  },
+  "required": [
+   "id",
+   "title",
+   "type",
+   "category",
+   "severity",
+   "problem",
+   "evidence",
+   "recommendation",
+   "expected_impact",
+   "confidence",
+   "effort",
+   "risk",
+   "validation",
+   "rollback",
+   "reasoning",
+   "locations",
+   "related",
+   "status",
+   "created_at",
+   "updated_at"
+  ]
+ },
+ "OpportunityCase": {
+  "description": "One finding of an opportunity's rule, as a person reads it.",
+  "type": "object",
+  "properties": {
+   "finding_id": {
+    "type": "string"
+   },
+   "statement": {
+    "type": "string",
+    "description": "What is wrong there, in one statement."
+   },
+   "severity": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info"
+    ]
+   },
+   "locations": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/PlaceWithCode"
+    }
+   },
+   "evidence": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/Evidence"
+    },
+    "description": "What it rests on besides the places: the commits a rule counted, a measurement."
+   }
+  },
+  "required": [
+   "finding_id",
+   "statement",
+   "severity",
+   "locations",
+   "evidence"
+  ]
+ },
+ "OpportunityExplanation": {
+  "type": "object",
+  "properties": {
+   "summary": {
+    "type": "string",
+    "description": "What is wrong here and why it matters for this project."
+   },
+   "findings": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/FindingReading"
+    },
+    "description": "Each location whose code the model was shown, checked: a reading, never a change to the findings."
+   },
+   "priority": {
+    "type": "string",
+    "description": "What its priority is made of and whether this project makes it more or less urgent than its rank suggests (no new number)."
+   },
+   "effort": {
+    "type": "string",
+    "description": "What the work consists of here and whether the rule's estimate looks low or high for this code (no new number)."
+   },
+   "steps": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "An ordered fix plan referring to its locations."
+   },
+   "caveats": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "model": {
+    "type": "string"
+   },
+   "generated_at": {
+    "type": "string"
+   },
+   "input_hash": {
+    "type": "string",
+    "description": "SHA-256 of everything the model was given (prompt, evidence, code excerpts). The explanation stands while the same input would be sent, and is reused instead of asking again; once the input differs it is stale."
+   }
+  },
+  "required": [
+   "summary",
+   "findings",
+   "priority",
+   "effort",
+   "steps",
+   "caveats",
+   "model",
+   "generated_at",
+   "input_hash"
+  ]
+ },
+ "OpportunityPage": {
+  "description": "An opportunity as its page reads it.",
+  "type": "object",
+  "properties": {
+   "ranking": {
+    "$ref": "#/components/schemas/Ranking"
+   },
+   "fix": {
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/Fix"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "description": "What hands it to a coding agent; null when it is closed."
+   },
+   "issue": {
+    "type": [
+     "object",
+     "null"
+    ],
+    "properties": {
+     "number": {
+      "type": "number"
+     },
+     "url": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "open",
+       "closed"
+      ]
+     },
+     "updated_at": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "number",
+     "url",
+     "state",
+     "updated_at"
+    ],
+    "description": "The issue it is tracked in; null when it is not."
+   },
+   "cases": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/OpportunityCase"
+    },
+    "description": "The most severe first; none when the latest analysis found nothing of this rule (a fix, a rule that did not run)."
+   },
+   "case_count": {
+    "type": "number",
+    "description": "How many there are in all."
+   },
+   "code_note": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "Why some places have no code, when some have none."
+   }
+  },
+  "required": [
+   "ranking",
+   "fix",
+   "issue",
+   "cases",
+   "case_count",
+   "code_note"
+  ]
+ },
+ "OwnedApiKey": {
+  "description": "A key as a list shows it, its owner named: never the key itself.",
+  "type": "object",
+  "properties": {
+   "owner": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "id": {
+    "type": "string",
+    "description": "Unique identifier for this key entry."
+   },
+   "name": {
+    "type": "string",
+    "description": "Human-readable name / description."
+   },
+   "userId": {
+    "type": "string",
+    "description": "The user who owns this key."
+   },
+   "role": {
+    "type": "string",
+    "enum": [
+     "admin",
+     "analyst",
+     "viewer"
+    ],
+    "description": "Role granted when authenticating with this key."
+   },
+   "createdAt": {
+    "type": "string",
+    "description": "ISO-8601 timestamp of when the key was created."
+   },
+   "lastUsedAt": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "ISO-8601 timestamp of the most recent successful validation."
+   },
+   "expiresAt": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "Optional ISO-8601 expiry timestamp. `null` means no expiry."
+   }
+  },
+  "required": [
+   "owner",
+   "id",
+   "name",
+   "userId",
+   "role",
+   "createdAt",
+   "lastUsedAt",
+   "expiresAt"
+  ]
+ },
+ "PlaceWithCode": {
+  "description": "A place with the code kept for it, its address on the repository's host and what it is about, each when there is one.",
+  "type": "object",
+  "properties": {
+   "file": {
+    "type": "string",
+    "description": "File path (relative to repository root)."
+   },
+   "commit": {
+    "type": "string"
+   },
+   "repository": {
+    "type": "string"
+   },
+   "start_line": {
+    "type": "number"
+   },
+   "end_line": {
+    "type": "number"
+   },
+   "start_column": {
+    "type": "number"
+   },
+   "end_column": {
+    "type": "number"
+   },
+   "severity": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info"
+    ],
+    "description": "How severe it is there, when that is not what it is listed under says: of three shell commands in a file, the one request data reaches. A place without it is as severe as its finding, or as the opportunity that lists it."
+   },
+   "way": {
+    "type": "array",
+    "items": {
+     "allOf": [
+      {
+       "$ref": "#/components/schemas/WayStep"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        }
+       }
+      }
+     ]
+    },
+    "description": "How it is reached, each step with the line it is on and its address on the host, each when there is one."
+   },
+   "code": {
+    "$ref": "#/components/schemas/CodeExcerpt"
+   },
+   "url": {
+    "type": "string"
+   },
+   "about": {
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "file"
+        ]
+       },
+       "lines": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "kind",
+       "lines"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "anyOf": [
+         {
+          "type": "string",
+          "enum": [
+           "missing"
+          ]
+         },
+         {
+          "type": "string",
+          "enum": [
+           "project"
+          ]
+         }
+        ]
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     }
+    ]
+   },
+   "marks": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/Lines"
+    },
+    "description": "The lines pointed at, when they are not one stretch: places of a result that stand together are shown as one."
+   },
+   "places": {
+    "type": "number",
+    "description": "How many places of the result this one shows, when more than one."
+   }
+  },
+  "required": [
+   "file"
+  ]
+ },
+ "ProductionAlert": {
+  "type": "object",
+  "properties": {
+   "name": {
+    "type": "string"
+   },
+   "firing": {
+    "type": "boolean"
+   },
+   "series": {
+    "type": "string",
+    "description": "The series it was read from."
+   }
+  },
+  "required": [
+   "name",
+   "firing",
+   "series"
+  ]
+ },
+ "ProductionRunSummary": {
+  "description": "What a run records about the production read it used.",
+  "type": "object",
+  "properties": {
+   "ok": {
+    "type": "boolean"
+   },
+   "read_at": {
+    "type": "string"
+   },
+   "source": {
+    "type": "string"
+   },
+   "error": {
+    "type": "string"
+   },
+   "series_count": {
+    "type": "number"
+   },
+   "alerts_firing": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "ai_spend_usd_24h": {
+    "type": "number"
+   }
+  },
+  "required": [
+   "ok",
+   "read_at",
+   "source",
+   "series_count",
+   "alerts_firing"
+  ]
+ },
+ "ProductionSignals": {
+  "description": "What a read of a project's production metrics found. `source` names the endpoint without credentials or query; `series` keeps at most `MAX_KEPT_SERIES` of what was read, sorted by key.",
+  "type": "object",
+  "properties": {
+   "source": {
+    "type": "string"
+   },
+   "read_at": {
+    "type": "string"
+   },
+   "ok": {
+    "type": "boolean"
+   },
+   "error": {
+    "type": "string",
+    "description": "Why the read failed (ok = false), in words a person can act on."
+   },
+   "http_status": {
+    "type": "number"
+   },
+   "duration_ms": {
+    "type": "number"
+   },
+   "series_count": {
+    "type": "number"
+   },
+   "unparsed_lines": {
+    "type": "number"
+   },
+   "alerts": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/ProductionAlert"
+    }
+   },
+   "ai_spend": {
+    "type": "object",
+    "properties": {
+     "usd": {
+      "type": "number"
+     },
+     "window": {
+      "type": "string",
+      "enum": [
+       "24h"
+      ]
+     },
+     "series": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "usd",
+     "window",
+     "series"
+    ],
+    "description": "AI spend measured by the service itself over the last 24 hours."
+   },
+   "series": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "key": {
+       "type": "string"
+      },
+      "value": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "key",
+      "value"
+     ]
+    }
+   },
+   "series_truncated": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "source",
+   "read_at",
+   "ok",
+   "duration_ms",
+   "series_count",
+   "unparsed_lines",
+   "alerts",
+   "series",
+   "series_truncated"
+  ]
+ },
+ "ProductionSourceInfo": {
+  "type": "object",
+  "properties": {
+   "url": {
+    "type": "string"
+   },
+   "has_token": {
+    "type": "boolean"
+   },
+   "created_at": {
+    "type": "string"
+   },
+   "created_by": {
+    "type": "string"
+   },
+   "updated_at": {
+    "type": "string"
+   },
+   "updated_by": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "url",
+   "has_token",
+   "created_at",
+   "created_by",
+   "updated_at",
+   "updated_by"
+  ]
+ },
+ "ProjectAnalysisStatus": {
+  "description": "A project's analysis status as every route gives it: its own phase, progress and error, and its place among the server's.",
+  "type": "object",
+  "properties": {
+   "project_id": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "waiting": {
+    "type": [
+     "object",
+     "null"
+    ],
+    "properties": {
+     "ahead": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "ahead"
+    ],
+    "description": "While an analysis of it waits for its turn: how many run before it."
+   },
+   "running": {
+    "type": [
+     "object",
+     "null"
+    ],
+    "properties": {
+     "projectId": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "trigger": {
+      "type": "string",
+      "enum": [
+       "manual",
+       "batch",
+       "schedule",
+       "push"
+      ]
+     }
+    },
+    "required": [
+     "projectId",
+     "name",
+     "trigger"
+    ],
+    "description": "What the server analyzes now, whichever project that is of."
+   },
+   "queued": {
+    "type": "number",
+    "description": "How many analyses the server has queued, of any project."
+   },
+   "phase": {
+    "type": "string",
+    "enum": [
+     "idle",
+     "collecting",
+     "parsing",
+     "analyzing",
+     "reasoning",
+     "complete",
+     "error"
+    ],
+    "description": "Current pipeline phase."
+   },
+   "progress": {
+    "type": "number",
+    "description": "Progress percentage (0–100)."
+   },
+   "message": {
+    "type": "string",
+    "description": "Human-readable status message."
+   },
+   "startedAt": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "ISO-8601 timestamp of when analysis started."
+   },
+   "completedAt": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "ISO-8601 timestamp of when analysis completed."
+   },
+   "error": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "Error message, if phase is 'error'."
+   }
+  },
+  "required": [
+   "project_id",
+   "waiting",
+   "running",
+   "queued",
+   "phase",
+   "progress",
+   "message",
+   "startedAt",
+   "completedAt",
+   "error"
+  ]
+ },
+ "ProjectRecord": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "name": {
+    "type": "string"
+   },
+   "slug": {
+    "type": "string"
+   },
+   "description": {
+    "type": "string"
+   },
+   "repository": {
+    "type": "string",
+    "description": "Git URL or local path, as given."
+   },
+   "branch": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "The branch analyzed (git URLs only); null = the repository's default branch."
+   },
+   "language": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "Dominant source language of the latest analysis (null before one)."
+   },
+   "frameworks": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Frameworks detected by the latest analysis."
+   },
+   "healthScore": {
+    "type": [
+     "number",
+     "null"
+    ],
+    "description": "Health score of the latest analysis (null before one)."
+   },
+   "lookupVulnerabilities": {
+    "type": [
+     "boolean",
+     "null"
+    ],
+    "description": "An admin's choice for this project's lookup of known vulnerabilities (true: always ask, false: never); null or absent: the repository's own configuration decides, then the workspace's setting."
+   },
+   "lastAnalysis": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "engineVersion": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "The code that made the latest analysis's findings (the engine's `engineVersion`); absent on a project analyzed before runs recorded it."
+   },
+   "createdAt": {
+    "type": "string"
+   },
+   "updatedAt": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "id",
+   "name",
+   "slug",
+   "description",
+   "repository",
+   "language",
+   "frameworks",
+   "healthScore",
+   "lastAnalysis",
+   "createdAt",
+   "updatedAt"
+  ]
+ },
+ "PublicUser": {
+  "description": "Public-safe user type that excludes password fields.",
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "username": {
+    "type": "string"
+   },
+   "email": {
+    "type": "string"
+   },
+   "role": {
+    "type": "string"
+   },
+   "displayName": {
+    "type": "string"
+   },
+   "createdAt": {
+    "type": "string"
+   },
+   "updatedAt": {
+    "type": "string"
+   },
+   "authMethod": {
+    "type": "string"
+   },
+   "ssoProvider": {
+    "type": "string"
+   },
+   "status": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "id",
+   "username",
+   "email",
+   "role",
+   "displayName",
+   "createdAt",
+   "updatedAt",
+   "authMethod",
+   "status"
+  ]
+ },
+ "PublicWebhook": {
+  "description": "A registration as the API returns it: whether deliveries are signed, never the secret or its ciphertext.",
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string",
+    "description": "Unique webhook ID."
+   },
+   "url": {
+    "type": "string",
+    "description": "Target URL to POST events to."
+   },
+   "events": {
+    "type": "array",
+    "items": {
+     "type": "string",
+     "enum": [
+      "analysis.complete",
+      "analysis.failed",
+      "opportunity.created",
+      "opportunity.updated",
+      "outcome.validated",
+      "outcome.regressed",
+      "outcome.grown",
+      "report.generated"
+     ]
+    },
+    "description": "Events this webhook subscribes to."
+   },
+   "active": {
+    "type": "boolean",
+    "description": "Whether the webhook is active."
+   },
+   "created_at": {
+    "type": "string",
+    "description": "ISO timestamp of creation."
+   },
+   "last_delivery_at": {
+    "type": "string",
+    "description": "ISO timestamp of last successful delivery."
+   },
+   "delivery_count": {
+    "type": "number",
+    "description": "Total delivery count."
+   },
+   "failure_count": {
+    "type": "number",
+    "description": "Count of failed deliveries."
+   },
+   "signed": {
+    "type": "boolean"
+   }
+  },
+  "required": [
+   "id",
+   "url",
+   "events",
+   "active",
+   "created_at",
+   "delivery_count",
+   "failure_count",
+   "signed"
+  ]
+ },
+ "PushDelivery": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "at": {
+    "type": "string"
+   },
+   "event": {
+    "type": "string"
+   },
+   "repository": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "ref": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "result": {
+    "type": "string",
+    "enum": [
+     "queued",
+     "analyzed",
+     "already_queued",
+     "ignored",
+     "rejected",
+     "failed"
+    ]
+   },
+   "message": {
+    "type": "string"
+   },
+   "projects": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "name"
+     ]
+    },
+    "description": "The projects this delivery queued (or would have, when already waiting)."
+   },
+   "instance": {
+    "type": "string",
+    "description": "The server process that runs it (instance.ts): a restart closes it only once that process has stopped."
+   }
+  },
+  "required": [
+   "id",
+   "at",
+   "event",
+   "repository",
+   "ref",
+   "result",
+   "message",
+   "projects"
+  ]
+ },
+ "QuantifiedImpact": {
+  "type": "object",
+  "properties": {
+   "status": {
+    "type": "string",
+    "enum": [
+     "quantified"
+    ]
+   },
+   "metric": {
+    "type": "string",
+    "description": "What was computed (e.g. the cost of an endpoint's model calls)."
+   },
+   "unit": {
+    "type": "string"
+   },
+   "low": {
+    "type": "number"
+   },
+   "high": {
+    "type": "number"
+   },
+   "formula": {
+    "type": "string",
+    "description": "How the numbers were computed from the evidence."
+   },
+   "assumptions": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "evidence_ids": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Evidence IDs the inputs came from."
+   },
+   "period": {
+    "type": "string",
+    "description": "What the numbers are over (e.g. a month)."
+   }
+  },
+  "required": [
+   "status",
+   "metric",
+   "unit",
+   "low",
+   "high",
+   "formula",
+   "assumptions",
+   "evidence_ids"
+  ]
+ },
+ "RankedOpportunity": {
+  "description": "An opportunity and where it ranks among the project's open ones.",
+  "allOf": [
+   {
+    "$ref": "#/components/schemas/Opportunity"
+   },
+   {
+    "type": "object",
+    "properties": {
+     "ranking": {
+      "$ref": "#/components/schemas/Ranking"
+     }
+    },
+    "required": [
+     "ranking"
+    ]
+   }
+  ]
+ },
+ "Ranking": {
+  "description": "Where an opportunity ranks and why: its rank among the open ones (none when closed) and its priority's inputs.",
+  "type": "object",
+  "properties": {
+   "rank": {
+    "type": [
+     "number",
+     "null"
+    ],
+    "description": "1 for the highest priority open opportunity; null for a closed one."
+   },
+   "of": {
+    "type": "number",
+    "description": "How many opportunities are open."
+   },
+   "formula": {
+    "type": "string",
+    "description": "`priorityFormula`: the one sentence every surface shows the priority in."
+   },
+   "severity_total": {
+    "type": "number",
+    "description": "`severityTotal`: the severity weights of the problems it removes, summed."
+   },
+   "confidence": {
+    "type": "number",
+    "description": "Detection confidence, 0–1."
+   },
+   "occurrences": {
+    "type": "number",
+    "description": "Its locations (at least 1)."
+   },
+   "effort_hours": {
+    "type": "number",
+    "description": "Effort in hours, floored at one hour."
+   },
+   "priority": {
+    "type": "number",
+    "description": "`priority`, to two decimals (0 when closed)."
+   }
+  },
+  "required": [
+   "rank",
+   "of",
+   "formula",
+   "severity_total",
+   "confidence",
+   "occurrences",
+   "effort_hours",
+   "priority"
+  ]
+ },
+ "Relationship": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string",
+    "description": "Globally unique identifier (UUID v4)."
+   },
+   "type": {
+    "type": "string",
+    "enum": [
+     "imports",
+     "exports",
+     "calls",
+     "contains",
+     "implements",
+     "extends",
+     "overrides",
+     "references",
+     "instantiates",
+     "uses_model",
+     "uses_tool",
+     "has_prompt",
+     "invokes_agent",
+     "retrieves_from",
+     "embeds_with",
+     "evaluates_with",
+     "queries_table",
+     "writes_to",
+     "reads_from",
+     "migrates",
+     "depends_on",
+     "deploys_to",
+     "routes_to",
+     "caches",
+     "load_balances",
+     "scales_with",
+     "owns",
+     "maintains",
+     "reviews",
+     "triggers",
+     "produces",
+     "consumes",
+     "transforms",
+     "monitors",
+     "alerts_on",
+     "supersedes",
+     "conflicts_with",
+     "enables",
+     "blocks",
+     "tests",
+     "validates",
+     "authenticates",
+     "rate_limits"
+    ],
+    "description": "Semantic type of this relationship."
+   },
+   "source_id": {
+    "type": "string",
+    "description": "UUID of the source (origin) entity."
+   },
+   "target_id": {
+    "type": "string",
+    "description": "UUID of the target (destination) entity."
+   },
+   "properties": {
+    "type": "object",
+    "additionalProperties": {},
+    "description": "Arbitrary key-value properties."
+   },
+   "confidence": {
+    "type": "number",
+    "description": "Confidence score between 0 (no confidence) and 1 (certain)."
+   },
+   "source": {
+    "type": "string",
+    "description": "Identifier of the collector/analyzer that produced this relationship."
+   },
+   "created_at": {
+    "type": "string",
+    "description": "ISO-8601 creation timestamp."
+   },
+   "updated_at": {
+    "type": "string",
+    "description": "ISO-8601 last-update timestamp."
+   }
+  },
+  "required": [
+   "id",
+   "type",
+   "source_id",
+   "target_id",
+   "properties",
+   "confidence",
+   "source",
+   "created_at",
+   "updated_at"
+  ]
+ },
+ "ReportFile": {
+  "type": "object",
+  "properties": {
+   "format": {
+    "type": "string",
+    "enum": [
+     "markdown",
+     "html",
+     "json",
+     "sarif"
+    ]
+   },
+   "sizeBytes": {
+    "type": "number"
+   },
+   "downloadUrl": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "format",
+   "sizeBytes",
+   "downloadUrl"
+  ]
+ },
+ "ReportRun": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "scheduleId": {
+    "type": "string"
+   },
+   "project": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name"
+    ],
+    "description": "The project reported on, as it was named when the run started."
+   },
+   "reanalyzed": {
+    "type": "boolean",
+    "description": "Whether this run re-analyzed the project first."
+   },
+   "status": {
+    "type": "string",
+    "enum": [
+     "failed",
+     "completed",
+     "generating"
+    ]
+   },
+   "format": {
+    "type": "string",
+    "enum": [
+     "markdown",
+     "html",
+     "json",
+     "sarif"
+    ],
+    "description": "First requested format (kept for list views); every file is in `files`."
+   },
+   "files": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/ReportFile"
+    }
+   },
+   "opportunityCount": {
+    "type": "number"
+   },
+   "startedAt": {
+    "type": "string"
+   },
+   "completedAt": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "durationMs": {
+    "type": "number"
+   },
+   "sizeBytes": {
+    "type": "number"
+   },
+   "error": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "instance": {
+    "type": "string",
+    "description": "The server process that runs it (instance.ts): a restart closes it only once that process has stopped."
+   }
+  },
+  "required": [
+   "id",
+   "scheduleId",
+   "project",
+   "reanalyzed",
+   "status",
+   "format",
+   "files",
+   "opportunityCount",
+   "startedAt",
+   "completedAt",
+   "durationMs",
+   "sizeBytes",
+   "error"
+  ]
+ },
+ "RiskAssessment": {
+  "type": "object",
+  "properties": {
+   "level": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "negligible"
+    ],
+    "description": "Overall risk level."
+   },
+   "description": {
+    "type": "string",
+    "description": "Narrative description of the risk."
+   },
+   "mitigations": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Concrete mitigation steps."
+   },
+   "cost_of_inaction": {
+    "type": "string",
+    "description": "Estimated cost or consequence of taking no action (the \"interest rate\" of inaction)."
+   }
+  },
+  "required": [
+   "level",
+   "description",
+   "mitigations"
+  ]
+ },
+ "RollbackPlan": {
+  "type": "object",
+  "properties": {
+   "strategy": {
+    "type": "string",
+    "enum": [
+     "manual",
+     "feature_flag",
+     "automatic",
+     "blue_green",
+     "canary"
+    ],
+    "description": "Deployment/rollback strategy."
+   },
+   "steps": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Ordered rollback steps."
+   },
+   "estimated_duration": {
+    "type": "string",
+    "description": "Estimated time to complete rollback."
+   },
+   "data_impact": {
+    "type": "string",
+    "description": "Description of potential data-level side-effects."
+   }
+  },
+  "required": [
+   "strategy",
+   "steps"
+  ]
+ },
+ "RuleFound": {
+  "description": "A rule that found something: what it is called, and how many findings and places it has.",
+  "type": "object",
+  "properties": {
+   "rule": {
+    "type": "string"
+   },
+   "title": {
+    "type": "string"
+   },
+   "findings": {
+    "type": "number"
+   },
+   "places": {
+    "type": "number"
+   }
+  },
+  "required": [
+   "rule",
+   "title",
+   "findings",
+   "places"
+  ]
+ },
+ "RuleNeed": {
+  "description": "A rule, what it needs that the analysis did not have (or had in part), and why.",
+  "type": "object",
+  "properties": {
+   "rule_id": {
+    "type": "string"
+   },
+   "need_id": {
+    "type": "string"
+   },
+   "reason": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "rule_id",
+   "need_id",
+   "reason"
+  ]
+ },
+ "RuleNotAsked": {
+  "description": "A rule that was no part of an analysis: it reads evidence the analysis did not ask for.",
+  "type": "object",
+  "properties": {
+   "ruleId": {
+    "type": "string"
+   },
+   "needId": {
+    "type": "string"
+   },
+   "reason": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "ruleId",
+   "needId",
+   "reason"
+  ]
+ },
+ "RuleNotAssessed": {
+  "description": "Files one rule could not judge in an analysis, and why.",
+  "type": "object",
+  "properties": {
+   "ruleId": {
+    "type": "string"
+   },
+   "files": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "reason": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "ruleId",
+   "files",
+   "reason"
+  ]
+ },
+ "RunChanges": {
+  "type": "object",
+  "properties": {
+   "validated": {
+    "type": "number",
+    "description": "Tracked opportunities whose findings are gone: fixes verified by this run."
+   },
+   "progress": {
+    "type": "number",
+    "description": "Opportunities with fewer findings than before: tracked, or the code of every file that has fewer changed."
+   },
+   "grown": {
+    "type": "number",
+    "description": "Open opportunities with more findings than before, by the same rule and engine."
+   },
+   "regressed": {
+    "type": "number",
+    "description": "Verified fixes whose findings came back."
+   },
+   "no_longer_detected": {
+    "type": "number",
+    "description": "Untracked opportunities whose findings are gone (not counted as fixes)."
+   },
+   "recounted": {
+    "type": "number",
+    "description": "Opportunities counted differently with no change to the code to show for it (the rule or the engine changed, a suppression, code nobody touched)."
+   }
+  },
+  "required": [
+   "validated",
+   "progress",
+   "grown",
+   "regressed",
+   "no_longer_detected",
+   "recounted"
+  ]
+ },
+ "RunCounts": {
+  "description": "A run by what it found.",
+  "type": "object",
+  "properties": {
+   "run_id": {
+    "type": "string"
+   },
+   "finding_count": {
+    "type": "number"
+   },
+   "opportunity_count": {
+    "type": "number"
+   },
+   "analyzed_at": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "run_id",
+   "finding_count",
+   "opportunity_count",
+   "analyzed_at"
+  ]
+ },
+ "SSOProvider": {
+  "description": "A provider as its settings page reads it.",
+  "type": "object",
+  "properties": {
+   "serviceProvider": {
+    "type": [
+     "object",
+     "null"
+    ],
+    "properties": {
+     "acsUrl": {
+      "type": "string"
+     },
+     "entityId": {
+      "type": "string"
+     },
+     "metadataUrl": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "acsUrl",
+     "entityId",
+     "metadataUrl"
+    ],
+    "description": "What to enter at the identity provider; null without PUBLIC_URL (SSO cannot run then)."
+   },
+   "provider": {
+    "type": "string"
+   },
+   "displayName": {
+    "type": "string"
+   },
+   "entityId": {
+    "type": "string",
+    "description": "Entity ID of the identity provider; responses must be issued by it."
+   },
+   "ssoUrl": {
+    "type": "string",
+    "description": "IdP single sign-on URL (HTTP-Redirect binding)."
+   },
+   "certificate": {
+    "type": "string",
+    "description": "IdP signing certificate (PEM or base64 body). Required."
+   },
+   "attributeMapping": {
+    "type": "object",
+    "properties": {
+     "userId": {
+      "type": "string"
+     },
+     "email": {
+      "type": "string"
+     },
+     "firstName": {
+      "type": "string"
+     },
+     "lastName": {
+      "type": "string"
+     },
+     "role": {
+      "type": "string"
+     },
+     "groups": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "userId",
+     "email",
+     "firstName",
+     "lastName",
+     "role",
+     "groups"
+    ]
+   },
+   "autoProvision": {
+    "type": "boolean"
+   },
+   "defaultRole": {
+    "type": "string",
+    "enum": [
+     "admin",
+     "analyst",
+     "viewer"
+    ]
+   },
+   "groupRoleMapping": {
+    "type": "object",
+    "additionalProperties": {
+     "type": "string",
+     "enum": [
+      "admin",
+      "analyst",
+      "viewer"
+     ]
+    }
+   },
+   "createdAt": {
+    "type": "string"
+   },
+   "updatedAt": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "serviceProvider",
+   "provider",
+   "displayName",
+   "entityId",
+   "ssoUrl",
+   "certificate",
+   "attributeMapping",
+   "autoProvision",
+   "defaultRole",
+   "groupRoleMapping",
+   "createdAt",
+   "updatedAt"
+  ]
+ },
+ "ScheduledReport": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "name": {
+    "type": "string"
+   },
+   "schedule": {
+    "type": "string",
+    "description": "5-field cron expression, evaluated in UTC."
+   },
+   "timezone": {
+    "type": "string",
+    "enum": [
+     "UTC"
+    ]
+   },
+   "formats": {
+    "type": "array",
+    "items": {
+     "type": "string",
+     "enum": [
+      "markdown",
+      "html",
+      "json",
+      "sarif"
+     ]
+    }
+   },
+   "projectId": {
+    "type": "string",
+    "description": "The project reported on (its id). Each report is the one report of its latest analysis."
+   },
+   "reanalyze": {
+    "type": "boolean",
+    "description": "Re-analyze the project's repository before writing the report, so it reflects the code as it is now."
+   },
+   "status": {
+    "type": "string",
+    "enum": [
+     "active",
+     "error",
+     "paused"
+    ]
+   },
+   "lastRunAt": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "nextRunAt": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "Null when the expression can never match again."
+   },
+   "totalRuns": {
+    "type": "number"
+   },
+   "createdAt": {
+    "type": "string"
+   },
+   "updatedAt": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "id",
+   "name",
+   "schedule",
+   "timezone",
+   "formats",
+   "projectId",
+   "reanalyze",
+   "status",
+   "lastRunAt",
+   "nextRunAt",
+   "totalRuns",
+   "createdAt",
+   "updatedAt"
+  ]
+ },
+ "SearchResult": {
+  "description": "What a search found: enough to choose it from a list, and to open it by its id.",
+  "type": "object",
+  "properties": {
+   "type": {
+    "type": "string",
+    "enum": [
+     "opportunity",
+     "finding",
+     "entity"
+    ]
+   },
+   "id": {
+    "type": "string"
+   },
+   "name": {
+    "type": "string"
+   },
+   "match": {
+    "type": "string",
+    "description": "What holds the terms: the name, or the text or place that does when the name has none."
+   },
+   "place": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "Where it is, its first place when there are several."
+   },
+   "severity": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info"
+    ],
+    "description": "Of a finding or an opportunity."
+   },
+   "status": {
+    "type": "string",
+    "enum": [
+     "rejected",
+     "proposed",
+     "accepted",
+     "in_progress",
+     "implemented",
+     "validated",
+     "archived"
+    ],
+    "description": "Of an opportunity: where its decision stands."
+   },
+   "entity_type": {
+    "type": "string",
+    "description": "Of an entity: `file`, `function`, `api_route`, …"
+   }
+  },
+  "required": [
+   "type",
+   "id",
+   "name",
+   "match",
+   "place"
+  ]
+ },
+ "SourceLocation": {
+  "type": "object",
+  "properties": {
+   "file": {
+    "type": "string",
+    "description": "File path (relative to repository root)."
+   },
+   "start_line": {
+    "type": "number"
+   },
+   "end_line": {
+    "type": "number"
+   },
+   "start_column": {
+    "type": "number"
+   },
+   "end_column": {
+    "type": "number"
+   },
+   "repository": {
+    "type": "string"
+   },
+   "commit": {
+    "type": "string"
+   },
+   "way": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/WayStep"
+    },
+    "description": "How what is wrong there is reached: the calls that hand a request's data on, or that lead to the work. Absent when it all happens at the place itself."
+   },
+   "severity": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info"
+    ],
+    "description": "How severe it is there, when that is not what it is listed under says: of three shell commands in a file, the one request data reaches. A place without it is as severe as its finding, or as the opportunity that lists it."
+   }
+  },
+  "required": [
+   "file"
+  ]
+ },
+ "SourceLocationRef": {
+  "type": "object",
+  "properties": {
+   "file": {
+    "type": "string"
+   },
+   "start_line": {
+    "type": "number"
+   },
+   "end_line": {
+    "type": "number"
+   },
+   "start_column": {
+    "type": "number"
+   },
+   "end_column": {
+    "type": "number"
+   },
+   "repository": {
+    "type": "string"
+   },
+   "commit": {
+    "type": "string"
+   }
+  }
+ },
+ "SuccessfulRun": {
+  "description": "A run that completed: what it found, and the health it scored.",
+  "type": "object",
+  "properties": {
+   "status": {
+    "type": "string",
+    "enum": [
+     "success"
+    ]
+   },
+   "error": {
+    "type": "null"
+   },
+   "findingCount": {
+    "type": "number",
+    "description": "Number of findings produced."
+   },
+   "opportunityCount": {
+    "type": "number",
+    "description": "Open opportunities after the run."
+   },
+   "healthScore": {
+    "type": "number",
+    "description": "Health score of this run."
+   },
+   "dimensionCounts": {
+    "type": "object",
+    "additionalProperties": {
+     "type": "number"
+    },
+    "description": "Findings per maturity dimension in this run (for trends)."
+   },
+   "project": {
+    "type": "string",
+    "description": "Project analyzed (its analyzed path)."
+   },
+   "commit": {
+    "type": "string",
+    "description": "The commit analyzed, when the project is a git repository: which code the run speaks for."
+   },
+   "production": {
+    "$ref": "#/components/schemas/ProductionRunSummary",
+    "description": "The production metrics read for this run, when the project has a source."
+   },
+   "explanations": {
+    "$ref": "#/components/schemas/ExplanationOutcome",
+    "description": "What the explanation step did in this run."
+   },
+   "suppressed": {
+    "type": "number",
+    "description": "Locations taken out by suppressions written in the repository."
+   },
+   "coverage": {
+    "$ref": "#/components/schemas/AnalysisCoverage",
+    "description": "What the run checked (see `AnalysisCache.coverage`)."
+   },
+   "engineVersion": {
+    "type": "string",
+    "description": "The code that made the run's findings (the engine's `engineVersion`); absent on a run from before it was recorded."
+   },
+   "id": {
+    "type": "string",
+    "description": "Unique run identifier."
+   },
+   "startedAt": {
+    "type": "string",
+    "description": "ISO-8601 timestamp of when the analysis started."
+   },
+   "completedAt": {
+    "type": "string",
+    "description": "ISO-8601 timestamp of when the analysis completed."
+   },
+   "durationMs": {
+    "type": "number",
+    "description": "Duration in milliseconds."
+   },
+   "includeReasoning": {
+    "type": "boolean",
+    "description": "Whether reasoning was included."
+   }
+  },
+  "required": [
+   "status",
+   "error",
+   "findingCount",
+   "opportunityCount",
+   "healthScore",
+   "dimensionCounts",
+   "project",
+   "explanations",
+   "suppressed",
+   "id",
+   "startedAt",
+   "completedAt",
+   "durationMs",
+   "includeReasoning"
+  ]
+ },
+ "SuppressedLocation": {
+  "type": "object",
+  "properties": {
+   "rule_id": {
+    "type": "string"
+   },
+   "file": {
+    "type": "string"
+   },
+   "line": {
+    "type": "number"
+   },
+   "reason": {
+    "type": "string"
+   },
+   "by": {
+    "type": "string",
+    "description": "Where the suppression is written (`file:line`)."
+   }
+  },
+  "required": [
+   "rule_id",
+   "file",
+   "reason",
+   "by"
+  ]
+ },
+ "Timeline": {
+  "type": "object",
+  "properties": {
+   "snapshots": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/TimelineSnapshot"
+    },
+    "description": "Successful runs, oldest first."
+   },
+   "trends": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/TrendSeries"
+    }
+   },
+   "months": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/TimelineMonth"
+    },
+    "description": "From the first month something was recorded in to the last, newest first."
+   },
+   "events": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/TimelineEvent"
+    },
+    "description": "Newest first."
+   }
+  },
+  "required": [
+   "snapshots",
+   "trends",
+   "months",
+   "events"
+  ]
+ },
+ "TimelineEvent": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "type": {
+    "type": "string",
+    "enum": [
+     "analysis",
+     "analysis_failed",
+     "fix_verified",
+     "progress",
+     "grew",
+     "regression",
+     "no_longer_detected",
+     "recounted"
+    ]
+   },
+   "timestamp": {
+    "type": "string"
+   },
+   "title": {
+    "type": "string"
+   },
+   "description": {
+    "type": "string"
+   },
+   "metadata": {
+    "type": "object",
+    "additionalProperties": {}
+   }
+  },
+  "required": [
+   "id",
+   "type",
+   "timestamp",
+   "title",
+   "description",
+   "metadata"
+  ]
+ },
+ "TimelineMonth": {
+  "description": "One month (UTC) of a project: where its last analysis left it, and what was verified in it.",
+  "type": "object",
+  "properties": {
+   "month": {
+    "type": "string",
+    "description": "`2026-12`."
+   },
+   "overall_health": {
+    "type": [
+     "number",
+     "null"
+    ],
+    "description": "At the month's last completed analysis; null in a month without one."
+   },
+   "opportunity_count": {
+    "type": [
+     "number",
+     "null"
+    ]
+   },
+   "complete": {
+    "type": [
+     "boolean",
+     "null"
+    ],
+    "description": "Of that analysis: every rule ran (null: not recorded, or no analysis), and its health is on the latest one's scale."
+   },
+   "same_scale": {
+    "type": "boolean"
+   },
+   "changes": {
+    "$ref": "#/components/schemas/RunChanges",
+    "description": "What the month's analyses verified, from the ledger, whichever of them are still kept."
+   },
+   "days_to_fix": {
+    "type": [
+     "number",
+     "null"
+    ],
+    "description": "Of the fixes verified in the month, the median number of days since the opportunity was first reported; null when none says."
+   },
+   "engine_changed": {
+    "type": "boolean",
+    "description": "Another version of the engine analyzed the project than before: part of what changed may be the rules, not the code."
+   }
+  },
+  "required": [
+   "month",
+   "overall_health",
+   "opportunity_count",
+   "complete",
+   "same_scale",
+   "changes",
+   "days_to_fix",
+   "engine_changed"
+  ]
+ },
+ "TimelineSnapshot": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string",
+    "description": "The analysis run."
+   },
+   "timestamp": {
+    "type": "string"
+   },
+   "duration_ms": {
+    "type": "number"
+   },
+   "model_ms": {
+    "type": "number",
+    "description": "Of that time, what the model's explanations took, when the run asked for them and recorded it."
+   },
+   "overall_health": {
+    "type": "number"
+   },
+   "finding_count": {
+    "type": "number"
+   },
+   "opportunity_count": {
+    "type": "number",
+    "description": "Open opportunities after the run."
+   },
+   "maturity_scores": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "dimension": {
+       "type": "string"
+      },
+      "score": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "findings": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "dimension",
+      "score",
+      "findings"
+     ]
+    },
+    "description": "Per dimension, from the run's recorded finding counts; a score of null where none of its rules ran."
+   },
+   "coverage": {
+    "$ref": "#/components/schemas/CoverageReport",
+    "description": "What the run checked."
+   },
+   "same_scale": {
+    "type": "boolean",
+    "description": "Its health is on the latest analysis's scale (false: scored before the size of the code was counted, so not comparable with it)."
+   },
+   "changes": {
+    "$ref": "#/components/schemas/RunChanges"
+   }
+  },
+  "required": [
+   "id",
+   "timestamp",
+   "duration_ms",
+   "overall_health",
+   "finding_count",
+   "opportunity_count",
+   "maturity_scores",
+   "coverage",
+   "same_scale",
+   "changes"
+  ]
+ },
+ "TrendPoint": {
+  "description": "A single data point in the trend time series.",
+  "type": "object",
+  "properties": {
+   "date": {
+    "type": "string"
+   },
+   "findings": {
+    "type": "number"
+   },
+   "opportunities": {
+    "type": "number"
+   },
+   "health": {
+    "type": "number",
+    "description": "Health score recorded for that run."
+   }
+  },
+  "required": [
+   "date",
+   "findings",
+   "opportunities",
+   "health"
+  ]
+ },
+ "TrendSeries": {
+  "type": "object",
+  "properties": {
+   "dimension": {
+    "type": "string"
+   },
+   "data_points": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "timestamp": {
+       "type": "string"
+      },
+      "value": {
+       "type": "number"
+      },
+      "complete": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      },
+      "same_scale": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "timestamp",
+      "value",
+      "complete",
+      "same_scale"
+     ]
+    },
+    "description": "`complete`: every rule ran in that analysis (null: not recorded); a point from fewer rules is not like for like. `same_scale`: the point is on the latest analysis's scale (false: scored before the size of the code was counted)."
+   }
+  },
+  "required": [
+   "dimension",
+   "data_points"
+  ]
+ },
+ "UnreadableFile": {
+  "description": "A file nothing was read of, and why, as a person reads it.",
+  "type": "object",
+  "properties": {
+   "file": {
+    "type": "string"
+   },
+   "reason": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "file",
+   "reason"
+  ]
+ },
+ "ValidationPlan": {
+  "type": "object",
+  "properties": {
+   "steps": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "description": {
+       "type": "string"
+      },
+      "type": {
+       "type": "string",
+       "enum": [
+        "review",
+        "benchmark",
+        "automated_test",
+        "manual_test",
+        "a_b_test",
+        "monitoring"
+       ]
+      },
+      "duration": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "description",
+      "type"
+     ]
+    },
+    "description": "Ordered validation steps."
+   },
+   "success_criteria": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Criteria that must be met for the opportunity to be considered validated."
+   },
+   "monitoring_duration": {
+    "type": "string",
+    "description": "How long to monitor after deployment."
+   },
+   "verified_by": {
+    "type": "string",
+    "enum": [
+     "history",
+     "next_analysis"
+    ],
+    "description": "What verifies a fix: the next analysis, once the rule no longer finds it in the code, or the history, for a rule that reads the git history (its steps say what in the history has to change, and when that can be)."
+   }
+  },
+  "required": [
+   "steps",
+   "success_criteria"
+  ]
+ },
+ "WayStep": {
+  "type": "object",
+  "properties": {
+   "says": {
+    "type": "string"
+   },
+   "file": {
+    "type": "string"
+   },
+   "start_line": {
+    "type": "number"
+   }
+  },
+  "required": [
+   "says",
+   "file",
+   "start_line"
+  ]
+ },
+ "WebhookPayload": {
+  "description": "Event payload for webhook delivery.",
+  "type": "object",
+  "properties": {
+   "event": {
+    "type": "string",
+    "enum": [
+     "analysis.complete",
+     "analysis.failed",
+     "opportunity.created",
+     "opportunity.updated",
+     "outcome.validated",
+     "outcome.regressed",
+     "outcome.grown",
+     "report.generated"
+    ],
+    "description": "Event type that triggered the webhook."
+   },
+   "timestamp": {
+    "type": "string",
+    "description": "ISO timestamp of the event."
+   },
+   "data": {
+    "type": "object",
+    "additionalProperties": {},
+    "description": "Event data payload."
+   }
+  },
+  "required": [
+   "event",
+   "timestamp",
+   "data"
+  ]
+ }
+};

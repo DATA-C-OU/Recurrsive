@@ -20,7 +20,7 @@ import { findProject, type ProjectRecord } from '../project-records.js';
 import { projects } from '../project-states.js';
 import { store } from '../store.js';
 import {
-  IssueTrackingError, deleteIssueToken, disableTracking, enableTracking, issueRepositoryOf, linksByProject, listIssueHosts, listTracking,
+  type IssueHost, IssueTrackingError, deleteIssueToken, disableTracking, enableTracking, issueRepositoryOf, linksByProject, listIssueHosts, listTracking,
   setIssueToken, syncTracking, trackerGap,
 } from '../connections/issues.js';
 import { inTextOrder } from '@recurrsive/core';
@@ -31,6 +31,11 @@ async function opportunitiesOf(record: ProjectRecord) {
   const initialized = state.isInitialized();
   return { opportunities: () => (initialized ? state.getOpportunities().list({}) : []), commit: initialized ? state.getAnalysisCache()?.commit : undefined };
 }
+
+/** A host's token as it is listed: whose it is and since when, never the token. */
+interface IssueHostView { host: string; api_url: string; created_at: string; created_by: string }
+
+const hostJson = (h: IssueHost): IssueHostView => ({ host: h.host, api_url: h.apiUrl, created_at: h.createdAt, created_by: h.createdBy });
 
 function refused(reply: FastifyReply, err: unknown): FastifyReply {
   if (err instanceof IssueTrackingError) {
@@ -62,7 +67,7 @@ export async function registerConnectionRoutes(app: FastifyInstance): Promise<vo
         closed_issues: [...links.values()].filter((l) => l.state === 'closed').length,
       };
     }));
-    return reply.send({ data: { hosts: hosts.map((h) => ({ host: h.host, api_url: h.apiUrl, created_at: h.createdAt, created_by: h.createdBy })), projects: rows } });
+    return reply.send({ data: { hosts: hosts.map(hostJson), projects: rows } });
   });
 
   app.put<{ Params: { host: string }; Body: { token: string; api_url?: string } }>('/api/v1/connections/issues/hosts/:host', {
@@ -78,7 +83,7 @@ export async function registerConnectionRoutes(app: FastifyInstance): Promise<vo
     if (!host) return reply.status(400).send({ error: 'Bad Request', message: 'Not a host name (e.g. github.com or github.example.com).' });
     const user = (request as typeof request & { user: AuthUser }).user;
     const saved = await setIssueToken(host, request.body.token, user.username ?? user.id, request.body.api_url);
-    return reply.send({ data: { host: saved.host, api_url: saved.apiUrl, created_at: saved.createdAt, created_by: saved.createdBy } });
+    return reply.send({ data: hostJson(saved) });
   });
 
   app.delete<{ Params: { host: string } }>('/api/v1/connections/issues/hosts/:host', { preHandler: [authMiddleware] }, async (request, reply) => {

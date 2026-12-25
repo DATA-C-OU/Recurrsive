@@ -31,15 +31,23 @@ export function buildCommit(env: Readonly<Record<string, string | undefined>> = 
   return /^[0-9a-f]{7,40}$/.test(commit) ? commit : null;
 }
 
+/** A server that answers, as it says so. */
+interface Liveness { status: 'ok'; timestamp: string; uptime: number; version: string; commit: string | null }
+
+/** A server whose store does not answer. */
+interface NotAlive { status: 'unavailable'; reason: string; timestamp: string; version: string; commit: string | null }
+
 /** Liveness: the process answers and its store does. Says nothing about projects. */
 async function liveness(reply: FastifyReply) {
   const build = { version: VERSION, commit: buildCommit() };
   try {
     await store.count('projects');
   } catch {
-    return reply.status(503).send({ status: 'unavailable', reason: 'The store does not answer.', timestamp: new Date().toISOString(), ...build });
+    const down: NotAlive = { status: 'unavailable', reason: 'The store does not answer.', timestamp: new Date().toISOString(), ...build };
+    return reply.status(503).send(down);
   }
-  return reply.status(200).send({ status: 'ok', timestamp: new Date().toISOString(), uptime: process.uptime(), ...build });
+  const alive: Liveness = { status: 'ok', timestamp: new Date().toISOString(), uptime: process.uptime(), ...build };
+  return reply.status(200).send(alive);
 }
 
 /**

@@ -15,7 +15,7 @@ import type { FastifyInstance } from 'fastify';
 import { createLogger, inTextOrder } from '@recurrsive/core';
 import { createToken, issueSessionToken, authMiddleware } from '../middleware/auth.js';
 import type { AuthUser } from '../middleware/auth.js';
-import { findApiKey, generateApiKey, listApiKeys, MAX_API_KEYS_PER_USER, revokeApiKey } from '../middleware/api-keys.js';
+import { type ApiKeyInfo, findApiKey, generateApiKey, listApiKeys, MAX_API_KEYS_PER_USER, revokeApiKey } from '../middleware/api-keys.js';
 import type { Role } from '../middleware/rbac.js';
 import { accountMayAct, authenticateUser, findAccountByLogin, findUserById } from '../middleware/users.js';
 import { hashPassword, verifyPassword } from '../middleware/passwords.js';
@@ -46,9 +46,13 @@ function throttled(retryAfter: number) {
   return {
     error: 'Too Many Requests',
     message: `Too many failed sign-in attempts. Try again in ${Math.ceil(retryAfter / 60)} minute${retryAfter > 60 ? 's' : ''}.`,
-    code: 'LOGIN_THROTTLED',
+    code: 'LOGIN_THROTTLED' as const,
+    retryAfter,
   };
 }
+
+/** A key as a list shows it, its owner named: never the key itself. */
+interface OwnedApiKey extends ApiKeyInfo { owner: string | null }
 
 // ---------------------------------------------------------------------------
 // Request body types
@@ -247,7 +251,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
 
     const result = await generateApiKey(name.trim(), user.id, user.role, expiresAt);
     // The key as the list shows it, its owner named
-    const info = { ...result.info, owner: (await findUserById(user.id))?.username ?? null };
+    const info: OwnedApiKey = { ...result.info, owner: (await findUserById(user.id))?.username ?? null };
 
     return reply.status(201).send({
       data: { id: info.id, key: result.key, info },
@@ -274,7 +278,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       if (!owners.has(k.userId)) owners.set(k.userId, (await findUserById(k.userId))?.username ?? null);
     }
     const data = keys
-      .map((k) => ({ ...k, owner: owners.get(k.userId) ?? null }))
+      .map((k): OwnedApiKey => ({ ...k, owner: owners.get(k.userId) ?? null }))
       .sort((a, b) => inTextOrder(b.createdAt, a.createdAt));
     return reply.status(200).send({ data, total: data.length });
   });

@@ -1,13 +1,27 @@
 # API reference
 
-Every operation, with what it does, the role it needs and what it takes, is
-printed from the routes the server registers and the table beside them
-(`apps/server/src/routes/operations.ts`; a test holds one to the other):
+Every operation, with what it does, the role it needs, what it takes and what
+it answers, is printed from the routes the server registers, the table beside
+them (`apps/server/src/routes/operations.ts`; a test holds one to the other)
+and the code that answers (`apps/server/src/routes/answers.ts`, below):
 
 - `GET /api/docs`: a page, which loads nothing.
-- `GET /api/v1/openapi.json`: an OpenAPI 3.1 document, for an API client.
-  Each operation carries `x-required-role` (public, viewer, analyst or admin).
-- <https://recurrsive.com/docs/api-reference>: the same on the website.
+- `GET /api/v1/openapi.json`: an OpenAPI 3.1 document, for an API client or a
+  generator of one. Each operation carries `x-required-role` (public, viewer,
+  analyst or admin), each status it answers with the schema of what is in it,
+  and the reasons a refusal may give in `code`.
+- <https://recurrsive.com/docs/api-reference>: the same on the website, with
+  the shapes that answers are made of at <https://recurrsive.com/docs/api-shapes>.
+
+What an operation answers is written nowhere by hand.
+`node apps/server/scripts/answers.mjs` reads it from the types of what each
+route sends, with the TypeScript compiler, and writes `answers.ts`; run it
+after a route's answer changes (then `pnpm build` and
+`node apps/website/scripts/references.mjs`). A test fails while the file is
+not what the code says, and every answer the server gives in any of its tests
+is held to the description: a field that is not described, one that is
+missing, another status or another kind of content fails that suite. A field's
+words are the comment beside it in its type.
 
 What follows is what an operation's own line does not say.
 

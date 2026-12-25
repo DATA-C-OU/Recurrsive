@@ -95,9 +95,6 @@ export interface AnalysisStatus {
   error: string | null;
 }
 
-
-/** What one run of the shared pipeline returned. */
-
 /** A run as it began: its id, and when (as a clock reading for its duration, and as the moment it is recorded under). */
 interface RunStart {
   runId: string;

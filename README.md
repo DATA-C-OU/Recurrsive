@@ -346,7 +346,8 @@ an accepted opportunity opens an issue, the analysis that verifies the fix
 closes it with the evidence, a regression reopens it, and a rejection closes it
 as not planned. Access is deny-by-default with roles (admin, analyst, viewer),
 sessions you can revoke, API keys, SAML SSO and an audit log. The OpenAPI
-description is generated from the registered routes at `/api/v1/openapi.json`.
+description at `/api/v1/openapi.json` is generated from the registered routes
+and the code that answers them, down to each field of an answer.
 
 ```bash
 cp .env.example .env            # every variable the code reads, documented

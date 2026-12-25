@@ -1216,6 +1216,12 @@ Fastify 5. `createServer()` in `src/index.ts`:
   and method (`middleware/access.ts`): public, viewer, analyst or admin. The
   route catalog drives both enforcement and the generated OpenAPI document
   (`routes/openapi.ts`).
+- **What an operation answers** is read from the types of what its route
+  sends (`apps/server/scripts/answers.mjs`, with the TypeScript compiler, into
+  `routes/answers.ts`): statuses, shapes, and the refusals thrown on the way.
+  The OpenAPI document, the page at `/api/docs` and the website print it, and
+  every answer given in the server's tests is held to it
+  (`src/__tests__/helpers/answers-as-described.ts`).
 - **Sessions**: every JWT is a session's: it carries a server-side session ID with an absolute lifetime, and a token without one, or whose session is not active, is refused.
   Sessions are revoked on logout, password change, role change (an admin's or
   an SSO sign-in's) or disable (`middleware/sessions.ts`). A session token

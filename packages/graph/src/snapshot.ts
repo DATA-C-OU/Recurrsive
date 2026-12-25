@@ -62,10 +62,10 @@ export const GRAPH_EXPORT_FORMATS = ['json', 'graphml'] as const;
 export type GraphExportFormat = (typeof GRAPH_EXPORT_FORMATS)[number];
 
 /** How each format is served and saved. */
-export const GRAPH_EXPORT_FILE_TYPES: Readonly<Record<GraphExportFormat, { extension: string; contentType: string }>> = {
+export const GRAPH_EXPORT_FILE_TYPES = {
   json: { extension: 'json', contentType: 'application/json; charset=utf-8' },
   graphml: { extension: 'graphml', contentType: 'application/xml; charset=utf-8' },
-};
+} as const satisfies Record<GraphExportFormat, { extension: string; contentType: string }>;
 
 /** The format a name asks for, or null when it is not one. */
 export function graphExportFormatOf(value: string): GraphExportFormat | null {

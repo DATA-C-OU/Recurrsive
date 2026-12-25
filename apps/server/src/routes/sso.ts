@@ -69,6 +69,14 @@ const RELAY_STATE = /^[A-Za-z0-9_-]{16,128}$/;
 /** A provider's id: part of the addresses entered at the identity provider. */
 const PROVIDER_ID = '^[a-z0-9][a-z0-9-]{0,62}$';
 
+/** A provider as its settings page reads it. */
+interface SSOProvider extends SSOConfig {
+  /** What to enter at the identity provider; null without PUBLIC_URL (SSO cannot run then). */
+  serviceProvider: ReturnType<typeof serviceProviderAddresses>;
+}
+
+const withAddresses = (config: SSOConfig): SSOProvider => ({ ...config, serviceProvider: serviceProviderAddresses(config.provider) });
+
 /** The addresses an admin enters at the identity provider; null without PUBLIC_URL (SSO cannot run then). */
 function serviceProviderAddresses(provider: string): { acsUrl: string; entityId: string; metadataUrl: string } | null {
   try {
@@ -135,7 +143,7 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string } }>('/api/v1/sso/providers/:id', { preHandler: [authMiddleware] }, async (request, reply) => {
     const config = await store.get<SSOConfig>('sso_configs', request.params.id);
     if (!config) return reply.status(404).send({ error: 'Not Found', message: 'SSO provider not found' });
-    return reply.send({ data: { ...config, serviceProvider: serviceProviderAddresses(config.provider) } });
+    return reply.send({ data: withAddresses(config) });
   });
 
   // Create/Update SSO config
@@ -198,7 +206,7 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
     }
 
     await store.set<SSOConfig>('sso_configs', request.params.id, config);
-    return reply.status(existing ? 200 : 201).send({ data: { ...config, serviceProvider: serviceProviderAddresses(config.provider) } });
+    return reply.status(existing ? 200 : 201).send({ data: withAddresses(config) });
   });
 
   // Delete SSO config

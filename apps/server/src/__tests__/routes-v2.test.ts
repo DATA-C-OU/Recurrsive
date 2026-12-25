@@ -68,17 +68,7 @@ vi.mock('@recurrsive/graph', async (importOriginal) => ({
 
 vi.mock('@recurrsive/opportunities', () => ({
   OpportunityManager: vi.fn(function () { return {
-    list: vi.fn().mockReturnValue([
-      {
-        id: 'opp-1',
-        title: 'Test Opportunity',
-        description: 'A test opportunity.',
-        category: 'performance',
-        severity: 'high',
-        status: 'open',
-        score: 85,
-      },
-    ]),
+    list: vi.fn().mockReturnValue([]),
     getTopN: vi.fn().mockReturnValue([]),
     getById: vi.fn().mockReturnValue(undefined),
     get: vi.fn().mockReturnValue(undefined),

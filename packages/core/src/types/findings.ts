@@ -4,7 +4,7 @@ import {
   SeveritySchema,
   SourceLocationSchema,
   EvidenceSchema,
-  ImpactSchema,
+  EstimatedImpactSchema,
 } from './opportunities.js';
 
 /**
@@ -35,7 +35,7 @@ export const FindingSchema = z.object({
   /** Optional suggestion for how to fix the issue. */
   suggested_fix: z.string().optional(),
   /** Partial impact estimate (may be incomplete at finding stage). */
-  estimated_impact: ImpactSchema.partial().optional(),
+  estimated_impact: EstimatedImpactSchema.optional(),
   /** Analyzer's confidence in this finding (0–1). */
   confidence: z.number().min(0).max(1),
   /** Tags for filtering and grouping. */

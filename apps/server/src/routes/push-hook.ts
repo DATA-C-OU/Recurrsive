@@ -96,7 +96,7 @@ export async function registerPushHookRoutes(app: FastifyInstance): Promise<void
       };
 
       /** Record the delivery, then act (only the first time this delivery ID is seen). */
-      const answer = async (status: number, result: PushDelivery['result'], message: string, act?: () => void) => {
+      const answer = async (status: 200 | 202 | 429, result: PushDelivery['result'], message: string, act?: () => void) => {
         Object.assign(delivery, { result, message });
         if (!(await recordDelivery(delivery))) return reply.status(200).send({ result: 'duplicate', message: 'This delivery was already handled.' });
         act?.();
@@ -124,7 +124,7 @@ export async function registerPushHookRoutes(app: FastifyInstance): Promise<void
       try {
         projects.assertCanQueue();
       } catch (err) {
-        if (err instanceof HttpError) return answer(err.statusCode, 'failed', `Not queued: ${err.message}`);
+        if (err instanceof HttpError) return answer(429, 'failed', `Not queued: ${err.message}`);
         throw err;
       }
 
