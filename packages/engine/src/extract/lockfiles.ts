@@ -3,16 +3,20 @@
  * name. A lockfile is what says which version of a package is actually
  * installed; a manifest only says which versions would do.
  *
- * Read: npm's `package-lock.json` and `npm-shrinkwrap.json` (v2, v3), pnpm's
+ * Read: npm's `package-lock.json` and `npm-shrinkwrap.json` (v1 to v3), pnpm's
  * `pnpm-lock.yaml` (v6, v9), yarn's `yarn.lock` (classic and berry), and for
  * Python `poetry.lock`, `uv.lock`, `pdm.lock`, `Pipfile.lock` and a
  * `requirements*.txt` whose lines pin a version (`name==1.2.3`). A lockfile
- * of another format (bun's, Go's) installs packages this does not list, and a
- * lockfile that does not parse lists none: the rules that read manifests
- * still run.
+ * of another format (bun's, Go's) installs packages this does not list; one
+ * that does not parse is an error, so that nobody takes it for one that
+ * installs nothing.
+ *
+ * A lockfile also says what needs what, so that of an installed package can
+ * be said which of the project's own dependencies brings it (`broughtBy`).
  */
 
 import { posix } from 'node:path';
+import { addUnder, appendAll } from '@recurrsive/core';
 import yaml from 'js-yaml';
 
 /** A package a lockfile installs: its name, version and the peer ranges its manifest declares. */
@@ -23,6 +27,35 @@ export interface LockedPackage {
   peers: Record<string, string>;
   /** The line of its entry in the lockfile, where the format is read line by line. */
   line?: number;
+}
+
+/** An entry of a lockfile, with the entries it needs where the format says which: asked only when somebody wants to know. */
+interface Installed extends LockedPackage {
+  needs?: () => readonly Installed[];
+}
+
+/** A dependency of the project's own: what it is called, the entry that is, and what it is for. */
+export interface OwnDependency {
+  name: string;
+  /** For development alone: tests, building, checking. */
+  development: boolean;
+  /** The directory of the package that declares it, from the lockfile's own ('' for that one). */
+  dir: string;
+}
+type Own = OwnDependency & { entry: Installed };
+
+/** What a manifest says it needs. */
+export interface Declared extends OwnDependency { range: string }
+
+/** What a lockfile says. */
+interface Lock {
+  installed: Installed[];
+  /** What is asked for beside a package and is none itself: an extra of it, by its name (`pydantic[email]`), with what that needs. */
+  extras?: () => readonly Installed[];
+  /** What the project's own packages need, where the lockfile says it itself. */
+  own?: () => readonly Own[];
+  /** The entry a manifest's dependency was resolved to, where only the manifest says what the project needs. */
+  resolved?: (name: string, range: string) => Installed | undefined;
 }
 
 /** The string-valued entries of what may be a table (`dependencies`, `peerDependencies`); nothing for anything else. */
@@ -43,6 +76,17 @@ function linesOf(content: string, key: RegExp): Map<string, number> {
   return lines;
 }
 
+/** The line each of some keys is on, for keys that repeat: they are given in the order they are written in. */
+function linesInOrder(content: string, key: RegExp, names: readonly string[]): number[] {
+  const written = content.split('\n').map((line) => key.exec(line)?.[1]);
+  let from = 0;
+  return names.map((name) => {
+    const at = written.indexOf(name, from);
+    if (at >= 0) from = at + 1;
+    return at + 1;
+  });
+}
+
 /** The name of `name@range` or `@scope/name@range`: what precedes the last `@` that is not the scope's. */
 function nameOfSpec(spec: string): string {
   const at = spec.lastIndexOf('@');
@@ -54,144 +98,298 @@ export function pythonPackageName(name: string): string {
   return name.toLowerCase().replace(/[-_.]+/g, '-');
 }
 
-function npmLock(content: string): LockedPackage[] {
-  const out: LockedPackage[] = [];
-  const lock: unknown = JSON.parse(content);
-  const packages = lock && typeof lock === 'object' && 'packages' in lock ? lock.packages : undefined;
-  if (!packages || typeof packages !== 'object') return out;
-  // Every key that opens an object, the packages' among them: asked for by a package's own key below
-  const lines = linesOf(content, /^\s*"([^"]+)":\s*\{/);
-  for (const [key, entry] of Object.entries(packages)) {
-    const at = key.lastIndexOf('node_modules/');
-    if (at < 0 || !entry || typeof entry !== 'object') continue;
-    const version = 'version' in entry && typeof entry.version === 'string' ? entry.version : '';
-    out.push({ name: key.slice(at + 'node_modules/'.length), version, peers: record('peerDependencies' in entry ? entry.peerDependencies : undefined), ...(lines.has(key) ? { line: lines.get(key)! } : {}) });
-  }
-  return out;
+/** The entries of what may be a table, and nothing for anything else. */
+const table = (v: unknown): Array<[string, unknown]> => (v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(v) : []);
+const field = (v: unknown, name: string): unknown => (v && typeof v === 'object' && name in v ? Reflect.get(v, name) : undefined);
+const found = <T>(items: ReadonlyArray<T | undefined>): T[] => items.filter((i): i is T => i !== undefined);
+
+/** The tables of a package that name what it needs to run. */
+const RUNS_WITH = ['dependencies', 'optionalDependencies'] as const;
+
+/** The first version of npm's lockfile, its packages inside those they are installed under, as the later ones have them: by directory. */
+function byDirectory(nested: unknown, under = ''): Array<[string, unknown]> {
+  return table(nested).flatMap(([name, entry]) => {
+    const key = `${under}node_modules/${name}`;
+    return [[key, { version: field(entry, 'version'), dependencies: field(entry, 'requires') }], ...byDirectory(field(entry, 'dependencies'), `${key}/`)] as Array<[string, unknown]>;
+  });
 }
 
-function pnpmLock(content: string): LockedPackage[] {
-  const out: LockedPackage[] = [];
-  const doc = yaml.load(content);
-  const packages = doc && typeof doc === 'object' && 'packages' in doc ? doc.packages : undefined;
-  if (!packages || typeof packages !== 'object') return out;
-  const lines = linesOf(content, /^ {2}['"]?\/?([^'":\s][^'":]*)['"]?:\s*$/);
-  for (const [key, entry] of Object.entries(packages)) {
-    // `langchain@0.1.0`, `/langchain@0.1.0(peer@1)`, `'@scope/pkg@1.0.0'`: the name ends at the @ that starts the version
-    const id = key.replace(/^\//, '');
-    const at = id.indexOf('@', 1);
-    if (at <= 0 || !entry || typeof entry !== 'object') continue;
-    out.push({ name: id.slice(0, at), version: id.slice(at + 1).replace(/\(.*$/, ''), peers: record('peerDependencies' in entry ? entry.peerDependencies : undefined), ...(lines.has(id) ? { line: lines.get(id)! } : {}) });
+/** npm: an entry for each directory of `node_modules`, and one for each package of the project's own. */
+function npmLock(content: string): Lock {
+  const lock: unknown = JSON.parse(content);
+  const first = field(lock, 'packages') === undefined;
+  const packages = first ? byDirectory(field(lock, 'dependencies')) : table(field(lock, 'packages'));
+  // Every key that opens an object, the packages' among them: asked for by a package's own key below, which in the first version is its name alone and repeats
+  const opens = /^\s*"([^"]+)":\s*\{/;
+  const nameIn = (key: string): string => key.slice(key.lastIndexOf('node_modules/') + 'node_modules/'.length);
+  const lines = first
+    ? new Map(linesInOrder(content, opens, packages.map(([key]) => nameIn(key))).flatMap((line, i) => (line > 0 ? [[packages[i]![0], line] as const] : [])))
+    : linesOf(content, opens);
+  const at = new Map<string, Installed>();
+  const own: Array<{ dir: string; entry: unknown }> = [];
+  /** The one a package gets when it asks for a name: the nearest `node_modules` above it, as Node finds it. */
+  const nearest = (from: string, name: string): Installed | undefined => {
+    for (let dir = from; ; dir = dir.includes('node_modules/') ? dir.slice(0, dir.lastIndexOf('node_modules/')).replace(/\/$/, '') : '') {
+      const it = at.get(`${dir === '' ? '' : `${dir}/`}node_modules/${name}`);
+      if (it || dir === '') return it;
+    }
+  };
+  for (const [key, entry] of packages) {
+    const start = key.lastIndexOf('node_modules/');
+    if (!entry || typeof entry !== 'object') continue;
+    if (start < 0) { own.push({ dir: key, entry }); continue; }
+    const [version, line] = [field(entry, 'version'), lines.get(key)];
+    at.set(key, {
+      name: nameIn(key), version: typeof version === 'string' ? version : '', peers: record(field(entry, 'peerDependencies')), ...(line === undefined ? {} : { line }),
+      // An optional peer is used where it is, and is there for somebody else
+      needs: () => found([...RUNS_WITH, 'peerDependencies'].flatMap((kind) => table(field(entry, kind)).filter(([name]) => kind !== 'peerDependencies' || field(field(field(entry, 'peerDependenciesMeta'), name), 'optional') !== true).map(([name]) => nearest(key, name)))),
+    });
   }
-  return out;
+  return {
+    installed: [...at.values()],
+    // The first version leaves what the project needs to the manifest
+    resolved: (name) => nearest('', name),
+    ...(first ? {} : { own: () => own.flatMap(({ dir, entry }) => [...RUNS_WITH, 'devDependencies'].flatMap((kind) => table(field(entry, kind)).flatMap(([name]) => {
+      const its = nearest(dir, name);
+      return its ? [{ name, dir, development: kind === 'devDependencies', entry: its }] : [];
+    }))) }),
+  };
+}
+
+/** What a package of the project's own needs for development alone, by pnpm's names: pnpm itself and what configures it among them. */
+const PNPM_DEVELOPS = ['devDependencies', 'configDependencies', 'packageManagerDependencies'];
+
+/** pnpm: since version 11 a document for pnpm itself before that of the project, each written the same way. */
+function pnpmLock(content: string): Lock {
+  const lines = linesOf(content, /^ {2}['"]?\/?([^'":\s][^'":]*)['"]?:\s*$/);
+  const parts = yaml.loadAll(content).map((doc) => pnpmDocument(doc, lines));
+  return { installed: parts.flatMap((p) => p.installed), own: () => parts.flatMap((p) => p.own?.() ?? []) };
+}
+
+/** The packages, what each needs (`snapshots`, once with each set of peers; in older files beside the package), and what each package of the project's own needs (`importers`). */
+function pnpmDocument(doc: unknown, lines: ReadonlyMap<string, number>): Lock {
+  /** `langchain@0.1.0`, `/langchain@0.1.0(peer@1)`, `'@scope/pkg@1.0.0'`: without what tells its peers apart. */
+  const idOf = (key: string): string => key.replace(/^\//, '').replace(/\(.*$/, '');
+  const at = new Map<string, Installed>();
+  const snapshots = new Map<string, unknown[]>();
+  for (const [key, entry] of [...table(field(doc, 'packages')), ...table(field(doc, 'snapshots'))]) addUnder(snapshots, idOf(key), entry);
+  /** The entry a name and what it was resolved to stand for: a version, or for an alias the whole of another's. */
+  const resolved = (name: string, to: unknown): Installed | undefined => {
+    const version = typeof to === 'string' ? to : field(to, 'version');
+    return typeof version === 'string' ? at.get(idOf(`${name}@${version}`)) ?? at.get(idOf(version)) : undefined;
+  };
+  for (const [key, entry] of table(field(doc, 'packages'))) {
+    // The name ends at the @ that starts the version
+    const id = key.replace(/^\//, '');
+    const end = id.indexOf('@', 1);
+    if (end <= 0 || !entry || typeof entry !== 'object') continue;
+    at.set(idOf(key), {
+      name: id.slice(0, end), version: idOf(id).slice(end + 1), peers: record(field(entry, 'peerDependencies')), ...(lines.has(id) ? { line: lines.get(id)! } : {}),
+      needs: () => found((snapshots.get(idOf(key)) ?? []).flatMap((s) => RUNS_WITH.flatMap((kind) => table(field(s, kind)).map(([name, to]) => resolved(name, to))))),
+    });
+  }
+  const importers = table(field(doc, 'importers'));
+  return {
+    installed: [...at.values()],
+    // A file of one package has what it needs at its top
+    own: () => (importers.length > 0 ? importers : [['.', doc] as const]).flatMap(([dir, importer]) => [...RUNS_WITH, ...PNPM_DEVELOPS].flatMap((kind) => table(field(importer, kind)).flatMap(([name, to]) => {
+      const entry = resolved(name, to);
+      return entry ? [{ name, dir: dir === '.' ? '' : dir, development: PNPM_DEVELOPS.includes(kind), entry }] : [];
+    }))),
+  };
+}
+
+/** Yarn's entries go by every range that was resolved to them, and only the manifests say what the project needs. */
+function yarnOf(entries: ReadonlyArray<{ ranges: readonly string[]; needs: ReadonlyArray<readonly [name: string, range: string]>; it: Installed }>): Lock {
+  const byRange = new Map(entries.flatMap(({ ranges, it }) => ranges.map((range) => [range, it] as const)));
+  const resolved = (name: string, range: string): Installed | undefined => byRange.get(`${name}@${range}`) ?? byRange.get(`${name}@npm:${range}`);
+  for (const { needs, it } of entries) it.needs = () => found(needs.map(([name, range]) => resolved(name, range)));
+  return { installed: entries.map((e) => e.it), resolved };
 }
 
 /** yarn berry: a YAML document whose keys are the ranges that resolved to each entry (`"lodash@npm:^4.17.20, lodash@npm:^4.17.21"`). */
-function yarnBerry(content: string): LockedPackage[] {
-  const out: LockedPackage[] = [];
-  const doc = yaml.load(content);
-  if (!doc || typeof doc !== 'object') return out;
+function yarnBerry(content: string): Lock {
   const lines = linesOf(content, /^"?([^\s"][^"]*?)"?:\s*$/);
-  for (const [key, entry] of Object.entries(doc)) {
-    if (key === '__metadata' || !entry || typeof entry !== 'object') continue;
+  return yarnOf(table(yaml.load(content)).flatMap(([key, entry]) => {
+    if (key === '__metadata' || !entry || typeof entry !== 'object') return [];
     const version = 'version' in entry ? String(entry.version) : '';
     const resolution = 'resolution' in entry ? String(entry.resolution) : '';
     // the project's own packages and what is linked or patched in place are not installed from a registry
-    if (!version || /@(workspace|link|portal|patch|file):/.test(resolution)) continue;
-    out.push({ name: nameOfSpec(key.split(',')[0]!.trim()), version, peers: {}, ...(lines.has(key) ? { line: lines.get(key)! } : {}) });
-  }
-  return out;
+    if (!version || /@(workspace|link|portal|patch|file):/.test(resolution)) return [];
+    const ranges = key.split(',').map((range) => range.trim());
+    return [{ ranges, needs: Object.entries(record(field(entry, 'dependencies'))), it: { name: nameOfSpec(ranges[0]!), version, peers: {}, ...(lines.has(key) ? { line: lines.get(key)! } : {}) } }];
+  }));
 }
 
-/** yarn classic: `name@range, name@range:` then an indented `version "x"`. */
-function yarnClassic(content: string): LockedPackage[] {
-  const out: LockedPackage[] = [];
-  let entry: { name: string; line: number } | undefined;
+/** yarn classic: `name@range, name@range:`, then indented a `version "x"` and, one step further in, what it needs as `name "range"`. */
+function yarnClassic(content: string): Lock {
+  const out: Array<{ ranges: string[]; needs: Array<[string, string]>; it: Installed }> = [];
+  let entry: (typeof out)[number] | undefined;
+  let needing = false;
   content.split('\n').forEach((raw, i) => {
     if (raw.startsWith('#') || raw.trim() === '') return;
     if (!/^\s/.test(raw)) {
-      const first = raw.replace(/:\s*$/, '').split(',')[0]!.trim().replace(/^"|"$/g, '');
-      entry = { name: nameOfSpec(first), line: i + 1 };
+      const ranges = raw.replace(/:\s*$/, '').split(',').map((range) => range.trim().replace(/^"|"$/g, ''));
+      entry = { ranges, needs: [], it: { name: nameOfSpec(ranges[0]!), version: '', peers: {}, line: i + 1 } };
+      needing = false;
       return;
     }
-    const version = /^\s+version:?\s+"?([^"\s]+)"?\s*$/.exec(raw)?.[1];
-    if (version && entry) {
-      out.push({ name: entry.name, version, peers: {}, line: entry.line });
-      entry = undefined;
+    if (!entry) return;
+    const need = needing ? /^ {4,}"?([^\s"]+)"?\s+"?([^"]+?)"?\s*$/.exec(raw) : null;
+    if (need) { entry.needs.push([need[1]!, need[2]!]); return; }
+    needing = /^\s+"?(?:optionalD|d)ependencies"?:\s*$/.test(raw);
+    const version = /^\s+"?version"?:?\s+"?([^"\s]+)"?\s*$/.exec(raw)?.[1];
+    if (version && entry.it.version === '') {
+      entry.it.version = version;
+      out.push(entry);
     }
   });
-  return out;
+  return yarnOf(out);
 }
 
-function yarnLock(content: string): LockedPackage[] {
-  return /^__metadata:/m.test(content) ? yarnBerry(content) : yarnClassic(content);
+const yarnLock = (content: string): Lock => (/^__metadata:/m.test(content) ? yarnBerry(content) : yarnClassic(content));
+
+/** What a package of a TOML lockfile asks for: by name, where two versions are there by version, and with which of its extras. */
+interface Need { name: string; version?: string; extras: string[] }
+
+/** One `[[package]]` table of a TOML lockfile. */
+interface TomlPackage {
+  name: string;
+  version: string;
+  line: number;
+  /** Where the project itself or a path beside it is, for a package that is not installed from an index. */
+  local?: string;
+  /** What it needs to run; for development (uv says it of the project's own); and for each of its extras. */
+  runs: Need[];
+  develops: Need[];
+  extras: Map<string, Need[]>;
+}
+
+/** What names another package in an array: uv's `{ name = "idna", version = "3.7", source = { registry = "…" }, extra = ["x"] }`, and `"idna[x]>=3.4; python_version < '3.9'"` of pdm and of poetry's extras. */
+const NAMED_IN_ARRAY = /\{\s*name\s*=\s*"([^"]+)"((?:[^{}]|\{[^{}]*\})*)\}|"([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[([^\]]*)\])?/g;
+/** The names between the quotes of a list. */
+const quoted = (list: string | undefined): string[] => [...(list ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
+
+function needsIn(line: string): Need[] {
+  return [...line.matchAll(NAMED_IN_ARRAY)].map(([, name, rest = '', bare, extras]) => {
+    const version = /\bversion\s*=\s*"([^"]+)"/.exec(rest)?.[1];
+    return { name: pythonPackageName((name ?? bare)!), ...(version ? { version } : {}), extras: name ? quoted(/\bextra\s*=\s*\[([^\]]*)\]/.exec(rest)?.[1]) : (extras ?? '').split(',').map((e) => e.trim()).filter(Boolean) };
+  });
 }
 
 /**
  * poetry, uv and pdm: a TOML file with one `[[package]]` table per package,
- * each with its `name` and `version`. Read as those tables, without the rest
- * of TOML; a package that is the project itself or a path beside it (uv's
- * `source = { editable = … }`, `{ virtual = … }`, `{ path = … }`) is not
- * installed from an index.
+ * each with its `name` and `version`, and what it needs: an array (uv, pdm)
+ * or a table (poetry's `[package.dependencies]`, where what only an extra
+ * needs is `optional`). Read as those tables, without the rest of TOML.
  */
-function tomlPackages(content: string): LockedPackage[] {
-  const out: LockedPackage[] = [];
-  let entry: { name?: string; version?: string; line: number; local: boolean } | undefined;
-  const close = (): void => {
-    if (entry?.name && entry.version && !entry.local) out.push({ name: pythonPackageName(entry.name), version: entry.version, peers: {}, line: entry.line });
-    entry = undefined;
-  };
+function tomlPackages(content: string): TomlPackage[] {
+  const out: TomlPackage[] = [];
+  let entry: TomlPackage | undefined;
+  /** The array that is open, and where what it names belongs. */
+  let array: Need[] | undefined;
+  let inTable = '';
   content.split('\n').forEach((raw, i) => {
     const line = raw.trim();
+    if (array) {
+      if (line.startsWith(']')) array = undefined;
+      else if (!line.startsWith('#')) appendAll(array, needsIn(line));
+      return;
+    }
     if (line.startsWith('[')) {
-      close();
-      if (line === '[[package]]') entry = { line: i + 1, local: false };
+      inTable = line.replace(/\s*#.*$/, '');
+      if (inTable === '[[package]]') out.push(entry = { name: '', version: '', line: i + 1, runs: [], develops: [], extras: new Map() });
+      else if (!inTable.startsWith('[package.')) entry = undefined;
       return;
     }
     if (!entry) return;
-    const pair = /^(name|version)\s*=\s*"([^"]*)"/.exec(line);
-    if (pair) entry[pair[1] as 'name' | 'version'] = pair[2]!;
-    if (/^source\s*=\s*\{\s*(editable|virtual|path|directory)\b/.test(line)) entry.local = true;
+    const [, key = '', value = ''] = /^"?([\w.-]+)"?\s*=\s*(.*)$/.exec(line) ?? [];
+    if (inTable === '[[package]]') {
+      const text = /^"([^"]*)"/.exec(value)?.[1];
+      if (text !== undefined && (key === 'name' || key === 'version')) entry[key] = text;
+      const source = key === 'source' ? /^\{\s*(?:editable|virtual|path|directory)\s*=\s*"([^"]*)"/.exec(value)?.[1] : undefined;
+      if (source !== undefined) entry.local = source;
+    }
+    if (inTable === '[package.dependencies]') {
+      if (key && !/\boptional\s*=\s*true\b/.test(value)) entry.runs.push({ name: pythonPackageName(key), extras: quoted(/\bextras\s*=\s*\[([^\]]*)\]/.exec(value)?.[1]) });
+      return;
+    }
+    if (!value.startsWith('[')) return;
+    let into: Need[] | undefined;
+    if (inTable === '[package.dev-dependencies]') into = entry.develops;
+    else if (inTable === '[[package]]' && key === 'dependencies') into = entry.runs;
+    // uv's name for them, and poetry's
+    else if (inTable === '[package.optional-dependencies]' || inTable === '[package.extras]') entry.extras.set(key.toLowerCase(), into = []);
+    if (!into) return;
+    appendAll(into, needsIn(value.slice(1)));
+    if (!/\]\s*$/.test(value)) array = into;
   });
-  close();
-  return out;
+  return out.filter((p) => p.name !== '');
 }
 
-/** pipenv: JSON with a `default` and a `develop` table of `name: { version: "==1.2.3" }`. */
-function pipfileLock(content: string): LockedPackage[] {
-  const out: LockedPackage[] = [];
+function tomlLock(content: string): Lock {
+  const read = tomlPackages(content);
+  const its = read.filter((p) => p.local === undefined && p.version !== '').map((p): { p: TomlPackage; it: Installed } => ({ p, it: { name: pythonPackageName(p.name), version: p.version, peers: {}, line: p.line } }));
+  const byName = new Map<string, Installed[]>();
+  for (const { it } of its) addUnder(byName, it.name, it);
+  const extras = new Map<string, Installed>();
+  const idOf = (it: Installed, extra: string): string => `${it.name}@${it.version}[${extra.toLowerCase()}]`;
+  /** The entries a need is met by: with an extra, that extra of the package, and the package by way of it. */
+  const entriesOf = ({ name, version, extras: asked }: Need): Installed[] => (byName.get(name) ?? []).filter((it) => version === undefined || it.version === version)
+    .flatMap((it) => [it, ...found(asked.map((extra) => extras.get(idOf(it, extra))))]);
+  for (const { p, it } of its) {
+    it.needs = () => p.runs.flatMap(entriesOf);
+    for (const [extra, needs] of p.extras) extras.set(idOf(it, extra), { name: `${it.name}[${extra}]`, version: it.version, peers: {}, needs: () => needs.flatMap(entriesOf) });
+  }
+  const own = read.filter((p) => p.local !== undefined);
+  return {
+    installed: its.map((e) => e.it),
+    extras: () => [...extras.values()],
+    // uv says what the project's own packages need, their extras too, which are the product's; for poetry and pdm the manifest does
+    ...(own.length > 0
+      ? {
+        own: () => own.flatMap((p) => {
+          const dir = p.local === '.' ? '' : p.local!;
+          return ([[[...p.runs, ...[...p.extras.values()].flat()], false], [p.develops, true]] as const).flatMap(([needs, development]) =>
+            needs.flatMap((need) => entriesOf(need).map((entry) => ({ name: entry.name, dir, development, entry }))));
+        }),
+      }
+      : { resolved: (name: string) => byName.get(pythonPackageName(name))?.[0] }),
+  };
+}
+
+/** pipenv: JSON with a `default` and a `develop` table of `name: { version: "==1.2.3" }`. It does not say what needs what: a package is there for whichever table it is in. */
+function pipfileLock(content: string): Lock {
   const lock: unknown = JSON.parse(content);
-  if (!lock || typeof lock !== 'object') return out;
+  const own: Own[] = [];
   for (const section of ['default', 'develop'] as const) {
-    const table = section in lock ? (lock as Record<string, unknown>)[section] : undefined;
-    if (!table || typeof table !== 'object') continue;
-    for (const [name, entry] of Object.entries(table)) {
-      const version = entry && typeof entry === 'object' && 'version' in entry && typeof entry.version === 'string' ? /^==\s*(.+)$/.exec(entry.version)?.[1] : undefined;
-      if (version) out.push({ name: pythonPackageName(name), version, peers: {} });
+    for (const [key, entry] of table(field(lock, section))) {
+      const version = /^==\s*(.+)$/.exec(String(field(entry, 'version') ?? ''))?.[1];
+      if (version) own.push({ name: pythonPackageName(key), dir: '', development: section === 'develop', entry: { name: pythonPackageName(key), version, peers: {} } });
     }
   }
-  return out;
+  return { installed: own.map((o) => o.entry), own: () => own };
 }
 
 /** A requirements file's pinned lines: `name==1.2.3`, with or without extras, markers, hashes and comments. A line that only bounds a version pins nothing. */
-function pinnedRequirements(content: string): LockedPackage[] {
-  const out: LockedPackage[] = [];
+function pinnedRequirements(content: string): Lock {
+  const installed: Installed[] = [];
   content.split('\n').forEach((raw, i) => {
     // the version runs to a space, a marker, a comment or the end: `1.*` is a pattern, not a version
     const pin = /^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\]\s*)?==\s*([A-Za-z0-9][A-Za-z0-9.!+_-]*)(?=\s|;|#|\\|$)/.exec(raw);
-    if (pin) out.push({ name: pythonPackageName(pin[1]!), version: pin[2]!, peers: {}, line: i + 1 });
+    if (pin) installed.push({ name: pythonPackageName(pin[1]!), version: pin[2]!, peers: {}, line: i + 1 });
   });
-  return out;
+  return { installed };
 }
 
-type Reader = (content: string) => LockedPackage[];
+type Reader = (content: string) => Lock;
 
 /** Each format that is read, with the ecosystem its packages are installed from. */
 const READERS: ReadonlyArray<{ file: RegExp; ecosystem: 'npm' | 'pypi'; read: Reader }> = [
   { file: /^(package-lock|npm-shrinkwrap)\.json$/, ecosystem: 'npm', read: npmLock },
   { file: /^pnpm-lock\.yaml$/, ecosystem: 'npm', read: pnpmLock },
   { file: /^yarn\.lock$/, ecosystem: 'npm', read: yarnLock },
-  { file: /^(poetry|uv|pdm)\.lock$/, ecosystem: 'pypi', read: tomlPackages },
+  { file: /^(poetry|uv|pdm)\.lock$/, ecosystem: 'pypi', read: tomlLock },
   { file: /^Pipfile\.lock$/, ecosystem: 'pypi', read: pipfileLock },
   { file: /^requirements[\w.-]*\.txt$/, ecosystem: 'pypi', read: pinnedRequirements },
 ];
@@ -203,13 +401,45 @@ export function lockfileEcosystem(path: string): 'npm' | 'pypi' | undefined {
   return readerOf(path)?.ecosystem;
 }
 
-/** Every package a lockfile installs, at the version it pins; none for a format that is not read or a file that does not parse. */
-export function lockedPackages(path: string, content: string): LockedPackage[] {
-  const reader = readerOf(path);
-  if (!reader) return [];
-  try {
-    return reader.read(content).filter((pkg) => pkg.name !== '');
-  } catch {
-    return []; // a lockfile that does not parse records nothing; the manifest rules still run
+/** Every package a lockfile installs, at the version it pins; none for a format that is not read. Throws for a file that does not parse. */
+export const lockedPackages = (path: string, content: string): LockedPackage[] =>
+  (readerOf(path)?.read(content).installed ?? []).filter((pkg) => pkg.name !== '').map(({ needs: _needs, ...pkg }) => pkg);
+
+/** A dependency of the project's own that brings an installed package in, and the packages on the way, itself first and the installed one last. */
+export type Bringing = OwnDependency & { path: string[] };
+
+/**
+ * For each of some installed versions (`name@version`), the project's own
+ * dependencies it is installed for, each by the shortest way. A package the
+ * project declares itself brings itself.
+ *
+ * @param declared - What the manifests the lockfile is for say they need: read where the lockfile does not say it.
+ */
+export function broughtBy(path: string, content: string, declared: readonly Declared[], wanted: ReadonlySet<string>): Map<string, Bringing[]> {
+  const lock = readerOf(path)?.read(content) ?? { installed: [] };
+  const own: readonly Own[] = lock.own?.() ?? declared.flatMap(({ range, ...its }) => {
+    const entry = lock.resolved?.(its.name, range);
+    return entry ? [{ ...its, entry }] : [];
+  });
+  const neededBy = new Map<Installed, Installed[]>();
+  if (own.length > 0) for (const it of [...lock.installed, ...(lock.extras?.() ?? [])]) for (const needed of it.needs?.() ?? []) addUnder(neededBy, needed, it);
+
+  const out = new Map<string, Bringing[]>();
+  for (const it of lock.installed) {
+    const key = `${it.name}@${it.version}`;
+    if (!wanted.has(key)) continue;
+    // Upwards from it, nearest first: what each was reached from is the next step down
+    const below = new Map<Installed, Installed | undefined>([[it, undefined]]);
+    const queue = [it];
+    for (let at = queue.shift(); at; at = queue.shift()) {
+      for (const by of neededBy.get(at) ?? []) if (!below.has(by)) { below.set(by, at); queue.push(by); }
+    }
+    for (const { entry, ...its } of own) {
+      if (!below.has(entry)) continue;
+      const way: string[] = [];
+      for (let at: Installed | undefined = entry; at; at = below.get(at)) way.push(at.name);
+      addUnder(out, key, { ...its, path: way });
+    }
   }
+  return out;
 }

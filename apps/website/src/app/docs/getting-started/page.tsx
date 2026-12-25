@@ -166,7 +166,8 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
           repository&apos;s own configuration (<code>lookup: false</code> keeps it from being looked up), then the workspace&apos;s. The names and versions in the lockfiles go to <a href="https://osv.dev">osv.dev</a> and nothing else does; names under a
           scope your <code>.npmrc</code> keeps on a registry of its own are never sent. Each vulnerable version is reported at the line that
           sets it, with the first version that fixes all its advisories (the database is asked about that version too) and with how the
-          project reaches the package (the product imports it, only tests do, or nothing here does), which sets its severity. It does not
+          project reaches the package: the product imports it, or which of your own dependencies it is installed for, and whether that is for
+          development alone. That sets its severity: what only development installs warns, and does not fail the default gate. It does not
           trace whether the vulnerable function is called. A lookup that does not complete is said, and the gate does not pass on it.
         </p>
       </Section>

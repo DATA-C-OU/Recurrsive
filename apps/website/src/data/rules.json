@@ -919,7 +919,7 @@
     "severity": "medium",
     "precision": 0.95,
     "judged": false,
-    "basis": "An advisory database (osv.dev) lists the exact version a lockfile installs as affected. Run only when the analysis asks for the lookup: it sends the names and versions of what the lockfiles install, and nothing else, to that database; names under a scope the project keeps on a registry of its own are not sent. The version named as the fix is the first one outside what every advisory of the package says is affected, and the database was asked about that version too; what else changes in it is not checked. Whether the vulnerable part of a package is reached is not traced: a finding says whether the product imports the package, only tests do, or nothing does, and is one step less severe than its advisory when the product does not",
+    "basis": "An advisory database (osv.dev) lists the exact version a lockfile installs as affected. Run only when the analysis asks for the lookup: it sends the names and versions of what the lockfiles install, and nothing else, to that database; names under a scope the project keeps on a registry of its own are not sent. The version named as the fix is the first one outside what every advisory of the package says is affected, and the database was asked about that version too; what else changes in it is not checked. Whether the vulnerable part of a package is reached is not traced: a finding says whether the product imports the package, and else which dependency of the project's own it is installed for, as the lockfile has it. It is one step less severe than its advisory when the product does not import it, and medium at most when development alone installs it",
     "knownAs": [
      {
       "name": "vulnerable dependency"
@@ -940,7 +940,7 @@
      }
     ],
     "why": "A published vulnerability is one attackers have read too. Which ones matter depends on whether the code runs in the product: a flaw in a package the product imports can be reached from its inputs, one in a build tool mostly cannot.",
-    "fix": "Upgrade to the version the finding names, at the line it points to, and run the tests: it is the first version the advisories say is not affected, and a later one of the same major version does as well. For a package installed for another one, upgrade the package that brings it in, or set the fixed version with the package manager's override (`overrides`, `pnpm.overrides`, `resolutions`). Where no fix is named, read the advisory for a workaround, or replace the package.",
+    "fix": "Upgrade to the version the finding names, at the line it points to, and run the tests: it is the first version the advisories say is not affected, and a later one of the same major version does as well. For a package installed for another one, upgrade the one the finding says brings it in, or set the fixed version with the package manager's override (`overrides`, `pnpm.overrides`, `resolutions`). Where no fix is named, read the advisory for a workaround, or replace the package.",
     "languages": null
    },
    {

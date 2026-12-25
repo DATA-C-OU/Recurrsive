@@ -254,7 +254,13 @@ class Manifests {
     if (!lockfile) return [];
     if (!this.lockedByLockfile.has(lockfile)) {
       const content = this.byPath.get(lockfile)?.content;
-      this.lockedByLockfile.set(lockfile, content === undefined ? [] : lockedPackages(lockfile, content));
+      let locked: LockedPackage[] = [];
+      try {
+        if (content !== undefined) locked = lockedPackages(lockfile, content);
+      } catch {
+        // It does not parse, which is said where the lockfile itself is read: the manifest still is
+      }
+      this.lockedByLockfile.set(lockfile, locked);
     }
     return this.lockedByLockfile.get(lockfile)!;
   }

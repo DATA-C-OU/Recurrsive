@@ -72,12 +72,17 @@ export async function foundHere(): Promise<ReadonlyMap<string, readonly FoundInP
   return here;
 }
 
-/** Read again where the analyzed projects stand whose standing is not this version's: one at a time, the server answering between two. */
+/**
+ * After an upgrade, what the analyses already made say that a version before
+ * did not keep of them: where a project stands, when its standing is not this
+ * version's, and the commit it was analyzed at. One project at a time, the
+ * server answering between two.
+ */
 export async function refreshStandings(): Promise<void> {
   const standing = await allStandings();
   let read = 0;
   for (const project of await store.all<ProjectRecord>('projects')) {
-    if (project.lastAnalysis === null || standing(project)) continue;
+    if (project.lastAnalysis === null || (standing(project) && project.commit !== undefined)) continue;
     const analysedPath = analysedPathOfProject(project);
     const results = await store.get<AnalysisCache>('analysis_cache', analysedPath);
     // An analysis that ended meanwhile has kept a newer one
@@ -85,6 +90,8 @@ export async function refreshStandings(): Promise<void> {
       await keepStanding(analysedPath, results);
       read++;
     }
+    const now = results && await store.get<ProjectRecord>('projects', project.id);
+    if (now && now.commit === undefined) await store.set('projects', project.id, { ...now, commit: results.commit ?? null });
     await nextTurn();
   }
   if (read > 0) logger.info(`Read again where ${plural(read, 'project stands', 'projects stand')}, after an upgrade`);
