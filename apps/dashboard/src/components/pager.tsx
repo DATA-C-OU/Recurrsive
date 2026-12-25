@@ -10,6 +10,7 @@
  */
 
 import { useState, type ReactNode } from "react";
+import { formatCount } from '@/lib/format';
 import clsx from "clsx";
 import { buttonClass } from "@/components/button-class";
 
@@ -40,7 +41,7 @@ export function Pager({
   className?: string;
 }) {
   const last = Math.min(offset + size, total);
-  const range = `${(offset + 1).toLocaleString("en")}–${last.toLocaleString("en")} of ${total.toLocaleString("en")}`;
+  const range = `${formatCount(offset + 1)}–${formatCount(last)} of ${formatCount(total)}`;
   return (
     <nav className={clsx("flex items-center justify-between gap-3 text-sm text-muted", className)} aria-label={label}>
       <span className="tabular-nums" role="status">

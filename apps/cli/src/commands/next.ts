@@ -11,7 +11,7 @@
 
 import type { Command } from 'commander';
 import type { Opportunity } from '@recurrsive/core';
-import { placeShown, plural } from '@recurrsive/core';
+import { hoursSaid, placeShown, plural, counted } from '@recurrsive/core';
 import { projectInbox, readStoredCode, storedCoverage, type ProjectInbox } from '@recurrsive/engine';
 import { casesOf, isClosed, type InboxItem, type OpportunityCases } from '@recurrsive/opportunities';
 import { gateOf, loadConfig } from '../config/loader.js';
@@ -50,8 +50,8 @@ function printNext(item: InboxItem, { cases }: OpportunityCases): void {
 
 /** One line of a section: how grave, what, where, how long, and the ID a decision is recorded with. */
 function itemLine(item: InboxItem): string {
-  const where = item.first_place ? `${item.first_place}${item.places > 1 ? ` and ${item.places - 1} more` : ''}` : '';
-  const about = [where, item.action && item.effort_hours !== null ? `~${item.effort_hours}h` : ''].filter(Boolean).join(' · ');
+  const where = item.first_place ? `${item.first_place}${item.places > 1 ? ` and ${counted(item.places - 1)} more` : ''}` : '';
+  const about = [where, item.action && item.effort_hours !== null ? `~${hoursSaid(item.effort_hours)}` : ''].filter(Boolean).join(' · ');
   return `  ${severityBadge(item.severity)} ${item.title}  ${dim(item.id.slice(0, 8))}${about ? `\n     ${dim(about)}` : ''}`;
 }
 

@@ -20,7 +20,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { VERSION, inTextOrder, keepCode, knownName, placeNames, plural, wayPlaces, whyNoCode, type CodePlace, type Finding, type GateRulesInForce, type KeptCode, type KnownName, type Severity } from '@recurrsive/core';
+import { VERSION, inTextOrder, keepCode, knownName, placeNames, plural, wayPlaces, whyNoCode, type CodePlace, type Finding, type GateRulesInForce, type KeptCode, type KnownName, type Severity, counted } from '@recurrsive/core';
 import { allRules } from '@recurrsive/analyzers';
 import { caseOf, type OpportunityCase } from '@recurrsive/opportunities';
 import { readCheckoutLines } from './checkout.js';
@@ -322,7 +322,7 @@ export function headDescription(head: ChangeReport['head'], shown = 3): string {
   if (files.length === 0) return head.commit.slice(0, 10);
   const named = files.slice(0, shown).join(', ');
   const more = files.length - Math.min(files.length, shown);
-  return `${head.commit.slice(0, 10)} with ${plural(files.length, 'uncommitted file')} (${named}${more > 0 ? ` and ${more} more` : ''})`;
+  return `${head.commit.slice(0, 10)} with ${plural(files.length, 'uncommitted file')} (${named}${more > 0 ? ` and ${counted(more)} more` : ''})`;
 }
 
 /** Introduced findings said in full, at most: more than a person reads of one change; the others are a line each. */

@@ -7,7 +7,7 @@
  */
 
 import type { Opportunity } from '@recurrsive/core';
-import { evidenceLines, placeName, plural } from '@recurrsive/core';
+import { effortSaid, evidenceLines, placeName, plural, counted } from '@recurrsive/core';
 import { caseLines, debateLine, debateRoundLines, problemStatements, readingLine } from '@recurrsive/presentation';
 import { priorityFormula, rankingOf, type OpportunityCases } from '@recurrsive/opportunities';
 
@@ -79,8 +79,7 @@ function effort({ effort: e }: Opportunity): string[] {
   return [
     '## Effort Estimate',
     '',
-    `- **T-shirt size:** ${e.t_shirt}`,
-    ...(e.estimated_hours !== undefined ? [`- **Estimated hours:** ${e.estimated_hours}`] : []),
+    `- **Estimate:** ${effortSaid(e)} (the rule's estimate, not measured)`,
     ...(e.estimated_days !== undefined ? [`- **Estimated days:** ${e.estimated_days}`] : []),
     ...(e.skills_required.length > 0 ? [`- **Skills required:** ${e.skills_required.join(', ')}`] : []),
     ...(e.dependencies.length > 0 ? [`- **Dependencies:** ${e.dependencies.join(', ')}`] : []),
@@ -162,7 +161,7 @@ function explanation(opp: Opportunity, failure: string | undefined): string[] {
     '',
     e.summary,
     '',
-    ...(readings.length > 0 ? [`**Findings checked** (${e.findings.length} of ${plural(opp.locations.length, 'location')}, those whose code the model read):`, '', ...readings, ''] : []),
+    ...(readings.length > 0 ? [`**Findings checked** (${counted(e.findings.length)} of ${plural(opp.locations.length, 'location')}, those whose code the model read):`, '', ...readings, ''] : []),
     `**Priority here:** ${e.priority}`,
     '',
     `**Effort here:** ${e.effort}`,

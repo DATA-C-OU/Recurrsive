@@ -15,7 +15,7 @@
  * @packageDocumentation
  */
 
-import { addUnder, OPPORTUNITY_KINDS, plural } from '@recurrsive/core';
+import { addUnder, effortSaid, OPPORTUNITY_KINDS, plural, counted } from '@recurrsive/core';
 import type { Command } from 'commander';
 import type { Finding, Opportunity, Severity } from '@recurrsive/core';
 import { isClosed, priority, rankOpportunities } from '@recurrsive/opportunities';
@@ -141,7 +141,7 @@ function printDimensions({ index }: HealthView): void {
         d.dimension.replace(/_/g, ' '),
         measured ? String(d.score) : dim('not measured'),
         measured ? String(d.findings) : dim('—'),
-        `${d.rules.run} of ${d.rules.total}`,
+        `${counted(d.rules.run)} of ${counted(d.rules.total)}`,
       ];
     }),
   ));
@@ -167,7 +167,7 @@ function printFindingCounts({ bySeverity, byCategory, index }: HealthView): void
 
 function printOpenItems({ open, opportunities, byType }: HealthView): void {
   console.log(
-    `  ${bold('Open items:')} ${open.length} of ${opportunities.length}  │  ` +
+    `  ${bold('Open items:')} ${counted(open.length)} of ${counted(opportunities.length)}  │  ` +
     `${red(`${OPPORTUNITY_KINDS.risk.many}:`)} ${byType['risk'] ?? 0}  │  ${yellow(`${OPPORTUNITY_KINDS.debt.many}:`)} ${byType['debt'] ?? 0}  │  ${magenta(`${OPPORTUNITY_KINDS.opportunity.many}:`)} ${byType['opportunity'] ?? 0}`,
   );
   console.log('');
@@ -176,7 +176,7 @@ function printOpenItems({ open, opportunities, byType }: HealthView): void {
   for (const o of open.slice(0, 5)) {
     console.log(`  ${severityBadge(o.severity)} ${bold(o.title)}`);
     console.log(dim(`     ${OPPORTUNITY_KINDS[o.type].one} · ${o.category} · ${Math.round(o.confidence * 100)}% confidence · ` +
-      `~${o.effort.estimated_hours ?? '?'}h (${o.effort.t_shirt}) · ${impactLabel(o)}`));
+      `~${effortSaid(o.effort)} · ${impactLabel(o)}`));
   }
   console.log('');
 }

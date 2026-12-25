@@ -15,6 +15,7 @@
  */
 
 import type { Command } from 'commander';
+import { counted } from '@recurrsive/core';
 import { apiGet, apiPost } from '../config.js';
 import { reportApiError } from '../api-errors.js';
 import { header, info, error, bold, cyan, green, red, yellow, dim, table } from '../output/terminal.js';
@@ -199,6 +200,6 @@ export function registerBatchCommand(program: Command): void {
         ]),
       ));
       console.log('');
-      info(dim(`Showing ${shown.length} of ${runs.length} batch(es)`));
+      info(dim(`Showing ${counted(shown.length)} of ${counted(runs.length)} batch(es)`));
     });
 }

@@ -11,6 +11,7 @@ import { cp, mkdtemp, readFile, readdir, rm, mkdir, writeFile } from 'node:fs/pr
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { hoursSaid } from '@recurrsive/core';
 import type { Finding, Opportunity } from '@recurrsive/core';
 import { createProgram } from '../../index.js';
 import { runCli as run } from '../helpers/run-cli.js';
@@ -235,7 +236,8 @@ describe('commands on real analyze output', () => {
     // what would quantify it, or that nothing would
     expect(output).toMatch(/Impact {7}not quantified(; it needs |: no runtime data measures this effect)/);
     expect(output).toContain(`Confidence   ${opp.reasoning.reasoning_trace}`);
-    expect(output).toContain(`~${opp.effort.estimated_hours}h`);
+    // the estimate as every surface writes it, and how it was made
+    expect(output).toContain(`~${hoursSaid(opp.effort.estimated_hours!)} of effort`);
     expect(output).toMatch(/Effort = .*rule estimate, not measured/);
   });
 

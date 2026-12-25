@@ -4,7 +4,7 @@
  */
 
 import { posix } from 'node:path';
-import { addUnder, appendAll, inVersionRanges, isProgrammingLanguage, largest, packageIsDirectory, plural, routeName, versionBefore, inTextOrder } from '@recurrsive/core';
+import { addUnder, appendAll, inVersionRanges, isProgrammingLanguage, largest, packageIsDirectory, plural, routeName, versionBefore, inTextOrder, counted } from '@recurrsive/core';
 import type { AdvisoryFact, EndpointFact, EnvVarFact, FactLocation, FileFact, PackageFact, ProjectFacts, Severity } from '@recurrsive/core';
 import type { FactIndex, NotAssessed, RepositoryFacts, Rule, RuleHit } from './framework.js';
 import { answers, byLanguage, dependencyLoc, fileLoc, IMPORTING_LANGUAGES, perFile, SERVER_FRAMEWORKS, unreadFiles, wholeFile } from './framework.js';
@@ -223,7 +223,7 @@ function knownVulnerabilities(facts: RepositoryFacts, ix: FactIndex): RuleHit[] 
     const worst = advisories.map((a) => a.severity ?? 'medium').sort((a, b) => BY_SEVERITY.indexOf(b) - BY_SEVERITY.indexOf(a))[0]!;
     const fix = fixOf(advisories, version, facts.vulnerabilities?.remedies?.[key]);
     const spelled = advisories.slice(0, ADVISORIES_NAMED).map((a) => `${a.id}${a.severity ? ` (${a.severity})` : ''}: ${a.summary}`).join('; ');
-    const more = advisories.length > ADVISORIES_NAMED ? `; and ${advisories.length - ADVISORIES_NAMED} more` : '';
+    const more = advisories.length > ADVISORIES_NAMED ? `; and ${counted(advisories.length - ADVISORIES_NAMED)} more` : '';
     return [{
       key,
       message: `\`${name}\` ${version} has ${plural(advisories.length, 'known vulnerability', 'known vulnerabilities')}: ${spelled}${more}. ${fix.sentence} Here, ${said}.`,
@@ -1086,7 +1086,7 @@ export const apiRules: Rule[] = [
       const copies = specs.length === 1 ? `the copy checked in at ${names} is` : `the copies checked in at ${names} are`;
       const them = specs.length === 1 ? 'it' : 'them';
       const counts = [
-        ...(undocumented.length > 0 ? [`${undocumented.length} of ${described.length} routes in code ${undocumented.length === 1 ? 'is' : 'are'} missing from ${builder ? them : names}`] : []),
+        ...(undocumented.length > 0 ? [`${counted(undocumented.length)} of ${counted(described.length)} routes in code ${undocumented.length === 1 ? 'is' : 'are'} missing from ${builder ? them : names}`] : []),
         ...(stale.length > 0 ? [`${plural(stale.length, 'operation')} ${builder ? (them === 'it' ? 'it documents' : 'they document') : `documented in ${names}`} ${stale.length === 1 ? 'has' : 'have'} no route`] : []),
       ].join(', and ');
       return [{

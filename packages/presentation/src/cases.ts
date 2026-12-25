@@ -8,7 +8,7 @@
  * @packageDocumentation
  */
 
-import { evidenceLines, inCode, placeCount, placeShown, plural, renderExcerpt, type PlaceWithCode } from '@recurrsive/core';
+import { evidenceLines, inCode, placeCount, placeShown, plural, renderExcerpt, type PlaceWithCode, counted } from '@recurrsive/core';
 import type { OpportunityCase, OpportunityCases } from '@recurrsive/opportunities';
 
 /** Text between fences longer than any run of backticks in it: whatever a repository's code holds, the block ends where it ends. */
@@ -58,6 +58,6 @@ export function caseLines({ cases, case_count: count, code_note: note }: Opportu
   return [
     ...(note ? [`_${note}_`, ''] : []),
     ...cases.flatMap((c, i) => [`${i + 1}. ${c.statement}`, '', ...caseBody(c)]),
-    ...(more > 0 ? [`and ${more} more`, ''] : []),
+    ...(more > 0 ? [`and ${counted(more)} more`, ''] : []),
   ];
 }

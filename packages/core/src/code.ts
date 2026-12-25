@@ -11,7 +11,7 @@
 import { z } from 'zod';
 import type { SourceLocation, WayStep } from './types/opportunities.js';
 import { largest } from './utils/lists.js';
-import { plural } from './utils/text.js';
+import { counted, plural } from './utils/text.js';
 import { redactSecrets } from './utils/secrets.js';
 
 /** Lines of a file, from one to another. */
@@ -445,7 +445,7 @@ export function whyNoCode(places: readonly PlaceWithCode[], kept: KeptCode | nul
   if (kept.off === 'repository') return 'No code is kept: the repository’s configuration says so (`output.code`).';
   if (kept.off === 'workspace') return 'No code is kept on this server: its settings say so.';
   const why = 'the files could not be read as text, or the analysis had more places than it keeps code for.';
-  return without === named.length ? `The code here was not kept: ${why}` : `The code of ${without} of ${named.length} places was not kept: ${why}`;
+  return without === named.length ? `The code here was not kept: ${why}` : `The code of ${counted(without)} of ${counted(named.length)} places was not kept: ${why}`;
 }
 
 // ── Where the code is on its host ─────────────────────────────────────────

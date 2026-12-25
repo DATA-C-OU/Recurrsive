@@ -13,7 +13,7 @@
  * the router makes of its actions.
  */
 
-import { addUnder, stableId, inTextOrder } from '@recurrsive/core';
+import { addUnder, stableId, inTextOrder, counted } from '@recurrsive/core';
 import type { EndpointFact, FactLocation, ImportFact, Presence } from '@recurrsive/core';
 import { MAX_ROUTES } from '../reading.js';
 import { withoutSlashes } from './patterns.js';
@@ -173,7 +173,7 @@ class DjangoProject {
 
   /** The URL configuration whose routes were not all read, with why; none when they all were. */
   unread(): Array<{ file: string; error: string }> {
-    return this.stoppedAt === undefined ? [] : [{ file: this.stoppedAt, error: `its URL patterns lead to more than ${MAX_ROUTES.toLocaleString('en')} routes, or ${MAX_VISITS.toLocaleString('en')} patterns followed to find them: the rest were not read` }];
+    return this.stoppedAt === undefined ? [] : [{ file: this.stoppedAt, error: `its URL patterns lead to more than ${counted(MAX_ROUTES)} routes, or ${counted(MAX_VISITS)} patterns followed to find them: the rest were not read` }];
   }
 
   /**

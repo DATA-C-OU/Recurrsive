@@ -30,7 +30,7 @@
  */
 
 import { ANALYZER_DEFINITIONS, isOptIn, standingRules, unreadByLanguage, type CodeRead } from '@recurrsive/analyzers';
-import { appendAll, parsedLanguageNames, plural, type EvidenceState, type MaturityDimension, inTextOrder } from '@recurrsive/core';
+import { appendAll, parsedLanguageNames, plural, type EvidenceState, type MaturityDimension, inTextOrder, counted } from '@recurrsive/core';
 import { CATEGORY_DIMENSION, HEALTH_DIMENSIONS } from './health.js';
 
 export interface EvidenceCoverageSkip {
@@ -248,7 +248,7 @@ export function storedCoverage(coverage: AnalysisCoverage | undefined | null): A
 /** Rules named in a sentence: all of them when few, the first of them and how many more when many share one reason. */
 const RULES_NAMED = 4;
 export const namedRules = (items: readonly string[]): string => (items.length > RULES_NAMED + 1
-  ? `${items.slice(0, RULES_NAMED).join(', ')} and ${items.length - RULES_NAMED} more`
+  ? `${items.slice(0, RULES_NAMED).join(', ')} and ${counted(items.length - RULES_NAMED)} more`
   : items.join(', '));
 const list = namedRules;
 
@@ -261,7 +261,7 @@ export function unreadCode(coverage: Pick<AnalysisCoverage, 'code'>): string | u
   const code = coverage.code;
   if (!code || code.read === code.files || code.read === 0) return undefined;
   const unread = code.files - code.read;
-  return `${unread} of ${plural(code.files, 'source file')} ${unread === 1 ? 'was' : 'were'} not read by the rules that read code (${unreadByLanguage(code.unread)}; Recurrsive reads ${parsedLanguageNames()})`;
+  return `${counted(unread)} of ${plural(code.files, 'source file')} ${unread === 1 ? 'was' : 'were'} not read by the rules that read code (${unreadByLanguage(code.unread)}; Recurrsive reads ${parsedLanguageNames()})`;
 }
 
 /** Unreadable files named in a sentence; the record holds more. */
@@ -272,7 +272,7 @@ export function describeUnreadable(coverage: Pick<AnalysisCoverage, 'unreadable'
   const { count = 0, files = [] } = coverage.unreadable ?? {};
   if (count === 0) return undefined;
   const named = files.slice(0, UNREADABLE_NAMED).map((f) => `${f.file} (${f.reason})`).join(', ');
-  return `${plural(count, 'file')} could not be read: ${named}${count > UNREADABLE_NAMED ? ` and ${count - UNREADABLE_NAMED} more` : ''}`;
+  return `${plural(count, 'file')} could not be read: ${named}${count > UNREADABLE_NAMED ? ` and ${counted(count - UNREADABLE_NAMED)} more` : ''}`;
 }
 
 /** The pronoun for a list of rules. */
@@ -326,7 +326,7 @@ export function describeCoverage(coverage: AnalysisCoverage): string {
   const unjudged = [...together.values()].map((n) => `${list(n.rules)} could not judge ${plural(n.files, 'file')}: ${n.reason}`);
   const unreadable = describeUnreadable(coverage);
   if (coverage.complete && partial.length === 0 && unjudged.length === 0 && !unreadable) return `All ${coverage.rules.total} rules ran.${asked}`;
-  const parts = [coverage.rules.run === coverage.rules.total ? `All ${coverage.rules.total} rules ran` : `${coverage.rules.run} of ${coverage.rules.total} rules ran`];
+  const parts = [coverage.rules.run === coverage.rules.total ? `All ${coverage.rules.total} rules ran` : `${counted(coverage.rules.run)} of ${counted(coverage.rules.total)} rules ran`];
   const unread = unreadCode(coverage);
   if (unread) parts.push(unread);
   if (unreadable) parts.push(unreadable);

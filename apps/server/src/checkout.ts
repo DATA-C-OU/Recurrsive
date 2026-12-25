@@ -8,7 +8,7 @@ import * as path from 'node:path';
 import { execFile } from 'node:child_process';
 import { access, lstat, mkdir, readdir, rm } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import { createLogger, HISTORY_DEFAULTS } from '@recurrsive/core';
+import { createLogger, HISTORY_DEFAULTS, plural, counted } from '@recurrsive/core';
 import { limit } from './config/limits.js';
 import { explainCloneFailure, gitAuthEnv } from './git-credentials.js';
 import { analysedPathOf, gitUrlProblem } from './project-records.js';
@@ -155,8 +155,8 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
   if (size.files > maxFiles || size.bytes > maxMb * 1024 * 1024) {
     await rm(cloneDir, { recursive: true, force: true }).catch(() => undefined);
     const over = size.files > maxFiles
-      ? `more than ${maxFiles.toLocaleString('en-US')} file${maxFiles === 1 ? '' : 's'} (without .git), the most this server analyzes (RECURRSIVE_MAX_REPOSITORY_FILES)`
-      : `more than ${maxMb.toLocaleString('en-US')} MB of files (without .git), the most this server analyzes (RECURRSIVE_MAX_REPOSITORY_MB)`;
+      ? `more than ${plural(maxFiles, 'file')} (without .git), the most this server analyzes (RECURRSIVE_MAX_REPOSITORY_FILES)`
+      : `more than ${counted(maxMb)} MB of files (without .git), the most this server analyzes (RECURRSIVE_MAX_REPOSITORY_MB)`;
     logger.warn(`Clone of ${gitUrl} removed: ${over}`);
     throw new RepositoryTooLargeError(`The repository has ${over}. Its clone was removed; an operator can raise the limit.`);
   }

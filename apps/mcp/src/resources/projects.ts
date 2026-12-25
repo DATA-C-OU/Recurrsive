@@ -12,6 +12,7 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { counted } from '@recurrsive/core';
 import { apiGet, apiGetEnvelope, apiGetList, apiResourceError } from '../api.js';
 import type { ProjectHealthRow, ProjectRecord, Timeline } from '../server-types.js';
 import { cell, markdownContents as markdown } from './markdown.js';
@@ -117,7 +118,7 @@ export function registerProjectResources(server: McpServer): void {
       }
       const events = timeline.events.slice(0, 10);
       if (events.length > 0) {
-        lines.push('', `## Newest events (${events.length} of ${timeline.events.length})`, '');
+        lines.push('', `## Newest events (${counted(events.length)} of ${counted(timeline.events.length)})`, '');
         for (const e of events) lines.push(`- ${cell(e.timestamp)} **${cell(e.title)}**: ${cell(e.description)}`);
       }
       return markdown(uri, lines);

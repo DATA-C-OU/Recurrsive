@@ -8,7 +8,7 @@ import { DataView } from "@/components/data-state";
 import { useLiveApi } from "@/hooks/useApi";
 import { useRouteParam } from '@/hooks/useRouteParam';
 import { getBatchRun } from "@/lib/api";
-import { formatDateTime, formatDuration } from "@/lib/format";
+import { formatCount, formatDateTime, formatDuration } from "@/lib/format";
 
 export default function BatchRunPage() {
   const id = useRouteParam('id');
@@ -70,8 +70,8 @@ export default function BatchRunPage() {
                           ? formatDuration(new Date(p.completed_at).getTime() - new Date(p.started_at).getTime())
                           : "—"}
                       </td>
-                      <td className="px-4 py-3 tabular-nums text-ink">{p.findings_count ?? "—"}</td>
-                      <td className="px-4 py-3 tabular-nums text-ink">{p.opportunities_count ?? "—"}</td>
+                      <td className="px-4 py-3 tabular-nums text-ink">{formatCount(p.findings_count)}</td>
+                      <td className="px-4 py-3 tabular-nums text-ink">{formatCount(p.opportunities_count)}</td>
                     </tr>
                   ))}
                 </tbody>

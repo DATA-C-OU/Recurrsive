@@ -11,7 +11,7 @@ import { coverageReport, HEALTH_INDEX_EXPLANATION, sameHealthScale, sizeFactor }
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import os from 'node:os';
-import { VERSION, createLogger } from '@recurrsive/core';
+import { VERSION, createLogger, counted } from '@recurrsive/core';
 import { projectState } from '../project-states.js';
 import type { SuccessfulRun } from '../state.js';
 import { authMiddleware } from '../middleware/auth.js';
@@ -176,7 +176,7 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
         { label: 'Analysis time', value: (cache.durationMs / 1000).toFixed(1), unit: 's' },
         // The model's part of it: without it one run seems many times slower than another that asked for no explanations
         ...(cache.explanations?.duration_ms !== undefined ? [{ label: 'Of it, explanations', value: (cache.explanations.duration_ms / 1000).toFixed(1), unit: 's' }] : []),
-        { label: 'Source lines', value: sourceLines.toLocaleString('en-US'), unit: 'lines' },
+        { label: 'Source lines', value: counted(sourceLines), unit: 'lines' },
         {
           label: 'Finding density',
           value: sourceLines > 0 ? ((cache.findings.length / sourceLines) * 1000).toFixed(1) : '0',

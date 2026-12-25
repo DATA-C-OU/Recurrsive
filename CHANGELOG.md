@@ -89,6 +89,18 @@ they remain in the git history.
   what is gone. The same answer from `recurrsive next`, `GET /api/v1/inbox`
   and MCP's `what_next` and `get_inbox`. The numbers over time are on Health,
   History and Findings.
+- One moment and one figure, said the same everywhere. "Analyzed" is when the
+  analysis completed, on every page (the Overview, Reports, Analytics and the
+  comparison of analyses wrote when it started, 13 minutes earlier on a large
+  project). An
+  effort estimate is given at the precision an estimate has, two significant
+  figures and no finer than a tenth of an hour, once, where it is made: 348.5
+  hours is 350 on the opportunity, in the API, in SARIF and in the ranking,
+  and every surface writes it one way ("350 h, size XL"; it was "348.5 h",
+  "~348.5h (xl)", "Estimated hours: 348.5" and "XL · 348.5 hours"). A finding
+  shows its opportunity's estimate and works out none of its own. A count has
+  its separators wherever it is written: cards and tables said "1450" and
+  "288271" beside sentences that said "1,450 findings".
 - A project's analysis is where the reader is. Every page of a project says
   how far its analysis is (only the Overview did, and "Analyze it now" from any
   page answered "the Overview says how far it is"), and the analysis is offered

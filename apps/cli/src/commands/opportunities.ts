@@ -14,7 +14,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Command } from 'commander';
 import type { OpportunityCategory, OpportunityStatus, Opportunity } from '@recurrsive/core';
-import { evidenceLines, namesOf, OPPORTUNITY_KINDS, placeName, plural } from '@recurrsive/core';
+import { evidenceLines, hoursSaid, namesOf, OPPORTUNITY_KINDS, placeName, plural, counted } from '@recurrsive/core';
 import { readStoredCode } from '@recurrsive/engine';
 import { debateLine, debateRoundLines, EXPLANATION_ATTRIBUTION, fixPrompt, problemStatements, readingLine } from '@recurrsive/presentation';
 import { casesOf, OpportunityManager, priorityFormula, rankingOf, type OpportunityCases, type Ranking } from '@recurrsive/opportunities';
@@ -95,7 +95,7 @@ function printSummary(opp: Opportunity, ranking?: Ranking): void {
   console.log(`  ${severityColor(opp.severity)} · ${opp.category} · ${OPPORTUNITY_KINDS[opp.type].one} · ${formatStatus(opp.status)}  ${dim(opp.id)}`);
   console.log(`  ${[
     ranking ? (ranking.rank === null ? 'not ranked (decided)' : `rank ${ranking.rank} of ${ranking.of} open`) : '',
-    hours !== undefined ? `~${hours}h of effort` : '',
+    hours !== undefined ? `~${hoursSaid(hours)} of effort` : '',
     `${Math.round(opp.confidence * 100)}% confidence`,
   ].filter(Boolean).join(' · ')}`);
   console.log(`\n  ${withCode(opp.expected_impact.summary)}`);
@@ -201,7 +201,7 @@ function printExplanation(opp: Opportunity): void {
   console.log('');
   console.log(`  ${e.summary}`);
   if (e.findings.length > 0) {
-    console.log(`\n  ${bold(`Findings checked (${e.findings.length} of ${plural(opp.locations.length, 'location')}, those whose code the model read):`)}`);
+    console.log(`\n  ${bold(`Findings checked (${counted(e.findings.length)} of ${plural(opp.locations.length, 'location')}, those whose code the model read):`)}`);
     for (const f of e.findings) {
       const debate = debateLine(f);
       console.log(`  ${dim('•')} ${readingLine(f)}`);

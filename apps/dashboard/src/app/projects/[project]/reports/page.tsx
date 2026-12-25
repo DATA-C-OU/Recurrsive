@@ -38,7 +38,7 @@ export default function ReportsPage() {
           ) : (
           <Section
             title="Latest successful analysis"
-            description={`Started ${formatDateTime(lastSuccess.startedAt)} · ${plural(lastSuccess.findingCount, 'finding')} · ${plural(lastSuccess.opportunityCount, 'open opportunity', 'open opportunities')}`}
+            description={`Analyzed ${formatDateTime(lastSuccess.completedAt)} · ${plural(lastSuccess.findingCount, 'finding')} · ${plural(lastSuccess.opportunityCount, 'open opportunity', 'open opportunities')}`}
           >
             <p className="mb-3 text-sm text-muted">
               Each format is the same report: the health index, what the analysis checked, the findings, and the open

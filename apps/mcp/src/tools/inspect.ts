@@ -18,7 +18,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { Entity, Finding } from '@recurrsive/core';
-import { EntityTypeSchema, OpportunityCategorySchema, RelationTypeSchema, SeveritySchema, inListingOrder, placeName, plural } from '@recurrsive/core';
+import { EntityTypeSchema, OpportunityCategorySchema, RelationTypeSchema, SeveritySchema, inListingOrder, placeName, plural, counted } from '@recurrsive/core';
 import { CATEGORY_DIMENSION, HEALTH_DIMENSIONS } from '@recurrsive/engine';
 import type { ExtendedGraphClient } from '@recurrsive/graph';
 import { state } from '../state.js';
@@ -134,7 +134,7 @@ export function registerInspectTools(server: McpServer): void {
         }
 
         const output = [
-          `# Analysis Findings (${limited.length} of ${findings.length} total)`,
+          `# Analysis Findings (${counted(limited.length)} of ${counted(findings.length)} total)`,
           '',
         ];
 

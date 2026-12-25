@@ -8,11 +8,43 @@ import type { VersionRange } from '../types/facts.js';
 
 /**
  * A count with its noun: "1 finding", "3 findings", "1 opportunity",
- * "2 opportunities". Every count a person reads goes through it, so none says
+ * "1,450 findings". Every count a person reads goes through it, so none says
  * "1 findings" (a guard test scans the sources for counts that do not).
  */
 export function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n} ${n === 1 ? one : many}`;
+  return `${counted(n)} ${n === 1 ? one : many}`;
+}
+
+/**
+ * A count with its separators, as every surface writes one: "1,450". A page
+ * that said "1450" beside a sentence that said "1,450" is why no surface
+ * formats a number itself (a guard test refuses `toLocaleString` elsewhere).
+ */
+export function counted(n: number): string {
+  return n.toLocaleString('en');
+}
+
+/**
+ * A figure at the precision an estimate has: two significant figures and no
+ * finer than a tenth, so 348.5 is 350, 12.5 is 13 and 0.35 is 0.4. An
+ * estimate is rounded once, where it is made, and every surface, the
+ * ranking and the API then carry the same figure: "348.5 hours" claims a
+ * precision no rule's estimate has.
+ */
+export function estimated(n: number): number {
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Number((Math.round(n * 10) / 10).toPrecision(2));
+}
+
+/** Hours as every surface writes them: "0.6 h", "13 h", "2,800 h". */
+export function hoursSaid(hours: number): string {
+  return `${hours.toLocaleString('en', { maximumFractionDigits: 1 })} h`;
+}
+
+/** An effort estimate as every surface writes it: "350 h, size XL"; the size alone where no hours were estimated. */
+export function effortSaid(effort: { estimated_hours?: number; t_shirt: string }): string {
+  const size = `size ${effort.t_shirt.toUpperCase()}`;
+  return effort.estimated_hours === undefined ? size : `${hoursSaid(effort.estimated_hours)}, ${size}`;
 }
 
 /** Names in a sentence: `a`, `a and b`, `a, b and c`. */

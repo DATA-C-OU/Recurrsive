@@ -25,7 +25,7 @@ import { dataChanged } from "@/lib/data-changed";
 import { hasRole } from "@/lib/navigation";
 import { useActions } from "@/lib/actions";
 import { Callout } from '@/components/callout';
-import { formatHours, humanize, plural } from "@/lib/format";
+import { formatHours, humanize, plural, formatCount } from "@/lib/format";
 
 const PAGE_SIZE = 200;
 const SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"];
@@ -126,7 +126,7 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
 
         <div className="card overflow-clip">
           <ListHead
-            count={`${filtered.length} of ${plural(total, "opportunity", "opportunities")}${total > items.length ? ` (first ${items.length} loaded)` : ""}`}
+            count={`${formatCount(filtered.length)} of ${plural(total, "opportunity", "opportunities")}${total > items.length ? ` (first ${items.length} loaded)` : ""}`}
             shown={filtered}
             checked={canDecide ? checked : null}
             onAll={checkAll}

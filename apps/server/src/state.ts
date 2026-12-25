@@ -36,7 +36,7 @@ import type {
   ProjectFacts,
   OpportunityStatus,
 } from '@recurrsive/core';
-import { createLogger, generateId, nowISO, plural, type CodeSource } from '@recurrsive/core';
+import { createLogger, generateId, nowISO, plural, type CodeSource, counted } from '@recurrsive/core';
 import { emit, type WSEvent } from './events/bus.js';
 import { store } from './store.js';
 import { keptCodeOf, saveKeptCode } from './kept-code.js';
@@ -408,9 +408,9 @@ export class ServerState {
   ): Promise<{ opportunities: Opportunity[]; brief?: ProjectBrief }> {
     const progress = (stage: 'explaining' | 'debating' | 'briefing', done: number, of: number) => {
       const [detail, from, span] = stage === 'explaining'
-        ? [`Explained ${done} of ${plural(of, 'open opportunity', 'open opportunities')}`, 80, 10]
+        ? [`Explained ${counted(done)} of ${plural(of, 'open opportunity', 'open opportunities')}`, 80, 10]
         : stage === 'debating'
-          ? [`Debating verdicts against more of the code: ${done} of ${plural(of, 'opportunity', 'opportunities')} done`, 90, 3]
+          ? [`Debating verdicts against more of the code: ${counted(done)} of ${plural(of, 'opportunity', 'opportunities')} done`, 90, 3]
           : ['Writing the brief of this analysis', 93, 0];
       this.updateStatus('reasoning', from + Math.round((span * done) / Math.max(1, of)), `${detail}…`);
       this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'reasoning', detail, phase: 'reasoning', done, total: of } });

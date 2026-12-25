@@ -4,6 +4,7 @@
  */
 
 import type { GateHit, GateVerdict } from '@recurrsive/core';
+import { counted } from '@recurrsive/core';
 import { gateThresholdText } from '@recurrsive/presentation';
 
 /** How many opportunities a failed gate lists before it counts the rest. */
@@ -26,7 +27,7 @@ export function gateHitLine(hit: GateHit): string {
 export function gateFailureLines(verdict: GateVerdict): string[] {
   const lines = verdict.reasons.map((r) => `Gate: ${r}`);
   for (const hit of verdict.failing.slice(0, HITS_SHOWN)) lines.push(`  ${gateHitLine(hit)}`);
-  if (verdict.failing.length > HITS_SHOWN) lines.push(`  and ${verdict.failing.length - HITS_SHOWN} more: recurrsive gate`);
+  if (verdict.failing.length > HITS_SHOWN) lines.push(`  and ${counted(verdict.failing.length - HITS_SHOWN)} more: recurrsive gate`);
   if (verdict.failing.length > 0) {
     // What clears it everywhere is what the repository holds: a fix, or a suppression written with its reason. A decision made here stays on this machine.
     lines.push('A fix clears it: fix it and analyze again. To dismiss it for everyone, CI included, suppress it in the repository with the reason (a `recurrsive-ignore <rule> -- <why>` comment, or a line of .recurrsiveignore).');

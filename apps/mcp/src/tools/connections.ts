@@ -10,6 +10,7 @@
  */
 
 import type { Entity } from '@recurrsive/core';
+import { counted } from '@recurrsive/core';
 import type { ConnectionGroup } from '@recurrsive/graph';
 
 /** `Imported by (1,307, 1 to 20 shown)`: a kind of connection, how many there are, and which of them follow. */
@@ -17,8 +18,8 @@ function kindTitle(group: ConnectionGroup, offset: number): string {
   const { total, connections } = group;
   const shown = connections.length === total
     ? ''
-    : connections.length === 0 ? `, none from ${(offset + 1).toLocaleString('en-US')} on` : `, ${(offset + 1).toLocaleString('en-US')} to ${(offset + connections.length).toLocaleString('en-US')} shown`;
-  return `${group.label} (${total.toLocaleString('en-US')}${shown})`;
+    : connections.length === 0 ? `, none from ${counted(offset + 1)} on` : `, ${counted(offset + 1)} to ${counted(offset + connections.length)} shown`;
+  return `${group.label} (${counted(total)}${shown})`;
 }
 
 /** An entity's connections as sections, each entity with its id, and how the rest of a longer kind is read. */
@@ -50,4 +51,4 @@ export function connectionLines(of: Entity, groups: readonly ConnectionGroup[]):
 
 /** How many connections of each kind an entity has: `Imports 35 · Imported by 1,307`. */
 export const connectionCounts = (groups: readonly ConnectionGroup[]): string =>
-  groups.map((group) => `${group.label} ${group.total.toLocaleString('en-US')}`).join(' · ');
+  groups.map((group) => `${group.label} ${counted(group.total)}`).join(' · ');

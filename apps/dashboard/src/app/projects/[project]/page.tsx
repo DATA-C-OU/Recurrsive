@@ -35,7 +35,7 @@ import {
   type ExplanationOutcome,
   type Inbox,
 } from '@/lib/api';
-import { formatDateTime, formatDuration, humanize, plural } from '@/lib/format';
+import { formatCount, formatDateTime, formatDuration, humanize, plural } from '@/lib/format';
 
 /** What the explanation step of the latest run did, in one line; a failure says why and where to look. */
 function ExplanationsLine({ outcome }: { outcome: ExplanationOutcome | undefined }) {
@@ -56,7 +56,7 @@ function ExplanationsLine({ outcome }: { outcome: ExplanationOutcome | undefined
         <>
           Explanations: {covered} of {plural(outcome.considered, 'open opportunity', 'open opportunities')} explained
           {parts.length > 0 ? ` (${parts.join(', ')})` : ''}.
-          {outcome.usage ? ` The model read ${plural(outcome.usage.input_tokens, 'token')} and wrote ${outcome.usage.output_tokens.toLocaleString('en')}.` : null}
+          {outcome.usage ? ` The model read ${plural(outcome.usage.input_tokens, 'token')} and wrote ${formatCount(outcome.usage.output_tokens)}.` : null}
           {outcome.error ? <> First failure: {outcome.error}.</> : null}
         </>
       )}
@@ -146,7 +146,7 @@ function BriefSection({ outcome }: { outcome: ExplanationOutcome | undefined }) 
   );
 }
 
-type Run = { startedAt: string; durationMs: number; findingCount: number; opportunityCount: number; commit?: string; explanations?: ExplanationOutcome };
+type Run = { completedAt: string; durationMs: number; findingCount: number; opportunityCount: number; commit?: string; explanations?: ExplanationOutcome };
 
 /** Which code this speaks for, whether the project passes, and the way to its numbers, in one line. */
 function AnalysisStrip({ lastRun, inbox }: { lastRun: Run; inbox: Inbox | undefined }) {
@@ -163,7 +163,8 @@ function AnalysisStrip({ lastRun, inbox }: { lastRun: Run; inbox: Inbox | undefi
           </span>
         )}
         <span>
-          Analyzed {formatDateTime(lastRun.startedAt)}
+          {/* When it completed: the moment Health, History and the header mean by "analyzed" */}
+          Analyzed {formatDateTime(lastRun.completedAt)}
           {lastRun.commit && <> at <CommitLink id={lastRun.commit} /></>}
         </span>
         <Link href={href('/findings')} className="text-link">{plural(lastRun.findingCount, 'finding')}</Link>
@@ -180,7 +181,7 @@ function AnalysisStrip({ lastRun, inbox }: { lastRun: Run; inbox: Inbox | undefi
 }
 
 function AnalysisOverview({ lastRun, first }: { lastRun: Run; first: boolean }) {
-  const inbox = useLiveApi(() => getInbox(), [lastRun.startedAt]);
+  const inbox = useLiveApi(() => getInbox(), [lastRun.completedAt]);
   const closed = inbox.data?.sections.some((s) => s.key === 'verified' || s.key === 'gone' || s.key === 'came_back');
   return (
     <>
