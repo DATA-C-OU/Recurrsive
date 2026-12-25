@@ -162,6 +162,7 @@ describe('what an analysis checked', () => {
     const expectedSkipped = [
       ...(!hasHistory ? [
         'reliability.defect-prone-file',
+        'reliability.fix-missed-copy',
         'architecture.hotspot',
         'architecture.change-coupling',
         'architecture.knowledge-concentration',
@@ -170,7 +171,7 @@ describe('what an analysis checked', () => {
     ].filter((rule, i, all) => all.indexOf(rule) === i).sort();
     expect(run.coverage.evidenceSkipped.map((skip) => skip.ruleId).sort()).toEqual(expectedSkipped);
     // the rules that read a history shorter than its window ran on it: what they did not find was not checked
-    const expectedPartial = hasHistory && incompleteHistory ? ['architecture.change-coupling', 'architecture.hotspot', 'reliability.defect-prone-file'] : [];
+    const expectedPartial = hasHistory && incompleteHistory ? ['architecture.change-coupling', 'architecture.hotspot', 'reliability.defect-prone-file', 'reliability.fix-missed-copy'] : [];
     expect((run.coverage.evidencePartial ?? []).map((p) => p.ruleId).sort()).toEqual(expectedPartial);
     expect(run.coverage.failed).toEqual([]);
     expect(run.coverage.notRun).toEqual([]);
