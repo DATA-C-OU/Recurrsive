@@ -675,6 +675,12 @@ The owner asked for the entire product to be understood, not only the code (ever
 
     *Checked here*: the gate, 48 of 48 tasks. `recurrsive change .` introduces no finding. An independent validator (Redocly) finds the document valid OpenAPI 3.1 but for one fault that was there before: a server without a public address listed no server at all (it says `/` now, where the document was read from). A client generator (openapi-typescript) writes the types from it, and code that reads an opportunity's places through them compiles, while a field that does not exist is refused. The browser check (WCAG AA, overflow, console, at every width): 190 page views, 0 with a problem, run before the last two lines of the document (its server and licence) were written.
 
+82. **What a project says of its generated files is taken** (2026-12-25, branch `claude/what-a-project-says-is-generated`). Marking the files item 81 generates for a reviewer (`linguist-generated` in `.gitattributes`, the mark GitHub documents for it) raised the question the other way round: Recurrsive did not read that mark in the projects it analyzes. It told a generated file by its name, by a tool's banner, by a package script that writes it, or by its long lines; a file with none of those was the project's own code, and there was no standard place to say otherwise.
+
+    *Decided*: the mark is read, and git works it out (`git check-attr`, by path: files in several directories, a later line over an earlier one, a file not committed yet), with the machine's own attributes left out so that an analysis says the same everywhere. `linguist-vendored`, its neighbour, is not taken: it is meant for code copied in, and of the seven public projects at hand that use it one marks its own frontend so to keep a language out of its statistics. Taking it would hide a project's own code.
+
+    *Measured* on the five public projects at hand that declare generated files (10,419 files, each read with the declaration and without): 388 change role, and none was product source: 376 are recorded test outputs, 3 are API descriptions a tool bundles, 1 is a list a tool fetches, 8 were third-party already. In those projects every generated source file also carries a banner, which was read before. So this moves no finding there; what it gives is a place to say it for the file that has no banner. Reading a project of 2,000 files takes 2 to 46 ms more.
+
 ## Phase 0 — Stop the bleeding (now)
 
 - [x] CI workflow: install, build, typecheck, lint, hermetic tests on every PR

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -222,6 +223,29 @@ describe('files the project\'s own linter is told to skip', () => {
       expect(roles['api/src/components/ui/button.tsx']).toBe('source');
     } finally {
       await rm(base, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('a file the repository says a tool wrote', () => {
+  it('is generated, as git works its .gitattributes out, and one it says was copied in is still read', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'declared-'));
+    try {
+      const files = ['src/client.ts', 'src/schema/tables.ts', 'src/schema/own.ts', 'src/server.ts', 'frontend/app.ts'];
+      for (const file of files) {
+        await mkdir(join(root, file, '..'), { recursive: true });
+        await writeFile(join(root, file), 'export const a = 1;\n');
+      }
+      // Both ways of writing it, one in a directory of its own, and a later line over an earlier one
+      await writeFile(join(root, '.gitattributes'), 'src/client.ts linguist-generated=true\nfrontend/** linguist-vendored\n');
+      await writeFile(join(root, 'src/schema/.gitattributes'), '*.ts linguist-generated\nown.ts -linguist-generated\n');
+      const roles = async () => Object.fromEntries((await inventory(root)).filter((e) => e.language === 'typescript').map((e) => [e.path, e.role]));
+      // Without git nothing reads the declaration
+      expect(new Set(Object.values(await roles()))).toEqual(new Set(['source']));
+      execFileSync('git', ['init', '-q'], { cwd: root });
+      expect(await roles()).toEqual({ 'src/client.ts': 'generated', 'src/schema/tables.ts': 'generated', 'src/schema/own.ts': 'source', 'src/server.ts': 'source', 'frontend/app.ts': 'source' });
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
   });
 });

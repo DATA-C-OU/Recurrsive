@@ -19,6 +19,11 @@ export default function ArchitecturePage() {
           product source, script, test, example, fixture, generated, vendored, config, docs, build, migration or asset. Product-code rules
           only look at product source; example code is still scanned for committed secrets.
         </p>
+        <p>
+          What a project says of its own files is taken: a file a package script writes, one with a tool&apos;s banner at its start, and one
+          marked <code>linguist-generated</code> in <code>.gitattributes</code> (as GitHub reads it) are generated, whatever their names; code
+          its own linter is told to skip was copied in.
+        </p>
       </Section>
 
       <Section title="Extraction">
