@@ -1,16 +1,11 @@
 /**
- * @module @recurrsive/mcp/server-types
- *
- * The Recurrsive server's response shapes that the MCP tools and resources
- * read (the `data` of each envelope). They mirror apps/server/src (the route
- * named on each type) and are exercised against the real server by
- * `__tests__/server-backed.test.ts`.
- *
- * @packageDocumentation
+ * The Recurrsive server's response shapes that the tools read (the `data` of
+ * each envelope). They mirror apps/server/src (the route named on each type)
+ * and are exercised against the real server by the tests of apps/mcp.
  */
 
 import type { GateVerdict, Opportunity } from '@recurrsive/core';
-import type { CoverageReport, ProjectInbox, ProjectStanding } from '@recurrsive/engine';
+import type { CoverageReport, FoundByRule, ProductionSignals, ProjectInbox, ProjectStanding } from '@recurrsive/engine';
 import type { OpportunityCases } from '@recurrsive/opportunities';
 
 /** GET /api/v1/projects, /projects/:id (apps/server/src/project-records.ts). */
@@ -114,9 +109,33 @@ export interface HealthScore {
   coverage: CoverageReport;
   previous_score: number | null;
   change: number | null;
+  /** What the index is and how it is computed. */
+  formula: string;
   finding_count: number;
   opportunity_count: number;
   analyzed_at: string;
+}
+
+/** GET /api/v1/rules (apps/server/src/routes/rules.ts): what a rule finds, how sure it is and why, and what it found in the projects here. */
+export interface ServerRule {
+  id: string;
+  analyzer_name: string;
+  title: string;
+  category: string;
+  severity: string;
+  precision: number;
+  rationale: string;
+  fix: string;
+  /** The languages whose code it reads; null for one that reads the repository itself. */
+  languages: string[] | null;
+  enabled: boolean;
+  found: Array<Omit<FoundByRule, 'rule'> & { project: { id: string; name: string; slug: string } }>;
+}
+
+/** GET /api/v1/production (apps/server/src/routes/production.ts): where a project's metrics are read, and the latest read. */
+export interface ServerProduction {
+  source: { url: string } | null;
+  signals: ProductionSignals | null;
 }
 
 /** GET /api/v1/health/dashboard (apps/server/src/routes/health.ts). */

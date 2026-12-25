@@ -13,7 +13,6 @@
  * @packageDocumentation
  */
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type {
   Opportunity,
@@ -27,11 +26,12 @@ import { computeHealthIndex, HEALTH_INDEX_EXPLANATION } from '../health.js';
 import { buildReport, labelledStatements, reasoningLines } from '@recurrsive/presentation';
 import { CATEGORY_DIMENSION, describeCoverage, describeHealthSize, evidenceGaps, namedRules, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
 import { casesOf, CLOSED_STATUSES, describeOutcomes, outcomeLines, type CasesSize } from '@recurrsive/opportunities';
+import { defineTool, onThisMachine, type Toolbox } from '@recurrsive/tools';
 import { noAnalysisResult } from './result.js';
 import type { ConnectionGroup } from '@recurrsive/graph';
 import { connectionCounts } from './connections.js';
 import { opportunityDetail } from './opportunity-detail.js';
-import { defineTool, onThisMachine } from './define.js';
+
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -241,13 +241,13 @@ function analysisSummary(path: string, cache: AnalysisCache): string {
 /**
  * Register all analysis tools with the MCP server.
  *
- * @param server - The MCP server instance to register tools on.
+ * @param box - Where they are put.
  */
-export function registerAnalyzeTools(server: McpServer): void {
+export function registerAnalyzeTools(box: Toolbox): void {
   // ── analyze_project ────────────────────────────────────────────────────
 
   defineTool(
-    server,
+    box,
     'analyze_project',
     onThisMachine('reads', 'reaches out'),
     'Run the Recurrsive analysis pipeline in this MCP process on a project directory of this machine: ' +
@@ -314,7 +314,7 @@ export function registerAnalyzeTools(server: McpServer): void {
   // ── get_opportunities ──────────────────────────────────────────────────
 
   defineTool(
-    server,
+    box,
     'get_opportunities',
     onThisMachine(),
     'Get prioritized improvement opportunities from the most recent analysis. ' +
@@ -379,7 +379,7 @@ export function registerAnalyzeTools(server: McpServer): void {
   // ── get_opportunity_detail ─────────────────────────────────────────────
 
   defineTool(
-    server,
+    box,
     'get_opportunity_detail',
     onThisMachine(),
     'Get the full detail of a specific opportunity: what is wrong case by case with the code at each place, ' +
@@ -425,7 +425,7 @@ export function registerAnalyzeTools(server: McpServer): void {
   // ── query_graph ────────────────────────────────────────────────────────
 
   defineTool(
-    server,
+    box,
     'query_graph',
     onThisMachine(),
     'Query the Recurrsive knowledge graph: an entity type (file, module, function, class, endpoint, model, ' +
@@ -494,7 +494,7 @@ export function registerAnalyzeTools(server: McpServer): void {
   // ── get_health_score ───────────────────────────────────────────────────
 
   defineTool(
-    server,
+    box,
     'get_health_score',
     onThisMachine(),
     'Get the overall health index and each dimension\'s score ' +

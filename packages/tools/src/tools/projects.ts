@@ -1,34 +1,29 @@
 /**
- * @module @recurrsive/mcp/tools/projects
- *
  * Projects registered on the Recurrsive server (one per analyzed
- * repository). Server-backed: needs RECURRSIVE_API_URL and credentials.
+ * repository), and where each stands.
  *
  * - `list_projects` — every project with where it stands, first the one that needs someone most
  * - `get_project` — one project by ID or slug
  * - `compare_project_health` — projects ranked by their latest health score
- * - `get_analysis_brief` — the model's brief of the selected project's latest analysis
- * - `get_inbox` — what to do now in the selected project, and why
- * - `get_gate` — whether the selected project passes its gate as it stands
- *
- * @packageDocumentation
+ * - `get_analysis_brief` — the model's brief of a project's latest analysis
+ * - `get_inbox` — what to do now in a project, and why
+ * - `get_gate` — whether a project passes its gate as it stands
  */
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { apiGet, apiGetList, apiGetEnvelope, apiErrorResult } from '../api.js';
 import type { ProjectRecord, ProjectHealthRow, ServerBrief, ServerGate, ServerInbox } from '../server-types.js';
 import { jsonResult } from './result.js';
-import { defineTool, onServer } from './define.js';
+import { defineTool, ofProject, onServer, type Toolbox } from './define.js';
 
 /**
- * Register the project tools with the MCP server.
+ * Put the project tools in a box.
  *
- * @param server - The MCP server instance to register tools on.
+ * @param box - Where they are put.
  */
-export function registerProjectTools(server: McpServer): void {
+export function registerProjectTools(box: Toolbox): void {
   defineTool(
-    server,
+    box,
     'list_projects',
     onServer('viewer'),
     'List the projects registered on the Recurrsive server (one per analyzed repository), first the one that needs ' +
@@ -47,7 +42,7 @@ export function registerProjectTools(server: McpServer): void {
   );
 
   defineTool(
-    server,
+    box,
     'get_project',
     onServer('viewer'),
     'Get one project registered on the Recurrsive server by its ID or slug (from list_projects): where it stands ' +
@@ -66,7 +61,7 @@ export function registerProjectTools(server: McpServer): void {
   );
 
   defineTool(
-    server,
+    box,
     'compare_project_health',
     onServer('viewer'),
     'Rank the projects on the Recurrsive server by the health score of their latest analysis (best first; projects ' +
@@ -88,10 +83,10 @@ export function registerProjectTools(server: McpServer): void {
   );
 
   defineTool(
-    server,
+    box,
     'get_analysis_brief',
-    onServer('viewer'),
-    'Read from the Recurrsive server: the brief of the latest analysis of the project RECURRSIVE_PROJECT names (or the server\'s only project): where ' +
+    ofProject('viewer'),
+    'Read from the Recurrsive server: the brief of a project\'s latest analysis: where ' +
     'to start and why, which open opportunities look like noise here, and what drives the health index. Written by a ' +
     'language model from the rule engine\'s numbers and the explanations; it changes no number or rank. Each ' +
     'opportunity it names comes with its current title, rank and status. `brief` is null when the latest analysis has ' +
@@ -108,10 +103,10 @@ export function registerProjectTools(server: McpServer): void {
   );
 
   defineTool(
-    server,
+    box,
     'get_inbox',
-    onServer('viewer'),
-    'Read from the Recurrsive server: what to do now in the project RECURRSIVE_PROJECT names (or the server\'s only project), and why. ' +
+    ofProject('viewer'),
+    'Read from the Recurrsive server: what to do now in a project, and why. ' +
     '`next` is the one thing to do next; `sections` holds every opportunity that asks something, each once, in the first section it fits ' +
     '(came back, fails the gate, needs a decision, accepted, waiting for an analysis), with the decisions recorded on the server applied, ' +
     'then what is for information and what the latest analysis found fixed or gone. What the project\'s Overview shows.',
@@ -126,10 +121,10 @@ export function registerProjectTools(server: McpServer): void {
   );
 
   defineTool(
-    server,
+    box,
     'get_gate',
-    onServer('viewer'),
-    'Read from the Recurrsive server: whether the project RECURRSIVE_PROJECT names (or the server\'s only project) passes its gate as it stands. ' +
+    ofProject('viewer'),
+    'Read from the Recurrsive server: whether a project passes its gate as it stands. ' +
     'Its open opportunities, with the decisions recorded on the server, are judged by the rules in force at its latest analysis: ' +
     'the project\'s own (gate in its .recurrsive/config.json, read from the analyzed commit) or the defaults (fail on high, warn on medium). ' +
     'Gives the verdict, what fails it and what warns, and why. A verified fix or a recorded decision clears it.',

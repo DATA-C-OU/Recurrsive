@@ -69,7 +69,7 @@ export const SENT: readonly Sent[] = [
     to: 'Your own Recurrsive server',
     what: 'What the command or the tool asks for, with your session or API key.',
     when: 'The command line or the MCP tools are pointed at a server',
-    code: ['apps/cli/src/config.ts', 'apps/mcp/src/api.ts'],
+    code: ['apps/cli/src/config.ts', 'packages/tools/src/connection.ts'],
   },
 ];
 

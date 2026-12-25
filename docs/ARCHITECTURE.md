@@ -1352,10 +1352,16 @@ Fastify 5. `createServer()` in `src/index.ts`:
   `.recurrsive/`. Local commands read those outputs, and server commands use
   `RECURRSIVE_API_URL` and a token.
 - `apps/mcp`: the MCP SDK over stdio. Local tools run the same engine in the
-  MCP process and read its graph; server-backed tools call the server's API
-  with `RECURRSIVE_API_URL` and an API key (`X-API-Key`), and turn an
-  unreachable server, 401, 403 or `NO_ANALYSIS` into a message saying what to
-  do. They are tested against the real server started in the test process.
+  MCP process and read its graph; the server's tools are those of
+  `packages/tools`. They are tested against the real server started in the
+  test process.
+- `packages/tools`: what can be asked of a server, as tools: each with its
+  arguments (one it does not take is refused by name), whether it reads,
+  writes or removes, and the role it needs. A tool asks whatever connection
+  the work it is part of runs through (`connection.ts`): over the network with
+  the key of a process's environment, or another one as somebody. An
+  unreachable server, 401, 403 or `NO_ANALYSIS` becomes a message saying what
+  whoever asks can do. A tool about a project takes `project`.
 - `apps/website`: the public site and docs.
 
 ## Deployment

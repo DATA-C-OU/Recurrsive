@@ -1,24 +1,17 @@
 /**
- * @module @recurrsive/mcp/tools/timeline
- *
- * The Recurrsive server's timeline of the project RECURRSIVE_PROJECT names (or
- * of the server's only project): one snapshot per completed analysis, built from
- * what each run recorded, and the events between them. Server-backed: needs
- * RECURRSIVE_API_URL and credentials.
+ * The Recurrsive server's timeline of a project: one snapshot per completed
+ * analysis, built from what each run recorded, and the events between them.
  *
  * - `get_timeline` — the recorded runs and recent events
  * - `compare_analysis_runs` — what changed between two recorded runs
- *
- * @packageDocumentation
  */
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { sameHealthScale } from '@recurrsive/engine';
 import { apiGet, apiErrorResult } from '../api.js';
 import type { RunChanges, Timeline, TimelineSnapshot } from '../server-types.js';
 import { errorResult, jsonResult } from './result.js';
-import { defineTool, onServer } from './define.js';
+import { defineTool, ofProject, type Toolbox } from './define.js';
 
 function runSummary(snapshot: TimelineSnapshot, run: number) {
   return {
@@ -82,16 +75,16 @@ export function compareRuns({ snapshots, events }: Pick<Timeline, 'snapshots' | 
 }
 
 /**
- * Register the timeline tools on the MCP server.
+ * Put the timeline tools in a box.
  *
- * @param server - The MCP server instance.
+ * @param box - Where they are put.
  */
-export function registerTimelineTools(server: McpServer): void {
+export function registerTimelineTools(box: Toolbox): void {
   defineTool(
-    server,
+    box,
     'get_timeline',
-    onServer('viewer'),
-    'Get the Recurrsive server\'s timeline of the project RECURRSIVE_PROJECT names (or of its only project): one snapshot per completed ' +
+    ofProject('viewer'),
+    'Get the Recurrsive server\'s timeline of a project: one snapshot per completed ' +
     'analysis on record (run number, health score, findings, open opportunities, score per dimension and the outcomes the run ' +
     'recorded; recent runs are all kept, of older ones the last of each week), the months (health and open opportunities at the end ' +
     'of each, fixes verified and regressions in it, median days from first report to verified fix) and the newest events (analyses, failures, fixes verified, progress, opportunities with more occurrences, regressions, findings no longer ' +
@@ -125,10 +118,10 @@ export function registerTimelineTools(server: McpServer): void {
   );
 
   defineTool(
-    server,
+    box,
     'compare_analysis_runs',
-    onServer('viewer'),
-    'Compare two completed analyses recorded on the Recurrsive server\'s timeline (of the project RECURRSIVE_PROJECT names, or its only project): the net ' +
+    ofProject('viewer'),
+    'Compare two completed analyses recorded on the Recurrsive server\'s timeline of a project: the net ' +
     'change in health score, findings, open opportunities and each dimension\'s score, and the outcomes recorded in ' +
     'between (fixes verified, progress, opportunities with more occurrences, regressions, counts that moved with no change to the code). Runs are numbered from 1 (the oldest on record) as in get_timeline; by ' +
     'default the latest run is compared with the one before it.',

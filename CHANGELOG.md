@@ -23,12 +23,18 @@ they remain in the git history.
   thing to do next, in the words of the project's own pages. The dashboard's
   home, `GET /api/v1/projects`, `recurrsive projects list` and MCP's
   `list_projects` give the same answer in the same order.
+- What depends on a piece of the code, and what it depends on, is answered by
+  the server too (`GET /api/v1/graph/entities/:id/dependence`), and every
+  route about an entity takes its path or name as well as its id. MCP's tools
+  read the server's findings, health, rules, production metrics, map and
+  entities, and each tool about a project takes `project`.
 - A project's name and description are changed in its settings.
 - Repositories are added by pasting their addresses, one or several, one per
   line: each becomes a project and is analyzed. "Batches", a second list of
   what the analysis queue lists, are gone, with their pages, routes,
   `recurrsive batch` and MCP's batch tools: `recurrsive projects analyze`
-  takes several projects, or `--all`, and MCP's `start_analysis` a `target`.
+  takes several projects, or `--all`, and MCP's `start_analysis` a `repository`
+  that is no project yet.
 - A project whose latest analysis failed says so, and why, wherever projects
   are listed.
 - Analyses that wait their turn outlive a restart, and so does the one a

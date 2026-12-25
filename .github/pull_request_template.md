@@ -21,6 +21,7 @@
 - [ ] `@recurrsive/reasoning`
 - [ ] `@recurrsive/opportunities`
 - [ ] `@recurrsive/presentation`
+- [ ] `@recurrsive/tools`
 - [ ] `apps/cli`
 - [ ] `apps/mcp`
 - [ ] `apps/server`

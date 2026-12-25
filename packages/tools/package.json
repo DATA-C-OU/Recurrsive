@@ -1,0 +1,51 @@
+{
+  "name": "@recurrsive/tools",
+  "version": "0.5.7",
+  "description": "What can be asked of a Recurrsive server, as tools: one definition for the agents that come through MCP and for the assistant a person asks",
+  "license": "Apache-2.0",
+  "author": "DATA C",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DATA-C-OU/Recurrsive.git",
+    "directory": "packages/tools"
+  },
+  "homepage": "https://recurrsive.com",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.map"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist *.tsbuildinfo",
+    "test": "vitest run",
+    "lint": "eslint --max-warnings 0 src/"
+  },
+  "dependencies": {
+    "@recurrsive/core": "workspace:*",
+    "@recurrsive/engine": "workspace:*",
+    "@recurrsive/graph": "workspace:*",
+    "@recurrsive/opportunities": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

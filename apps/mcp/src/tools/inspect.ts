@@ -16,16 +16,15 @@
  * @packageDocumentation
  */
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { Entity, Finding } from '@recurrsive/core';
 import { EntityTypeSchema, OpportunityCategorySchema, RelationTypeSchema, SeveritySchema, placeName, plural, counted, ruleOfFinding } from '@recurrsive/core';
 import { findingsWhere, HEALTH_DIMENSIONS, placesIn } from '@recurrsive/engine';
-import { circleWords, type ExtendedGraphClient, mapWords } from '@recurrsive/graph';
+import { circleWords, dependence, type ExtendedGraphClient, mapWords, unnamedWords } from '@recurrsive/graph';
 import { state } from '../state.js';
+import { defineTool, errorResult, onThisMachine, type ErrorResult, textResult, type Toolbox } from '@recurrsive/tools';
 import { noAnalysisResult } from './result.js';
-import { defineTool, onThisMachine } from './define.js';
-import { answeredFor, dependenceOf, dependencyReport, impactReport } from './impact.js';
+import { dependencyReport, impactReport } from './impact.js';
 import { connectionSections } from './connections.js';
 import { EXPLAINED_CONNECTIONS, formatEntityDetail, modelExplanation, structuredExplanation } from './entity-explanation.js';
 
@@ -72,14 +71,11 @@ function formatFindingSummary(finding: Finding, path?: string): string {
 const ENTITY = 'its path ("src/auth.ts"), its qualified name ("src/auth.ts#login"), its name when only one entity has it, or its id';
 
 /** The entity a word names, or what to tell the agent when it names none or could mean several. */
-async function entityNamed(graph: ExtendedGraphClient, word: string): Promise<Entity | { content: Array<{ type: 'text'; text: string }>; isError: true }> {
-  const { entity, candidates, more } = await graph.named(word);
-  if (entity) return entity;
-  const text = candidates.length === 0
-    ? `Entity not found: ${word}. Name it by its path, its qualified name or its id; \`search_graph\` finds them.`
-    : [`"${word}" could be any of ${more ? 'more than ' : ''}${plural(candidates.length, 'entity', 'entities')}. Ask again with the qualified name or the id of one:`, '',
-       ...candidates.map((e) => `- **${e.qualified_name}** (${e.type}) — \`${e.id}\``)].join('\n');
-  return { content: [{ type: 'text' as const, text }], isError: true };
+async function entityNamed(graph: ExtendedGraphClient, word: string): Promise<Entity | ErrorResult> {
+  const named = await graph.named(word);
+  if (named.entity) return named.entity;
+  const { says, candidates } = unnamedWords(word, named, '`search_graph` finds them');
+  return errorResult([says, ...(candidates.length > 0 ? [''] : []), ...candidates.map((e) => `- **${e.qualified_name}** (${e.type}) — \`${e.id}\``)].join('\n'));
 }
 
 // ---------------------------------------------------------------------------
@@ -89,13 +85,13 @@ async function entityNamed(graph: ExtendedGraphClient, word: string): Promise<En
 /**
  * Register all inspect tools with the MCP server.
  *
- * @param server - The MCP server instance to register tools on.
+ * @param box - Where they are put.
  */
-export function registerInspectTools(server: McpServer): void {
+export function registerInspectTools(box: Toolbox): void {
   // ── list_findings ──────────────────────────────────────────────────────
 
   defineTool(
-    server,
+    box,
     'list_findings',
     onThisMachine(),
     'List analysis findings from the most recent analysis run. ' +
@@ -164,7 +160,7 @@ export function registerInspectTools(server: McpServer): void {
   // ── map_system ─────────────────────────────────────────────────────────
 
   defineTool(
-    server,
+    box,
     'map_system',
     onThisMachine(),
     'How the project is made: its parts (its packages, or the folders of a single one), what each imports of the others and in how many files, ' +
@@ -198,7 +194,7 @@ export function registerInspectTools(server: McpServer): void {
   // ── get_entity ─────────────────────────────────────────────────────────
 
   defineTool(
-    server,
+    box,
     'get_entity',
     onThisMachine(),
     'Get one entity of the knowledge graph: its properties, where it is, and its own relationships a kind at a time ' +
@@ -250,12 +246,12 @@ export function registerInspectTools(server: McpServer): void {
   // ── trace_dependency ───────────────────────────────────────────────────
 
   defineTool(
-    server,
+    box,
     'trace_dependency',
     onThisMachine(),
     'What an entity depends on, directly and through others: the files it imports, the packages and models it uses, ' +
     'followed transitively, the nearest first. With a target, says whether it depends on that one and by which ' +
-    'shortest chain. Calls between functions are not extracted, so a function, class or endpoint is answered for the ' +
+    'shortest chain. Calls between functions are not in the graph, so a function, class or endpoint is answered for the ' +
     'file that contains it, and the answer says so.',
     {
       entity: z.string().describe(`The entity to trace from: ${ENTITY}`),
@@ -271,16 +267,9 @@ export function registerInspectTools(server: McpServer): void {
 
         const sourceEntity = await entityNamed(graph, word);
         if ('isError' in sourceEntity) return sourceEntity;
-        const source = await answeredFor(graph, sourceEntity);
-        if (typeof source === 'string') return { content: [{ type: 'text' as const, text: source }] };
         const asked = targetWord ? await entityNamed(graph, targetWord) : null;
         if (asked && 'isError' in asked) return asked;
-        const target = asked ? await answeredFor(graph, asked) : null;
-        if (typeof target === 'string') return { content: [{ type: 'text' as const, text: target }] };
-        const text = dependencyReport(
-          source.entity, [...source.notes, ...(target?.notes ?? [])], await dependenceOf(graph, source.entity, 'out'), target?.entity,
-        );
-        return { content: [{ type: 'text' as const, text }] };
+        return textResult(dependencyReport(await dependence(graph, sourceEntity, 'out', asked ? { to: asked } : {}), asked ?? undefined));
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return {
@@ -294,7 +283,7 @@ export function registerInspectTools(server: McpServer): void {
   // ── explain_entity ─────────────────────────────────────────────────────
 
   defineTool(
-    server,
+    box,
     'explain_entity',
     onThisMachine('reads', 'reaches out'),
     'Use the LLM to explain what an entity does based on its knowledge ' +
@@ -334,11 +323,11 @@ export function registerInspectTools(server: McpServer): void {
   // ── analyze_impact ─────────────────────────────────────────────────────
 
   defineTool(
-    server,
+    box,
     'analyze_impact',
     onThisMachine(),
     'List what depends on an entity in the knowledge graph: the files that import a file or module, and the files and ' +
-    'manifests that use a dependency or a model, followed transitively. Calls between functions are not extracted, so ' +
+    'manifests that use a dependency or a model, followed transitively. Calls between functions are not in the graph, so ' +
     'for a function, class or endpoint the tool analyzes the file that contains it, and says so.',
     {
       entity: z.string().describe(`The entity (a file, module, dependency or model; a function, class or endpoint is answered for its file): ${ENTITY}`),
@@ -352,10 +341,7 @@ export function registerInspectTools(server: McpServer): void {
         const graph = state.getGraph();
         const asked = await entityNamed(graph, word);
         if ('isError' in asked) return asked;
-        const answer = await answeredFor(graph, asked);
-        if (typeof answer === 'string') return { content: [{ type: 'text' as const, text: answer }] };
-        const text = impactReport(answer.entity, answer.notes, await dependenceOf(graph, answer.entity, 'in'));
-        return { content: [{ type: 'text' as const, text }] };
+        return textResult(impactReport(await dependence(graph, asked, 'in')));
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return {
@@ -369,7 +355,7 @@ export function registerInspectTools(server: McpServer): void {
   // ── search_graph ─────────────────────────────────────────────────────
 
   defineTool(
-    server,
+    box,
     'search_graph',
     onThisMachine(),
     'Search the knowledge graph: the entities whose name, qualified name or description contains a term of the query, wherever in it and whatever its case ("analysis" finds runAnalysis). The closest first: a name or a path that is the query ("src/auth.ts"), a path that ends with it, then names holding more of its terms, names that begin with it, shorter names; other matches in a path or a description come last.',

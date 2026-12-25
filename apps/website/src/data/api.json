@@ -3092,7 +3092,7 @@
      "method": "GET",
      "path": "/api/v1/graph/entities/:id",
      "role": "viewer",
-     "says": "One entity: where it is and what is known of it.",
+     "says": "One entity, by its path, its qualified name or its id: where it is, what is known of it and what it is connected to.",
      "query": [],
      "body": [],
      "answers": [
@@ -3134,6 +3134,8 @@
        "fields": [],
        "codes": [
         "NO_ANALYSIS",
+        "SEVERAL_ENTITIES",
+        "UNKNOWN_ENTITY",
         "UNKNOWN_PROJECT"
        ]
       }
@@ -3210,6 +3212,8 @@
        "fields": [],
        "codes": [
         "NO_ANALYSIS",
+        "SEVERAL_ENTITIES",
+        "UNKNOWN_ENTITY",
         "UNKNOWN_PROJECT"
        ]
       }
@@ -3308,6 +3312,70 @@
        "fields": [],
        "codes": [
         "NO_ANALYSIS",
+        "SEVERAL_ENTITIES",
+        "UNKNOWN_ENTITY",
+        "UNKNOWN_PROJECT"
+       ]
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/graph/entities/:id/dependence",
+     "role": "viewer",
+     "says": "What depends on an entity, directly and through others (`in`: what a change of it could affect), or what it depends on (`out`): how many, of which kinds, the nearest of them, and with `to` the shortest way to another.",
+     "query": [
+      {
+       "name": "direction",
+       "takes": "in or out (in when not given)",
+       "required": false,
+       "says": "What depends on it (`in`), or what it depends on (`out`)"
+      },
+      {
+       "name": "to",
+       "takes": "text, at most 1000 characters",
+       "required": false,
+       "says": "Another entity, by its path, qualified name or id: the shortest way to it"
+      },
+      {
+       "name": "limit",
+       "takes": "whole number, 1 to 500 (30 when not given)",
+       "required": false,
+       "says": "How many to return"
+      }
+     ],
+     "body": [],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "data",
+         "takes": "Dependence",
+         "required": true
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 400,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "PROJECT_REQUIRED"
+       ]
+      },
+      {
+       "status": 404,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "NO_ANALYSIS",
+        "SEVERAL_ENTITIES",
+        "UNKNOWN_ENTITY",
         "UNKNOWN_PROJECT"
        ]
       }
@@ -8623,6 +8691,80 @@
      "takes": "number",
      "required": false,
      "says": "Attempts made (1 = no retry)."
+    }
+   ]
+  },
+  {
+   "name": "Dependence",
+   "says": "What depends on an entity (`in`), or what it depends on (`out`).",
+   "of": [],
+   "fields": [
+    {
+     "name": "direction",
+     "takes": "out or in",
+     "required": true
+    },
+    {
+     "name": "entity",
+     "takes": "Entity",
+     "required": true,
+     "says": "The entity it is answered for: the one asked about, or the file that holds it."
+    },
+    {
+     "name": "notes",
+     "takes": "list of text",
+     "required": true,
+     "says": "Why that is not the one asked about, or why there is no answer."
+    },
+    {
+     "name": "direct",
+     "takes": "number",
+     "required": true,
+     "says": "How many it is connected to directly,"
+    },
+    {
+     "name": "all",
+     "takes": "number",
+     "required": true,
+     "says": "and in all, through others."
+    },
+    {
+     "name": "by_type",
+     "takes": "list of objects",
+     "required": true,
+     "says": "Of these, how many of each kind, the most first."
+    },
+    {
+     "name": "by_type[].type",
+     "takes": "function, file, feature_flag, repository, model, class, module, endpoint, prompt, agent, tool, dataset, table, collection, query, index, dependency, config, secret, mcp_server, mcp_tool, mcp_resource, workflow, pipeline, job, step, user, team, organization, incident, alert, cost_metric, business_metric, performance_metric, infrastructure_resource, deployment, environment, experiment, evaluation, document, adr, rfc or api_contract",
+     "required": true
+    },
+    {
+     "name": "by_type[].count",
+     "takes": "number",
+     "required": true
+    },
+    {
+     "name": "nearest",
+     "takes": "list of objects",
+     "required": true,
+     "says": "The nearest, each with the steps to it: 1 is direct."
+    },
+    {
+     "name": "nearest[].entity",
+     "takes": "Entity",
+     "required": true
+    },
+    {
+     "name": "nearest[].steps",
+     "takes": "number",
+     "required": true
+    },
+    {
+     "name": "chain",
+     "takes": "list of Entity or null",
+     "required": false,
+     "says": "The shortest way to the entity `to` asked for, from this one to it; null when none leads there."
     }
    ]
   },

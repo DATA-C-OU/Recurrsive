@@ -1,20 +1,14 @@
 /**
- * @module @recurrsive/mcp/tools/search
- *
- * Search and audit trail on the Recurrsive server. Server-backed: needs
- * RECURRSIVE_API_URL and credentials.
+ * Search and audit trail on the Recurrsive server.
  *
  * - `search_codebase` — keyword search over a project's latest analysis on the server
  * - `get_audit_events` — the server's audit log (admin)
- *
- * @packageDocumentation
  */
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { apiGetEnvelope, apiErrorResult } from '../api.js';
 import { jsonResult } from './result.js';
-import { defineTool, onServer } from './define.js';
+import { defineTool, ofProject, onServer, type Toolbox } from './define.js';
 
 /** A search hit (apps/server/src/routes/search.ts). */
 interface SearchHit {
@@ -30,20 +24,20 @@ interface SearchHit {
 }
 
 /**
- * Register the search and audit tools on the MCP server.
+ * Put the search and audit tools in a box.
  *
- * @param server - The MCP server instance.
+ * @param box - Where they are put.
  */
-export function registerSearchTools(server: McpServer): void {
+export function registerSearchTools(box: Toolbox): void {
   defineTool(
-    server,
+    box,
     'search_codebase',
-    onServer('viewer'),
-    'Search the Recurrsive server\'s latest analysis: opportunities and findings by title, text, file or id (the whole ' +
+    ofProject('viewer'),
+    'Search a project\'s latest analysis on the Recurrsive server: opportunities and findings by title, text, file or id (the whole ' +
     'id or its first part), and files, functions and other entities by name or path. Each comes with its place, and its ' +
     'severity, decision or kind. A name or a path that is the query comes first, then names that hold it, then what ' +
-    'only a text or a file mentions. Searches the project RECURRSIVE_PROJECT names (or the server\'s only project); a ' +
-    'project not analyzed yet has nothing to search.',
+    'only a text or a file mentions. A project not analyzed ' +
+    'yet has nothing to search.',
     {
       query: z.string().min(1).max(200).describe('What to look for: a word, several (any of them matches), a file such as src/auth.ts, or an id'),
       scope: z
@@ -70,11 +64,11 @@ export function registerSearchTools(server: McpServer): void {
   );
 
   defineTool(
-    server,
+    box,
     'get_audit_events',
     onServer('admin'),
     'Read the Recurrsive server\'s audit log, newest first: one event per API request with its time, user, role, ' +
-    'method, path, status code, action class and client. Requires an admin\'s credentials.',
+    'method, path, status code, action class and client.',
     {
       action: z
         .enum(['read', 'write', 'delete', 'auth', 'admin'])

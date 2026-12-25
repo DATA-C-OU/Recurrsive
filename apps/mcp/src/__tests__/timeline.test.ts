@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { coverageReport, fullCoverage, HEALTH_DIMENSIONS } from '@recurrsive/engine';
-import { compareRuns } from '../tools/timeline.js';
-import type { TimelineSnapshot } from '../server-types.js';
+import { compareRuns } from '@recurrsive/tools';
+import type { TimelineSnapshot } from '@recurrsive/tools';
 
 /** A run as the server's timeline records it, with the product lines its analysis counted (none: before they were counted). */
 function run(id: string, overall: number, productLines?: number): TimelineSnapshot {

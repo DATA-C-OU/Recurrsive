@@ -221,7 +221,7 @@
   },
   {
    "name": "trace_dependency",
-   "says": "What an entity depends on, directly and through others: the files it imports, the packages and models it uses, followed transitively, the nearest first. With a target, says whether it depends on that one and by which shortest chain. Calls between functions are not extracted, so a function, class or endpoint is answered for the file that contains it, and the answer says so.",
+   "says": "What an entity depends on, directly and through others: the files it imports, the packages and models it uses, followed transitively, the nearest first. With a target, says whether it depends on that one and by which shortest chain. Calls between functions are not in the graph, so a function, class or endpoint is answered for the file that contains it, and the answer says so.",
    "where": "this machine",
    "does": "reads",
    "takes": [
@@ -255,7 +255,7 @@
   },
   {
    "name": "analyze_impact",
-   "says": "List what depends on an entity in the knowledge graph: the files that import a file or module, and the files and manifests that use a dependency or a model, followed transitively. Calls between functions are not extracted, so for a function, class or endpoint the tool analyzes the file that contains it, and says so.",
+   "says": "List what depends on an entity in the knowledge graph: the files that import a file or module, and the files and manifests that use a dependency or a model, followed transitively. Calls between functions are not in the graph, so for a function, class or endpoint the tool analyzes the file that contains it, and says so.",
    "where": "this machine",
    "does": "reads",
    "takes": [
@@ -360,31 +360,52 @@
   },
   {
    "name": "get_analysis_brief",
-   "says": "Read from the Recurrsive server: the brief of the latest analysis of the project RECURRSIVE_PROJECT names (or the server's only project): where to start and why, which open opportunities look like noise here, and what drives the health index. Written by a language model from the rule engine's numbers and the explanations; it changes no number or rank. Each opportunity it names comes with its current title, rank and status. `brief` is null when the latest analysis has none (explanations off, no model configured on the server, or nothing open).",
+   "says": "Read from the Recurrsive server: the brief of a project's latest analysis: where to start and why, which open opportunities look like noise here, and what drives the health index. Written by a language model from the rule engine's numbers and the explanations; it changes no number or rank. Each opportunity it names comes with its current title, rank and status. `brief` is null when the latest analysis has none (explanations off, no model configured on the server, or nothing open).",
    "where": "server",
    "role": "viewer",
    "does": "reads",
-   "takes": []
+   "takes": [
+    {
+     "name": "project",
+     "takes": "text",
+     "required": false,
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
+    }
+   ]
   },
   {
    "name": "get_inbox",
-   "says": "Read from the Recurrsive server: what to do now in the project RECURRSIVE_PROJECT names (or the server's only project), and why. `next` is the one thing to do next; `sections` holds every opportunity that asks something, each once, in the first section it fits (came back, fails the gate, needs a decision, accepted, waiting for an analysis), with the decisions recorded on the server applied, then what is for information and what the latest analysis found fixed or gone. What the project's Overview shows.",
+   "says": "Read from the Recurrsive server: what to do now in a project, and why. `next` is the one thing to do next; `sections` holds every opportunity that asks something, each once, in the first section it fits (came back, fails the gate, needs a decision, accepted, waiting for an analysis), with the decisions recorded on the server applied, then what is for information and what the latest analysis found fixed or gone. What the project's Overview shows.",
    "where": "server",
    "role": "viewer",
    "does": "reads",
-   "takes": []
+   "takes": [
+    {
+     "name": "project",
+     "takes": "text",
+     "required": false,
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
+    }
+   ]
   },
   {
    "name": "get_gate",
-   "says": "Read from the Recurrsive server: whether the project RECURRSIVE_PROJECT names (or the server's only project) passes its gate as it stands. Its open opportunities, with the decisions recorded on the server, are judged by the rules in force at its latest analysis: the project's own (gate in its .recurrsive/config.json, read from the analyzed commit) or the defaults (fail on high, warn on medium). Gives the verdict, what fails it and what warns, and why. A verified fix or a recorded decision clears it.",
+   "says": "Read from the Recurrsive server: whether a project passes its gate as it stands. Its open opportunities, with the decisions recorded on the server, are judged by the rules in force at its latest analysis: the project's own (gate in its .recurrsive/config.json, read from the analyzed commit) or the defaults (fail on high, warn on medium). Gives the verdict, what fails it and what warns, and why. A verified fix or a recorded decision clears it.",
    "where": "server",
    "role": "viewer",
    "does": "reads",
-   "takes": []
+   "takes": [
+    {
+     "name": "project",
+     "takes": "text",
+     "required": false,
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
+    }
+   ]
   },
   {
    "name": "list_server_opportunities",
-   "says": "List the opportunities of the selected project on the Recurrsive server, in rank order (the highest priority open one first), as its latest analysis and the decisions recorded since leave them: id, rank, title, severity, category, status and where it is. Filter by status (\"open\" for those not yet resolved, or one status), category or severity. These are the team's opportunities, with their decisions; get_opportunities reads an analysis run in this process instead.",
+   "says": "List the opportunities of a project on the Recurrsive server, in rank order (the highest priority open one first), as its latest analysis and the decisions recorded since leave them: id, rank, title, severity, category, status and where it is. Filter by status (\"open\" for those not yet resolved, or one status), category or severity. These are the team's opportunities, with their decisions.",
    "where": "server",
    "role": "viewer",
    "does": "reads",
@@ -412,12 +433,18 @@
      "takes": "whole number, 1 to 500",
      "required": false,
      "says": "At most this many (default 20)"
+    },
+    {
+     "name": "project",
+     "takes": "text",
+     "required": false,
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
     }
    ]
   },
   {
    "name": "get_server_opportunity",
-   "says": "Get one opportunity of the selected project on the Recurrsive server by its id (from list_server_opportunities): what is wrong case by case with the code at each place and, where a rule followed calls or imports to it, the steps that lead there, each with its line (the 20 most severe cases; case_count says how many there are), recommendation, effort, impact, validation plan, rank and priority, the decision recorded on it with its reason, and the issue it is tracked in when its project is tracked in its repository's issues.",
+   "says": "Get one opportunity of a project on the Recurrsive server by its id (from list_server_opportunities): what is wrong case by case with the code at each place and, where a rule followed calls or imports to it, the steps that lead there, each with its line (the 20 most severe cases; case_count says how many there are), recommendation, effort, impact, validation plan, rank and priority, the decision recorded on it with its reason, and the issue it is tracked in when its project is tracked in its repository's issues.",
    "where": "server",
    "role": "viewer",
    "does": "reads",
@@ -427,12 +454,18 @@
      "takes": "text",
      "required": true,
      "says": "The opportunity's id, as list_server_opportunities returns it"
+    },
+    {
+     "name": "project",
+     "takes": "text",
+     "required": false,
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
     }
    ]
   },
   {
    "name": "decide_opportunities",
-   "says": "Record a decision on one or several opportunities of the selected project on the Recurrsive server, as the API key's owner (analyst or admin; kept in the audit trail). \"accepted\" takes them on: the next analysis then verifies the fix, and a project tracked in its repository's issues opens one for each. \"in_progress\" and \"implemented\" follow the work. \"rejected\" sets them aside and needs false_positive: true when the finding is wrong here (lowers the rule's confidence for the project), false when it is real but not worth doing; give the reason. \"archived\" sets them aside without a judgment; \"proposed\" reopens them. \"validated\" is never set by hand: an analysis sets it when the rule no longer finds the problem. Those the decision cannot be made on from where they stand are refused, each with the moves it allows, and the others are decided. undo_decisions takes it back.",
+   "says": "Record a decision on one or several opportunities of a project on the Recurrsive server, in the name of whoever asks (kept in the audit trail). \"accepted\" takes them on: the next analysis then verifies the fix, and a project tracked in its repository's issues opens one for each. \"in_progress\" and \"implemented\" follow the work. \"rejected\" sets them aside and needs false_positive: true when the finding is wrong here (lowers the rule's confidence for the project), false when it is real but not worth doing; give the reason. \"archived\" sets them aside without a judgment; \"proposed\" reopens them. \"validated\" is never set by hand: an analysis sets it when the rule no longer finds the problem. Those the decision cannot be made on from where they stand are refused, each with the moves it allows, and the others are decided. undo_decisions takes it back. Needs the analyst role, or an admin.",
    "where": "server",
    "role": "analyst",
    "does": "writes",
@@ -460,12 +493,18 @@
      "takes": "true or false",
      "required": false,
      "says": "With \"rejected\" only: true when the finding is wrong here, false when it is real but not worth doing"
+    },
+    {
+     "name": "project",
+     "takes": "text",
+     "required": false,
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
     }
    ]
   },
   {
    "name": "undo_decisions",
-   "says": "Take back the latest decision on one or several opportunities of the selected project on the Recurrsive server, for a decision made by mistake: each is again as it was before it, its earlier reason included, and an issue the decision opened is closed. Only a decision made since the latest analysis can be undone; the audit trail keeps both.",
+   "says": "Take back the latest decision on one or several opportunities of a project on the Recurrsive server, for a decision made by mistake: each is again as it was before it, its earlier reason included, and an issue the decision opened is closed. Only a decision made since the latest analysis can be undone; the audit trail keeps both. Needs the analyst role, or an admin.",
    "where": "server",
    "role": "analyst",
    "does": "writes",
@@ -475,12 +514,231 @@
      "takes": "list of 1 to 200, each text, at most 64 characters",
      "required": true,
      "says": "The opportunities' ids; one or several"
+    },
+    {
+     "name": "project",
+     "takes": "text",
+     "required": false,
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
+    }
+   ]
+  },
+  {
+   "name": "list_server_findings",
+   "says": "List what the latest analysis of a project on the Recurrsive server found, the most severe first: each finding with its rule, what it says and where. A finding is one rule at one place; the findings of a rule are one opportunity, which is what is decided on. Ask by severity, category, health dimension, rule, or where: `path` takes a file or a directory, to learn what was found there before changing it.",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "severity",
+     "takes": "critical, high, medium, low or info",
+     "required": false,
+     "says": "Only findings of this severity"
+    },
+    {
+     "name": "category",
+     "takes": "architecture, performance, security, cost, ai_quality, reliability, ux, accessibility, privacy, compliance, developer_experience, product, data, documentation or infrastructure",
+     "required": false,
+     "says": "Only findings of this category"
+    },
+    {
+     "name": "dimension",
+     "takes": "security, reliability, architecture, ai, operational, data, documentation, developer_experience or product",
+     "required": false,
+     "says": "Only the findings a health dimension's score is computed from"
+    },
+    {
+     "name": "rule",
+     "takes": "text, at most 100 characters",
+     "required": false,
+     "says": "Only the findings of this rule, by its id (from list_server_rules, or an opportunity's tags)"
+    },
+    {
+     "name": "path",
+     "takes": "text, at most 500 characters",
+     "required": false,
+     "says": "Only findings with a place whose path contains this text: a file (\"src/billing/invoice.ts\") or a directory (\"src/billing\")"
+    },
+    {
+     "name": "limit",
+     "takes": "whole number, 1 to 200",
+     "required": false,
+     "says": "At most this many (default 20)"
+    },
+    {
+     "name": "project",
+     "takes": "text",
+     "required": false,
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
+    }
+   ]
+  },
+  {
+   "name": "get_server_health",
+   "says": "Get the health of a project on the Recurrsive server as its latest analysis left it: the index from 0 to 100 and the one formula it is computed by, how it changed since the analysis before, each dimension's score (null when none of its rules ran) with what takes points off it, and what the analysis checked.",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "project",
+     "takes": "text",
+     "required": false,
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
+    }
+   ]
+  },
+  {
+   "name": "list_server_rules",
+   "says": "List the rules the Recurrsive server's analyses ask of code: each with what it finds, its severity, the languages it reads, whether it is on, and in which projects it found something. With `rule`, that one in full: how sure it is and from what, why it matters, how it is fixed, and its names elsewhere (CWE and the like).",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "rule",
+     "takes": "text, at most 100 characters",
+     "required": false,
+     "says": "One rule, by its id"
+    },
+    {
+     "name": "category",
+     "takes": "architecture, performance, security, cost, ai_quality, reliability, ux, accessibility, privacy, compliance, developer_experience, product, data, documentation or infrastructure",
+     "required": false,
+     "says": "Only the rules of this category"
+    },
+    {
+     "name": "language",
+     "takes": "text, at most 40 characters",
+     "required": false,
+     "says": "Only the rules that read this language, such as \"python\""
+    }
+   ]
+  },
+  {
+   "name": "get_server_production",
+   "says": "Get what the Recurrsive server last read from a project's production metrics: the alerts and which of them fire, the AI spend its service measured over 24 hours, when that was, and why a read failed. `source` is null for a project connected to no metrics.",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "project",
+     "takes": "text",
+     "required": false,
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
+    }
+   ]
+  },
+  {
+   "name": "map_server_project",
+   "says": "Get how a project on the Recurrsive server is made: its parts (its packages, or the folders of a single one) with what imports first, what each imports of the others and in how many files, how many open opportunities each holds, and the circles among them with the imports that close them. Read it before changing code you do not know.",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "within",
+     "takes": "text, at most 1000 characters",
+     "required": false,
+     "says": "A folder, by its path from the root of the project (\"apps/server\"): its own parts. Left out, the whole project"
+    },
+    {
+     "name": "project",
+     "takes": "text",
+     "required": false,
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
+    }
+   ]
+  },
+  {
+   "name": "get_server_entity",
+   "says": "Get one entity of a project's code on the Recurrsive server (a file, function, class, endpoint, package, model): where it is, what is known of it, and what it is connected to, a kind at a time (\"Imported by\", \"Contains\"), each with how many there are and a page of them.",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "entity",
+     "takes": "text, at most 1000 characters",
+     "required": true,
+     "says": "Which: its path (\"src/auth.ts\"), its qualified name (\"src/auth.ts#login\"), its name when only one has it, or its id"
+    },
+    {
+     "name": "direction",
+     "takes": "out or in",
+     "required": false,
+     "says": "Only connections from it (\"out\": what it imports, contains) or to it (\"in\": what imports it)"
+    },
+    {
+     "name": "relationship",
+     "takes": "contains, imports, exports, calls, implements, extends, overrides, references, instantiates, uses_model, uses_tool, has_prompt, invokes_agent, retrieves_from, embeds_with, evaluates_with, queries_table, writes_to, reads_from, migrates, depends_on, deploys_to, routes_to, caches, load_balances, scales_with, owns, maintains, reviews, triggers, produces, consumes, transforms, monitors, alerts_on, supersedes, conflicts_with, enables, blocks, tests, validates, authenticates or rate_limits",
+     "required": false,
+     "says": "Only connections of this kind"
+    },
+    {
+     "name": "limit",
+     "takes": "whole number, 1 to 200",
+     "required": false,
+     "says": "Of each kind, at most (default 20)"
+    },
+    {
+     "name": "offset",
+     "takes": "whole number, 0 or more",
+     "required": false,
+     "says": "Of each kind, to skip first (default 0)"
+    },
+    {
+     "name": "project",
+     "takes": "text",
+     "required": false,
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
+    }
+   ]
+  },
+  {
+   "name": "trace_server_entity",
+   "says": "Follow what depends on an entity of a project's code on the Recurrsive server, directly and through others: what a change of it could affect (`direction` \"in\", the default); or what it depends on (\"out\"). Says how many, of which kinds, and the nearest. With `to`, whether one leads to the other and by which shortest chain. Imports, package dependencies and model use are followed; calls are not, so a function is answered for its file, and the answer says so.",
+   "where": "server",
+   "role": "viewer",
+   "does": "reads",
+   "takes": [
+    {
+     "name": "entity",
+     "takes": "text, at most 1000 characters",
+     "required": true,
+     "says": "From which: its path (\"src/auth.ts\"), its qualified name (\"src/auth.ts#login\"), its name when only one has it, or its id"
+    },
+    {
+     "name": "direction",
+     "takes": "in or out",
+     "required": false,
+     "says": "\"in\": what depends on it (default). \"out\": what it depends on"
+    },
+    {
+     "name": "to",
+     "takes": "text, at most 1000 characters",
+     "required": false,
+     "says": "Another entity, named the same way: the shortest chain to it"
+    },
+    {
+     "name": "limit",
+     "takes": "whole number, 1 to 500",
+     "required": false,
+     "says": "The nearest to name, at most (default 30)"
+    },
+    {
+     "name": "project",
+     "takes": "text",
+     "required": false,
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
     }
    ]
   },
   {
    "name": "get_timeline",
-   "says": "Get the Recurrsive server's timeline of the project RECURRSIVE_PROJECT names (or of its only project): one snapshot per completed analysis on record (run number, health score, findings, open opportunities, score per dimension and the outcomes the run recorded; recent runs are all kept, of older ones the last of each week), the months (health and open opportunities at the end of each, fixes verified and regressions in it, median days from first report to verified fix) and the newest events (analyses, failures, fixes verified, progress, opportunities with more occurrences, regressions, findings no longer detected, counts that moved with no change to the code). Analyses that found the same, with nothing between them, are one event: its `metadata.analyses` says how many and `metadata.since` when the first was. Everything comes from what the runs recorded; nothing is estimated.",
+   "says": "Get the Recurrsive server's timeline of a project: one snapshot per completed analysis on record (run number, health score, findings, open opportunities, score per dimension and the outcomes the run recorded; recent runs are all kept, of older ones the last of each week), the months (health and open opportunities at the end of each, fixes verified and regressions in it, median days from first report to verified fix) and the newest events (analyses, failures, fixes verified, progress, opportunities with more occurrences, regressions, findings no longer detected, counts that moved with no change to the code). Analyses that found the same, with nothing between them, are one event: its `metadata.analyses` says how many and `metadata.since` when the first was. Everything comes from what the runs recorded; nothing is estimated.",
    "where": "server",
    "role": "viewer",
    "does": "reads",
@@ -502,12 +760,18 @@
      "takes": "whole number, 0 to 200",
      "required": false,
      "says": "How many of the newest events to return (default 20)"
+    },
+    {
+     "name": "project",
+     "takes": "text",
+     "required": false,
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
     }
    ]
   },
   {
    "name": "compare_analysis_runs",
-   "says": "Compare two completed analyses recorded on the Recurrsive server's timeline (of the project RECURRSIVE_PROJECT names, or its only project): the net change in health score, findings, open opportunities and each dimension's score, and the outcomes recorded in between (fixes verified, progress, opportunities with more occurrences, regressions, counts that moved with no change to the code). Runs are numbered from 1 (the oldest on record) as in get_timeline; by default the latest run is compared with the one before it.",
+   "says": "Compare two completed analyses recorded on the Recurrsive server's timeline of a project: the net change in health score, findings, open opportunities and each dimension's score, and the outcomes recorded in between (fixes verified, progress, opportunities with more occurrences, regressions, counts that moved with no change to the code). Runs are numbered from 1 (the oldest on record) as in get_timeline; by default the latest run is compared with the one before it.",
    "where": "server",
    "role": "viewer",
    "does": "reads",
@@ -523,12 +787,18 @@
      "takes": "whole number, 1 or more",
      "required": false,
      "says": "Run number to compare to (default: the latest run)"
+    },
+    {
+     "name": "project",
+     "takes": "text",
+     "required": false,
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
     }
    ]
   },
   {
    "name": "search_codebase",
-   "says": "Search the Recurrsive server's latest analysis: opportunities and findings by title, text, file or id (the whole id or its first part), and files, functions and other entities by name or path. Each comes with its place, and its severity, decision or kind. A name or a path that is the query comes first, then names that hold it, then what only a text or a file mentions. Searches the project RECURRSIVE_PROJECT names (or the server's only project); a project not analyzed yet has nothing to search.",
+   "says": "Search a project's latest analysis on the Recurrsive server: opportunities and findings by title, text, file or id (the whole id or its first part), and files, functions and other entities by name or path. Each comes with its place, and its severity, decision or kind. A name or a path that is the query comes first, then names that hold it, then what only a text or a file mentions. A project not analyzed yet has nothing to search.",
    "where": "server",
    "role": "viewer",
    "does": "reads",
@@ -550,12 +820,18 @@
      "takes": "whole number, 1 to 50",
      "required": false,
      "says": "Results of each kind, at most (default 10)"
+    },
+    {
+     "name": "project",
+     "takes": "text",
+     "required": false,
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
     }
    ]
   },
   {
    "name": "get_audit_events",
-   "says": "Read the Recurrsive server's audit log, newest first: one event per API request with its time, user, role, method, path, status code, action class and client. Requires an admin's credentials.",
+   "says": "Read the Recurrsive server's audit log, newest first: one event per API request with its time, user, role, method, path, status code, action class and client. Needs an admin.",
    "where": "server",
    "role": "admin",
    "does": "reads",
@@ -594,7 +870,7 @@
   },
   {
    "name": "export_report",
-   "says": "Get the report the Recurrsive server generates for the project RECURRSIVE_PROJECT names (or its only project): its health, whether it passes its gate, its findings and its open opportunities with their evidence, as Markdown (for reading) or JSON (for processing); or its open opportunities as SARIF 2.1.0 (for code-scanning tools). Always the whole report.",
+   "says": "Get the report the Recurrsive server generates for a project: its health, whether it passes its gate, its findings and its open opportunities with their evidence, as Markdown (for reading) or JSON (for processing); or its open opportunities as SARIF 2.1.0 (for code-scanning tools). Always the whole report.",
    "where": "server",
    "role": "viewer",
    "does": "reads",
@@ -604,21 +880,33 @@
      "takes": "markdown, json or sarif",
      "required": true,
      "says": "Report format"
+    },
+    {
+     "name": "project",
+     "takes": "text",
+     "required": false,
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
     }
    ]
   },
   {
    "name": "start_analysis",
-   "says": "Ask the Recurrsive server to analyze again the project RECURRSIVE_PROJECT names (or its only project), at the repository and branch that project has: after a fix was pushed, so that the next read shows it verified. Answers at once: the analysis has started, or waits its turn behind others. get_analysis_status says how far it is; the other server tools read its results once it is complete. It changes nothing in the repository. Requires an analyst's or admin's API key. `target` names another project, or a repository that is no project yet, which becomes one. For several, ask for each: they run one after another.",
+   "says": "Ask the Recurrsive server to analyze a project again, at the repository and branch that project has: after a fix was pushed, so that the next read shows it verified. Answers at once: the analysis has started, or waits its turn behind others. get_analysis_status says how far it is; the other tools read its results once it is complete. It changes nothing in the repository. `repository`, in place of a project, is one the server has not analyzed yet, which becomes a project. For several, ask for each: they run one after another. Needs the analyst role, or an admin.",
    "where": "server",
    "role": "analyst",
    "does": "writes",
    "takes": [
     {
-     "name": "target",
+     "name": "project",
+     "takes": "text",
+     "required": false,
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
+    },
+    {
+     "name": "repository",
      "takes": "text, at most 4096 characters",
      "required": false,
-     "says": "What to analyze when it is not the project the tools read: a project's slug or ID (from list_projects), a git URL, or an absolute directory on the server (under its RECURRSIVE_ALLOWED_PATHS)"
+     "says": "A repository that is no project yet: a git URL, or an absolute directory on the server (under its RECURRSIVE_ALLOWED_PATHS)"
     },
     {
      "name": "include_reasoning",
@@ -630,7 +918,7 @@
   },
   {
    "name": "get_analysis_status",
-   "says": "Get from the Recurrsive server how far the analysis of the project RECURRSIVE_PROJECT names (or its only project, or `project`) is: whether it waits its turn and how many analyses run before it (`waiting`), its phase (idle, the steps of a run, complete or error), progress and error, and what the server is analyzing now. From start_analysis on, this is that analysis's status: it is over when `waiting` is null and the phase is complete (read the results) or error (`error` says why).",
+   "says": "Get from the Recurrsive server how far the analysis of a project is: whether it waits its turn and how many analyses run before it (`waiting`), its phase (idle, the steps of a run, complete or error), progress and error, and what the server is analyzing now. From start_analysis on, this is that analysis's status (`project` is the one it answered with): it is over when `waiting` is null and the phase is complete (read the results) or error (`error` says why).",
    "where": "server",
    "role": "viewer",
    "does": "reads",
@@ -639,13 +927,13 @@
      "name": "project",
      "takes": "text",
      "required": false,
-     "says": "Another project, by its slug or ID: the one start_analysis answered with"
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
     }
    ]
   },
   {
    "name": "list_webhooks",
-   "says": "List the webhooks registered on the Recurrsive server: where each posts, what it is sent (in a sentence, and as events, projects and severity), whether active, whether signed, deliveries, failures and how the latest went. Neither the secret nor the part of an address that would let anyone post there is returned. Requires an admin's API key.",
+   "says": "List the webhooks registered on the Recurrsive server: where each posts, what it is sent (in a sentence, and as events, projects and severity), whether active, whether signed, deliveries, failures and how the latest went. Neither the secret nor the part of an address that would let anyone post there is returned. Needs an admin.",
    "where": "server",
    "role": "admin",
    "does": "reads",
@@ -653,7 +941,7 @@
   },
   {
    "name": "register_webhook",
-   "says": "Have the Recurrsive server post what happens to an address: an incoming webhook of Slack, Microsoft Teams, Google Chat or Discord, which gets messages about what somebody has something to do about, or a URL of your own, which gets every event as JSON. The address alone is enough. It is sent a test at once, and last_delivery says how that went. It must resolve to a public address. Requires an admin's credentials.",
+   "says": "Have the Recurrsive server post what happens to an address: an incoming webhook of Slack, Microsoft Teams, Google Chat or Discord, which gets messages about what somebody has something to do about, or a URL of your own, which gets every event as JSON. The address alone is enough. It is sent a test at once, and last_delivery says how that went. It must resolve to a public address. Needs an admin.",
    "where": "server",
    "role": "admin",
    "does": "writes",
@@ -698,7 +986,7 @@
   },
   {
    "name": "manage_webhook",
-   "says": "Act on a webhook registered on the Recurrsive server: \"test\" sends it a test event now and reports the delivery; \"enable\" and \"disable\" switch it on or off; \"delete\" removes it. Requires an admin's credentials.",
+   "says": "Act on a webhook registered on the Recurrsive server: \"test\" sends it a test event now and reports the delivery; \"enable\" and \"disable\" switch it on or off; \"delete\" removes it. Needs an admin.",
    "where": "server",
    "role": "admin",
    "does": "removes",

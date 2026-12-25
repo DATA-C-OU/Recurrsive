@@ -222,7 +222,7 @@ describe('local tools on a real analysis', () => {
     ))[0] as { id: string; name: string } | undefined;
     if (fn) {
       const forFn = await callTool('analyze_impact', { entity: fn.id });
-      expect(forFn.text).toContain('calls between functions are not extracted');
+      expect(forFn.text).toContain('calls between functions are not in the graph');
       expect(forFn.text).toContain('server.ts');
     }
   });
@@ -358,7 +358,7 @@ describe('local tools on a real analysis', () => {
     expect(await callTool('trace_dependency', { entity: a, target: 'no-such-entity' })).toMatchObject({ text: expect.stringMatching(/^Entity not found: no-such-entity\./), isError: true });
     // A function is answered for its file, and the answer says so
     const fn = ((await state.getGraph().query(`SELECT id FROM entities WHERE type = 'function' AND qualified_name LIKE 'src/cycle-a.ts#%'`))[0] as { id: string }).id;
-    expect((await callTool('trace_dependency', { entity: fn })).text).toMatch(/is a function; calls between functions are not extracted, so this answers for its file, src\/cycle-a\.ts\./);
+    expect((await callTool('trace_dependency', { entity: fn })).text).toMatch(/is a function; calls between functions are not in the graph, so this answers for its file, src\/cycle-a\.ts\./);
   });
 
   it('every graph tool takes an entity by its path, its qualified name or its name, and asks which when it could be several', async () => {

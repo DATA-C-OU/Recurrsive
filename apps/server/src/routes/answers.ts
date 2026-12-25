@@ -1616,6 +1616,8 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
   "404": {
    "codes": [
     "NO_ANALYSIS",
+    "SEVERAL_ENTITIES",
+    "UNKNOWN_ENTITY",
     "UNKNOWN_PROJECT"
    ]
   }
@@ -1656,6 +1658,39 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
   "404": {
    "codes": [
     "NO_ANALYSIS",
+    "SEVERAL_ENTITIES",
+    "UNKNOWN_ENTITY",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
+ "GET /api/v1/graph/entities/:id/dependence": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/Dependence"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "SEVERAL_ENTITIES",
+    "UNKNOWN_ENTITY",
     "UNKNOWN_PROJECT"
    ]
   }
@@ -1737,6 +1772,8 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
   "404": {
    "codes": [
     "NO_ANALYSIS",
+    "SEVERAL_ENTITIES",
+    "UNKNOWN_ENTITY",
     "UNKNOWN_PROJECT"
    ]
   }
@@ -7505,6 +7542,140 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   "required": [
    "success",
    "duration_ms"
+  ]
+ },
+ "Dependence": {
+  "description": "What depends on an entity (`in`), or what it depends on (`out`).",
+  "type": "object",
+  "properties": {
+   "direction": {
+    "type": "string",
+    "enum": [
+     "out",
+     "in"
+    ]
+   },
+   "entity": {
+    "$ref": "#/components/schemas/Entity",
+    "description": "The entity it is answered for: the one asked about, or the file that holds it."
+   },
+   "notes": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Why that is not the one asked about, or why there is no answer."
+   },
+   "direct": {
+    "type": "number",
+    "description": "How many it is connected to directly,"
+   },
+   "all": {
+    "type": "number",
+    "description": "and in all, through others."
+   },
+   "by_type": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "type": {
+       "type": "string",
+       "enum": [
+        "function",
+        "file",
+        "feature_flag",
+        "repository",
+        "model",
+        "class",
+        "module",
+        "endpoint",
+        "prompt",
+        "agent",
+        "tool",
+        "dataset",
+        "table",
+        "collection",
+        "query",
+        "index",
+        "dependency",
+        "config",
+        "secret",
+        "mcp_server",
+        "mcp_tool",
+        "mcp_resource",
+        "workflow",
+        "pipeline",
+        "job",
+        "step",
+        "user",
+        "team",
+        "organization",
+        "incident",
+        "alert",
+        "cost_metric",
+        "business_metric",
+        "performance_metric",
+        "infrastructure_resource",
+        "deployment",
+        "environment",
+        "experiment",
+        "evaluation",
+        "document",
+        "adr",
+        "rfc",
+        "api_contract"
+       ]
+      },
+      "count": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "type",
+      "count"
+     ]
+    },
+    "description": "Of these, how many of each kind, the most first."
+   },
+   "nearest": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "entity": {
+       "$ref": "#/components/schemas/Entity"
+      },
+      "steps": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "entity",
+      "steps"
+     ]
+    },
+    "description": "The nearest, each with the steps to it: 1 is direct."
+   },
+   "chain": {
+    "type": [
+     "array",
+     "null"
+    ],
+    "items": {
+     "$ref": "#/components/schemas/Entity"
+    },
+    "description": "The shortest way to the entity `to` asked for, from this one to it; null when none leads there."
+   }
+  },
+  "required": [
+   "direction",
+   "entity",
+   "notes",
+   "direct",
+   "all",
+   "by_type",
+   "nearest"
   ]
  },
  "EffortEstimate": {

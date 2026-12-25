@@ -13,8 +13,8 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { counted } from '@recurrsive/core';
-import { apiGet, apiGetEnvelope, apiGetList, apiResourceError } from '../api.js';
-import type { ProjectHealthRow, ProjectRecord, Timeline } from '../server-types.js';
+import { apiGet, apiGetEnvelope, apiGetList, apiResourceError } from '@recurrsive/tools';
+import type { ProjectHealthRow, ProjectRecord, Timeline } from '@recurrsive/tools';
 import { cell, markdownContents as markdown } from './markdown.js';
 
 function health(score: number | null): string {

@@ -385,6 +385,7 @@ projects, timeline, reports, webhooks and audit log. See
 | `packages/graph` | SQLite knowledge graph: what each entity is connected to, what depends on it, search |
 | `packages/reasoning` | Optional LLM explanations, debates on their verdicts and the brief, with a grounding guard |
 | `packages/presentation` | Markdown, HTML and JSON reports |
+| `packages/tools` | What can be asked of a server, as tools an agent calls |
 | `apps/server` | API server |
 | `apps/dashboard` | Web dashboard |
 | `apps/cli` | Command-line interface |

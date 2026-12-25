@@ -13,8 +13,8 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { apiGet, apiGetList, apiResourceError } from '../api.js';
-import type { Webhook } from '../server-types.js';
+import { apiGet, apiGetList, apiResourceError } from '@recurrsive/tools';
+import type { Webhook } from '@recurrsive/tools';
 import { cell, markdownContents } from './markdown.js';
 
 // ---------------------------------------------------------------------------

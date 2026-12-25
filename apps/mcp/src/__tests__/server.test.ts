@@ -19,7 +19,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { VERSION } from '@recurrsive/core';
 import { buildReference } from '../reference.js';
 import { createServer } from '../server.js';
-import { ROLE, WHERE } from '../tools/define.js';
+import { ROLE, WHERE } from '../tools/toolbox.js';
 
 /** Tools that run the engine in the MCP process. */
 const LOCAL_TOOLS = [
@@ -32,6 +32,8 @@ const LOCAL_TOOLS = [
 const SERVER_TOOLS = [
   'list_projects', 'get_project', 'compare_project_health', 'get_analysis_brief', 'get_inbox', 'get_gate',
   'list_server_opportunities', 'get_server_opportunity', 'decide_opportunities', 'undo_decisions',
+  'list_server_findings', 'get_server_health', 'list_server_rules', 'get_server_production',
+  'map_server_project', 'get_server_entity', 'trace_server_entity',
   'get_timeline', 'compare_analysis_runs',
   'search_codebase', 'get_audit_events',
   'export_report',

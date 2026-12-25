@@ -1,7 +1,7 @@
 # Recurrsive MCP Server
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server, over stdio, that gives an AI assistant
-(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 35 tools, 11 resources and 11 prompts.
+(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 42 tools, 11 resources and 11 prompts.
 
 It works in two ways, and each tool says which one it uses:
 
@@ -67,7 +67,7 @@ Other clients take the same command in their configuration:
 | `RECURRSIVE_API_URL` | server-backed tools | The server's address (default `http://localhost:3000`) |
 | `RECURRSIVE_API_KEY` | server-backed tools | An API key, sent as `X-API-Key`. Each person creates their own in the dashboard under Your account (the menu at the top right) → API keys. A key acts as its owner: never above the owner's current role, and not at all once the owner is disabled. |
 | `RECURRSIVE_API_TOKEN` | server-backed tools | A session token, sent as `Authorization: Bearer`, used when no API key is set. Session tokens expire. |
-| `RECURRSIVE_PROJECT` | server-backed tools | Project id or slug the tools read. Required once the server holds several projects (a server with one reads it); `list_projects` lists them. |
+| `RECURRSIVE_PROJECT` | server-backed tools | The project, by id or slug, a tool is about when it is not told one with `project`. A server with one project needs neither; `list_projects` lists them. |
 | `RECURRSIVE_LLM_API_KEY` | `analyze_project` with `include_reasoning`, `explain_entity` | Key for the LLM that writes explanations (`RECURRSIVE_LLM_PROVIDER`, `RECURRSIVE_LLM_MODEL` and `RECURRSIVE_LLM_BASE_URL` optional). Without it `explain_entity` returns the graph context only. |
 
 Requests to the server identify themselves as `recurrsive-mcp/<version>`, which the server's audit log
@@ -125,20 +125,27 @@ Server-backed (role needed on the server):
 | `undo_decisions` | Take back the latest decision on one or several: each is again as it was before it, and an issue the decision opened is closed. Only a decision made since the latest analysis | analyst |
 | `get_inbox` | What to do now in the project, and why, with the decisions recorded on the server: what its Overview shows | viewer |
 | `get_gate` | Whether the project passes its gate as it stands, with the decisions recorded on the server: the verdict, what fails it and what warns, and the rules in force at its latest analysis | viewer |
+| `list_server_findings` | What the latest analysis found, by severity, category, health dimension, rule or where (`path`), each with what it says and its places | viewer |
+| `get_server_health` | The health index and its formula, each dimension's score with what takes points off it, and what the analysis checked | viewer |
+| `list_server_rules` | What the analyses ask of code, by category and language, and what each rule found; with `rule`, that one in full: how sure it is and from what, why it matters, how it is fixed | viewer |
+| `get_server_production` | What was last read from the project's production metrics: the alerts, which fire, and the AI spend measured | viewer |
+| `map_server_project` | How the project is made: its parts, what each imports of the others, the circles among them, and how many open opportunities each holds | viewer |
+| `get_server_entity` | One file, function, endpoint, package or model of the project, and what it is connected to, a kind at a time | viewer |
+| `trace_server_entity` | What depends on an entity (what a change of it could affect), or what it depends on, directly and through others; with `to`, the shortest chain to another | viewer |
 | `get_timeline` | One snapshot per completed analysis on record (health, findings, open opportunities, dimension scores, outcomes), the months one by one (where each ended, what was verified, how long fixes took) and the newest events | viewer |
 | `compare_analysis_runs` | Net change between two recorded runs and the outcomes recorded in between | viewer |
 | `search_codebase` | Search the latest analysis: opportunities, findings, files, functions and other entities, by name, text, file or id, each with its place and how it stands | viewer |
 | `export_report` | The server's report as Markdown, JSON or SARIF 2.1.0 | viewer |
-| `start_analysis` | Analyze the project again, at the repository and branch it has (after a fix was pushed): it starts, or waits its turn. Or `target`: another project by its slug or ID, or a git URL or server directory, which becomes one | analyst |
+| `start_analysis` | Analyze the project again, at the repository and branch it has (after a fix was pushed): it starts, or waits its turn. Or `repository`: a git URL or a directory of the server that is no project yet, and becomes one | analyst |
 | `get_analysis_status` | How far the project's analysis is: waiting its turn, its phase and progress, or how it ended | viewer |
 | `list_webhooks` | Where the server posts what happens: what each webhook is sent, its state, and how its deliveries went (neither a secret nor an address that would let anyone post is returned) | admin |
 | `register_webhook` | Post what happens to a channel (Slack, Microsoft Teams, Google Chat, Discord) or to a system, as JSON (optionally HMAC-signed): its address is enough | admin |
 | `manage_webhook` | Send a test event to, enable, disable or delete a webhook | admin |
 | `get_audit_events` | The audit log, newest first, filtered by action, method, status class or user | admin |
 
-The timeline, search, report, gate and analytics read the project `RECURRSIVE_PROJECT` names (its id or slug).
-Without it, a server with one project reads that one, and a server with several refuses, naming them: which
-project an assistant reads never changes because another project was analyzed.
+Every tool about a project takes `project`, its slug or id. Left out, it is the one `RECURRSIVE_PROJECT` names, or
+the server's only one; a server with several refuses, naming them: which project an assistant reads never changes
+because another was analyzed. The definitions are `@recurrsive/tools`.
 
 ## Resources
 

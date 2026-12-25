@@ -159,6 +159,8 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
     // Reject unknown body fields where a schema says additionalProperties:false
     // (Fastify's default silently strips them, so typos "succeed" doing nothing).
     ajv: { customOptions: { removeAdditional: false } },
+    // An entity is named by its path as well as by its id, and a path is longer than the router's 100 letters
+    routerOptions: { maxParamLength: 1000 },
   });
 
   // Initialize the store backend (creates PostgreSQL tables if needed)
