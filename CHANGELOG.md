@@ -58,6 +58,9 @@ they remain in the git history.
   `docker/.env.example` offered some twenty that nothing read; `GRAPH_PROVIDER`
   is gone (it had one legal value).
 - `pnpm dev` starts the server, and reads `.env`.
+- A project with a line such as `module.exports = { home: home.home }` is
+  analyzed: following the name failed the whole analysis ("Maximum call stack
+  size exceeded").
 - The System map shows how a project is made: its packages, or the folders of
   a single one, what imports above what it imports, the circles among them
   with the files that close them, and what is open in each. Any part opens
