@@ -32,6 +32,7 @@ import { keptRuns, ledgerPerProject } from './run-history.js';
 import type { AnalysisHistoryEntry, FailedRun } from './state.js';
 import { closeQueuedDeliveries } from './push-hook.js';
 import { analysedPathOfProject, type ProjectRecord } from './project-records.js';
+import { pruneLinks } from './middleware/links.js';
 import { pruneEndedSessions } from './middleware/sessions.js';
 import { liveInstances } from './instance.js';
 import { refreshStandings } from './standings.js';
@@ -63,6 +64,8 @@ export interface RecoveryReport {
   duplicateCaches: number;
   /** Sessions that ended more than a day ago, pruned. */
   sessions: number;
+  /** Links that ran out a month ago, forgotten. */
+  links: number;
 }
 
 /** Whether a project is recorded for the analyzed path (an analysis records it once its clone is done). */
@@ -78,12 +81,14 @@ async function failedOnProject(analysedPath: string, at: string): Promise<void> 
 
 /**
  * What nothing reads any more: batches of analyses, a second list of what the
- * queue lists; and the messages posted to Slack by a mechanism of its own,
- * before a channel was a webhook.
+ * queue lists; the messages posted to Slack by a mechanism of its own, before
+ * a channel was a webhook; and invitations as they were before one kind of
+ * link let people in (one that was pending is made again by an admin).
  */
 async function removeRetired(): Promise<void> {
   for (const [id] of await store.entries('batches')) await store.delete('batches', id);
   for (const [id] of await store.entries('notifications')) await store.delete('notifications', id);
+  for (const [id] of await store.entries('invites')) await store.delete('invites', id);
 }
 
 /**
@@ -189,6 +194,7 @@ export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryRep
     scheduleRuns: await closeInterruptedScheduleRuns(at, runs),
     deliveries: await closeQueuedDeliveries(INTERRUPTED, (delivery) => runs(delivery.instance), await projectsAt(askedAgain)),
     sessions: await pruneEndedSessions(now),
+    links: await pruneLinks(now),
     duplicateCaches: await removeDuplicates(),
     clones: await removeStaleClones(now),
   };
@@ -196,7 +202,7 @@ export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryRep
     logger.info(
       `After the restart: ${plural(report.askedAgain, 'analysis that waited', 'analyses that waited')} asked for again; ${plural(report.analyses, 'analysis', 'analyses')}, ${plural(report.scheduleRuns, 'schedule run')} `
       + `and ${plural(report.deliveries, 'push delivery', 'push deliveries')} closed as interrupted; ${plural(report.clones, 'stale clone')}, `
-      + `${plural(report.duplicateCaches, 'duplicate analysis copy', 'duplicate analysis copies')} and ${plural(report.sessions, 'ended session')} removed`,
+      + `${plural(report.duplicateCaches, 'duplicate analysis copy', 'duplicate analysis copies')}, ${plural(report.links, 'old link')} and ${plural(report.sessions, 'ended session')} removed`,
     );
   }
   return report;

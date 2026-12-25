@@ -3,9 +3,9 @@
  *
  * Client-side counterpart of `proxy.ts`: once the session is resolved it
  * sends signed-out visitors to /login and signed-in visitors away from the
- * sign-in pages (to the `?redirect=` target when there is one). An invite
- * link is shown to whoever opens it: someone already signed in is told the
- * invite is for a new account, never sent elsewhere without a word.
+ * sign-in pages (to the `?redirect=` target when there is one). The link an
+ * admin handed over is shown to whoever opens it: someone already signed in
+ * is told whom it is for, never sent elsewhere without a word.
  *
  * @packageDocumentation
  */
@@ -15,11 +15,9 @@
 import { useEffect, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
+import { isPublicPage } from '@/lib/public-pages';
 import { safeRedirectPath } from '@/lib/redirect';
 import { LoadingState } from '@/components/data-state';
-
-/** Path prefixes that don't require authentication. */
-const PUBLIC_PREFIXES = ['/login', '/setup', '/invite'];
 
 export function AuthGuard({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -27,9 +25,9 @@ export function AuthGuard({ children }: { children: ReactNode }) {
   const searchParams = useSearchParams();
   const router = useRouter();
 
-  const isPublic = PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + '/'));
-  /** Sign-in pages have nothing for someone signed in; the invite page does (see above). */
-  const leavesWhenSignedIn = isPublic && !pathname.startsWith('/invite/');
+  const isPublic = isPublicPage(pathname);
+  /** Sign-in pages have nothing for someone signed in; the page of a link does (see above). */
+  const leavesWhenSignedIn = isPublic && pathname !== '/link';
   const redirectTarget = safeRedirectPath(searchParams.get('redirect'));
 
   useEffect(() => {

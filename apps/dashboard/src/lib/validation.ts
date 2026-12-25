@@ -1,8 +1,8 @@
 /**
  * @module Account field validation
  *
- * Mirrors the server's rules for every account endpoint (setup, users,
- * reset/change password, invite acceptance) so forms fail early with the
+ * Mirrors the server's rules for every account endpoint (setup, a link to
+ * join or to a new password, changing one's own) so forms fail early with the
  * same constraints. The server remains the authority; its `message` is shown
  * when it rejects a request.
  */

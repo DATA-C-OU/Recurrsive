@@ -1,0 +1,133 @@
+/**
+ * @module A link that lets a person in
+ *
+ * What someone sees who opens the link an admin handed them: to join, or to
+ * choose a new password. The link's token follows the `#` of the address,
+ * which the browser keeps to itself; it goes to the server in the body of a
+ * request (`/api/auth/link`), which signs the person in with the HttpOnly
+ * session cookie.
+ */
+
+'use client';
+
+import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/lib/auth-context';
+import { useApi } from '@/hooks/useApi';
+import { acceptLink, openLink, type OpenedLink } from '@/lib/api';
+import { ApiError, errorMessage } from '@/lib/api/client';
+import { AuthCard, AuthField, authButtonClass } from '@/components/auth-card';
+import { Callout } from '@/components/callout';
+import { DataView, LoadingState } from '@/components/data-state';
+import { formatDateTime } from '@/lib/format';
+import { aRole } from '@/lib/navigation';
+import { PASSWORD_MAX, PASSWORD_MIN, USERNAME_HTML_PATTERN, USERNAME_MAX, USERNAME_MIN, validatePassword, validateUsername } from '@/lib/validation';
+
+function onHash(changed: () => void): () => void {
+  window.addEventListener('hashchange', changed);
+  return () => window.removeEventListener('hashchange', changed);
+}
+
+/** What follows the `#`; undefined until the page is in a browser. */
+const useHash = (): string | undefined => useSyncExternalStore(onHash, () => window.location.hash.slice(1), () => undefined);
+
+const toSignIn = <p className="mt-4 text-center text-sm"><Link href="/login" className="text-link">Go to sign in</Link></p>;
+
+/** Someone else is signed in here: the link is not about their account. */
+function SignedInAs({ username, children }: { username: string; children: ReactNode }) {
+  const { logout } = useAuth();
+  return (
+    <div className="space-y-4" data-testid="link-signed-in">
+      <h2 className="text-lg font-semibold text-ink">You are signed in as {username}</h2>
+      <p className="text-sm text-muted">{children} To go on, sign out first; your own account stays as it is.</p>
+      <button type="button" onClick={() => void logout()} className={authButtonClass}>Sign out and go on</button>
+      <p className="text-center text-sm"><Link href="/" className="text-link">Stay signed in and go to the dashboard</Link></p>
+    </div>
+  );
+}
+
+function ChooseForm({ token, link, onIn }: { token: string; link: OpenedLink; /** The link was used: whoever used it is signed in. */ onIn: () => Promise<void> }) {
+  const joins = link.kind === 'join';
+  const [username, setUsername] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const invalid = (joins ? validateUsername(username.trim()) : null) ?? validatePassword(password) ?? (password === again ? null : 'The two passwords are not the same.');
+    setError(invalid);
+    if (invalid) return;
+    setBusy(true);
+    try {
+      await acceptLink({ token, password, ...(joins ? { username: username.trim(), ...(displayName.trim() ? { displayName: displayName.trim() } : {}) } : {}) });
+      await onIn();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <h2 className="mb-2 text-lg font-semibold text-ink">{joins ? 'Create your account' : 'Choose a new password'}</h2>
+      <p className="mb-6 text-sm text-muted">
+        For <span className="font-medium text-ink">{joins ? link.email : link.username}</span>{joins ? `, as ${aRole(link.role)}` : ` (${link.email}); it signs you out everywhere else`}. The link works once, until{' '}
+        {formatDateTime(link.expiresAt)}.
+      </p>
+      <form onSubmit={submit} className="space-y-4" noValidate>
+        {joins ? (
+          <>
+            <AuthField id="link-username" label="Username" hint={`${USERNAME_MIN} to ${USERNAME_MAX} characters: letters, digits, . _ @ -`}
+              inputProps={{ value: username, onChange: (e) => setUsername(e.target.value), required: true, minLength: USERNAME_MIN, maxLength: USERNAME_MAX, pattern: USERNAME_HTML_PATTERN, autoComplete: 'username' }} />
+            <AuthField id="link-display-name" label="Your name (optional)" inputProps={{ value: displayName, onChange: (e) => setDisplayName(e.target.value), autoComplete: 'name' }} />
+          </>
+        ) : (
+          // Not shown, and read by a password manager: whose password it is about to keep
+          <input type="text" name="username" autoComplete="username" value={link.username ?? ''} readOnly hidden />
+        )}
+        <AuthField id="link-password" label={joins ? 'Password' : 'New password'} hint={`At least ${PASSWORD_MIN} characters`}
+          inputProps={{ type: 'password', value: password, onChange: (e) => setPassword(e.target.value), required: true, minLength: PASSWORD_MIN, maxLength: PASSWORD_MAX, autoComplete: 'new-password' }} />
+        <AuthField id="link-password-again" label="The same password again"
+          inputProps={{ type: 'password', value: again, onChange: (e) => setAgain(e.target.value), required: true, autoComplete: 'new-password' }} />
+        {error && <Callout tone="danger" role="alert">{error}</Callout>}
+        <button type="submit" disabled={busy} className={authButtonClass}>{busy ? 'One moment…' : joins ? 'Create the account and sign in' : 'Save the password and sign in'}</button>
+      </form>
+    </>
+  );
+}
+
+export default function LinkPage() {
+  const token = useHash();
+  const router = useRouter();
+  const { user, refresh } = useAuth();
+  const link = useApi(() => openLink(token ?? ''), [token], { enabled: Boolean(token) });
+  /** This page has just signed the person in. */
+  const [isIn, setIsIn] = useState(false);
+
+  return (
+    <AuthCard title={link.data?.kind === 'password' ? 'Choose a new password' : 'Join Recurrsive'} subtitle="What to fix first, with the evidence.">
+      {token === undefined ? <LoadingState label="Reading the link…" /> : token === '' ? (
+        <Callout tone="warning" role="alert" title="This link is not whole">Open all of the link you were given, with what follows the # at its end.</Callout>
+      ) : link.error instanceof ApiError && link.error.code ? (
+        // The server's reason (used, replaced, run out, the account is disabled) is the whole of it
+        <Callout tone="warning" role="alert" title="This link cannot be used">{link.error.message}</Callout>
+      ) : (
+        <DataView state={link} loadingLabel="Reading the link…" errorTitle="The link could not be read">
+          {(opened) => user && !isIn && user.username !== opened.username ? (
+            <SignedInAs username={user.username}>
+              {opened.kind === 'join' ? `This link makes a new account, for ${opened.email}.` : `This link is for ${opened.username ?? opened.email} to choose a new password.`}
+            </SignedInAs>
+          ) : (
+            <ChooseForm token={token} link={opened} onIn={async () => { setIsIn(true); await refresh(); router.replace('/'); }} />
+          )}
+        </DataView>
+      )}
+      {(token === '' || link.error) && toSignIn}
+    </AuthCard>
+  );
+}

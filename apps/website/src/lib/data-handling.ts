@@ -76,9 +76,9 @@ export const SENT: readonly Sent[] = [
 export const KEPT: readonly Kept[] = [
   {
     what: 'Accounts',
-    holds: 'Username, e-mail address, display name, role, and a scrypt hash of the password or the name of the identity provider',
+    holds: 'Username, e-mail address, display name, role, when they last signed in, and a scrypt hash of the password or the name of the identity provider',
     until: 'An admin deletes the account',
-    tables: ['users', 'user_index_username', 'user_index_email'],
+    tables: ['users', 'user_index_username', 'user_index_email', 'last_sign_ins'],
   },
   {
     what: 'Sessions',
@@ -87,10 +87,10 @@ export const KEPT: readonly Kept[] = [
     tables: ['auth_sessions', 'sso_codes'],
   },
   {
-    what: 'API keys and invitations',
-    holds: 'A key’s name, owner and last use, or an invited e-mail address and role; the key and the link themselves only as hashes',
-    until: 'A key is revoked, expires or loses its owner; an invitation is deleted',
-    tables: ['api_keys', 'api_key_id_index', 'invites'],
+    what: 'API keys, and links to join or to a new password',
+    holds: 'A key’s name, owner and last use; for a link, the invited e-mail address and role or whose account it is; the key and the link themselves only as hashes',
+    until: 'A key is revoked or loses its owner; a link is used, replaced or withdrawn, or 30 days after it ran out',
+    tables: ['api_keys', 'api_key_id_index', 'links'],
   },
   {
     what: 'The audit trail',

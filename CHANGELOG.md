@@ -54,6 +54,26 @@ they remain in the git history.
   documented commands and uses what they host. **Upgrading** a machine that ran
   the earlier file: its volumes are those of the project `docker`, so add
   `COMPOSE_PROJECT_NAME=docker` to `.env` to go on with them.
+- One way in for people: a link, by which each chooses their own password. An
+  admin invites one address or several at once, and makes a link to a new
+  password for whoever forgot theirs; nobody sets a password for somebody
+  else any more. A link works once, a newer one takes its place, and what lets
+  a person in follows a `#` in the address, which browsers send to no server.
+  `password-link`, run where the server runs, lets the only admin back in.
+- People is one page for accounts and invitations. Each person says whether
+  they are signed in and when they last were; opened, every browser and API
+  key they can get in with, each ended there. The SSO page's list of sessions
+  and the one of every API key under Settings are gone into it.
+- The API follows: `POST /api/v1/links/open` and `/links/use` are for whoever
+  holds a link, `POST /api/v1/users/{id}/password-link` makes one,
+  `GET /api/v1/users/{id}/access` and `DELETE /api/v1/users/{id}/sessions` say
+  and end what an account can get in with. Gone: `POST /api/v1/users`,
+  `PUT /api/v1/users/{id}/reset-password`, a `password` in
+  `PUT /api/v1/users/{id}`, `/api/v1/invites/{token}/validate` and `/accept`,
+  `/api/v1/sso/sessions`. **Upgrading**: an invitation nobody had used is made
+  again.
+- `LOG_LEVEL` sets what the server logs. Our own scripts set it, and nothing
+  read it.
 - One list of settings, `.env.example`, held to the code both ways.
   `docker/.env.example` offered some twenty that nothing read; `GRAPH_PROVIDER`
   is gone (it had one legal value).

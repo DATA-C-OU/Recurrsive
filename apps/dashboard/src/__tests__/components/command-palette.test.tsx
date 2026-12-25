@@ -66,7 +66,7 @@ describe('Command palette', () => {
   it('says first what can be done here, then the pages near and far, and the other projects', async () => {
     await open();
     const groups = screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'));
-    expect(groups).toEqual(['This opportunity', PROJECT.name, 'Understand', 'Share and set up', 'Other projects', 'Workspace', 'Integrations', 'People', 'Anywhere']);
+    expect(groups).toEqual(['This opportunity', PROJECT.name, 'Understand', 'Share and set up', 'Other projects', 'Workspace', 'Integrations', 'Access', 'Anywhere']);
     expect(names().slice(0, 3)).toEqual(['Accepta', 'Fix with an agent', 'Overview']);
     // Nothing is asked of the server until something is typed
     expect(searches()).toEqual([]);
@@ -98,7 +98,7 @@ describe('Command palette', () => {
 
     fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
     type(screen.getByRole('combobox'), 'saml');
-    expect(chosen()).toHaveTextContent('SSO');
+    expect(chosen()).toHaveTextContent('Single sign-on');
   });
 
   it('finds the project\'s opportunities, findings and code, and leads to all of them', async () => {

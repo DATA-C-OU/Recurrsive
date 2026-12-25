@@ -429,9 +429,14 @@ same version of Recurrsive, it is open again (`grown`, with the reason on the
 opportunity), and the gate judges it. A single place accepted on purpose is
 written in the repository (`recurrsive-ignore`), where it stays accepted.
 
-Users: `POST /api/v1/invites` (admin) answers with the invitation link's token
-once; the server keeps only its hash, so a lost link is replaced by a new
-invitation.
+People come in by a link, and choose their own password by it: nobody else
+ever knows one. `POST /api/v1/invites` (admin; an email and a role) makes a
+link to join, `POST /api/v1/users/:id/password-link` one to a new password for
+an account. Each answers with the link's `url` and `token` once (the server
+keeps a hash), works once, and takes the place of the one before it, so a lost
+link is replaced by asking again. A script that makes accounts uses the token
+itself: `POST /api/v1/links/use` with a `username` and a `password` answers
+with the account and a session.
 
 Re-analysis on push: an admin generates a secret with
 `POST /api/v1/push-hook/secret` (returned once) and adds a GitHub webhook

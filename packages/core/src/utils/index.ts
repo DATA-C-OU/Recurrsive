@@ -17,6 +17,8 @@ export { SECRET_PATTERNS, SECRET_NAME, REDACTED_KEY_MATERIAL, secretPreview, red
 export {
   Logger,
   createLogger,
+  logLevel,
+  LOG_LEVELS,
   type LogLevel,
   type LogEntry,
   type LoggerOptions,

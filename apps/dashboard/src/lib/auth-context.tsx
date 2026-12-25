@@ -59,7 +59,7 @@ export interface AuthContextValue {
   login(username: string, password: string): Promise<boolean>;
   /** End the session on the server and clear the cookie. */
   logout(): Promise<LogoutResult>;
-  /** Re-read the session (after setup or invite acceptance set the cookie). */
+  /** Re-read the session (after setup or a link set the cookie). */
   refresh(): Promise<void>;
 }
 

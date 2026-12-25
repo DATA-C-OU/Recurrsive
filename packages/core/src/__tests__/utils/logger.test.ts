@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createLogger, Logger, type LogEntry, type LogLevel } from '../../utils/logger.js';
+import { createLogger, Logger, logLevel, type LogEntry, type LogLevel } from '../../utils/logger.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -364,4 +364,27 @@ describe('Logger logs at all 4 levels', () => {
       expect(cleanup.entries[0]!.entry.message).toBe(`${level} message`);
     });
   }
+});
+
+describe('LOG_LEVEL', () => {
+  afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+
+  it('is the level of every logger that was not given one, also when it is set after the logger was made', () => {
+    const { entries } = captureOutput();
+    const log = createLogger();
+    const own = createLogger({ level: 'debug' });
+    vi.stubEnv('LOG_LEVEL', 'warn');
+    log.info('unsaid');
+    log.child({ part: 'of it' }).info('unsaid');
+    log.warn('said');
+    own.debug('said');
+    expect(entries.map((e) => e.entry.message)).toEqual(['said', 'said']);
+  });
+
+  it('that is no level is info', () => {
+    vi.stubEnv('LOG_LEVEL', 'loud');
+    expect(logLevel()).toBe('info');
+    vi.stubEnv('LOG_LEVEL', 'debug');
+    expect(logLevel()).toBe('debug');
+  });
 });

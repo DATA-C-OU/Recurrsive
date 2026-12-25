@@ -15,9 +15,7 @@
  */
 
 import { withProject } from '../project-selection';
-
-/** Paths (page routes) that are reachable without a session. */
-const PUBLIC_PAGES = ['/login', '/setup', '/invite'];
+import { isPublicPage } from '../public-pages';
 
 /** Error raised for any failed API call. `message` is the server's message when it sent one. */
 export class ApiError extends Error {
@@ -57,7 +55,7 @@ let redirectingToLogin = false;
 async function handleUnauthorized(): Promise<void> {
   if (typeof window === 'undefined' || redirectingToLogin) return;
   const path = window.location.pathname;
-  if (PUBLIC_PAGES.some((p) => path === p || path.startsWith(`${p}/`))) return;
+  if (isPublicPage(path)) return;
   redirectingToLogin = true;
   try {
     await fetch('/api/auth/logout', { method: 'POST', signal: AbortSignal.timeout(45_000) });

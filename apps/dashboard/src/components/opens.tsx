@@ -18,7 +18,17 @@ function Turn({ className }: { className?: string }) {
 }
 
 /** One row that opens. A link to its `id` opens it. */
-export function Opens({ id, summary, open = false, className, children, ...rest }: { id?: string; summary: ReactNode; /** Open when the page is. */ open?: boolean; className?: string; children: ReactNode; 'data-testid'?: string }) {
+export function Opens({ id, summary, open = false, onOpen, className, children, ...rest }: {
+  id?: string;
+  summary: ReactNode;
+  /** Open when the page is. */
+  open?: boolean;
+  /** Each time it is opened: for what is read only then. */
+  onOpen?: () => void;
+  className?: string;
+  children: ReactNode;
+  'data-testid'?: string;
+}) {
   const row = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (!id) return;
@@ -30,7 +40,7 @@ export function Opens({ id, summary, open = false, className, children, ...rest 
     return () => window.removeEventListener('hashchange', openIfAsked);
   }, [id]);
   return (
-    <details ref={row} id={id} open={open} className={clsx('group scroll-mt-20 rounded-lg border border-edge bg-surface', className)} {...rest}>
+    <details ref={row} id={id} open={open} onToggle={onOpen && ((e) => { if (e.currentTarget.open) onOpen(); })} className={clsx('group scroll-mt-20 rounded-lg border border-edge bg-surface', className)} {...rest}>
       <summary className="flex cursor-pointer list-none items-start gap-2 rounded-lg px-3 py-2 text-sm text-ink hover:bg-raised [&::-webkit-details-marker]:hidden">
         <Turn className="mt-0.5 h-4 w-4 text-muted" />
         <span className="min-w-0 flex-1 break-words">{summary}</span>

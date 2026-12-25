@@ -88,7 +88,6 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     ]
    }
   },
-  "400": {},
   "404": {}
  },
  "DELETE /api/v1/production/source": {
@@ -132,10 +131,6 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    ]
   }
  },
- "DELETE /api/v1/sso/sessions/:id": {
-  "204": {},
-  "404": {}
- },
  "DELETE /api/v1/users/:id": {
   "200": {
    "media": [
@@ -172,6 +167,33 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     "OWN_ACCOUNT"
    ]
   }
+ },
+ "DELETE /api/v1/users/:id/sessions": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "revoked": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "revoked"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "404": {}
  },
  "DELETE /api/v1/webhooks/:id": {
   "200": {
@@ -727,49 +749,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
      "data": {
       "type": "array",
       "items": {
-       "type": "object",
-       "properties": {
-        "id": {
-         "type": "string"
-        },
-        "created_at": {
-         "type": "string"
-        },
-        "last_seen_at": {
-         "type": "string"
-        },
-        "expires_at": {
-         "type": "string"
-        },
-        "ip_address": {
-         "type": "string"
-        },
-        "user_agent": {
-         "type": "string"
-        },
-        "method": {
-         "type": "string",
-         "enum": [
-          "password",
-          "sso",
-          "setup",
-          "invite"
-         ]
-        },
-        "current": {
-         "type": "boolean"
-        }
-       },
-       "required": [
-        "id",
-        "created_at",
-        "last_seen_at",
-        "expires_at",
-        "ip_address",
-        "user_agent",
-        "method",
-        "current"
-       ]
+       "$ref": "#/components/schemas/OpenSession"
       }
      }
     },
@@ -2473,21 +2453,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
       "items": {
        "type": "object",
        "properties": {
-        "status": {
-         "type": "string",
-         "enum": [
-          "accepted",
-          "pending",
-          "expired"
-         ]
-        },
         "id": {
-         "type": "string"
-        },
-        "expiresAt": {
-         "type": "string"
-        },
-        "createdAt": {
          "type": "string"
         },
         "email": {
@@ -2502,20 +2468,33 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
          ]
         },
         "invitedBy": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "status": {
+         "type": "string",
+         "enum": [
+          "expired",
+          "pending"
+         ]
+        },
+        "createdAt": {
          "type": "string"
         },
-        "acceptedAt": {
+        "expiresAt": {
          "type": "string"
         }
        },
        "required": [
-        "status",
         "id",
-        "expiresAt",
-        "createdAt",
         "email",
         "role",
-        "invitedBy"
+        "invitedBy",
+        "status",
+        "createdAt",
+        "expiresAt"
        ]
       }
      },
@@ -2529,48 +2508,6 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     ]
    }
   }
- },
- "GET /api/v1/invites/:token/validate": {
-  "200": {
-   "media": [
-    "application/json"
-   ],
-   "schema": {
-    "type": "object",
-    "properties": {
-     "data": {
-      "type": "object",
-      "properties": {
-       "email": {
-        "type": "string"
-       },
-       "role": {
-        "type": "string",
-        "enum": [
-         "admin",
-         "analyst",
-         "viewer"
-        ]
-       },
-       "expiresAt": {
-        "type": "string"
-       }
-      },
-      "required": [
-       "email",
-       "role",
-       "expiresAt"
-      ]
-     }
-    },
-    "required": [
-     "data"
-    ]
-   }
-  },
-  "400": {},
-  "404": {},
-  "410": {}
  },
  "GET /api/v1/metrics/performance": {
   "200": {
@@ -3794,59 +3731,6 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    }
   }
  },
- "GET /api/v1/sso/sessions": {
-  "200": {
-   "media": [
-    "application/json"
-   ],
-   "schema": {
-    "type": "object",
-    "properties": {
-     "data": {
-      "type": "array",
-      "items": {
-       "type": "object",
-       "properties": {
-        "sessionId": {
-         "type": "string"
-        },
-        "userId": {
-         "type": "string"
-        },
-        "email": {
-         "type": "string"
-        },
-        "provider": {
-         "type": "string"
-        },
-        "createdAt": {
-         "type": "string"
-        },
-        "expiresAt": {
-         "type": "string"
-        }
-       },
-       "required": [
-        "sessionId",
-        "userId",
-        "email",
-        "provider",
-        "createdAt",
-        "expiresAt"
-       ]
-      }
-     },
-     "total": {
-      "type": "number"
-     }
-    },
-    "required": [
-     "data",
-     "total"
-    ]
-   }
-  }
- },
  "GET /api/v1/timeline": {
   "200": {
    "media": [
@@ -4039,7 +3923,78 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
      "data": {
       "type": "array",
       "items": {
-       "$ref": "#/components/schemas/PublicUser"
+       "type": "object",
+       "properties": {
+        "lastSignInAt": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "sessions": {
+         "type": "number"
+        },
+        "apiKeys": {
+         "type": "number"
+        },
+        "id": {
+         "type": "string"
+        },
+        "username": {
+         "type": "string"
+        },
+        "email": {
+         "type": "string"
+        },
+        "role": {
+         "type": "string",
+         "enum": [
+          "admin",
+          "analyst",
+          "viewer"
+         ]
+        },
+        "displayName": {
+         "type": "string"
+        },
+        "createdAt": {
+         "type": "string"
+        },
+        "updatedAt": {
+         "type": "string"
+        },
+        "authMethod": {
+         "type": "string",
+         "enum": [
+          "local",
+          "sso"
+         ]
+        },
+        "ssoProvider": {
+         "type": "string"
+        },
+        "status": {
+         "type": "string",
+         "enum": [
+          "disabled",
+          "active"
+         ]
+        }
+       },
+       "required": [
+        "lastSignInAt",
+        "sessions",
+        "apiKeys",
+        "id",
+        "username",
+        "email",
+        "role",
+        "displayName",
+        "createdAt",
+        "updatedAt",
+        "authMethod",
+        "status"
+       ]
       }
      },
      "total": {
@@ -4062,63 +4017,97 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     "type": "object",
     "properties": {
      "data": {
+      "$ref": "#/components/schemas/PublicUser"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "404": {}
+ },
+ "GET /api/v1/users/:id/access": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
       "type": "object",
       "properties": {
-       "id": {
-        "type": "string"
+       "sessions": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/OpenSession"
+        }
        },
-       "username": {
-        "type": "string"
-       },
-       "email": {
-        "type": "string"
-       },
-       "role": {
-        "type": "string",
-        "enum": [
-         "admin",
-         "analyst",
-         "viewer"
-        ]
-       },
-       "displayName": {
-        "type": "string"
-       },
-       "createdAt": {
-        "type": "string"
-       },
-       "updatedAt": {
-        "type": "string"
-       },
-       "authMethod": {
-        "type": "string",
-        "enum": [
-         "local",
-         "sso"
-        ]
-       },
-       "ssoProvider": {
-        "type": "string"
-       },
-       "status": {
-        "type": "string",
-        "enum": [
-         "disabled",
-         "active",
-         "pending"
-        ]
+       "apiKeys": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "owner": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string",
+           "description": "Unique identifier for this key entry."
+          },
+          "name": {
+           "type": "string",
+           "description": "Human-readable name / description."
+          },
+          "userId": {
+           "type": "string",
+           "description": "The user who owns this key."
+          },
+          "role": {
+           "type": "string",
+           "enum": [
+            "admin",
+            "analyst",
+            "viewer"
+           ],
+           "description": "Role granted when authenticating with this key."
+          },
+          "createdAt": {
+           "type": "string",
+           "description": "ISO-8601 timestamp of when the key was created."
+          },
+          "lastUsedAt": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "ISO-8601 timestamp of the most recent successful validation."
+          },
+          "expiresAt": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "Optional ISO-8601 expiry timestamp. `null` means no expiry."
+          }
+         },
+         "required": [
+          "owner",
+          "id",
+          "name",
+          "userId",
+          "role",
+          "createdAt",
+          "lastUsedAt",
+          "expiresAt"
+         ]
+        }
        }
       },
       "required": [
-       "id",
-       "username",
-       "email",
-       "role",
-       "displayName",
-       "createdAt",
-       "updatedAt",
-       "authMethod",
-       "status"
+       "sessions",
+       "apiKeys"
       ]
      }
     },
@@ -4918,21 +4907,13 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
        "token": {
         "type": "string"
        },
-       "status": {
-        "type": "string",
-        "enum": [
-         "accepted",
-         "pending",
-         "expired"
+       "url": {
+        "type": [
+         "string",
+         "null"
         ]
        },
        "id": {
-        "type": "string"
-       },
-       "expiresAt": {
-        "type": "string"
-       },
-       "createdAt": {
         "type": "string"
        },
        "email": {
@@ -4947,21 +4928,35 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
         ]
        },
        "invitedBy": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "status": {
+        "type": "string",
+        "enum": [
+         "expired",
+         "pending"
+        ]
+       },
+       "createdAt": {
         "type": "string"
        },
-       "acceptedAt": {
+       "expiresAt": {
         "type": "string"
        }
       },
       "required": [
        "token",
-       "status",
+       "url",
        "id",
-       "expiresAt",
-       "createdAt",
        "email",
        "role",
-       "invitedBy"
+       "invitedBy",
+       "status",
+       "createdAt",
+       "expiresAt"
       ]
      }
     },
@@ -4970,10 +4965,97 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     ]
    }
   },
-  "400": {},
-  "409": {}
+  "404": {
+   "codes": [
+    "LINK_UNKNOWN"
+   ]
+  },
+  "409": {
+   "codes": [
+    "EMAIL_TAKEN"
+   ]
+  },
+  "410": {
+   "codes": [
+    "LINK_EXPIRED"
+   ]
+  }
  },
- "POST /api/v1/invites/:token/accept": {
+ "POST /api/v1/links/open": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "join",
+         "password"
+        ]
+       },
+       "email": {
+        "type": "string"
+       },
+       "role": {
+        "type": "string",
+        "enum": [
+         "admin",
+         "analyst",
+         "viewer"
+        ]
+       },
+       "username": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "expiresAt": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "email",
+       "role",
+       "username",
+       "expiresAt"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "404": {
+   "codes": [
+    "LINK_UNKNOWN"
+   ]
+  },
+  "409": {
+   "codes": [
+    "ACCOUNT_DISABLED",
+    "SSO_ACCOUNT"
+   ]
+  },
+  "410": {
+   "codes": [
+    "LINK_EXPIRED"
+   ]
+  }
+ },
+ "POST /api/v1/links/use": {
   "201": {
    "media": [
     "application/json"
@@ -5003,14 +5085,24 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    }
   },
   "400": {},
-  "404": {},
+  "404": {
+   "codes": [
+    "LINK_UNKNOWN"
+   ]
+  },
   "409": {
    "codes": [
+    "ACCOUNT_DISABLED",
     "EMAIL_TAKEN",
+    "SSO_ACCOUNT",
     "USERNAME_TAKEN"
    ]
   },
-  "410": {}
+  "410": {
+   "codes": [
+    "LINK_EXPIRED"
+   ]
+  }
  },
  "POST /api/v1/opportunities/decisions": {
   "200": {
@@ -5577,7 +5669,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
   },
   "403": {}
  },
- "POST /api/v1/users": {
+ "POST /api/v1/users/:id/password-link": {
   "201": {
    "media": [
     "application/json"
@@ -5586,7 +5678,38 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     "type": "object",
     "properties": {
      "data": {
-      "$ref": "#/components/schemas/PublicUser"
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "userId": {
+        "type": "string"
+       },
+       "createdAt": {
+        "type": "string"
+       },
+       "expiresAt": {
+        "type": "string"
+       },
+       "token": {
+        "type": "string"
+       },
+       "url": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "id",
+       "userId",
+       "createdAt",
+       "expiresAt",
+       "token",
+       "url"
+      ]
      }
     },
     "required": [
@@ -5594,11 +5717,20 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     ]
    }
   },
-  "400": {},
+  "404": {
+   "codes": [
+    "LINK_UNKNOWN"
+   ]
+  },
   "409": {
    "codes": [
-    "EMAIL_TAKEN",
-    "USERNAME_TAKEN"
+    "ACCOUNT_DISABLED",
+    "SSO_ACCOUNT"
+   ]
+  },
+  "410": {
+   "codes": [
+    "LINK_EXPIRED"
    ]
   }
  },
@@ -6114,37 +6246,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     "EMAIL_TAKEN",
     "LAST_ADMIN",
     "OWN_ACCOUNT",
-    "SSO_ACCOUNT",
     "USERNAME_TAKEN"
-   ]
-  }
- },
- "PUT /api/v1/users/:id/reset-password": {
-  "200": {
-   "media": [
-    "application/json"
-   ],
-   "schema": {
-    "type": "object",
-    "properties": {
-     "data": {
-      "$ref": "#/components/schemas/PublicUser"
-     },
-     "message": {
-      "type": "string"
-     }
-    },
-    "required": [
-     "data",
-     "message"
-    ]
-   }
-  },
-  "400": {},
-  "404": {},
-  "409": {
-   "codes": [
-    "SSO_ACCOUNT"
    ]
   }
  }
@@ -9064,6 +9166,62 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "commit"
   ]
  },
+ "OpenSession": {
+  "description": "A browser or a device signed in to an account.",
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "created_at": {
+    "type": "string"
+   },
+   "last_seen_at": {
+    "type": "string"
+   },
+   "expires_at": {
+    "type": "string"
+   },
+   "ip_address": {
+    "type": "string"
+   },
+   "user_agent": {
+    "type": "string"
+   },
+   "method": {
+    "type": "string",
+    "enum": [
+     "link",
+     "password",
+     "sso",
+     "setup",
+     "invite"
+    ]
+   },
+   "provider": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "The identity provider of an SSO sign-in."
+   },
+   "current": {
+    "type": "boolean",
+    "description": "Whether it is the session this was asked with."
+   }
+  },
+  "required": [
+   "id",
+   "created_at",
+   "last_seen_at",
+   "expires_at",
+   "ip_address",
+   "user_agent",
+   "method",
+   "provider",
+   "current"
+  ]
+ },
  "Opportunity": {
   "type": "object",
   "properties": {
@@ -10349,7 +10507,12 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "type": "string"
    },
    "role": {
-    "type": "string"
+    "type": "string",
+    "enum": [
+     "admin",
+     "analyst",
+     "viewer"
+    ]
    },
    "displayName": {
     "type": "string"
@@ -10361,13 +10524,21 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "type": "string"
    },
    "authMethod": {
-    "type": "string"
+    "type": "string",
+    "enum": [
+     "local",
+     "sso"
+    ]
    },
    "ssoProvider": {
     "type": "string"
    },
    "status": {
-    "type": "string"
+    "type": "string",
+    "enum": [
+     "disabled",
+     "active"
+    ]
    }
   },
   "required": [

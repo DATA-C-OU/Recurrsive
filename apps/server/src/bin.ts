@@ -7,18 +7,28 @@
  *
  * Starts the Fastify server on the configured port (default: 3000).
  * The port can be overridden via the `PORT` environment variable.
+ * `password-link <username or email>` prints a link to a new password
+ * instead, and starts nothing.
  *
  * @packageDocumentation
  */
 
-import { createServer } from './index.js';
-import { closeLog, openLog } from './log.js';
-import { recoverAsLeasesLapse } from './boot-recovery.js';
-
 const PORT = parseInt(process.env['PORT'] ?? '3000', 10);
 const HOST = process.env['HOST'] ?? '0.0.0.0';
 
-async function main(): Promise<void> {
+/** Print the link, and nothing of a log around it. */
+async function printPasswordLink(who: string | undefined): Promise<void> {
+  process.env['LOG_LEVEL'] = 'error';
+  const { passwordLink } = await import('./password-link.js');
+  const { made, says } = await passwordLink(who);
+  (made ? process.stdout : process.stderr).write(`${says}\n`);
+  process.exitCode = made ? 0 : 1;
+}
+
+async function serve(): Promise<void> {
+  const { createServer } = await import('./index.js');
+  const { closeLog, openLog } = await import('./log.js');
+  const { recoverAsLeasesLapse } = await import('./boot-recovery.js');
   const log = openLog();
   const app = await createServer({
     port: PORT,
@@ -81,7 +91,7 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((err: unknown) => {
+(process.argv[2] === 'password-link' ? printPasswordLink(process.argv[3]) : serve()).catch((err: unknown) => {
   const message = err instanceof Error ? err.message : String(err);
   process.stderr.write(`[recurrsive-server] Fatal error: ${message}\n`);
   process.exit(1);

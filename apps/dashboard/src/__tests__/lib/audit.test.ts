@@ -12,7 +12,8 @@ describe('audit sentences', () => {
     expect(auditSentence({ method: 'PATCH', url: '/api/v1/opportunities/abc' })).toBe('recorded a decision on an opportunity');
     expect(auditSentence({ method: 'POST', url: '/api/v1/auth/login' })).toBe('signed in');
     expect(auditSentence({ method: 'PUT', url: '/api/v1/rules/security.sql-injection' })).toBe('switched the rule security.sql-injection');
-    expect(auditSentence({ method: 'PUT', url: '/api/v1/users/u2/reset-password' })).toBe("reset a user's password");
+    expect(auditSentence({ method: 'POST', url: '/api/v1/users/u2/password-link' })).toBe('made a link to a new password');
+    expect(auditSentence({ method: 'POST', url: '/api/v1/links/use' })).toBe('came in by a link');
     expect(auditSentence({ method: 'POST', url: '/api/v1/analyze?project=werhythm' })).toBe('ran an analysis');
   });
 

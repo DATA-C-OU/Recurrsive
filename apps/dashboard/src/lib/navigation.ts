@@ -56,7 +56,7 @@ export const WORKSPACE_NAV: readonly NavSection[] = [
       { href: '/', label: 'Projects', icon: FolderGit2, keywords: ['repository', 'analyze', 'home', 'add'] },
       { href: '/scheduling', label: 'Schedules', icon: Calendar, keywords: ['cron', 'reports'] },
       { href: '/rules', label: 'Rules', icon: BookCheck, keywords: ['catalog', 'precision'] },
-      { href: '/settings', label: 'Settings', icon: Settings, keywords: ['analysis', 'api keys', 'repository access', 'push', 'deployment'] },
+      { href: '/settings', label: 'Settings', icon: Settings, keywords: ['analysis', 'repository access', 'push', 'deployment'] },
     ],
   },
   {
@@ -68,11 +68,11 @@ export const WORKSPACE_NAV: readonly NavSection[] = [
     ],
   },
   {
-    key: 'people',
-    label: 'People',
+    key: 'access',
+    label: 'Access',
     items: [
-      { href: '/users', label: 'Users', icon: Users, minRole: 'admin', keywords: ['invites', 'accounts', 'roles'] },
-      { href: '/sso', label: 'SSO', icon: KeyRound, minRole: 'admin', keywords: ['saml'] },
+      { href: '/people', label: 'People', icon: Users, minRole: 'admin', keywords: ['users', 'invite', 'invitations', 'accounts', 'roles', 'sessions', 'api keys', 'password'] },
+      { href: '/sso', label: 'Single sign-on', icon: KeyRound, minRole: 'admin', keywords: ['sso', 'saml'] },
       { href: '/audit', label: 'Audit trail', icon: History, minRole: 'admin', keywords: ['log'] },
     ],
   },

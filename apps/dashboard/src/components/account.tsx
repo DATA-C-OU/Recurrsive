@@ -13,20 +13,12 @@ import { Section, inputClass } from '@/components/page';
 import { ConfirmButton } from '@/components/confirm-button';
 import { DataView, isEmptyList } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
-import { changePassword, getSessions, revokeOtherSessions, revokeSession } from '@/lib/api';
+import { changePassword, getSessions, revokeOtherSessions, revokeSession, type Session } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
-import { formatDateTime, describeClient } from '@/lib/format';
+import { describeClient, formatDateTime, plural } from '@/lib/format';
 import { Tag } from '@/components/callout';
+import { Feedback, type Result } from '@/components/feedback';
 import { PASSWORD_MAX, PASSWORD_MIN, validatePassword } from '@/lib/validation';
-
-function Feedback({ result }: { result: { ok: boolean; message: string } | null }) {
-  if (!result) return null;
-  return (
-    <p role={result.ok ? 'status' : 'alert'} className={`text-sm ${result.ok ? 'text-success' : 'text-danger'}`}>
-      {result.message}
-    </p>
-  );
-}
 
 // ─── Account ─────────────────────────────────────────────────────────────────
 
@@ -35,7 +27,7 @@ export function ChangePasswordForm() {
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
   const [saving, setSaving] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -92,9 +84,47 @@ export function ChangePasswordForm() {
   );
 }
 
+/** How a session was opened, in words. */
+function openedBy(s: Session): string {
+  switch (s.method) {
+    case 'sso': return s.provider ? `through ${s.provider}` : 'through single sign-on';
+    case 'invite': return 'by an invitation';
+    case 'link': return 'by a link to a new password';
+    case 'setup': return 'at first-run setup';
+    default: return 'with a password';
+  }
+}
+
+/** Browsers and devices signed in to an account, each with the button that signs it out. */
+export function SessionList({ sessions, onSignOut }: { sessions: readonly Session[]; onSignOut: (s: Session) => void }) {
+  return (
+    <ul className="divide-y divide-line">
+      {sessions.map((s) => (
+        <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+          <div className="min-w-0">
+            <p className="text-ink" title={s.user_agent ?? undefined}>
+              {describeClient(s.user_agent)}
+              {s.current && <Tag tone="info" className="ml-2">this browser</Tag>}
+            </p>
+            <p className="text-xs text-muted">
+              {s.ip_address ?? 'unknown address'} · signed in {formatDateTime(s.created_at)} {openedBy(s)} · last seen {formatDateTime(s.last_seen_at)} · expires{' '}
+              {formatDateTime(s.expires_at)}
+            </p>
+          </div>
+          {!s.current && (
+            <button type="button" onClick={() => onSignOut(s)} className={buttonClass('secondary', 'sm')} aria-label={`Sign out ${describeClient(s.user_agent)} from ${s.ip_address ?? 'an unknown address'}`}>
+              Sign out
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function SessionsPanel() {
   const sessions = useApi(() => getSessions(), []);
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
 
   async function act(fn: () => Promise<string>) {
     setResult(null);
@@ -116,12 +146,7 @@ export function SessionsPanel() {
           consequence="Every other browser and device signed in to your account is signed out."
           confirm="Sign out everywhere else"
           keep="Cancel"
-          onConfirm={() =>
-            act(async () => {
-              const r = await revokeOtherSessions();
-              return `Signed out ${r.revoked} other session${r.revoked === 1 ? '' : 's'}.`;
-            })
-          }
+          onConfirm={() => act(async () => `Signed out ${plural((await revokeOtherSessions()).revoked, 'other session')}.`)}
         >
           <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
           Sign out everywhere else
@@ -130,41 +155,8 @@ export function SessionsPanel() {
     >
       <Feedback result={result} />
       <DataView state={sessions} loadingLabel="Loading sessions…" isEmpty={isEmptyList} empty={<p className="text-sm text-muted">No sessions.</p>}>
-        {(list) => (
-          <ul className="divide-y divide-line">
-            {list.map((s) => (
-              <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-                <div className="min-w-0">
-                  <p className="text-ink" title={s.user_agent ?? undefined}>
-                    {describeClient(s.user_agent)}
-                    {s.current && <Tag tone="info" className="ml-2">this browser</Tag>}
-                  </p>
-                  <p className="text-xs text-muted">
-                    {s.ip_address ?? 'unknown address'} · signed in {formatDateTime(s.created_at)} via {s.method ?? 'password'} · last seen{' '}
-                    {formatDateTime(s.last_seen_at)} · expires {formatDateTime(s.expires_at)}
-                  </p>
-                </div>
-                {!s.current && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      act(async () => {
-                        await revokeSession(s.id);
-                        return 'Session signed out.';
-                      })
-                    }
-                    className={buttonClass('secondary', 'sm')}
-                    aria-label={`Sign out ${describeClient(s.user_agent)} from ${s.ip_address ?? 'an unknown address'}`}
-                  >
-                    Sign out
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+        {(list) => <SessionList sessions={list} onSignOut={(s) => void act(async () => { await revokeSession(s.id); return 'Session signed out.'; })} />}
       </DataView>
     </Section>
   );
 }
-

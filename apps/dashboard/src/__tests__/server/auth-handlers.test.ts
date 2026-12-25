@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Route handlers for the HttpOnly session cookie: login/setup/invite set it
+ * Route handlers for the HttpOnly session cookie: login, setup and a link set it
  * and keep the token out of the browser, logout revokes the server session,
  * /api/auth/session validates it, and the WebSocket token is same-origin only.
  */
@@ -38,7 +38,7 @@ function upstream(body: unknown, status = 200) {
   return new Response(body === null ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
 
-describe('exchangeCredentials (login, setup, invite acceptance)', () => {
+describe('exchangeCredentials (login, setup, a link)', () => {
   beforeEach(() => fetchMock.mockReset());
 
   it('sets an HttpOnly, SameSite=Lax cookie and does not return the token', async () => {

@@ -19,6 +19,15 @@ const LOG_LEVEL_WEIGHT: Record<LogLevel, number> = {
   error: 3,
 };
 
+/** The levels, by name. */
+export const LOG_LEVELS = Object.keys(LOG_LEVEL_WEIGHT) as readonly LogLevel[];
+
+/** The level asked for with `LOG_LEVEL`; `info` when it is unset or none of them. */
+export function logLevel(): LogLevel {
+  const asked = typeof process === 'undefined' ? undefined : process.env['LOG_LEVEL'];
+  return LOG_LEVELS.find((level) => level === asked) ?? 'info';
+}
+
 /** Shape of a single structured log entry written to stdout/stderr. */
 export interface LogEntry {
   timestamp: string;
@@ -29,7 +38,7 @@ export interface LogEntry {
 
 /** Options for constructing a {@link Logger}. */
 export interface LoggerOptions {
-  /** Minimum level to emit (default: `'info'`). */
+  /** Minimum level to emit (default: what `LOG_LEVEL` says, else `'info'`). */
   level?: LogLevel;
   /** Static context fields attached to every log entry. */
   context?: Record<string, unknown>;
@@ -47,7 +56,7 @@ export interface LoggerOptions {
  * ```
  */
 export class Logger {
-  private readonly minLevel: number;
+  private readonly level: LogLevel | undefined;
   private readonly context: Record<string, unknown>;
 
   /**
@@ -56,7 +65,7 @@ export class Logger {
    * @param options - Logger configuration.
    */
   constructor(options: LoggerOptions = {}) {
-    this.minLevel = LOG_LEVEL_WEIGHT[options.level ?? 'info'];
+    this.level = options.level;
     this.context = options.context ?? {};
   }
 
@@ -68,11 +77,8 @@ export class Logger {
    * @returns A new Logger with merged context.
    */
   child(childContext: Record<string, unknown>): Logger {
-    const level = (
-      Object.entries(LOG_LEVEL_WEIGHT).find(([, v]) => v === this.minLevel)?.[0] ?? 'info'
-    ) as LogLevel;
     return new Logger({
-      level,
+      ...(this.level ? { level: this.level } : {}),
       context: { ...this.context, ...childContext },
     });
   }
@@ -124,7 +130,7 @@ export class Logger {
   // -----------------------------------------------------------------------
 
   private log(level: LogLevel, message: string, extra?: Record<string, unknown>): void {
-    if (LOG_LEVEL_WEIGHT[level] < this.minLevel) {
+    if (LOG_LEVEL_WEIGHT[level] < LOG_LEVEL_WEIGHT[this.level ?? logLevel()]) {
       return;
     }
 

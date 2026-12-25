@@ -81,16 +81,16 @@ describe('AuthGuard', () => {
     }
   });
 
-  it('shows an invite link to whoever opens it, signed in or not: never a silent redirect', () => {
-    mockPath = '/invite/0123abcd';
+  it('shows the link an admin handed over to whoever opens it, signed in or not: never a silent redirect', () => {
+    mockPath = '/link';
     mockUser = { id: '1', username: 'admin', role: 'admin' };
-    const signedIn = render(<AuthGuard><div>The invite</div></AuthGuard>);
-    expect(screen.getByText('The invite')).toBeInTheDocument();
+    const signedIn = render(<AuthGuard><div>The link</div></AuthGuard>);
+    expect(screen.getByText('The link')).toBeInTheDocument();
     expect(mockReplace).not.toHaveBeenCalled();
     signedIn.unmount();
     mockUser = null;
-    render(<AuthGuard><div>The invite</div></AuthGuard>);
-    expect(screen.getByText('The invite')).toBeInTheDocument();
+    render(<AuthGuard><div>The link</div></AuthGuard>);
+    expect(screen.getByText('The link')).toBeInTheDocument();
     expect(mockReplace).not.toHaveBeenCalled();
   });
 });

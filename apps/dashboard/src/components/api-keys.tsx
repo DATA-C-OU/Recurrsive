@@ -3,8 +3,8 @@
 /**
  * API keys are personal, like access tokens: each person creates their own
  * under Your account (for CI, scripts and the MCP server), and a key acts for
- * them, never above their current role. An admin sees every key in the
- * workspace, with its owner, and can revoke any of them.
+ * them, never above their current role. An admin sees each person's under
+ * People, and can revoke any of them.
  */
 
 import { useState, type FormEvent } from 'react';
@@ -16,6 +16,7 @@ import { useApi } from '@/hooks/useApi';
 import { createApiKey, getApiKeys, revokeApiKey, type ApiKeyInfo } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { ShownOnce } from '@/components/callout';
+import { Feedback, type Result } from '@/components/feedback';
 import { formatDateTime } from '@/lib/format';
 
 /** Lifetimes offered for a new key; a key that never expires is a choice, not the default. */
@@ -26,16 +27,8 @@ const LIFETIMES = [
   { days: 0, label: 'No expiry' },
 ] as const;
 
-function Feedback({ result }: { result: { ok: boolean; message: string } | null }) {
-  if (!result) return null;
-  return (
-    <p role={result.ok ? 'status' : 'alert'} className={`text-sm ${result.ok ? 'text-success' : 'text-danger'}`}>
-      {result.message}
-    </p>
-  );
-}
-
-function KeyList({ keys, showOwner, onRevoke }: { keys: ApiKeyInfo[]; showOwner: boolean; onRevoke: (k: ApiKeyInfo) => Promise<void> }) {
+/** Keys, each with the button that revokes it. */
+export function KeyList({ keys, onRevoke }: { keys: readonly ApiKeyInfo[]; onRevoke: (k: ApiKeyInfo) => Promise<void> }) {
   const [confirming, setConfirming] = useState<string | null>(null);
   return (
     <ul className="divide-y divide-line">
@@ -45,7 +38,6 @@ function KeyList({ keys, showOwner, onRevoke }: { keys: ApiKeyInfo[]; showOwner:
             <KeyRound className="mr-2 inline h-4 w-4 text-muted" aria-hidden="true" />
             {k.name}{' '}
             <span className="text-xs text-muted">
-              {showOwner ? `${k.owner ?? 'a removed user'} · ` : ''}
               created {formatDateTime(k.createdAt)} · last used {k.lastUsedAt ? formatDateTime(k.lastUsedAt) : 'never'} ·{' '}
               {k.expiresAt ? `expires ${formatDateTime(k.expiresAt)}` : 'never expires'}
             </span>
@@ -82,7 +74,7 @@ export function YourApiKeys() {
   const [days, setDays] = useState<number>(90);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<{ name: string; key: string } | null>(null);
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
 
   async function create(e: FormEvent) {
     e.preventDefault();
@@ -140,36 +132,7 @@ export function YourApiKeys() {
       )}
       <Feedback result={result} />
       <DataView state={keys} loadingLabel="Loading your API keys…" isEmpty={isEmptyList} empty={<p className="text-sm text-muted">You have no API keys.</p>}>
-        {(list) => <KeyList keys={list} showOwner={false} onRevoke={revoke} />}
-      </DataView>
-    </Section>
-  );
-}
-
-/** Every key in the workspace, with its owner (admins): who holds keys, and revoking any. */
-export function WorkspaceApiKeys() {
-  const keys = useApi(() => getApiKeys({ all: true }), []);
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
-
-  async function revoke(k: ApiKeyInfo) {
-    setResult(null);
-    try {
-      await revokeApiKey(k.id);
-      setResult({ ok: true, message: `Revoked ${k.owner ?? 'a removed user'}’s key ${k.name}.` });
-      keys.reload();
-    } catch (err) {
-      setResult({ ok: false, message: errorMessage(err) });
-    }
-  }
-
-  return (
-    <Section
-      title="API keys"
-      description="Every key in this workspace and whose it is. Each person creates their own under Your account; revoke any here."
-    >
-      <Feedback result={result} />
-      <DataView state={keys} loadingLabel="Loading API keys…" isEmpty={isEmptyList} empty={<p className="text-sm text-muted">No one has an API key.</p>}>
-        {(list) => <KeyList keys={list} showOwner onRevoke={revoke} />}
+        {(list) => <KeyList keys={list} onRevoke={revoke} />}
       </DataView>
     </Section>
   );

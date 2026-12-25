@@ -168,6 +168,9 @@ describe('the daily model budget', () => {
     expect(limitProblems({ RECURRSIVE_LLM_DAILY_TOKENS: '-5' })).toHaveLength(1);
     expect(limitProblems({ RECURRSIVE_LLM_DAILY_TOKENS: '0' })).toEqual([]);
     expect(limitProblems({ RECURRSIVE_LLM_DAILY_TOKENS: '' })).toEqual([]);
+    // What the log says is a choice of four
+    expect(limitProblems({ LOG_LEVEL: 'warn' })).toEqual([]);
+    expect(limitProblems({ LOG_LEVEL: 'quiet' })).toEqual(['LOG_LEVEL must be debug, info, warn or error; it is "quiet"']);
     process.env['RECURRSIVE_LLM_DAILY_TOKENS'] = '3e6';
     await expect(createServer({ logger: false })).rejects.toThrow(LimitConfigError);
   });

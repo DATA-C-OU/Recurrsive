@@ -35,8 +35,8 @@ export const PUBLIC_ROUTES: ReadonlyArray<readonly [string, string]> = [
   ['GET', '/api/v1/setup/status'],
   ['POST', '/api/v1/setup'], // handler refuses once an admin exists
   ['POST', '/api/v1/auth/login'],
-  ['GET', '/api/v1/invites/:token/validate'],
-  ['POST', '/api/v1/invites/:token/accept'],
+  ['POST', '/api/v1/links/open'], // whoever holds a link is who it was handed to
+  ['POST', '/api/v1/links/use'],
   ['GET', '/api/v1/sso/login/:provider'],
   ['GET', '/api/v1/sso/metadata/:provider'],
   ['GET', '/api/v1/sso/public'], // what a login page offers: provider ids and names

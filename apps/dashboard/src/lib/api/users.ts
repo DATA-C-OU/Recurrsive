@@ -1,14 +1,14 @@
 /**
  * @module Users & account API
  *
- * Users, invites, first-run setup status, the signed-in account's sessions,
- * password and API keys.
+ * The people of the workspace and the links that let them in, first-run setup
+ * status, the signed-in account's sessions, password and API keys.
  */
 
 import { apiFetch, apiFetchPage, apiSend, seg } from './client';
 import type { Role } from '../auth-context';
 
-// ─── Users ───────────────────────────────────────────────────────────────────
+// ─── People ──────────────────────────────────────────────────────────────────
 
 export interface User {
   id: string;
@@ -18,34 +18,32 @@ export interface User {
   displayName: string;
   createdAt: string;
   updatedAt: string;
-  authMethod?: string;
-  status?: 'active' | 'disabled' | string;
-  lastLoginAt?: string;
+  authMethod: 'local' | 'sso';
+  /** The identity provider an SSO account signs in through. */
+  ssoProvider?: string;
+  status: 'active' | 'disabled';
 }
 
-export interface UserInput {
-  username: string;
-  email: string;
-  password: string;
-  role: Role;
-  displayName?: string;
+/** An account with what it can get in with now. */
+export interface Person extends User {
+  lastSignInAt: string | null;
+  /** How many browsers and devices are signed in to it. */
+  sessions: number;
+  apiKeys: number;
 }
 
 /** `GET /api/v1/users` */
-export async function getUsers(): Promise<User[]> {
-  return (await apiFetchPage<User>('/api/v1/users')).data;
+export async function getPeople(): Promise<Person[]> {
+  return (await apiFetchPage<Person>('/api/v1/users')).data;
 }
 
-/** `POST /api/v1/users` */
-export function createUser(input: UserInput): Promise<User> {
-  return apiFetch<User>('/api/v1/users', { method: 'POST', body: input });
+/** `GET /api/v1/users/:id/access`: each session and each key. */
+export function getAccess(id: string): Promise<{ sessions: Session[]; apiKeys: ApiKeyInfo[] }> {
+  return apiFetch(`/api/v1/users/${seg(id)}/access`);
 }
 
 /** `PUT /api/v1/users/:id` */
-export function updateUser(
-  id: string,
-  changes: Partial<Pick<User, 'email' | 'role' | 'displayName' | 'status'>>,
-): Promise<User> {
+export function updateUser(id: string, changes: Partial<Pick<User, 'email' | 'role' | 'displayName' | 'status'>>): Promise<User> {
   return apiFetch<User>(`/api/v1/users/${seg(id)}`, { method: 'PUT', body: changes });
 }
 
@@ -54,33 +52,39 @@ export function deleteUser(id: string): Promise<void> {
   return apiSend(`/api/v1/users/${seg(id)}`, { method: 'DELETE' });
 }
 
-/** `PUT /api/v1/users/:id/reset-password` (min. 8 characters). */
-export function resetUserPassword(id: string, password: string): Promise<void> {
-  return apiSend(`/api/v1/users/${seg(id)}/reset-password`, { method: 'PUT', body: { password } });
+/** `DELETE /api/v1/users/:id/sessions`: signed out of every browser. */
+export function signOutEverywhere(id: string): Promise<{ revoked: number }> {
+  return apiFetch(`/api/v1/users/${seg(id)}/sessions`, { method: 'DELETE' });
 }
 
-// ─── Invites ─────────────────────────────────────────────────────────────────
+// ─── Links that let a person in ──────────────────────────────────────────────
+
+/** A link as the answer that makes it has it: the server keeps a hash of the token, so it is shown this once. */
+export interface MadeLink {
+  id: string;
+  token: string;
+  expiresAt: string;
+}
 
 export interface Invite {
   id: string;
   email: string;
   role: Role;
-  invitedBy: string;
-  /** Only in the answer to creating the invite: the server keeps a hash, so the link is shown once. */
-  token?: string;
-  status: 'pending' | 'accepted' | 'revoked' | 'expired' | string;
+  /** The username of whoever invited them; null when that account is gone. */
+  invitedBy: string | null;
+  status: 'pending' | 'expired';
   createdAt: string;
   expiresAt: string;
 }
 
-/** `GET /api/v1/invites` */
+/** `GET /api/v1/invites`: those nobody has used. */
 export async function getInvites(): Promise<Invite[]> {
   return (await apiFetchPage<Invite>('/api/v1/invites')).data;
 }
 
-/** `POST /api/v1/invites` */
-export function createInvite(email: string, role: Role): Promise<Invite> {
-  return apiFetch<Invite>('/api/v1/invites', { method: 'POST', body: { email, role } });
+/** `POST /api/v1/invites`: a link to join, in place of any the address had. */
+export function createInvite(email: string, role: Role): Promise<Invite & MadeLink> {
+  return apiFetch('/api/v1/invites', { method: 'POST', body: { email, role } });
 }
 
 /** `DELETE /api/v1/invites/:id` */
@@ -88,9 +92,29 @@ export function revokeInvite(id: string): Promise<void> {
   return apiSend(`/api/v1/invites/${seg(id)}`, { method: 'DELETE' });
 }
 
-/** `GET /api/v1/invites/:token/validate` (public). */
-export function validateInvite(token: string): Promise<{ email: string; role: Role; expiresAt: string }> {
-  return apiFetch(`/api/v1/invites/${seg(token)}/validate`);
+/** `POST /api/v1/users/:id/password-link`: a link to a new password, in place of any the account had. */
+export function createPasswordLink(id: string): Promise<MadeLink> {
+  return apiFetch(`/api/v1/users/${seg(id)}/password-link`, { method: 'POST' });
+}
+
+/** What a link is for: to join, or for an account to have a new password. */
+export interface OpenedLink {
+  kind: 'join' | 'password';
+  email: string;
+  role: Role;
+  /** The account's; null when the link makes one. */
+  username: string | null;
+  expiresAt: string;
+}
+
+/** `POST /api/v1/links/open` (public): looking does not use it. */
+export function openLink(token: string): Promise<OpenedLink> {
+  return apiFetch('/api/v1/links/open', { method: 'POST', body: { token } });
+}
+
+/** `POST /api/v1/links/use`, through `/api/auth/link`, which keeps the session in a cookie. */
+export function acceptLink(chosen: { token: string; password: string; username?: string; displayName?: string }): Promise<{ user: User }> {
+  return apiFetch('/api/auth/link', { method: 'POST', body: chosen });
 }
 
 // ─── First-run setup ─────────────────────────────────────────────────────────
@@ -125,6 +149,8 @@ export interface Session {
   ip_address?: string;
   user_agent?: string;
   method?: string;
+  /** The identity provider of an SSO sign-in. */
+  provider?: string | null;
   current: boolean;
 }
 
@@ -175,9 +201,9 @@ export interface ApiKeyInfo {
   expiresAt: string | null;
 }
 
-/** `GET /api/v1/api-keys`: your keys, or (`all`, admins) every key in the workspace. */
-export async function getApiKeys(options: { all?: boolean } = {}): Promise<ApiKeyInfo[]> {
-  return (await apiFetchPage<ApiKeyInfo>(`/api/v1/api-keys${options.all ? '?all=true' : ''}`)).data;
+/** `GET /api/v1/api-keys`: your keys. */
+export async function getApiKeys(): Promise<ApiKeyInfo[]> {
+  return (await apiFetchPage<ApiKeyInfo>('/api/v1/api-keys')).data;
 }
 
 /** `POST /api/v1/api-keys` — the raw key is returned once. */

@@ -113,8 +113,7 @@ const SENSITIVE_PARAM = /^(token|access_token|id_token|refresh_token|api[_-]?key
 
 /**
  * A request URL with credentials taken out, as stored and logged: sensitive
- * query values (the event stream's ?ticket=) and path segments that carry a secret
- * (an invite link's /invites/<token>/…).
+ * query values (the event stream's ?ticket=) and path segments that carry a secret.
  */
 export function redactRequestUrl(url: string, params?: unknown): string {
   let out = url;
@@ -125,8 +124,6 @@ export function redactRequestUrl(url: string, params?: unknown): string {
       }
     }
   }
-  // Before routing (a request log line), a known secret-bearing path is redacted by its shape
-  out = out.replace(/(\/invites\/)[^/?#]+(\/(?:validate|accept))/, '$1[REDACTED]$2');
   return redactUrl(out);
 }
 

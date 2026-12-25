@@ -104,6 +104,7 @@ vi.mock('@recurrsive/core', async (importOriginal) => ({
 }));
 
 import { createServer } from '../index.js';
+import { createUser } from '../middleware/users.js';
 import { signIn } from './helpers/sign-in.js';
 
 // ---------------------------------------------------------------------------
@@ -346,23 +347,6 @@ describe ('SSO endpoints', () => {
     expect(body.data).toHaveProperty('provider');
     expect(body.data.displayName).toBe('Test IdP');
     expect(body.data.autoProvision).toBe(true);
-  });
-
-  it ('GET /api/v1/sso/sessions returns session list', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'GET', url: '/api/v1/sso/sessions' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body).toHaveProperty('data');
-    expect(body).toHaveProperty('total');
-    expect(Array.isArray(body.data)).toBe(true);
-  });
-
-  it ('DELETE /api/v1/sso/sessions/:id returns 404 for unknown session', async () => {
-    const res = await app.inject({ headers: authHeaders, method: 'DELETE', url: '/api/v1/sso/sessions/nonexistent-session' });
-    expect(res.statusCode).toBe(404);
-    const body = res.json();
-    expect(body.error).toBe('Not Found');
-    expect(body.message).toBe('No live SSO session with that ID.');
   });
 
   it ('SSO login returns redirect URL', async () => {
@@ -644,33 +628,7 @@ describe ('Setup Wizard endpoints', () => {
 // ===========================================================================
 
 describe ('User Management endpoints', () => {
-  it('POST /api/v1/users creates a new user (admin only)', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/users',
-      payload: {
-        username: 'test-newuser',
-        email: 'newuser@test.com',
-        password: 'user-password-456',
-        role: 'analyst',
-        displayName: 'Test New User',
-      },
-    });
-    expect(res.statusCode).toBe(201);
-    const body = res.json();
-    expect(body.data).toHaveProperty('id');
-    expect(body.data.username).toBe('test-newuser');
-    expect(body.data.email).toBe('newuser@test.com');
-    expect(body.data.role).toBe('analyst');
-    expect(body.data.displayName).toBe('Test New User');
-    expect(body.data.status).toBe('active');
-    // Should NOT contain password fields
-    expect(body.data).not.toHaveProperty('passwordHash');
-    expect(body.data).not.toHaveProperty('passwordSalt');
-  });
-
-  it ('GET /api/v1/users lists all users', async () => {
+  it('GET /api/v1/users lists all users', async () => {
     const res = await app.inject({
       headers: authHeaders,
       method: 'GET',
@@ -686,18 +644,13 @@ describe ('User Management endpoints', () => {
 
   it ('GET /api/v1/users/:id returns a specific user', async () => {
     // Create user first
-    const createRes = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/users',
-      payload: {
+    const created = await createUser({
         username: 'lookup-user',
         email: 'lookup@test.com',
         password: 'password-789',
         role: 'viewer',
-      },
-    });
-    const userId = createRes.json().data.id;
+      });
+    const userId = created.id;
 
     const res = await app.inject({
       headers: authHeaders,
@@ -712,18 +665,13 @@ describe ('User Management endpoints', () => {
 
   it ('PUT /api/v1/users/:id updates a user', async () => {
     // Create user first
-    const createRes = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/users',
-      payload: {
+    const created = await createUser({
         username: 'update-target-user',
         email: 'update-target@test.com',
         password: 'password-1234',
         role: 'viewer',
-      },
-    });
-    const userId = createRes.json().data.id;
+      });
+    const userId = created.id;
 
     const res = await app.inject({
       headers: authHeaders,
@@ -739,17 +687,12 @@ describe ('User Management endpoints', () => {
 
   it ('DELETE /api/v1/users/:id deletes a user', async () => {
     // Create user first
-    const createRes = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/users',
-      payload: {
+    const created = await createUser({
         username: 'delete-target-user',
         email: 'delete-target@test.com',
         password: 'password-1234',
-      },
-    });
-    const userId = createRes.json().data.id;
+      });
+    const userId = created.id;
 
     const res = await app.inject({
       headers: authHeaders,
@@ -761,18 +704,6 @@ describe ('User Management endpoints', () => {
     const gone = await app.inject({ headers: authHeaders, method: 'GET', url: `/api/v1/users/${userId}` });
     expect(gone.statusCode).toBe(404);
   });
-
-  it ('POST /api/v1/users returns 400 without required fields', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/users',
-      payload: { displayName: 'Missing username/email/password' },
-    });
-    expect(res.statusCode).toBe(400);
-    const body = res.json();
-    expect(body.error).toBe('Bad Request');
-  });
 });
 
 // ===========================================================================
@@ -782,17 +713,12 @@ describe ('User Management endpoints', () => {
 describe ('Store-backed login', () => {
   it('Login works with a store-backed user', async () => {
     // Create a user first
-    await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/users',
-      payload: {
+    await createUser({
         username: 'login-test-user',
         email: 'login-test@test.com',
         password: 'my-secure-password',
         role: 'analyst',
-      },
-    });
+      });
 
     // Now login with those credentials
     const res = await app.inject({
@@ -827,99 +753,6 @@ describe ('Store-backed login', () => {
 });
 
 // ===========================================================================
-// Invite Endpoints (5 tests)
-// ===========================================================================
-
-describe ('Invite endpoints', () => {
-  let inviteToken: string;
-  let inviteId: string;
-
-  it('POST /api/v1/invites creates an invite', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/invites',
-      payload: {
-        email: 'newuser@recurrsive.dev',
-        role: 'analyst',
-      },
-    });
-    expect(res.statusCode).toBe(201);
-    const body = res.json();
-    expect(body.data).toHaveProperty('id');
-    expect(body.data).toHaveProperty('token');
-    expect(body.data.email).toBe('newuser@recurrsive.dev');
-    expect(body.data.role).toBe('analyst');
-    expect(body.data.status).toBe('pending');
-    inviteToken = body.data.token;
-    inviteId = body.data.id;
-  });
-
-  it ('GET /api/v1/invites lists all invites', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'GET',
-      url: '/api/v1/invites',
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body).toHaveProperty('data');
-    expect(body).toHaveProperty('total');
-    expect(Array.isArray(body.data)).toBe(true);
-    expect(body.total).toBeGreaterThan(0);
-  });
-
-  it ('GET /api/v1/invites/:token/validate validates a valid invite', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'GET',
-      url: `/api/v1/invites/${inviteToken}/validate`,
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.data.email).toBe('newuser@recurrsive.dev');
-    expect(body.data.role).toBe('analyst');
-    expect(body.data).toHaveProperty('expiresAt');
-  });
-
-  it ('POST /api/v1/invites/:token/accept creates a user and returns token', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: `/api/v1/invites/${inviteToken}/accept`,
-      payload: {
-        username: 'invited-user',
-        password: 'secure-pass-123',
-        displayName: 'Invited User',
-      },
-    });
-    expect(res.statusCode).toBe(201);
-    const body = res.json();
-    expect(body.data).toHaveProperty('token');
-    expect(body.data).toHaveProperty('user');
-    expect(body.data.user.username).toBe('invited-user');
-    expect(body.data.user.email).toBe('newuser@recurrsive.dev');
-    expect(body.data.user.role).toBe('analyst');
-  });
-
-  it ('Login works with the invited user credentials', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/login',
-      payload: {
-        username: 'invited-user',
-        password: 'secure-pass-123',
-      },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.data).toHaveProperty('token');
-    expect(body.data.user.username).toBe('invited-user');
-    expect(body.data.user.role).toBe('analyst');
-  });
-});
-
-// ===========================================================================
 // Password Change (3 tests)
 // ===========================================================================
 
@@ -929,18 +762,13 @@ describe ('Password change endpoint', () => {
 
   beforeAll(async () => {
     // Create a user to test password change on
-    const createRes = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/users',
-      payload: {
+    const created = await createUser({
         username: 'pwd-change-user',
         email: 'pwdchange@recurrsive.dev',
         password: 'old-password-123',
         role: 'viewer',
-      },
-    });
-    userId = createRes.json().data.id;
+      });
+    userId = created.id;
 
     // Login to get a JWT token
     const loginRes = await app.inject({
@@ -1002,57 +830,3 @@ describe ('Password change endpoint', () => {
   });
 });
 
-// ===========================================================================
-// Admin Password Reset (2 tests)
-// ===========================================================================
-
-describe ('Admin password reset endpoint', () => {
-  let targetUserId: string;
-
-  beforeAll(async () => {
-    // Create a user for the admin to reset
-    const createRes = await app.inject({
-      headers: authHeaders,
-      method: 'POST',
-      url: '/api/v1/users',
-      payload: {
-        username: 'reset-target-user',
-        email: 'resettarget@recurrsive.dev',
-        password: 'original-password',
-        role: 'viewer',
-      },
-    });
-    targetUserId = createRes.json().data.id;
-  });
-
-  it ('PUT /api/v1/users/:id/reset-password resets the password', async () => {
-    const res = await app.inject({
-      headers: authHeaders,
-      method: 'PUT',
-      url: `/api/v1/users/${targetUserId}/reset-password`,
-      payload: {
-        password: 'admin-reset-password',
-      },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.message).toBe('Password has been reset');
-    expect(body.data).toHaveProperty('id');
-    expect(body.data.username).toBe('reset-target-user');
-  });
-
-  it ('User can login with the new password after admin reset', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/login',
-      payload: {
-        username: 'reset-target-user',
-        password: 'admin-reset-password',
-      },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.data).toHaveProperty('token');
-    expect(body.data.user.username).toBe('reset-target-user');
-  });
-});

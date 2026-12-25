@@ -140,7 +140,7 @@ describe('page gate (proxy.ts)', () => {
 
   it('leaves public pages and API routes alone', () => {
     expect(proxy(req('/login')).headers.get('location')).toBeNull();
-    expect(proxy(req('/invite/abc')).headers.get('location')).toBeNull();
+    expect(proxy(req('/link')).headers.get('location')).toBeNull();
     expect(proxy(req('/api/auth/session')).headers.get('location')).toBeNull();
   });
 });
@@ -168,7 +168,7 @@ describe('content security policy (proxy.ts)', () => {
   });
 
   it('every page gets a policy with a nonce of its own, signed in or not; the renderer is told the same nonce', () => {
-    const pages = [proxy(req('/', { cookie: VALID })), proxy(req('/projects/web/findings', { cookie: VALID })), proxy(req('/login')), proxy(req('/invite/abc'))];
+    const pages = [proxy(req('/', { cookie: VALID })), proxy(req('/projects/web/findings', { cookie: VALID })), proxy(req('/login')), proxy(req('/link'))];
     const nonces = pages.map((res) => {
       const policy = policyOf(res)!;
       const nonce = /'nonce-([A-Za-z0-9+/=]{24})'/.exec(directive(policy, 'script-src')!)![1]!;

@@ -126,28 +126,28 @@ describe('a 500 on a real Fastify instance', () => {
   it('answers what failed and the request id, and logs the detail with the credentials in its address redacted', async () => {
     const app = Fastify({ logger: false });
     registerErrorHandler(app);
-    app.post<{ Params: { token: string } }>('/api/v1/invites/:token/accept', async (request, reply) => {
+    app.post<{ Params: { token: string } }>('/api/v1/things/:token/use', async (request, reply) => {
       try {
         throw new Error('SQLITE_CONSTRAINT: UNIQUE constraint failed: users.email at /srv/data/recurrsive.db');
       } catch (err) {
-        return sendError(request, reply, err, 'Failed to create the invited user');
+        return sendError(request, reply, err, 'Failed to make the account');
       }
     });
-    app.get<{ Params: { token: string } }>('/api/v1/invites/:token/validate', async () => {
+    app.get<{ Params: { token: string } }>('/api/v1/things/:token', async () => {
       throw new Error('connection to postgresql://app:hunter2@db/recurrsive refused');
     });
     await app.ready();
     const lines: string[] = [];
     const spies = (['log', 'warn', 'error'] as const).map((m) => vi.spyOn(console, m).mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' '))));
     try {
-      const token = 'invite-token-0123456789abcdef';
-      const caught = await app.inject({ method: 'POST', url: `/api/v1/invites/${token}/accept` });
+      const token = 'a-token-0123456789abcdef';
+      const caught = await app.inject({ method: 'POST', url: `/api/v1/things/${token}/use` });
       expect(caught.statusCode).toBe(500);
       expect(caught.json()).toEqual({
         error: 'Internal Server Error', statusCode: 500, requestId: caught.json().requestId,
-        message: `Failed to create the invited user. The details are in the server log under request ${caught.json().requestId}.`,
+        message: `Failed to make the account. The details are in the server log under request ${caught.json().requestId}.`,
       });
-      const thrown = await app.inject({ method: 'GET', url: `/api/v1/invites/${token}/validate` });
+      const thrown = await app.inject({ method: 'GET', url: `/api/v1/things/${token}` });
       expect(thrown.statusCode).toBe(500);
       expect(thrown.body).not.toContain('hunter2');
       const log = lines.join('\n');

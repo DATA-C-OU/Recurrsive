@@ -35,7 +35,7 @@ describe('the login page and single sign-on', () => {
     expect(okta).toHaveAttribute('href', '/api/auth/sso/okta/start?redirect=%2Fprojects%2Fweb%3Ftab%3Dcompare');
     expect(screen.getByRole('link', { name: 'Sign in with Entra ID' })).toHaveAttribute('href', '/api/auth/sso/entra-id/start?redirect=%2Fprojects%2Fweb%3Ftab%3Dcompare');
     // The password form stays
-    expect(screen.getByLabelText('Username')).toBeInTheDocument();
+    expect(screen.getByLabelText('Username or email')).toBeInTheDocument();
   });
 
   it('shows the password form alone when there is no provider, or the server cannot say', async () => {

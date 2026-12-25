@@ -40,15 +40,6 @@ export interface SsoSignInProvider {
   displayName: string;
 }
 
-export interface SsoSession {
-  sessionId: string;
-  userId: string;
-  email: string;
-  provider: string;
-  createdAt: string;
-  expiresAt: string;
-}
-
 /** `GET /api/v1/sso/providers` */
 export async function getSsoProviders(): Promise<SsoProvider[]> {
   return (await apiFetchPage<SsoProvider>('/api/v1/sso/providers')).data;
@@ -82,16 +73,6 @@ export function saveSsoProvider(id: string, input: SsoProviderInput): Promise<un
 /** `DELETE /api/v1/sso/providers/:id` */
 export function deleteSsoProvider(id: string): Promise<void> {
   return apiSend(`/api/v1/sso/providers/${seg(id)}`, { method: 'DELETE' });
-}
-
-/** `GET /api/v1/sso/sessions` */
-export async function getSsoSessions(): Promise<SsoSession[]> {
-  return (await apiFetchPage<SsoSession>('/api/v1/sso/sessions')).data;
-}
-
-/** `DELETE /api/v1/sso/sessions/:id` */
-export function revokeSsoSession(id: string): Promise<void> {
-  return apiSend(`/api/v1/sso/sessions/${seg(id)}`, { method: 'DELETE' });
 }
 
 // ─── Backups ────────────────────────────────────────────────────────────────

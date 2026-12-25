@@ -23,10 +23,8 @@
  */
 
 import { NextResponse, type NextRequest } from 'next/server';
+import { isPublicPage } from '@/lib/public-pages';
 import { isHttps, isTokenUsable, SESSION_COOKIE } from '@/lib/server/session';
-
-/** Pages that do not require a session (exact match or prefix + '/'). */
-const PUBLIC_PATHS = ['/login', '/setup', '/invite'];
 
 /**
  * Where the browser opens the event stream: the API server, another origin
@@ -88,8 +86,7 @@ export function proxy(request: NextRequest) {
   // API routes authenticate themselves (the proxy route forwards to the server) and answer data, not pages
   if (pathname.startsWith('/api/')) return NextResponse.next();
 
-  const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
-  if (!isPublic && !isTokenUsable(request.cookies.get(SESSION_COOKIE)?.value)) {
+  if (!isPublicPage(pathname) && !isTokenUsable(request.cookies.get(SESSION_COOKIE)?.value)) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('redirect', `${pathname}${search}`);
     return NextResponse.redirect(loginUrl);

@@ -56,7 +56,7 @@ export function registerOperationsPrompts(server: McpServer): void {
                 `- Repeated failures from the same user or address`,
                 ``,
                 `## 3. Sensitive Changes`,
-                `List the requests that changed access or configuration: users, invites, API keys, sessions, `,
+                `List the requests that changed access or configuration: accounts, invitations, links to a new password, API keys, sessions, `,
                 `webhooks, repository tokens, rules and configuration (the admin and write action classes).`,
                 ``,
                 `## 4. Anomalies`,

@@ -78,7 +78,7 @@ What the code does today:
   text.
 - **Secrets at rest** (repository tokens, webhook addresses and secrets, the
   push secret, metrics tokens) are encrypted with AES-256-GCM under `SECRETS_ENCRYPTION_KEY`;
-  invite links are kept as hashes; passwords with scrypt.
+  links to join or to a new password are kept as hashes; passwords with scrypt.
 - **Outbound calls** (webhooks, metrics, git clones) go to public
   addresses only, follow no redirects and are bounded in size and time.
 - **First-run setup** needs the operator's `SETUP_TOKEN`; an audit trail
