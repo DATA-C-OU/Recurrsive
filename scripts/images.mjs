@@ -36,6 +36,8 @@
  * which a registry decides, not this repository (docs/RELEASING.md). Nothing
  * here reads or prints a credential: docker takes it from `docker login`.
  */
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -130,27 +132,28 @@ function homeProblems(cli, owner, work) {
   }
 }
 
-const sleep = (ms) => new Promise((resolvePause) => setTimeout(resolvePause, ms));
-
 /** Rule 5: a container waiting at a prompt stops when it is interrupted. */
 async function interruptProblems(cli) {
   const asking = 'Password';
-  const id = must('docker', ['run', '--detach', '--interactive', cli, 'login', '--username', 'someone']).trim();
-  const printed = () => {
-    const { stdout, stderr } = run('docker', ['logs', id]);
-    return `${stdout}${stderr}`;
-  };
+  const name = `recurrsive-interrupt-${process.pid}`;
+  // Read as it is printed: `docker logs` keeps a line back until it ends, and a prompt does not end
+  const waiting = spawn('docker', ['run', '--rm', '--interactive', '--name', name, cli, 'login', '--username', 'someone']);
+  const ended = once(waiting, 'close');
+  const within = (what) => Promise.race([what, new Promise((resolve) => { setTimeout(resolve, 15_000, null).unref(); })]);
+  let printed = '';
+  const asked = new Promise((resolve) => {
+    for (const out of [waiting.stdout, waiting.stderr]) out.on('data', (piece) => { if ((printed += piece).includes(asking)) resolve(true); });
+  });
   try {
-    for (let waited = 0; waited < 15_000 && !printed().includes(asking); waited += 250) await sleep(250);
-    // Without a prompt there is nothing to interrupt, and the check would pass or fail for another reason
-    if (!printed().includes(asking)) return [`no prompt to interrupt: \`login --username\` did not ask for a password within 15 s. It printed: ${printed().trim() || 'nothing'}`];
-    must('docker', ['kill', '--signal', 'INT', id]);
-    const ended = run('docker', ['wait', id], { timeout: 15_000 });
+    // Without a prompt there is nothing to interrupt, and what follows would say something else
+    if ((await within(Promise.race([asked, ended.then(() => null)]))) === null) return [`no prompt to interrupt: \`login --username\` did not ask for a password. It printed: ${printed.trim() || 'nothing'}`];
+    must('docker', ['kill', '--signal', 'INT', name]);
+    const end = await within(ended);
     // 130: ended by the interrupt, as a shell reports it
-    if (ended.status === 0 && ended.stdout.trim() === '130') return [];
-    return [`interrupted at a prompt, the container ${ended.status === 0 ? `exits ${ended.stdout.trim()}, not 130` : 'is still running 15 s later'}`];
+    if (end?.[0] === 130) return [];
+    return [`interrupted at a prompt, the container ${end ? `exits ${end[0]}, not 130` : 'is still running 15 s later'}`];
   } finally {
-    run('docker', ['rm', '--force', id]);
+    run('docker', ['rm', '--force', name]);
   }
 }
 
