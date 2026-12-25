@@ -31,7 +31,7 @@ function renderAt(path: string, role: Role) {
 
 describe('a page a role may not open', () => {
   it('tells a viewer who may open it, with neither its content nor its actions', () => {
-    renderAt('/users', 'viewer');
+    renderAt('/people', 'viewer');
     expect(screen.getByText('Only an admin can open this page')).toBeInTheDocument();
     expect(screen.getByText(/You are signed in as a viewer/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to projects' })).toHaveAttribute('href', '/');
@@ -40,7 +40,7 @@ describe('a page a role may not open', () => {
   });
 
   it('is the page itself for a role that may open it, and for pages every role may open', () => {
-    renderAt('/users', 'admin');
+    renderAt('/people', 'admin');
     expect(screen.getByText('the list of users')).toBeInTheDocument();
   });
 

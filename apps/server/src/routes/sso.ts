@@ -24,7 +24,7 @@ import { issueSessionToken, authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { AccountConflictError, accountMayAct, findOrCreateSSOUser, findUserById, listUsers } from '../middleware/users.js';
 import type { PublicUser } from '../middleware/users.js';
-import { revokeSession, revokeSessions, type Session } from '../middleware/sessions.js';
+import { revokeSessions } from '../middleware/sessions.js';
 import { generateServiceProviderMetadata } from '@node-saml/node-saml';
 import {
   acsUrl,
@@ -372,7 +372,7 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
     }
     const user = await findUserById(pending.userId);
     if (!user || !accountMayAct(user)) {
-      return reply.status(403).send({ error: 'Forbidden', message: user?.status === 'pending' ? 'This account is not active yet in Recurrsive; ask an admin.' : 'This account is disabled in Recurrsive.' });
+      return reply.status(403).send({ error: 'Forbidden', message: 'This account is disabled in Recurrsive.' });
     }
     // A server-side session like any sign-in (revocable, listed, ended on logout); the token is never stored
     // As the account is now: its role is read here, not carried through the browser
@@ -384,30 +384,4 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
       },
     });
   });
-
-  // Live SSO sessions (the server-side sessions SSO sign-ins started)
-  app.get('/api/v1/sso/sessions', { preHandler: [authMiddleware] }, async (_request, reply) => {
-    const now = Date.now();
-    const live = (await store.all<Session>('auth_sessions'))
-      .filter((x) => x.method === 'sso' && !x.revokedAt && Date.parse(x.expiresAt) > now)
-      .sort((a, b) => inTextOrder(b.createdAt, a.createdAt));
-    const sessions = await Promise.all(live.map(async (x) => ({
-      sessionId: x.id,
-      userId: x.userId,
-      email: (await findUserById(x.userId))?.email ?? x.username ?? x.userId,
-      provider: x.provider ?? 'sso',
-      createdAt: x.createdAt,
-      expiresAt: x.expiresAt,
-    })));
-    return reply.send({ data: sessions, total: sessions.length });
-  });
-
-  // End an SSO session (its token stops working at once)
-  app.delete<{ Params: { id: string } }>('/api/v1/sso/sessions/:id', { preHandler: [authMiddleware] }, async (request, reply) => {
-    const session = await store.get<Session>('auth_sessions', request.params.id);
-    if (!session || session.method !== 'sso' || !(await revokeSession(session.id))) {
-      return reply.status(404).send({ error: 'Not Found', message: 'No live SSO session with that ID.' });
-    }
-    return reply.status(204).send();
-  })
 }

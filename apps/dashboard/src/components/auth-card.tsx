@@ -3,7 +3,7 @@
 /**
  * @module Auth card
  *
- * Shared layout for the public pages (login, first-run setup, invite).
+ * Shared layout for the public pages (login, first-run setup, a link to join or to a new password).
  */
 
 import type { InputHTMLAttributes, ReactNode } from 'react';

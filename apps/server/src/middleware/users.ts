@@ -15,7 +15,8 @@
 import { generateId, nowISO } from '@recurrsive/core';
 import { store } from '../store.js';
 import { hashPassword, verifyPassword } from './passwords.js';
-import { revokeUserSessions } from './sessions.js';
+import { forgetSessionsOf, revokeUserSessions } from './sessions.js';
+import type { Role } from './rbac.js';
 import { listApiKeys, revokeApiKey } from './api-keys.js';
 
 /** A hash no password matches (64 zero bytes) with a fixed salt: what a login for no account is checked against. */
@@ -39,7 +40,7 @@ export interface User {
   updatedAt: string;
   authMethod: 'local' | 'sso';
   ssoProvider?: string;
-  status: 'active' | 'disabled' | 'pending';
+  status: 'active' | 'disabled';
 }
 
 /** Public-safe user type that excludes password fields. */
@@ -47,13 +48,13 @@ export interface PublicUser {
   id: string;
   username: string;
   email: string;
-  role: string;
+  role: Role;
   displayName: string;
   createdAt: string;
   updatedAt: string;
-  authMethod: string;
+  authMethod: User['authMethod'];
   ssoProvider?: string;
-  status: string;
+  status: User['status'];
 }
 
 /** Input for creating a new user. */
@@ -65,14 +66,13 @@ export interface CreateUserInput {
   displayName?: string;
 }
 
-/** Input for updating an existing user. */
+/** What an admin changes of an account: never its password, which is its person's to choose (`links.ts`). */
 export interface UpdateUserInput {
   username?: string;
   email?: string;
-  password?: string;
-  role?: 'admin' | 'analyst' | 'viewer';
+  role?: Role;
   displayName?: string;
-  status?: 'active' | 'disabled' | 'pending';
+  status?: User['status'];
 }
 
 // ---------------------------------------------------------------------------
@@ -96,7 +96,7 @@ const EMAIL_INDEX_TABLE = 'user_index_email';
 export class AccountConflictError extends Error {
   constructor(
     message: string,
-    readonly code: 'USERNAME_TAKEN' | 'EMAIL_TAKEN' | 'LAST_ADMIN' | 'SSO_ACCOUNT' | 'OWN_ACCOUNT',
+    readonly code: 'USERNAME_TAKEN' | 'EMAIL_TAKEN' | 'LAST_ADMIN' | 'SSO_ACCOUNT' | 'OWN_ACCOUNT' | 'ACCOUNT_DISABLED',
   ) {
     super(message);
     this.name = 'AccountConflictError';
@@ -122,8 +122,8 @@ async function assertAnotherAdmin(user: User, change: string): Promise<void> {
 
 /**
  * Whether an account may act at all: sign in, use a token or an API key, or
- * listen to the event stream. Only an active account may; a disabled or a
- * pending one may not. The one predicate every way in asks.
+ * listen to the event stream. Only an active account may. The one predicate
+ * every way in asks.
  */
 export function accountMayAct(user: { status: string } | null | undefined): boolean {
   return user?.status === 'active';
@@ -266,8 +266,6 @@ export async function listUsers(): Promise<PublicUser[]> {
 /**
  * Update an existing user.
  *
- * If `password` is included in the updates, it will be re-hashed.
- *
  * @param id - The user ID to update.
  * @param updates - Partial user fields to update.
  * @returns The updated {@link PublicUser}, or `null` if user not found.
@@ -288,16 +286,11 @@ export async function updateUser(id: string, updates: Partial<UpdateUserInput>):
   if (updates.role !== undefined) user.role = updates.role;
   if (updates.displayName !== undefined) user.displayName = updates.displayName;
   if (updates.status !== undefined) user.status = updates.status;
-  if (updates.password) {
-    const { hash, salt } = await hashPassword(updates.password);
-    user.passwordHash = hash;
-    user.passwordSalt = salt;
-  }
   user.updatedAt = nowISO();
   await store.set<User>(USERS_TABLE, id, user);
 
-  // Role, status or password changes take effect now: end existing sessions.
-  if (updates.role !== undefined || updates.status !== undefined || updates.password) await revokeUserSessions(id);
+  // A changed role or status takes effect now: end existing sessions.
+  if (updates.role !== undefined || updates.status !== undefined) await revokeUserSessions(id);
 
   // The names it had are free once the account holds the new ones
   if (usernameChanged) await store.delete(USERNAME_INDEX_TABLE, oldUsername);
@@ -305,11 +298,8 @@ export async function updateUser(id: string, updates: Partial<UpdateUserInput>):
   return toPublicUser(user);
 }
 
-/** What an update may not do: give an SSO account a password, or leave no admin who can act. */
+/** What an update may not do: leave no admin who can act. */
 async function refuseUpdate(user: User, updates: Partial<UpdateUserInput>): Promise<void> {
-  if (updates.password && user.authMethod === 'sso') {
-    throw new AccountConflictError(`${user.username} signs in through SSO (${user.ssoProvider ?? 'a provider'}) and has no password here.`, 'SSO_ACCOUNT');
-  }
   const leavesAdmin = updates.role !== undefined && updates.role !== 'admin';
   const stopsActing = updates.status !== undefined && updates.status !== 'active';
   if (leavesAdmin || stopsActing) await assertAnotherAdmin(user, leavesAdmin ? 'change this role' : 'disable this account');
@@ -352,7 +342,7 @@ export async function deleteUser(id: string): Promise<boolean> {
   if (!user) return false;
   await assertAnotherAdmin(user, 'delete this account');
 
-  await revokeUserSessions(id);
+  await forgetSessionsOf(id);
   await Promise.all((await listApiKeys(id)).map((key) => revokeApiKey(key.id)));
   await store.delete(USERS_TABLE, id);
   // An index entry is this account's only while it points here
@@ -460,30 +450,23 @@ export async function findOrCreateSSOUser(
 }
 
 // ---------------------------------------------------------------------------
-// Password Reset
+// The password
 // ---------------------------------------------------------------------------
 
 /**
- * Reset a user's password by ID.
+ * Give an account the password its person chose. Its sessions end, but for the one named.
  *
- * Hashes the new password and updates the user record.
- *
- * @param id - The user ID whose password should be reset.
- * @param newPassword - The new plaintext password.
- * @returns The updated {@link PublicUser}, or `null` if user not found.
+ * @returns The account, or `null` when there is none.
+ * @throws {AccountConflictError} for an account that signs in through SSO.
  */
-export async function resetUserPassword(id: string, newPassword: string): Promise<PublicUser | null> {
+export async function setPassword(id: string, chosen: string, keepSession?: string): Promise<PublicUser | null> {
+  // Hashed before the account is read: what an admin changes of it meanwhile is not written over
+  const { hash, salt } = await hashPassword(chosen);
   const user = await findUserById(id);
   if (!user) return null;
-  if (user.authMethod === 'sso') {
-    throw new AccountConflictError(`${user.username} signs in through SSO (${user.ssoProvider ?? 'a provider'}) and has no password here.`, 'SSO_ACCOUNT');
-  }
-  const { hash, salt } = await hashPassword(newPassword);
-  user.passwordHash = hash;
-  user.passwordSalt = salt;
-  user.updatedAt = nowISO();
-  await store.set<User>(USERS_TABLE, id, user);
-  await revokeUserSessions(id);
+  if (user.authMethod === 'sso') throw new AccountConflictError(`${user.username} signs in through SSO (${user.ssoProvider ?? 'a provider'}) and has no password here.`, 'SSO_ACCOUNT');
+  await store.set<User>(USERS_TABLE, id, { ...user, passwordHash: hash, passwordSalt: salt, updatedAt: nowISO() });
+  await revokeUserSessions(id, keepSession);
   return toPublicUser(user);
 }
 

@@ -49,10 +49,11 @@ afterAll(async () => {
 });
 
 describe('after a restart', () => {
-  it('closes the runs the restart interrupted, removes stale clones only, and what was kept of batches', async () => {
+  it('closes the runs the restart interrupted, removes stale clones only, and what was kept of batches and of invitations as they were', async () => {
     await store.set('schedule_runs', 'run-int', { id: 'run-int', scheduleId: 's', project: { id: 'p', name: 'app' }, reanalyzed: false, status: 'generating', format: 'html', completedAt: null, error: null, files: [] });
     await store.set('schedule_runs', 'run-done', { id: 'run-done', scheduleId: 's', project: { id: 'p', name: 'app' }, reanalyzed: false, status: 'completed', format: 'html', completedAt: '2026-12-01T00:00:00.000Z', error: null, files: [] });
     await store.set('batches', 'batch-old', { batch_id: 'batch-old', status: 'completed', projects: [] });
+    await store.set('invites', 'invite-old', { id: 'invite-old', email: 'someone@example.test', status: 'accepted' });
     const stale = join(cloneDir, 'stale0000000');
     const fresh = join(cloneDir, 'fresh0000000');
     await mkdir(stale, { recursive: true });
@@ -71,7 +72,7 @@ describe('after a restart', () => {
 
     const report = await recoverAfterRestart();
     expect(report).toMatchObject({ scheduleRuns: 1, clones: 1, duplicateCaches: 3 });
-    expect(await store.entries('batches')).toEqual([]);
+    expect([...(await store.entries('batches')), ...(await store.entries('invites'))]).toEqual([]);
     expect(await store.has('analysis_cache', 'proj-dup')).toBe(false);
     expect(await store.has('analysis_cache', '/tmp/dup-analyzed')).toBe(true);
     await store.delete('projects', 'proj-dup');

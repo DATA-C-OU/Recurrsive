@@ -238,47 +238,7 @@
        "fields": [
         {
          "name": "data",
-         "takes": "list of objects",
-         "required": true
-        },
-        {
-         "name": "data[].id",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data[].created_at",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data[].last_seen_at",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data[].expires_at",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data[].ip_address",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data[].user_agent",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data[].method",
-         "takes": "password, sso, setup or invite",
-         "required": true
-        },
-        {
-         "name": "data[].current",
-         "takes": "true or false",
+         "takes": "list of OpenSession",
          "required": true
         }
        ],
@@ -5757,7 +5717,7 @@
      "method": "GET",
      "path": "/api/v1/users",
      "role": "admin",
-     "says": "The accounts.",
+     "says": "The accounts: when each last signed in, and in how many browsers and with how many API keys it can get in now.",
      "query": [],
      "body": [],
      "answers": [
@@ -5769,8 +5729,73 @@
        "fields": [
         {
          "name": "data",
-         "takes": "list of PublicUser",
+         "takes": "list of objects",
          "required": true
+        },
+        {
+         "name": "data[].lastSignInAt",
+         "takes": "text or null",
+         "required": true
+        },
+        {
+         "name": "data[].sessions",
+         "takes": "number",
+         "required": true
+        },
+        {
+         "name": "data[].apiKeys",
+         "takes": "number",
+         "required": true
+        },
+        {
+         "name": "data[].id",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data[].username",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data[].email",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data[].role",
+         "takes": "admin, analyst or viewer",
+         "required": true
+        },
+        {
+         "name": "data[].displayName",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data[].createdAt",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data[].updatedAt",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data[].authMethod",
+         "takes": "local or sso",
+         "required": true
+        },
+        {
+         "name": "data[].status",
+         "takes": "disabled or active",
+         "required": true
+        },
+        {
+         "name": "data[].ssoProvider",
+         "takes": "text",
+         "required": false
         },
         {
          "name": "total",
@@ -5779,71 +5804,6 @@
         }
        ],
        "codes": []
-      }
-     ]
-    },
-    {
-     "method": "POST",
-     "path": "/api/v1/users",
-     "role": "admin",
-     "says": "Create an account.",
-     "query": [],
-     "body": [
-      {
-       "name": "username",
-       "takes": "text, 3 to 64 characters",
-       "required": true
-      },
-      {
-       "name": "email",
-       "takes": "email address",
-       "required": true
-      },
-      {
-       "name": "password",
-       "takes": "text, 12 to 1024 characters",
-       "required": true
-      },
-      {
-       "name": "role",
-       "takes": "admin, analyst or viewer",
-       "required": false
-      },
-      {
-       "name": "displayName",
-       "takes": "text, at most 128 characters",
-       "required": false
-      }
-     ],
-     "answers": [
-      {
-       "status": 201,
-       "media": [
-        "application/json"
-       ],
-       "fields": [
-        {
-         "name": "data",
-         "takes": "PublicUser",
-         "required": true
-        }
-       ],
-       "codes": []
-      },
-      {
-       "status": 400,
-       "media": [],
-       "fields": [],
-       "codes": []
-      },
-      {
-       "status": 409,
-       "media": [],
-       "fields": [],
-       "codes": [
-        "EMAIL_TAKEN",
-        "USERNAME_TAKEN"
-       ]
       }
      ]
     },
@@ -5863,58 +5823,8 @@
        "fields": [
         {
          "name": "data",
-         "takes": "object",
+         "takes": "PublicUser",
          "required": true
-        },
-        {
-         "name": "data.id",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data.username",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data.email",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data.role",
-         "takes": "admin, analyst or viewer",
-         "required": true
-        },
-        {
-         "name": "data.displayName",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data.createdAt",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data.updatedAt",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data.authMethod",
-         "takes": "local or sso",
-         "required": true
-        },
-        {
-         "name": "data.status",
-         "takes": "disabled, active or pending",
-         "required": true
-        },
-        {
-         "name": "data.ssoProvider",
-         "takes": "text",
-         "required": false
         }
        ],
        "codes": []
@@ -5931,7 +5841,7 @@
      "method": "PUT",
      "path": "/api/v1/users/:id",
      "role": "admin",
-     "says": "Change an account, its role or its password, or disable it. Each of those three ends its sessions. You cannot lower or disable your own.",
+     "says": "Change an account’s names or its role, or disable it. A new role and disabling end its sessions. You cannot lower or disable your own.",
      "query": [],
      "body": [
       {
@@ -5942,11 +5852,6 @@
       {
        "name": "email",
        "takes": "email address",
-       "required": false
-      },
-      {
-       "name": "password",
-       "takes": "text, 12 to 1024 characters",
        "required": false
       },
       {
@@ -5961,7 +5866,7 @@
       },
       {
        "name": "status",
-       "takes": "active, disabled or pending",
+       "takes": "active or disabled",
        "required": false
       }
      ],
@@ -5994,7 +5899,6 @@
         "EMAIL_TAKEN",
         "LAST_ADMIN",
         "OWN_ACCOUNT",
-        "SSO_ACCOUNT",
         "USERNAME_TAKEN"
        ]
       }
@@ -6050,18 +5954,12 @@
      ]
     },
     {
-     "method": "PUT",
-     "path": "/api/v1/users/:id/reset-password",
+     "method": "GET",
+     "path": "/api/v1/users/:id/access",
      "role": "admin",
-     "says": "Give an account a new password. Its sessions end.",
+     "says": "What an account can get in with now: each open session and each API key. End one with `DELETE /api/v1/auth/sessions/{id}`, revoke the other with `DELETE /api/v1/api-keys/{id}`.",
      "query": [],
-     "body": [
-      {
-       "name": "password",
-       "takes": "text, 12 to 1024 characters",
-       "required": true
-      }
-     ],
+     "body": [],
      "answers": [
       {
        "status": 200,
@@ -6071,21 +5969,67 @@
        "fields": [
         {
          "name": "data",
-         "takes": "PublicUser",
+         "takes": "object",
          "required": true
         },
         {
-         "name": "message",
+         "name": "data.sessions",
+         "takes": "list of OpenSession",
+         "required": true
+        },
+        {
+         "name": "data.apiKeys",
+         "takes": "list of objects",
+         "required": true
+        },
+        {
+         "name": "data.apiKeys[].owner",
          "takes": "text",
          "required": true
+        },
+        {
+         "name": "data.apiKeys[].id",
+         "takes": "text",
+         "required": true,
+         "says": "Unique identifier for this key entry."
+        },
+        {
+         "name": "data.apiKeys[].name",
+         "takes": "text",
+         "required": true,
+         "says": "Human-readable name / description."
+        },
+        {
+         "name": "data.apiKeys[].userId",
+         "takes": "text",
+         "required": true,
+         "says": "The user who owns this key."
+        },
+        {
+         "name": "data.apiKeys[].role",
+         "takes": "admin, analyst or viewer",
+         "required": true,
+         "says": "Role granted when authenticating with this key."
+        },
+        {
+         "name": "data.apiKeys[].createdAt",
+         "takes": "text",
+         "required": true,
+         "says": "ISO-8601 timestamp of when the key was created."
+        },
+        {
+         "name": "data.apiKeys[].lastUsedAt",
+         "takes": "text or null",
+         "required": true,
+         "says": "ISO-8601 timestamp of the most recent successful validation."
+        },
+        {
+         "name": "data.apiKeys[].expiresAt",
+         "takes": "text or null",
+         "required": true,
+         "says": "Optional ISO-8601 expiry timestamp. `null` means no expiry."
         }
        ],
-       "codes": []
-      },
-      {
-       "status": 400,
-       "media": [],
-       "fields": [],
        "codes": []
       },
       {
@@ -6093,13 +6037,119 @@
        "media": [],
        "fields": [],
        "codes": []
+      }
+     ]
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/v1/users/:id/sessions",
+     "role": "admin",
+     "says": "Sign an account out of every browser it is signed in to. Its API keys go on working.",
+     "query": [],
+     "body": [],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "data",
+         "takes": "object",
+         "required": true
+        },
+        {
+         "name": "data.revoked",
+         "takes": "number",
+         "required": true
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 404,
+       "media": [],
+       "fields": [],
+       "codes": []
+      }
+     ]
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/users/:id/password-link",
+     "role": "admin",
+     "says": "A link by which the person of an account chooses a new password, good for a day and for one use, in place of any the account had. Their password works until then. The link’s token is in this answer and never again.",
+     "query": [],
+     "body": [],
+     "answers": [
+      {
+       "status": 201,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "data",
+         "takes": "object",
+         "required": true
+        },
+        {
+         "name": "data.id",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data.userId",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data.createdAt",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data.expiresAt",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data.token",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data.url",
+         "takes": "text or null",
+         "required": true
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 404,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "LINK_UNKNOWN"
+       ]
       },
       {
        "status": 409,
        "media": [],
        "fields": [],
        "codes": [
+        "ACCOUNT_DISABLED",
         "SSO_ACCOUNT"
+       ]
+      },
+      {
+       "status": 410,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "LINK_EXPIRED"
        ]
       }
      ]
@@ -6108,7 +6158,7 @@
      "method": "GET",
      "path": "/api/v1/invites",
      "role": "admin",
-     "says": "The invitations, and which were accepted.",
+     "says": "The invitations nobody has used yet, and those that ran out in the last month.",
      "query": [],
      "body": [],
      "answers": [
@@ -6124,22 +6174,7 @@
          "required": true
         },
         {
-         "name": "data[].status",
-         "takes": "accepted, pending or expired",
-         "required": true
-        },
-        {
          "name": "data[].id",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data[].expiresAt",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data[].createdAt",
          "takes": "text",
          "required": true
         },
@@ -6155,13 +6190,23 @@
         },
         {
          "name": "data[].invitedBy",
+         "takes": "text or null",
+         "required": true
+        },
+        {
+         "name": "data[].status",
+         "takes": "expired or pending",
+         "required": true
+        },
+        {
+         "name": "data[].createdAt",
          "takes": "text",
          "required": true
         },
         {
-         "name": "data[].acceptedAt",
+         "name": "data[].expiresAt",
          "takes": "text",
-         "required": false
+         "required": true
         },
         {
          "name": "total",
@@ -6177,7 +6222,7 @@
      "method": "POST",
      "path": "/api/v1/invites",
      "role": "admin",
-     "says": "Create an invitation for an email address, with a role, good for 7 days. No email is sent: its token is in this answer and never again.",
+     "says": "Invite an email address, with a role: a link good for 7 days and for one use, in place of any the address had. No email is sent: the link is in this answer and never again.",
      "query": [],
      "body": [
       {
@@ -6209,22 +6254,12 @@
          "required": true
         },
         {
-         "name": "data.status",
-         "takes": "accepted, pending or expired",
+         "name": "data.url",
+         "takes": "text or null",
          "required": true
         },
         {
          "name": "data.id",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data.expiresAt",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data.createdAt",
          "takes": "text",
          "required": true
         },
@@ -6240,28 +6275,50 @@
         },
         {
          "name": "data.invitedBy",
+         "takes": "text or null",
+         "required": true
+        },
+        {
+         "name": "data.status",
+         "takes": "expired or pending",
+         "required": true
+        },
+        {
+         "name": "data.createdAt",
          "takes": "text",
          "required": true
         },
         {
-         "name": "data.acceptedAt",
+         "name": "data.expiresAt",
          "takes": "text",
-         "required": false
+         "required": true
         }
        ],
        "codes": []
       },
       {
-       "status": 400,
+       "status": 404,
        "media": [],
        "fields": [],
-       "codes": []
+       "codes": [
+        "LINK_UNKNOWN"
+       ]
       },
       {
        "status": 409,
        "media": [],
        "fields": [],
-       "codes": []
+       "codes": [
+        "EMAIL_TAKEN"
+       ]
+      },
+      {
+       "status": 410,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "LINK_EXPIRED"
+       ]
       }
      ]
     },
@@ -6269,7 +6326,7 @@
      "method": "DELETE",
      "path": "/api/v1/invites/:id",
      "role": "admin",
-     "says": "Withdraw an invitation.",
+     "says": "Withdraw an invitation: its link stops working.",
      "query": [],
      "body": [],
      "answers": [
@@ -6298,12 +6355,6 @@
        "codes": []
       },
       {
-       "status": 400,
-       "media": [],
-       "fields": [],
-       "codes": []
-      },
-      {
        "status": 404,
        "media": [],
        "fields": [],
@@ -6312,12 +6363,19 @@
      ]
     },
     {
-     "method": "GET",
-     "path": "/api/v1/invites/:token/validate",
+     "method": "POST",
+     "path": "/api/v1/links/open",
      "role": "public",
-     "says": "Whether an invitation can still be accepted, and for which email and role.",
+     "says": "What a link is for: to join (`join`) or to choose a new password (`password`), and for whom. Asking does not use it.",
      "query": [],
-     "body": [],
+     "body": [
+      {
+       "name": "token",
+       "takes": "text, at most 256 characters",
+       "required": true,
+       "says": "What follows the # in the link"
+      }
+     ],
      "answers": [
       {
        "status": 200,
@@ -6331,6 +6389,11 @@
          "required": true
         },
         {
+         "name": "data.kind",
+         "takes": "join or password",
+         "required": true
+        },
+        {
          "name": "data.email",
          "takes": "text",
          "required": true
@@ -6338,6 +6401,11 @@
         {
          "name": "data.role",
          "takes": "admin, analyst or viewer",
+         "required": true
+        },
+        {
+         "name": "data.username",
+         "takes": "text or null",
          "required": true
         },
         {
@@ -6349,36 +6417,44 @@
        "codes": []
       },
       {
-       "status": 400,
-       "media": [],
-       "fields": [],
-       "codes": []
-      },
-      {
        "status": 404,
        "media": [],
        "fields": [],
-       "codes": []
+       "codes": [
+        "LINK_UNKNOWN"
+       ]
+      },
+      {
+       "status": 409,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "ACCOUNT_DISABLED",
+        "SSO_ACCOUNT"
+       ]
       },
       {
        "status": 410,
        "media": [],
        "fields": [],
-       "codes": []
+       "codes": [
+        "LINK_EXPIRED"
+       ]
       }
      ]
     },
     {
      "method": "POST",
-     "path": "/api/v1/invites/:token/accept",
+     "path": "/api/v1/links/use",
      "role": "public",
-     "says": "Accept an invitation: create the account and sign in.",
+     "says": "Use a link: choose a password, and a username when joining. The account is made, or its sessions end, and it is signed in.",
      "query": [],
      "body": [
       {
-       "name": "username",
-       "takes": "text, 3 to 64 characters",
-       "required": true
+       "name": "token",
+       "takes": "text, at most 256 characters",
+       "required": true,
+       "says": "What follows the # in the link"
       },
       {
        "name": "password",
@@ -6386,9 +6462,16 @@
        "required": true
       },
       {
+       "name": "username",
+       "takes": "text, 3 to 64 characters",
+       "required": false,
+       "says": "Needed by an invitation, which makes an account; not read otherwise"
+      },
+      {
        "name": "displayName",
        "takes": "text, at most 128 characters",
-       "required": false
+       "required": false,
+       "says": "With an invitation: the name shown, the username when not given"
       }
      ],
      "answers": [
@@ -6426,14 +6509,18 @@
        "status": 404,
        "media": [],
        "fields": [],
-       "codes": []
+       "codes": [
+        "LINK_UNKNOWN"
+       ]
       },
       {
        "status": 409,
        "media": [],
        "fields": [],
        "codes": [
+        "ACCOUNT_DISABLED",
         "EMAIL_TAKEN",
+        "SSO_ACCOUNT",
         "USERNAME_TAKEN"
        ]
       },
@@ -6441,7 +6528,9 @@
        "status": 410,
        "media": [],
        "fields": [],
-       "codes": []
+       "codes": [
+        "LINK_EXPIRED"
+       ]
       }
      ]
     },
@@ -7109,87 +7198,6 @@
          "required": true
         }
        ],
-       "codes": []
-      }
-     ]
-    },
-    {
-     "method": "GET",
-     "path": "/api/v1/sso/sessions",
-     "role": "admin",
-     "says": "The sessions opened by single sign-on.",
-     "query": [],
-     "body": [],
-     "answers": [
-      {
-       "status": 200,
-       "media": [
-        "application/json"
-       ],
-       "fields": [
-        {
-         "name": "data",
-         "takes": "list of objects",
-         "required": true
-        },
-        {
-         "name": "data[].sessionId",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data[].userId",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data[].email",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data[].provider",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data[].createdAt",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data[].expiresAt",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "total",
-         "takes": "number",
-         "required": true
-        }
-       ],
-       "codes": []
-      }
-     ]
-    },
-    {
-     "method": "DELETE",
-     "path": "/api/v1/sso/sessions/:id",
-     "role": "admin",
-     "says": "End one of them.",
-     "query": [],
-     "body": [],
-     "answers": [
-      {
-       "status": 204,
-       "media": [],
-       "fields": [],
-       "codes": []
-      },
-      {
-       "status": 404,
-       "media": [],
-       "fields": [],
        "codes": []
       }
      ]
@@ -10064,6 +10072,60 @@
    ]
   },
   {
+   "name": "OpenSession",
+   "says": "A browser or a device signed in to an account.",
+   "of": [],
+   "fields": [
+    {
+     "name": "id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "created_at",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "last_seen_at",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "expires_at",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "ip_address",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "user_agent",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "method",
+     "takes": "link, password, sso, setup or invite",
+     "required": true
+    },
+    {
+     "name": "provider",
+     "takes": "text or null",
+     "required": true,
+     "says": "The identity provider of an SSO sign-in."
+    },
+    {
+     "name": "current",
+     "takes": "true or false",
+     "required": true,
+     "says": "Whether it is the session this was asked with."
+    }
+   ]
+  },
+  {
    "name": "Opportunity",
    "of": [],
    "fields": [
@@ -11202,7 +11264,7 @@
     },
     {
      "name": "role",
-     "takes": "text",
+     "takes": "admin, analyst or viewer",
      "required": true
     },
     {
@@ -11222,12 +11284,12 @@
     },
     {
      "name": "authMethod",
-     "takes": "text",
+     "takes": "local or sso",
      "required": true
     },
     {
      "name": "status",
-     "takes": "text",
+     "takes": "disabled or active",
      "required": true
     },
     {

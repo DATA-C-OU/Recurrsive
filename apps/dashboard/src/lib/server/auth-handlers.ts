@@ -40,7 +40,7 @@ function crossSite(): NextResponse {
 }
 
 /**
- * Forward a credential exchange (login, first-run setup, invite acceptance)
+ * Forward a credential exchange (login, first-run setup, a link that lets a person in)
  * to the API server. On success the returned session JWT is stored in the
  * HttpOnly cookie and removed from the body sent to the browser.
  */

@@ -1259,8 +1259,8 @@ Fastify 5. `createServer()` in `src/index.ts`:
   words whether or not the route catches it. Any other 5xx answer never
   carries an error's own text. The global
   handler and `sendError` (for routes that catch) log the detail
-  under the request's id (the address with its credentials, such as an
-  invite's token, redacted) and answer what failed with that id; a guard test
+  under the request's id (the address with its credentials
+  redacted) and answer what failed with that id; a guard test
   reads every source file's syntax tree and refuses a caught error in a 5xx
   reply body (another 5xx may name one only for an error class written to be
   read, such as `SSOConfigurationError`).

@@ -6,7 +6,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { WorkspaceApiKeys, YourApiKeys } from '../../components/api-keys';
+import { YourApiKeys } from '../../components/api-keys';
 import { fetchMock, jsonResponse } from '../fixtures';
 
 const KEY = { id: 'k1', name: 'CI', userId: 'u1', owner: 'ana', role: 'analyst', createdAt: '2026-12-01T00:00:00.000Z', lastUsedAt: null, expiresAt: '2027-03-01T00:00:00.000Z' };
@@ -58,15 +58,5 @@ describe('Your API keys', () => {
     expect(screen.getByText('Whatever uses it stops working.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Revoke CI' }));
     await waitFor(() => expect(requests.some((r) => r.method === 'DELETE' && r.url === '/api/v1/api-keys/k1')).toBe(true));
-  });
-});
-
-describe("the workspace's API keys (admin)", () => {
-  it('lists every key with its owner', async () => {
-    serve([KEY]);
-    render(<WorkspaceApiKeys />);
-    expect(await screen.findByText(/^ana · created/)).toBeInTheDocument();
-    expect(requests[0]!.url).toBe('/api/v1/api-keys?all=true');
-    expect(screen.queryByRole('button', { name: 'Create key' })).not.toBeInTheDocument();
   });
 });

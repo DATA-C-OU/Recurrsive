@@ -17,12 +17,11 @@ import { createToken, issueSessionToken, authMiddleware } from '../middleware/au
 import type { AuthUser } from '../middleware/auth.js';
 import { type ApiKeyInfo, findApiKey, generateApiKey, listApiKeys, MAX_API_KEYS_PER_USER, revokeApiKey } from '../middleware/api-keys.js';
 import type { Role } from '../middleware/rbac.js';
-import { accountMayAct, authenticateUser, findAccountByLogin, findUserById } from '../middleware/users.js';
-import { hashPassword, verifyPassword } from '../middleware/passwords.js';
-import { store } from '../store.js';
+import { accountMayAct, authenticateUser, findAccountByLogin, findUserById, setPassword } from '../middleware/users.js';
+import { forgetLinksOf } from '../middleware/links.js';
+import { verifyPassword } from '../middleware/passwords.js';
 import * as S from '../schemas.js';
-import type { User } from '../middleware/users.js';
-import { getSession, listUserSessions, revokeSession, revokeUserSessions } from '../middleware/sessions.js';
+import { getSession, openSessions, revokeSession, revokeUserSessions, sessionShown } from '../middleware/sessions.js';
 import { loginRetryAfter, recordLoginFailure, recordLoginSuccess, throttleSubject } from '../middleware/login-throttle.js';
 import { issueSocketTicket, SOCKET_TICKET_TTL_SECONDS } from '../ws/tickets.js';
 
@@ -363,14 +362,9 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     }
     recordLoginSuccess(subject, request.ip);
 
-    // Hash and save the new password
-    const { hash, salt } = await hashPassword(newPassword);
-    storeUser.passwordHash = hash;
-    storeUser.passwordSalt = salt;
-    storeUser.updatedAt = new Date().toISOString();
-    await store.set<User>('users', storeUser.id, storeUser);
-    // Sign out every other session; the one that changed the password stays.
-    await revokeUserSessions(storeUser.id, user.sessionId);
+    // Every other session ends, and any link to a new password; the session that changed it stays
+    await setPassword(storeUser.id, newPassword, user.sessionId);
+    await forgetLinksOf(storeUser.id);
 
     logger.info(`User '${user.id}' changed their password`);
     return reply.status(200).send({
@@ -387,22 +381,10 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     preHandler: authMiddleware,
   }, async (request, reply) => {
     const user = (request as typeof request & { user: AuthUser }).user;
-    const sessions = await listUserSessions(user.id);
-    return reply.status(200).send({
-      data: sessions.map((s) => ({
-        id: s.id,
-        created_at: s.createdAt,
-        last_seen_at: s.lastSeenAt,
-        expires_at: s.expiresAt,
-        ip_address: s.ip,
-        user_agent: s.userAgent,
-        method: s.method,
-        current: s.id === user.sessionId,
-      })),
-    });
+    return reply.status(200).send({ data: (await openSessions(user.id)).map((s) => sessionShown(s, user.sessionId)) });
   });
 
-  // DELETE /api/v1/auth/sessions/:id — sign out one of your own sessions
+  // DELETE /api/v1/auth/sessions/:id — sign out one of your own sessions, or (admins) of anyone's
   app.delete<{ Params: { id: string } }>('/api/v1/auth/sessions/:id', {
     preHandler: authMiddleware,
   }, async (request, reply) => {

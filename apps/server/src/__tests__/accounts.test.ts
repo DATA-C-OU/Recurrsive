@@ -10,7 +10,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
-import { AccountConflictError, createUser, deleteUser, findOrCreateSSOUser, findUserByEmail, findUserById, findUserByUsername, listUsers, updateUser } from '../middleware/users.js';
+import { AccountConflictError, createUser, deleteUser, findOrCreateSSOUser, findUserByEmail, findUserById, findUserByUsername, listUsers, setPassword, updateUser } from '../middleware/users.js';
 import { clearLoginThrottle } from '../middleware/login-throttle.js';
 import { activeSession, startSession } from '../middleware/sessions.js';
 import { issueSessionToken } from '../middleware/auth.js';
@@ -35,6 +35,10 @@ async function tokenOf(username: string): Promise<string> {
   return res.json().data.token as string;
 }
 
+/** The token of an invitation for an address, and what its holder gets by using it. */
+const invite = async (email: string) => (await app.inject({ method: 'POST', url: '/api/v1/invites', headers: operator, payload: { email, role: 'viewer' } })).json().data.token as string;
+const join = (token: string, username: string) => app.inject({ method: 'POST', url: '/api/v1/links/use', payload: { token, username, password: PASSWORD } });
+
 const put = (id: string, payload: Record<string, unknown>, headers = operator) =>
   app.inject({ method: 'PUT', url: `/api/v1/users/${id}`, headers, payload });
 const del = (id: string, headers = operator) => app.inject({ method: 'DELETE', url: `/api/v1/users/${id}`, headers });
@@ -50,23 +54,15 @@ afterAll(async () => {
 
 describe('one email, one account', () => {
   it('refuses a second account for an email with 409, whatever its case', async () => {
-    const first = await app.inject({
-      method: 'POST', url: '/api/v1/users', headers: operator,
-      payload: { username: 'ada', email: 'Ada.Lovelace@example.com', password: PASSWORD, role: 'viewer' },
-    });
+    const first = await join(await invite('Ada.Lovelace@example.com'), 'ada');
     expect(first.statusCode, first.body).toBe(201);
 
-    const again = await app.inject({
-      method: 'POST', url: '/api/v1/users', headers: operator,
-      payload: { username: 'ada2', email: 'ada.lovelace@EXAMPLE.com', password: PASSWORD, role: 'viewer' },
-    });
+    const again = await app.inject({ method: 'POST', url: '/api/v1/invites', headers: operator, payload: { email: 'ada.lovelace@EXAMPLE.com', role: 'viewer' } });
     expect(again.statusCode, again.body).toBe(409);
     expect(again.json()).toMatchObject({ code: 'EMAIL_TAKEN' });
+    await expect(createUser({ username: 'ada2', email: 'ada.lovelace@EXAMPLE.com', password: PASSWORD })).rejects.toMatchObject({ code: 'EMAIL_TAKEN' });
     // The refused attempt left nothing behind: the username it asked for is still free
-    const retry = await app.inject({
-      method: 'POST', url: '/api/v1/users', headers: operator,
-      payload: { username: 'ada2', email: 'ada2@example.com', password: PASSWORD, role: 'viewer' },
-    });
+    const retry = await join(await invite('ada2@example.com'), 'ada2');
     expect(retry.statusCode, retry.body).toBe(201);
 
     expect((await findUserByEmail('ADA.LOVELACE@example.com'))?.username).toBe('ada');
@@ -158,12 +154,9 @@ describe('deleting an account', () => {
     expect((await listUsers()).some((u) => u.id === leaver.id)).toBe(false);
 
     // The same person can be given an account again
-    const back = await app.inject({
-      method: 'POST', url: '/api/v1/users', headers: operator,
-      payload: { username: 'leaver', email: 'leaver@example.com', password: PASSWORD, role: 'viewer' },
-    });
+    const back = await join(await invite('leaver@example.com'), 'leaver');
     expect(back.statusCode, back.body).toBe(201);
-    expect(back.json().data.id).not.toBe(leaver.id);
+    expect(back.json().data.user.id).not.toBe(leaver.id);
     expect((await del('no-such-user')).statusCode).toBe(404);
   });
 });
@@ -192,12 +185,10 @@ describe('accounts that sign in through SSO', () => {
 
   it('has no password: none can be set, and none signs it in', async () => {
     const sam = (await findUserByEmail('sam@example.com'))!;
-    const set = await put(sam.id, { password: PASSWORD });
-    expect(set.statusCode, set.body).toBe(409);
-    expect(set.json()).toMatchObject({ code: 'SSO_ACCOUNT' });
-    const reset = await app.inject({ method: 'PUT', url: `/api/v1/users/${sam.id}/reset-password`, headers: operator, payload: { password: PASSWORD } });
-    expect(reset.statusCode, reset.body).toBe(409);
-    expect(reset.json()).toMatchObject({ code: 'SSO_ACCOUNT' });
+    const link = await app.inject({ method: 'POST', url: `/api/v1/users/${sam.id}/password-link`, headers: operator });
+    expect(link.statusCode, link.body).toBe(409);
+    expect(link.json()).toMatchObject({ code: 'SSO_ACCOUNT' });
+    await expect(setPassword(sam.id, PASSWORD)).rejects.toMatchObject({ code: 'SSO_ACCOUNT' });
     expect((await login(sam.username, 'SSO_AUTH_ONLY')).statusCode).toBe(401);
     expect((await login('sam@example.com', PASSWORD)).statusCode).toBe(401);
   });

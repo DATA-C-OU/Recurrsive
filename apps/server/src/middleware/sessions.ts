@@ -17,6 +17,8 @@ import { store } from '../store.js';
 import type { Role } from './rbac.js';
 
 const TABLE = 'auth_sessions';
+/** When each account last signed in, kept beside the accounts: a sign-in must not write over a change to its account made meanwhile. */
+const LAST_SIGN_INS = 'last_sign_ins';
 const LAST_SEEN_RESOLUTION_MS = 60_000;
 
 export interface Session {
@@ -29,7 +31,8 @@ export interface Session {
   expiresAt: string;
   ip: string;
   userAgent: string;
-  method: 'password' | 'sso' | 'setup' | 'invite';
+  /** By a password, an identity provider, first-run setup, an invitation, or a link to a new password. */
+  method: 'password' | 'sso' | 'setup' | 'invite' | 'link';
   /** The identity provider of an SSO sign-in. */
   provider?: string;
   revokedAt?: string;
@@ -61,7 +64,19 @@ export async function startSession(
     ...(provider ? { provider } : {}),
   };
   await store.set<Session>(TABLE, session.id, session);
+  await store.set<string>(LAST_SIGN_INS, user.id, session.createdAt);
   return session;
+}
+
+/** When each account last signed in, by its id. */
+export async function lastSignIns(): Promise<Map<string, string>> {
+  return new Map(await store.entries<string>(LAST_SIGN_INS));
+}
+
+/** Nothing is kept of an account's sessions: it was deleted. */
+export async function forgetSessionsOf(userId: string): Promise<void> {
+  await revokeUserSessions(userId);
+  await store.delete(LAST_SIGN_INS, userId);
 }
 
 /** The session if it is valid now. Reads only: "last seen" is when the person last asked for something. */
@@ -106,14 +121,35 @@ export function revokeUserSessions(userId: string, keep?: string): Promise<numbe
   return revokeSessions((s) => s.userId === userId && s.id !== keep);
 }
 
-/** Live sessions of a user, newest first. */
-export async function listUserSessions(userId: string): Promise<Session[]> {
+/** The sessions that are open, of everyone or of one account, the last used first. */
+export async function openSessions(userId?: string): Promise<Session[]> {
   const now = Date.now();
-  const live: Session[] = [];
-  for (const s of await store.all<Session>(TABLE)) {
-    if (s.userId === userId && !s.revokedAt && Date.parse(s.expiresAt) > now) live.push(s);
-  }
-  return live.sort((a, b) => inTextOrder(b.lastSeenAt, a.lastSeenAt));
+  return (await store.all<Session>(TABLE))
+    .filter((s) => (userId === undefined || s.userId === userId) && !s.revokedAt && Date.parse(s.expiresAt) > now)
+    .sort((a, b) => inTextOrder(b.lastSeenAt, a.lastSeenAt));
+}
+
+/** A browser or a device signed in to an account. */
+export interface OpenSession {
+  id: string;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  ip_address: string;
+  user_agent: string;
+  method: Session['method'];
+  /** The identity provider of an SSO sign-in. */
+  provider: string | null;
+  /** Whether it is the session this was asked with. */
+  current: boolean;
+}
+
+/** A session as the API shows it. @param current - The one that asks. */
+export function sessionShown(s: Session, current: string | undefined): OpenSession {
+  return {
+    id: s.id, created_at: s.createdAt, last_seen_at: s.lastSeenAt, expires_at: s.expiresAt,
+    ip_address: s.ip, user_agent: s.userAgent, method: s.method, provider: s.provider ?? null, current: s.id === current,
+  };
 }
 
 /** How long an ended session (revoked or expired) is kept before it is pruned. */

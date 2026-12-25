@@ -198,6 +198,8 @@ export {
   redactSecretLines,
   Logger,
   createLogger,
+  logLevel,
+  LOG_LEVELS,
   type LogLevel,
   type LogEntry,
   type LoggerOptions,

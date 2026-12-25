@@ -9,7 +9,7 @@
  * @packageDocumentation
  */
 
-import { plural } from '@recurrsive/core';
+import { logLevel, plural } from '@recurrsive/core';
 import { projects } from './project-states.js';
 import { BlockList, isIP } from 'node:net';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -31,6 +31,7 @@ import { assertSecureConfig } from './config/security.js';
 import { assertLimits } from './config/limits.js';
 import { store } from './store.js';
 import { registerEventDispatch, flushEventDispatch } from './deliveries/dispatch.js';
+import { pruneLinks } from './middleware/links.js';
 import { pruneEndedSessions } from './middleware/sessions.js';
 import { allowJobs, stopJobs } from './worker-job.js';
 import { settleBackground } from './background.js';
@@ -143,9 +144,10 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
 
   const app = Fastify({
     logger: options?.logger === false ? false : {
+      level: logLevel(),
       ...(typeof options?.logger === 'object' ? { stream: options.logger } : {}),
       serializers: {
-        // Credentials never reach the logs: the event stream's ?ticket=, an invite link's token
+        // Credentials never reach the logs: the event stream's ?ticket=
         req: (req: { method?: string; url?: string; hostname?: string; ip?: string }) => ({
           method: req.method, url: redactRequestUrl(req.url ?? ''), hostname: req.hostname, remoteAddress: req.ip,
         }),
@@ -260,9 +262,9 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   // Outbound events: webhooks and tracked issues, for analyses, outcomes and decisions
   const stopEventDispatch = registerEventDispatch();
 
-  // Sessions that ended more than a day ago are pruned every hour (and at boot, by recoverAfterRestart)
+  // Sessions that ended more than a day ago, and links that ran out a month ago, are pruned every hour (and at boot, by recoverAfterRestart)
   const pruning = setInterval(() => {
-    pruneEndedSessions().catch((err: unknown) => app.log.warn(`Could not prune ended sessions: ${err instanceof Error ? err.message : String(err)}`));
+    Promise.all([pruneEndedSessions(), pruneLinks()]).catch((err: unknown) => app.log.warn(`Could not prune ended sessions and links: ${err instanceof Error ? err.message : String(err)}`));
   }, SESSION_PRUNE_INTERVAL_MS);
   pruning.unref();
 

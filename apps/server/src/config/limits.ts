@@ -10,6 +10,8 @@
  * so a change takes effect at the next restart and tests can set their own.
  */
 
+import { listed, LOG_LEVELS } from '@recurrsive/core';
+
 export interface LimitSpec {
   /** The environment variable. */
   env: string;
@@ -68,14 +70,19 @@ export function limit(name: LimitName, env: NodeJS.ProcessEnv = process.env): nu
   return Number(raw.trim());
 }
 
-/** Every limit set to a value that is not one. */
+/** Every limit set to a value that is not one, and a level of the log that is none. */
 export function limitProblems(env: NodeJS.ProcessEnv = process.env): string[] {
-  return Object.values(LIMITS).flatMap((spec) => limitProblem(spec, env) ?? []);
+  const level = env['LOG_LEVEL'];
+  const noLevel = level !== undefined && level !== '' && !LOG_LEVELS.some((l) => l === level);
+  return [
+    ...Object.values(LIMITS).flatMap((spec) => limitProblem(spec, env) ?? []),
+    ...(noLevel ? [`LOG_LEVEL must be ${listed(LOG_LEVELS, 'or')}; it is "${level}"`] : []),
+  ];
 }
 
 export class LimitConfigError extends Error {
   constructor(readonly problems: string[]) {
-    super(`Refusing to start with invalid limits:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
+    super(`Refusing to start with invalid settings:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
     this.name = 'LimitConfigError';
   }
 }

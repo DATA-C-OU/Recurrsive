@@ -3,8 +3,8 @@
  * Hosting Recurrsive as its documentation says, and using it as the person
  * who does: the commands of docs/DEPLOYMENT.md ("Docker Compose"), run as
  * they are written there, then the first admin made with the token they
- * print, a first repository analyzed, and the live updates its dashboard
- * opens in the browser.
+ * print, a first repository analyzed, the live updates its dashboard opens in
+ * the browser, and that admin let back in once the password is forgotten.
  *
  *   node scripts/self-host.mjs [--keep]
  *
@@ -30,6 +30,13 @@ export function documentedCommands(document = readFileSync(new URL('../docs/DEPL
   const [, block] = /^## Docker Compose\n[\s\S]*?^```bash\n([\s\S]*?)^```/m.exec(document) ?? [];
   if (!block) throw new Error('docs/DEPLOYMENT.md has no commands under "Docker Compose"');
   return block.split('\n').filter((line) => !line.startsWith('git clone ')).join('\n').trim();
+}
+
+/** The command the documentation gives for when nobody can sign in, for this account. */
+export function wayBackIn(who, document = readFileSync(new URL('../docs/DEPLOYMENT.md', import.meta.url), 'utf8')) {
+  const [, command] = /^ *(docker compose exec server .* password-link) \S+$/m.exec(document) ?? [];
+  if (!command) throw new Error('docs/DEPLOYMENT.md has no password-link command');
+  return `${command} ${who}`;
 }
 
 function step(what) {
@@ -87,6 +94,20 @@ export async function firstUse({ server = SERVER, dashboard = DASHBOARD, website
   const { standing } = (await answer('where it stands', `${dashboard}/api/v1/projects/${project.id}`, { headers: asThem })).json().data;
   if (!standing?.open) throw new Error('the analysis found nothing in a repository made of flaws');
   console.log(`  ${standing.summary}`);
+  return account;
+}
+
+/** The admin forgot the password: the link the documented command prints is opened, and a new one chosen by it. */
+export async function backIn({ dashboard = DASHBOARD, account, printed }) {
+  step('The only admin, whose password is forgotten, gets back in');
+  const token = /#([0-9a-f]{64})/.exec(printed)?.[1];
+  if (!token) throw new Error(`password-link printed no link: ${printed.slice(0, 300)}`);
+  const page = { origin: dashboard };
+  const { data } = (await answer('what the link is for', `${dashboard}/api/v1/links/open`, sending({ token }, page))).json();
+  if (data.kind !== 'password' || data.username !== account.username) throw new Error(`the link is for ${data.kind} of ${data.username}`);
+  const password = `${crypto.randomUUID()}bB2`;
+  await answer('the link', `${dashboard}/api/auth/link`, sending({ token, password }, page));
+  await answer('signing in', `${dashboard}/api/auth/login`, sending({ username: account.email, password }, page));
 }
 
 async function main() {
@@ -98,7 +119,10 @@ async function main() {
   try {
     execFileSync('bash', ['-euo', 'pipefail', '-c', commands], { cwd: ROOT, env, stdio: ['ignore', 'inherit', 'inherit'] });
     const setupToken = [...readFileSync(new URL('../.env', import.meta.url), 'utf8').matchAll(/^SETUP_TOKEN=(.+)$/gm)].at(-1)?.[1];
-    await firstUse({ website: WEBSITE, setupToken, commit });
+    const account = await firstUse({ website: WEBSITE, setupToken, commit });
+    const command = wayBackIn(account.email);
+    console.log(`\n  $ ${command}`);
+    await backIn({ account, printed: execFileSync('bash', ['-euo', 'pipefail', '-c', command], { cwd: ROOT, env, encoding: 'utf8' }) });
     console.log('\n✓ Hosted as documented, and used.');
   } catch (err) {
     console.error(`\n✗ ${err instanceof Error ? err.message : String(err)}`);

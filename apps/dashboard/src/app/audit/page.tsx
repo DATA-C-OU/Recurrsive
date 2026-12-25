@@ -13,7 +13,7 @@ import { Page, inputClass } from "@/components/page";
 import { Pager } from "@/components/pager";
 import { DataView, EmptyState } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
-import { getAuditLog, getUsers } from "@/lib/api";
+import { getAuditLog, getPeople } from "@/lib/api";
 import { auditLine } from "@/lib/audit";
 import { formatDateTime } from "@/lib/format";
 import { useProjects } from "@/lib/projects-context";
@@ -29,7 +29,7 @@ export default function AuditPage() {
   const [kind, setKind] = useState<string>("changes");
   const [userId, setUserId] = useState("");
   const [offset, setOffset] = useState(0);
-  const users = useApi(() => getUsers(), []);
+  const users = useApi(() => getPeople(), []);
   const { projects } = useProjects();
   const log = useApi(
     () => getAuditLog({ kind: kind || undefined, userId: userId || undefined, limit: PAGE_SIZE, offset }),

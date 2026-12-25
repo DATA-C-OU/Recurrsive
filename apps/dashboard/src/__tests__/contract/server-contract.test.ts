@@ -24,6 +24,7 @@ import { join, resolve } from 'node:path';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createServer } from '@recurrsive/server';
 import { issueSessionToken } from '@recurrsive/server/dist/middleware/auth.js';
+import { generateApiKey } from '@recurrsive/server/dist/middleware/api-keys.js';
 import { createUser as createAccount } from '@recurrsive/server/dist/middleware/users.js';
 import * as api from '@/lib/api';
 import { setProjectScope } from '@/lib/project-selection';
@@ -45,7 +46,7 @@ const NOT_CALLED: Record<string, string> = {
   ruleOf: 'reads an opportunity already fetched; no request',
   reportUrl: 'builds a link the browser downloads; no JSON is read',
   graphExportUrl: 'builds a link the browser downloads; the route is checked in the server\'s graph-limits tests',
-  revokeSsoSession: 'needs a person signed in through a real identity provider',
+  acceptLink: 'goes to the dashboard\'s own /api/auth/link, which keeps the session in a cookie; the server\'s part is checked in its links test',
 };
 
 type Api = typeof api;
@@ -260,18 +261,24 @@ describe('the dashboard\'s API client against the real server', () => {
     await call('deleteWebhook', hook.id);
 
 
-    const user = await call('createUser', { username: 'contract-analyst', email: 'contract-analyst@example.com', password: PASSWORD, role: 'analyst' });
+    // Someone signed in, with a key: what an admin sees of what they can get in with
+    const user = await createAccount({ username: 'contract-analyst', email: 'contract-analyst@example.com', password: PASSWORD, role: 'analyst' });
+    await issueSessionToken({ id: user.id, role: 'analyst', username: user.username }, undefined, 'password');
+    await generateApiKey('theirs', user.id, 'analyst');
+    await call('getPeople');
+    const access = await call('getAccess', user.id);
+    expect([access.sessions.length, access.apiKeys.length]).toEqual([1, 1]);
+    await call('signOutEverywhere', user.id);
     await call('updateUser', user.id, { displayName: 'Contract Analyst' });
-    await call('resetUserPassword', user.id, `${PASSWORD}-2`);
-    await call('getUsers');
+    const link = await call('createPasswordLink', user.id);
+    await call('openLink', link.token);
     await call('deleteUser', user.id);
     const invite = await call('createInvite', 'invited@example.com', 'viewer');
-    await call('validateInvite', invite.token!);
     await call('getInvites');
     await call('revokeInvite', invite.id);
 
     const key = await call('createApiKey', 'contract key');
-    await call('getApiKeys', { all: true });
+    await call('getApiKeys');
     await call('revokeApiKey', key.id);
     await call('getSessions');
     // A second session of the same account, to revoke one and then the others
@@ -306,7 +313,6 @@ describe('the dashboard\'s API client against the real server', () => {
     await call('getSsoSetup');
     await call('getSsoAddresses', 'contract-idp');
     await call('getSsoSignInProviders');
-    await call('getSsoSessions');
     await call('deleteSsoProvider', 'contract-idp');
 
     await call('takeBackup');

@@ -220,6 +220,20 @@ silently. Unset, each has its default (`.env.example`).
 
 ## Accounts and sign-in
 
+- People come in by a link that an admin makes and hands over (People → Invite
+  people; no email is sent), and each chooses their own password by it. A link
+  works once, for a week; asked for again, the new one takes its place. A
+  person who forgot their password gets a link to a new one the same way (their
+  row on People), good for a day. In the address, what lets a person in follows
+  a `#`, which browsers send to no server.
+- **When nobody can sign in** (the only admin forgot their password), whoever
+  runs the server makes that link where it runs:
+
+  ```bash
+  docker compose exec server node dist/bin.js password-link admin@example.com
+  ```
+
+  It takes a username or an email, and names the admins when neither is known.
 - Password guessing is limited. Failed sign-ins are counted over 15 minutes:
   5 for one account from one address, 20 for one account from all addresses,
   20 from one address across all accounts. Past a limit the sign-in answers
@@ -233,9 +247,9 @@ silently. Unset, each has its default (`.env.example`).
   counts are kept in memory, so a restart clears them. A failed sign-in is
   logged with the account's id, or a short keyed hash of what was typed when
   it names no account: never the typed text, which is sometimes a password.
-- Only an active account acts. A `disabled` or `pending` account cannot sign
-  in, and its sessions, token refreshes, API keys and event stream stop
-  working. A session acts with the account's role as it is now; a role an SSO
+- Only an active account acts. A `disabled` account cannot sign in, and its
+  sessions, token refreshes, API keys and event stream stop working. A session
+  acts with the account's role as it is now; a role an SSO
   sign-in changes ends the account's other sessions, as an admin's change does.
 - One email is one account, whatever its case, and an account signs in one
   way: with a password, or through one SSO provider. An SSO sign-in for the
@@ -477,6 +491,8 @@ What holds state, and what a restore needs:
 - **Sign-in answers 429 "Too many failed sign-in attempts"**: the limits under
   "Accounts and sign-in". It ends by itself (`Retry-After` says when); behind a
   proxy without `TRUST_PROXY`, everyone shares one address and one limit.
+- **Nobody can sign in any more**: `password-link`, under "Accounts and
+  sign-in".
 - **The header says "Offline"**: the browser cannot open the event stream.
   Check that `RECURRSIVE_WS_URL` on the dashboard is the server's public
   `wss://…/ws` address and that the proxy in front of the server passes

@@ -47,9 +47,7 @@ describe('setup', () => {
     // make sure "owner" exists for the rest of the suite regardless of which won
     const winner = attempts.find((r) => r.statusCode === 201)!.json().data.user.username as string;
     if (winner !== 'owner') {
-      const t = attempts.find((r) => r.statusCode === 201)!.json().data.token as string;
-      const created = await app.inject({ method: 'POST', url: '/api/v1/users', headers: auth(t), payload: { username: 'owner', email: 'owner@example.test', password: PASSWORD, role: 'admin' } });
-      expect(created.statusCode, created.body).toBe(201);
+      await createUser({ username: 'owner', email: 'owner@example.test', password: PASSWORD, role: 'admin' });
     }
   });
 
@@ -125,7 +123,7 @@ describe('a token acts for the account as it is now', () => {
     expect((await app.inject({ method: 'GET', url: '/api/v1/users', headers: auth(token) })).statusCode).toBe(403);
   });
 
-  it('a pending account acts in no way: no sign-in, no session, no refresh, no API key, no event stream', async () => {
+  it('a disabled account acts in no way, even with a session that was left open: no sign-in, no session, no refresh, no API key, no event stream', async () => {
     const user = await createUser({ username: 'waiting', email: 'waiting@example.test', password: PASSWORD, role: 'analyst' });
     const token = await asOwnerOf('waiting');
     const key = await app.inject({ method: 'POST', url: '/api/v1/api-keys', headers: auth(token), payload: { name: 'ci' } });
@@ -136,7 +134,7 @@ describe('a token acts for the account as it is now', () => {
     expect(await principalIsCurrent({ userId: user.id, sessionId: session })).toBe(true);
 
     const stored = await store.get<Record<string, unknown>>('users', user.id);
-    await store.set('users', user.id, { ...stored, status: 'pending' });
+    await store.set('users', user.id, { ...stored, status: 'disabled' });
 
     expect((await app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { username: 'waiting', password: PASSWORD } })).statusCode).toBe(401);
     expect((await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: auth(token) })).statusCode).toBe(401);

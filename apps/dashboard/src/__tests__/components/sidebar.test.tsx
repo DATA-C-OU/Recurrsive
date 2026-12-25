@@ -30,10 +30,10 @@ describe('Sidebar on workspace pages', () => {
   it('shows the workspace sections by name, and no project page', () => {
     render(<Sidebar />, { wrapper: ProjectsProvider });
     expect(screen.getByText('Recurrsive')).toBeInTheDocument();
-    for (const label of ['Workspace', 'Integrations', 'People']) {
+    for (const label of ['Workspace', 'Integrations', 'Access']) {
       expect(screen.getByRole('region', { name: label })).toBeInTheDocument();
     }
-    for (const label of ['Projects', 'Schedules', 'Rules', 'Settings', 'Webhooks', 'Users', 'SSO', 'Audit trail']) {
+    for (const label of ['Projects', 'Schedules', 'Rules', 'Settings', 'Webhooks', 'People', 'Single sign-on', 'Audit trail']) {
       expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
     }
     for (const projectPage of ['Overview', 'Findings', 'Opportunities', 'History', 'System map']) {
@@ -47,7 +47,7 @@ describe('Sidebar on workspace pages', () => {
     const first = render(<Sidebar />, { wrapper: ProjectsProvider });
     fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
     expect(screen.queryByText('Recurrsive')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Users' })).toHaveAttribute('title', 'Users');
+    expect(screen.getByRole('link', { name: 'People' })).toHaveAttribute('title', 'People');
     first.unmount();
     render(<Sidebar />, { wrapper: ProjectsProvider });
     fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
@@ -65,7 +65,7 @@ describe('Sidebar on workspace pages', () => {
   it('hides admin-only pages from viewers', () => {
     auth.user = { userId: 'u2', username: 'vic', role: 'viewer' };
     render(<Sidebar />, { wrapper: ProjectsProvider });
-    expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'People' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Audit trail' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
   });

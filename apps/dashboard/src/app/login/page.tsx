@@ -94,7 +94,7 @@ export default function LoginPage() {
       <form onSubmit={handleSubmit} className="space-y-4">
         <AuthField
           id="login-username"
-          label="Username"
+          label="Username or email"
           inputProps={{ value: username, onChange: (e) => setUsername(e.target.value), required: true, autoComplete: 'username' }}
         />
         <AuthField
@@ -133,6 +133,7 @@ export default function LoginPage() {
           {submitting ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
+      <p className="mt-4 text-center text-xs text-muted">Forgot your password? An admin of this workspace can make you a link to choose a new one.</p>
       {providers.length > 0 && (
         <div className="mt-6 border-t border-line pt-6" data-testid="sso-providers">
           <p className="mb-3 text-center text-xs text-muted">or with your organization&apos;s account</p>

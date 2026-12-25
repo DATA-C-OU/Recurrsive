@@ -59,7 +59,7 @@ The website must make the product's current operating model clear. Do not imply 
 |---|---|---|---|
 | `/login` | Authenticate a returning person | Clear identity, credential fields, validation, error recovery and supported authentication options | Sign in |
 | `/setup` | Initialize the first workspace/admin where setup is required | Explain why setup is available, constraints, password/security requirements and the effect of creating the first admin | Complete setup |
-| `/invite/[token]` | Accept a workspace invitation | Inviting workspace, intended role, token validity/expiry, account creation or sign-in path | Accept invitation |
+| `/link` | Join by a link, or choose a new password by one | Whom the link is for, the role it gives, until when it works | Choose a password |
 
 Never expose workspace or project content before the server establishes the person's identity and role. An invalid or expired invitation must explain the next available action and must not create a partial account.
 
@@ -73,7 +73,7 @@ Never expose workspace or project content before the server establishes the pers
 | `/settings` | Configure workspace-wide analysis and security behavior | Actual server settings, repository access, external lookups and their data transfer boundary, API keys and backup/restore only when implemented | Change a permitted setting |
 | `/issue-tracking` | Configure an available issue tracker | Provider, connection owner, permissions/scopes, tested connection, error and revoke state | Connect or test an integration |
 | `/webhooks` | Tell a channel or a system what happens | Endpoint identity, event scopes, delivery/auth configuration, last delivery outcome, retry and revoke state | Add or test a webhook |
-| `/users` | Manage workspace membership | Person, identity, role, invitation status and permitted actions | Invite or change a member |
+| `/people` | Decide who can get in | Each person, their role and whether they are signed in; opened, every browser and API key they can get in with; who was invited and is not here yet | Invite people |
 | `/sso` | Configure organization sign-in | Provider/configuration status, domain or identity constraints, validation, enforcement risk and recovery path | Configure and verify SSO |
 | `/audit` | Review security- and workflow-relevant changes | Actor, action, target, time, source and result; filters and export only where implemented | Inspect an event |
 

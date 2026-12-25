@@ -134,9 +134,8 @@ describe('signing in through SSO', () => {
     const me = await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: { authorization: `Bearer ${token}` } });
     expect(me.json().data).toMatchObject({ id: user.id, role: 'viewer' });
     // The session is the browser's: its address and agent, signed in through this provider
-    const sessions = (await app.inject({ method: 'GET', url: '/api/v1/sso/sessions', headers: admin })).json().data;
-    expect(sessions).toHaveLength(1);
-    expect(sessions[0]).toMatchObject({ email: 'Ada@Example.test', provider: 'okta' });
+    const { sessions } = (await app.inject({ method: 'GET', url: `/api/v1/users/${user.id}/access`, headers: admin })).json().data;
+    expect(sessions).toEqual([expect.objectContaining({ method: 'sso', provider: 'okta', current: false })]);
     const own = (await app.inject({ method: 'GET', url: '/api/v1/auth/sessions', headers: { authorization: `Bearer ${token}` } })).json().data;
     expect(own[0]).toMatchObject({ ip_address: '203.0.113.9', user_agent: 'A browser', method: 'sso' });
 

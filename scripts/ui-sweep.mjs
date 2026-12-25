@@ -72,15 +72,15 @@ if (!PUBLIC && (!USER || !PASSWORD)) {
 }
 mkdirSync(join(OUT, 'shots'), { recursive: true });
 
-/** Before signing in. An invitation link that is not valid shows what a person with an expired one sees. */
-const SIGNED_OUT = ['/login', '/invite/not-a-valid-invitation'];
+/** Before signing in. A link that opens nothing shows what a person with one that was used or ran out sees. */
+const SIGNED_OUT = ['/login', '/link#not-a-link'];
 /** A page that is not there: what a person with a mistyped or an old address sees, on the site and in the dashboard. */
 const NOT_THERE = '/no-page-here';
 /**
- * A failed request a page makes on purpose, and handles: the invitation it is shown is not valid; and the page that
+ * A failed request a page makes on purpose, and handles: the link it is shown opens nothing; and the page that
  * is not there, which answers 404 as it should.
  */
-const EXPECTED = [/^4\d\d (GET|POST) \/api\/(auth\/|v1\/)?invites?\/not-a-valid-invitation/, new RegExp(`^404 GET ${NOT_THERE}$`)];
+const EXPECTED = [/^404 POST \/api\/v1\/links\/open$/, new RegExp(`^404 GET ${NOT_THERE}$`)];
 /**
  * The dashboard's pages, read from its one definition of them
  * (apps/dashboard/src/lib/navigation.ts), so a page added there is swept

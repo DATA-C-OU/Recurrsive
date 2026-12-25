@@ -95,6 +95,12 @@ export function recordLoginSuccess(subject: string, address: string): void {
   failures.delete(keysOf(subject, address)[0]!.key);
 }
 
+/** An account's failures, from wherever, no longer count: its password is another now. */
+export function clearFailures(accountId: string): void {
+  const subject = throttleSubject(accountId, '');
+  for (const key of failures.keys()) if (key === `account:${subject}` || key.startsWith(`pair:${subject}|`)) failures.delete(key);
+}
+
 /** Forget every counter (tests, which share one client address). */
 export function clearLoginThrottle(): void {
   failures.clear();

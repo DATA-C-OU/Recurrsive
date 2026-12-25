@@ -2,8 +2,8 @@
 
 /**
  * Workspace settings: how this workspace analyzes, reaches repositories and
- * is deployed, and (admins) every API key in it. Your own password, sessions
- * and keys are under Your account. Deployment values are shown read-only;
+ * is deployed. Your own password, sessions and keys are under Your account,
+ * everyone's under People. Deployment values are shown read-only;
  * the reasoning default and the vulnerability lookup are editable (admin; which analyzers and rules run is on Rules), and every
  * change is saved to the server or reported as failed with its message.
  */
@@ -14,7 +14,6 @@ import { DatabaseBackup, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 import { OnThisPage, Page, Section, Stat, inputClass } from '@/components/page';
 import { ConfirmButton } from '@/components/confirm-button';
-import { WorkspaceApiKeys } from '@/components/api-keys';
 import { DataView, isEmptyList } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
 import {
@@ -38,25 +37,17 @@ import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { ShownOnce } from '@/components/callout';
+import { Feedback, type Result } from '@/components/feedback';
 import { More } from '@/components/opens';
 import { PushDeliveries } from '@/components/push-deliveries';
 import { DASH, formatBytes, formatDateTime, formatMinutes, formatUptime, plural } from '@/lib/format';
-
-function Feedback({ result }: { result: { ok: boolean; message: string } | null }) {
-  if (!result) return null;
-  return (
-    <p role={result.ok ? 'status' : 'alert'} className={`text-sm ${result.ok ? 'text-success' : 'text-danger'}`}>
-      {result.message}
-    </p>
-  );
-}
 
 function RepositoryAccessPanel() {
   const creds = useApi(() => getGitCredentials(), []);
   const [host, setHost] = useState('github.com');
   const [username, setUsername] = useState('');
   const [token, setToken] = useState('');
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -156,7 +147,7 @@ function PushHookPanel() {
   const hook = useApi(() => getPushHook(), []);
   const deliveries = useApi(() => getPushDeliveries(), []);
   const [secret, setSecret] = useState<string | null>(null);
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
 
   async function generate() {
     setResult(null);
@@ -276,7 +267,7 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
   const saved = choicesOf(config);
   const [chosen, setChosen] = useState(saved);
   const [saving, setSaving] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
   const changes: ConfigChanges = Object.fromEntries(Object.entries(chosen).filter(([key, value]) => value !== saved[key as keyof typeof saved]));
   const changed = Object.keys(changes).length > 0;
   const choose = (choice: Partial<typeof chosen>) => setChosen((before) => ({ ...before, ...choice }));
@@ -401,7 +392,7 @@ function DeploymentValues({ config: c }: { config: EffectiveConfig }) {
 function BackupsPanel() {
   const backups = useApi(() => getBackups(), []);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
 
   async function backUp() {
     setBusy(true);
@@ -514,7 +505,6 @@ export default function SettingsPage() {
             ? [
                 { id: 'repository-access', label: 'Repository access' },
                 { id: 'push', label: 'Re-analyze on push' },
-                { id: 'api-keys', label: 'API keys' },
                 { id: 'backups', label: 'Backups' },
               ]
             : []),
@@ -534,9 +524,6 @@ export default function SettingsPage() {
           </div>
           <div id="push" className="scroll-mt-6">
             <PushHookPanel />
-          </div>
-          <div id="api-keys" className="scroll-mt-6">
-            <WorkspaceApiKeys />
           </div>
           <div id="backups" className="scroll-mt-6">
             <BackupsPanel />

@@ -12,12 +12,12 @@ import { useLiveApi } from "@/hooks/useApi";
 import { useKept } from "@/hooks/useKept";
 import { getOpportunities } from "@/lib/api";
 import { isActive, navFor, projectNavFor } from "@/lib/navigation";
+import { isPublicPage } from "@/lib/public-pages";
 import { plural } from "@/lib/format";
 
 /** One row of the sidebar: as high as a finger on a phone, as a line of a dense tool beside a mouse. */
 const ITEM = "flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm text-muted transition-colors hover:bg-fill hover:text-ink lg:min-h-8";
 
-const PUBLIC_PAGES = ["/login", "/setup", "/invite"];
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
@@ -27,7 +27,7 @@ export default function Sidebar() {
   const [width, setWidth] = useKept("sidebar", ["wide", "narrow"]);
   const collapsed = width === "narrow";
   const [mobileOpen, setMobileOpen] = useState(false);
-  const isPublic = PUBLIC_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const isPublic = isPublicPage(pathname);
 
   // Inside a project: its pages (while it loads too), and once it is known to have been analyzed the count of
   // its open opportunities (closed ones need no work): before its first analysis there is none to count, and

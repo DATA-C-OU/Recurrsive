@@ -8,10 +8,9 @@ import { Page, Section, inputClass } from "@/components/page";
 import { ConfirmButton } from "@/components/confirm-button";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
-import { deleteSsoProvider, getSsoAddresses, getSsoSessions, getSsoSetup, revokeSsoSession, saveSsoProvider, type ServiceProviderAddresses } from "@/lib/api";
+import { deleteSsoProvider, getSsoAddresses, getSsoSetup, saveSsoProvider, type ServiceProviderAddresses } from "@/lib/api";
 import { errorMessage } from "@/lib/api/client";
 import type { Role } from "@/lib/auth-context";
-import { formatDateTime } from "@/lib/format";
 import { Callout } from '@/components/callout';
 import { PROVIDER_ID_HTML_PATTERN, parseGroupRoles } from "@/lib/sso";
 
@@ -151,7 +150,6 @@ export default function SsoPage() {
   const [error, setError] = useState<string | null>(null);
   const setup = useApi(() => getSsoSetup(), []);
   const providers = { ...setup, data: setup.data?.providers };
-  const sessions = useApi(() => getSsoSessions(), []);
 
   async function act(fn: () => Promise<unknown>, reload: () => void) {
     setError(null);
@@ -234,7 +232,7 @@ export default function SsoPage() {
                   consequence="Everyone signed in through it is signed out and can no longer sign in."
                   confirm="Delete provider"
                   keep="Keep"
-                  onConfirm={() => act(() => deleteSsoProvider(p.id), () => { providers.reload(); sessions.reload(); })}
+                  onConfirm={() => act(() => deleteSsoProvider(p.id), providers.reload)}
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </ConfirmButton>
@@ -243,34 +241,6 @@ export default function SsoPage() {
           </ul>
         )}
       </DataView>
-      <Section title="SSO sessions">
-        <DataView state={sessions} loadingLabel="Loading sessions…" isEmpty={isEmptyList} empty={<p className="text-sm text-muted">No SSO sessions.</p>}>
-          {(list) => (
-            <ul className="divide-y divide-line">
-              {list.map((s) => (
-                <li key={s.sessionId} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-                  <span className="text-ink">
-                    {s.email} <span className="text-xs text-muted">via {s.provider}</span>
-                  </span>
-                  <span className="flex items-center gap-3 text-xs text-muted">
-                    started {formatDateTime(s.createdAt)} · expires {formatDateTime(s.expiresAt)}
-                    <ConfirmButton
-                      variant="secondary"
-                      label={`Sign out ${s.email}`}
-                      consequence="They are signed out now and can sign in again."
-                      confirm="Sign out"
-                      keep="Keep"
-                      onConfirm={() => act(() => revokeSsoSession(s.sessionId), sessions.reload)}
-                    >
-                      Sign out
-                    </ConfirmButton>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </DataView>
-      </Section>
     </Page>
   );
 }
