@@ -24,8 +24,7 @@ vi.mock('@recurrsive/graph', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createGraphClient: vi.fn().mockResolvedValue({
     dispose: vi.fn().mockResolvedValue(undefined),
-    upsertEntity: vi.fn().mockResolvedValue(undefined),
-    upsertRelationship: vi.fn().mockResolvedValue(undefined),
+    upsertMany: vi.fn().mockResolvedValue({ entities: 0, relationships: 0 }),
     getStats: vi.fn().mockResolvedValue({
       totalEntities: 0,
       totalRelationships: 0,
@@ -167,7 +166,7 @@ describe('ServerState', () => {
       expect(graph).toBeDefined();
       // Verify it's the same object returned by createGraphClient
       expect(graph).toHaveProperty('dispose');
-      expect(graph).toHaveProperty('upsertEntity');
+      expect(graph).toHaveProperty('upsertMany');
     });
 
     it('getOpportunities returns the opportunity manager after init', async () => {

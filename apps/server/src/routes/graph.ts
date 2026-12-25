@@ -7,9 +7,10 @@
  * @packageDocumentation
  */
 
+import { Readable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import { EntityTypeSchema, RelationTypeSchema, type RelationType, counted } from '@recurrsive/core';
-import { partAt, type Part, type SystemMap, CONNECTIONS_SHOWN, type ConnectionDirection, exportGraphSnapshot, graphExportFormatOf, GRAPH_EXPORT_FILE_TYPES, GRAPH_EXPORT_FORMATS, renderGraphExport } from '@recurrsive/graph';
+import { partAt, type Part, type SystemMap, CONNECTIONS_SHOWN, type ConnectionDirection, graphExportFormatOf, GRAPH_EXPORT_FILE_TYPES, GRAPH_EXPORT_FORMATS } from '@recurrsive/graph';
 import { sendNoAnalysis } from './errors.js';
 import * as Q from './query.js';
 import { projectState } from '../project-states.js';
@@ -315,6 +316,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
    * entity and relationship as the graph holds them) or `graphml` (for the
    * tools that draw and query graphs). The one graph export
    * (`@recurrsive/graph`): the CLI's `graph --export` writes the same file.
+   * It is sent as it is read, a piece at a time, whatever its size.
    */
   app.get<{ Params: { format: string } }>(
     '/api/v1/graph/export/:format',
@@ -335,14 +337,13 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
 
       try {
         const info = state.getProjectInfo();
-        const snapshot = await exportGraphSnapshot(state.getGraph(), info.name);
         const file = GRAPH_EXPORT_FILE_TYPES[format];
         // A file name from the project's name: runs of other characters become one hyphen, none at either end
         const name = `recurrsive-graph-${info.name.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'project'}.${file.extension}`;
         return reply
           .header('Content-Type', file.contentType)
           .header('Content-Disposition', `attachment; filename="${name}"`)
-          .send(renderGraphExport(snapshot, format));
+          .send(Readable.from(state.getGraph().export(info.name, format)));
       } catch (err) {
         return sendError(request, reply, err, 'Failed to export the graph');
       }

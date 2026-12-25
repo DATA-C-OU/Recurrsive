@@ -33,6 +33,12 @@ const alone = entity('document', 'docs/alone.md');
 /** Eighteen layers of six files, each importing every file of the next: 6^17 ways from the first to the last. */
 const layers = Array.from({ length: 18 }, (_, l) => Array.from({ length: 6 }, (_, i) => entity('file', `dense/${String(l).padStart(2, '0')}-${i}.ts`)));
 
+/** An entity taken out of a graph, with its relationships. */
+async function forget(graph: SqliteGraphClient, gone: string): Promise<void> {
+  await graph.query('DELETE FROM relationships WHERE source_id = $id OR target_id = $id', { id: gone });
+  await graph.query('DELETE FROM entities WHERE id = ?', [gone]);
+}
+
 let client: SqliteGraphClient;
 
 beforeAll(async () => {
@@ -65,9 +71,9 @@ describe('named', () => {
     expect(await told(' open ')).toBe('src/db.ts#open');
     expect(await told('npm:pg')).toBe('npm:pg');
     const known = entity('file', 'src/known.ts');
-    await client.upsertEntity({ ...known, id: 'abcdef01-0000-4000-8000-000000000000' });
+    await client.upsertMany([{ ...known, id: 'abcdef01-0000-4000-8000-000000000000' }], []);
     for (const start of ['abcdef01', 'ABCDEF01-0000']) expect(await told(start)).toBe('src/known.ts');
-    await client.deleteEntity('abcdef01-0000-4000-8000-000000000000');
+    await forget(client, 'abcdef01-0000-4000-8000-000000000000');
   });
 
   it('gives those a word could mean when there are several, and picks none', async () => {
@@ -80,7 +86,7 @@ describe('named', () => {
     // The ids of this graph all begin alike: the first ten, and that there are more
     const [shown, more] = await told('00000000') as [string[], boolean];
     expect([shown.length, more]).toEqual([10, true]);
-    for (const e of others) await client.deleteEntity(e.id);
+    for (const e of others) await forget(client, e.id);
   });
 
   it('finds a name among many that differ from it only in case, and what a path ends with inside a file', async () => {
@@ -91,7 +97,7 @@ describe('named', () => {
     expect(await told('Router')).toBe('src/r/z.ts#Router');
     expect((await told('router') as [string[], boolean])[1]).toBe(true);
     expect(await told('r/z.ts#Router.open')).toBe('src/r/z.ts#Router.open');
-    for (const e of [...lower, upper, method]) await client.deleteEntity(e.id);
+    for (const e of [...lower, upper, method]) await forget(client, e.id);
   });
 
   it('says nothing has a name that is only part of one', async () => {
@@ -321,27 +327,27 @@ describe('how many depend on an entity, kept with it', () => {
   });
 
   it('follows a relationship that is removed, one of two kinds between the same two included', async () => {
-    await graph.deleteRelationship(cb.id);
+    await graph.query('DELETE FROM relationships WHERE id = ?', [cb.id]);
     expect(await kept()).toEqual({ 'kept/b.ts': 1, 'model:kept': 1, 'npm:kept': 1 });
     // a.ts depends on the package by two kinds: without one of them it still does
-    await graph.deleteRelationship(aLib.id);
+    await graph.query('DELETE FROM relationships WHERE id = ?', [aLib.id]);
     expect(await kept()).toEqual({ 'kept/b.ts': 1, 'model:kept': 1, 'npm:kept': 1 });
     expect(await kept()).toEqual(await counted());
   });
 
   it('follows a relationship that comes to point elsewhere, or to be of another kind', async () => {
-    await graph.upsertRelationship({ ...ab, target_id: c.id });
+    await graph.upsertMany([], [{ ...ab, target_id: c.id }]);
     expect(await kept()).toEqual({ 'kept/c.ts': 1, 'model:kept': 1, 'npm:kept': 1 });
-    await graph.upsertRelationship({ ...ab, target_id: c.id, type: 'references' });
+    await graph.upsertMany([], [{ ...ab, target_id: c.id, type: 'references' }]);
     expect(await kept()).toEqual({ 'model:kept': 1, 'npm:kept': 1 });
-    await graph.upsertRelationship(ab);
+    await graph.upsertMany([], [ab]);
     expect(await kept()).toEqual({ 'kept/b.ts': 1, 'model:kept': 1, 'npm:kept': 1 });
     expect(await kept()).toEqual(await counted());
   });
 
   it('follows an entity that is deleted with its relationships, and a statement handed to the store', async () => {
     // b.ts used the model: with b.ts gone, nothing does
-    await graph.deleteEntity(b.id);
+    await forget(graph, b.id);
     expect(await kept()).toEqual({ 'npm:kept': 1 });
     await graph.query('DELETE FROM relationships WHERE target_id = ?', [lib.id]);
     expect(await kept()).toEqual({});

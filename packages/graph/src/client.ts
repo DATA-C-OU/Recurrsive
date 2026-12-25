@@ -12,6 +12,7 @@
 import { GraphError } from '@recurrsive/core';
 import type { ExtendedGraphClient } from './providers/types.js';
 import { createSqliteClient } from './providers/sqlite.js';
+import { createThreadedClient } from './providers/threaded.js';
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -36,6 +37,13 @@ export interface GraphConfig {
    * (default `true`).
    */
   autoMigrate?: boolean;
+
+  /**
+   * Whether the graph is read and written on a thread of its own, for a
+   * program that answers others meanwhile (a server). Default `false`: a
+   * program that does one thing at a time waits for it either way.
+   */
+  ownThread?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -75,10 +83,7 @@ export async function createGraphClient(config: GraphConfig): Promise<ExtendedGr
           'CONFIG_MISSING',
         );
       }
-      return createSqliteClient(
-        { path: config.sqlitePath },
-        autoMigrate,
-      );
+      return (config.ownThread ? createThreadedClient : createSqliteClient)({ path: config.sqlitePath }, autoMigrate);
     }
 
     default:

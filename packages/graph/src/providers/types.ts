@@ -3,6 +3,7 @@
  */
 
 import type { SystemMap } from '../parts.js';
+import type { GraphExportFormat } from '../snapshot.js';
 import type { Entity, GraphClient, Relationship, RelationType } from '@recurrsive/core';
 
 /** Summary statistics for the knowledge graph. */
@@ -157,34 +158,6 @@ export interface ExtendedGraphClient extends GraphClient {
   upsertMany(entities: readonly Entity[], relationships: readonly Relationship[]): Promise<{ entities: number; relationships: number }>;
 
   /**
-   * Create or update an entity (upsert by ID).
-   * @param entity - The entity to upsert.
-   * @returns The upserted entity.
-   */
-  upsertEntity(entity: Entity): Promise<Entity>;
-
-  /**
-   * Create or update a relationship (upsert by ID).
-   * @param relationship - The relationship to upsert.
-   * @returns The upserted relationship.
-   */
-  upsertRelationship(relationship: Relationship): Promise<Relationship>;
-
-  /**
-   * Delete an entity and all of its relationships.
-   * @param id - UUID of the entity to remove.
-   * @returns `true` if the entity was found and deleted.
-   */
-  deleteEntity(id: string): Promise<boolean>;
-
-  /**
-   * Delete a single relationship.
-   * @param id - UUID of the relationship to remove.
-   * @returns `true` if the relationship was found and deleted.
-   */
-  deleteRelationship(id: string): Promise<boolean>;
-
-  /**
    * Return aggregate statistics about the graph.
    * @returns Graph statistics.
    */
@@ -200,15 +173,18 @@ export interface ExtendedGraphClient extends GraphClient {
   syncSnapshot(source: string, entities: Entity[], relationships: Relationship[]): Promise<{ upserted: number; removed: number }>;
 
   /**
+   * The whole graph as the text of one file (JSON, or GraphML), a piece at a
+   * time: the graph as it was when the first piece was asked for, in the
+   * memory of one piece whatever its size.
+   *
+   * @param project - The project's name, as the file says it.
+   */
+  export(project: string, format: GraphExportFormat): AsyncIterable<string>;
+
+  /**
    * Close all connections and release resources.
    */
   dispose(): Promise<void>;
-
-  /**
-   * Delete all entities and relationships from the graph.
-   * Used to reset the graph before a fresh analysis run.
-   */
-  clearAll(): Promise<void>;
 
   /**
    * Entities whose name, qualified name or description contains a term of
@@ -236,13 +212,6 @@ export interface ExtendedGraphClient extends GraphClient {
    */
   listEntities(options?: GraphListOptions): Promise<{ data: ListedEntity[]; total: number }>;
 
-  /**
-   * The graph's relationships, optionally of one type: a page of them
-   * (`limit`, `offset`; all of them without a limit) in a stable order (as
-   * they were stored), and how many there are in all. Two queries, however
-   * many entities the graph holds.
-   */
-  listRelationships(options?: GraphListOptions): Promise<{ data: Relationship[]; total: number }>;
 }
 
 /** Which entities or relationships to list. */

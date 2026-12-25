@@ -49,7 +49,20 @@ network I/O. Progress and the result come back as messages
 (`analysis-messages.ts`, the one contract both sides are typed by); the
 result is what the server keeps: the run without the graph's contents and
 its facts without the calls, which the server reads neither of. A graph kept
-in memory lives on the server's thread and is written there.
+in memory lives on the graph's own thread and is written there.
+
+The server reads graphs off its thread too. SQLite's driver works on the
+thread that calls it, and a reading of a large graph takes seconds when the
+disk is cold: a search for one letter in a graph of 282,567 entities held the
+server for 16.9 s in production, and everyone with it. `createGraphClient`
+with `ownThread` (`packages/graph/src/providers/threaded.ts`) opens the graph
+on a thread of its own and gives the same client, whose calls are asked of
+that thread and awaited. Graphs share at most four threads, each on the one
+with the fewest. A thread that runs out of memory fails the calls it was
+answering, never the server, and the next call opens the graph again. A graph
+is taken away as a file the same way, a piece at a time: that graph's 283 MB
+of JSON in 0.25 GB of memory where building it whole took 2.2 GB (GraphML,
+3.8 GB).
 
 ### Inventory (`engine/src/inventory.ts`)
 
@@ -616,7 +629,7 @@ API, the dashboard, the CLI and MCP all say an entity's connections with it. How
 project is made is read from the same graph (`map`, computed by
 `graph/src/parts.ts`): its packages or folders as parts, what each imports of
 the others by how many files, and the circles among them; on 282,567 entities
-it takes a quarter of a second. Lists are pages: `listEntities` and `listRelationships` return a page
+it takes a quarter of a second. Lists are pages: `listEntities` and `listEntities` return a page
 in a stable order and the count, in two queries however large the graph.
 Entities are listed by how many entities depend on them: the count is kept
 on each entity by triggers on the relationships (migration `006_dependents`),
