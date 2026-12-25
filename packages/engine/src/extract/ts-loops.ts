@@ -128,6 +128,69 @@ export function iterationsIndependent(loop: ts.IterationStatement): boolean {
   return independent;
 }
 
+/** Packages that put a question to the person at the terminal. */
+const PROMPTS = /^(?:prompts|inquirer|enquirer|@inquirer\/.+|@clack\/(?:prompts|core)|@topcli\/prompts)$/;
+const READLINE = /^(?:node:)?readline(?:\/promises)?$/;
+/** An editor's own questions: a box or a list that waits for its person. */
+const EDITOR_QUESTION = /^show(?:InputBox|QuickPick|OpenDialog|SaveDialog)$/;
+
+/** How a file asks a person: whether it reads lines from the terminal, and the names it has from a package of prompts. */
+interface Asking { readsLines: boolean; prompts: ReadonlySet<string> }
+
+function askingOf(sf: ts.SourceFile): Asking {
+  const prompts = new Set<string>();
+  let readsLines = false;
+  for (const s of sf.statements) {
+    if (!ts.isImportDeclaration(s) || !ts.isStringLiteral(s.moduleSpecifier)) continue;
+    if (READLINE.test(s.moduleSpecifier.text)) readsLines = true;
+    if (!PROMPTS.test(s.moduleSpecifier.text) || !s.importClause) continue;
+    const { name, namedBindings } = s.importClause;
+    if (name) prompts.add(name.text);
+    if (namedBindings && ts.isNamespaceImport(namedBindings)) prompts.add(namedBindings.name.text);
+    else if (namedBindings) for (const e of namedBindings.elements) prompts.add(e.name.text);
+  }
+  return { readsLines, prompts };
+}
+
+/** The function a name is given in a file, wherever in it: `function ask() {}`, `const ask = async () => {}`, a method `ask() {}`. */
+function functionNamed(sf: ts.SourceFile, name: string): ts.Node | undefined {
+  const look = (n: ts.Node): ts.Node | undefined => {
+    if ((ts.isFunctionDeclaration(n) || ts.isMethodDeclaration(n)) && n.name && ts.isIdentifier(n.name) && n.name.text === name) return n;
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === name && n.initializer && ts.isFunctionLike(n.initializer)) return n.initializer;
+    return ts.forEachChild(n, look);
+  };
+  return look(sf);
+}
+
+/**
+ * Whether a loop puts a question to a person, itself or by a function of its
+ * file: there is one of them, and one place to answer at, so the questions
+ * wait their turn whatever else could run together.
+ */
+export function asksAPerson(loop: ts.IterationStatement): boolean {
+  const sf = loop.getSourceFile();
+  const { readsLines, prompts } = askingOf(sf);
+  const asks = (call: ts.CallExpression): boolean => {
+    const on = call.expression;
+    if (ts.isPropertyAccessExpression(on) && (EDITOR_QUESTION.test(on.name.text) || (readsLines && on.name.text === 'question'))) return true;
+    const root = rootIdentifier(on);
+    return root !== undefined && prompts.has(root);
+  };
+  // A question is often wrapped in a promise made by hand: what a function holds counts wherever it is written in it
+  const holdsQuestion = (n: ts.Node): boolean => (ts.isCallExpression(n) && asks(n)) || (ts.forEachChild(n, holdsQuestion) ?? false);
+  const awaited = (n: ts.Node): boolean => {
+    if (ts.isFunctionLike(n)) return false;
+    if (ts.isAwaitExpression(n) && ts.isCallExpression(n.expression)) {
+      const on = n.expression.expression;
+      const name = ts.isIdentifier(on) ? on.text : ts.isPropertyAccessExpression(on) && on.expression.kind === ts.SyntaxKind.ThisKeyword ? on.name.text : undefined;
+      const its = name === undefined ? undefined : functionNamed(sf, name);
+      if (asks(n.expression) || (its && holdsQuestion(its))) return true;
+    }
+    return ts.forEachChild(n, awaited) ?? false;
+  };
+  return awaited(loop.statement);
+}
+
 /** The variable a loop's condition bounds by a count (`i < 100`, `tries <= max`), when it does. */
 export function countedBy(condition: ts.Expression): string | undefined {
   let found: string | undefined;
