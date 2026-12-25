@@ -61,7 +61,8 @@ Set them in the service environment:
   volume mounted one directory higher would leave the data in an anonymous
   volume that is lost when the container is recreated;
 - `JWT_SECRET`, `SECRETS_ENCRYPTION_KEY`, `SETUP_TOKEN` (generate as above);
-- `PUBLIC_URL` (the server's public URL, needed for SAML SSO) and
+- `PUBLIC_URL` (the server's public URL, needed for SAML SSO, and for agents that
+  are given the server's address instead of the dashboard's) and
   `CORS_ORIGIN` (the dashboard's URL; SSO sends the browser back there, or to
   `DASHBOARD_URL` when several origins are listed);
 - `TRUST_PROXY=1` (EasyPanel's Traefik is one hop; a hop is believed only when it
@@ -248,7 +249,7 @@ silently. Unset, each has its default (`.env.example`).
   logged with the account's id, or a short keyed hash of what was typed when
   it names no account: never the typed text, which is sometimes a password.
 - Only an active account acts. A `disabled` account cannot sign in, and its
-  sessions, token refreshes, API keys and event stream stop working. A session
+  sessions, token refreshes, API keys, agents and event stream stop working. A session
   acts with the account's role as it is now; a role an SSO
   sign-in changes ends the account's other sessions, as an admin's change does.
 - One email is one account, whatever its case, and an account signs in one
@@ -261,7 +262,7 @@ silently. Unset, each has its default (`.env.example`).
   demoted, disabled or deleted, an admin cannot lower or delete their own
   account, and an SSO provider cannot be deleted while every active admin signs
   in through it. Deleting a provider signs out everyone signed in through it.
-- Deleting an account ends its sessions, revokes its API keys and frees its
+- Deleting an account ends its sessions and agents, revokes its API keys and frees its
   username and email; what it did stays in the audit trail under its username.
   Disabling keeps the account and stops it signing in.
 - The audit trail keeps changes (sign-ins, writes, deletions, administration)

@@ -18,6 +18,7 @@ import formbody from '@fastify/formbody';
 import cors from '@fastify/cors';
 import compress from '@fastify/compress';
 import helmet from '@fastify/helmet';
+import { pruneAgents } from './agents/grants.js';
 import { allowedOrigins } from './origins.js';
 import { registerRoutes } from './routes/index.js';
 import type { ServerLog } from './log.js';
@@ -257,9 +258,9 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   // Outbound events: webhooks and tracked issues, for analyses, outcomes and decisions
   const stopEventDispatch = registerEventDispatch();
 
-  // Sessions that ended more than a day ago, and links that ran out a month ago, are pruned every hour (and at boot, by recoverAfterRestart)
+  // Sessions that ended more than a day ago, links that ran out a month ago and agents nobody uses are pruned every hour (and at boot, by recoverAfterRestart)
   const pruning = setInterval(() => {
-    Promise.all([pruneEndedSessions(), pruneLinks()]).catch((err: unknown) => app.log.warn(`Could not prune ended sessions and links: ${err instanceof Error ? err.message : String(err)}`));
+    Promise.all([pruneEndedSessions(), pruneLinks(), pruneAgents()]).catch((err: unknown) => app.log.warn(`Could not prune ended sessions and links: ${err instanceof Error ? err.message : String(err)}`));
   }, SESSION_PRUNE_INTERVAL_MS);
   pruning.unref();
 

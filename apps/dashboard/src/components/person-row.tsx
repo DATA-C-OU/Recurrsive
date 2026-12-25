@@ -12,6 +12,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { KeyRound, LogOut, Trash2 } from 'lucide-react';
 import { SessionList } from '@/components/account';
+import { AgentList } from '@/components/agents';
 import { KeyList } from '@/components/api-keys';
 import { buttonClass } from '@/components/button-class';
 import { Tag } from '@/components/callout';
@@ -22,7 +23,7 @@ import { HandOver, type LinkFor } from '@/components/invite-people';
 import { Opens } from '@/components/opens';
 import { RoleField } from '@/components/role-field';
 import { useApi } from '@/hooks/useApi';
-import { createPasswordLink, deleteUser, getAccess, revokeApiKey, revokeSession, signOutEverywhere, updateUser, type Person } from '@/lib/api';
+import { createPasswordLink, deleteUser, endAgent, getAccess, revokeApiKey, revokeSession, signOutEverywhere, updateUser, type Person } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import type { Role } from '@/lib/auth-context';
 import { formatDateTime, humanize, plural } from '@/lib/format';
@@ -101,9 +102,10 @@ export function PersonRow({ person: p, isSelf, onChanged }: { person: Person; is
           <section>
             <h3 className="text-sm font-medium text-ink">What they can get in with now</h3>
             <DataView state={access} loadingLabel="Reading their sessions and keys…">
-              {({ sessions, apiKeys }) => sessions.length + apiKeys.length === 0 ? <p className="text-sm text-muted">Nothing: no browser is signed in, and there is no API key.</p> : (
+              {({ sessions, apiKeys, agents }) => sessions.length + apiKeys.length + agents.length === 0 ? <p className="text-sm text-muted">Nothing: no browser is signed in, and there is no API key and no agent.</p> : (
                 <>
                   <SessionList sessions={sessions} onSignOut={(s) => void act('Signed out there.', () => revokeSession(s.id))} />
+                  {agents.length > 0 && <AgentList agents={agents} onEnd={(a) => act(`${a.name} acts for them no more.`, () => endAgent(a.id))} />}
                   {apiKeys.length > 0 && <KeyList keys={apiKeys} onRevoke={(k) => act(`Revoked the key ${k.name}.`, () => revokeApiKey(k.id))} />}
                 </>
               )}
@@ -117,7 +119,7 @@ export function PersonRow({ person: p, isSelf, onChanged }: { person: Person; is
               </button>
             )}
             {p.sessions > 0 && (
-              <ConfirmButton variant="secondary" disabled={busy} consequence={`${name} is signed out of every browser, and can sign in again. API keys go on working.`} confirm={`Sign ${name} out`} onConfirm={() => act(`${name} is signed out everywhere.`, () => signOutEverywhere(p.id))}>
+              <ConfirmButton variant="secondary" disabled={busy} consequence={`${name} is signed out of every browser, and can sign in again. API keys and agents go on working.`} confirm={`Sign ${name} out`} onConfirm={() => act(`${name} is signed out everywhere.`, () => signOutEverywhere(p.id))}>
                 <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                 Sign out everywhere
               </ConfirmButton>
@@ -125,11 +127,11 @@ export function PersonRow({ person: p, isSelf, onChanged }: { person: Person; is
             {p.status === 'disabled' ? (
               <button type="button" disabled={busy} onClick={() => void act(`${name} can sign in again.`, () => updateUser(p.id, { status: 'active' }))} className={buttonClass('secondary', 'sm')}>Enable</button>
             ) : (
-              <ConfirmButton variant="secondary" disabled={busy} label={`Disable ${name}`} consequence={`${name} cannot sign in, and their sessions and API keys stop working, until an admin enables the account again.`} confirm="Disable account" onConfirm={() => act(`${name} is disabled.`, () => updateUser(p.id, { status: 'disabled' }))}>
+              <ConfirmButton variant="secondary" disabled={busy} label={`Disable ${name}`} consequence={`${name} cannot sign in, and their sessions, API keys and agents stop working, until an admin enables the account again.`} confirm="Disable account" onConfirm={() => act(`${name} is disabled.`, () => updateUser(p.id, { status: 'disabled' }))}>
                 Disable
               </ConfirmButton>
             )}
-            <ConfirmButton disabled={busy} label={`Delete ${name}`} consequence={`${name}'s sessions end and API keys are revoked, and the username and email are freed. To keep the account, disable it instead.`} confirm="Delete account" onConfirm={() => act(null, () => deleteUser(p.id))}>
+            <ConfirmButton disabled={busy} label={`Delete ${name}`} consequence={`${name}'s sessions and agents end, their API keys are revoked, and the username and email are freed. To keep the account, disable it instead.`} confirm="Delete account" onConfirm={() => act(null, () => deleteUser(p.id))}>
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               Delete
             </ConfirmButton>

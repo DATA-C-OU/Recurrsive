@@ -23,6 +23,7 @@ export const PAGES: readonly Page[] = [
   { path: '/projects/:project/production', holds: 'its production metrics' },
   { path: '/projects/:project/reports', holds: 'its report, to download' },
   { path: '/projects/:project/settings', holds: 'its settings' },
+  { path: '/agents', holds: 'how a coding agent is connected, and those that act for the person' },
   { path: '/rules', holds: 'every rule' },
   { path: '/scheduling', holds: 'scheduled reports' },
   { path: '/settings', holds: 'the workspace\'s settings' },

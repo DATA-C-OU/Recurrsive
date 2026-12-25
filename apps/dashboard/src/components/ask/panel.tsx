@@ -21,7 +21,7 @@ import { startAnew, useAsked } from '@/lib/ask';
 import { useAuth } from '@/lib/auth-context';
 import { useMediaQuery } from '@/lib/media';
 import { projectRefOf } from '@/lib/project-selection';
-import { isPublicPage } from '@/lib/public-pages';
+import { standsAlone } from '@/lib/public-pages';
 
 /** Below this a panel would hide the page it is about: asking is a page of its own there. */
 const NO_ROOM = '(max-width: 819.98px)';
@@ -71,7 +71,7 @@ export function AskPanel() {
   }, [who]);
 
   useActions('anywhere', 'Anywhere', offered && user ? [{ key: 'q', says: open ? 'Close the assistant' : `Ask about ${about}`, run: toggle }] : []);
-  const shown = open && user !== null && !isPublicPage(pathname);
+  const shown = open && user !== null && !standsAlone(pathname);
   useEffect(() => {
     if (!shown) return;
     function onKeyDown(e: KeyboardEvent) {

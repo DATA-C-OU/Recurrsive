@@ -83,8 +83,8 @@ export function buildCommit(env: Readonly<Record<string, string | undefined>> = 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
-  // API routes authenticate themselves (the proxy route forwards to the server) and answer data, not pages
-  if (pathname.startsWith('/api/')) return NextResponse.next();
+  // What answers data and not pages authenticates by itself: the API's proxy, and the addresses agents use
+  if (/^\/(?:api|oauth|\.well-known)\/|^\/mcp$/.test(pathname)) return NextResponse.next();
 
   if (!isPublicPage(pathname) && !isTokenUsable(request.cookies.get(SESSION_COOKIE)?.value)) {
     const loginUrl = new URL('/login', request.url);

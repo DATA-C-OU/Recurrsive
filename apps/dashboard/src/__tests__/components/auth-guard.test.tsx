@@ -11,6 +11,7 @@ let mockUser: { id: string; username: string; role: string } | null = null;
 let mockLoading = false;
 const mockReplace = vi.fn();
 let mockPath = '/';
+let mockSearch = '';
 
 vi.mock('@/lib/auth-context', () => ({
   useAuth: () => ({
@@ -24,7 +25,7 @@ vi.mock('@/lib/auth-context', () => ({
 
 vi.mock('next/navigation', () => ({
   usePathname: () => mockPath,
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(mockSearch),
   useRouter: () => ({
     push: vi.fn(),
     replace: mockReplace,
@@ -40,7 +41,16 @@ describe('AuthGuard', () => {
     mockUser = null;
     mockLoading = false;
     mockPath = '/';
+    mockSearch = '';
     mockReplace.mockClear();
+  });
+
+  it('brings whoever signs in back to the page they were on, with all that its address asked', () => {
+    mockPath = '/connect';
+    mockSearch = 'client_id=https%3A%2F%2Fa.example.test%2Fx&state=1';
+    render(<AuthGuard><div>Protected</div></AuthGuard>);
+    const to = new URL(String(mockReplace.mock.calls[0]![0]), 'http://dash.local');
+    expect([to.pathname, to.searchParams.get('redirect')]).toEqual(['/login', `/connect?${mockSearch}`]);
   });
 
   it('shows loading spinner when auth is loading', () => {

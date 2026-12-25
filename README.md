@@ -369,12 +369,17 @@ created with the operator's `SETUP_TOKEN`. `.env` holds every setting. See
 
 ### MCP server
 
-A Recurrsive server speaks the Model Context Protocol itself: an agent needs its
-address and an API key, and has the tools its owner's role may use.
+A Recurrsive server speaks the Model Context Protocol itself. An agent is given
+the dashboard's address with `/mcp` after it, and nothing else: it opens the
+dashboard, and you say what it may do.
 
 ```bash
-claude mcp add --transport http recurrsive https://recurrsive.example.com/mcp --header "X-API-Key: <api key>"
+claude mcp add --transport http recurrsive https://recurrsive.example.com/mcp
 ```
+
+It acts as you, up to what you let it do and never above your role; your agents
+are listed under *Agents*, each with a button that ends it. Where nobody can sign
+in, an API key works too (`--header "X-API-Key: <api key>"`).
 
 `apps/mcp` is a program beside the agent, over stdio, for the directories of your
 machine: it runs the engine there, and says after an edit what the edit fixed and

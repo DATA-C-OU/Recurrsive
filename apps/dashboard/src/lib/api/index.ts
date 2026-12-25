@@ -7,6 +7,7 @@
  */
 
 export { apiFetch, apiFetchPage, ApiError, errorMessage, type Page } from './client';
+export * from './agents';
 export * from './analysis';
 export * from './ask';
 export * from './opportunities';

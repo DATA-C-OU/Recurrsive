@@ -20,6 +20,8 @@ import { createLogger } from '@recurrsive/core';
 import { hasMinRole, type Role } from './rbac.js';
 import { accountMayAct, findUserById } from './users.js';
 import { API_KEY_PREFIX, validateApiKey } from './api-keys.js';
+import { agentOf, PASS_PREFIX } from '../agents/grants.js';
+import { isFromWithin } from '../within.js';
 import { activeSession, startSession } from './sessions.js';
 import type { Session } from './sessions.js';
 
@@ -81,7 +83,7 @@ export interface AuthUser {
   /** Role derived from the token or API key. */
   role: Role;
   /** Authentication method used. */
-  authMethod: 'jwt' | 'api-key';
+  authMethod: 'jwt' | 'api-key' | 'agent';
   /** Username (present when authenticated via JWT with a username claim). */
   username?: string;
   /** Session id for session-backed JWTs. */
@@ -229,7 +231,10 @@ async function authenticateRequest(request: FastifyRequest): Promise<AuthUser | 
   if (authHeader?.startsWith('Bearer ')) {
     const token = authHeader.slice(7).trim();
     // Many clients know one way to send a credential: an API key is told by how it begins, and taken there too
-    return token.startsWith(API_KEY_PREFIX) ? userOfApiKey(token) : userOfToken(token);
+    if (token.startsWith(API_KEY_PREFIX)) return userOfApiKey(token);
+    // An agent's pass is for what the server does for agents, not for the API behind it
+    if (token.startsWith(PASS_PREFIX.access)) return request.routeOptions.url === '/mcp' || isFromWithin(request.headers) ? userOfAgent(token) : null;
+    return userOfToken(token);
   }
   const apiKey = request.headers['x-api-key'];
   if (typeof apiKey === 'string' && apiKey.length > 0) return userOfApiKey(apiKey);
@@ -251,6 +256,19 @@ async function userOfToken(token: string): Promise<AuthUser | null> {
     authMethod: 'jwt',
     ...(account.username ? { username: account.username } : {}),
     sessionId: payload.sid,
+  };
+}
+
+/** Who an agent acts for: the person who let it, as they are now, and with no more than it was given. */
+async function userOfAgent(token: string): Promise<AuthUser | null> {
+  const agent = await agentOf(token);
+  const person = agent && (await findUserById(agent.userId));
+  if (!agent || !person || !accountMayAct(person)) return null;
+  return {
+    id: person.id,
+    role: hasMinRole(person.role, agent.role) ? agent.role : person.role,
+    ...(person.username ? { username: person.username } : {}),
+    authMethod: 'agent',
   };
 }
 

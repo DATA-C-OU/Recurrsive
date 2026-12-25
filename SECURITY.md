@@ -77,6 +77,14 @@ What the code does today:
   owner is disabled or not yet active. Sign-ins are throttled per account
   (its username and email together) and per address, wrong current passwords
   at a password change too; the logs never hold what was typed as a name.
+- **Agents** that act for a person are let in by them, signed in to the
+  dashboard (OAuth 2.1, S256): never by a key or another agent, never for more
+  than they may do. The page says which site describes the program, or that its
+  name is only its own word, and where the answer goes, which has to be an
+  address it registered. What an agent gets in with is random, stored as a
+  hash, good for an hour, and opens its tools and nothing else; the pass that
+  gets the next one ends the agent when a copy of it comes back. Each is ended
+  by its person or an admin, at once.
 - **Errors** answer what failed and a request id, never the internal error's
   text.
 - **The assistant** reads through the API's own routes with the credentials

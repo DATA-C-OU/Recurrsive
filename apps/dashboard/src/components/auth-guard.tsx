@@ -33,12 +33,14 @@ export function AuthGuard({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (loading) return;
     if (!user && !isPublic) {
-      router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
+      // With what the address asks: the page they come back to is the one they were on
+      const asked = searchParams.toString();
+      router.replace(`/login?redirect=${encodeURIComponent(`${pathname}${asked ? `?${asked}` : ''}`)}`);
     }
     if (user && leavesWhenSignedIn) {
       router.replace(redirectTarget);
     }
-  }, [user, loading, isPublic, leavesWhenSignedIn, router, pathname, redirectTarget]);
+  }, [user, loading, isPublic, leavesWhenSignedIn, router, pathname, searchParams, redirectTarget]);
 
   if (loading) {
     return (

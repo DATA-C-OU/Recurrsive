@@ -15,9 +15,10 @@ It works in two ways, and each tool says which one it uses:
   server's data through its API: projects, the timeline of recorded analyses, search, reports, analyses,
   webhooks and the audit log. They need the server's address and an API key.
 
-An agent that needs only the second kind needs no program: a Recurrsive server speaks the protocol itself, at
-`/mcp` of its address (`claude mcp add --transport http recurrsive https://recurrsive.example.com/mcp --header
-"X-API-Key: <api key>"`), with the same server-backed tools and resources.
+An agent that needs only the second kind needs no program and no key: a Recurrsive server speaks the protocol
+itself, at `/mcp` of the dashboard's address (`claude mcp add --transport http recurrsive
+https://recurrsive.example.com/mcp`), with the same server-backed tools, resources and prompts. The agent opens the
+dashboard, and its person says what it may do.
 
 ## Setup
 

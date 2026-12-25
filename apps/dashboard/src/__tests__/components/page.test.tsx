@@ -14,7 +14,8 @@ describe('shared dashboard control primitives', () => {
     expect(buttonClass('secondary')).toContain('bg-surface');
     expect(buttonClass('secondary')).toContain('border-edge');
     expect(buttonClass('danger')).toContain('hover:bg-danger/10');
-    for (const quiet of ['secondary', 'danger'] as const) expect(buttonClass(quiet)).not.toContain('bg-brand');
+    // The brand's color is for the one thing to press; of several to choose from, the chosen one is tinted
+    for (const quiet of ['secondary', 'danger'] as const) expect(buttonClass(quiet).split(' ').filter((c) => c.includes('brand') && !c.startsWith('aria-pressed:'))).toEqual([]);
     expect(buttonClass('danger')).toContain('text-danger');
   });
 

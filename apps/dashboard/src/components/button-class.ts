@@ -12,7 +12,8 @@ import clsx from 'clsx';
 const BUTTON_STYLES = {
   // The one thing to press here: the only button in the brand's color
   primary: 'border border-brand bg-brand text-inverse hover:border-brand-hover hover:bg-brand-hover',
-  secondary: 'border border-edge bg-surface text-ink hover:bg-raised',
+  // One of several to choose from, or something that is on, says so (`aria-pressed`) and shows it
+  secondary: 'border border-edge bg-surface text-ink hover:bg-raised aria-pressed:border-brand/40 aria-pressed:bg-brand/10 aria-pressed:text-brand',
   // Said by its words and its color; filled only once it is about to be pressed
   danger: 'border border-edge bg-surface text-danger hover:border-danger/40 hover:bg-danger/10',
 } as const;

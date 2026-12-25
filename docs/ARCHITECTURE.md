@@ -1393,6 +1393,18 @@ Fastify 5. `createServer()` in `src/index.ts`:
   of whoever the key is of may use, and asks this server's own routes as them
   (`as-person.ts`, as the assistant does): authentication, limits and the
   audit trail are those of the API. Nothing is kept between two exchanges.
+- How an agent is let in (`apps/server/src/agents`, `routes/agents.ts`):
+  OAuth 2.1, with this server as the one that gives and the one that takes. Who
+  asks is read from its description at an https address, or from an id that is
+  what it registered, signed, so that asking leaves nothing here. Its person
+  answers on the dashboard's `/connect`. A code is spent once, by the program
+  that can show what its challenge was made of; the pass it gets lasts an hour
+  and is traded for the next, and a traded one that comes back later ends the
+  agent. A pass opens `/mcp` alone: the requests the server makes of itself
+  carry a mark that nothing outside has (`within.ts`). What is given is given
+  for an address that is known to be this server's (`isOwnAddress`), whatever a
+  request says of itself. The dashboard passes `/mcp`, `/oauth/*` and the two
+  documents under `/.well-known` on, never with the browser's session.
 - `packages/tools`: what can be asked of a server, as tools: each with its
   arguments (one it does not take is refused by name), whether it reads,
   writes or removes, and the role it needs. A tool asks whatever connection

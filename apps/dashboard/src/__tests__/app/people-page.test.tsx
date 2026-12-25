@@ -26,6 +26,7 @@ const invite = (email: string, extra: Partial<Invite> = {}): Invite => ({ id: `i
 const ACCESS = {
   sessions: [{ id: 's1', created_at: AT, last_seen_at: AT, expires_at: AT, ip_address: '203.0.113.9', user_agent: 'curl/8.1', method: 'link', provider: null, current: false }],
   apiKeys: [{ id: 'k1', name: 'ci', userId: 'u2', owner: 'grace', role: 'viewer', createdAt: AT, lastUsedAt: null, expiresAt: null }],
+  agents: [{ id: 'a1', name: 'Claude Code', site: 'claude.ai', role: 'analyst', createdAt: AT, lastUsedAt: null }],
 };
 
 const sent: { url: string; method: string; body?: unknown }[] = [];
@@ -121,7 +122,7 @@ describe('a person', () => {
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/access'))).toBe(false);
   });
 
-  it('opened, shows each browser and key, and ends one of each', async () => {
+  it('opened, shows each browser, agent and key, and ends one of each', async () => {
     serve([person('u1', 'ada', { role: 'admin' }), person('u2', 'grace', { sessions: 1, apiKeys: 1 })]);
     show();
     const grace = await openPerson('grace');
@@ -131,6 +132,9 @@ describe('a person', () => {
     fireEvent.click(grace.getByRole('button', { name: 'Revoke API key ci' }));
     fireEvent.click(grace.getByRole('button', { name: 'Revoke ci' }));
     await waitFor(() => expect(sent.at(-1)).toEqual({ url: '/api/v1/api-keys/k1', method: 'DELETE' }));
+    fireEvent.click(grace.getByRole('button', { name: 'End Claude Code' }));
+    fireEvent.click(grace.getByRole('button', { name: 'End Claude Code' }));
+    await waitFor(() => expect(sent.at(-1)).toEqual({ url: '/api/v1/agents/a1', method: 'DELETE' }));
     fireEvent.click(grace.getByRole('button', { name: 'Sign out everywhere' }));
     fireEvent.click(grace.getByRole('button', { name: 'Sign grace out' }));
     await waitFor(() => expect(sent.at(-1)).toEqual({ url: '/api/v1/users/u2/sessions', method: 'DELETE' }));
@@ -171,7 +175,7 @@ describe('a person', () => {
     show();
     const grace = await openPerson('grace');
     fireEvent.click(grace.getByRole('button', { name: 'Disable grace' }));
-    expect(grace.getByText(/grace cannot sign in, and their sessions and API keys stop working/)).toBeInTheDocument();
+    expect(grace.getByText(/grace cannot sign in, and their sessions, API keys and agents stop working/)).toBeInTheDocument();
     expect(sent).toEqual([]);
     fireEvent.click(grace.getByRole('button', { name: 'Disable account' }));
     expect(await grace.findByText('grace is disabled.')).toBeInTheDocument();

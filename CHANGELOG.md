@@ -30,10 +30,17 @@ they remain in the git history.
   that waits to be pressed. Conversations are their person's own. It needs a
   model's key on the server; an admin can turn it off, and keep a project from
   every model.
-- The server speaks the Model Context Protocol itself, at `/mcp`: an agent needs
-  its address and an API key, nothing to install. It has the tools of its
-  owner's role, reads and acts as them, and is named in the audit trail. An
-  API key is taken as `Authorization: Bearer` too, everywhere.
+- The server speaks the Model Context Protocol itself, at `/mcp` of its own
+  address and of the dashboard's: nothing to install. It has the tools of its
+  person's role, reads and acts as them, and is named in the audit trail.
+- An agent is let in with no key copied: it is given the address, opens the
+  dashboard, and the person signed in there says what it may do (read; read and
+  decide; administer). *Agents* lists those that act for you, each with a
+  button that ends it, and the line that connects Claude Code, Cursor, VS Code,
+  Codex or another. OAuth 2.1 with S256, for programs described at an address of
+  their own or registered on the way; what an agent gets in with is good for
+  its tools and not for the API behind them. API keys go on working, and are
+  taken as `Authorization: Bearer` too, everywhere.
 - MCP in its version of 2026-07-28, over HTTP and stdio; clients of earlier
   versions are served as before. An agent is told how to work with the tools
   when it connects.

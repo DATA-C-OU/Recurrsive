@@ -172,9 +172,8 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
       </Section>
 
       <Section id="mcp" title="6. Give your coding agent the analysis (MCP)">
-        <p>To your server, with its address and a key from <em>Your account → API keys</em>:</p>
-        <Code label="Claude Code">{`claude mcp add --transport http recurrsive https://recurrsive.example.com/mcp \\
-  --header "X-API-Key: <api key>"`}</Code>
+        <p>To your server, with the address of your dashboard. The agent opens it, and you say what it may do:</p>
+        <Code label="Claude Code">{`claude mcp add --transport http recurrsive https://recurrsive.example.com/mcp`}</Code>
         <p>To the directories of your machine, with no server:</p>
         <Code label="Claude Code">{`claude mcp add recurrsive -- node /path/to/Recurrsive/apps/mcp/dist/bin.js`}</Code>
         <p>

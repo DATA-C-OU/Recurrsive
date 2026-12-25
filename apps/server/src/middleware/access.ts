@@ -48,6 +48,12 @@ export const PUBLIC_ROUTES: ReadonlyArray<readonly [string, string]> = [
   ['GET', '/api/docs'],
   ['GET', '/ws'], // the event stream: opened with a one-time ticket, which the handler redeems
   ['POST', '/api/v1/hooks/github'], // verified by the HMAC signature of the configured secret
+  // An agent asks to be let in: nothing is given before a person, signed in, has said yes
+  ['GET', '/.well-known/oauth-protected-resource/mcp'],
+  ['GET', '/.well-known/oauth-authorization-server'],
+  ['POST', '/oauth/register'], // keeps nothing: what is registered is the id itself, signed
+  ['POST', '/oauth/token'], // against a code or a pass that was given, and the proof that goes with it
+  ['POST', '/oauth/revoke'], // whoever holds a pass can give it back
 ];
 
 /** Every method under these prefixes requires admin. */
