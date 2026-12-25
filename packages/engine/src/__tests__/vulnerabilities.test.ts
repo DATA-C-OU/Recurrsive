@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import type { AdvisoryFact, LockedPackageFact } from '@recurrsive/core';
 import { allRules, isOptIn } from '@recurrsive/analyzers';
 import {
-  analyzeProject, coverageReport, describeCoverage, describeNotAsked, evaluateGate, fullCoverage, isConclusive, lookupVulnerabilities, osvSource, privateScopes, withoutDuplicates,
+  analyzeProject, coverageReport, describeCoverage, describeNotAsked, evaluateGate, fullCoverage, isConclusive, lookupVulnerabilities, osvSource, privateModules, privateScopes, withoutDuplicates,
 } from '../index.js';
 import type { AdvisorySource } from '../index.js';
 import { asksForVulnerabilities, decideVulnerabilityLookup, vulnerabilityChoice } from '../project-config.js';
@@ -149,14 +149,46 @@ describe('what is sent', () => {
       // not versions an index publishes: a linked workspace package, a git dependency
       locked('@repo/core', ''), locked('forked', 'https://codeload.github.com/someone/forked/tar.gz/abc123'),
       locked('requests', '2.31.0', 'pypi'),
-    ], source, new Set(['@acme']));
+    ], source, { scopes: new Set(['@acme']) });
     expect(asked).toEqual(['lodash@4.17.20', '@types/node@22.0.0', 'requests@2.31.0']);
     expect(lookup).toEqual({ source: 'stub', asked: 3, heldBack: 2, advisories: [] });
   });
 
+  it('reads which Go modules a repository\'s builds take as private, however they set it', () => {
+    expect([...privateModules([
+      'env:\n  GOPRIVATE: github.com/acme/*,go.acme.example\n', 'ENV GOPRIVATE=git.acme.example/platform/\n', 'ENV GONOSUMDB "corp.example/*/lib"\n',
+      'export GONOPROXY := "github.com/acme/*"\n', 'env:\n  GOPRIVATE: ${{ vars.PRIVATE }}\n  GOFLAGS: -mod=mod\n', 'go env -w GOPRIVATE=*.other.example\n',
+    ])].sort()).toEqual(['*.other.example', 'corp.example/*/lib', 'git.acme.example/platform', 'github.com/acme/*', 'go.acme.example']);
+  });
+
+  it('never asks about a private Go module, by Go\'s own rule, nor about one of a network of its own', async () => {
+    const asked: string[] = [];
+    const source: AdvisorySource = { name: 'stub', lookup: async (packages) => { asked.push(...packages.map((p) => p.name)); return []; } };
+    const go = (name: string): LockedPackageFact => ({ ecosystem: 'go', name, version: 'v1.0.0', lockfile: 'go.mod' });
+    const lookup = await lookupVulnerabilities(
+      [go('github.com/acme/billing'), go('github.com/acme/billing/v2/sdk'), go('github.com/acmecorp/x'), go('go.acme.dev/x'), go('acme.dev/x'), go('git.shop.internal/x'), go('golang.org/x/net')],
+      source, { modules: new Set(['github.com/acme/*', 'go.acme.dev']), scopes: new Set(['@acme']) },
+    );
+    expect(asked).toEqual(['github.com/acmecorp/x', 'acme.dev/x', 'golang.org/x/net']);
+    expect(lookup).toMatchObject({ asked: 3, heldBack: 4 });
+  });
+
+  it('keeps the parts of a Go module an advisory says are at fault, from whichever database says it', async () => {
+    const affected = (imports?: string[]) => [{ package: { name: 'golang.org/x/net', ecosystem: 'Go' }, ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }, { fixed: '0.17.0' }] }], ...(imports ? { ecosystem_specific: { imports: imports.map((path) => ({ path, symbols: ['F'] })) } } : {}) }];
+    const vulns = {
+      'GO-2023-1': { id: 'GO-2023-1', aliases: ['CVE-2023-1', 'GHSA-1'], summary: 'Rapid reset', affected: affected(['golang.org/x/net/http2']) },
+      'GHSA-1': { id: 'GHSA-1', aliases: ['CVE-2023-1'], summary: 'Rapid reset', database_specific: { severity: 'HIGH' }, affected: affected() },
+      'GHSA-2': { id: 'GHSA-2', aliases: [], summary: 'Another', affected: affected() },
+    };
+    const { request, requests } = osv(vulns, () => ({ ids: Object.keys(vulns) }));
+    const found = withoutDuplicates(await osvSource(request).lookup([{ ecosystem: 'go', name: 'golang.org/x/net', version: 'v0.7.0', lockfile: 'go.mod' }]));
+    expect(requests[0]!.body!.queries).toEqual([{ package: { name: 'golang.org/x/net', ecosystem: 'Go' }, version: 'v0.7.0' }]);
+    expect(found.map((a) => [a.id, a.severity, a.fixedIn, a.parts])).toEqual([['GHSA-1', 'high', '0.17.0', ['golang.org/x/net/http2']], ['GHSA-2', undefined, '0.17.0', undefined]]);
+  });
+
   it('asks nothing when nothing can be asked about', async () => {
     const source: AdvisorySource = { name: 'stub', lookup: async () => { throw new Error('asked'); } };
-    expect(await lookupVulnerabilities([locked('@acme/billing', '2.0.0')], source, new Set(['@acme']))).toEqual({ source: 'stub', asked: 0, heldBack: 1, advisories: [] });
+    expect(await lookupVulnerabilities([locked('@acme/billing', '2.0.0')], source, { scopes: new Set(['@acme']) })).toEqual({ source: 'stub', asked: 0, heldBack: 1, advisories: [] });
   });
 
   it('keeps why a lookup did not complete, never an empty answer in its place', async () => {

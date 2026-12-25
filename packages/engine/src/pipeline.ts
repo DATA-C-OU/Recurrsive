@@ -31,7 +31,7 @@ import { applySuppressions, type SuppressionResult } from './suppressions.js';
 import { coverageOf, type AnalysisCoverage } from './coverage.js';
 import { FileFactCache } from './fact-cache.js';
 import { decideVulnerabilityLookup, gateRulesOf, projectConfigOf, vulnerabilityChoice } from './project-config.js';
-import { describeLookup, lookupVulnerabilities, osvSource, privateScopes, whoBrings, type AdvisorySource } from './vulnerabilities.js';
+import { describeLookup, lookupVulnerabilities, osvSource, privateModules, privateScopes, whoBrings, type AdvisorySource } from './vulnerabilities.js';
 import { buildOpportunities, rankOpportunities } from '@recurrsive/opportunities';
 import type { ImpactEstimator, ReconcileScope } from '@recurrsive/opportunities';
 import { extractFacts } from './facts.js';
@@ -188,6 +188,13 @@ async function npmrcsOf(facts: ProjectFacts): Promise<string[]> {
   return read.filter((content): content is string => content !== undefined);
 }
 
+/** What a repository says of how it is built, when it has modules of Go: its pipelines, containers, makefiles, scripts and environments. */
+async function buildsOf(facts: ProjectFacts): Promise<string[]> {
+  if (!facts.lockedPackages.some((p) => p.ecosystem === 'go')) return [];
+  const builds = facts.files.filter((f) => f.bytes < 256 * 1024 && (f.role === 'build' || f.role === 'script' || (f.role === 'config' && /\.(ya?ml|env|envrc|toml)$|(^|\/)\.env/.test(f.path)) || /(^|\/)(go\.env|\.envrc|Taskfile)/.test(f.path)));
+  return Promise.all(builds.map((f) => readFile(join(facts.root, f.path), 'utf8').catch(() => '')));
+}
+
 /** Places of each opportunity whose code is kept before the rest of any other's: as many as a page of one shows. */
 const FIRST_PLACES = 20;
 
@@ -233,7 +240,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
   const advisories = asks === true ? (options.advisorySource ?? osvSource()) : asks || undefined;
   if (advisories) {
     stage('extract', `Asking ${advisories.name} about ${plural(facts.lockedPackages.length, 'installed package')}`);
-    const found = await lookupVulnerabilities(facts.lockedPackages, advisories, privateScopes(await npmrcsOf(facts)));
+    const found = await lookupVulnerabilities(facts.lockedPackages, advisories, { scopes: privateScopes(await npmrcsOf(facts)), modules: privateModules(await buildsOf(facts)) });
     facts.vulnerabilities = { ...found, broughtBy: await whoBrings(found.advisories, facts.lockedPackages, facts.packages, (path) => readFile(join(facts.root, path), 'utf8')) };
   }
 

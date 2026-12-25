@@ -888,6 +888,8 @@ export interface LockedPackageFact {
   lockfile: string;
   /** The line of its entry there, where the format gives one. */
   line?: number;
+  /** The lockfile itself says that no code of the project's imports it: it is there for another package (Go's `// indirect`). */
+  indirect?: boolean;
 }
 
 /** A span of versions: from `introduced` on, up to but not `fixed`, or up to and including `lastAffected`; open-ended with neither. */
@@ -913,6 +915,8 @@ export interface AdvisoryFact {
   fixedIn?: string;
   /** The versions of this package the advisory says are affected, as it states them. Absent when it lists versions one by one, and nothing can then be said of a version it does not list. */
   ranges?: VersionRange[];
+  /** The parts of the package that are at fault, by the path they are imported by, where the advisory says (Go's do). Absent: the whole of it. */
+  parts?: string[];
   /** Where the advisory is published. */
   url: string;
 }

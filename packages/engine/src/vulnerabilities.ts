@@ -6,7 +6,8 @@
  * be vulnerable. Asking it means sending the names and versions of a
  * project's dependencies to a third party, so nothing here runs unless an
  * analysis asks for it, and the names a project keeps to itself (a scope its
- * `.npmrc` sends to another registry than the public one) are never sent.
+ * `.npmrc` sends to another registry than the public one, the modules its
+ * builds take as private with `GOPRIVATE`) are never sent.
  *
  * The database is OSV (osv.dev), which gathers the GitHub Advisory Database,
  * PyPA's and others under one schema. Only the request to it is the network:
@@ -18,6 +19,7 @@ import { addUnder, appendAll, firstVersionOutside, inVersionRanges, plural, inTe
 import type { AdvisoryFact, BroughtBy, LockedPackageFact, PackageFact, VersionRange, VulnerabilityLookup } from '@recurrsive/core';
 import { frameworkOfPackage } from './extract/frameworks.js';
 import { broughtBy, type Declared } from './extract/lockfiles.js';
+import { fitsPattern } from './inventory.js';
 
 /** Something that knows which installed package versions have known vulnerabilities. */
 export interface AdvisorySource {
@@ -37,7 +39,7 @@ const AT_ONCE = 12;
 /** Pages of one answer followed before the lookup says the source does not finish. */
 const MAX_PAGES = 20;
 
-const ECOSYSTEM: Record<string, string> = { npm: 'npm', pypi: 'PyPI' };
+const ECOSYSTEM: Record<string, string> = { npm: 'npm', pypi: 'PyPI', go: 'Go' };
 const SEVERITY: Record<string, AdvisoryFact['severity']> = { CRITICAL: 'critical', HIGH: 'high', MODERATE: 'medium', MEDIUM: 'medium', LOW: 'low' };
 
 type Json = Record<string, unknown>;
@@ -78,11 +80,20 @@ function rangesOf(vuln: Json, pkg: LockedPackageFact): VersionRange[] {
   return spans;
 }
 
+/** The parts of a package an advisory says are at fault, by the path they are imported by: Go's database names the packages of a module. */
+function partsOf(vuln: Json, pkg: LockedPackageFact): string[] {
+  const its = list(vuln['affected']).filter((a): a is Json => isObject(a) && isObject(a['package']) && text(a['package']['name']) === pkg.name);
+  const named = its.map((a) => (isObject(a['ecosystem_specific']) ? list(a['ecosystem_specific']['imports']).map((i) => (isObject(i) ? text(i['path']) : '')).filter(Boolean) : []));
+  // One entry that names none says it of the whole
+  return named.length > 0 && named.every((paths) => paths.length > 0) ? [...new Set(named.flat())].sort() : [];
+}
+
 /** An advisory of the database as a fact about one installed package version. */
 function advisoryOf(vuln: Json, pkg: LockedPackageFact): AdvisoryFact {
   const id = text(vuln['id']);
   const severity = isObject(vuln['database_specific']) ? SEVERITY[text(vuln['database_specific']['severity']).toUpperCase()] : undefined;
   const ranges = rangesOf(vuln, pkg);
+  const parts = partsOf(vuln, pkg);
   // the fix of the line of releases installed: the fix for 2.x says nothing to someone on 3.x
   const fixedIn = ranges.find((r) => r.fixed !== undefined && inVersionRanges(pkg.version, [r]))?.fixed;
   // the summary, or the first sentence of the details when the advisory has none
@@ -95,6 +106,7 @@ function advisoryOf(vuln: Json, pkg: LockedPackageFact): AdvisoryFact {
     ...(severity ? { severity } : {}),
     ...(fixedIn ? { fixedIn } : {}),
     ...(ranges.length > 0 ? { ranges } : {}),
+    ...(parts.length > 0 ? { parts } : {}),
     url: `https://osv.dev/vulnerability/${encodeURIComponent(id)}`,
   };
 }
@@ -121,6 +133,8 @@ export function withoutDuplicates(advisories: readonly AdvisoryFact[]): Advisory
       aliases: [...new Set([...first.aliases, second.id, ...second.aliases])].filter((name) => name !== first.id).sort(),
       ...(first.fixedIn ?? second.fixedIn ? { fixedIn: first.fixedIn ?? second.fixedIn } : {}),
       ...(first.ranges ?? second.ranges ? { ranges: first.ranges ?? second.ranges } : {}),
+      // One database says where the fault is, another only that there is one
+      ...(first.parts ?? second.parts ? { parts: first.parts ?? second.parts } : {}),
     };
   }
   return kept;
@@ -248,20 +262,48 @@ export function privateScopes(npmrcs: readonly string[]): Set<string> {
   return scopes;
 }
 
+/** What a repository's builds tell Go to take as private, by the variable they set: patterns of module paths, `github.com/acme/*`. */
+export function privateModules(texts: readonly string[]): Set<string> {
+  const patterns = new Set<string>();
+  for (const text of texts) {
+    for (const [, said = ''] of text.matchAll(/\bGO(?:PRIVATE|NOSUMDB|NOPROXY)\b['"]?\s*(?:[:=]\s*|\s)['"]?([\w.*?/,-]+)/g)) {
+      for (const pattern of said.split(',')) if (/^[\w*?-]+\.[\w.*?/-]+$/.test(pattern)) patterns.add(pattern.replace(/\/+$/, ''));
+    }
+  }
+  return patterns;
+}
+
+/** A host no public name ends in: what is there is a network's own. */
+const OWN_NETWORK = /\.(internal|intranet|local|localhost|lan|corp|home|test|example|invalid)$/;
+
+/** Whether a module is private, by Go's rule: its path begins with as many parts as a pattern has, each fitting its own. */
+function isPrivateModule(path: string, patterns: ReadonlySet<string>): boolean {
+  const parts = path.split('/');
+  return OWN_NETWORK.test(parts[0]!) || [...patterns].some((pattern) => {
+    const its = pattern.split('/');
+    return its.length <= parts.length && its.every((p, i) => fitsPattern(parts[i]!, p));
+  });
+}
+
+/** The names a project keeps to itself: npm's scopes with a registry of their own, and Go's private modules. */
+export interface HeldBack { scopes?: ReadonlySet<string>; modules?: ReadonlySet<string> }
+
 /**
  * Ask a source about everything the lockfiles install: each package version
- * once, however many lockfiles pin it, without the ones under a scope the
+ * once, however many lockfiles pin it, without the ones whose names the
  * project keeps to itself. A source that cannot answer leaves a lookup that
  * says why, never an empty one that reads as "nothing found".
  */
-export async function lookupVulnerabilities(locked: readonly LockedPackageFact[], source: AdvisorySource, held: ReadonlySet<string> = new Set()): Promise<VulnerabilityLookup> {
+export async function lookupVulnerabilities(locked: readonly LockedPackageFact[], source: AdvisorySource, { scopes = new Set(), modules = new Set() }: HeldBack = {}): Promise<VulnerabilityLookup> {
   const once = new Map<string, LockedPackageFact>();
   for (const pkg of locked) {
     const key = `${pkg.ecosystem}:${pkg.name}@${pkg.version}`;
     if (!once.has(key)) once.set(key, pkg);
   }
   const all = [...once.values()];
-  const isHeld = (pkg: LockedPackageFact): boolean => pkg.ecosystem === 'npm' && pkg.name.startsWith('@') && held.has(pkg.name.slice(0, pkg.name.indexOf('/')).toLowerCase());
+  const isHeld = (pkg: LockedPackageFact): boolean => (pkg.ecosystem === 'go'
+    ? isPrivateModule(pkg.name, modules)
+    : pkg.ecosystem === 'npm' && pkg.name.startsWith('@') && scopes.has(pkg.name.slice(0, pkg.name.indexOf('/')).toLowerCase()));
   // A version an index publishes, not an address (a git or file dependency) or nothing (a linked workspace package): only that can be asked about
   const published = (pkg: LockedPackageFact): boolean => /^v?\d[\w.+!-]*$/.test(pkg.version);
   const asked = all.filter((pkg) => published(pkg) && !isHeld(pkg));

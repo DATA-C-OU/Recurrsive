@@ -230,6 +230,34 @@ describe('a rule that reads evidence gathered only when asked for', () => {
       expect(asked([by('mdx-kit', false, [], 'apps/docs')], { files: site })).toMatchObject({ severity: 'high', said: 'it is installed for `mdx-kit`.' });
     });
 
+    it('of a Go module, judges each advisory by the part it names, and writes its versions as Go does', () => {
+      const go = (id: string, severity: 'critical' | 'high', parts?: string[]) => ({ id, aliases: [], ecosystem: 'go' as const, package: 'golang.org/x/crypto', version: 'v0.1.0', summary: id, severity, ranges: [{ introduced: '0', fixed: '0.17.0' }], url: 'x', ...(parts ? { parts } : {}) });
+      const module = (dependency: string) => ({ manifest: 'go.mod', dir: '', ecosystem: 'go' as const, private: false, dependencies: { [dependency]: 'v0.1.0' }, devDependencies: {}, peerDependencies: {}, dependencyLines: { [dependency]: 7 }, scripts: {}, isWorkspaceRoot: false, lockfile: 'go.sum' });
+      const said = (advisories: ReturnType<typeof go>[], specifiers: string[], indirect = false) => {
+        const f = facts({
+          vulnerabilities: { ...lookup(advisories), remedies: { 'go:golang.org/x/crypto@v0.1.0': { version: '0.17.0', clean: true } } },
+          lockedPackages: [{ ecosystem: 'go' as const, name: 'golang.org/x/crypto', version: 'v0.1.0', lockfile: 'go.mod', line: 7, ...(indirect ? { indirect } : {}) }],
+          packages: [module('golang.org/x/crypto')], files: [{ ...file('auth.go', 'source'), language: 'go' as const }],
+          imports: specifiers.map((specifier) => ({ file: 'auth.go', specifier, kind: 'package' as const, packageName: 'golang.org/x/crypto', typeOnly: false, dynamic: false, loc: { file: 'auth.go', line: 3, column: 1 } })),
+        });
+        const [hit] = rule.check(f, new FactIndex(f));
+        return { severity: hit!.severity, said: hit!.message, at: hit!.locations, reach: hit!.data!['reach'] };
+      };
+      const ssh = go('GO-1', 'critical', ['golang.org/x/crypto/ssh', 'golang.org/x/crypto/ssh/agent']);
+      const all = said([ssh], ['golang.org/x/crypto/ssh']);
+      expect(all).toMatchObject({ severity: 'critical', at: [{ file: 'go.mod', line: 7 }], reach: 'product' });
+      expect(all.said).toContain('Version v0.17.0 is the first that fixes it. Here, the product imports it in 1 file.');
+      const none = said([ssh], ['golang.org/x/crypto/bcrypt']);
+      expect(none).toMatchObject({ severity: 'high', reach: 'other-parts' });
+      expect(none.said).toContain('Here, the product imports it in 1 file, and not what is at fault in it (`golang.org/x/crypto/ssh` and `golang.org/x/crypto/ssh/agent`), which another module may.');
+      // An advisory that names no part is of the whole; the severity is what is left of each
+      const some = said([ssh, go('GHSA-2', 'high')], ['golang.org/x/crypto/bcrypt']);
+      expect(some).toMatchObject({ severity: 'high', reach: 'product' });
+      expect(some.said).toMatch(/2 known vulnerabilities: GHSA-2 \(high\).*and not the parts of it that 1 of the 2 are in/);
+      expect(said([ssh], [], true)).toMatchObject({ severity: 'high', reach: 'transitive', at: [{ file: 'go.mod', line: 7 }] });
+      expect(said([ssh], [], true).said).toContain('`go mod why -m golang.org/x/crypto` says for which');
+    });
+
     it('runs in the product when a dependency of it needs what only tests import', () => {
       const its = { files: [file('src/a.ts', 'source'), file('src/a.test.ts', 'test')], imports: [imported('src/a.test.ts', 'shelljs')] };
       expect(asked([{ ...by('shelljs', true), path: ['shelljs'] }, by('express', false)], its)).toMatchObject({ severity: 'high', said: 'it is installed for `express`.' });

@@ -523,10 +523,13 @@ vulnerabilities. The most specific choice made wins: a project's own
 asked when none was made. A repository that says `lookup: false` is not looked
 up because the setting is on.
 What is sent is those names and versions, never a name under a scope the
-project's `.npmrc` keeps on a registry of its own. The rule
+project's `.npmrc` keeps on a registry of its own, nor a Go module its builds
+take as private (`GOPRIVATE`). The rule
 `dependency.known-vulnerability` reports each vulnerable version (in a
 finding's `metadata.data`: `package`, `version`, `ecosystem`, `reach` (`product`,
-`tests`, `declared` or `transitive`), `imported_in` (the product files that
+`other-parts` of a Go module than the ones at fault, `development`, `declared`,
+`transitive`, or `unread` where code was not read), `installed_for` (the project's
+own dependencies that bring it, the nearest first, ten at most), `imported_in` (the product files that
 import it, ten at most), `fixed_in` (the first version outside every
 advisory's affected ranges, which the database was asked about as well) and
 `advisories` with each one's `id`, `aliases`, `severity`, `fixed_in` and

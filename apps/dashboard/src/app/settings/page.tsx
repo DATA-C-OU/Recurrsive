@@ -353,7 +353,7 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
           disabled={!canEdit}
         >
           The names and versions in each project&apos;s lockfiles are sent to {config.vulnerabilities.source}, and nothing else: no code, no
-          paths, no project name. Names under a scope a project&apos;s <code>.npmrc</code> keeps on a registry of its own are never sent. This is the
+          paths, no project name. Names under a scope a project&apos;s <code>.npmrc</code> keeps on a registry of its own, and Go modules its builds take as private (<code>GOPRIVATE</code>), are never sent. This is the
           workspace&apos;s default: a repository&apos;s own <code>vulnerabilities.lookup</code> (true or false) wins over it, and a project&apos;s
           choice under its settings wins over both. A lookup that does not complete is said in the analysis, and its gate does not pass.
         </Choice>

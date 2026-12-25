@@ -49,7 +49,7 @@ export const SENT: readonly Sent[] = [
   },
   {
     to: 'osv.dev',
-    what: 'The names and versions of the packages the lockfiles install. Names under a scope that the project’s .npmrc keeps on another registry are left out.',
+    what: 'The names and versions of the packages the lockfiles install. Names under a scope that the project’s .npmrc keeps on another registry, and Go modules that its builds take as private (GOPRIVATE), are left out.',
     when: 'The lookup of known vulnerabilities is asked for: by a project, a repository’s configuration, the workspace or a command',
     code: ['packages/engine/src/vulnerabilities.ts'],
   },

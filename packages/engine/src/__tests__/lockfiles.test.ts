@@ -136,8 +136,10 @@ describe('what a lockfile installs', () => {
     expect(lockfileEcosystem('web/yarn.lock')).toBe('npm');
     expect(lockfileEcosystem('uv.lock')).toBe('pypi');
     expect(lockfileEcosystem('requirements/prod.txt')).toBeUndefined(); // only a file named requirements*.txt
-    expect(lockfileEcosystem('bun.lock')).toBeUndefined();
-    expect(lockedPackages('bun.lock', '{"packages":{}}')).toEqual([]);
+    expect(lockfileEcosystem('go.mod')).toBe('go');
+    expect(lockfileEcosystem('go.sum')).toBeUndefined(); // the checksums of more versions than are taken
+    expect(lockfileEcosystem('Cargo.lock')).toBeUndefined();
+    expect(lockedPackages('Cargo.lock', '[[package]]\nname = "serde"\nversion = "1.0.0"\n')).toEqual([]);
     expect(() => lockedPackages('package-lock.json', '{ not json')).toThrow();
     expect(() => lockedPackages('pnpm-lock.yaml', 'packages: [unclosed')).toThrow();
   });
@@ -248,6 +250,45 @@ describe('which of the project\'s own dependencies bring a package', () => {
     ].join('\n');
     expect(brief('uv.lock', lock)).toEqual(['deep@1.0.0:17', 'deep@2.0.0:22', 'web-kit@1.0.0:27']);
     expect(said('uv.lock', lock, [], 'deep@1.0.0', 'deep@2.0.0')).toEqual({ 'deep@1.0.0': ['backend: deep (development)'], 'deep@2.0.0': ['backend: web-kit > deep'] });
+  });
+
+  it('bun: by the way to each package, with the trailing commas it writes', () => {
+    const lock = [
+      '{', '  "lockfileVersion": 1,', '  "workspaces": {',
+      '    "": { "name": "shop", "devDependencies": { "runner": "1", }, },',
+      '    "apps/web": { "name": "web", "dependencies": { "@s/a": "1", "deep": "3", }, },', '  },', '  "packages": {',
+      '    "@s/a": ["@s/a@1.0.0", "", { "dependencies": { "deep": "1" }, "peerDependencies": { "maybe": "1" }, "optionalPeers": ["maybe"] }, "sha512-x"],',
+      '    "@s/a/deep": ["deep@1.0.0", "", {}, "sha512-x"],',
+      '    "deep": ["deep@2.0.0", "", {}, "sha512-x"],',
+      '    "maybe": ["maybe@1.0.0", "", {}, "sha512-x"],',
+      '    "runner": ["runner@1.0.0", "", { "dependencies": { "deep": "2" } }, "sha512-x"],',
+      '    "web": ["web@workspace:apps/web"],',
+      '    "web/deep": ["deep@3.0.0", "", {}, "sha512-x"],',
+      '  }', '}',
+    ].join('\n');
+    expect(brief('bun.lock', lock)).toEqual(['@s/a@1.0.0:8', 'deep@1.0.0:9', 'deep@2.0.0:10', 'maybe@1.0.0:11', 'runner@1.0.0:12', 'deep@3.0.0:14']);
+    expect(said('bun.lock', lock, [], 'deep@1.0.0', 'deep@2.0.0', 'deep@3.0.0', 'maybe@1.0.0')).toEqual({
+      'deep@1.0.0': ['apps/web: @s/a > deep'], 'deep@2.0.0': ['runner > deep (development)'], 'deep@3.0.0': ['apps/web: deep'],
+    });
+    expect(() => lockedPackages('bun.lock', '{ "packages": {')).toThrow();
+  });
+
+  it('Go: the modules a build takes, what stands in for one, and what is there for a command alone', () => {
+    const mod = [
+      'module example.com/shop // the shop', '', 'go 1.24', '', 'require golang.org/x/net v0.7.0', '', 'require (',
+      '\tgithub.com/acme/a v1.2.3+incompatible // pinned: see the notes', '\tgithub.com/acme/deep v0.0.0-20200128174031-69ecbb4d6d5d // indirect',
+      '\tgithub.com/acme/near v1.0.0', '\tgithub.com/acme/old v1.0.0', '\tgithub.com/acme/other v1.0.0', '\tgolang.org/x/tools v0.30.0 // indirect', ')', '',
+      'tool golang.org/x/tools/cmd/stringer', '',
+      'replace github.com/acme/near => ../near', 'replace (', '\tgithub.com/acme/old v1.0.0 => github.com/fork/old v1.0.1', '\tgithub.com/acme/other v0.9.0 => github.com/fork/other v0.9.1', ')',
+      'exclude github.com/acme/bad v1.0.0', 'retract v0.1.0',
+    ].join('\n');
+    expect(lockedPackages('go.mod', mod).map((p) => `${p.name}@${p.version}:${p.line}${p.indirect ? ' indirect' : ''}`)).toEqual([
+      'golang.org/x/net@v0.7.0:5', 'github.com/acme/a@v1.2.3+incompatible:8', 'github.com/acme/deep@v0.0.0-20200128174031-69ecbb4d6d5d:9 indirect',
+      'github.com/fork/old@v1.0.1:11', 'github.com/acme/other@v1.0.0:12', 'golang.org/x/tools@v0.30.0:13 indirect',
+    ]);
+    expect(said('go.mod', mod, [], 'golang.org/x/net@v0.7.0', 'golang.org/x/tools@v0.30.0', 'github.com/acme/deep@v0.0.0-20200128174031-69ecbb4d6d5d')).toEqual({
+      'golang.org/x/net@v0.7.0': ['golang.org/x/net'], 'golang.org/x/tools@v0.30.0': ['golang.org/x/tools (development)'],
+    });
   });
 
   it('names the extra that needs a package, and not the package whose extra nobody asked for', () => {

@@ -367,7 +367,7 @@ export function extractLockedPackages(files: readonly InventoryEntry[]): LockedP
       const key = `${pkg.name}@${pkg.version}`;
       if (pkg.version === '' || seen.has(key)) continue;
       seen.add(key);
-      out.push({ ecosystem, name: pkg.name, version: pkg.version, lockfile: f.path, ...(pkg.line ? { line: pkg.line } : {}) });
+      out.push({ ecosystem, name: pkg.name, version: pkg.version, lockfile: f.path, ...(pkg.line ? { line: pkg.line } : {}), ...(pkg.indirect ? { indirect: true } : {}) });
     }
   }
   return out;
