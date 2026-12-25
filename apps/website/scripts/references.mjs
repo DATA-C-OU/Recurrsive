@@ -28,7 +28,8 @@ delete process.env.DATABASE_URL;
 const { createServer } = await built('apps/server/dist/index.js');
 const server = await createServer({ logger: false, rateLimitMax: 0 });
 await server.ready();
-const api = (await built('apps/server/dist/reference.js')).buildReference();
+const { buildReference, buildShapes } = await built('apps/server/dist/reference.js');
+const api = { areas: buildReference(), shapes: buildShapes() };
 await server.close();
 
 const mcp = await (await built('apps/mcp/dist/reference.js')).buildReference();
@@ -45,5 +46,5 @@ const rules = ANALYZER_DEFINITIONS.map((a) => ({
 
 mkdirSync(DATA, { recursive: true });
 for (const [file, data] of Object.entries({ commands, api, mcp, rules })) writeFileSync(join(DATA, `${file}.json`), `${JSON.stringify(data, null, 1)}\n`);
-console.log(`${commands.commands.length} commands, ${api.reduce((n, a) => n + a.operations.length, 0)} operations in ${api.length} areas, ${mcp.tools.length} tools, ${rules.reduce((n, a) => n + a.rules.length, 0)} rules → ${DATA}`);
+console.log(`${commands.commands.length} commands, ${api.areas.reduce((n, a) => n + a.operations.length, 0)} operations in ${api.areas.length} areas, ${api.shapes.length} shapes, ${mcp.tools.length} tools, ${rules.reduce((n, a) => n + a.rules.length, 0)} rules → ${DATA}`);
 process.exit(0);

@@ -17,6 +17,12 @@ export interface Change {
 
 export const CHANGES: ReadonlyArray<{ on: string; changes: readonly Change[] }> = [
   {
+    on: '2026-12-25',
+    changes: [
+      { what: 'What every API operation answers', says: 'The reference now says each status an operation answers with, every field of what is in it, and the reasons a refusal gives a program in `code`. The OpenAPI document holds the same as schemas, so a client generator writes the types of the answers too. All of it is read from the code that answers, and the server’s tests hold every answer to it.', see: '/docs/api-shapes' },
+    ],
+  },
+  {
     on: '2026-12-24',
     changes: [
       { what: 'Analyze from the page you are on', says: 'Every page of a project says how far its analysis is, and offers the analysis wherever it tells you to run one: in the notice that another version analyzed the project, and on a page that has nothing to show yet. Before a project’s first analysis each such page says so once, with the button, in place of the same empty box two or three times.' },

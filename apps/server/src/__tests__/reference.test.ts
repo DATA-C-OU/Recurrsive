@@ -1,8 +1,10 @@
 /**
  * The API described as it is: every route registered has its sentence and
  * every sentence its route, a request is held to what the description says a
- * route takes, the page at /api/docs loads nothing, and the website prints
- * this and nothing else.
+ * route takes, what it says of an answer is read from the code that answers (and
+ * held to every answer given in these tests: helpers/answers-as-described.ts),
+ * the page at /api/docs loads nothing, and the website prints this and
+ * nothing else.
  */
 
 import { createHash } from 'node:crypto';
@@ -13,13 +15,28 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
 import { routeCatalog } from '../middleware/access.js';
-import { buildReference, declared } from '../reference.js';
+import { buildReference, buildShapes, declared } from '../reference.js';
+import { SHAPES } from '../routes/answers.js';
 import { AREAS } from '../routes/operations.js';
+import { answersFile, FILE, readAnswers } from '../../scripts/answers.mjs';
+import { mismatches } from './helpers/described.js';
 import { signIn } from './helpers/sign-in.js';
 
 /** Routes whose body is not closed, each with why. */
 const OPEN_BODY: Record<string, string> = {
   'POST /api/v1/hooks/github': 'GitHub chooses what it sends; its signature is what is checked',
+};
+
+/** What an answer may hold of any kind, each with why its type cannot say more. */
+const OF_ANY_KIND: Record<string, string> = {
+  'Entity.properties.*': 'what an entity has depends on what it is',
+  'Relationship.properties.*': 'what a relationship has depends on what it is',
+  'Evidence.data.*': 'the structured part of an evidence is its rule’s own',
+  'Finding.metadata.*': 'what a rule keeps beside a finding is its own',
+  'GET /api/v1/findings/:id 200.data.metadata.*': 'the same, of one finding',
+  'TimelineEvent.metadata.*': 'what an event has depends on what happened',
+  'WebhookPayload.data.*': 'what a delivery carries depends on its event',
+  'GET /api/v1/openapi.json 200.*': 'the document itself: OpenAPI says what it holds',
 };
 
 let app: FastifyInstance;
@@ -52,7 +69,7 @@ describe('the description of the API', () => {
 
   it('is what the website prints (run apps/website/scripts/references.mjs after a change)', () => {
     const published = JSON.parse(readFileSync(resolve(__dirname, '../../../website/src/data/api.json'), 'utf8')) as unknown;
-    expect(published).toEqual(JSON.parse(JSON.stringify(buildReference())));
+    expect(published).toEqual(JSON.parse(JSON.stringify({ areas: buildReference(), shapes: buildShapes() })));
   });
 
   it('names what each operation does in the OpenAPI document, by its area', async () => {
@@ -67,6 +84,68 @@ describe('the description of the API', () => {
     // What takes no body says none
     expect(document.paths['/api/v1/backups']!['post']!.requestBody).toBeUndefined();
     expect(document.paths['/api/v1/webhooks']!['post']!.requestBody).toMatchObject({ content: { 'application/json': { schema: { required: ['url', 'events'], additionalProperties: false } } } });
+  });
+});
+
+describe('what an operation answers', () => {
+  const read = readAnswers();
+
+  it('is what the code of its route answers (run node apps/server/scripts/answers.mjs after a change)', () => {
+    expect(read.unread, 'a status or a kind of content the type leaves open').toEqual([]);
+    expect(readFileSync(FILE, 'utf8')).toBe(answersFile(read));
+  });
+
+  it('is said of every operation, down to each field, or is listed here with why it is not', () => {
+    // The event stream answers no request; its events are described where it is
+    expect(operations().filter((o) => !o.answers.some((a) => a.status < 400)).map((o) => `${o.method} ${o.path}`)).toEqual(['GET /ws']);
+    expect(read.unsaid).toEqual(Object.keys(OF_ANY_KIND).sort());
+  });
+
+  it('has a name where several operations answer it, so that it is described once', () => {
+    const seen = new Map<string, Set<string>>();
+    const look = (schema: unknown, where: string): void => {
+      if (typeof schema !== 'object' || schema === null) return;
+      const { properties } = schema as { properties?: object };
+      if (properties && Object.keys(properties).length >= 5) seen.set(JSON.stringify(schema), (seen.get(JSON.stringify(schema)) ?? new Set()).add(where));
+      for (const part of Object.values(schema)) look(part, where);
+    };
+    for (const [name, described] of [...Object.entries(read.operations), ...Object.entries(read.shapes)]) look(described, name);
+    expect([...seen.values()].filter((where) => where.size > 1).map((where) => [...where])).toEqual([]);
+  });
+
+  it('is in the OpenAPI document by status, with every shape it refers to', async () => {
+    const text = (await app.inject({ method: 'GET', url: '/api/v1/openapi.json' })).body;
+    const document = JSON.parse(text) as { servers: Array<{ url: string }>; components: { schemas: Record<string, unknown> }; paths: Record<string, Record<string, { responses: Record<string, unknown> }>> };
+    const referred = new Set([...text.matchAll(/"\$ref":"#\/components\/schemas\/([^"]+)"/g)].map(([, name = '']) => name));
+    expect([...referred].filter((name) => !(name in document.components.schemas))).toEqual([]);
+    expect(Object.keys(SHAPES).filter((name) => !referred.has(name)), 'described, and answered by nothing').toEqual([]);
+    // A server with no public address of its own is where the document was read from: a client has an address either way
+    expect(document.servers.map((s) => s.url)).toEqual(['/']);
+    const of = (method: string, path: string) => document.paths[path]![method]!.responses;
+    expect(of('get', '/api/v1/opportunities')['200']).toMatchObject({ description: 'OK', content: { 'application/json': { schema: { properties: { data: { type: 'array', items: { $ref: '#/components/schemas/RankedOpportunity' } } } } } } });
+    // Taken, not done: it was described as a success with 200
+    expect(Object.keys(of('post', '/api/v1/analyze'))).toEqual(['202', '400', '401', '403', '404', '409', '422', '429', '503', 'default']);
+    expect(of('get', '/api/v1/findings')['404']).toMatchObject({ description: 'Not Found: `NO_ANALYSIS`, `UNKNOWN_PROJECT`' });
+    // Nothing in it, and a file: neither is said to be an object
+    expect(of('delete', '/api/v1/schedules/{id}')['204']).toEqual({ description: 'No Content' });
+    expect(Object.keys((of('get', '/api/v1/reports/{format}')['200'] as { content: object }).content)).toEqual(['application/json', 'application/sarif+json', 'text/html', 'text/markdown']);
+  });
+
+  it('is held to every answer these tests are given: whatever is not as described is found', () => {
+    const project = { '200': { media: ['application/json'], schema: { type: 'object', properties: { data: { $ref: '#/components/schemas/Fix' }, note: { type: ['string', 'null'] } }, required: ['data'] } }, '204': {} };
+    const of = (status: number, body: unknown, kind = 'application/json; charset=utf-8') => mismatches(project, status, kind, typeof body === 'string' ? body : JSON.stringify(body));
+    const fix = { prompt: 'Do this', github: null };
+    expect(of(200, { data: fix, note: null })).toEqual([]);
+    expect(of(200, { data: { ...fix, password_hash: 'x' } }), 'a field nobody described, which is how one leaks').toEqual(['data.password_hash is not described']);
+    expect(of(200, { data: { prompt: 'Do this' } })).toEqual(['data.github is not there']);
+    expect(of(200, { data: { prompt: 7, github: null } })).toEqual(['data.prompt is 7, not string']);
+    expect(of(202, { data: fix })).toEqual(['this status is not described']);
+    expect(of(200, 'a,b', 'text/csv')).toEqual(['it is text/csv, not application/json']);
+    expect(of(204, { data: fix })).toEqual(['something is in it, and nothing is described']);
+    // A refusal says what is wrong and nothing of its own invention; one no operation gives has to be described
+    expect(of(400, { error: 'Bad Request', message: 'Field "name" is required.' })).toEqual([]);
+    expect(of(400, { error: 'Bad Request', stack: 'at …' })).toEqual(['message is not there', 'stack is not described']);
+    expect(of(409, { error: 'Conflict', message: 'Taken.' })).toEqual(['this status is not described']);
   });
 });
 
@@ -109,6 +188,11 @@ describe('the page at /api/docs', () => {
     const res = await app.inject({ method: 'GET', url: '/api/docs' });
     expect(res.headers['content-type']).toContain('text/html');
     for (const o of operations()) expect(res.body).toContain(`<span class="method">${o.method}</span>${o.path}</code>`);
+    // What each answers, down to the shapes it is made of, each a link away
+    for (const { name } of buildShapes()) expect(res.body).toContain(`id="shape-${name}"`);
+    const places = new Set([...res.body.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => id));
+    expect([...res.body.matchAll(/href="#([^"]+)"/g)].map(([, to]) => to).filter((to) => !places.has(to))).toEqual([]);
+    expect(res.body).toContain('Refused with <strong>400</strong> <code>PROJECT_REQUIRED</code>, <strong>404</strong> <code>NO_ANALYSIS</code> <code>UNKNOWN_PROJECT</code>');
     expect(res.body).not.toMatch(/<(script|iframe|img)\b/i);
     expect([...res.body.matchAll(/\b(?:src|href)="([^"]*)"/g)].map(([, to = '']) => to).filter((to) => !/^(#|data:image|\/api\/v1\/openapi\.json$)/.test(to))).toEqual([]);
     const style = /<style>([\s\S]*?)<\/style>/.exec(res.body)![1]!;

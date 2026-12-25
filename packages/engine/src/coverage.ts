@@ -358,6 +358,13 @@ export function isConclusive(coverage: AnalysisCoverage): boolean {
   return coverage.failed.length === 0 && (coverage.evidenceSkipped ?? []).length === 0 && (coverage.evidencePartial ?? []).length === 0;
 }
 
+/** A rule, what it needs that the analysis did not have (or had in part), and why. */
+export interface RuleNeed {
+  rule_id: string;
+  need_id: string;
+  reason: string;
+}
+
 /** Coverage as every surface reports it (API, CLI --json, MCP): one shape. */
 export interface CoverageReport {
   /** Whether the analysis recorded what it checked (one stored before the record existed did not). */
@@ -377,11 +384,11 @@ export interface CoverageReport {
   /** Rules skipped because required evidence was unavailable, in the report's own spelling. */
   evidence_skipped: Array<{ rule_id: string; need_id: string; state: EvidenceCoverageSkip['state']; reason: string }>;
   /** Rules that ran on evidence that shows what is there but not what is not: what they did not find was not checked. */
-  evidence_partial: Array<{ rule_id: string; need_id: string; reason: string }>;
+  evidence_partial: RuleNeed[];
   /** What the analysis asked outside the repository, each in a sentence. */
   asked: string[];
   /** Rules that were no part of the analysis, reading evidence it did not ask for: not counted in `rules`, and named here. */
-  not_asked: Array<{ rule_id: string; need_id: string; reason: string }>;
+  not_asked: RuleNeed[];
   /** Files a rule ran over but could not judge, and why: what it did not find there was not checked. */
   not_assessed: Array<{ rule_id: string; files: string[]; reason: string }>;
   /** The project's source files, how many the rules that read code read, and those they did not by language; null when not recorded. */

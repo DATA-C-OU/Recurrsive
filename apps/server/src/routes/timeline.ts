@@ -28,6 +28,9 @@ interface ComparisonResult {
   summary: string;
 }
 
+/** A run by what it found. */
+interface RunCounts { run_id: string; finding_count: number; opportunity_count: number; analyzed_at: string }
+
 /** The timeline of a project, or null before its first analysis. */
 export async function timelineOf(state: ServerState): Promise<Timeline | null> {
   if (!state.isInitialized()) return null;
@@ -109,7 +112,7 @@ export async function registerTimelineRoutes(app: FastifyInstance): Promise<void
       if (!current) {
         return sendNoAnalysis(reply);
       }
-      const counts = (r: typeof current) => ({ run_id: r.id, finding_count: r.findingCount, opportunity_count: r.opportunityCount, analyzed_at: r.startedAt });
+      const counts = (r: typeof current): RunCounts => ({ run_id: r.id, finding_count: r.findingCount, opportunity_count: r.opportunityCount, analyzed_at: r.startedAt });
 
       const baseline = request.query.baseline ? runs.find((r) => r.id === request.query.baseline) : runs.at(-2);
       if (request.query.baseline && (!baseline || baseline.id === current.id)) {

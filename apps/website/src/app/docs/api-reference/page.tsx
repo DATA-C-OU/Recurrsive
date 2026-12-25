@@ -23,8 +23,8 @@ export default function ApiReferencePage() {
       title="REST API"
       intro={
         <p>
-          All {OPERATIONS.length} operations, with the role each needs and what it takes, printed from the routes the server registers. Your own
-          server describes itself the same way: as a page at <code>/api/docs</code>, and as an OpenAPI document
+          All {OPERATIONS.length} operations, with the role each needs, what it takes and what it answers, printed from the routes the server
+          registers and the code that answers them. Your own server describes itself the same way: as a page at <code>/api/docs</code>, and as an OpenAPI document
           at <code>/api/v1/openapi.json</code>, which any API client imports.
         </p>
       }
@@ -57,7 +57,9 @@ curl -s -X POST "$SERVER/api/v1/analyze?project=nodegoat" -H "x-api-key: $API_KE
 
       <Section title="Errors">
         <p>
-          Errors are <code>{'{ error, message }'}</code> with the HTTP status, some with a <code>code</code>. A parameter or a field an
+          What is refused, or fails, is <code>{'{ error, message }'}</code> with the HTTP status, and a <code>code</code> where a program
+          has a reason to tell from another: each operation below names its own. Any operation may answer 401 or 403 to a caller without the
+          role it needs, 429 to one that asks too often, and 500, with the request to quote. A parameter or a field an
           operation does not take, or a value outside its list, is a 400 that names it, never ignored. Before the first analysis, what
           reads its results answers 404 with <code>code: &quot;NO_ANALYSIS&quot;</code>.
         </p>

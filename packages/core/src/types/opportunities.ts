@@ -150,19 +150,26 @@ export type HistoryEvidence = z.infer<typeof HistoryEvidenceSchema>;
  * are computed from collected evidence with a stated formula; otherwise the
  * impact is explicitly `not_quantified` and explained qualitatively.
  */
+export const QuantifiedImpactSchema = z.object({
+  status: z.literal('quantified'),
+  /** What was computed (e.g. the cost of an endpoint's model calls). */
+  metric: z.string(),
+  unit: z.string(),
+  low: z.number(),
+  high: z.number(),
+  /** What the numbers are over (e.g. a month). */
+  period: z.string().optional(),
+  /** How the numbers were computed from the evidence. */
+  formula: z.string(),
+  assumptions: z.array(z.string()),
+  /** Evidence IDs the inputs came from. */
+  evidence_ids: z.array(z.string()),
+});
+export type QuantifiedImpact = z.infer<typeof QuantifiedImpactSchema>;
+
+/** {@link QuantifiedImpactSchema}, or what is missing for it. */
 export const ImpactQuantificationSchema = z.discriminatedUnion('status', [
-  z.object({
-    status: z.literal('quantified'),
-    metric: z.string(),
-    unit: z.string(),
-    low: z.number(),
-    high: z.number(),
-    period: z.string().optional(),
-    formula: z.string(),
-    assumptions: z.array(z.string()),
-    /** Evidence IDs the inputs came from. */
-    evidence_ids: z.array(z.string()),
-  }),
+  QuantifiedImpactSchema,
   z.object({
     status: z.literal('not_quantified'),
     /** Which data would allow quantification (e.g. "LLM usage from Langfuse"). */
@@ -170,6 +177,16 @@ export const ImpactQuantificationSchema = z.discriminatedUnion('status', [
   }),
 ]);
 export type ImpactQuantification = z.infer<typeof ImpactQuantificationSchema>;
+
+/** A measure an opportunity moves, and how. */
+export const ImpactMetricSchema = z.object({
+  name: z.string(),
+  current_value: z.union([z.string(), z.number()]).optional(),
+  expected_value: z.union([z.string(), z.number()]).optional(),
+  change_percent: z.number().optional(),
+  direction: z.enum(['increase', 'decrease', 'unchanged']).optional(),
+});
+export type ImpactMetric = z.infer<typeof ImpactMetricSchema>;
 
 /**
  * Quantified impact assessment for an opportunity.
@@ -180,15 +197,7 @@ export const ImpactSchema = z.object({
   /** Evidence-based quantification, or an explicit statement that there is none. */
   quantification: ImpactQuantificationSchema.optional(),
   /** Quantified metrics affected by this opportunity. */
-  metrics: z.array(
-    z.object({
-      name: z.string(),
-      current_value: z.union([z.string(), z.number()]).optional(),
-      expected_value: z.union([z.string(), z.number()]).optional(),
-      change_percent: z.number().optional(),
-      direction: z.enum(['increase', 'decrease', 'unchanged']).optional(),
-    }),
-  ),
+  metrics: z.array(ImpactMetricSchema),
   /** Service names affected. */
   affected_services: z.array(z.string()),
   /** Description of affected user segment. */
@@ -201,6 +210,10 @@ export const ImpactSchema = z.object({
 
 /** Inferred TypeScript type for {@link ImpactSchema}. */
 export type Impact = z.infer<typeof ImpactSchema>;
+
+/** What a finding already knows of its impact, before it is an opportunity. */
+export const EstimatedImpactSchema = ImpactSchema.partial();
+export type EstimatedImpact = z.infer<typeof EstimatedImpactSchema>;
 
 /**
  * T-shirt sizing and dependency info for effort estimation.

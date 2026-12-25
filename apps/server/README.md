@@ -28,7 +28,8 @@ results, decisions, outcomes and history.
   notifications.
 - **API description**: generated from the registered routes at
   `/api/v1/openapi.json` (a page at `/api/docs`), each operation with the
-  role it requires.
+  role it requires, what it takes, and what it answers, read from the code
+  that answers (`scripts/answers.mjs`).
 
 Routes live in `src/routes/` (one module per area); `docs/API.md` and
 `docs/DEPLOYMENT.md` at the repository root describe the API and the

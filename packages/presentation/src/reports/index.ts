@@ -20,12 +20,12 @@ export const REPORT_FORMATS = ['markdown', 'html', 'json', 'sarif'] as const;
 export type ReportFormat = (typeof REPORT_FORMATS)[number];
 
 /** How a report in each format is saved and served. */
-export const REPORT_FILE_TYPES: Readonly<Record<ReportFormat, { extension: string; contentType: string }>> = {
+export const REPORT_FILE_TYPES = {
   markdown: { extension: 'md', contentType: 'text/markdown; charset=utf-8' },
   html: { extension: 'html', contentType: 'text/html; charset=utf-8' },
   json: { extension: 'json', contentType: 'application/json; charset=utf-8' },
   sarif: { extension: 'sarif', contentType: 'application/sarif+json; charset=utf-8' },
-};
+} as const satisfies Record<ReportFormat, { extension: string; contentType: string }>;
 
 export interface ReportOptions {
   /** Only these parts of the report (default: all). SARIF always lists the open opportunities. */

@@ -21,14 +21,19 @@ const logger = createLogger({ context: { component: 'server:error-handler' } });
 // Types
 // ---------------------------------------------------------------------------
 
-/** Standard error response body. */
+/** What a refusal or a failure is answered with. */
 export interface ErrorResponse {
+  /** HTTP's name for the status. */
   error: string;
+  /** What is wrong, in words written for whoever asked. */
   message: string;
-  statusCode: number;
-  requestId?: string;
-  /** Machine-readable reason, when the server has one (e.g. UNKNOWN_PROJECT). */
+  /** The reason, for a program, where there is one (e.g. UNKNOWN_PROJECT). */
   code?: string;
+  statusCode?: number;
+  /** The request in the server's log. */
+  requestId?: string;
+  /** Of a 429: the seconds until it is worth asking again, as the `Retry-After` header says it. */
+  retryAfter?: number;
 }
 
 /** HTTP's name for a status. */

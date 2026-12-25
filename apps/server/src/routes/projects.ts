@@ -1,5 +1,27 @@
+/**
+ * @module @recurrsive/server/routes/projects
+ *
+ * Multi-project support routes.
+ *
+ * Provides CRUD operations for managing multiple projects within
+ * a single Recurrsive instance. Each project has its own analysis
+ * context, findings, and opportunities.
+ *
+ * @packageDocumentation
+ */
+
+import type { FastifyInstance } from 'fastify';
+import { findProject, hasEmbeddedCredentials, isGitUrl, isProjectOf, shown, isValidBranch, newProjectRecord, repositoryProblem, slugify, uniqueSlug, type ProjectRecord } from '../project-records.js';
+import { nowISO, inTextOrder } from '@recurrsive/core';
+import { authMiddleware } from '../middleware/auth.js';
+import { store } from '../store.js';
+import { projects } from '../project-states.js';
+import { sendError } from '../middleware/error-handler.js';
+
 /** A refusal of a change: the status and what is said with it. */
-interface Refusal { status: number; body: Record<string, unknown> }
+type Refusal =
+  | { status: 400 | 403; body: { error: string; message: string } }
+  | { status: 409; body: { error: string; message: string; code: 'PROJECT_EXISTS' | 'REPOSITORY_ANALYSED' | 'SLUG_TAKEN'; /** The project that has it already. */ project?: { id: string; slug: string } } };
 
 /**
  * Whether a change gives an analyzed project another address. Its repository
@@ -48,26 +70,6 @@ async function takenBy(project: ProjectRecord, body: Partial<Project>): Promise<
   }
   return null;
 }
-
-/**
- * @module @recurrsive/server/routes/projects
- *
- * Multi-project support routes.
- *
- * Provides CRUD operations for managing multiple projects within
- * a single Recurrsive instance. Each project has its own analysis
- * context, findings, and opportunities.
- *
- * @packageDocumentation
- */
-
-import type { FastifyInstance } from 'fastify';
-import { findProject, hasEmbeddedCredentials, isGitUrl, isProjectOf, shown, isValidBranch, newProjectRecord, repositoryProblem, slugify, uniqueSlug, type ProjectRecord } from '../project-records.js';
-import { nowISO, inTextOrder } from '@recurrsive/core';
-import { authMiddleware } from '../middleware/auth.js';
-import { store } from '../store.js';
-import { projects } from '../project-states.js';
-import { sendError } from '../middleware/error-handler.js';
 
 
 // ---------------------------------------------------------------------------
