@@ -535,7 +535,7 @@ without an error).
   in the subject (`repairs` in `engine/src/history.ts`): what the commit
   does or is counts ("Fix the limit", "lint fix", "…, fixed"), what it
   speaks of does not ("shown with its fix", "after the validation fix",
-  "with fixed salts"), because a product that fixes things, or has a quick
+  "with fixed salts", "the "Fix it" button"), because a product that fixes things, or has a quick
   fix or an auto-fix, says the word in subjects that repair nothing; how many people
   work on the repository regularly; and of each file, the share of its
   changes one person made and when that person last committed. Automated

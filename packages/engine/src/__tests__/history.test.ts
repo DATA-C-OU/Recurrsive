@@ -199,6 +199,7 @@ describe('what history says about fixes and people', () => {
       'GWEI fixed - indentation issue persists', 'DB reset script fixed to avoid pasting it in the Mongo shell',
       'The whole-product review, recorded; what it found said and not true, fixed',
       'Started fixing HTTP client',
+      'Fix the "Save" button', 'Reverted "feat: new header"',
       'Reapply "Fix scripts that use the old stats filename"',
       'Fix OPTIONS responses to include the HEAD method', 'Fix buttons / dropdown values', 'Fix hint semantic on data export page', // the imperative, whatever is fixed
     ]) expect(isFix(subject), subject).toBe(true);
@@ -220,6 +221,7 @@ describe('what history says about fixes and people', () => {
       'lint: add --fix flag to the script',
       'Improve wording of Fix 1 for the challenge',
       'fixed width for github example css', 'Use fixed-size buffers', 'Keep sidenav menu scrollable with fixed user footer', // what stays as it is
+      'Add the "Fix it" button to a finding', 'Add “Fix It”-part of a coding challenge', 'Reapply "feat: a quick fix menu"', // a name, between quotes
       'Support configurable session salt rotation with fixed salts and monthly defaults',
       'Make the public network a fixed default (#150)',
     ]) expect(isFix(subject), subject).toBe(false);

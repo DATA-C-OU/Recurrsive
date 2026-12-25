@@ -78,7 +78,9 @@ const NOT_CORRECTIVE = /^(feat|feature|perf|docs?|style|chore|test|tests|ci|buil
  * of a repair; never a commit whose type says it is something else (a
  * feature, docs, style, tests, tooling), nor a typo.
  */
-const TYPED_FIX = /^(fix|hotfix|revert)(\([^)]*\))?!?:|^revert\b/i;
+const TYPED_FIX = /^(fix|hotfix|revert)(\([^)]*\))?!?:|^revert(ed|s)?\b/i;
+/** A commit made once more, by the name git gives it: it is what it was. */
+const AGAIN = /^(?:reapply|reland)\s+"(.+)"/i;
 /** Words that name a fault: a commit that speaks of one repairs it. */
 const FAULT = /\b(bug(s|fix(es)?)?|hotfix(es)?|regression(s)?|defect(s)?|crash(es|ed|ing)?|broken)\b/i;
 /** A subject that says what a fix is, or what is none: it speaks of fixes and makes none. */
@@ -107,8 +109,8 @@ const STAYS = /^(-|\s+(width|size|point|position|height|length|rate|price|cost)s
  * ("its fix", "after the validation fix", "with fixed salts").
  */
 function repairs(subject: string): boolean {
-  // Quotes say nothing of what a word does
-  const text = subject.replace(/["'`“”‘’]/g, '');
+  // What stands between double quotes is a name ("Add the "Fix it" button"); an apostrophe says nothing of what a word does
+  const text = subject.replace(/"[^"]*"|“[^”]*”/g, ' … ').replace(/["'`“”‘’]/g, '');
   for (const use of text.matchAll(/(?<![\p{L}\p{N}_])fix(es|ed|ing)?(?![\p{L}\p{N}_])/giu)) {
     const [before, after] = [text.slice(0, use.index), text.slice(use.index + use[0].length)];
     if (before.endsWith('--')) continue; // a flag
@@ -158,6 +160,8 @@ const REPAIRS_THE_TOOLS = /\bfix(es|ed|ing)?\s+(?:(?:the|some|all|failing|broken
 export function isFix(subject: string): boolean {
   if (NOT_CORRECTIVE.test(subject) || /\btypos?\b/i.test(subject)) return false;
   if (TYPED_FIX.test(subject)) return true;
+  const again = AGAIN.exec(subject)?.[1];
+  if (again !== undefined) return isFix(again);
   // "a disappearance is not a fix", "analyzing again is a fix": they speak of fixes
   if (ABOUT_FIXES.test(subject)) return false;
   return FAULT.test(subject) || repairs(subject);
