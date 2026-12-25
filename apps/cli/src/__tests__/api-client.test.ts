@@ -6,6 +6,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, rm, writeFile, stat, mkdir } from 'node:fs/promises';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -19,6 +20,7 @@ import {
   describeApiError,
   resolveAuth,
   resolveServerUrl,
+  keepLogin,
   writeUserConfig,
   readUserConfig,
   userConfigPath,
@@ -202,6 +204,14 @@ describe('server URL and config file', () => {
     expect(resolveServerUrl()).toBe('http://saved:1');
     writeUserConfig({});
     expect(resolveServerUrl()).toBe(DEFAULT_SERVER_URL);
+  });
+
+  it('is never taken for empty when it cannot be read: what is saved next would erase it', () => {
+    writeUserConfig({ token: 'secret' });
+    writeFileSync(userConfigPath(), '{ "token": "sec');
+    expect(() => readUserConfig()).toThrow(/cannot be read .*Correct it, or delete it and sign in again/);
+    expect(() => keepLogin({ server: api.url, token: 'new' })).toThrow(/cannot be read/);
+    expect(readFileSync(userConfigPath(), 'utf8')).toBe('{ "token": "sec');
   });
 
   it('writes the config with mode 0600, also when the file already existed', async () => {

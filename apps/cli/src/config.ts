@@ -26,7 +26,7 @@
 
 import { canonicalRepository, VERSION } from '@recurrsive/core';
 import { repositoryAddress } from '@recurrsive/engine';
-import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { dim } from './output/terminal.js';
@@ -83,29 +83,33 @@ export function userConfigPath(): string {
   return join(userConfigDir(), 'config');
 }
 
-/** Read the user config; returns `{}` when it is missing or unreadable. */
+/**
+ * Read the user config: `{}` when there is none. One that is there and cannot
+ * be read is an error, not an empty one: what is saved next would erase it.
+ */
 export function readUserConfig(): UserConfig {
+  const path = userConfigPath();
+  if (!existsSync(path)) return {};
   try {
-    const path = userConfigPath();
-    if (!existsSync(path)) return {};
     const parsed: unknown = JSON.parse(readFileSync(path, 'utf-8'));
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as UserConfig) : {};
-  } catch {
-    return {};
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as UserConfig;
+    throw new Error('it holds no settings');
+  } catch (err) {
+    throw new Error(`${path} cannot be read (${err instanceof Error ? err.message : String(err)}). Correct it, or delete it and sign in again.`, { cause: err });
   }
 }
 
 /**
- * Write the user config with owner-only permissions (directory 0700, file 0600).
- * The mode is enforced with chmod as well, because `writeFileSync`'s `mode`
- * only applies when the file is created.
+ * Write the user config with owner-only permissions (directory 0700, file
+ * 0600): beside it first and then in its place, so that another command that
+ * reads it meanwhile finds it whole.
  */
 export function writeUserConfig(config: UserConfig): void {
-  const dir = userConfigDir();
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  mkdirSync(userConfigDir(), { recursive: true, mode: 0o700 });
   const path = userConfigPath();
-  writeFileSync(path, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
-  chmodSync(path, 0o600);
+  const beside = `${path}.${process.pid}`;
+  writeFileSync(beside, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+  renameSync(beside, path);
 }
 
 /** Normalize a server URL (no trailing slash). */
@@ -363,24 +367,35 @@ export async function apiFetch(path: string, options: ApiOptions = {}): Promise<
   }
 }
 
-/** Asks for an answer that is told as it is made, as events of a stream, and hands each on. */
+/**
+ * Asks for an answer that is told as it is made, as events of a stream, and
+ * hands each on. It takes as long as it takes, but a server that says
+ * nothing for as long as a request may wait (it marks the time while it
+ * works) is taken to be gone.
+ */
 export async function apiStream<T>(path: string, body: object, onEvent: (event: T) => void): Promise<void> {
   const base = resolveServerUrl();
   await renewLogin(base);
   const url = `${base}${path}`;
   const { headers, body: text } = requestInit(base, { body });
-  let res: Response;
+  const silent = new AbortController();
+  const heard = (): NodeJS.Timeout => setTimeout(() => silent.abort(new DOMException('No answer in time', 'TimeoutError')), REQUEST_TIMEOUT_MS);
+  let quiet = heard();
   try {
-    res = await fetch(url, { method: 'POST', headers: { ...headers, Accept: 'text/event-stream' }, ...(text === undefined ? {} : { body: text }) });
+    const res = await fetch(url, { method: 'POST', headers: { ...headers, Accept: 'text/event-stream' }, signal: silent.signal, ...(text === undefined ? {} : { body: text }) });
+    if (!res.ok || !res.body) throw refusal(res, 'POST', url, parseBody(await res.text()));
+    let left = '';
+    for await (const piece of res.body.pipeThrough(new TextDecoderStream())) {
+      clearTimeout(quiet);
+      quiet = heard();
+      const lines = `${left}${piece}`.split('\n');
+      left = lines.pop() ?? '';
+      for (const line of lines) if (line.startsWith('data: ')) onEvent(JSON.parse(line.slice('data: '.length)));
+    }
   } catch (err) {
-    throw new ApiConnectionError(base, whyUnanswered(err, REQUEST_TIMEOUT_MS));
-  }
-  if (!res.ok || !res.body) throw refusal(res, 'POST', url, parseBody(await res.text()));
-  let left = '';
-  for await (const piece of res.body.pipeThrough(new TextDecoderStream())) {
-    const lines = `${left}${piece}`.split('\n');
-    left = lines.pop() ?? '';
-    for (const line of lines) if (line.startsWith('data: ')) onEvent(JSON.parse(line.slice('data: '.length)));
+    throw err instanceof ApiError ? err : new ApiConnectionError(base, whyUnanswered(err, REQUEST_TIMEOUT_MS));
+  } finally {
+    clearTimeout(quiet);
   }
 }
 
