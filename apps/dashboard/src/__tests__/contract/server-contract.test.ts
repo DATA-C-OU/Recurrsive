@@ -209,6 +209,8 @@ describe('the dashboard\'s API client against the real server', () => {
     await call('getTimelineEvents');
     await call('searchAll', 'token');
     await call('getGraphStats');
+    await call('getSystemMap');
+    await call('getSystemMap', 'src');
     const entities = await call('getGraphEntities', { limit: 20 });
     await call('searchGraphEntities', 'server');
     await call('getEntity', entities.data[0]!.id);

@@ -2990,6 +2990,54 @@
     },
     {
      "method": "GET",
+     "path": "/api/v1/graph/map",
+     "role": "viewer",
+     "says": "The parts the system is made of (its packages, or the folders of a single one), top to bottom, what each imports of the others, the circles among them with the files that close them, and how many open opportunities each holds; of the project or of one folder.",
+     "query": [
+      {
+       "name": "within",
+       "takes": "text, at most 1000 characters",
+       "required": false,
+       "says": "A folder of the project, by its path: its own parts, with those outside it they import or are imported by"
+      }
+     ],
+     "body": [],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "data",
+         "takes": "SystemMap and object with parts",
+         "required": true
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 400,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "PROJECT_REQUIRED"
+       ]
+      },
+      {
+       "status": 404,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "NO_ANALYSIS",
+        "UNKNOWN_PROJECT"
+       ]
+      }
+     ]
+    },
+    {
+     "method": "GET",
      "path": "/api/v1/graph/stats",
      "role": "viewer",
      "says": "How many entities and relationships there are of each kind.",
@@ -10162,6 +10210,65 @@
    ]
   },
   {
+   "name": "MappedPart",
+   "says": "A part of the map as it stands: with what there is to do in it.",
+   "of": [],
+   "fields": [
+    {
+     "name": "open",
+     "takes": "number",
+     "required": true,
+     "says": "The open opportunities with a place in it."
+    },
+    {
+     "name": "path",
+     "takes": "text",
+     "required": true,
+     "says": "Where it is: a directory, or `directory/*` for what is left of one whose larger folders are parts of their own."
+    },
+    {
+     "name": "files",
+     "takes": "number",
+     "required": true
+    },
+    {
+     "name": "lines",
+     "takes": "number",
+     "required": true
+    },
+    {
+     "name": "languages",
+     "takes": "list of text",
+     "required": true,
+     "says": "The languages it is written in, by name, the most used first."
+    },
+    {
+     "name": "folders",
+     "takes": "number",
+     "required": true,
+     "says": "The folders in it: with any, it can be mapped by itself."
+    },
+    {
+     "name": "layer",
+     "takes": "number",
+     "required": true,
+     "says": "Its place from the top: what imports it stands above. Parts that nothing imports are at 0."
+    },
+    {
+     "name": "package",
+     "takes": "text",
+     "required": false,
+     "says": "The package's name, when the part is one."
+    },
+    {
+     "name": "outside",
+     "takes": "true",
+     "required": false,
+     "says": "Of a folder's map: a part outside the folder."
+    }
+   ]
+  },
+  {
    "name": "MaturityScore",
    "says": "The score of one dimension of the health index, with what it was computed from. A score is a count of findings folded into a number: it carries no name of a maturity level.",
    "of": [],
@@ -10752,6 +10859,104 @@
      "takes": "text or null",
      "required": true,
      "says": "Optional ISO-8601 expiry timestamp. `null` means no expiry."
+    }
+   ]
+  },
+  {
+   "name": "Part",
+   "says": "One part of a system.",
+   "of": [],
+   "fields": [
+    {
+     "name": "path",
+     "takes": "text",
+     "required": true,
+     "says": "Where it is: a directory, or `directory/*` for what is left of one whose larger folders are parts of their own."
+    },
+    {
+     "name": "files",
+     "takes": "number",
+     "required": true
+    },
+    {
+     "name": "lines",
+     "takes": "number",
+     "required": true
+    },
+    {
+     "name": "languages",
+     "takes": "list of text",
+     "required": true,
+     "says": "The languages it is written in, by name, the most used first."
+    },
+    {
+     "name": "folders",
+     "takes": "number",
+     "required": true,
+     "says": "The folders in it: with any, it can be mapped by itself."
+    },
+    {
+     "name": "layer",
+     "takes": "number",
+     "required": true,
+     "says": "Its place from the top: what imports it stands above. Parts that nothing imports are at 0."
+    },
+    {
+     "name": "package",
+     "takes": "text",
+     "required": false,
+     "says": "The package's name, when the part is one."
+    },
+    {
+     "name": "outside",
+     "takes": "true",
+     "required": false,
+     "says": "Of a folder's map: a part outside the folder."
+    }
+   ]
+  },
+  {
+   "name": "PartUse",
+   "says": "One part importing another.",
+   "of": [],
+   "fields": [
+    {
+     "name": "from",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "to",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "files",
+     "takes": "number",
+     "required": true,
+     "says": "How many of its files do."
+    },
+    {
+     "name": "by",
+     "takes": "list of objects",
+     "required": true,
+     "says": "Those files, the first ten by name, each with what it imports there: a file, or a package."
+    },
+    {
+     "name": "by[].file",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "by[].imports",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "against",
+     "takes": "true",
+     "required": false,
+     "says": "It goes against the order the other imports give, and closes a circle."
     }
    ]
   },
@@ -12377,6 +12582,41 @@
      "name": "line",
      "takes": "number",
      "required": false
+    }
+   ]
+  },
+  {
+   "name": "SystemMap",
+   "says": "The parts of a system and what they import of each other.",
+   "of": [],
+   "fields": [
+    {
+     "name": "within",
+     "takes": "text or null",
+     "required": true,
+     "says": "The folder it is a map of; null for the whole project."
+    },
+    {
+     "name": "parts",
+     "takes": "list of Part",
+     "required": true
+    },
+    {
+     "name": "uses",
+     "takes": "list of PartUse",
+     "required": true
+    },
+    {
+     "name": "circles",
+     "takes": "list of list of text",
+     "required": true,
+     "says": "The parts that import each other round in a circle, each circle once."
+    },
+    {
+     "name": "unread",
+     "takes": "number",
+     "required": true,
+     "says": "Source files there in languages whose imports are not read: they are on no map."
     }
    ]
   },

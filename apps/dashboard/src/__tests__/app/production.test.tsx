@@ -56,7 +56,7 @@ describe('Production page', () => {
     renderProjectPage(<ProductionPage />, '/production');
     const url = await screen.findByLabelText('Metrics URL');
     fireEvent.change(url, { target: { value: 'https://app.example.com/metrics' } });
-    fireEvent.change(screen.getByLabelText(/Bearer token/), { target: { value: 'secret-token' } });
+    fireEvent.change(screen.getByLabelText(/^Token/), { target: { value: 'secret-token' } });
     fireEvent.click(screen.getByRole('button', { name: 'Connect and read' }));
 
     await waitFor(() => {
@@ -64,7 +64,7 @@ describe('Production page', () => {
       expect(call && JSON.parse(String(call[1].body))).toEqual({ url: 'https://app.example.com/metrics', token: 'secret-token' });
     });
     expect(await screen.findByText('Saved. Read 3 series just now.')).toBeInTheDocument();
-    expect(screen.getByLabelText(/Bearer token/)).toHaveValue('');
+    expect(screen.getByLabelText(/^Token/)).toHaveValue('');
     expect(screen.getByText(/with a token \(stored encrypted, never shown\)/)).toBeInTheDocument();
 
     // the read: firing alert, AI spend, how it is used, the series

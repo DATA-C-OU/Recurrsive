@@ -41,7 +41,7 @@ import { useLiveApi } from '@/hooks/useApi';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { DASH, formatCount, formatDateTime, formatHours, formatPercent, humanize, plural } from '@/lib/format';
-import { useActions } from '@/lib/actions';
+import { useActions } from '@/hooks/useActions';
 import { kindLabel } from '@/lib/opportunity-kinds';
 import { AlsoCalled } from './also-called';
 import { SeverityBadge } from './category-badge';

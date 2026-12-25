@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useLayoutEffect, useState } from 'react';
 import { WithActions } from '../../components/with-actions';
-import { useActions } from '../../lib/actions';
+import { useActions } from '../../hooks/useActions';
 
 const pressed = vi.fn();
 

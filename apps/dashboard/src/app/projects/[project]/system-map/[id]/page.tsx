@@ -34,7 +34,7 @@ export default function EntityPage() {
       title={entity.data?.entity.name ?? "Entity"}
       subtitle={entity.data ? humanize(entity.data.entity.type) : undefined}
       actions={
-        <Link href={href("/system-map")} className="inline-flex items-center gap-1.5 text-sm text-link">
+        <Link href={href("/system-map?tab=entities")} className="inline-flex items-center gap-1.5 text-sm text-link">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           System map
         </Link>

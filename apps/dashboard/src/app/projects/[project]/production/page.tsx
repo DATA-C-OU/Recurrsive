@@ -90,7 +90,7 @@ function SourceForm({ current, onSaved, onResult }: { current: Production["sourc
         />
       </label>
       <label className="text-xs text-muted">
-        <span className="mb-1 block">Bearer token {current?.has_token ? "(empty keeps the saved one)" : "(optional)"}</span>
+        <span className="mb-1 block">Token {current?.has_token ? "(empty keeps the saved one)" : "(if it asks for one; it need only read metrics)"}</span>
         <input type="password" value={token} onChange={(e) => setToken(e.target.value)} className={inputClass} autoComplete="new-password" />
       </label>
       <button type="submit" disabled={busy || url.trim().length < 8} className={buttonClass("primary")}>
@@ -269,12 +269,11 @@ export default function ProductionPage() {
         {(p) => (
           <>
             <Section
-              title="Metrics source"
+              title={p.source ? "Metrics source" : "Connect what the running project measures of itself"}
               description={
-                <>
-                  The endpoint where {p.project.name}&apos;s deployment exposes Prometheus metrics (often <code>/metrics</code>). Recurrsive reads it with a GET, the token
-                  as a bearer, through the server&apos;s outbound guard. Use a token that can only read metrics.
-                </>
+                p.source
+                  ? <>Where {p.project.name} serves its metrics. Each analysis reads them once, with the token if there is one, and changes nothing there.</>
+                  : <>If {p.project.name} serves metrics in Prometheus&apos;s format (often at <code>/metrics</code>), each analysis reads them once and changes nothing there.</>
               }
               actions={
                 p.source ? (
@@ -300,6 +299,12 @@ export default function ProductionPage() {
                 ) : undefined
               }
             >
+              {!p.source && (
+                <ul className="mb-4 list-disc space-y-1 pl-5 text-sm text-ink">
+                  <li>The alerts that fire now stand here, beside what the code says.</li>
+                  <li>What its AI calls cost in the last 24 hours, where it measures that, becomes a number on the opportunities about those calls. Without it they say that their cost is not known.</li>
+                </ul>
+              )}
               {p.source && (
                 <p className="mb-4 text-sm text-ink">
                   <span className="wrap-anywhere">{p.source.url}</span>{" "}

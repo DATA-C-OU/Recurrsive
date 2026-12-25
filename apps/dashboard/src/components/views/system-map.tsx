@@ -31,7 +31,7 @@ export default function SystemMapPage() {
   const types = Object.keys(stats.data?.entities_by_type ?? {}).sort();
 
   return (
-    <Page title="System map" subtitle="The knowledge graph extracted from the analyzed code">
+    <Page title="Entities">
       <DataView state={stats} loadingLabel="Loading graph statistics…">
         {(s) => (
           <>

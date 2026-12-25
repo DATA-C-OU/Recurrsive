@@ -12,7 +12,7 @@
  */
 
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
-import { useKept } from '@/hooks/useKept';
+import { useKept } from './useKept';
 
 export interface Action {
   /** What it does, as a button would say it. */

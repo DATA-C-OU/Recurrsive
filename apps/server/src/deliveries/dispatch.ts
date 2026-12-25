@@ -20,11 +20,11 @@
 import { createLogger } from '@recurrsive/core';
 import type { Opportunity } from '@recurrsive/core';
 import { isOutcomeKind, isRecountCause } from '@recurrsive/opportunities';
-import { onServerEvent, type WSEvent } from './bus.js';
+import { onServerEvent, type WSEvent } from '../events/bus.js';
 import { projects } from '../project-states.js';
 import { findProject } from '../project-records.js';
-import { dispatchWebhookEvent, type WebhookEvent } from '../routes/webhooks.js';
-import { deliverNotification, recordNotification } from '../routes/notifications.js';
+import { dispatchWebhookEvent, type WebhookEvent } from './webhooks.js';
+import { deliverNotification, recordNotification } from './notifications.js';
 import { onOutcome, onStatusChange } from '../connections/issues.js';
 
 const logger = createLogger({ context: { module: 'event-dispatch' } });

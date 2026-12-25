@@ -1,7 +1,7 @@
 # Recurrsive MCP Server
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server, over stdio, that gives an AI assistant
-(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 36 tools, 11 resources and 12 prompts.
+(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 37 tools, 11 resources and 12 prompts.
 
 It works in two ways, and each tool says which one it uses:
 
@@ -101,6 +101,7 @@ Local (run `analyze_project` first):
 | `list_findings` | Findings, asked by severity, category, health dimension, analyzer, rule, or where: `path` takes a file or a directory, so an agent learns what was found there before changing it |
 | `query_graph` | Knowledge-graph entities by type or name, each with how many connections of each kind it has; a type lists what the most depends on first |
 | `search_graph` | Entities whose name, qualified name or description contains a term of the query, the closest first (a file's own path finds that file first) |
+| `map_system` | How the project is made: its parts (packages, or the folders of a single one), what each imports of the others, and the circles among them with the files that close them; of the project or of any folder |
 | `get_entity` | One entity (by its path, name or id, as every tool below takes one) and what it is connected to: its own relationships a kind at a time ("Imported by"), a page of each |
 | `trace_dependency` | What an entity depends on, directly and through others; with a target, the shortest chain that leads to it |
 | `analyze_impact` | Dependents of an entity (what a change could affect) |

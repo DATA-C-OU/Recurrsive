@@ -54,6 +54,10 @@ export {
   type SqliteConfig,
 } from './providers/index.js';
 
+// ─── The parts of a system ───────────────────────────────────────────────────
+
+export { circleWords, mapOf, mapWords, partAt, type Part, type PartsInput, type PartUse, type SystemMap } from './parts.js';
+
 // ─── Snapshot files ──────────────────────────────────────────────────────────
 
 export {

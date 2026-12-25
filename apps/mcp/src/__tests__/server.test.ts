@@ -24,7 +24,7 @@ import { ROLE, WHERE } from '../tools/define.js';
 /** Tools that run the engine in the MCP process. */
 const LOCAL_TOOLS = [
   'analyze_project', 'get_opportunities', 'get_opportunity_detail', 'query_graph', 'get_health_score',
-  'list_findings', 'get_entity', 'trace_dependency', 'explain_entity', 'analyze_impact', 'search_graph',
+  'map_system', 'list_findings', 'get_entity', 'trace_dependency', 'explain_entity', 'analyze_impact', 'search_graph',
   'what_next', 'check_gate', 'check_change',
 ];
 

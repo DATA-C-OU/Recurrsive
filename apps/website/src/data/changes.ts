@@ -19,6 +19,7 @@ export const CHANGES: ReadonlyArray<{ on: string; changes: readonly Change[] }> 
   {
     on: '2026-12-25',
     changes: [
+      { what: 'A map of how the project is made', says: 'The System map now draws the parts of a project, its packages or the folders of a single one, with what imports above what it imports. Parts that import each other in a circle are said first, with the files that close it. Any part opens into its own map, and each line can be followed to the files behind it. The same map is `recurrsive graph` in a terminal, and `map_system` for a coding agent that is about to change code it does not know.', see: '/docs/mcp' },
       { what: 'What every API operation answers', says: 'The reference now says each status an operation answers with, every field of what is in it, and the reasons a refusal gives a program in `code`. The OpenAPI document holds the same as schemas, so a client generator writes the types of the answers too. All of it is read from the code that answers, and the server’s tests hold every answer to it.', see: '/docs/api-shapes' },
     ],
   },

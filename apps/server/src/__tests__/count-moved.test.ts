@@ -32,7 +32,7 @@ const CREDENTIALS = 'security.hardcoded-credential';
 const TOKENS = 'security.insecure-random-token';
 
 import { createServer } from '../index.js';
-import { flushEventDispatch } from '../events/dispatch.js';
+import { flushEventDispatch } from '../deliveries/dispatch.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually } from './helpers/eventually.js';
 

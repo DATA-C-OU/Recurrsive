@@ -1854,6 +1854,53 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    ]
   }
  },
+ "GET /api/v1/graph/map": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/SystemMap"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "parts": {
+          "type": "array",
+          "items": {
+           "$ref": "#/components/schemas/MappedPart"
+          }
+         }
+        },
+        "required": [
+         "parts"
+        ]
+       }
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_PROJECT"
+   ]
+  }
+ },
  "GET /api/v1/graph/search": {
   "200": {
    "media": [
@@ -8965,6 +9012,61 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "term"
   ]
  },
+ "MappedPart": {
+  "description": "A part of the map as it stands: with what there is to do in it.",
+  "type": "object",
+  "properties": {
+   "open": {
+    "type": "number",
+    "description": "The open opportunities with a place in it."
+   },
+   "path": {
+    "type": "string",
+    "description": "Where it is: a directory, or `directory/*` for what is left of one whose larger folders are parts of their own."
+   },
+   "package": {
+    "type": "string",
+    "description": "The package's name, when the part is one."
+   },
+   "files": {
+    "type": "number"
+   },
+   "lines": {
+    "type": "number"
+   },
+   "languages": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "The languages it is written in, by name, the most used first."
+   },
+   "folders": {
+    "type": "number",
+    "description": "The folders in it: with any, it can be mapped by itself."
+   },
+   "layer": {
+    "type": "number",
+    "description": "Its place from the top: what imports it stands above. Parts that nothing imports are at 0."
+   },
+   "outside": {
+    "type": "boolean",
+    "enum": [
+     true
+    ],
+    "description": "Of a folder's map: a part outside the folder."
+   }
+  },
+  "required": [
+   "open",
+   "path",
+   "files",
+   "lines",
+   "languages",
+   "folders",
+   "layer"
+  ]
+ },
  "MaturityScore": {
   "description": "The score of one dimension of the health index, with what it was computed from. A score is a count of findings folded into a number: it carries no name of a maturity level.",
   "type": "object",
@@ -9631,6 +9733,104 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "createdAt",
    "lastUsedAt",
    "expiresAt"
+  ]
+ },
+ "Part": {
+  "description": "One part of a system.",
+  "type": "object",
+  "properties": {
+   "path": {
+    "type": "string",
+    "description": "Where it is: a directory, or `directory/*` for what is left of one whose larger folders are parts of their own."
+   },
+   "package": {
+    "type": "string",
+    "description": "The package's name, when the part is one."
+   },
+   "files": {
+    "type": "number"
+   },
+   "lines": {
+    "type": "number"
+   },
+   "languages": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "The languages it is written in, by name, the most used first."
+   },
+   "folders": {
+    "type": "number",
+    "description": "The folders in it: with any, it can be mapped by itself."
+   },
+   "layer": {
+    "type": "number",
+    "description": "Its place from the top: what imports it stands above. Parts that nothing imports are at 0."
+   },
+   "outside": {
+    "type": "boolean",
+    "enum": [
+     true
+    ],
+    "description": "Of a folder's map: a part outside the folder."
+   }
+  },
+  "required": [
+   "path",
+   "files",
+   "lines",
+   "languages",
+   "folders",
+   "layer"
+  ]
+ },
+ "PartUse": {
+  "description": "One part importing another.",
+  "type": "object",
+  "properties": {
+   "from": {
+    "type": "string"
+   },
+   "to": {
+    "type": "string"
+   },
+   "files": {
+    "type": "number",
+    "description": "How many of its files do."
+   },
+   "by": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "file": {
+       "type": "string"
+      },
+      "imports": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "file",
+      "imports"
+     ]
+    },
+    "description": "Those files, the first ten by name, each with what it imports there: a file, or a package."
+   },
+   "against": {
+    "type": "boolean",
+    "enum": [
+     true
+    ],
+    "description": "It goes against the order the other imports give, and closes a circle."
+   }
+  },
+  "required": [
+   "from",
+   "to",
+   "files",
+   "by"
   ]
  },
  "PlaceWithCode": {
@@ -11363,6 +11563,52 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "file",
    "reason",
    "by"
+  ]
+ },
+ "SystemMap": {
+  "description": "The parts of a system and what they import of each other.",
+  "type": "object",
+  "properties": {
+   "within": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "The folder it is a map of; null for the whole project."
+   },
+   "parts": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/Part"
+    }
+   },
+   "uses": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/PartUse"
+    }
+   },
+   "circles": {
+    "type": "array",
+    "items": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "description": "The parts that import each other round in a circle, each circle once."
+   },
+   "unread": {
+    "type": "number",
+    "description": "Source files there in languages whose imports are not read: they are on no map."
+   }
+  },
+  "required": [
+   "within",
+   "parts",
+   "uses",
+   "circles",
+   "unread"
   ]
  },
  "Timeline": {

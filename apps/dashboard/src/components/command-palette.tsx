@@ -18,7 +18,7 @@ import { Dialog } from '@/components/dialog';
 import { Kbd } from '@/components/kbd';
 import { KIND_NAME, resultPath, ResultRow } from '@/components/search-result';
 import { useApi } from '@/hooks/useApi';
-import { useActionGroups } from '@/lib/actions';
+import { useActionGroups } from '@/hooks/useActions';
 import { searchAll } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';

@@ -35,8 +35,8 @@ vi.mock('../security/outbound.js', async (importOriginal) => {
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 
 import { createServer } from '../index.js';
-import { flushEventDispatch } from '../events/dispatch.js';
-import { deliverWithRetry } from '../routes/webhooks.js';
+import { flushEventDispatch } from '../deliveries/dispatch.js';
+import { deliverWithRetry } from '../deliveries/webhooks.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually } from './helpers/eventually.js';
 

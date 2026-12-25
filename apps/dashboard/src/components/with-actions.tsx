@@ -16,7 +16,7 @@ import { Switch } from '@/components/switch';
 import { buttonClass } from '@/components/button-class';
 import { Kbd } from '@/components/kbd';
 import { useTheme } from '@/components/theme-choice';
-import { useActionGroups, useActionKeys, useActions, useKeysOn } from '@/lib/actions';
+import { useActionGroups, useActionKeys, useActions, useKeysOn } from '@/hooks/useActions';
 import { say } from '@/lib/said';
 import { chooseTheme, THEMES, type Theme } from '../../../../packages/brand/theme';
 

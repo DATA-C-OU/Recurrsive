@@ -612,7 +612,11 @@ neighbourhood 3 hops and returns the 500 nearest entities, saying when there
 were more. What an entity is connected to (`connections`) is its own
 relationships a kind at a time, each with how many there are and a page of
 them, answered from an index on the entity, the type and the other end; the
-API, the dashboard, the CLI and MCP all say an entity's connections with it. Lists are pages: `listEntities` and `listRelationships` return a page
+API, the dashboard, the CLI and MCP all say an entity's connections with it. How a
+project is made is read from the same graph (`map`, computed by
+`graph/src/parts.ts`): its packages or folders as parts, what each imports of
+the others by how many files, and the circles among them; on 282,567 entities
+it takes a quarter of a second. Lists are pages: `listEntities` and `listRelationships` return a page
 in a stable order and the count, in two queries however large the graph.
 Entities are listed by how many entities depend on them: the count is kept
 on each entity by triggers on the relationships (migration `006_dependents`),
@@ -1291,7 +1295,7 @@ Fastify 5. `createServer()` in `src/index.ts`:
   batches and push deliveries the restart interrupted, and prunes sessions
   that ended more than a day ago (an hourly timer does too, cleared when the
   server closes).
-- **Events** (`events/dispatch.ts`): analysis complete or failed, new
+- **Events** (`deliveries/dispatch.ts`): analysis complete or failed, new
   opportunities, status changes, and validated or regressed outcomes go to
   webhooks (signed, retried, logged) and to Slack for what needs a person.
 - **Store** (`store.ts`): a document store with one contract and two backends:
