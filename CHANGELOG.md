@@ -25,6 +25,10 @@ they remain in the git history.
   each case in the dashboard, `recurrsive fix <id>` (`--apply` makes it),
   `POST /api/v1/opportunities/:id/fix`, MCP's `write_fix`, and a card of the
   assistant. It changes nothing in the repository.
+- A project chooses whether a model explains its analyses, as it chooses whether
+  it stays current: following the workspace, always, or never. It holds for an
+  analysis the server, a schedule or a push starts too (`explained` of
+  `PUT /api/v1/projects/:id`, admin).
 - Every rule is shown in an example, in each language it reads: what it finds,
   and the same code done as it advises, both checked by the rule itself. On a
   page of its own on the website, on the dashboard's Rules page and in an

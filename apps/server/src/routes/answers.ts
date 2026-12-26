@@ -13139,6 +13139,13 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "type": "boolean",
     "description": "Whether a model may read it. false, an admin's choice: no analysis of it is explained by one, and the assistant cannot look into it. Absent or true: it may, where the workspace has a model."
    },
+   "explained": {
+    "type": [
+     "boolean",
+     "null"
+    ],
+    "description": "An admin's choice for this project's analyses, whoever or whatever starts them: true, a model explains each; false, none that does not ask for it; null or absent, the server's setting."
+   },
    "keepCurrent": {
     "type": [
      "boolean",

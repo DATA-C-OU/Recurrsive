@@ -10,7 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import { rankingOf } from '@recurrsive/opportunities';
 import { plural, type OpportunityStatus } from '@recurrsive/core';
 import { projects, projectState } from '../project-states.js';
-import type { ProjectRecord } from '../project-records.js';
+import { findProject, projectOfRepository, type ProjectRecord } from '../project-records.js';
 import { authMiddleware, type AuthUser } from '../middleware/auth.js';
 import { reasoningRequestRefusal } from '../analysis-settings.js';
 import type { AnalysisStatus, ServerState } from '../state.js';
@@ -86,7 +86,7 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
           gitUrl: { type: 'string', minLength: 1, maxLength: 2048, description: 'The repository’s address, without credentials' },
           branch: { type: 'string', minLength: 1, maxLength: 255, description: 'The branch to analyze: the repository’s default one when not given' },
           analyzers: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 100 }, maxItems: 50, description: 'The analyzers to run: those in the settings when not given' },
-          include_reasoning: { type: 'boolean', description: 'Explain every open opportunity with the configured model, reusing explanations whose input is unchanged (default: the analysis setting enable_reasoning). true is refused (403) while that setting is off, unless an admin asks' },
+          include_reasoning: { type: 'boolean', description: 'Explain every open opportunity with the configured model, reusing explanations whose input is unchanged (default: the project’s own choice, then the analysis setting enable_reasoning). true is refused (403) where those are off, unless an admin asks' },
         },
       },
     },
@@ -94,7 +94,8 @@ export async function registerAnalysisRoutes(app: FastifyInstance): Promise<void
     const { path, gitUrl, branch, analyzers, include_reasoning } = request.body ?? {};
     // A branch is part of an address: a project, or a directory, is analyzed as it is
     if (branch && !gitUrl) return reply.status(400).send({ error: 'Bad Request', message: '"branch" goes with "gitUrl": a project is analyzed on the branch it has, and a path as it is.' });
-    const refusal = await reasoningRequestRefusal(include_reasoning, (request as typeof request & { user: AuthUser }).user.role);
+    const its = request.projectSelector ? await findProject(request.projectSelector) : gitUrl ? await projectOfRepository(gitUrl, branch || null) : null;
+    const refusal = await reasoningRequestRefusal(include_reasoning, (request as typeof request & { user: AuthUser }).user.role, its ?? null);
     if (refusal) return reply.status(403).send({ error: 'Forbidden', message: refusal, code: 'REASONING_OFF' });
     const asked = await projects.ask({
       ...(request.projectSelector ? { project: request.projectSelector } : {}),

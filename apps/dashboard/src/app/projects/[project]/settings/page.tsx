@@ -14,7 +14,7 @@ import { buttonClass } from '@/components/button-class';
 import { Page, Section, inputClass } from '@/components/page';
 import { DataView } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
-import { deleteProject, describeProject, getConfig, getSchedules, moveProject, setKeepCurrent, setModelReads, setProjectLookup } from '@/lib/api';
+import { deleteProject, describeProject, getConfig, getSchedules, moveProject, setKeepCurrent, setExplained, setModelReads, setProjectLookup } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
@@ -181,6 +181,17 @@ function SentOutside() {
           </span>
         </span>
       </label>
+      <OwnChoice
+        label="Explanations of its analyses"
+        says={{ follow: `Follow the workspace${config.data ? ` (${config.data.reasoning.enabled_by_default ? 'on' : 'off'})` : ''}`, yes: 'Explain them', no: 'Explain none, unless an admin asks for it' }}
+        value={project.explained}
+        disabled={!admin || saving || project.modelReads === false}
+        onChange={(explained) => void save(() => setExplained(project.id, explained))}
+      />
+      <p className="mt-2 max-w-prose text-xs text-muted">
+        An explained analysis sends what its open opportunities rest on, with short excerpts of the code, whoever started it: a person, a schedule, a push
+        or the server, to keep the project current.
+      </p>
       <p className="mt-5 max-w-prose text-xs text-muted">
         An analysis that looks up known vulnerabilities sends the names and versions in the project&apos;s lockfiles to osv.dev, and nothing else. This
         project&apos;s choice wins; when it follows, the repository&apos;s own configuration (<code>vulnerabilities.lookup</code>) decides, then the workspace&apos;s setting.

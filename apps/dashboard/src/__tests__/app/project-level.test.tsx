@@ -240,6 +240,27 @@ describe('project settings', () => {
     await waitFor(() => expect(sent).toEqual({ modelReads: false }));
   });
 
+  it('explains a project\'s analyses as an admin chooses for it, or as the workspace has it; not one no model may read', async () => {
+    let sent: unknown;
+    let project = PROJECT;
+    serve((url, init) => {
+      if (url.startsWith(`/api/v1/projects/${PROJECT.id}`) && init?.method === 'PUT') {
+        sent = JSON.parse(String(init.body));
+        project = { ...project, ...(sent as object) };
+        return jsonResponse({ data: project });
+      }
+      return url.startsWith('/api/v1/projects?') ? jsonResponse({ data: [project], total: 1, limit: 500, offset: 0 }) : null;
+    });
+    renderProjectPage(<ProjectSettingsPage />, '/settings');
+    const select = await screen.findByLabelText('Explanations of its analyses');
+    expect(select).toHaveValue('follow');
+    fireEvent.change(select, { target: { value: 'no' } });
+    await waitFor(() => expect(sent).toEqual({ explained: false }));
+    await waitFor(() => expect(select).toHaveValue('no'));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Let the language model read this project/ }));
+    await waitFor(() => expect(select).toBeDisabled());
+  });
+
   it('shows what is sent outside to someone who is not an admin, without letting them change it', async () => {
     auth.user = { userId: 'u2', username: 'ana', role: 'analyst' };
     serve();

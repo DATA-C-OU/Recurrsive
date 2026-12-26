@@ -29,7 +29,7 @@ import { LOOKS } from './project-looks.js';
 import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject, gitUrlProblem, isGitUrl, isValidBranch, projectOfRepository, type ProjectRecord } from './project-records.js';
 import { checkLocalPath } from './security/paths.js';
 import { limit } from './config/limits.js';
-import { getAnalysisSettings } from './analysis-settings.js';
+import { getAnalysisSettings, isExplained } from './analysis-settings.js';
 import { forgetProject } from './connections/issues.js';
 import { inBackground } from './background.js';
 import { forgetFixesOf } from './fixes.js';
@@ -395,7 +395,7 @@ export class ProjectStates {
       // (boot-recovery.ts). The reasoning default is read once, here, for the run and its record alike
       const { analysedPath, name, branch } = target;
       const known = await recordAt(analysedPath);
-      includeReasoning = known?.modelReads !== false && (request.includeReasoning ?? (await getAnalysisSettings()).enable_reasoning ?? false);
+      includeReasoning = known?.modelReads !== false && (request.includeReasoning ?? isExplained(known, await getAnalysisSettings()));
       await store.set<RunningAnalysis>(RUNNING_ANALYSES, analysedPath, { analysedPath, name, trigger: request.trigger, startedAt, includeReasoning, instance: INSTANCE });
       if (waited) await store.delete(WAITING_ANALYSES, waited);
       // A project the server has says that its analysis began before its repository is fetched: a clone can take minutes
