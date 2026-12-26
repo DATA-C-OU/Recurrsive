@@ -32,20 +32,27 @@ function For({ step, of }: { step: OpportunityStep; of: number }) {
   );
 }
 
+/** One change: what it is, what it is for, and the command that makes it. */
+export function Step({ step, of: count }: { step: OpportunityStep; of: number }) {
+  return (
+    <div className="space-y-2 text-sm text-ink">
+      <p className="max-w-[var(--rc-reading-max)]">
+        <Inline text={step.says} />{' '}
+        {step.run?.dir && <>Run it in <code className="wrap-anywhere">{step.run.dir}</code>. </>}
+        {count > 1 && <><For step={step} of={count} /> <SeverityBadge severity={step.severity} /></>}
+      </p>
+      {step.run && <ToCopy text={step.run.command} label="The command" name="the command" />}
+    </div>
+  );
+}
+
 export function Steps({ steps, count }: { steps: readonly OpportunityStep[]; count: number }) {
   const { shown, more } = useFew(steps, STEPS_SHOWN);
   return (
     <div className="space-y-3" data-testid="steps">
       <ol className="list-decimal space-y-4 pl-5 text-sm text-ink marker:text-muted">
         {shown.map((step) => (
-          <li key={`${step.says}-${step.run?.command ?? step.about.join()}`} className="space-y-2">
-            <p className="max-w-[var(--rc-reading-max)]">
-              <Inline text={step.says} />{' '}
-              {step.run?.dir && <>Run it in <code className="wrap-anywhere">{step.run.dir}</code>. </>}
-              {count > 1 && <><For step={step} of={count} /> <SeverityBadge severity={step.severity} /></>}
-            </p>
-            {step.run && <ToCopy text={step.run.command} label="The command" name="the command" />}
-          </li>
+          <li key={`${step.says}-${step.run?.command ?? step.about.join()}`}><Step step={step} of={count} /></li>
         ))}
       </ol>
       {more}

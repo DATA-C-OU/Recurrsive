@@ -30,6 +30,16 @@ they remain in the git history.
   in what is there to be copied, for development or for tests. The same ones
   are redacted wherever a file's lines are shown or read by a model. A gate can
   fail on what was in a project all along.
+- How current a project is stands beside the title of each of its pages, in one
+  place: when it was analyzed, or that it is being analyzed, is out of date,
+  failed or cannot be reached. Pressed, it says from which commit and what the
+  server saw when it last looked, and analyzes it now. Notices about it no
+  longer stand above every page: the Overview says in full what a person has to
+  do something about, and what the server settles by itself interrupts nobody.
+- Where one change settles many findings, the Overview's *Do this next* says it,
+  with its command.
+- An admin whose workspace leaves analyses to people can hand out-of-date
+  projects to the server from the home page: *Keep projects current*.
 - *Check yourself*: what no analysis can see of a fix is said wherever the fix
   is explained or called verified. A password taken out of the code still works
   until it is replaced; tokens given out before are still guessable; a test in

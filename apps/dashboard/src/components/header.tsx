@@ -9,10 +9,10 @@ import { LiveIndicator } from "./LiveIndicator";
 import { useAskPanel } from "@/components/ask/panel";
 import { useAuth } from "@/lib/auth-context";
 import { useHeldKey, useOpen } from "@/components/with-actions";
+import { HowCurrent } from "@/components/how-current";
 import { Kbd } from "@/components/kbd";
 import { ThemeMenu } from "./theme-choice";
 import { useProjects } from "@/lib/projects-context";
-import { timeAgo } from "@/lib/format";
 import { TabTitle } from "./tab-title";
 import clsx from "clsx";
 
@@ -63,10 +63,6 @@ function ProjectBreadcrumb() {
           ))}
         </select>
       </label>
-      {/* Where the bar is narrow the project's name has the room: when it was analyzed is on its Overview */}
-      <span className="truncate text-xs text-faint @max-4xl/bar:hidden">
-        {current.lastAnalysis ? `analyzed ${timeAgo(current.lastAnalysis)}` : "not analyzed yet"}
-      </span>
     </nav>
   );
 }
@@ -241,7 +237,8 @@ export default function Header({ title, tab, subtitle, actions }: HeaderProps) {
             <h1 className="text-xl font-semibold tracking-tight text-ink">{title}</h1>
             {subtitle && <p className="mt-0.5 text-sm text-muted wrap-anywhere">{subtitle}</p>}
           </div>
-          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+          {/* How current a project is stands in one place on all its pages: here, before what the page itself offers */}
+          {(current || actions) && <div className="flex flex-wrap items-center gap-2 max-sm:-ml-2"><HowCurrent />{actions}</div>}
         </div>
       </header>
 

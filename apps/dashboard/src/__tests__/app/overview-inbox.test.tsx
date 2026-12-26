@@ -10,7 +10,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import OverviewPage from '../../app/projects/[project]/page';
 import { answerProjects, PROJECT, renderProjectPage } from '../project-page';
 import { fetchMock, jsonResponse, makeOpportunity } from '../fixtures';
-import type { Gate, Inbox, InboxItem, InboxSection } from '../../lib/api';
+import type { Gate, Inbox, InboxItem, InboxSection, OpportunityStep } from '../../lib/api';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ana', role: 'analyst' }, loading: false }) }));
 
@@ -38,9 +38,9 @@ const run = (id: string, startedAt: string, commit?: string) => ({
   id, startedAt, completedAt: startedAt, durationMs: 1000, findingCount: 9, opportunityCount: 3, includeReasoning: false, status: 'success', error: null, ...(commit ? { commit } : {}),
 });
 
-function serve(inbox: Inbox, { gate = GATE, runs = [run('r1', '2026-12-08T07:00:00.000Z', 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0')] }: { gate?: Gate; runs?: unknown[] } = {}) {
+function serve(inbox: Inbox, { steps = [], gate = GATE, runs = [run('r1', '2026-12-08T07:00:00.000Z', 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0')] }: { steps?: OpportunityStep[]; gate?: Gate; runs?: unknown[] } = {}) {
   const sql = makeOpportunity({
-    id: SQL, title: 'SQL built from request input',
+    id: SQL, title: 'SQL built from request input', steps, case_count: 40,
     cases: [{
       statement: 'A query is built from `req.query.name`.', severity: 'high',
       locations: [{ file: 'src/db.ts', start_line: 12, start_column: 1, code: { lines: [{ n: 11, text: 'const name = req.query.name;' }, { n: 12, text: 'db.query(`select * from t where n = ${name}`);' }] } }],
@@ -66,6 +66,17 @@ const at = (id: string) => `/projects/${PROJECT.slug}/opportunities/${id}`;
 
 describe('Overview: what to do now', () => {
   beforeEach(() => { localStorage.clear(); });
+
+  it('says the change to start with where one settles many findings, with its command, in place of the code of one', async () => {
+    const steps = [{ says: 'Take each to its fixed version.', run: { command: 'npm update next sharp', dir: 'web' }, about: ['next', 'sharp'], finding_count: 30, severity: 'critical' }, { says: 'Upgrade `vite`.', about: ['vite'], finding_count: 2, severity: 'high' }] as OpportunityStep[];
+    serve(makeInbox([section('fails_gate', 'Fails the gate', [item(SQL, 'Installed packages')])]), { steps });
+    renderProjectPage(<OverviewPage />);
+    const start = await screen.findByTestId('start-with');
+    expect(start).toHaveTextContent('Start withTake each to its fixed version. Run it in web. For 30 of the 40 findings.');
+    expect(start).toHaveTextContent('npm update next sharp');
+    expect(start).not.toHaveTextContent('Upgrade vite');
+    expect(screen.getByTestId('next-up')).not.toHaveTextContent('src/db.ts');
+  });
 
   it('opens the one thing to do next with its statement, its code, why it comes first and the way in', async () => {
     serve(makeInbox([section('fails_gate', 'Fails the gate', [item(SQL, 'SQL built from request input')]), section('to_decide', 'Needs a decision', [item('o2', 'No security policy')])]));

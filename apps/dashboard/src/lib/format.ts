@@ -193,3 +193,11 @@ export function formatUptime(seconds: number): string {
   const m = Math.floor((seconds % 3600) / 60);
   return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
+
+/** A repository as people name it: its host and its path there, without how it is fetched (`https://`, `git@`, `.git`). A directory is its path. */
+export function repositoryName(address: string): string {
+  return address
+    .replace(/^[a-z][a-z0-9+.-]*:\/\/(?:[^/@]+@)?/i, '')
+    .replace(/^[\w.-]+@([\w.-]+):/, '$1/')
+    .replace(/(?<=[^/])\/?(?:\.git)?\/?$/, '');
+}

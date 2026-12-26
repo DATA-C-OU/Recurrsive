@@ -30,7 +30,6 @@ const DECIDED: ReadonlyArray<{ file: string; text: string; why: string }> = [
   { file: 'components/sidebar.tsx', text: '<span className="truncate">{label}</span>', why: 'a page of the navigation, in a rail of fixed width; the labels are a word or two' },
   { file: 'components/views/analytics.tsx', text: '{humanize(e.name)}', why: 'a category beside its bar: a word or two, in a column the bars line up on' },
   { file: 'components/header.tsx', text: 'max-w-[min(18rem,100%)]', why: 'the project chosen, in a select: the browser shortens what is chosen and lists each whole' },
-  { file: 'components/header.tsx', text: '@max-4xl/bar:hidden', why: 'when the project was analyzed, beside its name: said in full on its Overview' },
   { file: 'components/search-result.tsx', text: '<Inline text={why} />', why: 'the text a result was found by: an excerpt of a description, one row of it' },
   { file: 'components/command-palette.tsx', text: '{text}', why: 'a command of the palette: a few words, one row each' },
   { file: 'components/cases.tsx', text: '{line}</code>', why: 'a line of code as a preview of what the row opens: the code is whole when open' },

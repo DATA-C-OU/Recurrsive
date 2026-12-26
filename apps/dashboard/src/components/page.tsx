@@ -16,8 +16,6 @@ import Header from './header';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole, requiredRole } from '@/lib/navigation';
 import { buttonClass } from '@/components/button-class';
-import { EngineChangedNotice, UnreachableNotice } from '@/components/coverage-notice';
-import { ProjectAnalysisBar } from '@/components/analysis-control';
 
 /**
  * Inside a tab of another page (History's Timeline, Health's Runs…), a view's
@@ -86,9 +84,6 @@ export function Page({
       <div className="@container/page flex-1">
         <div className="p-6 max-sm:p-4">
         <div className={clsx('mx-auto w-full max-w-[var(--rc-content-max)] space-y-6', className)}>
-          <ProjectAnalysisBar />
-          <UnreachableNotice />
-          <EngineChangedNotice />
           {children}
         </div>
         </div>

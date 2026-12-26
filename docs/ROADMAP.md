@@ -1014,6 +1014,15 @@ The owner asked for the entire product to be understood, not only the code (ever
     - *Decided*: it asks nothing by itself. A box to tick for what nobody can verify would be a claim of the kind this product is against; and to hold a fix back from "verified" would hide what was verified.
     - *Not done*: credentials that left the code before Recurrsive first read it. A local clone has its history (every patch of this repository's year is read in 4 seconds); a server's clone does not hold the older versions of the files, and fetching them all is a clone many times as large.
 
+116. **How current a project is, in one place** (2026-12-26, branch `claude/how-current`; production's pages read as a person). After each release every page of every project opened with a blue notice of three lines, "analyzed by a different version of Recurrsive", with a button beside the page's own that does the same; on a phone it took a third of the first screen, on Health, on History, on a list of findings. Another stood there while any other project was being analyzed, and since item 112 that is work nobody asked for. Each was right, and none was what the person had come for.
+
+    - **One answer** (`howCurrent`): it is being analyzed or waits, the last analysis failed, its repository does not answer, another version made it, or it is as it was analyzed; what that means for what is shown; and whether a person has something to do. Every page asks it.
+    - **One place**: beside the title of each page of a project, a few words ("Analyzed 6m ago", "Analyzing, 40%", "Out of date"). Pressed, it gives the commit, what the server saw when it last looked and *Analyze now*, so a project can be analyzed from any of its pages, where it could be from the Overview alone. The browser opens, closes and places the panel (the `popover` attribute and CSS anchor positioning, in every current browser since January 2026; an older one shows it in the middle).
+    - **A page is interrupted only for what a person has to do**, and then on the Overview alone. What the server settles by itself is there for whoever asks.
+    - **The home page offers the lasting answer beside the one for today**: *Analyze all 5 again*, or, for an admin whose workspace leaves analyses to people, *Keep projects current*.
+    - **What to do next says what to do**: where one change settles many findings, *Do this next* begins with it and its command, in place of a line of a manifest. The terminal did already.
+    - On a phone the questions worth asking are one row that is moved sideways: under one another they left no room for a project on the first screen. A repository is written as people name it (`github.com/org/app`).
+
 ## Phase 0 — Stop the bleeding (now)
 
 - [x] CI workflow: install, build, typecheck, lint, hermetic tests on every PR

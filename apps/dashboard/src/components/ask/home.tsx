@@ -54,11 +54,12 @@ export function AskHome({ projects }: { projects: readonly Project[] }) {
           </label>
         ) : <span />}
       />
-      <div className="flex flex-wrap items-center gap-2">
+      {/* On a phone one row that is moved sideways: under one another they took the first screen from the projects */}
+      <div className="flex flex-wrap items-center gap-2 max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-4 max-sm:py-1 max-sm:[scrollbar-width:none]">
         {worthAsking(projects, about).map((q) => (
-          <button key={q} type="button" onClick={() => void ask(q)} className="rounded-full border border-edge bg-surface px-3 py-1.5 text-sm text-ink hover:bg-raised">{q}</button>
+          <button key={q} type="button" onClick={() => void ask(q)} className="shrink-0 rounded-full border border-edge bg-surface px-3 py-1.5 text-sm text-ink hover:bg-raised">{q}</button>
         ))}
-        <Link href="/ask" className="px-1 text-sm text-link">Your conversations</Link>
+        <Link href="/ask" className="shrink-0 px-1 text-sm text-link">Your conversations</Link>
       </div>
     </section>
   );

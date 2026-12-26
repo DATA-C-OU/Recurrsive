@@ -6,7 +6,8 @@
  * What to do now: every opportunity that asks something, once, in the first
  * section it fits, the most pressing section first; and what the latest
  * analysis closed. The one thing to do next is open where it stands, with
- * the code of its first place, why it comes first and the one button.
+ * the change to start with or the code of its first place, why it comes first
+ * and the one button.
  */
 
 import Link from 'next/link';
@@ -17,6 +18,7 @@ import { CodeBlock, PlaceText } from '@/components/code-block';
 import { useFew } from '@/components/few';
 import { Inline } from '@/components/inline';
 import { OpportunityStatusBadge } from '@/components/opportunity-status-badge';
+import { Step } from '@/components/steps';
 import { useLiveApi } from '@/hooks/useApi';
 import { getOpportunity, type Inbox, type InboxItem, type InboxSection } from '@/lib/api';
 import { formatCount, formatHours, plural } from '@/lib/format';
@@ -40,6 +42,7 @@ function NextUp({ item }: { item: InboxItem }) {
   const href = useProjectHref();
   const full = useLiveApi(() => getOpportunity(item.id), [item.id]);
   const [first] = full.data?.cases ?? [];
+  const [start] = full.data?.steps ?? [];
   const [place] = first?.locations ?? [];
   const to = href(`/opportunities/${encodeURIComponent(item.id)}`);
   return (
@@ -53,7 +56,10 @@ function NextUp({ item }: { item: InboxItem }) {
         {item.status !== 'proposed' && <OpportunityStatusBadge status={item.status} />}
       </div>
       {first && <p className="max-w-[var(--rc-reading-max)] break-words text-sm text-ink"><Inline text={first.statement} /></p>}
-      {place && <CodeBlock place={place} />}
+      {/* Where one change settles many findings it is what to do next, and is said here; else the code of the first place says what it is about */}
+      {start
+        ? <div data-testid="start-with"><p className="mb-1 text-sm font-medium text-ink">Start with</p><Step step={start} of={full.data?.case_count ?? 0} /></div>
+        : place && <CodeBlock place={place} />}
       <p className="text-sm text-muted"><span className="font-medium text-ink">Why first.</span> {item.why}</p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Link href={to} className={buttonClass('primary')}>{item.action ? ACT[item.action] : 'Open it'}</Link>

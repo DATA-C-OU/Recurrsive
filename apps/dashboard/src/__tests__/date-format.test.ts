@@ -104,6 +104,7 @@ describe('counts', () => {
     const AS_GIVEN: Array<{ file: string; text: string; why: string }> = [
       { file: 'components/coverage-notice.tsx', text: 'tabular-nums text-ink">{text}</span>', why: 'the score already written with its unit' },
       { file: 'components/opportunity-detail.tsx', text: 'data-testid="priority-formula">{r.formula}</p>', why: 'the priority\'s sentence, written by the server' },
+      { file: 'components/how-current.tsx', text: '<span className="tabular-nums">{c.short}</span>', why: 'words, with how far an analysis is among them' },
     ];
     expect(BARE.test('<td className="px-4 py-3 tabular-nums text-ink">{s.finding_count}</td>')).toBe(true);
     expect(BARE.test('<td className="tabular-nums">{p.findings_count ?? "—"}</td>')).toBe(true);

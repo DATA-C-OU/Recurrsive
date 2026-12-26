@@ -5,7 +5,8 @@
 
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { aheadIn, AnalysisQueueBar, AnalysisStatusBar, placeInLine } from '../../components/analysis-control';
+import { aheadIn, AnalysisQueueBar, AnalysisStatusBar } from '../../components/analysis-control';
+import { placeInLine } from '../../lib/how-current';
 import type { AnalysisStatus } from '@/lib/api';
 
 const idle: AnalysisStatus = { phase: 'idle', progress: 0, message: '', startedAt: null, completedAt: null, error: null, project_id: 'p1', waiting: null, running: null, queued: 0 };
@@ -32,9 +33,9 @@ describe('a project that waits its turn', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('is told, on a project that does not wait, that asking now would: the button is not what stops it', () => {
-    render(<AnalysisStatusBar status={{ ...idle, phase: 'complete', running: { projectId: 'p9', name: 'litellm', trigger: 'manual' }, queued: 1 }} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Analyzing litellm (1 more waits its turn). One analysis runs at a time; asked for now, this project waits its turn.');
+  it('is not told of another project\'s analysis: asked for, its own says what it waits behind', () => {
+    const { container } = render(<AnalysisStatusBar status={{ ...idle, phase: 'complete', running: { projectId: 'p9', name: 'litellm', trigger: 'manual' }, queued: 1 }} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });
 

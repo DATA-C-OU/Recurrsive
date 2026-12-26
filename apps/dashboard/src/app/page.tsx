@@ -20,7 +20,7 @@ import { aheadIn, AnalysisQueueBar, AnalysisStatusBar, useAnalysisQueue, useAnal
 import { ProjectRow } from '@/components/project-row';
 import { useLiveApi } from '@/hooks/useApi';
 import { useAsks } from '@/hooks/useAssistant';
-import { getProjects, triggerAnalyses, type Project } from '@/lib/api';
+import { getConfig, getProjects, triggerAnalyses, updateConfig, type Project } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
@@ -48,12 +48,34 @@ function BeforeTheFirst({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
-/** Projects another version of Recurrsive analyzed show what that version found: one press analyzes them all again. Those that stay current are, by themselves. */
-function AnalyzedByAnother({ list, waits, onAsked }: { list: readonly Project[]; waits: (project: Project) => boolean; onAsked: () => void }) {
+/**
+ * Projects another version of Recurrsive analyzed show what that version
+ * found, and nobody analyzes them again unless a person does: one press asks
+ * for all of them, or, for an admin whose workspace leaves it to people,
+ * hands it to the server for good. Those that stay current are no news.
+ */
+function OutOfDate({ list, waits, isAdmin, onAsked }: { list: readonly Project[]; waits: (project: Project) => boolean; isAdmin: boolean; onAsked: () => void }) {
   const [asking, setAsking] = useState(false);
+  const config = useLiveApi(() => (isAdmin ? getConfig() : Promise.resolve(undefined)), [isAdmin]);
   const [error, setError] = useState<string | null>(null);
   const changed = list.filter((p) => p.engineChanged && !p.staysCurrent && !waits(p));
   if (changed.length === 0) return null;
+  // Of those, the ones that follow the workspace: the setting is what they wait for
+  const kept = config.data?.current;
+  const canHandOver = kept !== undefined && !kept.kept && changed.some((p) => p.keepCurrent == null);
+
+  async function handOver() {
+    setAsking(true);
+    setError(null);
+    try {
+      await updateConfig({ keep_current: true });
+      onAsked();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setAsking(false);
+    }
+  }
 
   async function analyze() {
     setAsking(true);
@@ -72,12 +94,16 @@ function AnalyzedByAnother({ list, waits, onAsked }: { list: readonly Project[];
       tone="info"
       title={`${plural(changed.length, 'project was', 'projects were')} analyzed by a different version of Recurrsive`}
       action={
-        <button type="button" onClick={analyze} disabled={asking} className={buttonClass('secondary', 'sm')}>
-          {asking ? 'Asking…' : changed.length === 1 ? 'Analyze it again' : `Analyze all ${formatCount(changed.length)} again`}
-        </button>
+        <span className="flex flex-wrap gap-2">
+          <button type="button" onClick={analyze} disabled={asking} className={buttonClass('secondary', 'sm')}>
+            {asking ? 'Asking…' : changed.length === 1 ? 'Analyze it again' : `Analyze all ${formatCount(changed.length)} again`}
+          </button>
+          {canHandOver && <button type="button" onClick={handOver} disabled={asking} className={buttonClass('secondary', 'sm')}>Keep projects current</button>}
+        </span>
       }
     >
       <p>What {changed.length === 1 ? 'it shows' : 'they show'} is what that version found; this one may find more, or no longer report what was wrong.</p>
+      {canHandOver && <p className="mt-1 text-muted">Kept current, the server looks at each project every {plural(kept.looks_every_minutes, 'minute')} and analyzes again what is out of date, one at a time and behind whatever somebody asked for.</p>}
       {error && <p role="alert" className="mt-1 text-danger">{error}</p>}
     </Callout>
   );
@@ -183,7 +209,7 @@ export default function ProjectsPage() {
         {(list) => (
           <div className="space-y-3">
             {list.length > 1 && <InAll list={list} />}
-            {canEdit && <AnalyzedByAnother list={list} waits={(p) => queue.data?.running?.projectId === p.id || aheadIn(queue.data, p.id) !== null} onAsked={asked} />}
+            {canEdit && <OutOfDate isAdmin={hasRole(user?.role, 'admin')} list={list} waits={(p) => queue.data?.running?.projectId === p.id || aheadIn(queue.data, p.id) !== null} onAsked={asked} />}
             {/* In the server's order: first the one that needs someone most */}
             <ul className="space-y-3" aria-label="Projects">
               {list.map((p) => (

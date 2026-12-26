@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { describeClient, engineTime, formatHours } from '@/lib/format';
+import { describeClient, engineTime, formatHours, repositoryName } from '@/lib/format';
 
 describe('engineTime', () => {
   it('is a run without what the model took of it, so runs that asked it and runs that did not compare', () => {
@@ -17,6 +17,15 @@ describe('formatHours', () => {
   it('writes hours as every surface does (`hoursSaid`), and a dash for none', () => {
     expect([0.6, 1, 13, 350, 2800, 28_000].map(formatHours)).toEqual(['0.6 h', '1 h', '13 h', '350 h', '2,800 h', '28,000 h']);
     expect(formatHours(null)).toBe('—');
+  });
+});
+
+describe('repositoryName', () => {
+  it('is the host and the path, however the repository is fetched, and a directory as it is', () => {
+    for (const address of ['https://github.com/org/app.git', 'https://github.com/org/app', 'https://github.com/org/app/', 'ssh://git@github.com/org/app.git', 'git@github.com:org/app.git']) expect(repositoryName(address), address).toBe('github.com/org/app');
+    expect(repositoryName('https://git.example.com:8443/team/a.gitlab/')).toBe('git.example.com:8443/team/a.gitlab');
+    expect(repositoryName('/srv/app')).toBe('/srv/app');
+    expect(repositoryName('/')).toBe('/');
   });
 });
 
