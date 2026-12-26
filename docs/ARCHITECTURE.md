@@ -1273,7 +1273,9 @@ commit: proven means that the finding is gone (not merely out of its rule's
 sight), no rule finds anything new, nothing was suppressed and every file it
 touches still parses (`syntax.ts`). What does not hold is told to the model,
 which has three answers in all; what still does not is given back as unproven,
-with why. Before the model is asked at all, the rules confirm that the case is
+with why. The diff that is shown and kept is of the files' redacted lines, and
+says when it is therefore no patch (`applies`); the raw one stays with whoever
+makes the change on that machine. Before the model is asked at all, the rules confirm that the case is
 in the commit. None is written where a command makes the fix, where the git
 history judges it, or of a case in more than six files (`whyNoFix`,
 `whyNoFixOf`). The server fetches that one commit into a directory of the

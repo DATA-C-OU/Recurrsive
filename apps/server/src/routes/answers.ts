@@ -13874,7 +13874,11 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    },
    "diff": {
     "type": "string",
-    "description": "The change, as `git apply` takes it."
+    "description": "The change as `git diff` writes it, with every credential in it redacted."
+   },
+   "applies": {
+    "type": "boolean",
+    "description": "Whether `git apply` takes that: not where something in it was redacted."
    },
    "verdict": {
     "type": [
@@ -13905,6 +13909,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "says",
    "leaves",
    "diff",
+   "applies",
    "verdict",
    "commit",
    "model",

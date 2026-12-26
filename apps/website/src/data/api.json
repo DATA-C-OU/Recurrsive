@@ -14973,7 +14973,13 @@
      "name": "diff",
      "takes": "text",
      "required": true,
-     "says": "The change, as `git apply` takes it."
+     "says": "The change as `git diff` writes it, with every credential in it redacted."
+    },
+    {
+     "name": "applies",
+     "takes": "true or false",
+     "required": true,
+     "says": "Whether `git apply` takes that: not where something in it was redacted."
     },
     {
      "name": "verdict",

@@ -61,7 +61,10 @@ function printFix(fix: WrittenFix, o: Opportunity, { asked, applied }: { asked: 
   for (const left of fix.leaves) console.log(`  ${dim('•')} ${bold('Left to you:')} ${withCode(left)}`);
   if (fix.proven && o.validation.check_yourself) console.log(`  ${dim('•')} ${bold(`${CHECK_YOURSELF}:`)} ${withCode(o.validation.check_yourself)}`);
   console.log(dim(`\n  Written by ${fix.model} for commit ${fix.commit.slice(0, 10)}, in ${plural(fix.answers, 'answer')}. Nothing of the project was run: read the change, and run its tests.`));
-  if (fix.proven && !asked) console.log(`\n  ${dim('To make it in your working tree, add')} ${cyan('--apply')}${dim(', or give the output of')} ${cyan('--json')} ${dim('to your own tools.')}`);
+  if (fix.proven && !asked) {
+    console.log(`\n  ${dim('To make it in your working tree, add')} ${cyan('--apply')}${fix.applies ? `${dim(', or give the output of')} ${cyan('--json')} ${dim('to your own tools')}` : ''}${dim('.')}`);
+    if (!fix.applies) console.log(dim('  A credential in these lines is redacted, so what is printed is no patch.'));
+  }
   console.log('');
   if (applied) success('Made in your working tree. Run the project\'s tests, then `recurrsive analyze` after you commit: it records the fix as verified.');
   else if (asked && !fix.proven) warning('It was not made: only a change the rules proved is.');
@@ -96,9 +99,9 @@ async function whatToFix(ref: string, asked: number | undefined): Promise<ToFix 
 }
 
 /** Make the change in the working tree; whether it is there now. Said why when it does not go in. */
-async function makeIt({ root, commit }: ToFix, { diff }: WrittenFix): Promise<boolean> {
+async function makeIt({ root, commit }: ToFix, patch: string): Promise<boolean> {
   try {
-    await git(root, ['apply', '--whitespace=nowarn', '-'], diff);
+    await git(root, ['apply', '--whitespace=nowarn', '-'], patch);
     return true;
   } catch {
     const moved = (await gitLine(root, ['rev-parse', 'HEAD']).catch(() => commit)) !== commit;
@@ -111,10 +114,10 @@ async function makeIt({ root, commit }: ToFix, { diff }: WrittenFix): Promise<bo
 async function writeIt(toFix: ToFix, adapter: LLMAdapter, { apply, quiet }: { apply: boolean; quiet: boolean }): Promise<{ fix: WrittenFix; applied: boolean }> {
   const { root, commit, opportunity, its, analyze, sides } = toFix;
   const example = exampleFor(ruleOf(opportunity), its.locations[0]?.file) ?? undefined;
-  const fix = await writeFixAt(root, { opportunity, case: its, example, commit }, adapter, {
+  const { fix, patch } = await writeFixAt(root, { opportunity, case: its, example, commit }, adapter, {
     analyze, cache: sidesKeptIn(sides), ...(quiet ? {} : { onStage: ({ is, answer }) => info(dim(STAGES[is](answer))) }),
   });
-  return { fix, applied: apply && fix.proven ? await makeIt(toFix, fix) : false };
+  return { fix, applied: apply && fix.proven ? await makeIt(toFix, patch) : false };
 }
 
 /** Register the `fix` command on the Commander program. */

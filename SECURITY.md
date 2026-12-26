@@ -106,7 +106,9 @@ What the code does today:
   the analyst role or an admin, on a copy of the commit analyzed that is
   removed afterwards; it may change only lines the model was shown of files git
   tracks there, never through a link or out of the copy; and nothing of the
-  project is run. The rules say whether it holds, not the model: text in a
+  project is run. What is shown and kept of it has its credentials redacted, as
+  every line of a file has; the patch that takes one out whole exists only
+  where `recurrsive fix --apply` makes it. The rules say whether it holds, not the model: text in a
   repository that talks the model into something else ends as a change the
   rules refuse, or one a person reads before it is theirs.
 - **Secrets at rest** (repository tokens, webhook addresses and secrets, the

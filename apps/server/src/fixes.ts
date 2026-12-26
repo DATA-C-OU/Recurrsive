@@ -213,10 +213,12 @@ async function written({ project, commit, opportunity, case: its }: { project: P
     const rules = <T>(edits?: readonly LineEdit[]): Promise<T> => betweenAnalyses(() => runOnWorker<T>(WORKER_ENTRY, {
       root, commit, findingId: its.finding_id, disabledRules: disabled, factCacheFile, sides: path.join(dir, 'sides'), ...(edits ? { edits: [...edits] } : {}),
     } satisfies RulesAsked, 'Asking the rules'));
-    return await writeFix(
+    // Its patch can hold a credential the change takes out: only what may be shown is kept
+    const { fix } = await writeFix(
       { opportunity, case: its, example: exampleFor(ruleOf(opportunity), its.locations[0]?.file) ?? undefined, checkout: new Checkout(root), commit },
       adapter, { found: () => rules<boolean>(), prove: (edits) => rules<Proof>(edits) }, { onStage },
     );
+    return fix;
   } finally {
     await removeClone(dir);
   }

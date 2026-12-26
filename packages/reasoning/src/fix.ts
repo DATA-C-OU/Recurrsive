@@ -123,8 +123,10 @@ export interface WrittenFix {
   says: string;
   /** What it leaves to a person, in the model's words. */
   leaves: string[];
-  /** The change, as `git apply` takes it. */
+  /** The change as `git diff` writes it, with every credential in it redacted. */
   diff: string;
+  /** Whether `git apply` takes that: not where something in it was redacted. */
+  applies: boolean;
   /** What the rules say of the change. */
   verdict: string | null;
   /** The commit it was written for. */
@@ -184,8 +186,14 @@ function outsideWhatWasShown(edits: readonly LineEdit[], shown: ReadonlyMap<stri
   });
 }
 
+/** A fix, and the patch that makes it: with whatever credential stands in the lines it changes, so for the project's own directory alone. */
+export interface FixToMake {
+  fix: WrittenFix;
+  patch: string;
+}
+
 /** Have the model write a fix of one case, and the rules prove it. */
-export async function writeFix({ opportunity: o, case: c, example, checkout, commit }: FixInput, adapter: LLMAdapter, rules: Rules, { onStage, ...options }: FixOptions = {}): Promise<WrittenFix> {
+export async function writeFix({ opportunity: o, case: c, example, checkout, commit }: FixInput, adapter: LLMAdapter, rules: Rules, { onStage, ...options }: FixOptions = {}): Promise<FixToMake> {
   let answers = 0;
   onStage?.({ is: 'reading', answer: 0 });
   if (!(await rules.found())) throw new NotThere(`The rule does not find this in commit ${commit.slice(0, 10)}, so no change to it can be shown to settle it. It was found in what was not committed yet, or by another version of Recurrsive: commit it, analyze again, and ask once more.`);
@@ -225,14 +233,15 @@ export async function writeFix({ opportunity: o, case: c, example, checkout, com
     },
   }, { maxTokens: options.maxTokens ?? 32_000, onAnswer: () => { answers++; } });
 
-  return {
+  const fix: WrittenFix = {
     finding_id: c.finding_id, proven: answer.proof.proven, because: answer.proof.because, says: answer.given.says, leaves: answer.given.leaves,
-    diff: answer.proof.diff, verdict: answer.proof.report?.summary ?? null, commit, model: model || 'unknown', written_at: nowISO(), answers,
+    diff: answer.proof.diff, applies: answer.proof.applies, verdict: answer.proof.report?.summary ?? null, commit, model: model || 'unknown', written_at: nowISO(), answers,
   };
+  return { fix, patch: answer.proof.patch };
 }
 
 /** A fix of a project on this machine, written and proven on copies of the commit: whatever stands in its directory is neither read nor changed. */
-export function writeFixAt(root: string, input: Omit<FixInput, 'checkout'>, adapter: LLMAdapter, { analyze, cache, ...options }: FixOptions & Pick<AtCommit, 'analyze' | 'cache'> = {}): Promise<WrittenFix> {
+export function writeFixAt(root: string, input: Omit<FixInput, 'checkout'>, adapter: LLMAdapter, { analyze, cache, ...options }: FixOptions & Pick<AtCommit, 'analyze' | 'cache'> = {}): Promise<FixToMake> {
   const at: AtCommit = { commit: input.commit, findingId: input.case.finding_id, ...(analyze ? { analyze } : {}), ...(cache ? { cache } : {}) };
   return atCommit(root, input.commit, (dir) => writeFix({ ...input, checkout: new Checkout(dir) }, adapter, {
     found: () => isFoundAt(root, at),

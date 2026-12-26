@@ -62,6 +62,8 @@ describe('a fix', () => {
     expect(proof.report!.fixed.map((c) => c.id)).toContain(findingId);
     expect(proof.diff).toContain('--- a/src/index.ts\n+++ b/src/index.ts');
     execFileSync('git', ['apply', '--check'], { cwd: root, input: proof.diff });
+    execFileSync('git', ['apply', '--check'], { cwd: root, input: proof.patch });
+    expect(proof.applies).toBe(true);
     // The project itself is as it was
     expect(await readFile(join(root, 'src/index.ts'), 'utf8')).toBe(FILES['src/index.ts']);
     expect(execFileSync('git', ['worktree', 'list'], { cwd: root, encoding: 'utf8' }).trim().split('\n')).toHaveLength(1);
@@ -80,6 +82,32 @@ describe('a fix', () => {
     expect(await prove({ ...FIX, text: excused })).toMatchObject({ proven: false, because: ['src/index.ts suppresses the finding: that is a decision, and no fix.'] });
     expect(await prove()).toMatchObject({ proven: false, because: ['It changes nothing.'] });
     expect(await prove({ ...FIX, text: FILES['src/index.ts']!.split('\n')[5]! })).toMatchObject({ proven: false, because: ['It changes nothing.'] });
+  }, 60_000);
+
+  it('is shown and kept without the credentials that stand in its lines or beside them, and applies with them', async () => {
+    // One the change takes out, one that stands beside it, and a private key whose header is far above
+    const [password, token] = ['Vq8-rT2xLm9pZ4w', 'Kd7_pW3nXs6yB1c'];
+    const material = Array.from({ length: 12 }, (_, i) => `${String.fromCharCode(65 + i)}IIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj`);
+    const secret = await mkdtemp(join(tmpdir(), 'recurrsive-proof-secret-'));
+    try {
+      const run = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: secret, encoding: 'utf8' }).trim();
+      const source = [`const key = \`-----BEGIN ${'PRIVATE'} KEY-----`, ...material, `-----END ${'PRIVATE'} KEY-----\`;`, `const password = '${password}';`, `const apiToken = '${token}';`, 'export const all = [key, password, apiToken];', ''];
+      await writeFile(join(secret, 'index.js'), source.join('\n'));
+      run('init', '--quiet', '--initial-branch=main');
+      run('add', '--all');
+      run('commit', '--quiet', '-m', 'base');
+      const at = source.findIndex((l) => l.startsWith('const password')) + 1;
+      const proof = await proveFix(secret, { commit: run('rev-parse', 'HEAD'), findingId: 'none', edits: [{ file: 'index.js', from: at, to: at, text: 'const password = process.env.PASSWORD;' }] });
+      expect(proof.applies).toBe(false);
+      for (const value of [password, token, ...material]) {
+        expect(proof.diff).not.toContain(value);
+      }
+      expect(proof.diff).toContain('+const password = process.env.PASSWORD;');
+      expect(proof.diff.split('\n')).toHaveLength(proof.patch.split('\n').length);
+      execFileSync('git', ['apply', '--check'], { cwd: secret, input: proof.patch });
+    } finally {
+      await rm(secret, { recursive: true, force: true });
+    }
   }, 60_000);
 
   it('touches the files of the commit alone', async () => {

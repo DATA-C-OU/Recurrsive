@@ -26,6 +26,7 @@ import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { scriptedModel } from './helpers/scripted-model.js';
 import { signIn } from './helpers/sign-in.js';
 
+const PASSWORD = 'Vq8-rT2xLm9pZ4w';
 const FILES = {
   'package.json': JSON.stringify({ name: 'shop', private: true, main: 'src/index.ts', dependencies: { express: '^5.1.0', pg: '^8.16.0' } }),
   'README.md': '# Shop\n',
@@ -33,7 +34,7 @@ const FILES = {
     "import express from 'express';",
     "import { Pool } from 'pg';",
     'const app = express();',
-    'const db = new Pool();',
+    `const db = new Pool({ password: '${PASSWORD}' });`,
     "app.get('/orders', async (req, res) => {",
     '  const found = await db.query(`SELECT * FROM orders WHERE name = \'${req.query.name}\'`);',
     '  res.json(found.rows);',
@@ -112,8 +113,20 @@ describe('a fix asked for on the server', () => {
     expect(await readdir(clones)).toEqual([]);
   }, 90_000);
 
+  it('is kept without the password that stands beside it, and says that it is then no patch', async () => {
+    expect((await page()).fixes.asked[0].fix.applies).toBe(false);
+    expect(JSON.stringify(await store.entries('fixes'))).not.toContain(PASSWORD);
+  });
+
   it('applies to the repository it was written for', async () => {
-    const { fixes: { asked: [its] } } = await page();
+    await git.commit({ 'src/index.ts': FILES['src/index.ts'].replace(`'${PASSWORD}'`, 'process.env.PGPASSWORD') }, 'The password is in the environment');
+    await analyze({ gitUrl: git.url });
+    // The one written before is of the commit before
+    expect((await page()).fixes.asked[0]).toMatchObject({ outdated: true });
+    model.says(answer(BOUND));
+    await ask();
+    const its = await ended();
+    expect(its).toMatchObject({ outdated: false, fix: { proven: true, applies: true } });
     const dir = await mkdtemp(join(tmpdir(), 'recurrsive-apply-'));
     try {
       await cloneTo(dir);

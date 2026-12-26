@@ -38,6 +38,14 @@ function Change({ diff }: { diff: string }) {
 
 /** What a person needs to make the change: the patch, copied or as a file, and the command that takes it. */
 function TakeIt({ fix, name, again }: { fix: AFix; name: string; again: ReactNode }) {
+  if (!fix.applies) {
+    return (
+      <div className="space-y-2">
+        <p className="text-sm text-ink">A credential in these lines is redacted, so this is no patch to apply. Make the change by hand, or run <code>recurrsive fix</code> with <code>--apply</code> in your clone.</p>
+        {again}
+      </div>
+    );
+  }
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">

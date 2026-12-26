@@ -22,7 +22,7 @@ const DIFF = [
 ].join('\n');
 const written = (over: Partial<NonNullable<FixAsked['fix']>> = {}): FixAsked => ({
   finding_id: 'finding-1', state: 'written', stage: null, asked_by: 'ana', asked_at: '2026-12-26T04:00:00.000Z', why: null, outdated: false,
-  fix: { proven: true, because: [], says: 'Binds `name`.', leaves: ['Try it with a quote.'], diff: DIFF, commit: 'abcdef0123456789', model: 'claude-test', written_at: '2026-12-26T04:01:00.000Z', ...over },
+  fix: { proven: true, because: [], says: 'Binds `name`.', leaves: ['Try it with a quote.'], diff: DIFF, applies: true, commit: 'abcdef0123456789', model: 'claude-test', written_at: '2026-12-26T04:01:00.000Z', ...over },
 });
 const show = (asked: FixAsked[] = [], over: Partial<OpportunityFixes> = {}, onAsked = vi.fn(async () => undefined)) => {
   const drawn = render(<WithActions><WrittenFix opportunity="o1" finding="finding-1" fixes={{ refused: null, refused_of: {}, asked, ...over }} onAsked={onAsked} first /></WithActions>);
@@ -75,6 +75,15 @@ describe('a fix of a case', () => {
     const file = within(fix).getByRole('link', { name: 'Download it' });
     expect(file).toHaveAttribute('download', 'fix-finding-.patch');
     expect(decodeURIComponent(file.getAttribute('href')!.split(',').slice(1).join(','))).toBe(DIFF);
+    expect(within(fix).getByRole('button', { name: 'Write another' })).toBeInTheDocument();
+  });
+
+  it('whose lines hold a credential is shown, and is no patch to copy', () => {
+    show([written({ applies: false })]);
+    const fix = screen.getByTestId('fix-proven');
+    expect(fix).toHaveTextContent('A credential in these lines is redacted, so this is no patch to apply.');
+    expect(within(fix).queryByRole('button', { name: /patch/ })).toBeNull();
+    expect(within(fix).queryByRole('link', { name: 'Download it' })).toBeNull();
     expect(within(fix).getByRole('button', { name: 'Write another' })).toBeInTheDocument();
   });
 

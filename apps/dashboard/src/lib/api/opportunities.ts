@@ -232,8 +232,10 @@ export interface WrittenFix {
   says: string;
   /** What it leaves to a person, in the model's words. */
   leaves: string[];
-  /** The change, as `git apply` takes it. */
+  /** The change as `git diff` writes it, credentials redacted. */
   diff: string;
+  /** Whether `git apply` takes it: not where a credential in it was redacted. */
+  applies: boolean;
   commit: string;
   model: string;
   written_at: string;

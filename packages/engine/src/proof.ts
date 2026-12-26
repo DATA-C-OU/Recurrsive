@@ -15,6 +15,7 @@ import { isAbsolute, join } from 'node:path';
 import { addUnder, plural } from '@recurrsive/core';
 import { atCommit } from './at-commit.js';
 import { analyzeChange, changeLine, commitAnalysis, type ChangeOptions, type ChangeReport } from './change.js';
+import { linesAsShown } from './checkout.js';
 import { git } from './git.js';
 import { extractInlineSuppressions } from './suppressions.js';
 import { parses } from './syntax.js';
@@ -31,8 +32,12 @@ export interface Proof {
   proven: boolean;
   /** Why it is not proven, a sentence each; empty when it is. */
   because: string[];
-  /** The change, as `git diff` writes it: what `git apply` takes. */
+  /** The change as `git apply` takes it, with whatever credential stands in its lines: for the project's own directory, and never shown, sent or kept. */
+  patch: string;
+  /** The change to show and to keep: as `git diff` writes it, with every credential in it redacted. */
   diff: string;
+  /** Whether `git apply` takes `diff` too: not where something in it was redacted. */
+  applies: boolean;
   /** What the change does, as every surface says it; null when it could not be made. */
   report: ChangeReport | null;
 }
@@ -64,8 +69,15 @@ async function editable(dir: string, files: readonly string[]): Promise<Set<stri
   return new Set(listed.split('\0').filter(Boolean));
 }
 
-/** Make the edits in `dir`, all of them or none; what they break is returned, a sentence each. */
-async function make(dir: string, edits: readonly LineEdit[]): Promise<string[]> {
+/** A file that was changed. */
+interface Changed {
+  file: string;
+  before: string;
+  after: string;
+}
+
+/** Make the edits in `dir`, all of them or none. */
+async function make(dir: string, edits: readonly LineEdit[]): Promise<Changed[]> {
   const byFile = new Map<string, LineEdit[]>();
   for (const e of edits) addUnder(byFile, e.file, e);
   const tracked = await editable(dir, [...byFile.keys()]);
@@ -75,11 +87,47 @@ async function make(dir: string, edits: readonly LineEdit[]): Promise<string[]> 
     // A link is not followed, nor a path that leaves the copy
     if (!tracked.has(file) || (await realpath(path)) !== join(root, file)) throw new ImpossibleEdit(`${file} is not a file of this commit.`);
     const before = await readFile(path, 'utf8');
-    const after = withEdits(before, its);
-    return { path, after, broken: whatBreaks(file, before, after) };
+    return { file, before, after: withEdits(before, its) };
   }));
-  await Promise.all(changed.map(({ path, after }) => writeFile(path, after, 'utf8')));
-  return changed.flatMap(({ broken }) => broken);
+  await Promise.all(changed.map(({ file, after }) => writeFile(join(dir, file), after, 'utf8')));
+  return changed;
+}
+
+/**
+ * A diff to show and to keep. Its lines are the files' own, so each is given
+ * as that file's lines are shown anywhere, by its number in the file it is of:
+ * a credential is known by what stands around it, and a stretch of a private
+ * key by the header far above. What follows the numbers of a stretch, a line
+ * of the file git takes as its heading, is left out.
+ */
+function asShown(patch: string, changed: readonly Changed[]): Pick<Proof, 'diff' | 'applies'> {
+  const lines = new Map(changed.map(({ file, before, after }) => [file, { before: linesAsShown(file, before), after: linesAsShown(file, after) }]));
+  let its: { before: string[]; after: string[] } | undefined;
+  let at = { before: 0, after: 0 };
+  let left = { before: 0, after: 0 };
+  let applies = true;
+  const shown = patch.split('\n').map((line) => {
+    if (left.before > 0 || left.after > 0) {
+      const sign = line.slice(0, 1);
+      if (sign === '\\') return line; // "\ No newline at end of file"
+      const text = (sign === '+' ? its?.after[at.after - 1] : its?.before[at.before - 1]) ?? '[not shown]';
+      if (sign !== '+') { at.before++; left.before--; }
+      if (sign !== '-') { at.after++; left.after--; }
+      if (text === line.slice(1).replace(/\r$/, '')) return line;
+      applies = false;
+      return `${sign}${text}`;
+    }
+    const stretch = /^(@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@)/.exec(line);
+    if (stretch) {
+      at = { before: Number(stretch[2]), after: Number(stretch[4]) };
+      left = { before: Number(stretch[3] ?? 1), after: Number(stretch[5] ?? 1) };
+      return stretch[1]!;
+    }
+    const named = /^\+\+\+ b\/(.*?)\t?$/.exec(line)?.[1];
+    if (named !== undefined) its = lines.get(named);
+    return line;
+  });
+  return { diff: shown.join('\n'), applies };
 }
 
 /** What a file's change takes from the rules' sight, a sentence each: code that no longer parses, a finding that is excused. */
@@ -123,21 +171,24 @@ export async function isFoundAt(root: string, { commit, findingId, analyze, cach
 
 /** Whether these edits settle a finding of the project at `root`, as it was at `commit`. */
 export async function proveFix(root: string, { commit, findingId, edits, analyze, cache }: AtCommit & { edits: readonly LineEdit[] }): Promise<Proof> {
-  if (edits.length === 0) return { proven: false, because: ['It changes nothing.'], diff: '', report: null };
+  const none = (why: string): Proof => ({ proven: false, because: [why], patch: '', diff: '', applies: false, report: null });
+  if (edits.length === 0) return none('It changes nothing.');
   return atCommit(root, commit, async (dir) => {
-    let broken: string[];
+    let changed: Changed[];
     try {
-      broken = await make(dir, edits);
+      changed = await make(dir, edits);
     } catch (err) {
-      if (err instanceof ImpossibleEdit) return { proven: false, because: [err.message], diff: '', report: null };
+      if (err instanceof ImpossibleEdit) return none(err.message);
       throw err;
     }
-    const diff = await git(dir, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', '--relative', 'HEAD', '--', '.']);
-    if (diff === '') return { proven: false, because: ['It changes nothing.'], diff, report: null };
+    const patch = await git(dir, ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', '--relative', 'HEAD', '--', '.']);
+    if (patch === '') return none('It changes nothing.');
+    const change = { patch, ...asShown(patch, changed) };
+    const broken = changed.flatMap(({ file, before, after }) => whatBreaks(file, before, after));
     // Code that does not parse is not worth an analysis: every rule is silent on it
-    if (broken.length > 0) return { proven: false, because: broken, diff, report: null };
+    if (broken.length > 0) return { proven: false, because: broken, ...change, report: null };
     const report = await analyzeChange(dir, { base: commit, ...(analyze ? { analyze } : {}), ...(cache ? { cache } : {}) });
     const because = wanting(report, findingId);
-    return { proven: because.length === 0, because, diff, report };
+    return { proven: because.length === 0, because, ...change, report };
   });
 }

@@ -237,7 +237,7 @@ export interface ServerFix {
   finding_id: string;
   state: 'writing' | 'written' | 'failed';
   why: string | null;
-  fix: { proven: boolean; because: string[]; says: string; leaves: string[]; diff: string; commit: string; model: string; written_at: string } | null;
+  fix: { proven: boolean; because: string[]; says: string; leaves: string[]; diff: string; applies: boolean; commit: string; model: string; written_at: string } | null;
   outdated: boolean;
 }
 

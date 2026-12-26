@@ -148,7 +148,7 @@ export function registerDecisionTools(box: Toolbox): void {
     'Have the language model of the Recurrsive server write a fix of one case of an opportunity, and the rules prove it on a copy of the project: ' +
     'it is proven when the rule no longer finds the case, no rule finds anything new and every file still parses; what is not is given back with why. ' +
     'Nothing changes in the repository. The answer is at once and the fix takes some minutes: get_server_opportunity then has it on its case, ' +
-    'with the change as `git apply` takes it (`fix.diff`), what it leaves to a person, and `proven`. No test of the project is run by it. ' +
+    'with the change (`fix.diff`, which `git apply` takes when `applies`: not where a credential in it was redacted), what it leaves to a person, and `proven`. No test of the project is run by it. ' +
     'It costs the workspace\'s model budget: a coding agent that has the repository can write the fix itself, and ask check_change of it.',
     {
       id: z.string().min(1).max(64).describe('The opportunity\'s id'),
