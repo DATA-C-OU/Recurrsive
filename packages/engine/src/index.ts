@@ -45,6 +45,8 @@ export {
   parsePrometheusText, seriesKey, summarizeMetrics, readProductionMetrics, productionEstimators, describeSource, MAX_KEPT_SERIES,
 } from './runtime.js';
 export type { MetricSeries, ParsedMetrics, ProductionAlert, ProductionSignals, ReadMetricsOptions } from './runtime.js';
+export { ImpossibleEdit, proveFix, withEdits } from './proof.js';
+export type { LineEdit, Proof } from './proof.js';
 export { applySuppressions, extractInlineSuppressions, parseIgnoreFile, IGNORE_FILE } from './suppressions.js';
 export type { SuppressedLocation, SuppressionResult } from './suppressions.js';
 export { outputDirectoryOf, readStoredAnalysis, readStoredCode, writeStoredCode } from './stored-analysis.js';
