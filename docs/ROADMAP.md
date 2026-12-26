@@ -1062,6 +1062,7 @@ The owner asked for the entire product to be understood, not only the code (ever
     - **The same three answers as the project's other choices** (staying current, known vulnerabilities): follow the workspace, always, never. It holds for every way an analysis starts; one asked for outright wins, and where the project says never, that is an admin's to ask.
     - Apart from "no model may read it", which also takes the assistant and the fixes from the project.
     - *In production* since 2026-12-26 (#311, `3acff19`), where the choice was made for that project.
+    - *Found there on the first day*: a release restarted the server while it was analyzing a project by itself, and the project was said to have failed and left for a day. What the server cuts short by stopping is taken up again when it is back.
     - *Decided*: production keeps its projects current since 2026-12-26, each at most once every quarter of an hour and explained once a day; the one private project without explanations.
 
 ## Phase 0 — Stop the bleeding (now)

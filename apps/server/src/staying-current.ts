@@ -25,6 +25,7 @@ import { createLogger, nowISO, plural } from '@recurrsive/core';
 import { engineVersion } from '@recurrsive/engine';
 import { getAnalysisSettings } from './analysis-settings.js';
 import { inBackground } from './background.js';
+import { STOPPED } from './boot-recovery.js';
 import { headOf } from './checkout.js';
 import { HttpError } from './http-error.js';
 import { LOOKS, staysCurrent, type KeptLook, type Look, type OutOfDate, type Remembered } from './project-looks.js';
@@ -80,6 +81,8 @@ async function analysisOf(project: ProjectRecord, explained: boolean): Promise<s
     const started = await projects.start({ project: project.id, trigger: 'current', ...(explained ? {} : { includeReasoning: false }) });
     await started.done;
     const status = started.state.getAnalysisStatus();
+    // The server's own end is no fault of the project's: it is looked at again when the server is back, not in a day
+    if (status.error === STOPPED) throw new HttpError(503, 'The server is stopping.', 'SERVER_STOPPING');
     return status.phase === 'error' ? status.error ?? 'the analysis failed' : null;
   } catch (err) {
     // The server is closing, or a line of analyses filled up meanwhile: nothing was tried
