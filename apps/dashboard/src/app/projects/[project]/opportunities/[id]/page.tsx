@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Page } from "@/components/page";
@@ -8,14 +7,13 @@ import { DataView } from "@/components/data-state";
 import OpportunityDetail from "@/components/opportunity-detail";
 import { useLiveApi } from "@/hooks/useApi";
 import { useRouteParam } from '@/hooks/useRouteParam';
-import { getOpportunity, type OpportunityWithCases } from "@/lib/api";
+import { getOpportunity } from "@/lib/api";
 import { useProjectHref } from '@/lib/projects-context';
 
 export default function OpportunityPage() {
   const href = useProjectHref();
   const id = useRouteParam('id');
   const opportunity = useLiveApi(() => getOpportunity(id), [id]);
-  const [updated, setUpdated] = useState<OpportunityWithCases | null>(null);
 
   return (
     <Page
@@ -29,12 +27,7 @@ export default function OpportunityPage() {
     >
       <DataView state={opportunity} loadingLabel="Loading opportunity…">
         {(o) => (
-          <OpportunityDetail
-            titled
-            // A decision's answer, until the page reads the opportunity again; its issue is only ever read with it
-            opportunity={updated?.id === o.id && updated.updated_at >= o.updated_at ? { ...updated, issue: o.issue } : o}
-            onChanged={setUpdated}
-          />
+          <OpportunityDetail titled opportunity={o} onChanged={opportunity.set} />
         )}
       </DataView>
     </Page>

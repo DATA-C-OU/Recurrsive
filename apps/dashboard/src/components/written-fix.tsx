@@ -49,7 +49,7 @@ function TakeIt({ fix, name, again }: { fix: AFix; name: string; again: ReactNod
         {again}
       </div>
       <p className="text-xs text-muted">
-        <code>git apply {name}.patch</code> makes the change, in the project&apos;s directory. The next analysis records it as verified.
+        <code>git apply {name}.patch</code> makes the change, in the project&apos;s directory. Once it is committed, the next analysis records it as verified.
       </p>
     </div>
   );
@@ -139,7 +139,7 @@ export function WrittenFix({ opportunity, finding, fixes, onAsked, first = false
           {button('Try again')}
         </div>
         <ul className="list-disc space-y-1 pl-5 text-sm text-ink">{fix.because.map((why) => <li key={why}><Inline text={why} /></li>)}</ul>
-        {fix.diff && <More summary="See the change it wrote"><Change diff={fix.diff} /></More>}
+        {fix.diff && <More summary="See the change it wrote" className="text-sm"><Change diff={fix.diff} /></More>}
         <WrittenBy asked={asked} fix={fix} />
         {failure}
       </section>

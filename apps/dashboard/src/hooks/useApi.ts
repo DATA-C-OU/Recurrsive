@@ -32,6 +32,12 @@ export interface ApiState<T> {
   reload: () => void;
 }
 
+/** What `useApi` gives: what was read, and how an answer takes its place. */
+export interface Reading<T> extends ApiState<T> {
+  /** What a change made here was answered with stands for what was read, until it is read again. */
+  set: (data: T) => void;
+}
+
 export interface UseApiOptions {
   /** When false the call is not made; `loading` is false and `data` stays as it was. */
   enabled?: boolean;
@@ -61,7 +67,7 @@ export function useApi<T>(
   fn: () => Promise<T>,
   deps: DependencyList = [],
   options: UseApiOptions = {},
-): ApiState<T> {
+): Reading<T> {
   const enabled = options.enabled ?? true;
   const [nonce, setNonce] = useState(0);
   const [settled, setSettled] = useState<Settled<T> | null>(null);
@@ -90,6 +96,7 @@ export function useApi<T>(
   }, key);
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
+  const set = useCallback((data: T) => setSettled((s) => (s ? { ...s, data, error: null } : s)), []);
 
   const live = (options.live ?? false) && enabled;
   useEffect(() => (live ? onDataChanged(reload) : undefined), [live, reload]);
@@ -100,6 +107,7 @@ export function useApi<T>(
     error: current ? settled.error : null,
     loading: enabled && !current,
     reload,
+    set,
   };
 }
 
@@ -108,6 +116,6 @@ export function useApi<T>(
  * again when the server says they changed, so the page is current without a
  * reload while the header says "Live".
  */
-export function useLiveApi<T>(fn: () => Promise<T>, deps: DependencyList = [], options: Omit<UseApiOptions, 'live'> = {}): ApiState<T> {
+export function useLiveApi<T>(fn: () => Promise<T>, deps: DependencyList = [], options: Omit<UseApiOptions, 'live'> = {}): Reading<T> {
   return useApi(fn, deps, { ...options, live: true });
 }

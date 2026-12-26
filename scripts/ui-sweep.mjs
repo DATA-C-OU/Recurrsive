@@ -133,6 +133,15 @@ async function tabsOf(page) {
   return page.$$eval('main nav a[href*="tab="], nav a[href*="tab="]', (as) => [...new Set(as.map((a) => new URL(a.getAttribute('href'), location.href)).filter((u) => u.pathname === location.pathname).map((u) => `${u.pathname}${u.search}`))]);
 }
 
+/** An opportunity's page with the fix the model writes of its first case, asked for where nobody did yet. */
+const written = (title, what) => async (page) => {
+  await page.getByRole('link', { name: title }).click();
+  const ask = page.getByRole('button', { name: 'Write a fix' }).first();
+  await ask.or(page.getByTestId(what)).first().waitFor();
+  if (await ask.count()) await ask.click();
+  await page.getByTestId(what).waitFor({ timeout: 60_000 });
+};
+
 /** What a person opens on a page, which no address shows: each on a project's page, by the name it is reported under. */
 const OPENED = [
   { on: '/system-map', what: 'a part opened', open: (page) => page.getByTestId('part').first().locator('summary').first().click() },
@@ -151,7 +160,9 @@ const OPENED = [
     await page.getByRole('button', { name: 'Ask', exact: true }).last().click();
     await page.getByText(/^Written by/).last().waitFor();
     await page.getByRole('button', { name: /^Accept/ }).last().waitFor();
-  } }] : []),
+  } },
+  { on: '/opportunities', what: 'a fix the rules proved', open: written(/SQL built from request input/, 'fix-proven') },
+  { on: '/opportunities', what: 'a change the rules did not take', open: written(/Dynamic code evaluation/, 'fix-unproven') }] : []),
   { on: '/opportunities', what: 'the keys listed', open: (page) => page.keyboard.press('?') },
   { on: '/opportunities', what: 'the account menu open', open: (page) => page.getByRole('button', { name: /account menu/ }).click() },
   { on: '/opportunities', what: 'an opportunity whose place is reached step by step', open: async (page) => {
