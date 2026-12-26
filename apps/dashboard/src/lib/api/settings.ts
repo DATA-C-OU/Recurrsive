@@ -87,6 +87,8 @@ export interface Rule {
   basis: string;
   rationale: string;
   fix: string;
+  /** What no analysis can see of the fix, and a person has to do or look at; null where nothing stays. Absent from a server before it was served. */
+  check_yourself?: string | null;
   effort: { baseHours: number; perOccurrenceHours: number };
   quantifiable_with: string[];
   /** The languages whose code it reads (a project with none of it does not count the rule); null for one that reads the repository, whatever its code is written in. Absent from a server before it was served. */

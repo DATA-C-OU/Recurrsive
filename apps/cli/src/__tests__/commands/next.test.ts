@@ -49,7 +49,7 @@ describe('recurrsive next', () => {
     expect(open).toBe(sections.flatMap((s) => s.items).filter((i) => i.action !== null).length);
   });
 
-  it('a fix the next analysis verified is told as fixed, and asks for nothing', async () => {
+  it('a fix the next analysis verified is told as fixed, asks for nothing, and says what no analysis sees of it', async () => {
     const all = (await inbox()).sections.flatMap((s) => s.items);
     const token = all.find((i) => /random/i.test(i.title))!;
     expect((await run(dir, 'opportunities', '--accept', token.id.slice(0, 8))).exitCode).toBe(0);
@@ -58,9 +58,10 @@ describe('recurrsive next', () => {
     expect((await run(dir, 'analyze', dir)).exitCode).toBe(0);
 
     const fixed = (await inbox()).sections.find((s) => s.key === 'verified')!;
-    expect(fixed.items).toMatchObject([{ id: token.id, status: 'validated', action: null, next: '' }]);
+    expect(fixed.items).toMatchObject([{ id: token.id, status: 'validated', action: null, next: expect.stringMatching(/^Check yourself: End the tokens that were given out before/) }]);
     const { output } = await run(dir, 'next', '--all');
     expect(output).toContain('Fixed (1)');
     expect(output).toContain(fixed.items[0]!.why);
+    expect(output).toContain('Check yourself: End the tokens');
   });
 });

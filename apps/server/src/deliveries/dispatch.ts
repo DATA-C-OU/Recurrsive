@@ -91,8 +91,8 @@ async function onVerified(context: Context, e: WSEvent, outcome: Outcome): Promi
   const { commit } = e.data;
   const opportunity = state.isInitialized() ? state.getOpportunities().get(outcome.opportunityId) ?? cache?.opportunities.find((o) => o.id === outcome.opportunityId) : undefined;
   await Promise.all([
-    onOutcome(record, outcome, typeof commit === 'string' ? commit : undefined),
-    ...(isTold(outcome) && opportunity ? [tellWebhooks(verified(record, e.data, outcome, toldOf(opportunity)))] : []),
+    onOutcome(record, outcome, typeof commit === 'string' ? commit : undefined, opportunity),
+    ...(isTold(outcome) && opportunity ? [tellWebhooks(verified(record, e.data, outcome, opportunity))] : []),
   ]);
 }
 

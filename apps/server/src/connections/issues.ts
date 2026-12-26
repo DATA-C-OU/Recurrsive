@@ -25,7 +25,7 @@
  * kept on the project's record with why, and the work that caused it goes on.
  */
 
-import { createLogger, nowISO, placeName, plural, sourceUrl, type Opportunity, inTextOrder } from '@recurrsive/core';
+import { CHECK_YOURSELF, createLogger, nowISO, placeName, plural, sourceUrl, type Opportunity, inTextOrder } from '@recurrsive/core';
 import { store } from '../store.js';
 import { decryptSecret, encryptSecret } from '../secret-box.js';
 import { safeFetch } from '../security/outbound.js';
@@ -281,6 +281,7 @@ export function issueBody(project: ProjectRecord, repo: IssueRepository, opportu
     '',
     `**Recommended fix**: ${opportunity.recommendation}`,
     '',
+    ...(opportunity.validation.check_yourself ? [`**${CHECK_YOURSELF}**: ${opportunity.validation.check_yourself}`, ''] : []),
     `Severity ${opportunity.severity}, ${opportunity.category.replace(/_/g, ' ')}, ${Math.round(opportunity.confidence * 100)}% confidence.${link ? ` [The opportunity in Recurrsive](${link}).` : ''}`,
     '',
     '---',
@@ -381,7 +382,7 @@ async function takeStep(step: IssueStep, project: ProjectRecord, repo: IssueRepo
   const text = step === 'reopen' ? `Taken on again in Recurrsive (${opportunity.status.replace('_', ' ')}).`
     : step === 'close-undone' ? 'The decision to take it on was undone in Recurrsive.'
     : step === 'close-not-planned' ? `Set aside in Recurrsive (${opportunity.status})${reason ? `: ${reason}` : ''}.`
-      : 'Verified in Recurrsive: an analysis no longer finds it.';
+      : `Verified in Recurrsive: an analysis no longer finds it.${toCheck(opportunity)}`;
   await comment(repo, link.number, text);
   const next = step === 'reopen' ? await setState(repo, link, 'open', 'reopened') : await setState(repo, link, 'closed', step === 'close-completed' ? 'completed' : 'not_planned');
   await saveLink(project, opportunity.id, next);
@@ -461,6 +462,10 @@ export function onStatusChange(project: ProjectRecord, current: () => Opportunit
   });
 }
 
+/** What no analysis could see of a verified fix, after what is said of it; nothing where nothing stays. */
+const toCheck = (opportunity: Pick<Opportunity, 'validation'> | undefined): string =>
+  (opportunity?.validation.check_yourself ? `\n\n**${CHECK_YOURSELF}**: ${opportunity.validation.check_yourself}` : '');
+
 /** An outcome as an issue is told of it. */
 type Recorded = Pick<Outcome, 'opportunityId' | 'kind' | 'before' | 'after' | 'suppressed' | 'cause'>;
 
@@ -468,11 +473,11 @@ type Recorded = Pick<Outcome, 'opportunityId' | 'kind' | 'before' | 'after' | 's
  * What an analysis recorded of a tracked opportunity: a verified fix closed, a regression reopened, and every
  * count that moved commented (progress, more occurrences, or a count that shows no change to the code, with why).
  */
-export function onOutcome(project: ProjectRecord, outcome: Recorded, commit: string | undefined): Promise<void> {
-  return inTurn(project.id, () => outcomeNow(project, outcome, commit));
+export function onOutcome(project: ProjectRecord, outcome: Recorded, commit: string | undefined, opportunity?: Pick<Opportunity, 'validation'>): Promise<void> {
+  return inTurn(project.id, () => outcomeNow(project, outcome, commit, opportunity));
 }
 
-async function outcomeNow(project: ProjectRecord, outcome: Recorded, commit: string | undefined): Promise<void> {
+async function outcomeNow(project: ProjectRecord, outcome: Recorded, commit: string | undefined, opportunity: Pick<Opportunity, 'validation'> | undefined): Promise<void> {
   const tracking = await trackingOf(project.id);
   const link = tracking ? await linkOf(project.id, outcome.opportunityId) : null;
   if (!tracking || !link) return;
@@ -488,7 +493,7 @@ async function outcomeNow(project: ProjectRecord, outcome: Recorded, commit: str
     } else if (outcome.kind === 'recounted') {
       await comment(repo, link.number, `Counted differently${at}: ${counts}. This shows no change to the code.`);
     } else if (outcome.kind === 'validated' && link.state === 'open') {
-      await comment(repo, link.number, `Verified${at}: ${counts}. The rule no longer finds it.`);
+      await comment(repo, link.number, `Verified${at}: ${counts}. The rule no longer finds it.${toCheck(opportunity)}`);
       await saveLink(project, outcome.opportunityId, await setState(repo, link, 'closed', 'completed'));
     } else if (outcome.kind === 'regressed') {
       await comment(repo, link.number, `Regressed${at}: ${counts}. The rule finds it again.`);

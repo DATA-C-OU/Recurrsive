@@ -112,6 +112,7 @@ export const aiRules: Rule[] = [
     basis: 'Exact match of a model literal against provider-announced retirements',
     rationale: 'Requests to retired models fail. Any path that still uses one is broken in production or will be on its next run.',
     fix: 'Move to a supported model, re-run your evaluation set against it, and keep model names in configuration so future migrations are a one-line change.',
+    checkYourself: 'Run your evaluation set against the new model: an analysis reads its name, not its answers.',
     effort: { baseHours: 2, perOccurrenceHours: 0.5 },
     check: (facts, ix) => {
       const hits: RuleHit[] = [];

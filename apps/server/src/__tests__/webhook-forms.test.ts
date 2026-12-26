@@ -24,7 +24,8 @@ vi.mock('../security/outbound.js', async (importOriginal) => {
 });
 
 import { createServer } from '../index.js';
-import { failed, found, partFor, WEBHOOK_EVENTS, type Told } from '../deliveries/events.js';
+import type { Opportunity } from '@recurrsive/core';
+import { failed, found, partFor, verified, WEBHOOK_EVENTS, type Told } from '../deliveries/events.js';
 import { bodyIn, formatFor, type Message } from '../deliveries/formats.js';
 import { shownAddress, tellWebhooks, webhooksAsKeptNow } from '../deliveries/webhooks.js';
 import { store } from '../store.js';
@@ -81,6 +82,15 @@ describe('the form of a message', () => {
     expect(long.content.length).toBeLessThanOrEqual(2_000);
     expect(long.content).toMatch(/^\*\*t{179}…\*\*\n/);
     expect(JSON.parse(bodyIn('slack', {}, { title: 'a', lines: ['b'], url: null }))).toEqual({ text: '*a*\n• b' });
+  });
+
+  it('says of a verified fix what no analysis could see, and of one that came back only that', () => {
+    const leaked = { id: 'o1', title: 'Credentials committed', severity: 'high', category: 'security', tags: [], locations: [], validation: { steps: [], success_criteria: [], check_yourself: 'Replace the credential.' } } as unknown as Opportunity;
+    const outcome = (kind: 'validated' | 'regressed') => verified({ id: 'p', name: 'Shop', slug: 'shop' }, {}, { opportunityId: 'o1', ruleId: 'r', title: leaked.title, kind, before: 1, after: 0, at: '2026-12-26T00:00:00.000Z' }, leaked);
+    expect(outcome('validated').message([]).lines.at(-1)).toBe('Check yourself: Replace the credential.');
+    expect(outcome('validated').data([])).toMatchObject({ check_yourself: 'Replace the credential.' });
+    expect(outcome('regressed').message([]).lines.join(' ')).not.toContain('Check yourself');
+    expect(outcome('regressed').data([])).not.toHaveProperty('check_yourself');
   });
 
   it('follows from the address', () => {

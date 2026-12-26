@@ -8,8 +8,8 @@
  * @packageDocumentation
  */
 
-import { appendAll, namesOf } from '@recurrsive/core';
-import { changeLine, headDescription, movedText, notJudgedLine, type ChangeReport, type FindingChange } from '@recurrsive/engine';
+import { appendAll, CHECK_YOURSELF, namesOf } from '@recurrsive/core';
+import { changeLine, headDescription, movedText, notJudgedLine, toCheckYourself, type ChangeReport, type FindingChange } from '@recurrsive/engine';
 import { caseBody } from './cases.js';
 
 const GATE_MARK = { fail: '**fails the gate** · ', warn: 'warns · ' } as const;
@@ -47,7 +47,7 @@ export function changeMarkdown(report: ChangeReport): string {
     ...list.flatMap((c) => (c.detail ? inFull(c, c.detail) : [])),
     ...oneLineEach(list.filter((c) => !c.detail)),
   ]);
-  section('Fixed', report.fixed, oneLineEach);
+  section('Fixed', report.fixed, (list) => [...oneLineEach(list), ...toCheckYourself(list).flatMap((says) => ['', `**${CHECK_YOURSELF}.** ${says}`])]);
   section('Suppressed in the code (a decision, not a fix)', report.suppressed, oneLineEach);
   section('No longer judged (the rule cannot see them at the head; not counted as fixed)', report.noLongerAssessed, oneLineEach);
   section('Judged now (the rule could not see them at the base; not counted as introduced)', report.newlyAssessed, oneLineEach);

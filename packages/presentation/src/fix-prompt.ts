@@ -93,7 +93,7 @@ export function fixPrompt(opportunity: Opportunity, { steps, cases, case_count: 
     `2. ${FIX_CONDUCT.smallest} ${FIX_CONDUCT.suppression}`,
     `3. ${FIX_CONDUCT.tests}`,
     '4. Where Recurrsive is at hand (its MCP tool `check_change`, or `recurrsive change` in the repository), ask it what the change does: these findings have to be fixed, and nothing it introduces may fail the gate.',
-    '5. Say what you changed, what you ran, and what is left. The next analysis verifies the fix.',
+    `5. Say what you changed, what you ran, and what is left. The next analysis verifies the fix.${o.validation.check_yourself ? ` Tell the person you work for what it cannot see: ${o.validation.check_yourself}` : ''}`,
   ].join('\n');
 
   // The changes for many findings and the plan are worth more than the last places, and less than the first of them

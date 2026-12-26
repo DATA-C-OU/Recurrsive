@@ -182,6 +182,7 @@ describe('opportunities tracked as issues', () => {
     expect(created?.body?.['title']).toMatch(/random/i);
     expect(String(created?.body?.['body'])).toContain(`](https://${git.host}/org/app/blob/`);
     expect(String(created?.body?.['body'])).toContain('src/index.ts:1');
+    expect(String(created?.body?.['body'])).toContain('**Check yourself**: End the tokens that were given out before');
     expect(String(created?.body?.['body'])).toContain('It is closed when an analysis verifies the fix');
     expect((await detail(projectId, opportunity.id)).issue).toMatchObject({ number: 1, state: 'open', url: 'https://tracker.example.test/org/app/issues/1' });
     // Worked on: still one issue
@@ -194,7 +195,7 @@ describe('opportunities tracked as issues', () => {
     api.received.length = 0;
     await analyze();
     const verified = api.received.find((r) => r.method === 'POST' && r.path === '/repos/org/app/issues/1/comments');
-    expect(String(verified?.body?.['body'])).toMatch(/^Verified \(analysis of [0-9a-f]{10}\): 1 → 0 occurrences\. The rule no longer finds it\.$/);
+    expect(String(verified?.body?.['body'])).toMatch(/^Verified \(analysis of [0-9a-f]{10}\): 1 → 0 occurrences\. The rule no longer finds it\.\n\n\*\*Check yourself\*\*: End the tokens that were given out before: [^\n]+$/);
     expect(api.received.find((r) => r.method === 'PATCH')?.body).toEqual({ state: 'closed', state_reason: 'completed' });
     expect((await detail(projectId, opportunity.id))).toMatchObject({ status: 'validated', issue: { state: 'closed' } });
 

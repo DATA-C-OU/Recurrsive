@@ -5177,6 +5177,11 @@
          "required": true
         },
         {
+         "name": "data[].check_yourself",
+         "takes": "text or null",
+         "required": true
+        },
+        {
          "name": "data[].effort",
          "takes": "object",
          "required": true
@@ -13463,6 +13468,11 @@
      "required": true
     },
     {
+     "name": "check_yourself",
+     "takes": "text or null",
+     "required": true
+    },
+    {
      "name": "effort",
      "takes": "object",
      "required": true
@@ -14718,6 +14728,12 @@
      "takes": "next_analysis or history",
      "required": false,
      "says": "What verifies a fix: the next analysis, once the rule no longer finds it in the code, or the history, for a rule that reads the git history (its steps say what in the history has to change, and when that can be)."
+    },
+    {
+     "name": "check_yourself",
+     "takes": "text",
+     "required": false,
+     "says": "What no analysis can see of the fix, and a person has to do or look at: a password that was taken out of the code works until it is replaced."
     }
    ]
   },

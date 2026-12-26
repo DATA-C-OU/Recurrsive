@@ -57,6 +57,7 @@ interface RuleMeta {
   confidence_basis?: string;
   rule_basis?: string;
   known_as?: KnownName[];
+  check_yourself?: string;
   effort?: { baseHours: number; perOccurrenceHours: number };
   quantifiable_with?: string[];
 }
@@ -119,9 +120,10 @@ function rationaleOf(text: string): string {
  * How a fix is verified: the next analysis no longer finds it, or, for a
  * finding made from the history, what in the history has to change (the rule
  * says it, finding by finding: no one analysis after the fix shows it); then
- * tests and a review, and the measured metric when the impact was quantified.
+ * tests and a review, and the measured metric when the impact was quantified;
+ * and what no analysis can see of it, which a person has to do.
  */
-function validationPlanOf(ruleId: string, group: readonly Finding[], occurrences: number, quantification: ImpactQuantification): ValidationPlan {
+function validationPlanOf({ rule_id: ruleId, check_yourself: checkYourself }: RuleMeta, group: readonly Finding[], occurrences: number, quantification: ImpactQuantification): ValidationPlan {
   const fromHistory = group.flatMap((f) => {
     const v = (f.metadata as { verification?: unknown } | undefined)?.verification;
     return typeof v === 'string' ? [v] : [];
@@ -136,6 +138,7 @@ function validationPlanOf(ruleId: string, group: readonly Finding[], occurrences
     ],
     success_criteria: [`${ruleId}: 0 occurrences`, 'Existing test suite passes'],
     verified_by: fromHistory.length > 0 ? 'history' : 'next_analysis',
+    ...(checkYourself ? { check_yourself: checkYourself } : {}),
   };
   if (quantification.status === 'quantified') {
     validation.steps.push({ description: `Compare ${quantification.metric} before and after for at least one full ${quantification.period ?? 'week'}.`, type: 'monitoring', duration: quantification.period ?? '1 week' });
@@ -209,7 +212,7 @@ export function buildOpportunities(findings: Finding[], options: BuildOptions): 
       .find((q): q is ImpactQuantification => q !== undefined)
       ?? { status: 'not_quantified', missing_data: m.quantifiable_with ?? [] };
 
-    const validation = validationPlanOf(ruleId, group, occurrences, quantification);
+    const validation = validationPlanOf(m, group, occurrences, quantification);
 
     const services = [...new Set(locations.map((l) => l.file.split('/').slice(0, 2).join('/')))].slice(0, 20);
     const rationale = rationaleOf(lead.description);

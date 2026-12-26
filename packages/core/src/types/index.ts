@@ -29,6 +29,7 @@ export {
 export {
   OpportunityCategorySchema,
   OpportunityTypeSchema,
+  CHECK_YOURSELF,
   OPPORTUNITY_KINDS,
   SeveritySchema,
   OpportunityStatusSchema,

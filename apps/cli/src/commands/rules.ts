@@ -12,7 +12,7 @@
 
 import type { Command } from 'commander';
 import { ANALYZER_DEFINITIONS, examplesOf, languagesRead } from '@recurrsive/analyzers';
-import { changedLines, knownName, OpportunityCategorySchema, plural, rulePage, type RuleExample } from '@recurrsive/core';
+import { changedLines, CHECK_YOURSELF, knownName, OpportunityCategorySchema, plural, rulePage, type RuleExample } from '@recurrsive/core';
 import { bold, cyan, dim, error, green, header, red, severityBadge, severityColor, withCode } from '../output/terminal.js';
 
 /** A rule and the analyzer that asks it. */
@@ -39,7 +39,7 @@ const isFor = (language: string) => (name: string): boolean => name.toLowerCase(
 /** What a rule says of itself, as `--json` gives it. */
 const asData = ({ analyzer, rule: r, languages }: Listed) => ({
   id: r.id, analyzer, title: r.title, category: r.category, severity: r.severity, precision: r.precision, judged: r.judged ?? null,
-  known_as: r.knownAs.map(knownName), basis: r.basis, rationale: r.rationale, fix: r.fix, languages, page: rulePage(r.id),
+  known_as: r.knownAs.map(knownName), basis: r.basis, rationale: r.rationale, fix: r.fix, check_yourself: r.checkYourself ?? null, languages, page: rulePage(r.id),
 });
 
 function printChange({ file, change }: RuleExample['files'][number]): void {
@@ -75,6 +75,7 @@ function printRule({ rule: r, languages }: Listed, language: string | undefined)
   if (r.knownAs.length > 0) console.log(`  ${dim(`Also called ${r.knownAs.map((k) => knownName(k).name).join(', ')}`)}`);
   console.log(`\n  ${bold('Why it matters:')} ${withCode(r.rationale)}`);
   console.log(`\n  ${bold('How to fix it:')} ${withCode(r.fix)}`);
+  if (r.checkYourself) console.log(`\n  ${bold(`${CHECK_YOURSELF}:`)} ${withCode(r.checkYourself)}`);
   printExample(r.id, language);
   header('How It Knows');
   console.log(`  ${withCode(r.basis)}`);

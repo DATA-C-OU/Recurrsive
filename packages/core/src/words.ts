@@ -69,3 +69,6 @@ export function inlinePieces(text: string): Array<{ text: string; code: boolean 
   if (from < text.length) pieces.push({ text: text.slice(from), code: false });
   return pieces;
 }
+
+/** What no analysis can see of a fix stands under these words, wherever a person or an agent reads it. */
+export const CHECK_YOURSELF = 'Check yourself';

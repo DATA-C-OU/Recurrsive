@@ -55,7 +55,7 @@ a { color: var(--rc-brand); }
 <body>
 <main>
 <h1>Recurrsive report: owasp-nodejs-goat</h1>
-<p class="subtitle">owasp-nodejs-goat · commit c5cb68a708 · analyzed 2026-12-26T02:58:21.152Z</p>
+<p class="subtitle">owasp-nodejs-goat · commit c5cb68a708 · analyzed 2026-12-26T03:24:03.755Z</p>
 <h2>Health</h2>
 <div class="health"><svg width="180" height="180" viewBox="0 0 200 200" role="img" aria-label="Health index 81 of 100">
 <circle cx="100" cy="100" r="80" fill="none" stroke="var(--rc-fill)" stroke-width="12"/>
@@ -137,7 +137,7 @@ a { color: var(--rc-brand); }
 <p class="label">Where (6 locations)</p><ul><li><code>artifacts/cert/server.key:1</code></li><li><code>artifacts/db-reset.js:18</code></li><li><code>artifacts/db-reset.js:27</code></li><li><code>artifacts/db-reset.js:35</code></li><li><code>config/env/development.js:6</code></li><li><code>config/env/test.js:6</code></li></ul>
 <p><span class="label">Impact:</span> Anyone with read access to the repository or its history can use these credentials. Removing the line does not help: the secret stays in git history until it is rotated.<br>Not quantified: no runtime data measures this effect.</p>
 <p><span class="label">Effort:</span> 7 h, size S · skills: application security</p>
-<p class="label">Done when</p><ul><li>security.hardcoded-credential: 0 occurrences</li><li>Existing test suite passes</li></ul>
+<p class="label">Done when</p><ul><li>security.hardcoded-credential: 0 occurrences</li><li>Existing test suite passes</li><li>Check yourself: Replace the credential where it was issued, if you have not: it stays in the git history, and works for whoever read it until it is revoked.</li></ul>
 </article>
 <article class="card" id="o-e92bbd9a-d9db-507b-ae29-edb3eab57036">
 <h3>3. Server requests to a URL the request chose</h3>
@@ -203,7 +203,7 @@ a { color: var(--rc-brand); }
 <p><span class="label">Recommendation:</span> Add SECURITY.md with how to report privately (e.g. GitHub private vulnerability reporting), supported versions and response times.</p>
 <p><span class="label">Impact:</span> Researchers who find a vulnerability have no private channel to report it, so reports arrive as public issues or not at all.<br>Not quantified: no runtime data measures this effect.</p>
 <p><span class="label">Effort:</span> 1 h, size XS · skills: technical writing</p>
-<p class="label">Done when</p><ul><li>docs.missing-security-policy: 0 occurrences</li><li>Existing test suite passes</li></ul>
+<p class="label">Done when</p><ul><li>docs.missing-security-policy: 0 occurrences</li><li>Existing test suite passes</li><li>Check yourself: Where the policy points to the host&#039;s private reporting, turn that on in the repository&#039;s settings: the file does not.</li></ul>
 </article>
 </main>
 </body>
