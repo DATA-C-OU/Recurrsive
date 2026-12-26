@@ -38,7 +38,7 @@ export const SENT: readonly Sent[] = [
   {
     to: 'The model provider you configure',
     what: 'The evidence of open opportunities, short excerpts of the code it points at and of code that bears on it, the commits a finding from the history counted (day, id and subject, never their authors), and the analysis’s own figures. Every credential the secret patterns recognize is redacted first.',
-    when: 'A model key is set, and an analysis asks for explanations',
+    when: 'A model key is set, and an analysis is explained: because an admin said so for the workspace or for the project, or because somebody asked for it',
     code: ['packages/reasoning/src/llm/anthropic-adapter.ts', 'packages/reasoning/src/llm/openai-adapter.ts'],
   },
   {

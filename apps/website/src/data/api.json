@@ -726,6 +726,12 @@
        "says": "Whether a model may read this project: false, and no analysis of it is explained by one, no fix of it is written, nor can the assistant look into it (admin only)"
       },
       {
+       "name": "explained",
+       "takes": "true or false or null",
+       "required": false,
+       "says": "Whether a model explains this project's analyses when a request does not say, those the server, a schedule or a push starts among them: true or false for this project, null follows the server's setting (admin only)"
+      },
+      {
        "name": "keepCurrent",
        "takes": "true or false or null",
        "required": false,
@@ -953,7 +959,7 @@
        "name": "include_reasoning",
        "takes": "true or false",
        "required": false,
-       "says": "Explain every open opportunity with the configured model, reusing explanations whose input is unchanged (default: the analysis setting enable_reasoning). true is refused (403) while that setting is off, unless an admin asks"
+       "says": "Explain every open opportunity with the configured model, reusing explanations whose input is unchanged (default: the project’s own choice, then the analysis setting enable_reasoning). true is refused (403) where those are off, unless an admin asks"
       }
      ],
      "answers": [
@@ -14257,6 +14263,12 @@
      "takes": "true or false",
      "required": false,
      "says": "Whether a model may read it. false, an admin's choice: no analysis of it is explained by one, and the assistant cannot look into it. Absent or true: it may, where the workspace has a model."
+    },
+    {
+     "name": "explained",
+     "takes": "true or false or null",
+     "required": false,
+     "says": "An admin's choice for this project's analyses, whoever or whatever starts them: true, a model explains each; false, none that does not ask for it; null or absent, the server's setting."
     },
     {
      "name": "keepCurrent",

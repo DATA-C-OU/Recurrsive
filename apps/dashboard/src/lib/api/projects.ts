@@ -29,6 +29,8 @@ export interface Project {
   lookupVulnerabilities?: boolean | null;
   /** false: no model may read it, neither to explain its analyses nor to answer about it. */
   modelReads?: boolean;
+  /** Whether a model explains its analyses: an admin's choice for this project; null or absent, the workspace's setting. */
+  explained?: boolean | null;
   /** Whether the server keeps it current by itself: a choice for this project; null or absent, the workspace's setting. */
   keepCurrent?: boolean | null;
   /** What that comes to. Absent from a server before it was served. */
@@ -98,6 +100,11 @@ export function describeProject(id: string, said: { name: string; description: s
 /** `PUT /api/v1/projects/:id` with `modelReads` (admin): whether a model may read the project. */
 export function setModelReads(id: string, modelReads: boolean): Promise<Project> {
   return apiFetch<Project>(`/api/v1/projects/${seg(id)}`, { method: 'PUT', body: { modelReads } });
+}
+
+/** `PUT /api/v1/projects/:id` with `explained` (admin): whether a model explains the project's analyses; null follows the workspace's setting. */
+export function setExplained(id: string, explained: boolean | null): Promise<Project> {
+  return apiFetch<Project>(`/api/v1/projects/${seg(id)}`, { method: 'PUT', body: { explained } });
 }
 
 /** `PUT /api/v1/projects/:id` with `keepCurrent`: whether the server keeps the project current by itself; null follows the workspace's setting. */

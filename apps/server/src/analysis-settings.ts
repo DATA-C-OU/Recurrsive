@@ -51,14 +51,26 @@ export async function saveAnalysisSettings(settings: AnalysisSettings): Promise<
   await store.set(TABLE, ID, settings);
 }
 
+/** What a project says of being explained: its admin's choice, and whether a model may read it at all. */
+interface ToExplain {
+  name: string;
+  modelReads?: boolean;
+  explained?: boolean | null;
+}
+
+/** Whether an analysis is explained by a model when its request does not say: the project's own choice, else the server's; never where no model may read it. */
+export const isExplained = (project: ToExplain | null | undefined, settings: Pick<AnalysisSettings, 'enable_reasoning'>): boolean =>
+  project?.modelReads !== false && (project?.explained ?? settings.enable_reasoning ?? false);
+
 /**
  * Why a request may not ask for the model's reasoning, or null when it may.
  * The setting is an admin's decision about model spend: a request may always
- * turn reasoning off, and may turn it on only while the setting enables it,
- * or when an admin asks.
+ * turn reasoning off, and may turn it on only where analyses are explained
+ * anyway, or when an admin asks.
  */
-export async function reasoningRequestRefusal(includeReasoning: boolean | undefined, role: string): Promise<string | null> {
-  if (includeReasoning !== true || role === 'admin') return null;
-  if ((await getAnalysisSettings()).enable_reasoning) return null;
-  return 'Language-model explanations are off on this server (the analysis setting enable_reasoning, under Settings): only an admin may ask for them in an analysis while it is off.';
+export async function reasoningRequestRefusal(includeReasoning: boolean | undefined, role: string, project: ToExplain | null): Promise<string | null> {
+  if (includeReasoning !== true || role === 'admin' || isExplained(project, await getAnalysisSettings())) return null;
+  return project?.explained === false
+    ? `Language-model explanations are off for ${project.name}, under its settings: only an admin may ask for them in an analysis of it.`
+    : 'Language-model explanations are off on this server (the analysis setting enable_reasoning, under Settings): only an admin may ask for them in an analysis while it is off.';
 }

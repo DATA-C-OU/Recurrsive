@@ -42,6 +42,12 @@ export interface ProjectRecord {
    */
   modelReads?: boolean;
   /**
+   * An admin's choice for this project's analyses, whoever or whatever starts
+   * them: true, a model explains each; false, none that does not ask for it;
+   * null or absent, the server's setting.
+   */
+  explained?: boolean | null;
+  /**
    * Whether the server keeps it current by itself (staying-current.ts):
    * true or false, somebody's choice for this project; null or absent, the
    * server's setting.

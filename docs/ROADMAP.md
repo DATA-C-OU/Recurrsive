@@ -1054,6 +1054,12 @@ The owner asked for the entire product to be understood, not only the code (ever
     - *Found on the way*: what a page was answered after a decision hid whatever it read later, until it was loaded again. An answer now stands only until the next reading (`useApi`'s `set`).
     - *Not measured yet*: how often a real model's fix is proven. What was checked is the mechanism, with the model's answers written by the tests. No page says a rate until one was measured.
 
+120. **A project says for itself whether its analyses are explained** (2026-12-26, branch `claude/repeats-what-was-asked`). Asked of item 112, as the owner left it to the Master whether the server in production keeps every project current: it should, and for one private project it could not be turned on. An analysis is explained by a model where the workspace says so, and whoever pressed *Analyze* could leave that out; the server, a schedule and a push could not. To keep a project current was also to send excerpts of its code to a model every day, which nobody had been asked.
+
+    - **The same three answers as the project's other choices** (staying current, known vulnerabilities): follow the workspace, always, never. It holds for every way an analysis starts; one asked for outright wins, and where the project says never, that is an admin's to ask.
+    - Apart from "no model may read it", which also takes the assistant and the fixes from the project.
+    - *Decided*: production keeps its projects current since 2026-12-26, each at most once every quarter of an hour and explained once a day; the one private project without explanations.
+
 ## Phase 0 — Stop the bleeding (now)
 
 - [x] CI workflow: install, build, typecheck, lint, hermetic tests on every PR

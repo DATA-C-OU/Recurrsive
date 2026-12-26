@@ -46,7 +46,7 @@ function changeRefusal(project: ProjectRecord, body: Partial<Project>, role: str
   if (branchChanged && body.branch && (!isGitUrl(body.repository ?? project.repository) || !isValidBranch(body.branch))) {
     return { status: 400, body: { error: 'Bad Request', message: `"${body.branch}" is not a branch name of a git repository.` } };
   }
-  if ((body.lookupVulnerabilities !== undefined || body.modelReads !== undefined) && role !== 'admin') {
+  if ((body.lookupVulnerabilities !== undefined || body.modelReads !== undefined || body.explained !== undefined) && role !== 'admin') {
     return { status: 403, body: { error: 'Forbidden', message: 'Only an admin decides what of a project is sent outside the server.' } };
   }
   if (movesRepository(project, body) && role !== 'admin') {
@@ -214,6 +214,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
           branch: { type: ['string', 'null'], maxLength: 200, description: 'null is the repository’s default one' },
           lookupVulnerabilities: { type: ['boolean', 'null'], description: 'Known vulnerabilities for this project: true always asks osv.dev, false never does, null follows the repository\'s configuration, then the workspace\'s setting (admin only)' },
           modelReads: { type: 'boolean', description: 'Whether a model may read this project: false, and no analysis of it is explained by one, no fix of it is written, nor can the assistant look into it (admin only)' },
+          explained: { type: ['boolean', 'null'], description: 'Whether a model explains this project\'s analyses when a request does not say, those the server, a schedule or a push starts among them: true or false for this project, null follows the server\'s setting (admin only)' },
           keepCurrent: { type: ['boolean', 'null'], description: 'Whether the server looks at its repository and analyzes it again when it is out of date: true or false for this project, null follows the server\'s setting' },
         },
         additionalProperties: false,
@@ -251,6 +252,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         branch,
         lookupVulnerabilities: body.lookupVulnerabilities !== undefined ? body.lookupVulnerabilities : project.lookupVulnerabilities ?? null,
         ...(body.modelReads !== undefined ? { modelReads: body.modelReads } : {}),
+        ...(body.explained !== undefined ? { explained: body.explained } : {}),
         ...(body.keepCurrent !== undefined ? { keepCurrent: body.keepCurrent } : {}),
         updatedAt: nowISO(),
       };

@@ -116,6 +116,49 @@ describe('a project stays current by itself', () => {
     }
   });
 
+  it('explains a project as its admin chose for it, whatever the server\'s setting and whoever starts the analysis', async () => {
+    const explain = (explained: boolean | null, headers = admin) => app.inject({ method: 'PUT', url: `/api/v1/projects/${id}`, headers, payload: { explained } });
+    const last = async (): Promise<boolean> => ((await runs()) as Array<{ includeReasoning: boolean; startedAt: string }>).sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0]!.includeReasoning;
+    const byItself = async (): Promise<boolean> => {
+      await store.delete(LOOKS, id);
+      await change({ engineVersion: 'another' });
+      expect(await look(16)).toMatchObject({ found: 'analyzed' });
+      return last();
+    };
+    const ask = async (payload: object, headers = admin) => {
+      const res = await app.inject({ method: 'POST', url: `/api/v1/analyze?project=${id}`, headers, payload });
+      await waitWhile(() => projects.runningAnalysis() !== null || projects.queued() > 0, 'the analysis to end');
+      return res;
+    };
+    const analyst = { authorization: `Bearer ${(await signIn('analyst', 'current-analyst')).token}` };
+    expect((await explain(false, analyst)).statusCode).toBe(403);
+    await settings({ enable_reasoning: true });
+    try {
+      expect((await explain(false)).json().data).toMatchObject({ explained: false });
+      expect(await byItself()).toBe(false);
+      expect((await ask({})).statusCode).toBe(202);
+      expect(await last()).toBe(false);
+      // Asked for outright it is an admin's to give, by the project's name as by its address
+      for (const res of [await ask({ include_reasoning: true }, analyst), await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: analyst, payload: { gitUrl: git.url, include_reasoning: true } })]) {
+        expect(res.statusCode).toBe(403);
+        expect(res.json()).toMatchObject({ code: 'REASONING_OFF', message: expect.stringMatching(/^Language-model explanations are off for app, under its settings/) });
+      }
+      await ask({ include_reasoning: true });
+      expect(await last()).toBe(true);
+      // Following the server again, and explained where the server's are not
+      await explain(null);
+      expect(await byItself()).toBe(true);
+      await settings({ enable_reasoning: false });
+      expect(await byItself()).toBe(false);
+      await explain(true);
+      expect(await byItself()).toBe(true);
+      expect((await ask({ include_reasoning: true }, analyst)).statusCode).toBe(202);
+    } finally {
+      await explain(null);
+      await settings({ enable_reasoning: false });
+    }
+  }, 60_000);
+
   it('stands behind what somebody asked for, and does nothing where it is turned off', async () => {
     await change({ engineVersion: 'another' });
     const asked = app.inject({ method: 'POST', url: `/api/v1/analyze?project=${id}`, headers: admin, payload: { include_reasoning: false } });

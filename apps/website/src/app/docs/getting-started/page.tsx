@@ -162,7 +162,7 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
         </p>
         <p>
           The model&apos;s reading is the same step everywhere. On a server with <code>RECURRSIVE_LLM_API_KEY</code> set, analyses include it
-          once an admin turns it on under <em>Settings</em>. Locally, ask for it:{' '}
+          once an admin turns it on under <em>Settings</em>, for all projects, or in one project&apos;s settings for that one. Locally, ask for it:{' '}
           <code>RECURRSIVE_LLM_API_KEY=… recurrsive analyze . --explain</code> explains each open opportunity with a verdict on the
           locations it read, debates those verdicts against more of the code and briefs the analysis; <code>recurrsive opportunities &lt;id&gt;</code> and
           the report show it. It is asked again only for what changed, and an analysis without the flag asks no model.
