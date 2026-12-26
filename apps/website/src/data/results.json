@@ -1,7 +1,7 @@
 {
  "made": {
   "on": "2026-12-26",
-  "by": "9b813c5fb9",
+  "by": "bf067c4752",
   "cores": 4
  },
  "example": {
@@ -12,7 +12,7 @@
    "repository": "https://github.com/OWASP/NodeGoat",
    "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8"
   },
-  "analyzed_at": "2026-12-26T02:07:41.893Z",
+  "analyzed_at": "2026-12-26T02:58:21.152Z",
   "findings": 8,
   "rules": 55,
   "gate": {
@@ -221,7 +221,7 @@
     "formula": "severity 90 (6 locations) × confidence 65% ÷ 7 hours of effort = 8.36",
     "hours": 7,
     "why": "Anyone with read access to the repository or its history can use these credentials. Removing the line does not help: the secret stays in git history until it is rotated.",
-    "fix": "Rotate the credential now, then load it from a secret store or environment variable and add a secret scanner (e.g. gitleaks) to CI.",
+    "fix": "Rotate the credential now, then load it from a secret store or an environment variable. A configuration names the variable and holds no value: `${DB_PASSWORD:?}` in a Compose file stops it from starting without one. Add a secret scanner (e.g. gitleaks) to CI.",
     "found": 4,
     "cases": [
      {
@@ -1801,7 +1801,7 @@
    "commit": "c5cb68a708",
    "files": 111,
    "lines": 1837,
-   "seconds": 1.5,
+   "seconds": 1.7,
    "findings": 8,
    "opportunities": 5
   },
@@ -1813,7 +1813,7 @@
    "commit": "9244570082",
    "files": 162,
    "lines": 3064,
-   "seconds": 1.3,
+   "seconds": 1.4,
    "findings": 9,
    "opportunities": 8
   },
@@ -1825,7 +1825,7 @@
    "commit": "ade9cd1f91",
    "files": 536,
    "lines": 7645,
-   "seconds": 1.6,
+   "seconds": 1.9,
    "findings": 84,
    "opportunities": 17
   },
@@ -1837,8 +1837,8 @@
    "commit": "2ce4a9b3f6",
    "files": 1500,
    "lines": 71304,
-   "seconds": 6.6,
-   "findings": 121,
+   "seconds": 7.8,
+   "findings": 122,
    "opportunities": 29
   },
   {
@@ -1846,10 +1846,10 @@
    "what": "this product, by itself",
    "language": "TypeScript",
    "repository": "https://github.com/DATA-C-OU/Recurrsive",
-   "commit": "9b813c5fb9",
+   "commit": "bf067c4752",
    "files": 1288,
-   "lines": 102570,
-   "seconds": 16.1,
+   "lines": 102603,
+   "seconds": 17,
    "findings": 4,
    "opportunities": 2
   }
