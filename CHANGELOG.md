@@ -23,6 +23,13 @@ they remain in the git history.
   page of its own on the website, on the dashboard's Rules page and in an
   opportunity's *How to fix it*, with `recurrsive rules <id>`, in
   `GET /api/v1/rules/:id`, over MCP, and beside a code scanning alert.
+- A credential is found wherever it is written: in a configuration of any
+  format (YAML, JSON, TOML, INI, properties, `.env`, a Dockerfile, Terraform,
+  XML, Kubernetes' pairs), as the password in a connection string, and between
+  quotes in the code of any language. High, and medium in a Compose file. Not
+  in what is there to be copied, for development or for tests. The same ones
+  are redacted wherever a file's lines are shown or read by a model. A gate can
+  fail on what was in a project all along.
 - The list of projects says which one needs someone first, and why: whether
   each passes its gate, what it asks ("2 came back, 5 to decide") and the one
   thing to do next, in the words of the project's own pages. The dashboard's

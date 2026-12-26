@@ -12,7 +12,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { scanSecrets, testRegions, hasKeyMaterial, readsAsIssued, looksLikeRealSecret } from '../extract/secrets.js';
+import { looksLikeRealSecret } from '@recurrsive/core';
+import { scanSecrets, testRegions, hasKeyMaterial, readsAsIssued } from '../extract/secrets.js';
 import { extractTypeScript } from '../extract/typescript.js';
 import { roleOf } from '../inventory.js';
 

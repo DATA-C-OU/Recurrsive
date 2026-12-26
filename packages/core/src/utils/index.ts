@@ -13,7 +13,8 @@ export { counted, hoursSaid, listed, plural } from '../words.js';
 export { effortSaid, estimated, versionBefore, isPreRelease, inVersionRanges, firstVersionOutside } from './text.js';
 export { historyEvidenceOf, commitLine, evidenceLines, repairsItsFiles } from './evidence.js';
 export { COMPLEX, SCREEN_LINES, COMPLEX_AT_ANY_LENGTH, isComplexFunction } from './complexity.js';
-export { SECRET_PATTERNS, SECRET_NAME, REDACTED_KEY_MATERIAL, secretPreview, redactSecrets, redactSecretLines } from './secrets.js';
+export { SECRET_PATTERNS, REDACTED_KEY_MATERIAL, secretPreview, redactSecrets, redactSecretLines } from './secrets.js';
+export { credentialsWritten, isConfiguration, looksLikeRealSecret, namesASecret, SECRET_NAME, type WrittenCredential } from './credentials.js';
 
 export {
   Logger,

@@ -11,6 +11,7 @@
  */
 
 import type { SecretKind } from '../types/facts.js';
+import { credentialsWritten, SECRET_NAME } from './credentials.js';
 
 /** Token and key formats, each with the kind of secret it is. Global: a text may hold several. */
 export const SECRET_PATTERNS: ReadonlyArray<readonly [SecretKind, RegExp]> = [
@@ -25,12 +26,6 @@ export const SECRET_PATTERNS: ReadonlyArray<readonly [SecretKind, RegExp]> = [
   ['google_api_key', /\bAIza[0-9A-Za-z_-]{35}\b/g],
   ['private_key', /-----BEGIN (RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY( BLOCK)?-----/g],
 ];
-
-/**
- * Names whose string value is a credential (`password = "…"`, `apiKey: '…'`),
- * at the end of a variable, property or key name.
- */
-export const SECRET_NAME = /(passw(or)?d|passphrase|secret|secret[_-]?(access[_-]?)?key|api[_-]?key|(api|auth|access|refresh|bearer|session)[_-]?token|private[_-]?key|(signing|encryption|master)[_-]?key|client[_-]?secret)$/i;
 
 /** What may be shown of a secret: its first characters, four at most and never more than a quarter of it, and its length. */
 export function secretPreview(value: string): string {
@@ -131,13 +126,21 @@ const MOST_LOOKED_FOR = 100;
  * order, so line numbers still point where they did. Only lines that look
  * like key material are taken as such: a line that names the header in code
  * (a PEM parser) does not hide the code after it.
+ *
+ * @param configuration - Whether the lines are a configuration file's ({@link isConfiguration}), where a value needs no quotes.
  */
-export function redactSecretLines(lines: readonly string[]): string[] {
+export function redactSecretLines(lines: readonly string[], configuration = false): string[] {
   const found = new Set<string>();
-  const once = redactedLines(lines, (value) => {
+  const preview = (value: string): string => {
     if (value.length >= 8 && found.size < MOST_LOOKED_FOR && TELLING.test(value)) found.add(value);
     return secretPreview(value);
-  });
+  };
+  // Those the scanner reports, each where it stands; then what any line that looks like one holds
+  const shown = [...lines];
+  for (const { value, line, column } of credentialsWritten(lines, configuration).reverse()) {
+    shown[line] = `${shown[line]!.slice(0, column)}${preview(value)}${shown[line]!.slice(column + value.length)}`;
+  }
+  const once = redactedLines(shown, preview);
   if (found.size === 0) return once;
   // The longest first: one credential may be the beginning of another
   const values = [...found].sort((a, b) => b.length - a.length);

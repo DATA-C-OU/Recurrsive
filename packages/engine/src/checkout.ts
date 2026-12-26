@@ -12,7 +12,7 @@
 
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { excerptOf, plural, redactSecretLines, renderExcerpt } from '@recurrsive/core';
+import { excerptOf, isConfiguration, plural, redactSecretLines, renderExcerpt } from '@recurrsive/core';
 
 function within(root: string, child: string): boolean {
   const rel = path.relative(root, child);
@@ -53,7 +53,7 @@ export async function readCheckoutLines(root: string, file: string): Promise<str
   }
   const lines = text.split(/\r?\n/);
   if (lines.at(-1) === '') lines.pop(); // the newline that ends the file is not a line
-  return redactSecretLines(lines.map((l) => (l.length > MAX_READ_LINE_CHARS ? `[${plural(l.length, 'character')} on this line, not read]` : l)));
+  return redactSecretLines(lines.map((l) => (l.length > MAX_READ_LINE_CHARS ? `[${plural(l.length, 'character')} on this line, not read]` : l)), isConfiguration(file));
 }
 
 /** Files read at once while a checkout is loaded. */

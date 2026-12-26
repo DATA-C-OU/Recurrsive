@@ -614,6 +614,10 @@ export interface SecretFact {
   kind: SecretKind;
   /** Redacted preview: first 4 characters and length only. */
   preview: string;
+  /** What it is given to in a file no extractor reads as code (`MYSQL_PASSWORD`); absent for one known by its format, and for a connection string's password. */
+  name?: string;
+  /** Written in a configuration file. */
+  inConfiguration?: true;
   loc: FactLocation;
   /** Written in test code inside a source file (a Rust `#[cfg(test)]` item): a test's fixture, as one in a test file is. */
   inTest?: true;

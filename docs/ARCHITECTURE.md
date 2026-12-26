@@ -493,9 +493,16 @@ without an error).
   bounds came from are `reading-ends.test.ts` and
   `ts-reading-ends.test.ts`.
 - `secrets.ts`: provider-specific credential patterns (no entropy check: a
-  random-looking string alone is not reported), and for every language the
-  test of whether a literal assigned to a secret-looking name is a real value.
-  Values are redacted at extraction and never leave this module in full.
+  random-looking string alone is not reported), and credentials by where they
+  are written (`credentialsWritten` in `@recurrsive/core`): the value a text
+  gives to a secret's name, and the password in a connection string. The
+  latter are read in every file. The former are read by the extractors in the
+  code they parse, and by lines everywhere else: between quotes in the code of
+  any other language, with or without them in a configuration
+  (`isConfiguration`: YAML, JSON, TOML, INI, properties, `.env`, a Dockerfile,
+  Terraform, XML). `looksLikeRealSecret` says for all of them whether a value
+  is one. Values are redacted at extraction and never leave this module in
+  full.
 - `project.ts`: package manifests and lockfiles (with the peer dependencies
   each installed package declares, and the source files a `package.json`
   exposes: `main`, `exports` and `bin` mapped from the build output to the
@@ -1218,9 +1225,10 @@ load is refused, never read on the spot. On a server the step runs beside the
 requests it answers, and `performance.blocking-work` found it reading every
 file with `readFileSync` there. Every line it reads is redacted first
 (`redactSecretLines` in `@recurrsive/core`): a token of a known format (the
-`SECRET_PATTERNS` the engine's secret scanner reports, one list for both) and
-a quoted value assigned to a secret's name become their length and first
-characters, four at most and never more than a quarter (`AKIA… (20 chars)`), and a private key keeps its header while
+`SECRET_PATTERNS` the engine's secret scanner reports, one list for both), what
+`credentialsWritten` finds (one reader for both, so a finding never hands out
+the credential it is about) and any quoted value assigned to a secret's name
+become their length and first characters, four at most and never more than a quarter (`AKIA… (20 chars)`), and a private key keeps its header while
 each line of its material is replaced. A secret finding points at the secret's
 own line, so without this its excerpt would hand the credential to the
 provider; a debater cannot look it up either, since lookups search the
