@@ -1,10 +1,10 @@
 {
   "measured_at": "2026-12-26",
-  "recurrsive_commit": "cac176285b40613a1419f9be6c4f60db84f131b9",
+  "recurrsive_commit": "7b400ed1a36bf1d99be9e64a18a844d445747a78",
   "overall": {
     "true_positive": 87,
     "false_positive": 8,
-    "debatable": 59,
+    "debatable": 58,
     "precision": 0.9157894736842105,
     "rules_measured": 25,
     "true_positives_missed": 1,
@@ -106,7 +106,7 @@
       "now": {
         "true_positive": 48,
         "false_positive": 6,
-        "debatable": 37,
+        "debatable": 36,
         "precision": 0.8888888888888888,
         "true_positives_missed": 1,
         "false_positives_removed": 20
@@ -671,14 +671,14 @@
         "missed": 0
       },
       "debatable": {
-        "flagged": 2,
-        "missed": 1
+        "flagged": 1,
+        "missed": 2
       },
       "precision": 1,
       "judged_now": {
         "true_positive": 3,
         "false_positive": 0,
-        "debatable": 2
+        "debatable": 1
       },
       "when_labelled": {
         "true_positive": 4,

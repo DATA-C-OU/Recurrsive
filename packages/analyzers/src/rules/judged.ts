@@ -26,7 +26,7 @@ export const JUDGED: Readonly<Record<string, Judged>> = {
   'docs.missing-security-policy': { true_positive: 3, false_positive: 0, debatable: 1 },
   'docs.undocumented-env-vars': { true_positive: 6, false_positive: 0, debatable: 0 },
   'performance.sequential-await-in-loop': { true_positive: 6, false_positive: 4, debatable: 2 },
-  'reliability.defect-prone-file': { true_positive: 3, false_positive: 0, debatable: 2 },
+  'reliability.defect-prone-file': { true_positive: 3, false_positive: 0, debatable: 1 },
   'reliability.http-call-without-timeout': { true_positive: 3, false_positive: 1, debatable: 9 },
   'reliability.swallowed-error': { true_positive: 0, false_positive: 2, debatable: 2 },
   'security.container-runs-as-root': { true_positive: 1, false_positive: 0, debatable: 1 },

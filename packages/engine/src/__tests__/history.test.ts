@@ -181,14 +181,13 @@ describe('what history says about fixes and people', () => {
     for (const subject of [
       '🐛 Fix welcome page to show logged-in user (#1218)', // after an emoji, a tag, a number
       '[sniffer-agent] Fix mixed flag issue',
-      '#2149 Fixed lint issue',
+      '#2149 Fixed upload issue',
       'add timezone to revenue chartData. Fix min/max date for 7day value', // a later clause
       'Disable website select for saved report; fixes delete website routing',
       'This fixes the limit for uploads',
       'Change the loader to fix startup',
-      'Auto-fix linting issues',
       'Re-fix potential focus issues and expand test coverage',
-      'lint fix', 'Lint fix.', 'minor fix', 'registration form fix', 'tmp fix', 'Proper fix.', 'FULL FIX', // what the commit is
+      'minor fix', 'registration form fix', 'tmp fix', 'Proper fix.', 'FULL FIX', // what the commit is
       'Minor fixes', 'Some style fixes.', 'auth fixes (#1228)', 'further fixes around project assignment in the seeds file',
       'Added Persistent Authentication, IDOR vuln & some fixes',
       'Small fix to realtime users count.',
@@ -202,6 +201,23 @@ describe('what history says about fixes and people', () => {
       'Fix the "Save" button', 'Reverted "feat: new header"',
       'Reapply "Fix scripts that use the old stats filename"',
       'Fix OPTIONS responses to include the HEAD method', 'Fix buttons / dropdown values', 'Fix hint semantic on data export page', // the imperative, whatever is fixed
+    ]) expect(isFix(subject), subject).toBe(true);
+  });
+
+  it('does not count what only quiets the build, the tests, the types or a linter: none of them is a fault of what the code does', () => {
+    for (const subject of [
+      'fix: resolve all lint errors and expand package READMEs', 'fix: final lint cleanup — eqeqeq null exception, type imports', 'fix: use optional chaining to fix lint errors (#1485)',
+      '#2149 Fixed lint issue', 'Auto-fix linting issues', 'lint fix', 'Lint fix.', 'Fix linting errors and nonsense tests', 'Modernize components / fix lint', 'Fix SCSS warnings',
+      'fix PageHeader type errors', 'Fix TypeScript issues', 'Fix typescript error on build', 'fix the types',
+      'Fixed Docker build.', 'fix docker build error', 'github: fix the ci', 'fix(ci): run required checks for fork pull requests',
+      'fix failed attribution tests', 'Exclude /api/config from the OpenAPI spec and fix unit tests', '✅ Fix sign-up test race (#2422)', 'frontend test fix',
+      'Fix selector for the checkbox in login component tests', 'Fix formatting',
+    ]) expect(isFix(subject), subject).toBe(false);
+    for (const subject of [
+      'typescript fixes, replayer close error, show page toggle fix.', // a fault of the product among them
+      'fix attribution parameters bug and add tests', 'Fix excludeBounce query, simplify it for performance, add tests',
+      'fix minute label formatting', 'fix revenue type', 'Fix duplicate data types using dominant logic', // the product's own
+      'fix: linter panics on an empty file', 'Fix the test button', 'Fix buildings without an address', 'fix: build the labels from the local date',
     ]) expect(isFix(subject), subject).toBe(true);
   });
 
