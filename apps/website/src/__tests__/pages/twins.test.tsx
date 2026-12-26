@@ -91,7 +91,8 @@ describe('what an assistant finds first', () => {
     // The documentation's index is what this list is
     expect(listed.sort()).toEqual(PAGES.filter((p) => p.path !== '/docs').map((p) => `${SITE_URL}${markdownPath(p.path)}`).sort());
     expect(llmsTxt()).toMatch(/^# Recurrsive\n\n> /);
-    for (const p of PAGES) expect(llmsFullTxt()).toContain(`url: ${SITE_URL}${p.path === '/' ? '' : p.path}\n`);
+    const all = llmsFullTxt();
+    for (const p of PAGES) expect(all).toContain(`url: ${SITE_URL}${p.path === '/' ? '' : p.path}\n`);
   });
 
   it('is told of the Markdown by the page itself, and answered with it at its address or for asking', async () => {
