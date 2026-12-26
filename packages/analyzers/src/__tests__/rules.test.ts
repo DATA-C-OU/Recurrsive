@@ -334,6 +334,17 @@ describe('rule catalog contract', () => {
     }
   });
 
+  it('says what no analysis sees of a fix as something to do, short enough for a message, and of nothing its own advice already verifies', () => {
+    const said = rules.filter((r) => r.checkYourself !== undefined);
+    expect(said.map((r) => r.id)).toEqual(expect.arrayContaining(['security.hardcoded-credential', 'security.insecure-random-token', 'data.destructive-migration', 'devex.ci-skips-tests']));
+    for (const r of said) {
+      expect(r.checkYourself, r.id).toMatch(/^[A-Z][^\n]+\.$/);
+      expect(r.checkYourself!.length, r.id).toBeLessThanOrEqual(180);
+      // What a rule that reads the history leaves is time: its findings say how much
+      expect((r.needs ?? []).some((n) => n.startsWith('git.history')), r.id).toBe(false);
+    }
+  });
+
   it('states precision, its basis, rationale, fix and effort for every rule', () => {
     for (const r of rules) {
       expect(r.precision, r.id).toBeGreaterThan(0);

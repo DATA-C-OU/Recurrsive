@@ -7,7 +7,7 @@
  */
 
 import type { Opportunity } from '@recurrsive/core';
-import { effortSaid, evidenceLines, placeName, plural, counted } from '@recurrsive/core';
+import { CHECK_YOURSELF, effortSaid, evidenceLines, placeName, plural, counted } from '@recurrsive/core';
 import { caseLines, debateLine, debateRoundLines, problemStatements, readingLine, stepLines } from '@recurrsive/presentation';
 import { priorityFormula, rankingOf, type OpportunityCases } from '@recurrsive/opportunities';
 
@@ -99,6 +99,7 @@ function validation({ validation: v }: Opportunity): string[] {
     ...v.steps.map((step) => `- [${step.type}] ${step.description}${step.duration ? ` (${step.duration})` : ''}`),
     '',
     ...listed('**Success Criteria:**', v.success_criteria),
+    ...(v.check_yourself ? [`**${CHECK_YOURSELF}:** ${v.check_yourself}`, ''] : []),
   ];
 }
 

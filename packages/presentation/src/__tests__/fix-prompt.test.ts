@@ -69,6 +69,12 @@ describe('fixPrompt', () => {
     expect(full).toMatch(/and \d+ more findings of the same rule/);
   });
 
+  it('has the agent tell its person what no analysis can see of the fix', () => {
+    const { validation } = opportunity();
+    expect(fixPrompt(opportunity({ validation: { ...validation, check_yourself: 'Replace the credential.' } }), found([caseOf(1)]))).toContain('Tell the person you work for what it cannot see: Replace the credential.');
+    expect(fixPrompt(opportunity(), found([caseOf(1)]))).not.toContain('Tell the person');
+  });
+
   it('says how the first reached place of a finding is reached, for the fix may belong on the way', () => {
     const reached = caseOf(1, 2);
     reached.locations[1]!.way = [{ says: 'GET /cats', file: 'src/app.ts', start_line: 5 }, { says: 'find()', file: 'src/app.ts', start_line: 6 }];

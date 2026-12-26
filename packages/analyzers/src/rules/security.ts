@@ -54,6 +54,7 @@ export const securityRules: Rule[] = [
     basis: 'Text, in every language and format. Keys by the format their provider gives them (AWS, OpenAI, Anthropic, GitHub, Stripe, Slack, Google, PEM private keys with their key material): critical. A value given to the name of a secret (`password`, `client_secret`, `api_key`), and the password in a connection string, where the value reads as a real one: in product code, between quotes, and in configuration (YAML, JSON, TOML, INI, properties, `.env`, a Dockerfile, Terraform, XML, the name and value pairs of Kubernetes): high, and medium in a Compose file, which starts the services it gives the passwords to. Not a placeholder, a reference to where the secret is kept, a template, a hash, an encrypted text, a commented line, a Google key made for browsers (the Maps script, a Firebase web app) or the key of a certificate for localhost; nor what is in tests, fixtures, documents, translations, or a file whose name says that it is an example, a template, or for development, tests or CI',
     rationale: 'Anyone with read access to the repository or its history can use these credentials. Removing the line does not help: the secret stays in git history until it is rotated.',
     fix: 'Rotate the credential now, then load it from a secret store or an environment variable. A configuration names the variable and holds no value: `${DB_PASSWORD:?}` in a Compose file stops it from starting without one. Add a secret scanner (e.g. gitleaks) to CI.',
+    checkYourself: 'Replace the credential where it was issued, if you have not: it stays in the git history, and works for whoever read it until it is revoked.',
     effort: { baseHours: 1, perOccurrenceHours: 1 },
     check: (facts, ix) => {
       const relevant = facts.secrets.filter((s) => {
@@ -120,6 +121,7 @@ export const securityRules: Rule[] = [
     basis: 'AST data flow within a file: a query through a client created with a service-role key (it bypasses row-level security) takes an argument built from request input, and nothing in its function ties the rows to who is signed in: none of its arguments comes from the signed-in identity (an auth call\'s result), the function compares nothing with that identity (a fetched row\'s owner, a role), and no earlier privileged query in it was tied to the user; critical when the function checks no sign-in at all. A check made in another function or file is not seen',
     rationale: 'Row-level security is what keeps one account from another\'s rows; a service-role client turns it off. When the request names the rows (an id, a list of ids) and nothing ties them to the signed-in person, anyone who can call the route reads or changes anyone\'s data (an insecure direct object reference).',
     fix: 'Query through the signed-in user\'s client so row-level security applies; where the service role is needed, first check that the rows belong to the signed-in user (filter by their id from the auth call, never from the request).',
+    checkYourself: 'See in the database that row-level security is on for these tables, with policies that let each person reach their own rows only.',
     effort: { baseHours: 1, perOccurrenceHours: 1 },
     check: (facts, ix) => perFile(
       // Where no sign-in is checked either, anyone at all can ask
@@ -223,6 +225,7 @@ export const securityRules: Rule[] = [
     basis: 'AST: a token/secret/nonce/password-named value initialized from Math.random()',
     rationale: 'Math.random() is predictable; tokens derived from it can be guessed.',
     fix: 'Use crypto.randomBytes / crypto.randomUUID (or the Web Crypto getRandomValues).',
+    checkYourself: 'End the tokens that were given out before: each can still be guessed for as long as it is accepted.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.25 },
     check: (facts, ix) => perFile(
       dangerous(['insecure_random_token'], () => true)(facts, (f) => ix.isProduct(f)),
@@ -258,6 +261,7 @@ export const securityRules: Rule[] = [
     basis: 'Dockerfile: the final stage sets no non-root USER',
     rationale: 'A compromise of the process is then root inside the container, which makes container escapes and tampering with mounted volumes far easier.',
     fix: 'Create an unprivileged user in the final stage and switch to it with USER before CMD.',
+    checkYourself: 'Give the volumes the container has already written to its new user: what root wrote, that user may not change.',
     effort: { baseHours: 1, perOccurrenceHours: 0.5 },
     check: (facts) => facts.containers.filter((c) => !c.nonRootUser && c.baseImages.length > 0 && !/distroless.*nonroot/.test(c.baseImages.map((b) => b.image).join(' '))).map((c) => ({
       key: c.path, message: `${c.path} has no non-root USER in its final stage.`, locations: [{ file: c.path, line: 1, column: 1 }],

@@ -41,6 +41,8 @@ function catalog(disabled: Set<string>, found: ReadonlyMap<string, readonly Foun
     basis: r.basis,
     rationale: r.rationale,
     fix: r.fix,
+    // what no analysis can see of the fix, and a person has to do or look at; null where nothing stays
+    check_yourself: r.checkYourself ?? null,
     effort: r.effort,
     quantifiable_with: r.quantifiableWith ?? [],
     // the languages whose code it reads: no part of an analysis of a project with none of it; null for one that reads the repository itself

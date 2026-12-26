@@ -59,6 +59,7 @@ export function RulePage({ page }: { page: Page }) {
       </Section>
       <Section title="How to fix it">
         <p><Inline text={r.fix} /></p>
+        {r.checkYourself && <p><strong>Check yourself:</strong> <Inline text={r.checkYourself} /> An analysis verifies that the code is right, and cannot see this.</p>}
       </Section>
       <Section title="How it knows, and how sure it is">
         <p><Inline text={r.basis.replace(/[^.]$/, '$&.')} /></p>

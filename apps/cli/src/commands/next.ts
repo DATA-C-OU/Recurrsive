@@ -63,10 +63,8 @@ function printInbox(inbox: ProjectInbox, all: boolean): void {
     console.log(dim(`  ${section.says}${rest.length < section.items.length ? ' The first is above.' : ''}`));
     for (const item of all ? rest : rest.slice(0, ITEMS_SHOWN)) {
       console.log(itemLine(item));
-      // Of one the analysis closed, what became of it is all there is to say
-      if (isClosed(item)) console.log(`     ${dim(item.why)}`);
-      // Of one that waits for time, when it can be known
-      else if (item.action === null && item.next !== '') console.log(`     ${dim(item.why)} ${withCode(item.next)}`);
+      // Of one the analysis closed, what became of it, and what it could not see; of one that waits for time, when it can be known
+      if (isClosed(item) || (item.action === null && item.next !== '')) console.log(`     ${dim(item.why)}${item.next === '' ? '' : ` ${withCode(item.next)}`}`);
     }
     if (!all && rest.length > ITEMS_SHOWN) console.log(dim(`  and ${plural(rest.length - ITEMS_SHOWN, 'more', 'more')}: recurrsive next --all`));
   }

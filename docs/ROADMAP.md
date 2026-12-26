@@ -1006,6 +1006,13 @@ The owner asked for the entire product to be understood, not only the code (ever
     - *Decided*: a gate can fail on a password that was in a project all along. That is what the rule is for, and a reason written on its line or a decision settles it, as for any finding.
     - *Not done*: what the git history holds and the code no longer does. Whoever took the line out without changing the password is still exposed, and nothing here says so.
 
+115. **What a verified fix leaves to a person** (2026-12-26, branch `claude/what-a-fix-leaves`). Asked of item 114: somebody takes the password out of the code, the next analysis finds none, and Recurrsive says "Fix verified". The password still works, and is in the git history for whoever can read it. The one word the product stands on said more than an analysis can know.
+
+    - **A rule says what no analysis sees of its own fix** (`checkYourself`), as something to do: eleven of the 56 do. Replace the credential; end the tokens given out before; see that row-level security is on in the database; give the volumes root wrote to the new user; bring back from a backup what a migration deleted; look at what was saved without its fields; run the evaluation set against the new model; make the tests a required check where the repository is hosted. The others leave nothing, and say nothing.
+    - **Said where it is needed, in the same two words**, "Check yourself": with how to fix it, and wherever the fix is called verified. The opportunity, the inbox, the tracked issue as it is opened and as it closes, the message to a channel, the webhook's data, SARIF, MCP, the rule's page here and on the website, `recurrsive rules`. A pull request that fixes something says it before it is merged (`recurrsive change`, the GitHub action). A coding agent is asked to tell the person it works for: it cannot replace a credential.
+    - *Decided*: it asks nothing by itself. A box to tick for what nobody can verify would be a claim of the kind this product is against; and to hold a fix back from "verified" would hide what was verified.
+    - *Not done*: credentials that left the code before Recurrsive first read it. A local clone has its history (every patch of this repository's year is read in 4 seconds); a server's clone does not hold the older versions of the files, and fetching them all is a clone many times as large.
+
 ## Phase 0 — Stop the bleeding (now)
 
 - [x] CI workflow: install, build, typecheck, lint, hermetic tests on every PR

@@ -28,7 +28,7 @@ describe('what the site shows of the product', () => {
       rules: a.rules.map((r) => ({
         id: r.id, page: `/docs/rules/${r.id.replace('.', '/')}`, title: r.title, severity: r.severity, precision: r.precision, judged: r.judged !== undefined, basis: r.basis,
         // The address of an entry of a public catalog is held by core's own test
-        knownAs: r.knownAs.map((name) => expect.objectContaining({ name })), why: r.rationale, fix: r.fix, languages: languagesRead(r) ?? null,
+        knownAs: r.knownAs.map((name) => expect.objectContaining({ name })), why: r.rationale, fix: r.fix, checkYourself: r.checkYourself ?? null, languages: languagesRead(r) ?? null,
       })),
     })));
   });

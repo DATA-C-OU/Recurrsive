@@ -839,6 +839,7 @@ export const docsRules: Rule[] = [
     basis: 'No SECURITY.md at the root, .github/ or docs/, and no root README that links to a security policy or has a security section saying how to report, in a repository with 10+ source files or a published library',
     rationale: 'Researchers who find a vulnerability have no private channel to report it, so reports arrive as public issues or not at all.',
     fix: 'Add SECURITY.md with how to report privately (e.g. GitHub private vulnerability reporting), supported versions and response times.',
+    checkYourself: "Where the policy points to the host's private reporting, turn that on in the repository's settings: the file does not.",
     effort: { baseHours: 1, perOccurrenceHours: 0 },
     check: (facts) => (facts.docs.some((d) => d.kind === 'security') || (facts.stats.sourceFiles < 10 && !facts.packages.some((p) => isPublishedLibrary(p, facts))) ? [] : [{ key: 'root', message: 'No SECURITY.md found.', locations: [fileLoc('SECURITY.md')] }]),
   },
@@ -910,6 +911,7 @@ export const devexRules: Rule[] = [
     basis: 'No CI configuration (GitHub Actions, GitLab CI, CircleCI, Azure Pipelines, Bitbucket, Jenkins)',
     rationale: 'Nothing checks a change before it merges, so breakage is found by users or the next developer.',
     fix: 'Add a CI workflow that installs with the lockfile and runs lint, typecheck and tests on every pull request.',
+    checkYourself: 'Make the workflow a required check where the repository is hosted: until then a change is merged whatever it says.',
     effort: { baseHours: 3, perOccurrenceHours: 0 },
     check: (facts) => (facts.ci.length === 0 && facts.stats.sourceFiles >= 10 ? [{ key: 'root', message: 'No CI configuration was found.', locations: [fileLoc('.github/workflows')] }] : []),
   },
@@ -938,6 +940,7 @@ export const devexRules: Rule[] = [
     basis: 'No CI step (including package scripts it calls) runs a test command while test files exist',
     rationale: 'Tests that CI does not run rot: they break silently and stop protecting anything.',
     fix: 'Run the test suite in CI on every pull request and make it a required check.',
+    checkYourself: 'Make the tests a required check where the repository is hosted: until then a change is merged whatever they say.',
     effort: { baseHours: 1, perOccurrenceHours: 0 },
     check: (facts, ix) => (facts.ci.length > 0 && facts.stats.testFiles > 0 && !facts.ci.some((c) => c.runsTests)
       ? [{ key: 'root', message: (facts.ci.length === 1 ? '1 CI file, and it runs no tests.' : `${facts.ci.length} CI files, none runs tests.`), locations: facts.ci.map((c) => wholeFile(c.path, ix.files.get(c.path)?.lines)) }] : []),
@@ -956,6 +959,7 @@ export const dataRules: Rule[] = [
     basis: 'AST: an object is written where its type is said (a variable\'s, or what a function says it returns) and the shape of that type is known in the file; at least three and at least 60% of its explicit properties copy matching properties from one locally inferred value of the same type, while one or more named fields of that type are omitted. Spreads, imported/unresolved types and unknown source types are excluded.',
     rationale: 'A field-by-field copy repeats the field list that existed when it was written. If the type has an optional setting, the copy can still compile while dropping that value when the reconstructed object is used to replace or update the source record.',
     fix: 'Start from the source with an object spread, then override only the fields that the update owns (for example, { ...base, language, frameworks, updatedAt }). If a smaller object is intentional, give it a narrower type rather than the source record type.',
+    checkYourself: 'Look at what is stored today: what was saved without its fields stays without them.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
     check: (facts, ix) => (facts.objectReconstructions ?? [])
       .filter((item) => ix.isProduct(item.loc.file))
@@ -977,6 +981,7 @@ export const dataRules: Rule[] = [
     basis: 'AST: a file (open, pathlib, readFile, readJson, np.load, pd.read_*) or a store (an awaited `get`, or `get` of what is named a store or a client) is read under a catch or except that answers with an empty value (an empty list, record, map or set, a record of empty fields, or what is named a default) or leaves empty what began so, and a value made of the answer is written back to the same path or key: in the same function, through what the object keeps when a method adds to it, or by a function of the same file that is handed it. Not counted: a handler that catches only an absence (FileNotFoundError), asks which failure it was (ENOENT, errno), rethrows, exits or keeps the old file aside; a value nothing is done without (`if not data: return`); and what is named a cache, a checkpoint, a lock or a temporary file, which is made again',
     rationale: 'A read fails for more reasons than absence: no permission for a moment, a connection reset, a file cut short or edited by hand with one comma too many. Taken for "nothing there yet", the next save writes only what is new, and everything recorded before is gone without an error.',
     fix: 'Begin empty only when there is nothing there (FileNotFoundError, ENOENT, a key that does not exist), and let any other failure stop the save: raise it, or keep the unreadable file aside under another name first. Write to a temporary file and rename it into place, so that a write cut short leaves no file that cannot be read.',
+    checkYourself: 'Look at what is stored today: what a failed read has already saved over does not come back by itself.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
     check: (facts, ix) => (facts.savedOver ?? [])
       .filter((item) => ix.isProduct(item.read.file))
@@ -998,6 +1003,7 @@ export const dataRules: Rule[] = [
     basis: `Migration files containing DROP TABLE, DROP COLUMN or TRUNCATE; with git history, only those added in the ${plural(RECENT_MIGRATION_DAYS, 'day')} before HEAD (an older one has been applied already, and there is nothing left to decide)`,
     rationale: 'Destructive migrations are irreversible: once applied, rollback means restoring from backup, and code still reading the column fails during a rolling deploy.',
     fix: 'Use expand/contract: stop reading the column in one release, drop it in a later one, and confirm a restorable backup before applying.',
+    checkYourself: 'Where the migration has already run, bring back what it deleted from a backup: changing the migration restores nothing.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },
     check: (facts) => facts.migrations.filter((m) => m.destructive.length > 0 && !appliedLongAgo(facts, m.path)).map((m) => ({
       key: m.path,

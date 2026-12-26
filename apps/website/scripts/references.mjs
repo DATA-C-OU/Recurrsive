@@ -43,7 +43,7 @@ const rules = ANALYZER_DEFINITIONS.map((a) => ({
   id: a.id, name: a.name, description: a.description,
   rules: a.rules.map((r) => ({
     id: r.id, page: new URL(rulePage(r.id)).pathname, title: r.title, severity: r.severity, precision: r.precision, judged: r.judged !== undefined, basis: r.basis,
-    knownAs: r.knownAs.map(knownName), why: r.rationale, fix: r.fix, languages: languagesRead(r) ?? null,
+    knownAs: r.knownAs.map(knownName), why: r.rationale, fix: r.fix, checkYourself: r.checkYourself ?? null, languages: languagesRead(r) ?? null,
   })),
 }));
 

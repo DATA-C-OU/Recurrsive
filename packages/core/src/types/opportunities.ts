@@ -39,7 +39,7 @@ export const OpportunityTypeSchema = z.enum(['opportunity', 'risk', 'debt']);
 /** Inferred TypeScript type for {@link OpportunityTypeSchema}. */
 export type OpportunityType = z.infer<typeof OpportunityTypeSchema>;
 
-export { OPPORTUNITY_KINDS } from '../words.js';
+export { CHECK_YOURSELF, OPPORTUNITY_KINDS } from '../words.js';
 
 /**
  * Severity level following a five-tier model from critical down to
@@ -270,6 +270,11 @@ export const ValidationPlanSchema = z.object({
    * steps say what in the history has to change, and when that can be).
    */
   verified_by: z.enum(['next_analysis', 'history']).optional(),
+  /**
+   * What no analysis can see of the fix, and a person has to do or look at:
+   * a password that was taken out of the code works until it is replaced.
+   */
+  check_yourself: z.string().optional(),
 });
 
 /** Inferred TypeScript type for {@link ValidationPlanSchema}. */

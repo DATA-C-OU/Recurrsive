@@ -14,7 +14,7 @@
  */
 
 import type { CodeSource, KeptCode, Opportunity, RuleExample, Severity, SourceLocation } from '@recurrsive/core';
-import { PRODUCT_SITE, VERSION, appendAll, codeAt, hostedRepository, rulePage } from '@recurrsive/core';
+import { CHECK_YOURSELF, PRODUCT_SITE, VERSION, appendAll, codeAt, hostedRepository, rulePage } from '@recurrsive/core';
 
 type SarifLevel = 'error' | 'warning' | 'note' | 'none';
 
@@ -131,7 +131,7 @@ function sarifRule(o: Opportunity, id: string, example: RuleExample | null): Sar
     name: id.replace(/[^A-Za-z0-9]+(.)/g, (_m, c: string) => c.toUpperCase()),
     shortDescription: { text: title },
     fullDescription: { text: o.expected_impact.summary || title },
-    help: { text: o.recommendation, markdown: `**Fix:** ${o.recommendation}\n\n**Why:** ${o.expected_impact.summary}${o.known_as ? `\n\n**Also called:** ${o.known_as.map((k) => (k.address ? `[${k.name}](${k.address})` : k.name)).join(', ')}` : ''}${example ? `\n\n${drawn(example)}` : ''}` },
+    help: { text: o.recommendation, markdown: `**Fix:** ${o.recommendation}${o.validation.check_yourself ? `\n\n**${CHECK_YOURSELF}:** ${o.validation.check_yourself}` : ''}\n\n**Why:** ${o.expected_impact.summary}${o.known_as ? `\n\n**Also called:** ${o.known_as.map((k) => (k.address ? `[${k.name}](${k.address})` : k.name)).join(', ')}` : ''}${example ? `\n\n${drawn(example)}` : ''}` },
     ...(example ? { helpUri: rulePage(id) } : {}),
     defaultConfiguration: { level: LEVEL[o.severity] },
     properties: {

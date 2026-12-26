@@ -149,6 +149,15 @@ describe('inboxOf', () => {
   });
 });
 
+describe('a fix that was verified', () => {
+  it('says what no analysis could see of it, and asks nothing', () => {
+    const plan = (check_yourself?: string): Partial<Opportunity> => ({ validated_at: AFTER, resolution: 'verified', validation: { steps: [], success_criteria: [], ...(check_yourself ? { check_yourself } : {}) } });
+    const inbox = inboxOf({ opportunities: [opp('leaked', 'validated', plan('Replace the credential.')), opp('typed', 'validated', plan())], failing: [], since: SINCE });
+    expect(inbox.open).toBe(0);
+    expect(Object.fromEntries(inbox.sections[0]!.items.map((i) => [i.id, [i.action, i.next]]))).toEqual({ leaked: [null, 'Check yourself: Replace the credential.'], typed: [null, ''] });
+  });
+});
+
 describe('an opportunity that came back', () => {
   it('stands first until somebody decides on it, whatever number of analyses find it again', () => {
     const validated = opp('a', 'validated', { validated_at: BEFORE, resolution: 'verified' });

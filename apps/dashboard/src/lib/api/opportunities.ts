@@ -61,6 +61,8 @@ export interface ValidationPlan {
   monitoring_duration?: string;
   /** What verifies a fix: the next analysis, or the git history for a rule that reads it (the steps say what must change, and when). */
   verified_by?: 'next_analysis' | 'history';
+  /** What no analysis can see of the fix, and a person has to do or look at. */
+  check_yourself?: string;
 }
 
 /** LLM-written narrative; never carries scores or figures. */

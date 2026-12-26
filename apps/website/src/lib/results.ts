@@ -76,6 +76,8 @@ export interface Rule {
   knownAs: Array<{ name: string; address?: string }>;
   why: string;
   fix: string;
+  /** What no analysis can see of the fix, and a person has to do or look at; null where nothing stays. */
+  checkYourself: string | null;
   /** The languages whose code it reads; null for one that reads the repository itself. */
   languages: string[] | null;
 }

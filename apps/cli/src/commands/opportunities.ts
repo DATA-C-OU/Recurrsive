@@ -14,7 +14,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Command } from 'commander';
 import type { OpportunityCategory, OpportunityStatus, Opportunity } from '@recurrsive/core';
-import { evidenceLines, hoursSaid, namesOf, OPPORTUNITY_KINDS, placeName, plural, counted } from '@recurrsive/core';
+import { CHECK_YOURSELF, evidenceLines, hoursSaid, namesOf, OPPORTUNITY_KINDS, placeName, plural, counted } from '@recurrsive/core';
 import { readStoredCode } from '@recurrsive/engine';
 import { debateLine, debateRoundLines, EXPLANATION_ATTRIBUTION, fixPrompt, problemStatements, readingLine } from '@recurrsive/presentation';
 import { casesOf, OpportunityManager, priorityFormula, rankingOf, ruleOf, type OpportunityCases, type Ranking } from '@recurrsive/opportunities';
@@ -159,6 +159,7 @@ function printBasis(opp: Opportunity, ranking?: Ranking): void {
     console.log(`\n  ${bold('Success criteria:')}`);
     for (const c of opp.validation.success_criteria) console.log(`    • ${c}`);
   }
+  if (opp.validation.check_yourself) console.log(`\n  ${bold(`${CHECK_YOURSELF}:`)} ${withCode(opp.validation.check_yourself)}`);
 }
 
 /**

@@ -63,6 +63,7 @@ function RuleDetails({ rule: r, opened }: { rule: Rule; opened: boolean }) {
       <FoundHere found={r.found} />
       <Says name="Why it matters"><Inline text={r.rationale} /></Says>
       <Says name="How to fix it"><Inline text={r.fix} /></Says>
+      {r.check_yourself && <Says name="Check yourself"><Inline text={r.check_yourself} /></Says>}
       {opened && <Shown id={r.id} />}
       <Says name="How it knows"><Inline text={r.basis} /></Says>
       <Says name="How sure it is">

@@ -3435,6 +3435,12 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
         "fix": {
          "type": "string"
         },
+        "check_yourself": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
         "effort": {
          "type": "object",
          "properties": {
@@ -3492,6 +3498,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
         "basis",
         "rationale",
         "fix",
+        "check_yourself",
         "effort",
         "quantifiable_with",
         "languages",
@@ -12302,6 +12309,12 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "fix": {
     "type": "string"
    },
+   "check_yourself": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
    "effort": {
     "type": "object",
     "properties": {
@@ -12365,6 +12378,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "basis",
    "rationale",
    "fix",
+   "check_yourself",
    "effort",
    "quantifiable_with",
    "languages",
@@ -13623,6 +13637,10 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "history"
     ],
     "description": "What verifies a fix: the next analysis, once the rule no longer finds it in the code, or the history, for a rule that reads the git history (its steps say what in the history has to change, and when that can be)."
+   },
+   "check_yourself": {
+    "type": "string",
+    "description": "What no analysis can see of the fix, and a person has to do or look at: a password that was taken out of the code works until it is replaced."
    }
   },
   "required": [

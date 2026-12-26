@@ -454,6 +454,15 @@ describe('OpportunityDetail', () => {
     const outcome = screen.getByTestId('outcome');
     expect(outcome).toHaveTextContent('Verified by re-analysis: the rule no longer reports it');
     expect(outcome).toHaveTextContent('4 → 0 occurrence(s)');
+    expect(outcome).not.toHaveTextContent('Check yourself');
+  });
+
+  it('says what no analysis sees of the fix: with how to fix it, and where the fix is called verified', () => {
+    const validation = { steps: [], success_criteria: [], check_yourself: 'Replace the credential where it was issued.' };
+    const { rerender } = render(<OpportunityDetail opportunity={makeOpportunity({ validation })} />);
+    expect(screen.getByTestId('check-yourself')).toHaveTextContent('Check yourself: Replace the credential where it was issued.');
+    rerender(<OpportunityDetail opportunity={makeOpportunity({ validation, status: 'validated', resolution: 'verified', validated_at: '2026-12-01T10:00:00.000Z' })} />);
+    expect(screen.getByTestId('outcome')).toHaveTextContent('Check yourselfReplace the credential where it was issued.');
   });
 
   it('shows the server message when the decision is refused', async () => {

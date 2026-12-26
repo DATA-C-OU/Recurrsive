@@ -117,4 +117,10 @@ describe('an opportunity\'s validation plan', () => {
     expect(history!.validation.steps.some((s) => s.description.startsWith('Re-run the analysis'))).toBe(false);
     expect(history!.validation.verified_by).toBe('history');
   });
+
+  it('says what no analysis sees of the fix, where its rule leaves something to a person', () => {
+    const [left] = buildOpportunities([{ ...finding(1), metadata: { ...finding(1).metadata, check_yourself: 'Replace the credential.' } }], { project: 'sample', now: at });
+    expect(left!.validation.check_yourself).toBe('Replace the credential.');
+    expect(buildOpportunities([finding(1)], { project: 'sample', now: at })[0]!.validation).not.toHaveProperty('check_yourself');
+  });
 });

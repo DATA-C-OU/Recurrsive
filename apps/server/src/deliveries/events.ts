@@ -8,7 +8,7 @@
  * @packageDocumentation
  */
 
-import { counted, listed, plural, type Opportunity, type Severity } from '@recurrsive/core';
+import { CHECK_YOURSELF, counted, listed, plural, type Opportunity, type Severity } from '@recurrsive/core';
 import { reaches } from '@recurrsive/engine';
 import { outcomeCounts, type Outcome } from '@recurrsive/opportunities';
 import { dashboardLink, opportunityLink, projectLink } from '../dashboard-links.js';
@@ -141,14 +141,20 @@ export const OUTCOME_EVENTS = { validated: 'outcome.validated', regressed: 'outc
 export type ToldOutcome = Outcome & { kind: keyof typeof OUTCOME_EVENTS };
 const OUTCOME_SAYS = { validated: 'fix verified', regressed: 'a fix came back', grown: 'more occurrences' } as const;
 
+/** What no analysis could see of a verified fix, and somebody has to do or look at. */
+const toCheck = (outcome: ToldOutcome, { validation }: Opportunity): string | undefined => (outcome.kind === 'validated' ? validation.check_yourself : undefined);
+
 /** What an analysis verified of an opportunity, or saw come back or grow. */
-export const verified = (project: About, data: Record<string, unknown>, outcome: ToldOutcome, opportunity: Told): Happening => ({
+export const verified = (project: About, data: Record<string, unknown>, outcome: ToldOutcome, opportunity: Opportunity): Happening => ({
   event: OUTCOME_EVENTS[outcome.kind],
   project,
-  opportunities: [opportunity],
+  opportunities: [toldOf(opportunity)],
   url: () => opportunityLink(project.slug, opportunity.id),
-  data: () => ({ ...data, title: opportunity.title, severity: opportunity.severity }),
-  message: () => ({ title: `${project.name}: ${OUTCOME_SAYS[outcome.kind]}`, lines: [`${opportunity.severity}: ${opportunity.title}`, outcomeCounts(outcome)] }),
+  data: () => ({ ...data, title: opportunity.title, severity: opportunity.severity, ...(toCheck(outcome, opportunity) ? { check_yourself: toCheck(outcome, opportunity) } : {}) }),
+  message: () => ({
+    title: `${project.name}: ${OUTCOME_SAYS[outcome.kind]}`,
+    lines: [`${opportunity.severity}: ${opportunity.title}`, outcomeCounts(outcome), ...(toCheck(outcome, opportunity) ? [`${CHECK_YOURSELF}: ${toCheck(outcome, opportunity)}`] : [])],
+  }),
 });
 
 /** A decision on an opportunity, or one taken back. */

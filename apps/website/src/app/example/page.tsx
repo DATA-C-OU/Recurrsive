@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Change, Facts, Inline, PlaceShown, Printed } from '@/components/Result';
 import { Band } from '@/components/Band';
 import { Code } from '@/components/DocPage';
-import { dated, EXAMPLE, MADE, type ShownOpportunity } from '@/lib/results';
+import { dated, EXAMPLE, MADE, RULES, type ShownOpportunity } from '@/lib/results';
 import { pageMetadata, ruleAddress } from '@/lib/pages';
 
 const { project, opportunities, fixed } = EXAMPLE;
@@ -18,6 +18,7 @@ const OPEN_AT_FIRST = 1;
 function Opportunity({ o }: { o: ShownOpportunity }) {
   const places = o.cases.flatMap((c) => c.places);
   const more = o.found - o.cases.length;
+  const checkYourself = RULES.find((r) => r.id === o.rule)?.checkYourself;
   return (
     <article id={o.rule} className="opportunity framed">
       <div className="stack">
@@ -40,6 +41,7 @@ function Opportunity({ o }: { o: ShownOpportunity }) {
       <div>
         <h3 style={{ fontSize: '0.95rem' }}>How to fix it</h3>
         <p><Inline text={o.fix} /></p>
+        {checkYourself && <p><strong>Check yourself:</strong> <Inline text={checkYourself} /></p>}
       </div>
       <p className="small">
         Why it stands here: <span className="formula">{o.formula}</span>. Found by <Link href={ruleAddress(o.rule)}>{o.rule}</Link>, which says how sure it is and why.

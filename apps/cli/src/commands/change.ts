@@ -19,9 +19,9 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
-import { namesOf, SeveritySchema, type Severity } from '@recurrsive/core';
+import { CHECK_YOURSELF, namesOf, SeveritySchema, type Severity } from '@recurrsive/core';
 import { changeMarkdown } from '@recurrsive/presentation';
-import { analyzeChange, changeLine, headDescription, notJudgedLine, userFactCacheFile, withFailOn, type ChangeReport, type FindingChange, type SideAnalysis } from '@recurrsive/engine';
+import { analyzeChange, changeLine, headDescription, notJudgedLine, toCheckYourself, userFactCacheFile, withFailOn, type ChangeReport, type FindingChange, type SideAnalysis } from '@recurrsive/engine';
 import { gateOf, loadConfig } from '../config/loader.js';
 import { outputDirOf } from '../local/analysis-output.js';
 import { projectDirProblem } from '../local/project-dir.js';
@@ -96,6 +96,7 @@ function printReport(report: ChangeReport): void {
   console.log('');
   printIntroduced(report.introduced);
   printList('Fixed', report.fixed);
+  for (const says of toCheckYourself(report.fixed)) console.log(`  ${bold(`${CHECK_YOURSELF}:`)} ${withCode(says)}\n`);
   printList('Suppressed in the code (a decision, not a fix)', report.suppressed);
   printList('No longer judged (not counted as fixed)', report.noLongerAssessed);
   printList('Judged now (not counted as introduced)', report.newlyAssessed);

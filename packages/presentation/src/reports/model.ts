@@ -16,7 +16,7 @@
  * @packageDocumentation
  */
 
-import { evidenceLines, SeveritySchema, type CodeSource, type Finding, type GateRulesInForce, type GateVerdict, type KeptCode, type MaturityDimension, type Opportunity, type OpportunityExplanation, type ProjectBrief, type Severity, inTextOrder } from '@recurrsive/core';
+import { CHECK_YOURSELF, evidenceLines, SeveritySchema, type CodeSource, type Finding, type GateRulesInForce, type GateVerdict, type KeptCode, type MaturityDimension, type Opportunity, type OpportunityExplanation, type ProjectBrief, type Severity, inTextOrder } from '@recurrsive/core';
 import { coverageReport, describeHealthSize, evaluateGate, healthIndex, HEALTH_INDEX_EXPLANATION, sizeFactor, storedCoverage, type AnalysisCoverage, type CoverageReport } from '@recurrsive/engine';
 import { casesOf, CLOSED_STATUSES, rankingOf, rankOpportunities, type CasesSize, type OpportunityCases, type Ranking } from '@recurrsive/opportunities';
 
@@ -133,7 +133,7 @@ function reportOpportunity(o: Opportunity, ranking: Ranking, cases: OpportunityC
       const [description = e.description, ...commits] = evidenceLines(e);
       return { type: e.type, description, ...(commits.length > 0 ? { commits } : {}) };
     }),
-    validation: o.validation.success_criteria,
+    validation: [...o.validation.success_criteria, ...(o.validation.check_yourself ? [`${CHECK_YOURSELF}: ${o.validation.check_yourself}`] : [])],
     explanation: o.explanation ?? null,
   };
 }

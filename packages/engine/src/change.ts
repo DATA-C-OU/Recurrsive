@@ -42,6 +42,8 @@ export interface FindingChange {
   among?: number;
   /** Where it is at the head; for one the change removed, where it was at the base. */
   locations: Array<{ file: string; line?: number }>;
+  /** For a finding that is gone: what no analysis can see of the fix, and a person has to do or look at. */
+  check_yourself?: string;
   /** For an introduced finding: whether the gate's rules fail or warn on it. */
   gate?: 'fail' | 'warn';
   /** For an introduced finding, what a person needs to act on it where they read it. The most severe have it; the rest are a line each. */
@@ -196,7 +198,8 @@ export function compareChange(base: SideAnalysis, head: SideAnalysis, gate: Gate
     // One that grew at any severity is what the change introduces, whatever else of it went
     if (!at || at.grew) continue;
     const bucket = newlySuppressed(f) ? suppressed : unjudgedAtHead(f) ? noLongerAssessed : fixed;
-    bucket.push(changeOf(now ?? f, at, now));
+    const checkYourself = f.metadata?.['check_yourself'];
+    bucket.push({ ...changeOf(now ?? f, at, now), ...(bucket === fixed && typeof checkYourself === 'string' ? { check_yourself: checkYourself } : {}) });
   }
   const bySeverity = (a: FindingChange, b: FindingChange): number => severityRank(a.severity) - severityRank(b.severity) || inTextOrder(a.rule, b.rule) || inTextOrder(a.id, b.id);
   for (const list of [introduced, fixed, suppressed, noLongerAssessed, newlyAssessed]) list.sort(bySeverity);
@@ -217,6 +220,9 @@ export function compareChange(base: SideAnalysis, head: SideAnalysis, gate: Gate
   };
 }
 
+
+/** What a person has to do or look at of what a change fixed, for no analysis sees it: each once. */
+export const toCheckYourself = (fixed: readonly FindingChange[]): string[] => [...new Set(fixed.flatMap((c) => c.check_yourself ?? []))];
 
 /** One sentence for what a change does, as every surface says it. */
 export function describeChange(report: Pick<ChangeReport, 'introduced' | 'fixed' | 'suppressed' | 'noLongerAssessed' | 'newlyAssessed' | 'verdict' | 'reasons'>): string {

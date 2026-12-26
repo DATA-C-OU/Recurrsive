@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { analyzeChange, headDescription, notJudgedLine, type SideAnalysis } from '../change.js';
+import { analyzeChange, headDescription, notJudgedLine, toCheckYourself, type SideAnalysis } from '../change.js';
 import { DEFAULT_GATE } from '../gate.js';
 import { analyzeProject } from '../pipeline.js';
 import { coverageReport } from '../coverage.js';
@@ -55,6 +55,9 @@ describe('what a change does', () => {
     expect(headDescription(report.head)).toBe(`${report.head.commit!.slice(0, 10)} with 3 uncommitted files (Dockerfile, src/config.ts, src/server-copy.ts)`);
     expect(report.fixed.map((c) => c.rule).sort()).toEqual(['security.container-runs-as-root', 'security.unpinned-base-image']);
     expect(report.fixed.every((c) => c.after === 0 && c.before === 1)).toBe(true);
+    // Of what is fixed, what no analysis sees is said, once
+    expect(toCheckYourself([...report.fixed, ...report.fixed])).toEqual([expect.stringMatching(/^Give the volumes the container has already written to its new user/)]);
+    expect(report.suppressed.every((c) => c.check_yourself === undefined)).toBe(true);
     expect(report.noLongerAssessed.map((c) => c.locations[0]!.file).sort()).toEqual(['src/App.tsx', 'src/config.ts', 'src/llm.ts']);
     expect(report.noLongerAssessed.every((c) => c.rule === 'architecture.unused-export')).toBe(true);
     expect(report.suppressed.map((c) => c.rule)).toEqual(['security.hardcoded-credential']);

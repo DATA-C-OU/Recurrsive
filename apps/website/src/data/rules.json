@@ -24,6 +24,7 @@
     ],
     "why": "Without an explicit timeout the SDK default applies (10 minutes for the OpenAI and Anthropic SDKs). A slow or stalled model response then holds a request, a worker or a connection for that long, and users see a hang instead of a fallback.",
     "fix": "Set a timeout sized to the use case on the client (e.g. `new Anthropic({ timeout: 60_000 })`) or per request, and handle the timeout error with a fallback or a clear message.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -51,6 +52,7 @@
     ],
     "why": "Output tokens are the most expensive part of a model call and dominate latency. Without a cap, a single runaway generation can cost and take far more than intended, and cost per request becomes unbounded.",
     "fix": "Set an output cap sized to the expected answer on every call, and alert when responses hit it (finish_reason \"length\" / stop_reason \"max_tokens\").",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -75,6 +77,7 @@
     ],
     "why": "Models return malformed or off-schema JSON a small but non-zero fraction of the time. Unvalidated, that becomes runtime errors or silently wrong data downstream.",
     "fix": "Validate model output with a schema (zod `safeParse`, pydantic, or the provider's structured-output mode) and handle validation failures (retry with the error, or fall back).",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -99,6 +102,7 @@
     ],
     "why": "Requests to retired models fail. Any path that still uses one is broken in production or will be on its next run.",
     "fix": "Move to a supported model, re-run your evaluation set against it, and keep model names in configuration so future migrations are a one-line change.",
+    "checkYourself": "Run your evaluation set against the new model: an analysis reads its name, not its answers.",
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -120,6 +124,7 @@
     ],
     "why": "Switching or A/B-testing models (for cost, quality or a deprecation) then needs edits in several places, and some call sites get missed.",
     "fix": "Read the model from one configuration point (per use case) and pass it to every call.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -144,6 +149,7 @@
     ],
     "why": "Without per-call traces (prompt, model, tokens, latency, errors) you cannot see cost per feature, catch quality regressions, debug bad answers, or measure the effect of a prompt or model change.",
     "fix": "Instrument model calls with an LLM observability tool (Langfuse, Helicone, Arize/OpenInference, OpenTelemetry GenAI conventions) or record usage, latency and outcome per call yourself.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -168,6 +174,7 @@
     ],
     "why": "Model APIs fail routinely (rate limits, overload, timeouts, content filters). Unhandled, those failures surface as 500s or crash background jobs instead of retries or a graceful message.",
     "fix": "Handle provider errors where the call is made or document the caller that does: retry transient errors (429/5xx/overloaded) with backoff and map the rest to a user-facing fallback.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -204,6 +211,7 @@
     ],
     "why": "Anyone with read access to the repository or its history can use these credentials. Removing the line does not help: the secret stays in git history until it is rotated.",
     "fix": "Rotate the credential now, then load it from a secret store or an environment variable. A configuration names the variable and holds no value: `${DB_PASSWORD:?}` in a Compose file stops it from starting without one. Add a secret scanner (e.g. gitleaks) to CI.",
+    "checkYourself": "Replace the credential where it was issued, if you have not: it stays in the git history, and works for whoever read it until it is revoked.",
     "languages": null
    },
    {
@@ -229,6 +237,7 @@
     ],
     "why": "Interpolating request data into SQL allows SQL injection: reading or modifying other tenants' data, or the whole database.",
     "fix": "Pass values as bound parameters ($1, ?, :name); for identifiers (columns, sort keys) map input through an allow-list of known names.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -259,6 +268,7 @@
     ],
     "why": "Server-side request forgery: whoever sends the request picks where the server connects, from inside its network: cloud metadata endpoints (credentials), internal services and admin ports, with the server's own headers and credentials attached.",
     "fix": "Resolve the host and refuse private, loopback and link-local addresses at connect time (not only by name), or allow only a configured list of hosts; never forward headers the request chose.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -292,6 +302,7 @@
     ],
     "why": "Row-level security is what keeps one account from another's rows; a service-role client turns it off. When the request names the rows (an id, a list of ids) and nothing ties them to the signed-in person, anyone who can call the route reads or changes anyone's data (an insecure direct object reference).",
     "fix": "Query through the signed-in user's client so row-level security applies; where the service role is needed, first check that the rows belong to the signed-in user (filter by their id from the auth call, never from the request).",
+    "checkYourself": "See in the database that row-level security is on for these tables, with policies that let each person reach their own rows only.",
     "languages": [
      "TypeScript",
      "JavaScript"
@@ -323,6 +334,7 @@
     ],
     "why": "A shell parses the whole string, so any attacker-influenced part can append commands (command injection), which means code execution on the server.",
     "fix": "Start the program itself with its arguments as a list (execFile or spawn, subprocess with a list, exec.Command without sh -c) so a shell never parses them, and check inputs against an allow-list.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -353,6 +365,7 @@
     ],
     "why": "Evaluating strings as code turns any influence over that string into remote code execution, and defeats CSP and static analysis.",
     "fix": "Replace with explicit parsing (JSON.parse, a lookup table, or a sandboxed expression evaluator with a fixed grammar).",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -382,6 +395,7 @@
     ],
     "why": "Unescaped HTML from data is the classic stored/reflected XSS vector: it runs script in your users' sessions.",
     "fix": "Render text instead of HTML, or sanitize it with a maintained sanitizer (DOMPurify) on its way there; JSON in a <script> has to have each \"<\" written as \"\\u003c\".",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript"
@@ -410,6 +424,7 @@
     ],
     "why": "Disabling verification allows anyone on the network path to impersonate the remote service and read or alter traffic, including credentials.",
     "fix": "Remove the override; for private CAs, pass the CA certificate (ca / NODE_EXTRA_CA_CERTS / verify=path / RootCAs) instead.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -440,6 +455,7 @@
     ],
     "why": "Math.random() is predictable; tokens derived from it can be guessed.",
     "fix": "Use crypto.randomBytes / crypto.randomUUID (or the Web Crypto getRandomValues).",
+    "checkYourself": "End the tokens that were given out before: each can still be guessed for as long as it is accepted.",
     "languages": [
      "TypeScript",
      "JavaScript"
@@ -468,6 +484,7 @@
     ],
     "why": "A tag can be moved to malicious code (as in the tj-actions/changed-files compromise); the workflow then runs it with your repository token and secrets.",
     "fix": "Pin third-party actions to a full commit SHA (with the version in a comment) and let Dependabot/Renovate update the pins.",
+    "checkYourself": null,
     "languages": null
    },
    {
@@ -493,6 +510,7 @@
     ],
     "why": "A compromise of the process is then root inside the container, which makes container escapes and tampering with mounted volumes far easier.",
     "fix": "Create an unprivileged user in the final stage and switch to it with USER before CMD.",
+    "checkYourself": "Give the volumes the container has already written to its new user: what root wrote, that user may not change.",
     "languages": null
    },
    {
@@ -513,6 +531,7 @@
     ],
     "why": "Builds silently pick up a different base image over time, which makes builds non-reproducible and can pull in breaking or compromised changes.",
     "fix": "Pin to a version tag, ideally with its digest (image:tag@sha256:…).",
+    "checkYourself": null,
     "languages": null
    }
   ]
@@ -545,6 +564,7 @@
     ],
     "why": "Python requests, urllib and axios wait indefinitely by default, Go's default client too, aiohttp and Node's fetch for up to 5 minutes (undici's header and body timeouts), and a browser's fetch as long as the browser allows. On a server, one slow dependency then holds connections and workers and turns a partial outage into a full one; in a browser, the page waits with no error and the person cannot recover.",
     "fix": "Pass a timeout (fetch: `signal: AbortSignal.timeout(ms)`; axios, requests, urllib: `timeout`; aiohttp: `ClientTimeout`; Go: an `http.Client` with a `Timeout`, or a request made with a context that has a deadline) sized to the dependency, and handle the timeout path.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -575,6 +595,7 @@
     ],
     "why": "Failures disappear without a log, metric or fallback, so incidents are invisible and debugging starts from nothing.",
     "fix": "Handle the error (retry/fallback), or at least log it with context; if ignoring is intended, say why in a comment.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -600,6 +621,7 @@
     ],
     "why": "When the count runs out the code goes on as if what it waited for had happened: a retry that gave up reads as a success, and a test that waited too little under load passes or fails by luck, far from the cause.",
     "fix": "Wait by a deadline and, when it passes, say so: throw (or fail the test) naming what was waited for. One helper for every wait keeps the deadline and the message in one place.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript"
@@ -623,6 +645,7 @@
     ],
     "why": "Where faults were fixed is where the next ones appear (Graves et al. 2000; Kim et al. 2007): the fixes treat symptoms while their cause, a design that makes the same mistake easy to repeat, is still there.",
     "fix": "Read its fixes together: what they have in common is the thing to change (a missing test, an unclear contract, a state too many places write). Cover that with a test before the next change.",
+    "checkYourself": null,
     "languages": null
    },
    {
@@ -646,6 +669,7 @@
     ],
     "why": "The fault was found once and is known; where the code was copied before that, it is still there, and nothing at either place says that the other exists. Where it was measured, changes that reached some copies and not others were very frequent, and a significant number of them were faults (Juergens et al. 2009).",
     "fix": "Read the two places side by side. Where the fault is the same, make the same change there, and keep one of them where both can use it, so that the next fix reaches both. Where they differ on purpose, suppress it with the reason.",
+    "checkYourself": null,
     "languages": null
    },
    {
@@ -666,6 +690,7 @@
     ],
     "why": "On the server, what a client module exports is a reference to it, not the function. Calling one throws when the page renders, not when it builds or type-checks, so the page fails for whoever opens it.",
     "fix": "Move the function to a module without 'use client' that both sides import, or make the component that calls it a client component.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript"
@@ -699,6 +724,7 @@
     ],
     "why": "Total latency is the sum of every call instead of the slowest one. For N items over the network this is often the dominant cost of the request.",
     "fix": "Run iterations concurrently with Promise.all (bounded with a pool such as p-limit when N is large or the callee is rate-limited). Keep sequential order only where it is required (transactions, ordering, questions to a person).",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -723,6 +749,7 @@
     ],
     "why": "A Node.js server, and a Python one that is asynchronous, answers its requests on one thread. While a synchronous call waits for a query, a request or a process, or compiles code, every other request waits too: the server looks down to its health check and its users for as long as the call takes, and the time grows with the input.",
     "fix": "Take the work off the thread that answers requests: the asynchronous API (fs/promises, execFile with a promise, zlib's and crypto's callback forms; in Python httpx.AsyncClient, SQLAlchemy's AsyncSession, asyncio.create_subprocess_exec, asyncio.sleep), a thread for what has none (asyncio.to_thread, or a plain def handler, which FastAPI runs in one), a worker thread for CPU work (a compiler, a key derivation, a large parse), or a job queue; or do it once at startup.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -754,6 +781,7 @@
     ],
     "why": "Cycles make initialization order fragile (undefined values at import time), prevent modules from being tested or extracted independently, and grow over time.",
     "fix": "Break the cycle: move the shared piece into a module both sides import, or invert one dependency (pass a function/interface in instead of importing).",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -778,6 +806,7 @@
     ],
     "why": "Nested branches past this point are more than a reader holds in mind at once: defects and review misses concentrate in these functions, and changes to them break paths nobody tested.",
     "fix": "Split by responsibility (extract the branches into named functions or a lookup table) and add tests for the extracted paths first.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -803,6 +832,7 @@
     ],
     "why": "Complexity costs where code changes. Each change to a tangled file that changes often risks a defect and slows the next one; fixing these few files pays back on every later change, while complex code nobody touches can wait.",
     "fix": "Start with the file's most complex function: cover its paths with tests, then split it along its branches. The next analysis shows whether its complexity fell.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -828,6 +858,7 @@
     ],
     "why": "A change to one needs a change to the other, and nothing in either file says so: the next person changes one and ships, and the other breaks or drifts.",
     "fix": "Make the dependency explicit: derive one from the other so there is one source of truth, or move what changes together into one module.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -853,6 +884,7 @@
     ],
     "why": "What the file does and why lives in one head. A holiday, a move to another team or a departure stops work on it, and a change made by anyone else is made without knowing what it relies on.",
     "fix": "Have a second person make the next changes to it with the first reviewing, and write down what the code cannot say (why it is this way, what must stay true).",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -878,6 +910,7 @@
     ],
     "why": "Very large files usually hold several responsibilities; they are hard to review, cause merge conflicts and hide dead code.",
     "fix": "Split along the responsibilities the file already has (routes, data access, mapping, validation).",
+    "checkYourself": null,
     "languages": null
    },
    {
@@ -906,6 +939,7 @@
     ],
     "why": "What is fixed in one copy stays wrong in the others, and nothing in either says that the others exist. Where it was measured, changes that reached some copies and not others were very frequent, and a significant number of them were faults (Juergens et al. 2009).",
     "fix": "Keep one where every place that needs it can import it, and delete the others. Where they are meant to go separate ways, or live in parts that can share no code, suppress it with the reason.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -936,6 +970,7 @@
     ],
     "why": "Code nothing uses is still read, tested, updated and kept working through every refactoring, and it tells the next reader that something depends on it. It is what changes made in a hurry leave behind, a coding agent's among them.",
     "fix": "Delete it, with the tests that exist only for it. If something outside the repository uses it, say so where it is exported; if it is kept on purpose, suppress it with the reason.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript"
@@ -977,6 +1012,7 @@
     ],
     "why": "A published vulnerability is one attackers have read too. Which ones matter depends on whether the code runs in the product: a flaw in a package the product imports can be reached from its inputs, one in a build tool mostly cannot.",
     "fix": "Upgrade to the version the finding names, at the line it points to, and run the tests: it is the first version the advisories say is not affected, and a later one of the same major version does as well. For a package installed for another one, upgrade the one the finding says brings it in, or set the fixed version with the package manager's override (`overrides`, `pnpm.overrides`, `resolutions`; in Go, `go get module@version`). Where no fix is named, read the advisory for a workaround, or replace the package.",
+    "checkYourself": null,
     "languages": null
    },
    {
@@ -997,6 +1033,7 @@
     ],
     "why": "The code works only because the package happens to be hoisted from another dependency. A clean or isolated install (Docker, pnpm strict mode, a different lockfile resolution) breaks at runtime with \"module not found\".",
     "fix": "Add each package to the dependencies of the package that imports it.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript"
@@ -1020,6 +1057,7 @@
     ],
     "why": "Unused dependencies add install time, image size and supply-chain exposure (every package can run install scripts) for no benefit.",
     "fix": "Remove them (confirm with a clean install and test run), or move build-only tools to devDependencies.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript"
@@ -1043,6 +1081,7 @@
     ],
     "why": "Different versions of one library in one repository mean duplicate bundles, inconsistent behavior between packages and upgrades done several times.",
     "fix": "Align on one range (pnpm catalogs, syncpack, or a root-level dependency) and let Renovate/Dependabot update it in one place.",
+    "checkYourself": null,
     "languages": null
    },
    {
@@ -1063,6 +1102,7 @@
     ],
     "why": "Without a lockfile every install resolves versions anew: builds are not reproducible and a compromised or broken release is picked up automatically.",
     "fix": "Commit the lockfile your package manager produces and install with the frozen/ci mode in CI and Docker.",
+    "checkYourself": null,
     "languages": null
    }
   ]
@@ -1087,6 +1127,7 @@
     ],
     "why": "The README is where every new contributor and evaluator starts; without it the setup steps and purpose live in people's heads.",
     "fix": "Add a README with what the project does, how to run it locally, how to test it and how it is deployed.",
+    "checkYourself": null,
     "languages": null
    },
    {
@@ -1107,6 +1148,7 @@
     ],
     "why": "Researchers who find a vulnerability have no private channel to report it, so reports arrive as public issues or not at all.",
     "fix": "Add SECURITY.md with how to report privately (e.g. GitHub private vulnerability reporting), supported versions and response times.",
+    "checkYourself": "Where the policy points to the host's private reporting, turn that on in the repository's settings: the file does not.",
     "languages": null
    },
    {
@@ -1127,6 +1169,7 @@
     ],
     "why": "Configuration that is written down nowhere is discovered at runtime, usually as a production incident or a broken local setup.",
     "fix": "Add each variable to the env example, or to the document that lists the configuration, with what it does and whether it is required.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -1152,6 +1195,7 @@
     ],
     "why": "Whoever configures the project sets it and nothing happens: what read it is gone, or the code reads it by another name than the one written down. Neither says so.",
     "fix": "Remove each from the example, or write down the name the code reads. A test that compares the two keeps the list true.",
+    "checkYourself": null,
     "languages": null
    }
   ]
@@ -1179,6 +1223,7 @@
     ],
     "why": "Nothing checks a change before it merges, so breakage is found by users or the next developer.",
     "fix": "Add a CI workflow that installs with the lockfile and runs lint, typecheck and tests on every pull request.",
+    "checkYourself": "Make the workflow a required check where the repository is hosted: until then a change is merged whatever it says.",
     "languages": null
    },
    {
@@ -1199,6 +1244,7 @@
     ],
     "why": "Every change is verified by hand or not at all; refactoring and dependency upgrades become risky enough that they stop happening.",
     "fix": "Start with tests around the most business-critical paths and run them in CI.",
+    "checkYourself": null,
     "languages": null
    },
    {
@@ -1216,6 +1262,7 @@
     ],
     "why": "Tests that CI does not run rot: they break silently and stop protecting anything.",
     "fix": "Run the test suite in CI on every pull request and make it a required check.",
+    "checkYourself": "Make the tests a required check where the repository is hosted: until then a change is merged whatever they say.",
     "languages": null
    }
   ]
@@ -1243,6 +1290,7 @@
     ],
     "why": "A field-by-field copy repeats the field list that existed when it was written. If the type has an optional setting, the copy can still compile while dropping that value when the reconstructed object is used to replace or update the source record.",
     "fix": "Start from the source with an object spread, then override only the fields that the update owns (for example, { ...base, language, frameworks, updatedAt }). If a smaller object is intentional, give it a narrower type rather than the source record type.",
+    "checkYourself": "Look at what is stored today: what was saved without its fields stays without them.",
     "languages": [
      "TypeScript",
      "JavaScript"
@@ -1266,6 +1314,7 @@
     ],
     "why": "A read fails for more reasons than absence: no permission for a moment, a connection reset, a file cut short or edited by hand with one comma too many. Taken for \"nothing there yet\", the next save writes only what is new, and everything recorded before is gone without an error.",
     "fix": "Begin empty only when there is nothing there (FileNotFoundError, ENOENT, a key that does not exist), and let any other failure stop the save: raise it, or keep the unreadable file aside under another name first. Write to a temporary file and rename it into place, so that a write cut short leaves no file that cannot be read.",
+    "checkYourself": "Look at what is stored today: what a failed read has already saved over does not come back by itself.",
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -1293,6 +1342,7 @@
     ],
     "why": "Destructive migrations are irreversible: once applied, rollback means restoring from backup, and code still reading the column fails during a rolling deploy.",
     "fix": "Use expand/contract: stop reading the column in one release, drop it in a later one, and confirm a restorable backup before applying.",
+    "checkYourself": "Where the migration has already run, bring back what it deleted from a backup: changing the migration restores nothing.",
     "languages": null
    }
   ]
@@ -1325,6 +1375,7 @@
     ],
     "why": "Screen-reader users get the file name or nothing; this fails WCAG 2.2 SC 1.1.1.",
     "fix": "Add alt text that describes the image, or alt=\"\" for purely decorative images.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript"
@@ -1350,6 +1401,7 @@
     ],
     "why": "Keyboard and switch users cannot activate these controls (WCAG 2.2 SC 2.1.1), and screen readers do not announce them as actionable.",
     "fix": "Use a <button> (or <a> for navigation); if that is impossible, add role, tabIndex={0} and an onKeyDown handler for Enter/Space.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript"
@@ -1375,6 +1427,7 @@
     ],
     "why": "An anchor without href is not focusable and not announced as a link; it is usually a button in disguise.",
     "fix": "Give it an href, or use a <button> for actions.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript"
@@ -1408,6 +1461,7 @@
     ],
     "why": "Unvalidated bodies reach business logic and the database with unexpected types and fields (mass assignment, type confusion, crashes).",
     "fix": "Declare a request schema on the route (Fastify `schema`, zod/valibot middleware, Nest DTO + ValidationPipe, pydantic model) and reject unknown fields.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -1432,6 +1486,7 @@
     ],
     "why": "Depending on the framework the second registration throws at startup (Fastify, Go's net/http, Gin) or never runs because the first one answers (Express, Koa, Hono, Django), so one handler is dead code that looks live.",
     "fix": "Remove or merge the duplicate registration.",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",
@@ -1460,6 +1515,7 @@
     ],
     "why": "Clients, SDK generators and API gateways rely on the description; undocumented routes are unusable or untested by consumers, and documented-but-removed routes break them.",
     "fix": "Generate the OpenAPI document from the code and check it in CI: from the routes' schemas (@fastify/swagger or zod-to-openapi in TypeScript, huma in Go), or from comments beside the handlers (swaggo/swag in Go).",
+    "checkYourself": null,
     "languages": [
      "TypeScript",
      "JavaScript",

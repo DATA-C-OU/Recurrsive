@@ -9,7 +9,7 @@
  */
 
 import type { GateHit, KeptCode, Opportunity, OpportunityStatus, Severity } from '@recurrsive/core';
-import { inTextOrder, placeLine } from '@recurrsive/core';
+import { CHECK_YOURSELF, inTextOrder, placeLine } from '@recurrsive/core';
 import { rankingOf, rankOpportunities, SEVERITY_WEIGHT, type Ranking } from './ranking.js';
 import { isClosed } from './status.js';
 
@@ -100,8 +100,9 @@ function sectionOf(o: Opportunity, fails: boolean, since: string): InboxSectionK
   return o.status === 'implemented' ? 'to_verify' : 'to_fix';
 }
 
-/** What to do about an opportunity, in words. */
+/** What to do about an opportunity, in words; of a verified fix, what no analysis could see of it. */
 function nextOf(o: Opportunity, action: InboxAction | null): string {
+  if (o.status === 'validated') return o.validation.check_yourself ? `${CHECK_YOURSELF}: ${o.validation.check_yourself}` : '';
   switch (action) {
     case 'decide': return 'Decide: accept it, or reject it with the reason.';
     case 'fix': return 'Fix it, then analyze again: the analysis verifies the fix.';

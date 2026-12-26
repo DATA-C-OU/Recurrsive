@@ -33,6 +33,13 @@ describe('what a change does, in Markdown', () => {
     expect(text).not.toMatch(/\n{3}/);
   });
 
+  it('says once what no analysis sees of what it fixes', () => {
+    const fixed = [one({ before: 1, after: 0, check_yourself: 'Replace the credential.' }), one({ id: 'f2', before: 1, after: 0, check_yourself: 'Replace the credential.' })];
+    const text = changeMarkdown(report({ fixed }));
+    expect(text.split('Replace the credential.')).toHaveLength(2);
+    expect(text).toMatch(/### Fixed \(2\)\n\n- [^\n]+\n- [^\n]+\n\n\*\*Check yourself\.\*\* Replace the credential\.\n/);
+  });
+
   it('says how a place is reached before the place, each step with its line and the way to it', () => {
     const way = [{ says: 'GET /cats', file: 'src/app.ts', start_line: 5, text: "app.get('/cats', async (req, res) => {", url: 'https://github.com/acme/cats/blob/abc/src/app.ts#L5' }, { says: 'find()', file: 'src/app.ts', start_line: 6 }];
     expect(changeMarkdown(report({ introduced: [one({ detail: { ...detail, locations: detail.locations.map((l) => ({ ...l, way })) } })] }))).toContain([

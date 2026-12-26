@@ -382,6 +382,12 @@ interface RuleDefinition {
   rationale: string;
   /** What to do about it. */
   fix: string;
+  /**
+   * What stays to be done once an analysis finds the rule's advice taken, and no analysis can see, as a sentence
+   * that tells a person to do it: the code no longer holds a password that still works, a table's rows are as an
+   * old migration left them. Said wherever a fix is explained or called verified. Left out where nothing does.
+   */
+  checkYourself?: string;
   /** Rough fix effort per occurrence, in hours, and a fixed overhead. */
   effort: { baseHours: number; perOccurrenceHours: number };
   /** Data that would allow the impact to be quantified. */
@@ -860,6 +866,7 @@ export function hitToFinding(analyzerId: string, rule: Rule, hit: RuleHit, colle
       rule_basis: rule.basis,
       known_as: rule.knownAs.map(knownName),
       effort: rule.effort,
+      ...(rule.checkYourself ? { check_yourself: rule.checkYourself } : {}),
       ...(rule.quantifiableWith ? { quantifiable_with: rule.quantifiableWith } : {}),
       ...(hit.data ? { data: hit.data } : {}),
       ...(hit.verification ? { verification: hit.verification } : {}),

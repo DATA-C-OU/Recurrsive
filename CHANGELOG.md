@@ -30,6 +30,14 @@ they remain in the git history.
   in what is there to be copied, for development or for tests. The same ones
   are redacted wherever a file's lines are shown or read by a model. A gate can
   fail on what was in a project all along.
+- *Check yourself*: what no analysis can see of a fix is said wherever the fix
+  is explained or called verified. A password taken out of the code still works
+  until it is replaced; tokens given out before are still guessable; a test in
+  CI stops nothing until it is a required check. On the opportunity, in the
+  inbox, on the tracked issue as it closes, in the message to a channel, on a
+  pull request that fixes something (`recurrsive change`), in the prompt for a
+  coding agent, on the rule's page and in `recurrsive rules`; in the API as
+  `validation.check_yourself` and a rule's `check_yourself`.
 - The list of projects says which one needs someone first, and why: whether
   each passes its gate, what it asks ("2 came back, 5 to decide") and the one
   thing to do next, in the words of the project's own pages. The dashboard's

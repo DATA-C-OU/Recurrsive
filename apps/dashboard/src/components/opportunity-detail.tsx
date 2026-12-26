@@ -327,6 +327,7 @@ function Outcome({ opportunity: o }: { opportunity: Opportunity }) {
   if (o.decision_reason) rows.push(['Reason', o.decision_reason]);
   if (o.implemented_at) rows.push(['Marked fixed', formatDateTime(o.implemented_at)]);
   if (o.validated_at) rows.push(['Verified', formatDateTime(o.validated_at)]);
+  if (o.status === 'validated' && o.validation.check_yourself) rows.push(['Check yourself', o.validation.check_yourself]);
   if (o.actual_impact?.summary) rows.push(['Measured', o.actual_impact.summary]);
   if (rows.length === 0) return null;
   return (
@@ -352,7 +353,7 @@ function WrittenByModel({ explanation: e }: { explanation: OpportunityExplanatio
   );
 }
 
-/** How to fix it: what the rule recommends, the model's plan for this project when it wrote one, and the way to hand it to a coding agent. */
+/** How to fix it: what the rule recommends, the model's plan for this project when it wrote one, what no analysis will see of it, and the way to hand it to a coding agent. */
 function HowToFix({ opportunity: o }: { opportunity: Opportunity & Partial<OpportunityWithCases> }) {
   const plan = o.explanation?.steps ?? [];
   return (
@@ -365,6 +366,11 @@ function HowToFix({ opportunity: o }: { opportunity: Opportunity & Partial<Oppor
             {plan.map((s) => <li key={s}><Inline text={s} /></li>)}
           </ol>
         </div>
+      )}
+      {o.validation.check_yourself && (
+        <p className="mt-3 max-w-[var(--rc-reading-max)] text-sm text-ink" data-testid="check-yourself">
+          <span className="font-medium">Check yourself: </span><Inline text={o.validation.check_yourself} />
+        </p>
       )}
       {o.example && (
         <More className="mt-3 text-sm" summary="See it done, in a small example">
