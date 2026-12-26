@@ -23,6 +23,7 @@ import { Held } from './held.js';
 import { calleeRef } from './ts-calls.js';
 import { TsConditions, placeOf } from './ts-conditions.js';
 import { TsFlow } from './ts-flow.js';
+import { NAMES_ADDRESS, addressAt, handedTo } from './ts-handed.js';
 import { propName } from './ts-options.js';
 import { EITHER_OPERATORS, bindingNames, chainText, concatenated, declarationOf, isCallback, stringValue, templatePieces, unwrap } from './ts-syntax.js';
 import { givesOnlyAnAnswer, returnsOf } from './ts-text.js';
@@ -39,7 +40,7 @@ const OWN_ADDRESS = /\b(req|request)\.(url|originalUrl)\b(?!.*\b(searchParams|qu
 const REWRITES = new Set([
   'String', 'encodeURIComponent', 'encodeURI', 'decodeURIComponent', 'decodeURI', 'unescape', 'structuredClone',
   'JSON.stringify', 'JSON.parse', 'Object.freeze', 'Object.assign', 'Object.entries', 'Object.keys', 'Object.values', 'Object.fromEntries',
-  'Array.from', 'Promise.resolve', 'Promise.all', 'Buffer.from', 'path.join', 'path.posix.join', 'path.resolve', 'path.normalize', 'posix.join',
+  'Array.from', 'Promise.resolve', 'Promise.all', 'use', 'React.use', 'Buffer.from', 'path.join', 'path.posix.join', 'path.resolve', 'path.normalize', 'posix.join',
 ]);
 /** Methods that give what they are handed once it has been checked against a schema. */
 const CHECKS_SHAPE = new Set(['parse', 'parseAsync', 'safeParse', 'safeParseAsync', 'validate', 'validateSync', 'validateAsync', 'cast']);
@@ -144,6 +145,9 @@ function conditionOf(name: ts.Identifier): ts.Expression | undefined {
   return value && (ts.isBinaryExpression(value) || ts.isPrefixUnaryExpression(value) || ts.isCallExpression(value)) ? value : undefined;
 }
 
+/** What somebody else wrote, at these paths of an object ('' for all of it). */
+const written = (paths: readonly string[]): readonly CarriedValue[] => paths.map((under) => ({ leads: true, itself: true, ...(under === '' ? {} : { under }) }));
+
 export class Carried {
   private readonly held = new Held<Kept>((name) => ('part' in name ? partOf(name) : this.atFirst(name)));
   private readonly conditions: TsConditions;
@@ -160,6 +164,8 @@ export class Carried {
 
   /** Whether the file says any of the names a request is read by: most files read none, and are not asked at each of their calls. */
   private readonly namesRequest: boolean;
+  /** The file has a word that reads the address a page is at. */
+  private readonly namesAddress: boolean;
 
   constructor(private readonly sf: ts.SourceFile, private readonly deep = MOST_CALLS) {
     this.conditions = new TsConditions({ of: (e) => this.of(e), conditionOf });
@@ -169,6 +175,7 @@ export class Carried {
       roundStarts: (loop) => this.roundStarts(loop), roundEnds: (loop) => this.roundEnds(loop),
     });
     this.namesRequest = /\b(req|request|ctx|c|event|searchParams|formData|query|userInput)\b/.test(sf.text);
+    this.namesAddress = NAMES_ADDRESS.test(sf.text);
   }
 
   /** A function the call graph counts on its own is entered: its parameters are values it was handed. */
@@ -244,6 +251,8 @@ export class Carried {
 
   private readOf(x: ts.Expression): readonly CarriedValue[] {
     if (this.readsRequest(x)) return this.ofRequest(x);
+    const address = this.namesAddress ? addressAt(x) : [];
+    if (address.length > 0) return written(address);
     if (ts.isPropertyAccessExpression(x)) return x.name.text === 'length' ? NONE : this.ofProperty(x.expression, x.name.text);
     // What is read by a key is what the object holds, not the key
     if (ts.isElementAccessExpression(x)) return this.ofProperty(x.expression, stringValue(x.argumentExpression) ?? (ts.isNumericLiteral(x.argumentExpression) ? x.argumentExpression.text : undefined));
@@ -309,6 +318,12 @@ export class Carried {
   private ofParameter(parameter: ts.ParameterDeclaration, binding: ts.ParameterDeclaration | ts.BindingElement): readonly CarriedValue[] {
     const fn = parameter.parent;
     const at = fn.parameters.indexOf(parameter);
+    // What a framework hands it is the caller's to write
+    const handed = handedTo(parameter);
+    if (handed) {
+      const values = handed.typed && neverText(parameter.type) ? NONE : written(handed.holds);
+      return ts.isParameter(binding) ? values : this.taken(values, binding, handed.typed ? parameter.type : undefined);
+    }
     const own = this.functions.get(fn);
     const whole: readonly CarriedValue[] = own === undefined ? this.itemsHanded(fn, at)
       : parameter.dotDotDotToken || neverText(parameter.type) || neverTextByDefault(parameter.initializer) ? NONE
@@ -350,7 +365,7 @@ export class Carried {
   private ofProperty(object: ts.Expression, name: string | undefined): readonly CarriedValue[] {
     const x = unwrap(object);
     const variable = ts.isIdentifier(x) && name !== undefined ? variableOf(x) : undefined;
-    return variable && ts.isParameter(variable) && neverText(memberType(variable.type, name!, this.sf)) ? NONE : propertyOf(this.of(x), name);
+    return variable && ts.isParameter(variable) && handedTo(variable)?.typed !== false && neverText(memberType(variable.type, name!, this.sf)) ? NONE : propertyOf(this.of(x), name);
   }
 
   private ofOperation(x: ts.BinaryExpression): readonly CarriedValue[] {
@@ -437,7 +452,7 @@ export class Carried {
 
   /** `path.join(base, name)` is written like a text, one after the other; the others give what they are handed. */
   private rewritten(name: string, args: readonly ts.Expression[]): readonly CarriedValue[] {
-    if (name === 'Object.assign' || name === 'Object.freeze' || name === 'structuredClone' || name === 'Promise.resolve' || name === 'Promise.all' || name === 'Array.from') return together(args.map((a) => this.of(a)));
+    if (name === 'Object.assign' || name === 'Object.freeze' || name === 'structuredClone' || name === 'Promise.resolve' || name === 'Promise.all' || name === 'use' || name === 'React.use' || name === 'Array.from') return together(args.map((a) => this.of(a)));
     // All that is in an object is in what it is written as
     if (name === 'JSON.stringify') return together(args.slice(0, 1).map((a) => this.of(a).map((v) => inside(v))));
     if (name.startsWith('Object.')) return together(args.map((a) => this.of(a).filter((v) => v.under === undefined).flatMap((v) => put(made(v), ANY_ITEM))));

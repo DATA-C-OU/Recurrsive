@@ -142,8 +142,12 @@ without an error).
   validation), environment variables, dangerous sinks with taint from request
   input, error handling, performance patterns and JSX accessibility.
   What an expression carries is read once (`ts-carried.ts`): request input
-  (Express, Fastify, Koa, Hono, h3, `await request.json()`), and what the
-  function it stands in was handed. A name is what the language binds it to,
+  (Express, Fastify, Koa, Hono, h3, `await request.json()`; and what comes
+  without a request in sight, `ts-handed.ts`: the parts of its address Next,
+  SvelteKit, Remix, React Router and Astro hand a page, a loader or a handler,
+  every argument of a server action, a tRPC procedure's input, a parameter a
+  decorator of NestJS or tsoa fills, what a router's hook reads and the
+  browser's own address), and what the function it stands in was handed. A name is what the language binds it to,
   not how it is spelled, and a value inside an object or a list is at a path
   of it (`options.url`, `[].name`), so data known to be in one property is
   not said to be in another. A text carries what is written into it; a

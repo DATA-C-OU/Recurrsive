@@ -75,6 +75,12 @@ they remain in the git history.
   settles what it finds. CSS a component writes into a `<style>` is low while
   no request reaches it. HTML the request writes is high in JSX as it was in an
   `innerHTML` assignment.
+- What a framework hands to code is followed as request data, as what a request
+  sends is: a page's `params` and `searchParams` (Next, SvelteKit, Remix, React
+  Router, Astro), every argument of a server action, a tRPC procedure's input,
+  the parameters NestJS and tsoa fill (`@Param`, `@Query`, `@Args`), what a
+  router's hook reads, and the browser's own address (`location.hash`). HTML,
+  SQL, commands and addresses made of them are found as such.
 - Lockfiles that were read as empty are read: pnpm's since version 11 (two
   documents in one file), npm's first version, and yarn's with every key in
   quotes. One that does not parse is named among the files not read.
