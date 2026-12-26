@@ -14,7 +14,7 @@
 
 import { z } from 'zod';
 import { addUnder, changedLines, nowISO, plural, type Opportunity, type RuleExample } from '@recurrsive/core';
-import type { Checkout, LineEdit, Proof } from '@recurrsive/engine';
+import { atCommit, Checkout, isFoundAt, proveFix, type AtCommit, type LineEdit, type Proof } from '@recurrsive/engine';
 import { ruleOf, type OpportunityCase, type OpportunityStep } from '@recurrsive/opportunities';
 import type { LLMAdapter } from './llm/adapter.js';
 import { ask, readAnswer, RejectedAnswer } from './ask.js';
@@ -229,6 +229,15 @@ export async function writeFix({ opportunity: o, case: c, example, checkout, com
     finding_id: c.finding_id, proven: answer.proof.proven, because: answer.proof.because, says: answer.given.says, leaves: answer.given.leaves,
     diff: answer.proof.diff, verdict: answer.proof.report?.summary ?? null, commit, model: model || 'unknown', written_at: nowISO(), answers,
   };
+}
+
+/** A fix of a project on this machine, written and proven on copies of the commit: whatever stands in its directory is neither read nor changed. */
+export function writeFixAt(root: string, input: Omit<FixInput, 'checkout'>, adapter: LLMAdapter, { analyze, cache, ...options }: FixOptions & Pick<AtCommit, 'analyze' | 'cache'> = {}): Promise<WrittenFix> {
+  const at: AtCommit = { commit: input.commit, findingId: input.case.finding_id, ...(analyze ? { analyze } : {}), ...(cache ? { cache } : {}) };
+  return atCommit(root, input.commit, (dir) => writeFix({ ...input, checkout: new Checkout(dir) }, adapter, {
+    found: () => isFoundAt(root, at),
+    prove: (edits) => proveFix(root, { ...at, edits }),
+  }, options));
 }
 
 /**

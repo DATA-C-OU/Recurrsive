@@ -45,6 +45,7 @@ export {
   parsePrometheusText, seriesKey, summarizeMetrics, readProductionMetrics, productionEstimators, describeSource, MAX_KEPT_SERIES,
 } from './runtime.js';
 export type { MetricSeries, ParsedMetrics, ProductionAlert, ProductionSignals, ReadMetricsOptions } from './runtime.js';
+export { atCommit } from './at-commit.js';
 export { ImpossibleEdit, isFoundAt, proveFix, withEdits } from './proof.js';
 export type { AtCommit, LineEdit, Proof } from './proof.js';
 export { applySuppressions, extractInlineSuppressions, parseIgnoreFile, IGNORE_FILE } from './suppressions.js';

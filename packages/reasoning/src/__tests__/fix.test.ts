@@ -11,10 +11,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Opportunity } from '@recurrsive/core';
-import { analyzeProject, Checkout, isFoundAt, proveFix } from '@recurrsive/engine';
+import { analyzeProject } from '@recurrsive/engine';
 import { casesOf, type OpportunityCase } from '@recurrsive/opportunities';
 import type { LLMAdapter, LLMMessage } from '../llm/adapter.js';
-import { filesOfCase, NotThere, stretchesOf, whyNoFix, whyNoFixOf, writeFix, type FixStage } from '../fix.js';
+import { filesOfCase, NotThere, stretchesOf, whyNoFix, whyNoFixOf, writeFixAt, type FixStage } from '../fix.js';
 
 const PASSWORD = 'Vq8-rT2xLm9pZ4w';
 const SOURCE = [
@@ -64,10 +64,7 @@ function model(...answers: string[]): { adapter: LLMAdapter; asked: LLMMessage[]
   };
   return { adapter: { chat } as LLMAdapter, asked };
 }
-const write = (adapter: LLMAdapter, findingId = sql.finding_id, stages: FixStage[] = []) => writeFix({ opportunity, case: sql, checkout: new Checkout(root), commit }, adapter, {
-  found: () => isFoundAt(root, { commit, findingId }),
-  prove: (edits) => proveFix(root, { commit, findingId, edits }),
-}, { onStage: (stage) => stages.push(stage) });
+const write = (adapter: LLMAdapter, findingId = sql.finding_id, stages: FixStage[] = []) => writeFixAt(root, { opportunity, case: { ...sql, finding_id: findingId }, commit }, adapter, { onStage: (stage) => stages.push(stage) });
 
 describe('a fix the model writes', () => {
   it('is proven by the rules, and says what a person applies and what it was proven against', async () => {

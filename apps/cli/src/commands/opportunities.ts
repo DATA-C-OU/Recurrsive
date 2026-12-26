@@ -266,7 +266,7 @@ interface OpportunitiesOptions {
 }
 
 /** The one opportunity an id names, or the 8-character prefix the list shows; said why when it names none or several. */
-function resolveId(manager: OpportunityManager, ref: string): string | undefined {
+export function resolveId(manager: OpportunityManager, ref: string): string | undefined {
   const matches = manager.get(ref) ? [ref] : manager.list().filter((o) => o.id.startsWith(ref)).map((o) => o.id);
   if (matches.length === 1) return matches[0];
   error(matches.length === 0 ? `Opportunity not found: ${ref}` : `ID prefix "${ref}" matches ${matches.length} opportunities; use more characters.`);
