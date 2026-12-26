@@ -21,6 +21,7 @@ const config = (kept: boolean): EffectiveConfig => ({
   reasoning: { configured: false, provider: 'anthropic', enabled_by_default: false },
   vulnerabilities: { source: 'osv.dev', lookup_by_default: false },
   code: { kept },
+  current: { kept: true, looks_every_minutes: 15 },
   assistant: { enabled: true },
   security: { session_max_age_minutes: 60, rate_limit: null, sso_providers: 0, setup_token_required: true },
   updated_at: null,
@@ -62,6 +63,15 @@ describe('Workspace settings: every analysis', () => {
     // What is saved is what is shown: nothing is left to save
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save analysis settings' })).toBeDisabled());
     expect(await box()).not.toBeChecked();
+  });
+
+  it('keeps projects current unless an admin turns that off', async () => {
+    render(<SettingsPage />, { wrapper: ProjectsProvider });
+    const current = await screen.findByRole('checkbox', { name: /Look at each project's repository every 15 minutes, and analyze again what is out of date/ });
+    expect(current).toBeChecked();
+    fireEvent.click(current);
+    fireEvent.click(screen.getByRole('button', { name: 'Save analysis settings' }));
+    await waitFor(() => expect(sent).toEqual([{ keep_current: false }]));
   });
 
   it('shows whoever is no admin what is chosen, and lets them change none of it', async () => {

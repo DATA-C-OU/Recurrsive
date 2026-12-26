@@ -44,6 +44,9 @@ interface Project {
   lastAnalysis: string | null;
   /** Another version of the engine than the server runs made the latest analysis: the project shows what that version found. */
   engineChanged?: boolean;
+  /** Whether the server keeps it current by itself, and what it saw when it last looked. */
+  staysCurrent?: boolean;
+  look?: { at: string; found: string; says: string } | null;
   /** The analysis after it failed, and why; null once one completes. */
   lastFailure?: { at: string; error: string } | null;
   /** Whether it passes its gate and what it asks; null until it has been analyzed. */
@@ -91,6 +94,12 @@ interface RecordedRun {
   healthScore?: number;
   /** The commit analyzed, when the project is a git repository. */
   commit?: string;
+}
+
+/** Whether the server keeps a project current, and what it saw when it last looked; nothing from a server that does not say. */
+function keptCurrent({ staysCurrent, look }: Project): string | null {
+  if (staysCurrent === undefined) return null;
+  return staysCurrent ? look?.says ?? 'by itself; the server has not looked at it yet' : 'only when somebody asks for an analysis';
 }
 
 /** Whether a project passes its gate and what it asks, in the words the server says it in. */
@@ -321,7 +330,9 @@ export function registerProjectsCommand(program: Command): void {
       info(`${bold('Health:')}      ${health(p, 20)}`);
       info(`${bold('Last analysis:')} ${p.lastAnalysis ?? 'never'}`);
       if (p.lastFailure) warning(`The latest analysis failed (${p.lastFailure.at}): ${p.lastFailure.error}`);
-      if (p.engineChanged) warning('This project was analyzed by a different version of Recurrsive: what it shows is what that version found. Analyze it again to see what this one finds.');
+      if (p.engineChanged) warning(`This project was analyzed by a different version of Recurrsive: what it shows is what that version found. ${p.staysCurrent ? 'The server analyzes it again by itself, when it has nothing else to do.' : 'Analyze it again to see what this one finds.'}`);
+      const said = keptCurrent(p);
+      if (said) info(`${bold('Stays current:')} ${said}`);
     });
 
   // ── projects analyze ─────────────────────────────────────────────────

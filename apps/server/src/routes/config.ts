@@ -29,6 +29,7 @@ import { getRuleConfig } from './rules.js';
 import { setupTokenRequired } from './setup.js';
 import { forgetKeptCode } from '../kept-code.js';
 import { getAnalysisSettings, saveAnalysisSettings, type AnalysisSettings } from '../analysis-settings.js';
+import { LOOK_EVERY_MINUTES } from '../staying-current.js';
 
 const ANALYZER_IDS = ANALYZER_DEFINITIONS.map((a) => a.id);
 
@@ -70,6 +71,11 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
           // whether an analysis keeps the lines its results point at (a repository's own configuration can say no for itself)
           kept: settings.keep_code !== false,
         },
+        current: {
+          // whether the server looks at each repository and analyzes again what is out of date (a project can choose for itself), and how often it looks
+          kept: settings.keep_current !== false,
+          looks_every_minutes: LOOK_EVERY_MINUTES,
+        },
         security: {
           session_max_age_minutes: Math.round(sessionMaxAgeMs() / 60_000),
           rate_limit: rate ? { max: rate.max, account_max: rate.userMax, window_seconds: Math.round(rate.windowMs / 1000) } : null,
@@ -81,7 +87,7 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
     });
   });
 
-  app.patch<{ Body: { enabled_analyzers?: string[]; enable_reasoning?: boolean; lookup_vulnerabilities?: boolean; keep_code?: boolean; assistant?: boolean } }>('/api/v1/config', {
+  app.patch<{ Body: { enabled_analyzers?: string[]; enable_reasoning?: boolean; lookup_vulnerabilities?: boolean; keep_code?: boolean; assistant?: boolean; keep_current?: boolean } }>('/api/v1/config', {
     schema: {
       body: {
         type: 'object',
@@ -93,6 +99,7 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
           lookup_vulnerabilities: { type: 'boolean', description: 'Whether osv.dev is asked about what the lockfiles install' },
           keep_code: { type: 'boolean', description: 'Whether the lines a result points at are kept with it' },
           assistant: { type: 'boolean', description: 'Whether people may ask in words, answered by the model configured' },
+          keep_current: { type: 'boolean', description: 'Whether the server looks at each project\'s repository and analyzes again what is out of date' },
         },
       },
     },
@@ -109,6 +116,7 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
     if (request.body.lookup_vulnerabilities !== undefined) next.lookup_vulnerabilities = request.body.lookup_vulnerabilities;
     if (request.body.keep_code !== undefined) next.keep_code = request.body.keep_code;
     if (request.body.assistant !== undefined) next.assistant = request.body.assistant;
+    if (request.body.keep_current !== undefined) next.keep_current = request.body.keep_current;
     await saveAnalysisSettings(next);
     // Off deletes what was kept too
     if (request.body.keep_code === false) await forgetKeptCode();

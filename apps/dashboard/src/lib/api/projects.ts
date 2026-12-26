@@ -27,6 +27,12 @@ export interface Project {
   lookupVulnerabilities?: boolean | null;
   /** false: no model may read it, neither to explain its analyses nor to answer about it. */
   modelReads?: boolean;
+  /** Whether the server keeps it current by itself: a choice for this project; null or absent, the workspace's setting. */
+  keepCurrent?: boolean | null;
+  /** What that comes to. Absent from a server before it was served. */
+  staysCurrent?: boolean;
+  /** What the server saw when it last looked whether the project is current; null before it did, and where it does not look. */
+  look?: Look | null;
   lastAnalysis: string | null;
   /** The analysis after it failed, and why; null once one completes. */
   lastFailure: { at: string; error: string } | null;
@@ -40,6 +46,15 @@ export interface Project {
   standing: ProjectStanding | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** What the server saw of a project when it last looked whether it is current. */
+export interface Look {
+  at: string;
+  found: 'current' | 'analyzed' | 'resting' | 'unreachable' | 'failed';
+  why: 'moved' | 'upgraded' | 'answers' | null;
+  /** The same in a sentence. */
+  says: string;
 }
 
 /** Where a project stands, as the server says it on every list of projects (`standingOf` in @recurrsive/engine). */
@@ -81,6 +96,11 @@ export function describeProject(id: string, said: { name: string; description: s
 /** `PUT /api/v1/projects/:id` with `modelReads` (admin): whether a model may read the project. */
 export function setModelReads(id: string, modelReads: boolean): Promise<Project> {
   return apiFetch<Project>(`/api/v1/projects/${seg(id)}`, { method: 'PUT', body: { modelReads } });
+}
+
+/** `PUT /api/v1/projects/:id` with `keepCurrent`: whether the server keeps the project current by itself; null follows the workspace's setting. */
+export function setKeepCurrent(id: string, keepCurrent: boolean | null): Promise<Project> {
+  return apiFetch<Project>(`/api/v1/projects/${seg(id)}`, { method: 'PUT', body: { keepCurrent } });
 }
 
 /** `PUT /api/v1/projects/:id` with `lookupVulnerabilities` (admin): true always asks osv.dev, false never does, null follows the repository, then the workspace. */

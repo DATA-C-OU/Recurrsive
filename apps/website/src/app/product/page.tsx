@@ -21,7 +21,7 @@ const ANATOMY = [
 const LOOP = [
   ['Decide', 'Accept, reject with a reason, or archive: one or several at once, by keyboard, and undone until the next analysis. A decision carries over from one analysis to the next.'],
   ['Change', 'Hand it to your coding agent with everything it needs, or work it as an issue in the repository on GitHub, which accepting opens. A security finding is never opened on a public repository. Before the change lands, recurrsive change says what it introduces, fixes and suppresses.'],
-  ['Re-analyze', 'On demand, on every push to the branch a project tracks, on a schedule, or in CI. The same code always gives the same opportunities, with the same ids.'],
+  ['Re-analyze', 'By itself once the code has moved, on demand, on a schedule, or in CI. The same code always gives the same opportunities, with the same ids.'],
   ['Verify', 'Verified when the rule stops reporting it after its code changed or after you took it on, and its issue is closed with that evidence. What comes back is reopened. What disappears with no change to its code is “no longer detected”, never a fix.'],
 ];
 

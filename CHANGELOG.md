@@ -1103,6 +1103,13 @@ they remain in the git history.
   (`/projects/<slug>/…`) with a breadcrumb that switches project.
 - Private repositories by URL: per-host read-only tokens, encrypted, scoped to
   their host, never shown again.
+- A project stays current by itself: every 15 minutes the server looks whether
+  its code has moved, at any git host and with nothing set up there, and
+  analyzes again what is out of date: code that moved, results of a different
+  version of Recurrsive, answers about known vulnerabilities a day old. Only
+  when nobody's analysis runs or waits, and with a rest after each in
+  proportion to what it took. On by default; an admin turns it off, and a
+  project can choose for itself.
 - Re-analysis without a person: a push to the branch a project tracks
   re-analyses it (signed GitHub webhook), and schedules (each of one project,
   deleted with it) re-analyse their project before writing their report.

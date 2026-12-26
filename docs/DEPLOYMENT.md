@@ -315,7 +315,7 @@ that started the sign-in.
 The dashboard's header says "Live" while the browser holds a connection to the
 server's event stream; pages then update on their own when an analysis starts,
 finishes or fails (whoever or whatever started it: a person, a schedule, a
-push) and when someone makes a decision on an opportunity.
+push, or the server itself, to keep a project current) and when someone makes a decision on an opportunity.
 
 - The browser connects to the **server** directly (`wss://<server>/ws`): a
   dashboard route cannot carry a WebSocket. Set `RECURRSIVE_WS_URL` on the
@@ -438,6 +438,18 @@ What holds state, and what a restore needs:
   logs), and never returned. Redirects are not followed, so the token reaches
   only that host. Changing the key makes stored tokens unreadable: save them
   again. URLs with embedded credentials are refused.
+- Projects stay current by themselves: ten minutes after it starts, and every
+  15 minutes from then on, the server asks each project's repository which
+  commit its branch is at, and analyzes again what is out of date (code that
+  moved, results of a different version of Recurrsive, answers about known
+  vulnerabilities older than a day). After an upgrade each project is analyzed
+  again this way, one after the other. It takes little: such an analysis starts
+  only when nobody's runs or waits, and a project rests after it for nineteen
+  times as long as it took, so one repository never takes more than a twentieth
+  of the server's time, and a model explains one of them a day at most. An
+  admin turns it off under Settings ("Staying current"), for one project under
+  its settings. A repository that does not answer is said on its pages and in
+  the log.
 - Issue tracking: an admin stores a token per GitHub host
   (Integrations → Issue tracking) with Issues: read and write on the tracked
   repositories; it is a different token from the read-only clone token, and

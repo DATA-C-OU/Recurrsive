@@ -92,6 +92,17 @@ describe('projects another version analyzed', () => {
     await waitFor(() => expect(calls.filter((c) => c.method === 'POST').map((c) => c.url)).toEqual([`/api/v1/analyze?project=${PROJECT.id}`, `/api/v1/analyze?project=${OTHER.id}`]));
     expect(await screen.findByRole('alert')).toHaveTextContent(`Not asked for: ${PROJECT.name}: It is being analyzed now.`);
   });
+
+  it('are left to themselves where they stay current; a repository that does not answer is said in its row', async () => {
+    goTo('/');
+    const says = 'Its repository could not be looked at: The repository has no branch "gone".';
+    serve((u) => (/^\/api\/v1\/projects(\?|$)/.test(u)
+      ? answerProjects(u, [{ ...PROJECT, engineChanged: true, staysCurrent: true }, { ...OTHER, staysCurrent: true, look: { at: '2026-12-20T07:00:00.000Z', found: 'unreachable', why: null, says } }])
+      : null));
+    render(<ProjectsPage />, { wrapper: ProjectsProvider });
+    expect((await screen.findAllByTestId('project-unreachable')).map((p) => p.textContent)).toEqual([says]);
+    expect(screen.queryByText(/analyzed by a different version of Recurrsive$/)).toBeNull();
+  });
 });
 
 describe('webhooks', () => {

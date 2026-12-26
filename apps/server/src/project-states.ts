@@ -10,7 +10,7 @@
  * another project does not move it).
  *
  * This module is also the one way an analysis starts (a person, a
- * schedule or a push): one analysis runs at a time, because each one uses a
+ * schedule, a push, or the server keeping a project current): one analysis runs at a time, because each one uses a
  * full CPU core and memory proportional to the repository. The others wait
  * in one line, in the order they were asked for, and each can say how many
  * run before it.
@@ -25,6 +25,7 @@ import { rename, rm } from 'node:fs/promises';
 import { assertFetchable, cloneRepository, removeClone, repositoryHeads, RepositoryTooLargeError } from './checkout.js';
 import { projectFactCachePath, projectGraphPath, ServerState, type AnalysisCache } from './state.js';
 import { deleteProductionSource } from './production.js';
+import { LOOKS } from './project-looks.js';
 import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject, gitUrlProblem, isGitUrl, isValidBranch, projectOfRepository, type ProjectRecord } from './project-records.js';
 import { checkLocalPath } from './security/paths.js';
 import { limit } from './config/limits.js';
@@ -43,7 +44,8 @@ const MAX_OPEN = 8;
 /** What the store keeps of a project's analyses, each under the path it is analyzed at: what goes when it is deleted, and follows it when it moves. */
 const KEPT_BY_PATH = ['analysis_cache', 'analysis_code', 'analysis_history', 'outcomes', STANDINGS] as const;
 
-export type AnalysisTrigger = 'manual' | 'schedule' | 'push';
+/** Who asked: a person, a schedule, a push GitHub announced, or the server itself, to keep a project current. */
+export type AnalysisTrigger = 'manual' | 'schedule' | 'push' | 'current';
 
 export interface AnalysisRequest {
   /** The project to analyze again, by id or slug, at the address and branch it has: what a request says when it gives no address. */
@@ -475,9 +477,9 @@ export class ProjectStates {
     return { release, waited: await kept };
   }
 
-  /** Record that an analysis waits, and where in the line; null for a schedule's, which its next time asks for again. */
+  /** Record that an analysis waits, and where in the line; null for a schedule's and the server's own, which their next time asks for again. */
   private async keepWaiting(request: AnalysisRequest, { analysedPath, name }: AnalysisTarget, first = false): Promise<string | null> {
-    if (request.trigger === 'schedule') return null;
+    if (request.trigger === 'schedule' || request.trigger === 'current') return null;
     const id = generateId();
     // No two of the same moment, so that the order they were asked in is the order they are read in
     this.lastPlace = Math.max(Date.now(), this.lastPlace + 1);
@@ -577,6 +579,7 @@ export class ProjectStates {
     // The facts its files gave go with it
     const facts = projectFactCachePath(analysedPath);
     if (facts) await rm(facts, { force: true });
+    await store.delete(LOOKS, record.id);
     await deleteProductionSource(record.id);
     await forgetProject(record.id);
     await forgetConversationsAbout(record.id);

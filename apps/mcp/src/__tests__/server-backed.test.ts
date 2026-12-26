@@ -317,7 +317,7 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(result.projects[0]).toMatchObject({ repository: dir, language: 'typescript', healthScore: health.overall, engineChanged: false });
     expect(result.projects[0].lastAnalysis).toEqual(expect.any(String));
     expect(Object.keys(result.projects[0]).sort()).toEqual(
-      ['branch', 'commit', 'commitsUrl', 'createdAt', 'description', 'engineChanged', 'engineVersion', 'frameworks', 'healthScore', 'id', 'language', 'lastAnalysis', 'lastFailure', 'name', 'repository', 'slug', 'standing', 'updatedAt'],
+      ['asksOutside', 'branch', 'commit', 'commitsUrl', 'createdAt', 'description', 'engineChanged', 'engineVersion', 'frameworks', 'healthScore', 'id', 'language', 'lastAnalysis', 'lastFailure', 'look', 'name', 'repository', 'slug', 'standing', 'staysCurrent', 'updatedAt'],
     );
     // Where it stands is what its own inbox and gate say
     const inbox = await toolJson('get_inbox');

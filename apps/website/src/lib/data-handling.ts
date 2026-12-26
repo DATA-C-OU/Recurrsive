@@ -32,7 +32,7 @@ export const SENT: readonly Sent[] = [
   {
     to: 'The git host of a repository',
     what: 'The repository’s address and branch, with the access token saved for that host when there is one. Nothing is pushed.',
-    when: 'A project is given by its git address: each time it is analyzed',
+    when: 'A project is given by its git address: each time it is analyzed, and every 15 minutes while the server keeps it current, to ask which commit its branch is at (an admin turns that off, for all projects or one)',
     code: ['apps/server/src/checkout.ts'],
   },
   {
@@ -120,7 +120,7 @@ export const KEPT: readonly Kept[] = [
     what: 'A project’s analyses',
     holds: 'Findings and the opportunities they make, with a few lines of code around each place they point at (at most 2 million characters of the latest analysis), the decisions on them, what the model wrote, the last 100 runs and before them one a week for 10 years, the last 5,000 verified outcomes, the knowledge graph (the names of files, functions, routes and packages, and how they connect), and what was read of each file, so that the next analysis reads only what changed. Of the git history, counts and dates; never who the authors are.',
     until: 'An admin deletes the project',
-    tables: ['projects', 'analysis_cache', 'analysis_code', 'analysis_history', 'outcomes', 'standings', 'running_analyses', 'waiting_analyses', 'production_signals', 'issue_tracking', 'issue_links'],
+    tables: ['projects', 'analysis_cache', 'analysis_code', 'analysis_history', 'outcomes', 'standings', 'running_analyses', 'waiting_analyses', 'production_signals', 'project_looks', 'issue_tracking', 'issue_links'],
   },
   {
     what: 'Questions asked in words',

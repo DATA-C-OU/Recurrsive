@@ -696,7 +696,7 @@ export class ServerState {
 
     // Record the result on the project
     try {
-      await store.set('projects', project.id, { ...project, healthScore: health.overall, lastAnalysis: completedAt, lastFailure: null, engineVersion: run.engineVersion, commit: run.facts.commit ?? null, updatedAt: completedAt });
+      await store.set('projects', project.id, { ...project, healthScore: health.overall, lastAnalysis: completedAt, lastFailure: null, engineVersion: run.engineVersion, commit: run.facts.commit ?? null, asksOutside: (run.coverage.asked ?? []).length > 0, updatedAt: completedAt });
     } catch (err) {
       logger.warn(`Failed to update the project record after analysis: ${err instanceof Error ? err.message : String(err)}`);
     }

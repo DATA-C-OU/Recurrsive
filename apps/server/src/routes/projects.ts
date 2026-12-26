@@ -11,13 +11,15 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { findProject, hasEmbeddedCredentials, isGitUrl, isProjectOf, shown, isValidBranch, newProjectRecord, repositoryProblem, slugify, uniqueSlug, type ProjectRecord } from '../project-records.js';
+import { findProject, hasEmbeddedCredentials, isGitUrl, isProjectOf, shown, isValidBranch, newProjectRecord, repositoryProblem, slugify, uniqueSlug, type ProjectRecord, type ShownProject } from '../project-records.js';
 import { nowISO } from '@recurrsive/core';
 import { byNeed } from '@recurrsive/engine';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { allStandings, standingOfProject } from '../standings.js';
 import { projects } from '../project-states.js';
+import { getAnalysisSettings } from '../analysis-settings.js';
+import { allLooks, lookOf } from '../project-looks.js';
 import { sendError } from '../middleware/error-handler.js';
 
 /** A refusal of a change: the status and what is said with it. */
@@ -80,6 +82,12 @@ async function takenBy(project: ProjectRecord, body: Partial<Project>): Promise<
 
 type Project = ProjectRecord;
 
+/** A project as the API gives it, with what is known of it now. */
+async function known(project: Project): Promise<ShownProject> {
+  const [standing, settings, look] = await Promise.all([standingOfProject(project), getAnalysisSettings(), lookOf(project.id)]);
+  return shown(project, { standing, settings, look });
+}
+
 // ---------------------------------------------------------------------------
 // Route registration
 // ---------------------------------------------------------------------------
@@ -88,8 +96,8 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   // List all projects: first the one that needs someone most
   app.get('/api/v1/projects', { preHandler: [authMiddleware] }, async (request, reply) => {
     try {
-      const standing = await allStandings();
-      const list = (await store.all<Project>('projects')).map((project) => shown(project, standing(project))).sort(byNeed);
+      const [standing, settings, looks] = await Promise.all([allStandings(), getAnalysisSettings(), allLooks()]);
+      const list = (await store.all<Project>('projects')).map((project) => shown(project, { standing: standing(project), settings, look: looks.get(project.id) ?? null })).sort(byNeed);
 
       return reply.status(200).send({
         data: list,
@@ -137,7 +145,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       if (!project) {
         return reply.status(404).send({ error: 'Not Found', message: 'Project not found' });
       }
-      return reply.status(200).send({ data: shown(project, await standingOfProject(project)) });
+      return reply.status(200).send({ data: await known(project) });
     } catch (err) {
       return sendError(request, reply, err, 'Failed to get project');
     }
@@ -186,7 +194,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       }
       const project = newProjectRecord({ name: body.name, repository, branch, description: body.description, slug: body.slug ? slugify(body.slug) : uniqueSlug(body.name, slugs) });
       await store.set('projects', project.id, project);
-      return reply.status(201).send({ data: shown(project, null) });
+      return reply.status(201).send({ data: await known(project) });
     } catch (err) {
       return sendError(request, reply, err, 'Failed to create project');
     }
@@ -206,6 +214,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
           branch: { type: ['string', 'null'], maxLength: 200, description: 'null is the repository’s default one' },
           lookupVulnerabilities: { type: ['boolean', 'null'], description: 'Known vulnerabilities for this project: true always asks osv.dev, false never does, null follows the repository\'s configuration, then the workspace\'s setting (admin only)' },
           modelReads: { type: 'boolean', description: 'Whether a model may read this project: false, and no analysis of it is explained by one, nor can the assistant look into it (admin only)' },
+          keepCurrent: { type: ['boolean', 'null'], description: 'Whether the server looks at its repository and analyzes it again when it is out of date: true or false for this project, null follows the server\'s setting' },
         },
         additionalProperties: false,
       },
@@ -242,11 +251,12 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         branch,
         lookupVulnerabilities: body.lookupVulnerabilities !== undefined ? body.lookupVulnerabilities : project.lookupVulnerabilities ?? null,
         ...(body.modelReads !== undefined ? { modelReads: body.modelReads } : {}),
+        ...(body.keepCurrent !== undefined ? { keepCurrent: body.keepCurrent } : {}),
         updatedAt: nowISO(),
       };
 
       await store.set('projects', updated.id, updated);
-      return reply.status(200).send({ data: shown(updated, await standingOfProject(updated)) });
+      return reply.status(200).send({ data: await known(updated) });
     } catch (err) {
       return sendError(request, reply, err, 'Failed to update project');
     }

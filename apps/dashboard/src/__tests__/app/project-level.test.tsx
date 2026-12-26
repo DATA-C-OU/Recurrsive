@@ -6,12 +6,13 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import ProjectLayout from '../../app/projects/[project]/layout';
 import ProjectSettingsPage from '../../app/projects/[project]/settings/page';
 import ProjectHistoryPage from '../../app/projects/[project]/history/page';
 import { ProjectsProvider } from '@/lib/projects-context';
 import type { Role } from '../../lib/auth-context';
+import type { Project } from '../../lib/api';
 import { fetchMock, jsonResponse } from '../fixtures';
 import { goTo, nav } from '../navigation';
 import { PROJECT, answerProjects, renderProjectPage } from '../project-page';
@@ -20,12 +21,12 @@ const auth: { user: { userId: string; username: string; role: Role } } = { user:
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
 
 /** The workspace's settings as the server gives them: the parts a project's settings read. */
-const CONFIG = { data: { reasoning: { configured: true, provider: 'anthropic', enabled_by_default: false }, vulnerabilities: { source: 'osv.dev', lookup_by_default: true } } };
+const CONFIG = { data: { reasoning: { configured: true, provider: 'anthropic', enabled_by_default: false }, vulnerabilities: { source: 'osv.dev', lookup_by_default: true }, current: { kept: true, looks_every_minutes: 15 } } };
 
 function serve(extra: (url: string, init?: RequestInit) => Response | null = () => null) {
   fetchMock.mockReset();
   fetchMock.mockImplementation((url: string, init?: RequestInit) =>
-    Promise.resolve(answerProjects(String(url)) ?? extra(String(url), init) ?? (String(url).startsWith('/api/v1/config') ? jsonResponse(CONFIG) : jsonResponse({ data: [], total: 0 }))),
+    Promise.resolve(extra(String(url), init) ?? answerProjects(String(url)) ?? (String(url).startsWith('/api/v1/config') ? jsonResponse(CONFIG) : jsonResponse({ data: [], total: 0 }))),
   );
 }
 
@@ -198,8 +199,29 @@ describe('project settings', () => {
     expect(select).toHaveValue('follow');
     expect(await screen.findByText(/The workspace's setting is on\./)).toBeInTheDocument();
     expect(select.closest('section')).toHaveTextContent(/This project's choice wins; when it follows, the repository's own configuration/);
-    fireEvent.change(select, { target: { value: 'never' } });
+    fireEvent.change(select, { target: { value: 'no' } });
     await waitFor(() => expect(sent).toEqual({ lookupVulnerabilities: false }));
+  });
+
+  it('says what the server saw when it last looked, and lets an analyst leave the project to whoever asks', async () => {
+    auth.user = { userId: 'u2', username: 'ana', role: 'analyst' };
+    let shown: Partial<Project> = { staysCurrent: true, look: { at: new Date(Date.now() - 4 * 60_000).toISOString(), found: 'current', why: null, says: 'Its code is as it was analyzed.' } };
+    let sent: unknown;
+    serve((url, init) => {
+      if (url.startsWith(`/api/v1/projects/${PROJECT.id}`) && init?.method === 'PUT') {
+        sent = JSON.parse(String(init.body));
+        shown = { keepCurrent: false, staysCurrent: false, look: null };
+        return jsonResponse({ data: { ...PROJECT, ...shown } });
+      }
+      return /^\/api\/v1\/projects(\?|$)/.test(url) ? jsonResponse({ data: [{ ...PROJECT, ...shown }], total: 1 }) : null;
+    });
+    renderProjectPage(<ProjectSettingsPage />, '/settings');
+    expect(await screen.findByTestId('look')).toHaveTextContent('Its code is as it was analyzed. Looked at 4m ago.');
+    const select = screen.getByLabelText('This project');
+    await waitFor(() => expect(within(select).getByRole('option', { name: 'Follow the workspace (on)' })).toBeInTheDocument());
+    fireEvent.change(select, { target: { value: 'no' } });
+    await waitFor(() => expect(screen.getByTestId('look')).toHaveTextContent('It does not look at this project: a person, a schedule or a push asks for its analyses.'));
+    expect(sent).toEqual({ keepCurrent: false });
   });
 
   it('keeps a project from every model when an admin says so', async () => {

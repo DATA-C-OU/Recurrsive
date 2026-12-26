@@ -14,12 +14,12 @@ import { buttonClass } from '@/components/button-class';
 import { Page, Section, inputClass } from '@/components/page';
 import { DataView } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
-import { deleteProject, describeProject, getConfig, getSchedules, moveProject, setModelReads, setProjectLookup } from '@/lib/api';
+import { deleteProject, describeProject, getConfig, getSchedules, moveProject, setKeepCurrent, setModelReads, setProjectLookup } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { useCurrentProject, useProjects } from '@/lib/projects-context';
-import { formatDateTime, humanize } from '@/lib/format';
+import { formatDateTime, humanize, plural, timeAgo } from '@/lib/format';
 
 /**
  * A repository is renamed, transferred or moved; the project follows it. The
@@ -82,35 +82,32 @@ function RepositoryAddress() {
   );
 }
 
-const LOOKUP_CHOICES = [
-  { value: 'follow', label: 'Follow the repository, then the workspace' },
-  { value: 'always', label: 'Always ask for this project' },
-  { value: 'never', label: 'Never ask for this project' },
-] as const;
-type LookupChoice = (typeof LOOKUP_CHOICES)[number]['value'];
-
-function choiceOf(value: boolean | null | undefined): LookupChoice {
-  return value === true ? 'always' : value === false ? 'never' : 'follow';
+/** Yes or no for this project, or as the workspace has it. */
+function OwnChoice({ label, says, value, disabled, onChange }: {
+  label: string;
+  /** What following is, a yes and a no. */
+  says: { follow: string; yes: string; no: string };
+  value: boolean | null | undefined;
+  disabled: boolean;
+  onChange: (value: boolean | null) => void;
+}) {
+  return (
+    <label className="mt-2 block max-w-md text-xs text-muted">
+      <span className="mb-1 block">{label}</span>
+      <select value={value === true ? 'yes' : value === false ? 'no' : 'follow'} disabled={disabled} onChange={(e) => onChange(e.target.value === 'follow' ? null : e.target.value === 'yes')} className={inputClass}>
+        <option value="follow">{says.follow}</option>
+        <option value="yes">{says.yes}</option>
+        <option value="no">{says.no}</option>
+      </select>
+    </label>
+  );
 }
 
-/**
- * What of this project may be sent outside, which an admin decides: whether
- * its analyses ask osv.dev about what it installs, and whether a model may
- * read it. Of the lookup the most specific choice wins: this project's, then
- * the repository's own configuration, then the workspace's setting; what an
- * analysis did ask is in its coverage.
- */
-function SentOutside() {
-  const project = useCurrentProject();
+/** A change to this project that is saved as it is made, and what refused it. */
+function useSaved() {
   const { reload } = useProjects();
-  const { user } = useAuth();
-  const config = useApi(() => getConfig(), []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const current = choiceOf(project.lookupVulnerabilities);
-  const workspace = config.data?.vulnerabilities.lookup_by_default;
-  const admin = hasRole(user?.role, 'admin');
-
   async function save(change: () => Promise<unknown>) {
     setSaving(true);
     setError(null);
@@ -123,6 +120,50 @@ function SentOutside() {
       setSaving(false);
     }
   }
+  return { saving, save, refused: error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p> };
+}
+
+/** Whether the server keeps this project current by itself, and what it saw when it last looked. */
+function StayingCurrent({ canEdit }: { canEdit: boolean }) {
+  const project = useCurrentProject();
+  const config = useApi(() => getConfig(), []);
+  const { saving, save, refused } = useSaved();
+  const workspace = config.data?.current;
+  return (
+    <Section title="Staying current" description={`The server looks at the repository${workspace ? ` every ${plural(workspace.looks_every_minutes, 'minute')}` : ''}, and analyzes it again when it is out of date`}>
+      <p className="max-w-prose text-sm text-ink" data-testid="look">
+        {!project.staysCurrent
+          ? 'It does not look at this project: a person, a schedule or a push asks for its analyses.'
+          : project.look
+            ? <>{project.look.says} <span className="text-muted" title={formatDateTime(project.look.at)}>Looked at {timeAgo(project.look.at)}.</span></>
+            : project.lastAnalysis ? 'It has not looked at this project yet.' : 'It looks at this project from its first analysis on.'}
+      </p>
+      <OwnChoice
+        label="This project"
+        says={{ follow: `Follow the workspace${workspace ? ` (${workspace.kept ? 'on' : 'off'})` : ''}`, yes: 'Keep it current', no: 'Leave it to whoever asks' }}
+        value={project.keepCurrent}
+        disabled={!canEdit || saving}
+        onChange={(keepCurrent) => void save(() => setKeepCurrent(project.id, keepCurrent))}
+      />
+      {refused}
+    </Section>
+  );
+}
+
+/**
+ * What of this project may be sent outside, which an admin decides: whether
+ * its analyses ask osv.dev about what it installs, and whether a model may
+ * read it. Of the lookup the most specific choice wins: this project's, then
+ * the repository's own configuration, then the workspace's setting; what an
+ * analysis did ask is in its coverage.
+ */
+function SentOutside() {
+  const project = useCurrentProject();
+  const { user } = useAuth();
+  const config = useApi(() => getConfig(), []);
+  const { saving, save, refused } = useSaved();
+  const workspace = config.data?.vulnerabilities.lookup_by_default;
+  const admin = hasRole(user?.role, 'admin');
 
   return (
     <Section
@@ -144,28 +185,18 @@ function SentOutside() {
         An analysis that looks up known vulnerabilities sends the names and versions in the project&apos;s lockfiles to osv.dev, and nothing else. This
         project&apos;s choice wins; when it follows, the repository&apos;s own configuration (<code>vulnerabilities.lookup</code>) decides, then the workspace&apos;s setting.
       </p>
-      <label className="mt-2 block max-w-md text-xs text-muted">
-        <span className="mb-1 block">Known vulnerabilities for this project</span>
-        <select
-          value={current}
-          disabled={!admin || saving}
-          onChange={(e) => { const next = LOOKUP_CHOICES.find((c) => c.value === e.target.value)?.value; void save(() => setProjectLookup(project.id, next === 'always' ? true : next === 'never' ? false : null)); }}
-          className={inputClass}
-        >
-          {LOOKUP_CHOICES.map((c) => (
-            <option key={c.value} value={c.value}>{c.label}</option>
-          ))}
-        </select>
-      </label>
+      <OwnChoice
+        label="Known vulnerabilities for this project"
+        says={{ follow: 'Follow the repository, then the workspace', yes: 'Always ask for this project', no: 'Never ask for this project' }}
+        value={project.lookupVulnerabilities}
+        disabled={!admin || saving}
+        onChange={(lookup) => void save(() => setProjectLookup(project.id, lookup))}
+      />
       <p className="mt-2 text-xs text-muted">
         {workspace === undefined ? '' : `The workspace's setting is ${workspace ? 'on' : 'off'}. `}
         Takes effect at the next analysis.
       </p>
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-danger">
-          {error}
-        </p>
-      )}
+      {refused}
     </Section>
   );
 }
@@ -285,6 +316,8 @@ export default function ProjectSettingsPage() {
         </dl>
         {hasRole(user?.role, 'admin') && <RepositoryAddress />}
       </Section>
+
+      <StayingCurrent canEdit={hasRole(user?.role, 'analyst')} />
 
       <Section
         title="Schedules"
