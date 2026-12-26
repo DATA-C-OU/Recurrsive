@@ -92,7 +92,7 @@ function OutOfDate({ list, waits, isAdmin, onAsked }: { list: readonly Project[]
   return (
     <Callout
       tone="info"
-      title={`${plural(changed.length, 'project was', 'projects were')} analyzed by a different version of Recurrsive`}
+      title={`${plural(changed.length, 'project is', 'projects are')} out of date`}
       action={
         <span className="flex flex-wrap gap-2">
           <button type="button" onClick={analyze} disabled={asking} className={buttonClass('secondary', 'sm')}>
@@ -102,8 +102,10 @@ function OutOfDate({ list, waits, isAdmin, onAsked }: { list: readonly Project[]
         </span>
       }
     >
-      <p>What {changed.length === 1 ? 'it shows' : 'they show'} is what that version found; this one may find more, or no longer report what was wrong.</p>
-      {canHandOver && <p className="mt-1 text-muted">Kept current, the server looks at each project every {plural(kept.looks_every_minutes, 'minute')} and analyzes again what is out of date, one at a time and behind whatever somebody asked for.</p>}
+      <p>
+        A different version of Recurrsive analyzed {changed.length === 1 ? 'it' : 'them'}.{' '}
+        {canHandOver && `Kept current, the server analyzes again by itself what is out of date: it looks every ${plural(kept.looks_every_minutes, 'minute')}.`}
+      </p>
       {error && <p role="alert" className="mt-1 text-danger">{error}</p>}
     </Callout>
   );

@@ -13,7 +13,8 @@
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import clsx from "clsx";
-import { Page, Section, inputClass } from "@/components/page";
+import { bySeverity, countedBy, FilterBar } from "@/components/filter-bar";
+import { Page, Section } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { SeverityBadge } from "@/components/category-badge";
 import { Switch } from "@/components/switch";
@@ -22,6 +23,7 @@ import { getConfig, getRule, getRules, setRuleEnabled, updateConfig, type Rule }
 import { errorMessage } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth-context";
 import { hasRole } from "@/lib/navigation";
+import { useQueryState } from "@/lib/query-state";
 import { AlsoCalled } from '@/components/also-called';
 import { Examples } from '@/components/example';
 import { useOpenIfAsked } from '@/components/opens';
@@ -30,7 +32,12 @@ import { FoundHere, foundInWords } from '@/components/found-here';
 import { Tag } from '@/components/callout';
 import { formatHours, formatPercent, humanize, plural } from "@/lib/format";
 
-const SEVERITIES = ["critical", "high", "medium", "low", "info"];
+/** What a rule can have found in the projects here. */
+const HERE = [
+  { value: "open", label: "Has something open" },
+  { value: "false_positive", label: "Was rejected as a false positive" },
+  { value: "nothing", label: "Found nothing" },
+] as const;
 
 /** What it finds and what it advises, shown: read when the rule is opened, for it is most of what a rule says. */
 function Shown({ id }: { id: string }) {
@@ -205,10 +212,10 @@ export default function RulesPage() {
   // What was switched here since the page was read: the server's answer to each change
   const [ruleOverrides, setRuleOverrides] = useState<Record<string, boolean>>({});
   const [analyzersOn, setAnalyzersOn] = useState<ReadonlySet<string> | null>(null);
-  const [search, setSearch] = useState("");
-  const [severity, setSeverity] = useState("");
-  const [state, setState] = useState("");
-  const [here, setHere] = useState("");
+  const [search, setSearch] = useQueryState("search");
+  const [severity, setSeverity] = useQueryState("severity");
+  const [state, setState] = useQueryState("runs");
+  const [here, setHere] = useQueryState("here");
 
   const runningAnalyzers = useMemo(
     () => analyzersOn ?? new Set((config.data?.analyzers ?? []).filter((a) => a.enabled).map((a) => a.id)),
@@ -227,15 +234,18 @@ export default function RulesPage() {
   }
 
   const all = rules.data ?? [];
-  const shown = all.filter((r) => {
+  /** Those the filter lets through, or would with a part of it changed. */
+  function matching(instead: Partial<Record<"severity" | "state" | "here", string>>): Rule[] {
+    const by = { severity, state, here, ...instead };
     const q = search.trim().toLowerCase();
-    return (
+    return all.filter((r) =>
       (!q || [r.title, r.id, r.category, ...(r.known_as ?? []).map((k) => k.name)].some((name) => name.toLowerCase().includes(q))) &&
-      (!severity || r.severity === severity) &&
-      (!state || (state === "on" ? runs(r) : !runs(r))) &&
-      (!here || (here === "nothing" ? r.found.length === 0 : r.found.some((f) => f.state === here)))
+      (!by.severity || r.severity === by.severity) &&
+      (!by.state || (by.state === "on" ? runs(r) : !runs(r))) &&
+      (!by.here || (by.here === "nothing" ? r.found.length === 0 : r.found.some((f) => f.state === by.here))),
     );
-  });
+  }
+  const shown = matching({});
   const groups = new Map<string, { name: string; rules: Rule[] }>();
   for (const r of shown) {
     const g = groups.get(r.analyzer) ?? { name: r.analyzer_name, rules: [] };
@@ -249,43 +259,15 @@ export default function RulesPage() {
       <DataView state={rules} loadingLabel="Loading rules…" isEmpty={isEmptyList} empty={<EmptyState title="No rules reported by the server" description="An analysis on this server would check nothing. The server's log says why its rules did not load." />}>
         {() => (
           <div className="space-y-6">
-            <div className="card space-y-3 p-4">
-              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
-                <label className="block text-xs text-muted">
-                  <span className="mb-1 block">Search rules</span>
-                  <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} className={inputClass} />
-                </label>
-                <label className="block text-xs text-muted">
-                  <span className="mb-1 block">Severity</span>
-                  <select value={severity} onChange={(e) => setSeverity(e.target.value)} className={inputClass}>
-                    <option value="">All</option>
-                    {SEVERITIES.map((s) => (
-                      <option key={s} value={s}>
-                        {humanize(s)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block text-xs text-muted">
-                  <span className="mb-1 block">Runs</span>
-                  <select value={state} onChange={(e) => setState(e.target.value)} className={inputClass}>
-                    <option value="">All</option>
-                    <option value="on">Runs</option>
-                    <option value="off">Does not run</option>
-                  </select>
-                </label>
-                {all.some((r) => r.found.length > 0) && (
-                  <label className="block text-xs text-muted">
-                    <span className="mb-1 block">In the projects here</span>
-                    <select value={here} onChange={(e) => setHere(e.target.value)} className={inputClass}>
-                      <option value="">All</option>
-                      <option value="open">Has something open</option>
-                      <option value="false_positive">Was rejected as a false positive</option>
-                      <option value="nothing">Found nothing</option>
-                    </select>
-                  </label>
-                )}
-              </div>
+            <div className="space-y-2.5">
+              <FilterBar
+                search={{ name: "Search rules", value: search, onChange: setSearch }}
+                by={bySeverity(severity, setSeverity, countedBy(matching({ severity: "" }), (r) => r.severity))}
+                more={[
+                  { name: "Runs", value: state, onChange: setState, choices: [{ value: "on", label: "Runs" }, { value: "off", label: "Does not run" }].map((c) => ({ ...c, count: matching({ state: c.value }).length })) },
+                  ...(all.some((r) => r.found.length > 0) ? [{ name: "In the projects here", value: here, onChange: setHere, choices: HERE.map((c) => ({ ...c, count: matching({ here: c.value }).length })) }] : []),
+                ]}
+              />
               <p className="text-xs text-muted" aria-live="polite">
                 {shown.length} of {plural(all.length, "rule")}
                 {off > 0 ? `; ${off} not run` : ""}.{" "}
@@ -294,7 +276,7 @@ export default function RulesPage() {
                   : "Only an admin switches analyzers and rules."}
               </p>
             </div>
-            {groups.size === 0 && <EmptyState title="No rules match these filters" description="Clear the search, or choose All in the lists beside it." />}
+            {groups.size === 0 && <EmptyState title="No rules match these filters" description="Clear the search, or take a filter off." />}
             {[...groups.entries()].map(([id, g]) => (
               <Section
                 key={id}

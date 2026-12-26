@@ -1,92 +1,44 @@
 "use client";
 
-import { useState } from "react";
 import { Download } from "lucide-react";
 import { buttonClass } from "@/components/button-class";
-import { Page, Section, Stat, inputClass } from "@/components/page";
+import { FilterBar } from "@/components/filter-bar";
+import { Page, Section } from "@/components/page";
 import { Pager } from "@/components/pager";
 import { EntityList } from "@/components/entity-list";
 import { DataView, EmptyState } from "@/components/data-state";
 import { useLiveApi } from "@/hooks/useApi";
 import { getGraphEntities, getGraphStats, GRAPH_EXPORT_FORMATS, graphExportUrl, searchGraphEntities } from "@/lib/api";
 import { formatCount, humanize } from "@/lib/format";
+import { useListOffset, useQueryState } from "@/lib/query-state";
 
 /** Entities one page of the map lists. */
 const LISTED = 100;
 
 export default function SystemMapPage() {
-  const [type, setType] = useState("");
-  const [query, setQuery] = useState("");
-  const [submitted, setSubmitted] = useState("");
-  const [offset, setOffset] = useState(0);
+  const [type, setType] = useQueryState("type");
+  const [search, setSearch] = useQueryState("name");
+  const { offset, setOffset, anew } = useListOffset();
   const stats = useLiveApi(() => getGraphStats(), []);
   // A search gives the closest matches; without one, a page of the entities and how many there are in all
   const entities = useLiveApi(
     async () =>
-      submitted
-        ? { list: await searchGraphEntities(submitted, { type: type || undefined, limit: LISTED }), total: null }
+      search
+        ? { list: await searchGraphEntities(search, { type: type || undefined, limit: LISTED }), total: null }
         : await getGraphEntities({ type: type || undefined, limit: LISTED, offset }).then((p) => ({ list: p.data, total: p.total })),
-    [type, submitted, offset],
+    [type, search, offset],
   );
   const types = Object.keys(stats.data?.entities_by_type ?? {}).sort();
 
   return (
     <Page title="Entities">
-      <DataView state={stats} loadingLabel="Loading graph statistics…">
-        {(s) => (
-          <>
-            <div className="grid gap-4 @3xl/page:grid-cols-2">
-              <div className="grid grid-cols-2 gap-4">
-                <Stat label="Entities" value={s.total_entities} />
-                <Stat label="Relationships" value={s.total_relationships} />
-              </div>
-              <Section title="Relationships by type">
-                <ul className="flex flex-wrap gap-2 text-xs text-muted">
-                  {Object.entries(s.relationships_by_type).map(([t, n]) => (
-                    <li key={t} className="rounded-full border border-line px-2.5 py-1">
-                      {humanize(t)} <span className="tabular-nums text-ink">{formatCount(n)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </Section>
-            </div>
-          </>
-        )}
-      </DataView>
-
       <Section title="Entities" description="What the most depends on comes first: the files most imported, the packages and models most used.">
-        <form
-          className="mb-4 flex flex-wrap items-end gap-3"
-          role="search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setSubmitted(query.trim());
-            setOffset(0);
-          }}
-        >
-          <label className="text-xs text-muted">
-            <span className="mb-1 block">Type</span>
-            <select
-              value={type}
-              onChange={(e) => {
-                setType(e.target.value);
-                setOffset(0);
-              }}
-              className={inputClass}
-            >
-              <option value="">All types</option>
-              {types.map((t) => (
-                <option key={t} value={t}>
-                  {humanize(t)} ({formatCount(stats.data?.entities_by_type[t])})
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="min-w-[220px] flex-1 text-xs text-muted">
-            <span className="mb-1 block">Name, path or description contains (press Enter)</span>
-            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} className={inputClass} />
-          </label>
-        </form>
+        <div className="mb-4">
+          <FilterBar
+            search={{ name: "Search by name, path or description", value: search, onChange: anew(setSearch), wait: 300 }}
+            by={{ name: "Type", value: type, onChange: anew(setType), total: stats.data?.total_entities, choices: types.map((t) => ({ value: t, label: humanize(t), count: stats.data?.entities_by_type[t] ?? 0 })) }}
+          />
+        </div>
         <DataView state={entities} loadingLabel="Loading entities…" isEmpty={(r) => r.list.length === 0} empty={<EmptyState title="No entities match" description="Nothing in the knowledge graph matches this search and type. Clear the search, or choose another type." />}>
           {({ list, total }) => (
             <>
@@ -104,6 +56,15 @@ export default function SystemMapPage() {
 
       {stats.data && (
         <>
+          <Section title={`Relationships (${formatCount(stats.data.total_relationships)})`} description="How the entities are connected, by kind. Each entity's own page lists its own.">
+            <ul className="flex flex-wrap gap-2 text-xs text-muted">
+              {Object.entries(stats.data.relationships_by_type).map(([t, n]) => (
+                <li key={t} className="rounded-full border border-line px-2.5 py-1">
+                  {humanize(t)} <span className="tabular-nums text-ink">{formatCount(n)}</span>
+                </li>
+              ))}
+            </ul>
+          </Section>
           {/* The whole graph as one file: the one way it leaves the server, in each of its formats */}
           <Section title="Download the graph">
             <ul className="space-y-3">

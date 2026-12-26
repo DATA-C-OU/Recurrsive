@@ -16,12 +16,17 @@ const SEVERITY: Record<string, { text: string; dot: string }> = {
   info: { text: "text-severity-info", dot: "bg-severity-info" },
 };
 
+/** The color of a severity, beside its word. */
+export function SeverityDot({ severity }: { severity: string }) {
+  return <span className={clsx("h-2 w-2 shrink-0 rounded-full", (SEVERITY[severity] ?? SEVERITY["info"]!).dot)} aria-hidden="true" />;
+}
+
 /** The word says it; the color goes with it. */
 export function SeverityBadge({ severity }: { severity: string }) {
   const s = SEVERITY[severity] ?? SEVERITY["info"]!;
   return (
     <span className={clsx("inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold", s.text)}>
-      <span className={clsx("h-2 w-2 rounded-full", s.dot)} aria-hidden="true" />
+      <SeverityDot severity={severity} />
       {humanize(severity)}
     </span>
   );

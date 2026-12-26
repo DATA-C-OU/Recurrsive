@@ -55,7 +55,7 @@ export function AskHome({ projects }: { projects: readonly Project[] }) {
         ) : <span />}
       />
       {/* On a phone one row that is moved sideways: under one another they took the first screen from the projects */}
-      <div className="flex flex-wrap items-center gap-2 max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-4 max-sm:py-1 max-sm:[scrollbar-width:none]">
+      <div className="sideways flex items-center gap-2">
         {worthAsking(projects, about).map((q) => (
           <button key={q} type="button" onClick={() => void ask(q)} className="shrink-0 rounded-full border border-edge bg-surface px-3 py-1.5 text-sm text-ink hover:bg-raised">{q}</button>
         ))}

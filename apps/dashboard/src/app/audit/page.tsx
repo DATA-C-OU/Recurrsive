@@ -8,8 +8,8 @@
  * are one choice away; the request itself is kept under each sentence.
  */
 
-import { useState } from "react";
-import { Page, inputClass } from "@/components/page";
+import { FilterBar } from "@/components/filter-bar";
+import { Page } from "@/components/page";
 import { Pager } from "@/components/pager";
 import { DataView, EmptyState } from "@/components/data-state";
 import { useApi } from "@/hooks/useApi";
@@ -17,18 +17,18 @@ import { getAuditLog, getPeople } from "@/lib/api";
 import { auditLine } from "@/lib/audit";
 import { formatDateTime } from "@/lib/format";
 import { useProjects } from "@/lib/projects-context";
+import { useListOffset, useQueryState } from "@/lib/query-state";
 
 const PAGE_SIZE = 50;
 const SHOW = [
   { value: "changes", label: "Changes" },
   { value: "reads", label: "Pages and data opened" },
-  { value: "", label: "Everything" },
 ] as const;
 
 export default function AuditPage() {
-  const [kind, setKind] = useState<string>("changes");
-  const [userId, setUserId] = useState("");
-  const [offset, setOffset] = useState(0);
+  const [kind, setKind] = useQueryState("kind", "changes");
+  const [userId, setUserId] = useQueryState("person");
+  const { offset, setOffset, anew } = useListOffset();
   const users = useApi(() => getPeople(), []);
   const { projects } = useProjects();
   const log = useApi(
@@ -41,44 +41,12 @@ export default function AuditPage() {
 
   return (
     <Page title="Audit trail" subtitle="Who changed what on this server, and when. Every request is recorded; the reads are one choice away.">
-      <div className="card flex flex-wrap items-end gap-3 p-4">
-        <label className="text-xs text-muted">
-          <span className="mb-1 block">Show</span>
-          <select
-            value={kind}
-            onChange={(e) => {
-              setKind(e.target.value);
-              setOffset(0);
-            }}
-            className={inputClass}
-          >
-            {SHOW.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs text-muted">
-          <span className="mb-1 block">Person</span>
-          <select
-            value={userId}
-            onChange={(e) => {
-              setUserId(e.target.value);
-              setOffset(0);
-            }}
-            className={inputClass}
-          >
-            <option value="">Everyone</option>
-            {(users.data ?? []).map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.displayName || u.username}
-              </option>
-            ))}
-          </select>
-        </label>
-        {log.loading && log.data && <span className="text-xs text-muted">Updating…</span>}
-      </div>
+      <FilterBar
+        by={{ name: "Show", value: kind, onChange: anew(setKind), all: "Everything", choices: SHOW }}
+        more={[{ name: "Person", value: userId, onChange: anew(setUserId), all: "Everyone", choices: (users.data ?? []).map((u) => ({ value: u.id, label: u.displayName || u.username })) }]}
+      >
+        {log.loading && log.data && <span className="text-xs text-muted" role="status">Updating…</span>}
+      </FilterBar>
 
       <DataView
         state={log}

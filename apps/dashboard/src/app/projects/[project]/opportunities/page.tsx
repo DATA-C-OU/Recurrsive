@@ -1,17 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useQueryHref, useQueryState } from "@/lib/query-state";
 import { useStacked } from "@/lib/media";
 import { useProjectHref } from "@/lib/projects-context";
 import clsx from "clsx";
-import { Search } from "lucide-react";
 import { Page } from "@/components/page";
 import { DataView, EmptyState } from "@/components/data-state";
 import OpportunityDetail, { impactLabel } from "@/components/opportunity-detail";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
+import { bySeverity, countedBy, FilterBar } from "@/components/filter-bar";
 import { OpportunityStatusBadge } from "@/components/opportunity-status-badge";
 import { useLiveApi } from "@/hooks/useApi";
 import {
@@ -28,7 +28,6 @@ import { Callout } from '@/components/callout';
 import { formatHours, humanize, plural, formatCount } from "@/lib/format";
 
 const PAGE_SIZE = 200;
-const SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"];
 
 function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: number }) {
   const searchParams = useSearchParams();
@@ -57,16 +56,19 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
   const categories = useMemo(() => [...new Set(all.map((o) => o.category))].sort(), [all]);
   const statuses = useMemo(() => [...new Set(all.map((o) => o.status))].sort(), [all]);
 
-  const filtered = useMemo(() => {
+  // Those the filter lets through, or would with a part of it changed: what each choice would give is counted by it too
+  const matching = useCallback((instead: Partial<Record<"category" | "severity" | "status", string>>) => {
+    const by = { category, severity, status, ...instead };
     const q = search.trim().toLowerCase();
     return all.filter(
       (o) =>
-        (!category || o.category === category) &&
-        (!severity || o.severity === severity) &&
-        matchesStatus(o, status) &&
+        (!by.category || o.category === by.category) &&
+        (!by.severity || o.severity === by.severity) &&
+        matchesStatus(o, by.status) &&
         (!q || o.title.toLowerCase().includes(q) || o.problem.toLowerCase().includes(q) || [...o.tags, ...(o.known_as ?? []).map((k) => k.name)].some((name) => name.toLowerCase().includes(q))),
     );
   }, [all, search, category, severity, status]);
+  const filtered = useMemo(() => matching({}), [matching]);
 
   // A decision can move the selected opportunity out of the filter (rejected while "Open" is shown):
   // it stays on screen, with a note, rather than the page jumping to another one
@@ -99,30 +101,15 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
 
   return (
     <div className="grid gap-6 @5xl/page:grid-cols-[400px_1fr]">
-      <div className="space-y-3">
-        <div className="card space-y-3 p-4">
-          <label className="field-frame flex items-center gap-2 rounded-lg border border-field bg-input px-3 py-2 focus-within:ring-1 focus-within:ring-brand">
-            <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
-            <span className="sr-only">Search opportunities</span>
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search opportunities…"
-              className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-muted"
-            />
-          </label>
-          <div className="grid grid-cols-3 gap-2">
-            <FilterSelect label="Category" value={category} onChange={setCategory} options={categories} />
-            <FilterSelect
-              label="Severity"
-              value={severity}
-              onChange={setSeverity}
-              options={SEVERITY_ORDER.filter((s) => all.some((o) => o.severity === s))}
-            />
-            <FilterSelect label="Status" value={status} onChange={setStatus} options={["open", "closed", ...statuses]} />
-          </div>
-        </div>
+      <div className="min-w-0 space-y-3">
+        <FilterBar
+          search={{ name: "Search opportunities", value: search, onChange: setSearch }}
+          by={bySeverity(severity, setSeverity, countedBy(matching({ severity: "" }), (o) => o.severity))}
+          more={[
+            { name: "Status", value: status, onChange: setStatus, rest: "open", choices: ["open", "closed", ...statuses].map((s) => ({ value: s, label: humanize(s), count: matching({ status: s }).length })) },
+            { name: "Category", value: category, onChange: setCategory, choices: categories.map((c) => ({ value: c, label: humanize(c), count: matching({ category: c }).length })) },
+          ]}
+        />
 
         <div className="card overflow-clip">
           <ListHead
@@ -171,10 +158,11 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
           status === "open" && !search && !category && !severity && all.length > 0 ? (
             <EmptyState
               title="Nothing open"
-              description="Every opportunity is validated, rejected or archived. Choose Closed or All in Status to see them."
+              description="Every opportunity is validated, rejected or archived."
+              action={<button type="button" onClick={() => setStatus("closed")} className={buttonClass()}>Show the closed ones</button>}
             />
           ) : (
-            <EmptyState title="No opportunities match these filters" description="Clear the search, or choose All in a filter." />
+            <EmptyState title="No opportunities match these filters" description="Clear the search, or take a filter off." />
           )
         )}
       </div>
@@ -332,36 +320,6 @@ function matchesStatus(o: Opportunity, status: string): boolean {
   if (status === "open") return !CLOSED_STATUSES.has(o.status);
   if (status === "closed") return CLOSED_STATUSES.has(o.status);
   return o.status === status;
-}
-
-function FilterSelect({
-  label,
-  value,
-  onChange,
-  options,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  options: string[];
-}) {
-  return (
-    <label className="text-xs text-muted">
-      <span className="mb-1 block">{label}</span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-lg border border-line bg-canvas px-2 py-1.5 text-xs text-ink"
-      >
-        <option value="">All</option>
-        {options.map((o) => (
-          <option key={o} value={o}>
-            {humanize(o)}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
 }
 
 export default function OpportunitiesPage() {
