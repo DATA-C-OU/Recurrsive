@@ -1,7 +1,7 @@
 /**
  * Findings page: a rule's findings stand under its name once, each saying
- * where it is (its first file and line, and how many more places), with the
- * opportunity of the rule, where it is decided on. The page is asked by its
+ * what is wrong and where (its first file and line, and how many more
+ * places), with the opportunity of the rule, where it is decided on. The page is asked by its
  * address: how severe, the category, a health dimension, a rule, and where.
  * Only fetch (the network) is replaced.
  */
@@ -19,7 +19,7 @@ const finding = (id: string, rule: string, locations: Finding['locations'], occu
   id,
   analyzer_id: rule.split('.')[0]!,
   title: `Found by ${rule}`,
-  description: '',
+  description: `What is wrong in \`${id}\`.\n\nWhy it matters: said once, with the rule.`,
   severity,
   category: 'security',
   evidence: [],
@@ -53,7 +53,7 @@ function serve(findings: Finding[]) {
 const asked = (): string[] => fetchMock.mock.calls.map(([u]) => String(u)).filter((u) => u.startsWith('/api/v1/findings?'));
 
 describe('Findings page', () => {
-  it('says where each finding is, counts in words and links to its opportunity', async () => {
+  it('says what is wrong with each finding and where, and links to its opportunity', async () => {
     serve([
       finding('f1', 'dependency.missing-lockfile', [{ file: 'apps/server/package.json', start_line: 3 }, { file: 'apps/web/package.json', start_line: 3 }], 3),
       finding('f2', 'security.no-match', [{ file: 'src/index.ts', start_line: 12 }]),
@@ -63,16 +63,18 @@ describe('Findings page', () => {
     const [first, second] = screen.getAllByTestId('findings-of-rule');
 
     expect(within(first!).getByRole('heading', { name: 'Found by dependency.missing-lockfile' })).toBeInTheDocument();
-    expect(within(first!).getByText('3 occurrences')).toBeInTheDocument();
-    const link = await within(first!).findByRole('link', { name: 'Opportunity: Dependencies without a lockfile' });
+    const link = await within(first!).findByRole('link', { name: 'Its opportunity: Dependencies without a lockfile' });
     expect(link.getAttribute('href')).toBe(`/projects/werhythm-production/opportunities/${lockfile.id}`);
-    // the finding is opened by where it is
-    expect(within(first!).getByRole('link', { name: 'apps/server/package.json:3 and 2 more places' }).getAttribute('href')).toBe('/projects/werhythm-production/findings/f1');
+    // the finding is opened by what is wrong, said without why its rule matters; where it is stands under it
+    const opens = within(first!).getByRole('link', { name: 'What is wrong in f1.' });
+    expect(opens.getAttribute('href')).toBe('/projects/werhythm-production/findings/f1');
+    expect(opens.closest('li')).toHaveTextContent('What is wrong in f1.apps/server/package.json:3 and 2 more places');
+    // how sure the rule is of them is said once
+    expect(within(first!).getByText('90% confidence')).toBeInTheDocument();
 
-    // one place, one occurrence; a rule with no opportunity in the list gets no link
-    expect(within(second!).getByRole('link', { name: 'src/index.ts:12' })).toBeInTheDocument();
-    expect(within(second!).getByText('1 occurrence')).toBeInTheDocument();
-    expect(within(second!).queryByRole('link', { name: /^Opportunity:/ })).not.toBeInTheDocument();
+    // one place; a rule with no opportunity in the list gets no link
+    expect(within(second!).getByRole('link', { name: 'What is wrong in f2.' }).closest('li')).toHaveTextContent(/src\/index\.ts:12$/);
+    expect(within(second!).queryByRole('link', { name: /^Its opportunity/ })).not.toBeInTheDocument();
   });
 
   it('says a rule\'s name once for the findings of it that follow one another, and again where they are not as severe', async () => {
@@ -90,8 +92,8 @@ describe('Findings page', () => {
     const groups = screen.getAllByTestId('findings-of-rule');
     expect(groups.map((g) => within(g).getByRole('heading').textContent)).toEqual([`Found by ${complex}`, 'Found by security.no-match', `Found by ${complex}`]);
     expect(groups.map((g) => within(within(g).getByRole('list')).getAllByRole('listitem').length)).toEqual([3, 1, 1]);
-    // each finding under the name is opened by its place, and keeps its own count
-    expect(within(groups[0]!).getAllByRole('link').map((l) => l.textContent)).toEqual(['src/a.py:10 and 3 more places', 'src/b.py:20 and 5 more places', 'src/c.py:30']);
+    // each finding under the name says its own places
+    expect(within(within(groups[0]!).getByRole('list')).getAllByRole('listitem').map((l) => l.querySelector('p')!.textContent)).toEqual(['src/a.py:10 and 3 more places', 'src/b.py:20 and 5 more places', 'src/c.py:30']);
     expect(screen.getAllByText(`Found by ${complex}`, { selector: 'h2' })).toHaveLength(2);
   });
 
@@ -104,18 +106,22 @@ describe('Findings page', () => {
     expect(asked().at(-1)).toContain('path=src%2Fbilling');
     // the filters in force are the ones shown; the rules are offered by name with how many findings each has
     const rule = await screen.findByLabelText('Rule');
-    await waitFor(() => expect(within(rule).getByRole('option', { name: 'Found by architecture.import-cycle (1)' })).toBeInTheDocument());
+    await waitFor(() => expect(within(rule).getByRole('option', { name: 'Found by architecture.import-cycle (1)', hidden: true })).toBeInTheDocument());
     expect(rule).toHaveValue('architecture.import-cycle');
-    expect(screen.getByLabelText('Path contains (press Enter)')).toHaveValue('src/billing');
+    expect(screen.getByRole('searchbox', { name: 'Search by path' })).toHaveValue('src/billing');
+    expect(within(screen.getByRole('group', { name: 'Filters in force' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Rule: Found by architecture.import-cycle: take this filter off']);
     // asked where: the first place there, how many more there, and how many elsewhere
-    expect(screen.getByRole('link', { name: 'src/billing/invoice.ts:1 and 1 more place there (1 place elsewhere)' })).toBeInTheDocument();
+    expect(screen.getByText('and 1 more place there (1 place elsewhere)').closest('p')).toHaveTextContent('src/billing/invoice.ts:1 and 1 more place there (1 place elsewhere)');
 
-    // another place is asked for by typing it and pressing Enter; another rule by choosing it
-    const where = screen.getByLabelText('Path contains (press Enter)');
+    // another place is asked for by typing it, once the typing pauses; a filter is taken off by pressing its name
+    const where = screen.getByRole('searchbox', { name: 'Search by path' });
+    const before = asked().length;
+    fireEvent.change(where, { target: { value: ' lib/mon' } });
     fireEvent.change(where, { target: { value: ' lib/money.ts ' } });
-    fireEvent.submit(where.closest('form')!);
+    expect(asked()).toHaveLength(before);
     await waitFor(() => expect(asked().at(-1)).toContain('path=lib%2Fmoney.ts'));
-    fireEvent.change(rule, { target: { value: '' } });
+    expect(asked().slice(before).some((u) => u.includes('lib%2Fmon&') || u.endsWith('lib%2Fmon'))).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: /^Rule: / }));
     await waitFor(() => expect(asked().at(-1)).not.toContain('rule='));
   });
 
@@ -123,7 +129,7 @@ describe('Findings page', () => {
     serve([finding('f1', 'dependency.missing-lockfile', [{ file: 'package.json', start_line: 1 }])]);
     renderProjectPage(<FindingsPage />, '/findings?severity=high');
     await screen.findByRole('list', { name: 'Findings' });
-    expect(screen.getByLabelText('Severity')).toHaveValue('high');
+    expect(await within(screen.getByRole('group', { name: 'Severity' })).findByRole('button', { name: 'High 1' })).toHaveAttribute('aria-pressed', 'true');
     expect(asked().some((u) => u.includes('severity=high'))).toBe(true);
   });
 
@@ -132,10 +138,8 @@ describe('Findings page', () => {
     renderProjectPage(<FindingsPage />, '/findings?dimension=security');
     await screen.findByRole('list', { name: 'Findings' });
     expect(asked().some((u) => u.includes('dimension=security'))).toBe(true);
-    expect(screen.getByText(/Scored in the/)).toHaveTextContent('Scored in the Security health dimension');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Show every dimension' }));
-    expect(screen.queryByText(/Scored in the/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Health dimension: Security/ }));
+    expect(screen.queryByText(/^Health dimension/)).not.toBeInTheDocument();
     await waitFor(() => expect(asked().at(-1)).not.toContain('dimension='));
   });
 
@@ -150,29 +154,21 @@ describe('Findings page', () => {
       expect(asked().at(-1)).toContain(part);
       expect(counted().at(-1)).toContain(part);
     }
-    // what is counted is said to be what is listed, and each severity and category offers what it would list
-    expect(await screen.findByText('Listed')).toBeInTheDocument();
-    expect(screen.queryByText('Total')).not.toBeInTheDocument();
-    expect(within(screen.getByLabelText('Severity')).getByRole('option', { name: 'High (2)' })).toBeInTheDocument();
-    expect(within(screen.getByLabelText('Severity')).getByRole('option', { name: 'Low (0)' })).toBeInTheDocument();
-    expect(within(screen.getByLabelText('Category')).getByRole('option', { name: 'Security (2)' })).toBeInTheDocument();
+    // each severity and category offers what it would list; a severity there is none of is not offered
+    const severities = screen.getByRole('group', { name: 'Severity' });
+    await waitFor(() => expect(within(severities).getAllByRole('button').map((b) => b.textContent)).toEqual(['All 2', 'High 2']));
+    expect(within(screen.getByLabelText('Category')).getByRole('option', { name: 'Security (2)', hidden: true })).toBeInTheDocument();
 
     // a choice changed asks the counts again
-    fireEvent.change(screen.getByLabelText('Severity'), { target: { value: '' } });
+    fireEvent.click(within(severities).getByRole('button', { name: 'All 2' }));
     await waitFor(() => expect(counted().at(-1)).not.toContain('severity='));
     expect(counted().at(-1)).toContain('path=src%2Fbilling');
   });
 
-  it('counts the whole analysis when nothing is asked, and offers a category in force even when nothing is listed of it', async () => {
-    serve([finding('f1', 'security.no-match', [{ file: 'src/index.ts', start_line: 12 }])]);
-    renderProjectPage(<FindingsPage />, '/findings');
-    await screen.findByRole('list', { name: 'Findings' });
-    expect(await screen.findByText('Total')).toBeInTheDocument();
-    expect(screen.queryByText('Listed')).not.toBeInTheDocument();
-
+  it('offers a category in force even when nothing is listed of it', async () => {
     serve([finding('f1', 'security.no-match', [{ file: 'src/index.ts', start_line: 12 }])]);
     renderProjectPage(<FindingsPage />, '/findings?category=performance');
     await waitFor(() => expect(screen.getAllByLabelText('Category').at(-1)).toHaveValue('performance'));
-    expect(within(screen.getAllByLabelText('Category').at(-1)!).getByRole('option', { name: 'Performance (0)' })).toBeInTheDocument();
+    expect(within(screen.getAllByLabelText('Category').at(-1)!).getByRole('option', { name: 'Performance (0)', hidden: true })).toBeInTheDocument();
   });
 });

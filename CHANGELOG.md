@@ -30,6 +30,13 @@ they remain in the git history.
   in what is there to be copied, for development or for tests. The same ones
   are redacted wherever a file's lines are shown or read by a model. A gate can
   fail on what was in a project all along.
+- Every list is asked the same way: findings, opportunities, rules, the audit
+  trail and the entities of the system map. The counts are the filter (press
+  *Critical 4*), what else it can be asked by is in one panel, and what is in
+  force stands under it by name, taken off with a press. A search asks as it is
+  typed. The filter is in the page's address, on every one of them.
+- A list of findings says of each what is wrong, and where under it. It gave a
+  file and a line alone: 70 lines of a manifest, and no package's name.
 - How current a project is stands beside the title of each of its pages, in one
   place: when it was analyzed, or that it is being analyzed, is out of date,
   failed or cannot be reached. Pressed, it says from which commit and what the

@@ -85,7 +85,7 @@ describe('projects another version analyzed', () => {
         : jsonResponse({ message: 'Analysis queued', project: { id: 'x', slug: 'x', name: 'x' }, status: { phase: 'idle' } }, 202);
     });
     render(<ProjectsPage />, { wrapper: ProjectsProvider });
-    expect(await screen.findByText('2 projects were analyzed by a different version of Recurrsive')).toBeInTheDocument();
+    expect(await screen.findByText('2 projects are out of date')).toBeInTheDocument();
     // A row says that its latest analysis failed, and why
     expect(screen.getAllByTestId('project-failure').map((f) => f.textContent)).toEqual([expect.stringMatching(/^The latest analysis failed .+: The repository could not be fetched\.$/)]);
     fireEvent.click(screen.getByRole('button', { name: 'Analyze all 2 again' }));
@@ -104,7 +104,7 @@ describe('projects another version analyzed', () => {
     });
     render(<ProjectsPage />, { wrapper: ProjectsProvider });
     fireEvent.click(await screen.findByRole('button', { name: 'Keep projects current' }));
-    await waitFor(() => expect(screen.queryByText('2 projects were analyzed by a different version of Recurrsive')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('2 projects are out of date')).toBeNull());
     expect(calls.filter((c) => c.method !== 'GET').map((c) => [c.method, c.url, c.body])).toEqual([['PATCH', '/api/v1/config', { keep_current: true }]]);
   });
 
@@ -116,7 +116,7 @@ describe('projects another version analyzed', () => {
       : null));
     render(<ProjectsPage />, { wrapper: ProjectsProvider });
     expect((await screen.findAllByTestId('project-unreachable')).map((p) => p.textContent)).toEqual([says]);
-    expect(screen.queryByText(/analyzed by a different version of Recurrsive$/)).toBeNull();
+    expect(screen.queryByText(/out of date$/)).toBeNull();
   });
 });
 

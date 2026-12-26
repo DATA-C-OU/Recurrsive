@@ -49,3 +49,16 @@ export function useQueryState(name: string, fallback = ''): [string, (value: str
   );
   return [value, set];
 }
+
+/**
+ * Where a list that is read a page at a time stands. `anew` wraps what
+ * changes the filter: asked for something else, it begins at its first page.
+ */
+export function useListOffset(): { offset: number; setOffset: (offset: number) => void; anew: (set: (value: string) => void) => (value: string) => void } {
+  const [offset, setOffset] = useState(0);
+  const anew = (set: (value: string) => void) => (value: string) => {
+    set(value);
+    setOffset(0);
+  };
+  return { offset, setOffset, anew };
+}

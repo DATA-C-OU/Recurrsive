@@ -100,6 +100,19 @@
   }
 }
 
+/* Choices in a row: wrapped where there is room, moved sideways from edge to edge on a phone, where one under another they took the screen from what they are about. */
+@utility sideways {
+  flex-wrap: wrap;
+  @media (width < 40rem) {
+    flex: 1 0 calc(100% + 2rem);
+    flex-wrap: nowrap;
+    margin-inline: -1rem;
+    padding: 0.25rem 1rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+
 /* What opens beside what was pressed: under it, along its end, or wherever there is room. A browser that cannot place it shows it in the middle. */
 .popover {
   width: min(22rem, calc(100vw - 2rem));

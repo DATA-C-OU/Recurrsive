@@ -1,22 +1,21 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { buttonClass } from "@/components/button-class";
-import { Page, Stat } from "@/components/page";
+import { bySeverity, FilterBar } from "@/components/filter-bar";
+import { Inline } from "@/components/inline";
+import { Page } from "@/components/page";
 import { Pager } from "@/components/pager";
 import { placeName, PlaceText } from "@/components/code-block";
 import { DataView, EmptyState } from "@/components/data-state";
 import CategoryBadge, { SeverityBadge } from "@/components/category-badge";
 import { useLiveApi } from "@/hooks/useApi";
 import { getFindings, getFindingsSummary, getSuppressions, type Finding } from "@/lib/api";
-import { formatCount, formatPercent, humanize, plural } from "@/lib/format";
+import { formatPercent, humanize, plural, statementOf } from "@/lib/format";
 import { useOpportunityByRule } from "@/hooks/useOpportunityByRule";
-import { useQueryState } from "@/lib/query-state";
+import { useListOffset, useQueryState } from "@/lib/query-state";
 import { useProjectHref } from '@/lib/projects-context';
 
-const SEVERITIES = ["critical", "high", "medium", "low", "info"] as const;
 const PAGE_SIZE = 50;
 
 export default function FindingsPage() {
@@ -29,8 +28,7 @@ export default function FindingsPage() {
   // An opportunity links here with its rule, a file of the system map with its path
   const [rule, setRule] = useQueryState("rule");
   const [path, setPath] = useQueryState("path");
-  const [typed, setTyped] = useState(path);
-  const [offset, setOffset] = useState(0);
+  const { offset, setOffset, anew } = useListOffset();
   // One filter asks the list and its counts: what stands above the list is the list's
   const asked = { severity: severity || undefined, category: category || undefined, dimension: dimension || undefined, rule: rule || undefined, path: path || undefined };
   const summary = useLiveApi(() => getFindingsSummary(asked), [severity, category, dimension, rule, path]);
@@ -39,7 +37,6 @@ export default function FindingsPage() {
   const counts = summary.data;
   const categories = [...new Set([...Object.keys(counts?.by_category ?? {}), ...(category ? [category] : [])])].sort();
   const rules = counts?.by_rule ?? [];
-  const narrowed = Object.values(asked).some(Boolean);
   const opportunityOf = useOpportunityByRule();
 
   return (
@@ -47,112 +44,17 @@ export default function FindingsPage() {
       title="Findings"
       subtitle="What each rule detected in the latest analysis, the most severe first. A finding is decided on through the opportunity it belongs to."
     >
-      <DataView state={summary} loadingLabel="Loading summary…">
-        {(s) => (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 @5xl/page:grid-cols-6">
-            <Stat label={narrowed ? "Listed" : "Total"} value={s.total} />
-            {SEVERITIES.map((sev) => (
-              <Stat key={sev} label={humanize(sev)} value={s.by_severity[sev] ?? 0} />
-            ))}
-          </div>
-        )}
-      </DataView>
-
-      <div className="card flex flex-wrap items-end gap-3 p-4">
-        <label className="text-xs text-muted">
-          <span className="mb-1 block">Severity</span>
-          <select
-            value={severity}
-            onChange={(e) => {
-              setSeverity(e.target.value);
-              setOffset(0);
-            }}
-            className="rounded-lg border border-line bg-canvas px-2 py-1.5 text-sm text-ink"
-          >
-            <option value="">All</option>
-            {SEVERITIES.map((s) => (
-              <option key={s} value={s}>
-                {humanize(s)}{counts ? ` (${formatCount(counts.by_severity[s] ?? 0)})` : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs text-muted">
-          <span className="mb-1 block">Category</span>
-          <select
-            value={category}
-            onChange={(e) => {
-              setCategory(e.target.value);
-              setOffset(0);
-            }}
-            className="rounded-lg border border-line bg-canvas px-2 py-1.5 text-sm text-ink"
-          >
-            <option value="">All</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {humanize(c)} ({formatCount(counts?.by_category[c] ?? 0)})
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="min-w-0 text-xs text-muted">
-          <span className="mb-1 block">Rule</span>
-          <select
-            value={rule}
-            onChange={(e) => {
-              setRule(e.target.value);
-              setOffset(0);
-            }}
-            className="max-w-full rounded-lg border border-line bg-canvas px-2 py-1.5 text-sm text-ink sm:max-w-xs"
-          >
-            <option value="">All</option>
-            {/* A rule the address names is offered even when the summary does not list it, so the filter in force is always the one shown */}
-            {rule && !rules.some((r) => r.rule === rule) && <option value={rule}>{rule}</option>}
-            {rules.map((r) => (
-              <option key={r.rule} value={r.rule}>
-                {r.title} ({formatCount(r.findings)})
-              </option>
-            ))}
-          </select>
-        </label>
-        <form
-          className="min-w-[200px] flex-1"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setPath(typed.trim());
-            setOffset(0);
-          }}
-        >
-          <label className="text-xs text-muted">
-            <span className="mb-1 block">Path contains (press Enter)</span>
-            <input
-              type="search"
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              placeholder="src/billing or invoice.ts"
-              className="w-full rounded-lg border border-line bg-canvas px-2 py-1.5 text-sm text-ink"
-            />
-          </label>
-        </form>
-        {dimension && (
-          <p className="flex items-center gap-2 text-sm text-muted">
-            <span>
-              Scored in the <span className="font-medium text-ink">{humanize(dimension)}</span> health dimension
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setDimension("");
-                setOffset(0);
-              }}
-              className={buttonClass("secondary", "sm")}
-            >
-              Show every dimension
-            </button>
-          </p>
-        )}
-        {findings.loading && findings.data && <span className="text-xs text-muted">Updating…</span>}
-      </div>
+      <FilterBar
+        search={{ name: "Search by path", value: path, onChange: anew(setPath), wait: 300 }}
+        by={bySeverity(severity, anew(setSeverity), counts?.by_severity)}
+        more={[
+          { name: "Category", value: category, onChange: anew(setCategory), choices: categories.map((c) => ({ value: c, label: humanize(c), count: counts?.by_category[c] ?? 0 })) },
+          { name: "Rule", value: rule, onChange: anew(setRule), choices: rules.map((r) => ({ value: r.rule, label: r.title, count: r.findings })) },
+        ]}
+        also={dimension ? [{ says: `Health dimension: ${humanize(dimension)}`, onClear: () => anew(setDimension)("") }] : []}
+      >
+        {findings.loading && findings.data && <span className="text-xs text-muted" role="status">Updating…</span>}
+      </FilterBar>
 
       <DataView
         state={findings}
@@ -167,39 +69,36 @@ export default function FindingsPage() {
               {underTheirRule(page.data).map((group) => {
                 const opportunity = opportunityOf?.get(group.rule);
                 return (
-                  <li key={group.key} className="overflow-hidden rounded-xl border border-line bg-fill" data-testid="findings-of-rule">
-                    <div className="px-4 pb-2.5 pt-3">
-                      <h2 className="text-sm font-medium text-ink">{group.title}</h2>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted">
-                        <SeverityBadge severity={group.severity} />
-                        <CategoryBadge category={group.category} />
-                        <code>{group.rule}</code>
-                        {opportunity && (
-                          <Link href={href(`/opportunities/${encodeURIComponent(opportunity.id)}`)} className="text-link">
-                            Opportunity: {opportunity.title}
-                          </Link>
-                        )}
+                  <li key={group.key} className="card overflow-hidden" data-testid="findings-of-rule">
+                    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 px-5 pb-2.5 pt-3">
+                      <div className="min-w-0">
+                        <h2 className="text-sm font-semibold text-ink">{group.title}</h2>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                          <SeverityBadge severity={group.severity} />
+                          <CategoryBadge category={group.category} />
+                          <span>{confidenceOf(group.findings)}</span>
+                          <code className="wrap-anywhere">{group.rule}</code>
+                        </div>
                       </div>
+                      {opportunity && (
+                        <Link href={href(`/opportunities/${encodeURIComponent(opportunity.id)}`)} className="shrink-0 text-sm text-link">
+                          Its opportunity<span className="sr-only">: {opportunity.title}</span>
+                        </Link>
+                      )}
                     </div>
-                    <ul className="divide-y divide-line border-t border-line" aria-label={`${group.title}: where`}>
+                    <ul className="divide-y divide-line border-t border-line" aria-label={group.title}>
                       {group.findings.map((f) => {
                         const where = firstPlace(f, path);
                         return (
-                          <li key={f.id} className="group relative flex items-center gap-3 px-4 py-2.5 hover:bg-raised">
-                            {/* On a narrow screen the counts stand under the place, and the arrow stays at the row's end */}
-                            <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-4">
-                              <Link
-                                href={href(`/findings/${encodeURIComponent(f.id)}`)}
-                                className="block min-w-0 flex-1 font-mono text-xs text-ink wrap-anywhere after:absolute after:inset-0 group-hover:underline"
-                              >
-                                {where ? <><PlaceText name={where.name} />{where.note && <>{" "}<span className="font-sans text-muted">{where.note}</span></>}</> : f.title}
+                          <li key={f.id} className="group relative flex items-center gap-3 px-5 py-2.5 hover:bg-raised">
+                            {/* What is wrong, then where: a line of a manifest alone names neither the package nor what is wrong with it */}
+                            <div className="min-w-0 flex-1">
+                              <Link href={href(`/findings/${encodeURIComponent(f.id)}`)} className="line-clamp-2 break-words text-sm text-ink after:absolute after:inset-0 group-hover:underline">
+                                <Inline text={statementOf(f.description) || f.title} />
                               </Link>
-                              <p className="mt-0.5 flex shrink-0 flex-wrap gap-x-4 text-xs text-muted sm:mt-0">
-                                <span>{plural(occurrencesOf(f), "occurrence")}</span>
-                                <span>confidence {formatPercent(f.confidence)}</span>
-                              </p>
+                              {where && <p className="mt-0.5 font-mono text-xs text-muted wrap-anywhere"><PlaceText name={where.name} />{where.note && <span className="font-sans"> {where.note}</span>}</p>}
                             </div>
-                            <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                            <ChevronRight className="h-4 w-4 shrink-0 text-faint" aria-hidden="true" />
                           </li>
                         );
                       })}
@@ -219,6 +118,13 @@ export default function FindingsPage() {
 
 function occurrencesOf(f: Finding): number {
   return typeof f.metadata?.occurrences === "number" ? f.metadata.occurrences : f.locations.length;
+}
+
+/** How sure the rule is of these: one figure where it is as sure of each, else from which to which. */
+function confidenceOf(findings: readonly Finding[]): string {
+  const all = findings.map((f) => f.confidence).sort((a, b) => a - b);
+  const [least, most] = [formatPercent(all[0]), formatPercent(all.at(-1))];
+  return `${least === most ? most : `${least} to ${most}`} confidence`;
 }
 
 /**

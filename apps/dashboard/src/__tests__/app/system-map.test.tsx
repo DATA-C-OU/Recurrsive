@@ -40,9 +40,10 @@ function serve(total: number, found: number) {
 }
 
 /** Type a query and press Enter. */
-function search(box: HTMLElement, query: string): void {
+function search(query: string): void {
+  const box = screen.getByRole('searchbox', { name: 'Search by name, path or description' });
   fireEvent.change(box, { target: { value: query } });
-  fireEvent.submit(box.closest('form')!);
+  fireEvent.keyDown(box, { key: 'Enter' });
 }
 
 describe('the system map', () => {
@@ -68,7 +69,7 @@ describe('the system map', () => {
     expect(await screen.findByText('fn100')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Pagination' })).toHaveTextContent('101–200 of 3,143');
     // Another type starts from its first page
-    fireEvent.change(screen.getByRole('combobox', { name: 'Type' }), { target: { value: 'function' } });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Type' })).getByRole('button', { name: /^Function / }));
     expect(await screen.findByText('fn0')).toBeInTheDocument();
   });
 
@@ -100,7 +101,7 @@ describe('the system map', () => {
     serve(3143, 100);
     renderProjectPage(<SystemMapPage />, '/system-map?tab=entities');
     await screen.findByText('fn0');
-    search(screen.getByRole('searchbox', { name: /Name, path or description contains/ }), 'analysis');
+    search('analysis');
     expect(await screen.findByText('runAnalysis0')).toBeInTheDocument();
     expect(asked.some((u) => u.startsWith('/api/v1/graph/search?') && u.includes('q=analysis') && u.includes('limit=100'))).toBe(true);
     expect(screen.getByTestId('entities-note')).toHaveTextContent('The closest 100 matches. Add to the search to narrow them.');
@@ -110,7 +111,7 @@ describe('the system map', () => {
     serve(3143, 2);
     renderProjectPage(<SystemMapPage />, '/system-map?tab=entities');
     await screen.findByText('fn0');
-    search(screen.getByRole('searchbox', { name: /Name, path or description contains/ }), 'analysis');
+    search('analysis');
     expect(await screen.findByText('runAnalysis1')).toBeInTheDocument();
     expect(screen.queryByTestId('entities-note')).toBeNull();
   });

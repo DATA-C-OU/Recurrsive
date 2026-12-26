@@ -201,3 +201,6 @@ export function repositoryName(address: string): string {
     .replace(/^[\w.-]+@([\w.-]+):/, '$1/')
     .replace(/(?<=[^/])\/?(?:\.git)?\/?$/, '');
 }
+
+/** What a finding says is wrong, without why its rule matters: that is said once, with the rule. */
+export const statementOf = (description: string): string => description.split('\n\nWhy it matters: ')[0]!;
