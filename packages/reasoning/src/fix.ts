@@ -14,7 +14,7 @@
 
 import { z } from 'zod';
 import { addUnder, changedLines, nowISO, plural, type Opportunity, type RuleExample } from '@recurrsive/core';
-import { atCommit, Checkout, isFoundAt, proveFix, type AtCommit, type LineEdit, type Proof } from '@recurrsive/engine';
+import { atCommit, Checkout, isAskedOfAChange, isFoundAt, proveFix, type AtCommit, type LineEdit, type Proof } from '@recurrsive/engine';
 import { ruleOf, type OpportunityCase, type OpportunityStep } from '@recurrsive/opportunities';
 import type { LLMAdapter } from './llm/adapter.js';
 import { ask, readAnswer, RejectedAnswer } from './ask.js';
@@ -251,17 +251,19 @@ export function writeFixAt(root: string, input: Omit<FixInput, 'checkout'>, adap
 
 /**
  * Why no fix is written of an opportunity, in a sentence; null when one can
- * be. One a command makes has its command; one the git history judges is
- * settled by time and by what is done after, which no copy can show; and one
- * that is in more files than the model is shown is more than one change.
+ * be. One a command makes has its command; one whose rule reads more than the
+ * code cannot be shown to be settled on a copy; and one that asks for a file
+ * the project does not have has no lines to change.
  */
-export function whyNoFix(o: Pick<Opportunity, 'validation' | 'locations'>, steps: ReadonlyArray<Pick<OpportunityStep, 'run'>>): string | null {
+export function whyNoFix(o: Pick<Opportunity, 'validation' | 'locations' | 'reasoning' | 'found_in' | 'tags'>, steps: ReadonlyArray<Pick<OpportunityStep, 'run'>>): string | null {
   if (steps.some((s) => s.run !== null)) return 'A command settles it: it is said under what to do first.';
-  if (o.validation.verified_by === 'history') return 'Its rule reads the git history, so no change can be shown to settle it before it is made.';
-  return o.locations.length === 0 ? 'It is about the project as a whole, and points at no file to change.' : null;
+  if (o.validation.verified_by === 'history' || !isAskedOfAChange(ruleOf(o))) return 'Its rule reads more than the code (the git history, or what is known of a package), so no change can be shown to settle it before it is made.';
+  if (o.locations.length === 0) return 'It is about the project as a whole, and points at no file to change.';
+  // The hash of a file that is not there is empty
+  return o.locations.every((l) => o.found_in?.[l.file] === '') ? 'It asks for a file the project does not have, and a fix changes the files that are there: hand it to a coding agent.' : null;
 }
 
-/** Why no fix is written of one case, in a sentence; null when one can be. */
+/** Why no fix is written of one case, in a sentence; null when one can be: one in more files than the model is shown is more than one change. */
 export function whyNoFixOf({ locations }: Pick<OpportunityCase, 'locations'>): string | null {
   const files = new Set(locations.map((l) => l.file)).size;
   if (files === 0) return 'It points at no file to change.';

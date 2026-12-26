@@ -29,6 +29,8 @@ they remain in the git history.
   it stays current: following the workspace, always, or never. It holds for an
   analysis the server, a schedule or a push starts too (`explained` of
   `PUT /api/v1/projects/:id`, admin).
+- An analysis the server started by itself and cut short by restarting is taken
+  up again when it is back, in place of a day later.
 - Every rule is shown in an example, in each language it reads: what it finds,
   and the same code done as it advises, both checked by the rule itself. On a
   page of its own on the website, on the dashboard's Rules page and in an

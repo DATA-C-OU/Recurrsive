@@ -6,12 +6,12 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Opportunity } from '@recurrsive/core';
-import { analyzeProject } from '@recurrsive/engine';
+import { analyzeProject, isFoundAt, type SideAnalysis } from '@recurrsive/engine';
 import { casesOf, type OpportunityCase } from '@recurrsive/opportunities';
 import type { LLMAdapter, LLMMessage } from '../llm/adapter.js';
 import { filesOfCase, NotThere, stretchesOf, whyNoFix, whyNoFixOf, writeFixAt, type FixStage } from '../fix.js';
@@ -127,12 +127,51 @@ describe('what the model is shown', () => {
   });
 });
 
+describe('what a fix is offered of', () => {
+  it('is found in the commit by its rule, in a file that is there: nothing is offered that could only fail', async () => {
+    const app = await mkdtemp(join(tmpdir(), 'recurrsive-fix-offered-'));
+    try {
+      await cp(join(__dirname, '../../../engine/src/__tests__/fixtures/sample-app'), app, { recursive: true });
+      const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: app, encoding: 'utf8', stdio: 'pipe' }).trim();
+      git('init', '--quiet', '--initial-branch=main');
+      git('add', '--all');
+      git('commit', '--quiet', '-m', 'base');
+      const run = await analyzeProject(app, { vulnerabilities: false });
+      const [at, there] = [git('rev-parse', 'HEAD'), new Set(git('ls-files').split('\n'))];
+      const refused: string[] = [];
+      const offered: string[] = [];
+      const kept = new Map<string, SideAnalysis>();
+      const cache = { read: async (key: string) => kept.get(key), write: async (key: string, side: SideAnalysis) => void kept.set(key, side) };
+      for (const o of run.opportunities) {
+        const { steps, cases } = casesOf(o, run.findings, {});
+        if (whyNoFix(o, steps) !== null) {
+          refused.push(o.tags[0]!);
+          continue;
+        }
+        offered.push(o.tags[0]!);
+        for (const c of cases) {
+          expect(await isFoundAt(app, { commit: at, findingId: c.finding_id, cache }), o.tags[0]).toBe(true);
+          expect(c.locations.some((l) => there.has(l.file)), o.tags[0]).toBe(true);
+        }
+      }
+      expect(refused).toContain('docs.missing-readme');
+      expect(offered.length).toBeGreaterThan(15);
+    } finally {
+      await rm(app, { recursive: true, force: true });
+    }
+  }, 60_000);
+});
+
 describe('no fix is written', () => {
   it('where a command makes it, where the history judges it, or where there is nothing to change', () => {
     expect(whyNoFix(opportunity, [])).toBeNull();
     expect(whyNoFix(opportunity, [{ run: null }])).toBeNull();
     expect(whyNoFix(opportunity, [{ run: { command: 'npm install pg@8', dir: '' } }])).toMatch(/^A command settles it/);
-    expect(whyNoFix({ ...opportunity, validation: { ...opportunity.validation, verified_by: 'history' } }, [])).toMatch(/reads the git history/);
+    expect(whyNoFix({ ...opportunity, validation: { ...opportunity.validation, verified_by: 'history' } }, [])).toMatch(/^Its rule reads more than the code/);
+    // One that reads the history and is settled in the code, as a hotspot is, cannot be judged on a copy either
+    for (const rule of ['architecture.hotspot', 'dependency.known-vulnerability']) {
+      expect(whyNoFix({ ...opportunity, reasoning: { ...opportunity.reasoning, proposer: `rule:${rule}` }, tags: [rule] }, []), rule).toMatch(/^Its rule reads more than the code/);
+    }
     expect(whyNoFix({ ...opportunity, locations: [] }, [])).toMatch(/points at no file/);
     expect(whyNoFixOf(sql)).toBeNull();
     const across = Array.from({ length: 7 }, (_, i) => ({ ...sql.locations[0]!, file: `src/${i}.ts` }));

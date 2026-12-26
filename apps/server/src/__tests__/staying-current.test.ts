@@ -18,7 +18,9 @@ import { headOf } from '../checkout.js';
 import { projects } from '../project-states.js';
 import { LOOKS, type KeptLook, type Look } from '../project-looks.js';
 import type { ProjectRecord, ShownProject } from '../project-records.js';
+import { STOPPED } from '../boot-recovery.js';
 import { lookAtProjects } from '../staying-current.js';
+import { allowJobs, stopJobs } from '../worker-job.js';
 import { store } from '../store.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
@@ -201,6 +203,20 @@ describe('a project stays current by itself', () => {
     } finally {
       delete process.env['RECURRSIVE_MAX_REPOSITORY_FILES'];
     }
+  });
+
+  it('takes up again what the server itself cut short by stopping, as no failure of the project', async () => {
+    await change({ engineVersion: 'another' });
+    const looked = lookAtProjects(Date.now() + 16 * MINUTE);
+    await waitWhile(() => projects.runningAnalysis() === null, 'the analysis to start');
+    await stopJobs(STOPPED);
+    try {
+      expect(await looked).toEqual([]);
+    } finally {
+      allowJobs();
+    }
+    expect((await project()).look).toBeNull();
+    expect(await look(17)).toMatchObject({ found: 'analyzed', why: 'upgraded' });
   });
 
   it('says that a repository did not answer, records no failed run, and forgets a project that is deleted', async () => {

@@ -37,7 +37,7 @@ export type { AdvisorySource } from './vulnerabilities.js';
 export { DEFAULT_GATE, describeGateRules, describeGateVerdict, evaluateGate, reaches, withFailOn } from './gate.js';
 export { byNeed, foundByRule, projectInbox, standingOf } from './inbox.js';
 export type { ProjectInbox, ProjectStanding, FoundByRule, FoundState } from './inbox.js';
-export { analyzeChange, changeLine, headDescription, movedText, notJudgedLine, sidesKeptIn, toCheckYourself } from './change.js';
+export { analyzeChange, changeLine, headDescription, isAskedOfAChange, movedText, notJudgedLine, sidesKeptIn, toCheckYourself } from './change.js';
 export type { ChangeOptions, ChangeReport, FindingChange, SideAnalysis } from './change.js';
 export type { GateInput } from './gate.js';
 export { PROJECT_CONFIG_FILES, asksForVulnerabilities, configProblems, decideVulnerabilityLookup, vulnerabilityChoice, gateRulesOf, projectConfigFileAt, readProjectConfigData } from './project-config.js';
