@@ -69,6 +69,12 @@ they remain in the git history.
   for: the version another dependency brings no longer points at your own
   declaration, nor counts as imported by the product. An override that holds a
   package at a vulnerable version is named.
+- HTML that was made safe on its way into a page is no longer found: sanitized
+  (DOMPurify, sanitize-html, xss) or escaped, in place, kept under a name, in a
+  `useMemo`, or by a function of another file. Doing what the rule advises
+  settles what it finds. CSS a component writes into a `<style>` is low while
+  no request reaches it. HTML the request writes is high in JSX as it was in an
+  `innerHTML` assignment.
 - Lockfiles that were read as empty are read: pnpm's since version 11 (two
   documents in one file), npm's first version, and yarn's with every key in
   quotes. One that does not parse is named among the files not read.
