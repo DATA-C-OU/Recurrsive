@@ -610,7 +610,7 @@
     "page": "/docs/rules/reliability/defect-prone-file",
     "title": "Files that keep needing fixes",
     "severity": "medium",
-    "precision": 0.667,
+    "precision": 0.679,
     "judged": true,
     "basis": "Git history: a product source file changed by more fix commits than nine in ten of the source files that were fixed in the window before HEAD (at least 5), one of them at least in the last 90 days of it: a file fixed often and not since does not keep needing fixes. A fix commit is one whose subject says it repairs something (a \"fix:\" type, or the words fix, bug, hotfix, revert, regression, crash; never a commit whose type says it is something else: a feature, docs, style, tests or tooling), read from the subject alone (Mockus and Votta 2000). \"Fix\" counts where the commit does it or is one (\"Fix the limit\", \"minor fixes\", \"fixes #12\"), not where the subject speaks of a fix (\"shown with its fix\", \"after the validation fix\", \"a fixed width\"), nor where all it repairs is the build, the tests, the types or what a linter says (\"fix the build\", \"resolve all lint errors\"); one that changed more than 30 files is a mass edit and counts as a fix of none of them",
     "knownAs": [
