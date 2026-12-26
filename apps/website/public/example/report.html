@@ -42,6 +42,7 @@ a { color: var(--rc-brand); }
 .sev-info { color: var(--rc-severity-info); }
 .meta { color: var(--rc-text-secondary); font-size: 0.85rem; margin-bottom: 0.6rem; }
 .case { margin: 0 0 1rem; }
+.command { padding: 0.5rem 0.8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .code span { display: block; width: max-content; min-width: 100%; padding-right: 1rem; border-left: 2px solid transparent; }
 .code .marked { border-left-color: var(--rc-code-mark); background: color-mix(in oklab, var(--rc-code-mark) 10%, transparent); }
 .code .gap { color: var(--rc-text-secondary); padding-left: 1rem; }
@@ -54,7 +55,7 @@ a { color: var(--rc-brand); }
 <body>
 <main>
 <h1>Recurrsive report: owasp-nodejs-goat</h1>
-<p class="subtitle">owasp-nodejs-goat · commit c5cb68a708 · analyzed 2026-12-25T21:50:39.109Z</p>
+<p class="subtitle">owasp-nodejs-goat · commit c5cb68a708 · analyzed 2026-12-25T23:23:48.867Z</p>
 <h2>Health</h2>
 <div class="health"><svg width="180" height="180" viewBox="0 0 200 200" role="img" aria-label="Health index 81 of 100">
 <circle cx="100" cy="100" r="80" fill="none" stroke="var(--rc-fill)" stroke-width="12"/>
@@ -172,6 +173,8 @@ a { color: var(--rc-brand); }
 <h3>4. Runtime dependencies that nothing imports (4)</h3>
 <p class="meta"><span class="badge sev-low">low</span> debt · developer_experience · confidence 79% · proposed · <code>4524ed05-0a18-52fb-adca-304301ad8b4c</code></p>
 <p><span class="label">Priority:</span> Rank 4 of 5. Priority: severity 4 (4 locations) × confidence 79% ÷ 1 hour of effort = 3.16.</p>
+<p class="label">Start here</p>
+<ol><li>Take them out of <code>package.json</code>, once you know that nothing loads them by name.<pre class="code command">npm uninstall csurf dont-sniff-mimetype forever helmet</pre></li></ol>
 <p class="label">What is wrong</p>
 <div class="case"><p>package.json declares <code>csurf</code>, <code>dont-sniff-mimetype</code>, <code>forever</code>, <code>helmet</code> but no file in the package imports them.</p><p><code>package.json:11–12, 15–16</code></p><pre class="code" tabindex="0" role="region" aria-label="Code at package.json:11–12, 15–16"><span><i>8</i>    &quot;bcrypt-nodejs&quot;: &quot;0.0.3&quot;,
 </span><span><i>9</i>    &quot;body-parser&quot;: &quot;^1.15.1&quot;,
@@ -188,7 +191,7 @@ a { color: var(--rc-brand); }
 </span></pre></div>
 <p><span class="label">Recommendation:</span> Remove them (confirm with a clean install and test run), or move build-only tools to devDependencies.</p>
 <p><span class="label">Impact:</span> Unused dependencies add install time, image size and supply-chain exposure (every package can run install scripts) for no benefit.<br>Not quantified: no runtime data measures this effect.</p>
-<p><span class="label">Effort:</span> 0.7 h, size XS · skills: build &amp; CI</p>
+<p><span class="label">Effort:</span> 0.4 h, size XS · skills: build &amp; CI</p>
 <p class="label">Done when</p><ul><li>dependency.unused-runtime-dependency: 0 occurrences</li><li>Existing test suite passes</li></ul>
 </article>
 <article class="card" id="o-c011d413-3c5c-5e92-8c59-7d4b3dfd5e5f">

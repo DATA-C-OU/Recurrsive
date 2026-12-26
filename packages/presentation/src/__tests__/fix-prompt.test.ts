@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import type { Opportunity } from '@recurrsive/core';
-import type { OpportunityCase, OpportunityCases } from '@recurrsive/opportunities';
+import type { OpportunityCase, OpportunityCases, OpportunityStep } from '@recurrsive/opportunities';
 import { FIX_CONDUCT, fixPrompt } from '../fix-prompt.js';
 
 const opportunity = (over: Partial<Opportunity> = {}): Opportunity => ({
@@ -21,7 +21,7 @@ const caseOf = (i: number, places = 1, statement = `Query ${i} is written with r
   finding_id: `f${i}`, statement, severity: 'high', evidence: [],
   locations: Array.from({ length: places }, (_, p) => ({ file: `src/routes/${i}.ts`, start_line: 10 + p, start_column: 1 })),
 });
-const found = (cases: OpportunityCase[], case_count = cases.length): OpportunityCases => ({ cases, case_count, code_note: null });
+const found = (cases: OpportunityCase[], case_count = cases.length, steps: OpportunityStep[] = []): OpportunityCases => ({ steps, cases, case_count, code_note: null });
 
 const explained = (over: Partial<NonNullable<Opportunity['explanation']>>): Pick<Opportunity, 'explanation'> => ({
   explanation: { summary: 's', findings: [], priority: 'p', effort: 'e', steps: [], caveats: [], model: 'm', generated_at: '2026-12-01T00:00:00.000Z', input_hash: 'h', ...over },
@@ -51,6 +51,22 @@ describe('fixPrompt', () => {
       '4. Where Recurrsive is at hand (its MCP tool `check_change`, or `recurrsive change` in the repository), ask it what the change does: these findings have to be fixed, and nothing it introduces may fail the gate.',
       '5. Say what you changed, what you ran, and what is left. The next analysis verifies the fix.',
     ].join('\n'));
+  });
+
+  it('starts with the changes that are for many findings, each command whole, and leaves places out before one of them', () => {
+    const step = (n: number, names: number): OpportunityStep => ({ says: 'Take each to its fixed version.', run: { command: `npm update ${Array.from({ length: names }, (_, i) => `package-${n}-${i}`).join(' ')}`, dir: n === 1 ? 'web' : '' }, about: [], finding_count: 30, severity: 'high' });
+    const byHand: OpportunityStep = { says: 'Upgrade `next` in `package.json`.', run: null, about: ['next', 'sharp'], finding_count: 2, severity: 'critical' };
+    const text = fixPrompt(opportunity(), found([caseOf(1)], 40, [step(1, 2), byHand]))!;
+    expect(text).toContain(['## How to fix it', 'Pass values as bound parameters.', 'Start with these, each for all it names at once; then see what is left:',
+      '- Take each to its fixed version. For 30 of the 40 findings, up to high. Run in web: npm update package-1-0 package-1-1',
+      '- Upgrade `next` in `package.json`. For 2 of the 40 findings, up to critical: `next` and `sharp`.'].join('\n'));
+    const many = Array.from({ length: 80 }, (_, i) => caseOf(i));
+    const full = fixPrompt(opportunity(), found(many, 80, [step(1, 60), step(2, 400)]))!;
+    expect(full.length).toBeLessThanOrEqual(4_900);
+    expect(full).toContain('package-1-59\n');
+    expect(full).not.toContain('package-2-');
+    expect(full).toContain('- src/routes/2.ts:10');
+    expect(full).toMatch(/and \d+ more findings of the same rule/);
   });
 
   it('says how the first reached place of a finding is reached, for the fix may belong on the way', () => {

@@ -16,7 +16,7 @@ import { projectInbox, readStoredCode, storedCoverage, type ProjectInbox } from 
 import { casesOf, isClosed, type InboxItem, type OpportunityCases } from '@recurrsive/opportunities';
 import { gateOf, loadConfig } from '../config/loader.js';
 import { OTHER_ENGINE_NOTE, loadOpportunityManager, madeByAnotherEngine, outputDirOf, readAnalysisSummary, readFindings } from '../local/analysis-output.js';
-import { printCode } from '../output/cases.js';
+import { printCode, printSteps } from '../output/cases.js';
 import { bold, cyan, dim, error, header, info, severityBadge, success, warning, withCode } from '../output/terminal.js';
 
 /** How many of a section are listed before the rest are counted. */
@@ -30,7 +30,7 @@ function commandsFor(item: InboxItem): string[] {
 }
 
 /** The one thing to do next: what is wrong, with the code of its first place, why it comes first, and what to run. */
-function printNext(item: InboxItem, { cases }: OpportunityCases): void {
+function printNext(item: InboxItem, { steps, cases, case_count }: OpportunityCases): void {
   header('Do This Next');
   console.log(`  ${severityBadge(item.severity)} ${bold(item.title)}  ${dim(item.id.slice(0, 8))}`);
   const [first] = cases;
@@ -46,6 +46,7 @@ function printNext(item: InboxItem, { cases }: OpportunityCases): void {
   console.log(`\n  ${bold('Why first:')} ${item.why}`);
   console.log(`  ${bold('What to do:')} ${withCode(item.next)}`);
   for (const command of commandsFor(item)) console.log(`     ${cyan(command)}`);
+  printSteps({ steps, case_count });
 }
 
 /** One line of a section: how grave, what, where, how long, and the ID a decision is recorded with. */

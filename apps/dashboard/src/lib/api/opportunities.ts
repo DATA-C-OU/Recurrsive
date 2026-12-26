@@ -187,8 +187,22 @@ export interface OpportunityCase {
   evidence: Evidence[];
 }
 
+/** One change that settles several findings of an opportunity, or that one command makes. */
+export interface OpportunityStep {
+  says: string;
+  /** The command that does it, and the directory of the project to run it in ('' for its own); null when it is done by hand. */
+  run: { command: string; dir: string } | null;
+  /** What it changes, by name: the packages. */
+  about: string[];
+  finding_count: number;
+  /** As severe as the most severe of its findings. */
+  severity: Severity;
+}
+
 /** What is wrong and where, in the latest analysis: given with one opportunity, never in a list of them. */
 export interface OpportunityCases {
+  /** What to do first, the one that takes the most away first; none when no change is for several and none is a command. */
+  steps: OpportunityStep[];
   /** The most severe first; none when the latest analysis found nothing of its rule. */
   cases: OpportunityCase[];
   case_count: number;

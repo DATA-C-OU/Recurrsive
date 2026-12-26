@@ -192,6 +192,44 @@ describe('a rule that reads evidence gathered only when asked for', () => {
     expect(hit!.data).not.toHaveProperty('imported_in');
   });
 
+  it('of two installed versions, holds a package to the one the lockfile gives it, and the other to who brings that', () => {
+    const [own, other] = [{ version: '5.0.0', fix: '5.0.9' }, { version: '3.3.0', fix: '3.3.8' }];
+    const advisory = (version: string) => ({ id: `GHSA-${version}`, aliases: [], ecosystem: 'npm' as const, package: 'nanoid', version, summary: 'Predictable ids', severity: 'high' as const, url: 'x' });
+    const lockfile = 'package-lock.json';
+    const its = (bringing: object) => ({ development: false, dir: '', lockfile, ...bringing });
+    const f = facts({
+      vulnerabilities: {
+        ...lookup([advisory(own!.version), advisory(other!.version)]),
+        remedies: { 'npm:nanoid@5.0.0': { version: own!.fix, clean: true }, 'npm:nanoid@3.3.0': { version: other!.fix, clean: true } },
+        broughtBy: { 'npm:nanoid@5.0.0': [its({ name: 'nanoid', path: ['nanoid'] }) as never], 'npm:nanoid@3.3.0': [its({ name: 'postcss', path: ['postcss', 'nanoid'] }) as never] },
+        heldBy: { 'npm:nanoid@5.0.0': [{ lockfile, manager: 'npm', asked: [] }], 'npm:nanoid@3.3.0': [{ lockfile, manager: 'npm', asked: ['^3.3.0'] }] },
+      },
+      lockedPackages: [{ ecosystem: 'npm', name: 'nanoid', version: '5.0.0', lockfile, line: 10 }, { ecosystem: 'npm', name: 'nanoid', version: '3.3.0', lockfile, line: 20 }],
+      packages: [{ manifest: 'package.json', dir: '', ecosystem: 'npm', private: true, dependencies: { nanoid: '5.0.0', postcss: '^8' }, devDependencies: {}, peerDependencies: {}, dependencyLines: { nanoid: 4 }, scripts: {}, isWorkspaceRoot: false, lockfile }],
+      files: [file('src/id.ts')],
+      imports: [{ file: 'src/id.ts', specifier: 'nanoid', kind: 'package', packageName: 'nanoid', typeOnly: false, dynamic: false, loc: { file: 'src/id.ts', line: 1, column: 1 } }],
+    });
+    const [declared, brought] = rule.check(f, new FactIndex(f));
+    expect(declared).toMatchObject({ severity: 'high', locations: [{ file: 'package.json', line: 4 }], data: { reach: 'product' } });
+    // The project pins its own exactly; the other moves with one command
+    expect(declared!.steps!.map((s) => s.says)).toEqual(['Upgrade `nanoid` in `package.json`. The versions asked for today leave out the fixes.']);
+    expect(brought).toMatchObject({ severity: 'medium', locations: [{ file: lockfile, line: 20 }], data: { reach: 'transitive', installed_for: ['postcss'] }, steps: [{ run: { command: 'npm update', with: ['nanoid'] } }] });
+    expect(brought!.message).toContain('Here, it is installed for `postcss`.');
+  });
+
+  it('says that an override is what holds a version, and asks for no other change', () => {
+    const f = facts({
+      vulnerabilities: {
+        ...lookup([{ id: 'GHSA-x', aliases: [], ecosystem: 'npm', package: 'ws', version: '8.0.0', summary: 'Denial of service', severity: 'high', url: 'x' }]),
+        remedies: { 'npm:ws@8.0.0': { version: '8.1.0', clean: true } }, heldBy: { 'npm:ws@8.0.0': [{ lockfile: 'pnpm-lock.yaml', manager: 'pnpm', overrides: ['8.0.0'] }] },
+      },
+      lockedPackages: [{ ecosystem: 'npm', name: 'ws', version: '8.0.0', lockfile: 'pnpm-lock.yaml', line: 3 }],
+    });
+    const [hit] = rule.check(f, new FactIndex(f));
+    expect(hit!.message).toMatch(/An override holds it at `8\.0\.0`: the fix has to be set there\.$/);
+    expect(hit!.steps).toEqual([]);
+  });
+
   describe('says who brings a package nobody imports, and judges it by that', () => {
     const advisory = { id: 'GHSA-dddd', aliases: [], ecosystem: 'npm' as const, package: 'shelljs', version: '0.8.4', summary: 'Improper privilege management', severity: 'critical' as const, url: 'https://osv.dev/vulnerability/GHSA-dddd' };
     const lockfile = 'package-lock.json';
@@ -761,6 +799,32 @@ describe('dependency.version-drift', () => {
     const free = await run({ eslint: [{ by: 'typescript-eslint@8.62.0', range: '^8.57.0 || ^9.0.0 || ^10.0.0' }] });
     expect(free[0]!.severity).toBe('low');
     expect(free[0]!.description).not.toContain('cannot be aligned');
+  });
+});
+
+describe('what a manifest is to be told of its packages', () => {
+  const check = (id: string, f: ProjectFacts) => allRules().find((r) => r.id === id)!.check(f, new FactIndex(f));
+  const manifest = (dependencies: Record<string, string>) => ({
+    manifest: 'web/package.json', dir: 'web', ecosystem: 'npm' as const, private: true, isWorkspaceRoot: false, lockfile: 'pnpm-lock.yaml', manager: 'pnpm' as const, dependencies, devDependencies: {}, peerDependencies: {}, scripts: {},
+  });
+  const imports = (...names: string[]) => names.map((packageName, i) => ({ file: 'web/a.ts', specifier: packageName, kind: 'package' as const, packageName, typeOnly: false, dynamic: false, loc: { file: 'web/a.ts', line: i + 1, column: 1 } }));
+  const files = [{ ...file('web/a.ts'), packageDir: 'web' }];
+  const locked = (name: string, version: string) => ({ ecosystem: 'npm' as const, name, version, lockfile: 'pnpm-lock.yaml' });
+
+  it('declares what the lockfile installs, at the version it runs with, and never a name that is only imported', () => {
+    const f = facts({ files, packages: [manifest({})], imports: imports('ms', 'debug', 'nobodys-yet'), lockedPackages: [locked('ms', '2.1.3'), locked('debug', '3.2.7'), locked('debug', '4.4.0')] });
+    const [hit] = check('dependency.undeclared-import', f);
+    expect(hit!.steps).toEqual([{ key: 'declare:web/package.json', says: 'Declare those the lockfile installs already in `web/package.json`, at the version that is installed today.', about: ['ms'], run: { command: 'pnpm add', with: ['ms@2.1.3'], dir: 'web' } }]);
+    const none = facts({ files, packages: [manifest({})], imports: imports('nobodys-yet') });
+    expect(check('dependency.undeclared-import', none)[0]!.steps).toEqual([]);
+  });
+
+  it('takes out what nothing imports, with one command', () => {
+    const f = facts({ files, packages: [manifest({ ms: '^2', kleur: '^4', 'left-pad': '^1' })], imports: imports('ms') });
+    expect(check('dependency.unused-runtime-dependency', f)[0]!.steps).toMatchObject([{ run: { command: 'pnpm remove', with: ['kleur', 'left-pad'], dir: 'web' } }]);
+    // Without a lockfile nothing says which package manager it is
+    const { manager: _manager, lockfile: _lockfile, ...unlocked } = manifest({ ms: '^2', kleur: '^4' });
+    expect(check('dependency.unused-runtime-dependency', facts({ files, packages: [unlocked], imports: imports('ms') }))[0]).not.toHaveProperty('steps');
   });
 });
 

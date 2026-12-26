@@ -4,7 +4,7 @@
  */
 
 import { evidenceLines, placeCount, placeShown, plural, pointsAt, type PlaceWithCode, counted } from '@recurrsive/core';
-import type { OpportunityCase, OpportunityCases } from '@recurrsive/opportunities';
+import { stepIsFor, type OpportunityCase, type OpportunityCases } from '@recurrsive/opportunities';
 import { bold, cyan, dim, header, withCode, yellow } from './terminal.js';
 
 /** Cases written with their code in a terminal, at most: the places of the others follow. */
@@ -49,6 +49,16 @@ export function printCaseBody(c: OpportunityCase): void {
   }
   if (c.locations.length > 3) console.log(dim(`     and ${plural(placeCount(c.locations.slice(3)), 'more place')}`));
   for (const e of c.evidence) for (const [n, line] of evidenceLines(e).entries()) console.log(`     ${n > 0 ? '  ' : ''}${line}`);
+}
+
+/** What to change first: each step with what it is for, and the command that does it on a line of its own, to be copied whole. */
+export function printSteps({ steps, case_count: count }: Pick<OpportunityCases, 'steps' | 'case_count'>): void {
+  if (steps.length === 0) return;
+  header('Start Here');
+  for (const [i, step] of steps.entries()) {
+    console.log(`  ${dim(`${i + 1}.`)} ${withCode([step.says, stepIsFor(step, count)].filter(Boolean).join(' '))}${step.run?.dir ? ` Run it in ${cyan(step.run.dir)}.` : ''}`);
+    if (step.run) console.log(`     ${cyan(step.run.command)}`);
+  }
 }
 
 /** What is wrong, case by case: the statement, the place and its code, and the commits it counted when it was made from the history. */

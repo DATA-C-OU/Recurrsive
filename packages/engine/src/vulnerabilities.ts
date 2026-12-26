@@ -16,9 +16,9 @@
 
 import { posix } from 'node:path';
 import { addUnder, appendAll, firstVersionOutside, inVersionRanges, plural, inTextOrder } from '@recurrsive/core';
-import type { AdvisoryFact, BroughtBy, LockedPackageFact, PackageFact, VersionRange, VulnerabilityLookup } from '@recurrsive/core';
+import type { AdvisoryFact, BroughtBy, HeldBy, LockedPackageFact, PackageFact, VersionRange, VulnerabilityLookup } from '@recurrsive/core';
 import { frameworkOfPackage } from './extract/frameworks.js';
-import { broughtBy, type Declared } from './extract/lockfiles.js';
+import { packageManagerOf, whyInstalled, type Declared } from './extract/lockfiles.js';
 import { fitsPattern } from './inventory.js';
 
 /** Something that knows which installed package versions have known vulnerabilities. */
@@ -325,9 +325,12 @@ export async function lookupVulnerabilities(locked: readonly LockedPackageFact[]
 const dirOf = (path: string): string => (path.includes('/') ? posix.dirname(path) : '');
 const under = (dir: string, inside: string): string => posix.join(dir === '' ? '.' : dir, inside === '' ? '.' : inside).replace(/^\.$/, '');
 
+/** The packages of the project's own a lockfile is for. */
+const packagesOf = (lockfile: string, ecosystem: PackageFact['ecosystem'], packages: readonly PackageFact[]): PackageFact[] =>
+  packages.filter((p) => p.ecosystem === ecosystem && (p.lockfile === lockfile || (p.lockfile === undefined && p.dir === dirOf(lockfile))));
+
 /** What the manifests a lockfile is for say they need. */
-function declaredFor(lockfile: string, ecosystem: PackageFact['ecosystem'], packages: readonly PackageFact[]): Declared[] {
-  const own = packages.filter((p) => p.ecosystem === ecosystem && (p.lockfile === lockfile || (p.lockfile === undefined && p.dir === dirOf(lockfile))));
+function declaredBy(own: readonly PackageFact[], lockfile: string): Declared[] {
   return own.flatMap((p) => ([[p.dependencies, false], [p.devDependencies, true]] as const).flatMap(([needs, development]) =>
     Object.entries(needs).map(([name, range]) => ({ name, range, development, dir: posix.relative(dirOf(lockfile), p.dir) }))));
 }
@@ -337,24 +340,34 @@ function declaredFor(lockfile: string, ecosystem: PackageFact['ecosystem'], pack
  * installed for: what a person upgrades to be rid of a package they never
  * asked for, and whether the product runs with it at all. A framework runs
  * the product wherever it is declared (a Nuxt or SvelteKit project names its
- * own among what it develops with).
+ * own among what it develops with). And what holds it at its version in each
+ * lockfile: whether a newer one can be taken as things are, or something has
+ * to be changed first.
  *
  * @param read - The content of a file of the repository, by its path.
  */
-export async function whoBrings(advisories: readonly AdvisoryFact[], locked: readonly LockedPackageFact[], packages: readonly PackageFact[], read: (path: string) => Promise<string>): Promise<NonNullable<VulnerabilityLookup['broughtBy']>> {
+export async function whyThere(advisories: readonly AdvisoryFact[], locked: readonly LockedPackageFact[], packages: readonly PackageFact[], read: (path: string) => Promise<string>): Promise<Required<Pick<VulnerabilityLookup, 'broughtBy' | 'heldBy'>>> {
   const vulnerable = new Set(advisories.map((a) => `${a.ecosystem}:${a.package}@${a.version}`));
   const wanted = new Map<string, LockedPackageFact[]>();
   for (const pkg of locked) if (vulnerable.has(`${pkg.ecosystem}:${pkg.name}@${pkg.version}`)) addUnder(wanted, pkg.lockfile, pkg);
-  const out: Record<string, BroughtBy[]> = {};
+  const broughtBy: Record<string, BroughtBy[]> = {};
+  const heldBy: Record<string, HeldBy[]> = {};
   for (const [lockfile, pkgs] of wanted) {
     const { ecosystem } = pkgs[0]!;
-    const said = broughtBy(lockfile, await read(lockfile), declaredFor(lockfile, ecosystem, packages), new Set(pkgs.map((p) => `${p.name}@${p.version}`)));
-    for (const [id, own] of said) {
-      const its = own.map((o) => ({ ...o, development: o.development && frameworkOfPackage(o.name) === undefined, dir: under(dirOf(lockfile), o.dir), lockfile }));
-      out[`${ecosystem}:${id}`] = [...(out[`${ecosystem}:${id}`] ?? []), ...its];
+    const own = packagesOf(lockfile, ecosystem, packages);
+    const content = await read(lockfile);
+    const manager = packageManagerOf(lockfile, content);
+    for (const [id, { by, asked, overrides, standsIn }] of whyInstalled(lockfile, content, declaredBy(own, lockfile), new Set(pkgs.map((p) => `${p.name}@${p.version}`)))) {
+      const key = `${ecosystem}:${id}`;
+      const its = by.map((o) => ({ ...o, development: o.development && frameworkOfPackage(o.name) === undefined, dir: under(dirOf(lockfile), o.dir), lockfile }));
+      if (its.length > 0) broughtBy[key] = [...(broughtBy[key] ?? []), ...its];
+      const name = id.slice(0, id.lastIndexOf('@'));
+      const set = [...new Set([...overrides, ...own.flatMap((p) => (p.overrides ?? []).filter((o) => o.name === name).map((o) => o.range))])];
+      // What stands in for a package is changed where that is said, in no way that holds for another
+      if (!standsIn) heldBy[key] = [...(heldBy[key] ?? []), { lockfile, manager, ...(asked ? { asked } : {}), ...(set.length > 0 ? { overrides: set } : {}) }];
     }
   }
-  return out;
+  return { broughtBy, heldBy };
 }
 
 /** What a lookup asked, in a sentence: every surface that says what an analysis checked says this of one that asked. */

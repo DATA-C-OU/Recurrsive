@@ -372,6 +372,28 @@ describe('the HTML report', () => {
   });
 });
 
+describe('the changes to start with', () => {
+  const rule = 'dependency.known-vulnerability';
+  const step = { key: 'refresh', says: 'Take each to its fixed version <now>.', about: ['a'], run: { command: 'npm update', with: ['a'], dir: 'web' } };
+  const found = (name: string) => ({ id: `f-${name}`, title: 't', description: `\`${name}\` is old.`, severity: 'high', category: 'security', evidence: [], locations: [], metadata: { rule_id: rule, steps: [{ ...step, about: [name], run: { ...step.run, with: [name] } }] } });
+  const reported = (format: 'markdown' | 'html' | 'json'): string => generateReport(input(run, {
+    findings: [found('a'), found('b')] as never,
+    opportunities: [{ ...run.opportunities[0]!, status: 'proposed', tags: [rule], reasoning: { proposer: `rule:${rule}` } }],
+  }), format);
+
+  it('stand before what is wrong, each with what it is for and its command', () => {
+    const md = reported('markdown');
+    expect(md).toContain('**Start here**\n\n1. Take each to its fixed version <now>. For both findings, up to high. Run it in `web`.\n\n```\nnpm update a b\n```');
+    expect(md.indexOf('**Start here**')).toBeLessThan(md.indexOf('**What is wrong**'));
+    expect(reported('html')).toContain('<p class="label">Start here</p><ol><li>Take each to its fixed version &lt;now&gt;. For both findings, up to high. Run it in <code>web</code>.<pre class="code command">npm update a b</pre></li></ol>'.replace('</p><ol>', '</p>\n<ol>'));
+    expect(JSON.parse(reported('json')).opportunities.open[0].steps).toEqual([{ says: step.says, run: { command: 'npm update a b', dir: 'web' }, about: ['a', 'b'], finding_count: 2, severity: 'high' }]);
+  });
+
+  it('are not spoken of where there are none', () => {
+    expect(generateReport(input(run), 'markdown')).not.toContain('Start here');
+  });
+});
+
 describe('a debated verdict in the report', () => {
   const debate = {
     outcome: 'changed' as const,

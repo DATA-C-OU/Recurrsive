@@ -217,7 +217,11 @@ severe than its advisory, and as medium at most when development alone installs
 it. The version it names as the fix is the first one outside what
 every advisory of that package says is affected, and the database is asked
 about that version too, so it is not one with a known vulnerability of its
-own; where no such version exists the finding says so. The lookup sends the names and versions in the lockfiles and
+own; where no such version exists the finding says so. What to do is said once
+for many of them: the one command that takes every fix that what needs the
+packages allows already (`npm update a b c`, and the same for pnpm, yarn, bun,
+uv, Poetry, PDM and Go), then the dependencies to upgrade because they keep
+the others back. The lookup sends the names and versions in the lockfiles and
 nothing else, never a name under a scope your `.npmrc` keeps on a registry of
 its own, nor a Go module your builds take as private (`GOPRIVATE`); it is off unless you ask, for one run with the flag or for every run
 with `vulnerabilities: { lookup: true }` in `.recurrsive/config.json`. Read:

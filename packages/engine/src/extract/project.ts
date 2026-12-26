@@ -8,7 +8,7 @@ import yaml from 'js-yaml';
 import { parseConfigText } from './ts-parse.js';
 import type { ApiSpecFact, CiFact, ContainerFact, DocFact, EnvVarFact, LockedPackageFact, MigrationFact, PackageFact } from '@recurrsive/core';
 import type { InventoryEntry } from '../inventory.js';
-import { lockedPackages, lockfileEcosystem, record, type LockedPackage } from './lockfiles.js';
+import { lockedPackages, lockfileEcosystem, overridesIn, packageManagerOf, record, type LockedPackage } from './lockfiles.js';
 import { addUnder, inTextOrder, appendAll, isProgrammingLanguage } from '@recurrsive/core';
 import { Reading } from '../reading.js';
 
@@ -265,6 +265,11 @@ class Manifests {
     return this.lockedByLockfile.get(lockfile)!;
   }
 
+  /** The lockfile that governs a package, and what writes it. */
+  private withLock(lockfile: string | undefined): Pick<PackageFact, 'lockfile' | 'manager'> {
+    return lockfile ? { lockfile, manager: packageManagerOf(lockfile, this.byPath.get(lockfile)?.content ?? '') } : {};
+  }
+
   /** The peers each locked package asks for. */
   private peersIn(lockfile: string | undefined): Map<string, Set<string>> {
     const peers = new Map<string, Set<string>>();
@@ -304,7 +309,9 @@ class Manifests {
       scripts: record(json['scripts']),
       isWorkspaceRoot: json['workspaces'] !== undefined || this.pnpmWorkspaceDirs.has(dir),
       ...manifestEntries(dir, json, this.paths),
-      ...withLock(lockfile),
+      ...this.withLock(lockfile),
+      // pnpm's are in its lockfile
+      ...withOverrides([...overridesIn(json['overrides']), ...overridesIn(json['resolutions'])]),
       ...requiredAsPeer({ ...devDependencies, ...dependencies }, this.peersIn(lockfile)),
       ...peerConstraintsOn({ ...devDependencies, ...dependencies }, this.lockedIn(lockfile)),
     };
@@ -317,7 +324,7 @@ class Manifests {
       manifest: f.path, dir, ecosystem: 'pypi', ...(p.name ? { name: p.name } : {}), ...(p.version ? { version: p.version } : {}),
       private: false, dependencies: p.deps, devDependencies: p.dev, peerDependencies: {}, scripts: {}, isWorkspaceRoot: false,
       dependencyLines: declarationLines(f.content, [...Object.keys(p.deps), ...Object.keys(p.dev)]),
-      ...withLock(lockfileFor(dir, 'pypi', this.lockfiles)),
+      ...this.withLock(lockfileFor(dir, 'pypi', this.lockfiles)),
     };
   }
 
@@ -336,7 +343,7 @@ class Manifests {
       peerDependencies: {}, scripts: {}, isWorkspaceRoot: false,
       dependencyLines: declarationLines(f.content, Object.keys(deps)),
       // Fully pinned requirements act as their own lock.
-      ...withLock(lockfileFor(dir, 'pypi', this.lockfiles) ?? (pinned ? f.path : undefined)),
+      ...this.withLock(lockfileFor(dir, 'pypi', this.lockfiles) ?? (pinned ? f.path : undefined)),
     };
   }
 
@@ -351,7 +358,7 @@ class Manifests {
       manifest: f.path, dir, ecosystem: 'go', ...(name ? { name } : {}), private: false,
       dependencies: deps, devDependencies: {}, peerDependencies: {}, scripts: {}, isWorkspaceRoot: false,
       dependencyLines: declarationLines(f.content, Object.keys(deps)),
-      ...withLock(lockfileFor(dir, 'go', this.lockfiles)),
+      ...this.withLock(lockfileFor(dir, 'go', this.lockfiles)),
     };
   }
 }
@@ -402,9 +409,7 @@ function peerConstraintsOn(declared: Record<string, string>, locked: readonly Lo
   return Object.keys(out).length > 0 ? { peerConstraints: out } : {};
 }
 
-function withLock(lockfile: string | undefined): { lockfile?: string } {
-  return lockfile ? { lockfile } : {};
-}
+const withOverrides = (overrides: PackageFact['overrides'] & object): Pick<PackageFact, 'overrides'> => (overrides.length > 0 ? { overrides } : {});
 
 const ADR_PATH = /(^|\/)(adr|adrs|decisions|architecture[-_]decisions|decision-records)\/[^/]+\.(md|mdx|rst|txt)$/i;
 const ADR_FILE = /(^|\/)(adr[-_ ]?\d+[^/]*|\d{3,4}-[a-z0-9-]+)\.md$/i;

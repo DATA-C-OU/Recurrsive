@@ -59,6 +59,16 @@ they remain in the git history.
   dependencies it is installed for, and by way of what: that is the one to
   upgrade. What only development installs is medium at most, so it warns and
   does not fail the default gate; gates that failed on such a package pass now.
+- An opportunity of many findings starts with what settles many of them at once:
+  *Start here* gives the one command that takes every fix your packages allow
+  already, then the dependencies that keep others back, each with how many
+  findings it is for. In the dashboard, the command line, the reports, the API
+  (`steps`), MCP and the prompt for a coding agent. Packages to declare or to
+  take out have their command too. The effort counts such a change once.
+- Of a package installed in several versions, each is held to who it is there
+  for: the version another dependency brings no longer points at your own
+  declaration, nor counts as imported by the product. An override that holds a
+  package at a vulnerable version is named.
 - Lockfiles that were read as empty are read: pnpm's since version 11 (two
   documents in one file), npm's first version, and yarn's with every key in
   quotes. One that does not parse is named among the files not read.

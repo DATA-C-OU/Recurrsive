@@ -786,7 +786,15 @@ code imports the package (in Go, the part of it the advisory names), one step
 lower when it does not, and medium at most when development alone installs it.
 Of a package nobody imports, the lockfile says which of the project's own
 dependencies bring it (`broughtBy`: upwards from it through what each entry
-needs, the shortest way to each). Only the part of the
+needs, the shortest way to each), and in which versions it is asked for where
+the format keeps that (`heldBy`: pnpm's and uv's do not), with what an override
+sets. From that the rule says what brings the fix (`rules/upgrades.ts`): one
+command of the package manager when every range takes the fixed version, else
+the range, the dependency or the override that leaves it out. A finding carries
+its part of such a change (`metadata.steps`, `FixStep` in core), and an
+opportunity says each change once for all the findings it is for (`stepsOf`).
+Any rule may give its hits steps; the rules about undeclared and unused
+packages do. Only the part of the
 repository whose lockfile pins that version counts. The version to go to
 (`remedies`) is the first one outside the affected ranges of every advisory
 of the installed version (`firstVersionOutside`); that version is asked about

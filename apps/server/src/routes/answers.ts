@@ -10494,6 +10494,13 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     ],
     "description": "The issue it is tracked in; null when it is not."
    },
+   "steps": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/OpportunityStep"
+    },
+    "description": "What to do first, where one change is for several findings or a command makes it: the one that takes the most away first, by the severity of its findings summed."
+   },
    "cases": {
     "type": "array",
     "items": {
@@ -10517,9 +10524,68 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "ranking",
    "fix",
    "issue",
+   "steps",
    "cases",
    "case_count",
    "code_note"
+  ]
+ },
+ "OpportunityStep": {
+  "description": "One change that settles several findings of an opportunity, or that one command makes.",
+  "type": "object",
+  "properties": {
+   "says": {
+    "type": "string",
+    "description": "What to do, in a sentence or two."
+   },
+   "run": {
+    "type": [
+     "object",
+     "null"
+    ],
+    "properties": {
+     "command": {
+      "type": "string"
+     },
+     "dir": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "command",
+     "dir"
+    ],
+    "description": "The command that does it, and the directory of the project to run it in ('' for its own); null when it is done by hand."
+   },
+   "about": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "What it changes, by name: the packages."
+   },
+   "finding_count": {
+    "type": "number",
+    "description": "How many of the opportunity's findings it is for."
+   },
+   "severity": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info"
+    ],
+    "description": "As severe as the most severe of them."
+   }
+  },
+  "required": [
+   "says",
+   "run",
+   "about",
+   "finding_count",
+   "severity"
   ]
  },
  "OwnedApiKey": {

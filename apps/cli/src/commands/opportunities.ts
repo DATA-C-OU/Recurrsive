@@ -38,7 +38,7 @@ import {
   severityColor,
   severityBadge,
 } from '../output/terminal.js';
-import { printCases } from '../output/cases.js';
+import { printCases, printSteps } from '../output/cases.js';
 import { wholeNumber } from '../options.js';
 
 // ---------------------------------------------------------------------------
@@ -162,13 +162,14 @@ function printBasis(opp: Opportunity, ranking?: Ranking): void {
 }
 
 /**
- * An opportunity in full, in the order its page in the dashboard has: what is
- * wrong with the code of each place, how to fix it, the decision, then what
+ * An opportunity in full, in the order its page in the dashboard has: what to
+ * change first, what is wrong with the code of each place, how to fix it, the decision, then what
  * it rests on, how the fix is verified and the model's reading when there is
  * one.
  */
 function printDetail(opp: Opportunity, cases: OpportunityCases, ranking?: Ranking): void {
   printSummary(opp, ranking);
+  printSteps(cases);
 
   if (cases.cases.length > 0) {
     printCases(cases);

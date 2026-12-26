@@ -1,7 +1,7 @@
 {
  "made": {
   "on": "2026-12-25",
-  "by": "495940015e",
+  "by": "e6752cf28e",
   "cores": 4
  },
  "example": {
@@ -12,7 +12,7 @@
    "repository": "https://github.com/OWASP/NodeGoat",
    "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8"
   },
-  "analyzed_at": "2026-12-25T21:50:39.109Z",
+  "analyzed_at": "2026-12-25T23:23:48.867Z",
   "findings": 8,
   "rules": 55,
   "gate": {
@@ -1217,7 +1217,7 @@
     "confidence": 0.79,
     "rank": 4,
     "formula": "severity 4 (4 locations) × confidence 79% ÷ 1 hour of effort = 3.16",
-    "hours": 0.7,
+    "hours": 0.4,
     "why": "Unused dependencies add install time, image size and supply-chain exposure (every package can run install scripts) for no benefit.",
     "fix": "Remove them (confirm with a clean install and test run), or move build-only tools to devDependencies.",
     "found": 1,
@@ -1801,7 +1801,7 @@
    "commit": "c5cb68a708",
    "files": 111,
    "lines": 1837,
-   "seconds": 1.8,
+   "seconds": 1.7,
    "findings": 8,
    "opportunities": 5
   },
@@ -1837,7 +1837,7 @@
    "commit": "2ce4a9b3f6",
    "files": 1500,
    "lines": 71304,
-   "seconds": 7.7,
+   "seconds": 7.6,
    "findings": 121,
    "opportunities": 29
   },
@@ -1846,10 +1846,10 @@
    "what": "this product, by itself",
    "language": "TypeScript",
    "repository": "https://github.com/DATA-C-OU/Recurrsive",
-   "commit": "495940015e",
+   "commit": "e6752cf28e",
    "files": 1204,
-   "lines": 100383,
-   "seconds": 17.5,
+   "lines": 100564,
+   "seconds": 16.7,
    "findings": 5,
    "opportunities": 2
   }

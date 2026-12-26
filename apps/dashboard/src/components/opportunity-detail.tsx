@@ -20,6 +20,7 @@ import { keyShown, moveKey, moveLabel, RejectForm, sayDecided, takeBack } from '
 import { EvidenceCommits } from '@/components/evidence-commits';
 import { FixWith } from '@/components/fix-with';
 import { Opens, Rows, RowSummary } from '@/components/opens';
+import { Steps } from '@/components/steps';
 import {
   CLOSED_STATUSES,
   STATUS_MOVES,
@@ -612,12 +613,15 @@ export default function OpportunityDetail({
   titled?: boolean;
 }) {
   const under = titled ? 1 : 2;
+  // One a server of an earlier version answers has none
+  const steps = o.steps ?? [];
   // Read in this order everywhere; where there is room the decision stands beside what it is about, and stays in sight
   return (
     <article className="@container space-y-6" aria-label={o.title}>
       <Head opportunity={o} titled={titled} />
       <div className="grid gap-x-8 gap-y-6 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-6 @4xl:col-start-1">
+          {steps.length > 0 && <Part under={under} title="Start here"><Steps steps={steps} count={o.case_count ?? 0} /></Part>}
           <WhatIsWrong opportunity={o} under={under} />
           <Part under={under} title="How to fix it"><HowToFix opportunity={o} /></Part>
         </div>

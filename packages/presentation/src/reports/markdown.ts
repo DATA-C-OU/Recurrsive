@@ -10,7 +10,7 @@
 
 import { appendAll, OPPORTUNITY_KINDS, placeCount, placeName, plural, counted } from '@recurrsive/core';
 import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
-import { caseLines } from '../cases.js';
+import { caseLines, stepLines } from '../cases.js';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
   BRIEF_ATTRIBUTION, closedLine, debateLine, detailedLine, effortLine, EXPLANATION_ATTRIBUTION, gateThresholdText, healthLine, impactLines,
@@ -119,6 +119,7 @@ function opportunity(o: ReportOpportunity): string[] {
     '',
     `**Priority:** ${priorityLine(o)}`,
     '',
+    ...block('**Start here**', stepLines(o)),
     // With its cases, what is wrong is said beside the code; without them (nothing found now), as it was stated
     ...(o.cases.length > 0 ? [`**What is wrong**${o.case_count > o.cases.length ? ` (${counted(o.cases.length)} of ${counted(o.case_count)})` : ''}`, '', ...caseLines(o)] : [...labelledStatements('Problem', o.problem), '']),
     `**Recommendation:** ${o.recommendation}`,

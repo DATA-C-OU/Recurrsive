@@ -31,7 +31,7 @@ import { applySuppressions, type SuppressionResult } from './suppressions.js';
 import { coverageOf, type AnalysisCoverage } from './coverage.js';
 import { FileFactCache } from './fact-cache.js';
 import { decideVulnerabilityLookup, gateRulesOf, projectConfigOf, vulnerabilityChoice } from './project-config.js';
-import { describeLookup, lookupVulnerabilities, osvSource, privateModules, privateScopes, whoBrings, type AdvisorySource } from './vulnerabilities.js';
+import { describeLookup, lookupVulnerabilities, osvSource, privateModules, privateScopes, whyThere, type AdvisorySource } from './vulnerabilities.js';
 import { buildOpportunities, rankOpportunities } from '@recurrsive/opportunities';
 import type { ImpactEstimator, ReconcileScope } from '@recurrsive/opportunities';
 import { extractFacts } from './facts.js';
@@ -241,7 +241,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
   if (advisories) {
     stage('extract', `Asking ${advisories.name} about ${plural(facts.lockedPackages.length, 'installed package')}`);
     const found = await lookupVulnerabilities(facts.lockedPackages, advisories, { scopes: privateScopes(await npmrcsOf(facts)), modules: privateModules(await buildsOf(facts)) });
-    facts.vulnerabilities = { ...found, broughtBy: await whoBrings(found.advisories, facts.lockedPackages, facts.packages, (path) => readFile(join(facts.root, path), 'utf8')) };
+    facts.vulnerabilities = { ...found, ...await whyThere(found.advisories, facts.lockedPackages, facts.packages, (path) => readFile(join(facts.root, path), 'utf8')) };
   }
 
   stage('graph', 'Building knowledge graph');

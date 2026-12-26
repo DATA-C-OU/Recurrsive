@@ -12,6 +12,7 @@
 
 import { appendAll, evidenceLines, OPPORTUNITY_KINDS, placeCount, placeName, placeShown, plural, pointsAt, type PlaceWithCode, counted } from '@recurrsive/core';
 import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
+import { stepIsFor } from '@recurrsive/opportunities';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
   BRIEF_ATTRIBUTION, closedLine, debateLine, detailedLine, effortLine, EXPLANATION_ATTRIBUTION, gateThresholdText, healthLine, impactLines,
@@ -45,6 +46,7 @@ const CSS = `
 ${SEVERITIES.map((s) => `.sev-${s} { color: var(--rc-severity-${s}); }`).join('\n')}
 .meta { color: var(--rc-text-secondary); font-size: 0.85rem; margin-bottom: 0.6rem; }
 .case { margin: 0 0 1rem; }
+.command { padding: 0.5rem 0.8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .code span { display: block; width: max-content; min-width: 100%; padding-right: 1rem; border-left: 2px solid transparent; }
 .code .marked { border-left-color: var(--rc-code-mark); background: color-mix(in oklab, var(--rc-code-mark) 10%, transparent); }
 .code .gap { color: var(--rc-text-secondary); padding-left: 1rem; }
@@ -142,6 +144,12 @@ function casesHtml(o: ReportOpportunity): string[] {
   ];
 }
 
+/** What to change first: each step with what it is for, and its command. */
+function stepsHtml(o: ReportOpportunity): string[] {
+  if (o.steps.length === 0) return [];
+  return ['<p class="label">Start here</p>', `<ol>${o.steps.map((step) => `<li>${inline([step.says, stepIsFor(step, o.case_count)].filter(Boolean).join(' '))}${step.run?.dir ? ` Run it in <code>${esc(step.run.dir)}</code>.` : ''}${step.run ? `<pre class="code command">${esc(step.run.command)}</pre>` : ''}</li>`).join('')}</ol>`];
+}
+
 function opportunity(o: ReportOpportunity): string {
   const severity = SEVERITY_CLASS.has(o.severity) ? o.severity : 'info';
   const parts = [
@@ -149,6 +157,7 @@ function opportunity(o: ReportOpportunity): string {
     `<h3>${o.ranking.rank}. ${esc(o.title)}</h3>`,
     `<p class="meta"><span class="badge sev-${severity}">${esc(o.severity)}</span> ${esc(OPPORTUNITY_KINDS[o.type].one)} · ${esc(o.category)} · confidence ${Math.round(o.confidence * 100)}% · ${esc(o.status.replace(/_/g, ' '))} · <code>${esc(o.id)}</code></p>`,
     `<p><span class="label">Priority:</span> ${esc(priorityLine(o))}</p>`,
+    ...stepsHtml(o),
     ...(o.cases.length > 0 ? casesHtml(o) : problemHtml(o.problem)),
     `<p><span class="label">Recommendation:</span> ${inline(o.recommendation)}</p>`,
   ];

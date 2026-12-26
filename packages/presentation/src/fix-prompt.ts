@@ -14,7 +14,7 @@
  */
 
 import { namesOf, placeCount, placeName, placeShown, plural, wayShown, type Opportunity } from '@recurrsive/core';
-import { isClosed, ruleOf, type OpportunityCase, type OpportunityCases } from '@recurrsive/opportunities';
+import { isClosed, ruleOf, stepIsFor, type OpportunityCase, type OpportunityCases } from '@recurrsive/opportunities';
 import { problemStatements, verdictWords } from './reports/index.js';
 
 /** Characters a prompt has, at most, as text and as part of an address. */
@@ -59,7 +59,7 @@ function caseLine({ statement, locations }: OpportunityCase, most: number, readi
  *
  * @param commit - The commit the opportunity was found at, when it is known.
  */
-export function fixPrompt(opportunity: Opportunity, { cases, case_count: count }: OpportunityCases, commit?: string | null): string | null {
+export function fixPrompt(opportunity: Opportunity, { steps, cases, case_count: count }: OpportunityCases, commit?: string | null): string | null {
   if (isClosed(opportunity)) return null;
   const o = opportunity;
   const readings = new Map((o.explanation?.findings ?? []).filter((f) => f.verdict !== 'confirmed').map((f) => [f.location, `a language model read it as ${verdictWords(f.verdict).toLowerCase()}`]));
@@ -67,7 +67,10 @@ export function fixPrompt(opportunity: Opportunity, { cases, case_count: count }
   const total = cases.length > 0 ? count : lines.length;
   const plan = o.explanation?.steps ?? [];
 
-  const text = (shown: number, withPlan: boolean): string => [
+  // A command is given whole or not at all: cut short it would do something else
+  const start = steps.map((step) => `- ${[step.says, stepIsFor(step, count)].filter(Boolean).join(' ')}${step.run ? ` Run${step.run.dir ? ` in ${step.run.dir}` : ''}: ${step.run.command}` : ''}`);
+
+  const text = (shown: number, withPlan: boolean, changes = start.length): string => [
     'Fix this in the repository you are in, and check the fix before you stop.',
     '',
     `# ${o.title}`,
@@ -82,6 +85,7 @@ export function fixPrompt(opportunity: Opportunity, { cases, case_count: count }
     '',
     '## How to fix it',
     o.recommendation,
+    ...(changes > 0 ? ['Start with these, each for all it names at once; then see what is left:', ...start.slice(0, changes)] : []),
     ...(withPlan ? ['A plan a language model wrote for this project, to check before following it:', ...plan.map((s, i) => `${i + 1}. ${s}`)] : []),
     '',
     '## How to work',
@@ -92,9 +96,12 @@ export function fixPrompt(opportunity: Opportunity, { cases, case_count: count }
     '5. Say what you changed, what you ran, and what is left. The next analysis verifies the fix.',
   ].join('\n');
 
-  // The plan is worth more than the last places, and less than the first of them
-  const withPlan = plan.length > 0 && fits(text(Math.min(3, lines.length), true));
+  // The changes for many findings and the plan are worth more than the last places, and less than the first of them
+  const few = Math.min(3, lines.length);
+  let changes = start.length;
+  while (changes > 0 && !fits(text(few, false, changes))) changes--;
+  const withPlan = plan.length > 0 && fits(text(few, true, changes));
   let shown = lines.length;
-  while (shown > 1 && !fits(text(shown, withPlan))) shown--;
-  return text(shown, withPlan);
+  while (shown > 1 && !fits(text(shown, withPlan, changes))) shown--;
+  return text(shown, withPlan, changes);
 }

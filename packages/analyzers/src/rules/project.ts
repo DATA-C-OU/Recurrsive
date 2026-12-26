@@ -5,10 +5,12 @@
 
 import { posix } from 'node:path';
 import { addUnder, appendAll, inVersionRanges, isProgrammingLanguage, largest, packageIsDirectory, plural, routeName, versionBefore, inTextOrder, counted, listed } from '@recurrsive/core';
-import type { AdvisoryFact, BroughtBy, EndpointFact, EnvVarFact, FactLocation, FileFact, PackageFact, ProjectFacts, Severity, UnreadSettingFact } from '@recurrsive/core';
+import type { AdvisoryFact, BroughtBy, EndpointFact, EnvVarFact, FactLocation, FileFact, FixStep, PackageFact, ProjectFacts, Severity, UnreadSettingFact } from '@recurrsive/core';
 import type { FactIndex, NotAssessed, RepositoryFacts, Rule, RuleHit } from './framework.js';
 import { answers, byLanguage, dependencyLoc, fileLoc, IMPORTING_LANGUAGES, perFile, SERVER_FRAMEWORKS, unreadFiles, wholeFile } from './framework.js';
+import { declares, removes } from './package-managers.js';
 import { BODY_CHECKS_READ, bodyChecked, type Answer } from './passes.js';
+import { upgradeSteps } from './upgrades.js';
 import semver from 'semver';
 
 const IMPLICIT_RUNTIME_DEPS = new Set([
@@ -200,18 +202,24 @@ function reachOf(facts: RepositoryFacts, ix: FactIndex, advisories: readonly Adv
   const governed = (p: PackageFact | undefined): boolean => p === undefined || (p.lockfile === undefined && ecosystem !== 'go') || lockfiles.has(ecosystem === 'go' ? p.manifest : p.lockfile!);
   const modules = ecosystem === 'go' ? facts.packages.filter((p) => p.ecosystem === 'go').sort((a, b) => b.dir.length - a.dir.length) : [];
   const packageOf = (file: string): PackageFact | undefined => (ecosystem === 'go' ? modules.find((m) => m.dir === '' || file.startsWith(`${m.dir}/`)) : ix.packageOf(file));
+  const by = facts.vulnerabilities?.broughtBy?.[`${ecosystem}:${name}@${version}`] ?? [];
+  const declares = (p: PackageFact): boolean => [...Object.keys(p.dependencies), ...Object.keys(p.devDependencies)].some(named);
+  // Of a package installed in several versions, the one a package declares and imports is the one the lockfile gives it; the others are there for somebody else
+  const itsOwn = (p: PackageFact): boolean => by.length === 0 || by.some((b) => b.path.length === 1 && b.dir === p.dir);
   // The rule reads the lockfile whatever the code is written in; the imports say more where code was read, and nothing where it was not
   const importing = (of: string) => ix.facts.imports.filter((i) => i.packageName !== undefined && same(i.packageName, of) && governed(packageOf(i.file)));
-  const imports = importing(name);
+  const imports = importing(name).filter((i) => {
+    const p = packageOf(i.file);
+    return p === undefined || !declares(p) || itsOwn(p);
+  });
   const unread = unreadFiles(facts, IMPORTING_LANGUAGES[ecosystem]).filter((f) => f.role === 'source' && governed(packageOf(f.path))).length;
   const productFiles = [...new Set(imports.filter((i) => ix.isProduct(i.file)).map((i) => i.file))].sort();
   const imported = new Set(imports.filter((i) => ix.isProduct(i.file)).map((i) => i.specifier));
   const elsewhere = productFiles.length === 0 ? [] : advisories.filter((a) => a.parts !== undefined && !a.parts.some((part) => imported.has(part)));
   const met = advisories.filter((a) => !elsewhere.includes(a));
   const indirect = pins.length > 0 && pins.every((p) => p.indirect === true);
-  const declaring = facts.packages.filter((p) => !indirect && p.ecosystem === ecosystem && governed(p) && [...Object.keys(p.dependencies), ...Object.keys(p.devDependencies)].some(named));
+  const declaring = facts.packages.filter((p) => !indirect && p.ecosystem === ecosystem && governed(p) && declares(p) && itsOwn(p));
 
-  const by = facts.vulnerabilities?.broughtBy?.[`${ecosystem}:${name}@${version}`] ?? [];
   const holdsTestsAlone = (dir: string): boolean => {
     // With the packages inside it, which use what the one around them installs
     const its = facts.files.filter((f) => dir === '' || f.path.startsWith(`${dir}/`)).map((f) => f.role);
@@ -249,7 +257,7 @@ function reachOf(facts: RepositoryFacts, ix: FactIndex, advisories: readonly Adv
   const locations = declaring.length > 0
     ? declaring.map((p) => dependencyLoc(p, Object.keys({ ...p.dependencies, ...p.devDependencies }).find(named)!))
     : pins.map((l) => fileLoc(l.lockfile, l.line ?? 1));
-  return { reach, said, locations, productFiles, met, elsewhere, bringing: nearestFirst(ships.length > 0 ? shipsForAnother : forAnother).map((b) => b.name) };
+  return { reach, said, locations, productFiles, met, elsewhere, declaring, bringing: nearestFirst(ships.length > 0 ? shipsForAnother : forAnother).map((b) => b.name) };
 }
 
 /** What a vulnerability is worth here: its own severity in the product, one step less where the product only installs it, and no more than a warning where development alone does. */
@@ -296,21 +304,28 @@ function knownVulnerabilities(facts: RepositoryFacts, ix: FactIndex): RuleHit[] 
   }
   return [...installed].flatMap(([key, advisories]): RuleHit[] => {
     const { ecosystem, package: name, version } = advisories[0]!;
-    const { reach, said, locations, productFiles, met, elsewhere, bringing } = reachOf(facts, ix, advisories);
+    const { reach, said, locations, productFiles, met, elsewhere, declaring, bringing } = reachOf(facts, ix, advisories);
     if (locations.length === 0) return [];
     // an advisory that states no severity is taken as medium, the rule's own
     const worst = (of: readonly AdvisoryFact[]): Severity[] => of.map((a) => a.severity ?? 'medium').sort((a, b) => BY_SEVERITY.indexOf(b) - BY_SEVERITY.indexOf(a)).slice(0, 1);
     // What the product does not import the part of counts as what it does not import
     const severity = [...worst(met).map((s) => severityFor(reach, s)), ...worst(elsewhere).map((s) => STEP_DOWN[s])].sort((a, b) => BY_SEVERITY.indexOf(b) - BY_SEVERITY.indexOf(a))[0]!;
-    const fix = fixOf(advisories, version, facts.vulnerabilities?.remedies?.[key]);
+    const remedy = facts.vulnerabilities?.remedies?.[key];
+    const fix = fixOf(advisories, version, remedy);
+    // Only a version that fixes all of them settles the finding
+    const { steps, overrides } = remedy
+      ? upgradeSteps({ ecosystem, name, version, fixed: asWritten(ecosystem, remedy.version) }, facts.vulnerabilities?.heldBy?.[key] ?? [], { broughtBy: facts.vulnerabilities?.broughtBy?.[key] ?? [], declaring, packages: facts.packages })
+      : { steps: [], overrides: [] };
+    const held = overrides.length > 0 ? ` An override holds it at ${listed(overrides.map((o) => `\`${o}\``))}: the fix has to be set there.` : '';
     const spelled = [...met, ...elsewhere].slice(0, ADVISORIES_NAMED).map((a) => `${a.id}${a.severity ? ` (${a.severity})` : ''}: ${a.summary}`).join('; ');
     const more = advisories.length > ADVISORIES_NAMED ? `; and ${counted(advisories.length - ADVISORIES_NAMED)} more` : '';
     return [{
       key,
-      message: `\`${name}\` ${version} has ${plural(advisories.length, 'known vulnerability', 'known vulnerabilities')}: ${spelled}${more}. ${fix.sentence} Here, ${said}.`,
+      message: `\`${name}\` ${version} has ${plural(advisories.length, 'known vulnerability', 'known vulnerabilities')}: ${spelled}${more}. ${fix.sentence} Here, ${said}.${held}`,
       locations,
       severity,
       problems: 1, // one package to upgrade, however many advisories it closes
+      steps,
       data: {
         package: name, version, ecosystem, reach, ...(fix.version ? { fixed_in: fix.version } : {}),
         ...(bringing.length > 0 ? { installed_for: bringing.slice(0, IMPORTERS_LISTED) } : {}),
@@ -319,6 +334,54 @@ function knownVulnerabilities(facts: RepositoryFacts, ix: FactIndex): RuleHit[] 
       },
     }];
   });
+}
+
+/**
+ * How packages a manifest leaves out are declared: at the version the
+ * lockfile installs, which is the one the code runs with today. A package
+ * the lockfile does not install, or installs in several versions, is left
+ * for a person to look at: a name that is only imported may be nobody's yet,
+ * or somebody else's.
+ */
+function declaringSteps(facts: RepositoryFacts, manifest: string, names: readonly string[]): FixStep[] {
+  const p = facts.packages.find((x) => x.manifest === manifest);
+  const installed = names.flatMap((name) => {
+    const versions = new Set(facts.lockedPackages.filter((l) => l.lockfile === p?.lockfile && l.name === name).map((l) => l.version));
+    return versions.size === 1 ? [{ name, version: [...versions][0]! }] : [];
+  });
+  const run = p?.manager && installed.length > 0 ? declares(p.manager, installed, p.dir) : undefined;
+  return run ? [{ key: `declare:${manifest}`, says: `Declare ${installed.length < names.length ? 'those the lockfile installs already' : 'them'} in \`${manifest}\`, at the version that is installed today.`, about: installed.map((i) => i.name), run }] : [];
+}
+
+/**
+ * What tells whether a package uses a dependency it declares: imports of it,
+ * its name in a script, a stylesheet or a tool's configuration, JSX, another
+ * dependency that needs it as a peer, or that a framework loads it. Undefined
+ * for a package that imports nothing: its imports were then not seen.
+ */
+function usesIn(facts: ProjectFacts, ix: FactIndex): (p: PackageFact) => ((dependency: string) => boolean) | undefined {
+  const dirOf = (file: string): string => ix.files.get(file)?.packageDir ?? '';
+  const under = (pairs: ReadonlyArray<readonly [dir: string, name: string]>): Map<string, Set<string>> => {
+    const out = new Map<string, Set<string>>();
+    for (const [dir, name] of pairs) out.set(dir, (out.get(dir) ?? new Set()).add(name));
+    return out;
+  };
+  const imported = under(facts.imports.flatMap((i) => (i.packageName ? [[dirOf(i.file), i.packageName] as const] : [])));
+  // Named, not imported: it is used, and is no sign that this package's imports were read
+  const named = under((facts.packagesNamed ?? []).map(({ file, name }) => [dirOf(file), name]));
+  // JSX compiles to calls into its runtime, which no file imports by name: the package the nearest tsconfig or jsconfig
+  // names (jsxImportSource), react when none does. A package with JSX files uses that one.
+  const runtimes = [...(facts.jsxRuntimes ?? [])].sort((a, b) => b.dir.length - a.dir.length);
+  const jsx = under(facts.files.filter((f) => /\.[jt]sx$/.test(f.path)).map((f) => [f.packageDir ?? '', runtimes.find((r) => r.dir === '' || f.path.startsWith(`${r.dir}/`))?.source ?? 'react']));
+  return (p) => {
+    const its = imported.get(p.dir);
+    if (!its) return undefined;
+    const scripts = Object.values(p.scripts).join(' ');
+    return (d) => its.has(d) || named.get(p.dir)?.has(d) === true || jsx.get(p.dir)?.has(d) === true || scripts.includes(d)
+      || d.startsWith('@types/') || IMPLICIT_RUNTIME_DEPS.has(d) || p.dependencies[d]!.startsWith('workspace:')
+      // A dependency an imported package needs as a peer (langchain's CSV loader loads d3-dsv) is used through it
+      || (p.requiredAsPeerBy?.[d] ?? []).some((dependent) => its.has(dependent));
+  };
 }
 
 export const dependencyRules: Rule[] = [
@@ -334,7 +397,7 @@ export const dependencyRules: Rule[] = [
     basis: 'An advisory database (osv.dev) lists the exact version a lockfile installs as affected. Run only when the analysis asks for the lookup: it sends the names and versions of what the lockfiles install, and nothing else, to that database; names under a scope the project keeps on a registry of its own, and the modules its builds take as private (GOPRIVATE), are not sent. The version named as the fix is the first one outside what every advisory of the package says is affected, and the database was asked about that version too; what else changes in it is not checked. Whether the vulnerable part of a package is reached is not traced: a finding says whether the product imports the package, and else which dependency of the project\'s own it is installed for, as the lockfile has it. It is one step less severe than its advisory when the product does not import it, and medium at most when development alone installs it. In Go, whose advisories name the packages of a module at fault, importing others of it does not count as importing it; the standard library is not asked about',
     rationale: 'A published vulnerability is one attackers have read too. Which ones matter depends on whether the code runs in the product: a flaw in a package the product imports can be reached from its inputs, one in a build tool mostly cannot.',
     fix: 'Upgrade to the version the finding names, at the line it points to, and run the tests: it is the first version the advisories say is not affected, and a later one of the same major version does as well. For a package installed for another one, upgrade the one the finding says brings it in, or set the fixed version with the package manager\'s override (`overrides`, `pnpm.overrides`, `resolutions`; in Go, `go get module@version`). Where no fix is named, read the advisory for a workaround, or replace the package.',
-    // one occurrence is one place a version is set. Most are transitive and move together when the package that brings them in is upgraded; an upgrade across a major version takes longer than this says
+    // counted in changes (`steps`): one command for many packages, one upgrade for what it brings; an upgrade across a major version takes longer than this says
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
     check: (facts, ix) => knownVulnerabilities(facts, ix),
   },
@@ -381,6 +444,7 @@ export const dependencyRules: Rule[] = [
       }
       return [...byManifest.entries()].map(([manifest, list]) => ({
         key: manifest,
+        steps: declaringSteps(facts, manifest, list.map((x) => x.pkg)),
         message: `${manifest} does not declare ${list.map((x) => `\`${x.pkg}\``).join(', ')}, imported by ${plural(new Set(list.flatMap((x) => x.locs.map((l) => l.file))).size, 'file')}.`,
         locations: list.flatMap((x) => x.locs.map((l) => l.loc)),
         data: { manifest, packages: list.map((x) => x.pkg) },
@@ -407,42 +471,20 @@ export const dependencyRules: Rule[] = [
         : undefined;
     },
     check: (facts, ix) => {
-      const used = new Map<string, Set<string>>();
-      const named = new Map<string, Set<string>>();
-      for (const imp of facts.imports) {
-        if (!imp.packageName) continue;
-        const dir = ix.files.get(imp.file)?.packageDir ?? '';
-        used.set(dir, (used.get(dir) ?? new Set()).add(imp.packageName));
-      }
-      for (const { file, name } of facts.packagesNamed ?? []) {
-        const dir = ix.files.get(file)?.packageDir ?? '';
-        // Named, not imported: it is used, and is no sign that this package's imports were read
-        named.set(dir, (named.get(dir) ?? new Set()).add(name));
-      }
-      // JSX compiles to calls into its runtime, which no file imports by name: the package the nearest tsconfig or jsconfig
-      // names (jsxImportSource), react when none does. A package with JSX files uses that one.
-      const runtimes = [...(facts.jsxRuntimes ?? [])].sort((a, b) => b.dir.length - a.dir.length);
-      const runtimeOf = (file: string): string => runtimes.find((r) => r.dir === '' || file.startsWith(`${r.dir}/`))?.source ?? 'react';
-      const jsxUses = new Map<string, Set<string>>();
-      for (const f of facts.files.filter((x) => /\.[jt]sx$/.test(x.path))) {
-        const dir = f.packageDir ?? '';
-        jsxUses.set(dir, (jsxUses.get(dir) ?? new Set()).add(runtimeOf(f.path)));
-      }
-      const hits: RuleHit[] = [];
-      for (const p of facts.packages) {
-        if (p.ecosystem !== 'npm' || p.isWorkspaceRoot || unreadFiles(facts, IMPORTING_LANGUAGES.npm, p.dir).length > 0) continue;
-        const u = used.get(p.dir) ?? new Set<string>();
-        const scripts = Object.values(p.scripts).join(' ');
-        // A dependency an imported package needs as a peer (langchain's CSV loader loads d3-dsv) is used through it
-        const neededByImported = (d: string): boolean => (p.requiredAsPeerBy?.[d] ?? []).some((dependent) => u.has(dependent));
-        const unused = Object.keys(p.dependencies).filter((d) => !u.has(d) && !named.get(p.dir)?.has(d) && !d.startsWith('@types/') && !IMPLICIT_RUNTIME_DEPS.has(d)
-          && !scripts.includes(d) && !p.dependencies[d]!.startsWith('workspace:') && !neededByImported(d) && !jsxUses.get(p.dir)?.has(d));
-        if (unused.length && u.size > 0) {
+      const usedIn = usesIn(facts, ix);
+      return facts.packages.flatMap((p): RuleHit[] => {
+        if (p.ecosystem !== 'npm' || p.isWorkspaceRoot || unreadFiles(facts, IMPORTING_LANGUAGES.npm, p.dir).length > 0) return [];
+        const isUsed = usedIn(p);
+        const unused = isUsed ? Object.keys(p.dependencies).filter((d) => !isUsed(d)) : [];
+        if (unused.length === 0) return [];
+        const run = p.manager && removes(p.manager, unused, p.dir);
+        return [{
+          key: p.manifest, message: `${p.manifest} declares ${unused.map((d) => `\`${d}\``).join(', ')} but no file in the package imports them.`, data: { packages: unused },
           // One location per dependency, on the line that declares it
-          hits.push({ key: p.manifest, message: `${p.manifest} declares ${unused.map((d) => `\`${d}\``).join(', ')} but no file in the package imports them.`, locations: unused.map((d) => dependencyLoc(p, d)), data: { packages: unused } });
-        }
-      }
-      return hits;
+          locations: unused.map((d) => dependencyLoc(p, d)),
+          ...(run ? { steps: [{ key: `remove:${p.manifest}`, says: `Take them out of \`${p.manifest}\`, once you know that nothing loads them by name.`, about: unused, run }] } : {}),
+        }];
+      });
     },
   },
   {

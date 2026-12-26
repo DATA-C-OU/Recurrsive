@@ -875,6 +875,9 @@ export interface AccessibilityFact {
 
 export type Ecosystem = 'npm' | 'pypi' | 'go';
 
+/** What writes a lockfile, and whose commands change what it installs. Yarn's first version (`yarn-classic`) and the later ones do not take the same commands. */
+export type PackageManager = 'npm' | 'pnpm' | 'yarn' | 'yarn-classic' | 'bun' | 'poetry' | 'uv' | 'pdm' | 'pipenv' | 'pip' | 'go';
+
 /**
  * A package a lockfile installs, at the version it pins: what is installed,
  * as far as the repository says. A manifest says which versions would do; a
@@ -945,6 +948,18 @@ export interface VulnerabilityLookup {
   remedies?: Record<string, { version: string; clean: boolean }>;
   /** For each vulnerable package version (as above), the project's own dependencies it is installed for. Absent for one whose lockfile does not say. */
   broughtBy?: Record<string, BroughtBy[]>;
+  /** For each vulnerable package version (as above), what keeps it at that version in each lockfile that installs it: what a change of version has to agree with. */
+  heldBy?: Record<string, HeldBy[]>;
+}
+
+/** Why a lockfile installs the version of a package that it does. */
+export interface HeldBy {
+  lockfile: string;
+  manager: PackageManager;
+  /** The versions the packages that need it ask for, as each writes them. Absent where the lockfile does not say (pnpm's and uv's do not). */
+  asked?: string[];
+  /** The versions the project sets for it whatever is asked (`overrides`, `resolutions`). */
+  overrides?: string[];
 }
 
 /** A dependency the project declares itself, by which an installed package is there. */
@@ -978,6 +993,10 @@ export interface PackageFact {
   scripts: Record<string, string>;
   /** Lockfile governing this package (own dir or an ancestor workspace root). */
   lockfile?: string;
+  /** What writes that lockfile. */
+  manager?: PackageManager;
+  /** Versions the manifest sets for packages whoever asks for them (npm's `overrides`, yarn's `resolutions`), each with the package it is for. */
+  overrides?: Array<{ name: string; range: string }>;
   /** Declared dependencies that another declared dependency needs as a peer, per its lockfile entry (`d3-dsv` → [`langchain`]). */
   requiredAsPeerBy?: Record<string, string[]>;
   /** For a declared dependency, every package the lockfile installs that names it as a peer, and the range it accepts (`eslint` → eslint-plugin-react@7.37.5 accepts `^9.7`): what an upgrade must satisfy. */
