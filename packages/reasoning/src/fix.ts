@@ -164,7 +164,7 @@ function outsideWhatWasShown(edits: readonly LineEdit[], shown: ReadonlyMap<stri
     if (!its) return [`${file} is not one of the files shown`];
     // What is put between two lines stands beside one that was shown; stretches that meet are one
     const [first, last] = to < from ? [Math.max(1, from - 1), Math.max(1, from - 1)] : [from, to];
-    if (!its.stretches.some(([a, b]) => first >= a && last <= b)) return [`lines ${from} to ${to} of ${file} were not all shown`];
+    if (!its.stretches.some(([a, b]) => first >= a && last <= b)) return [`${file}: lines ${from} to ${to} were not all shown`];
     return REDACTED.test(text) ? [`the text for ${file} holds a redacted credential`] : [];
   });
 }
