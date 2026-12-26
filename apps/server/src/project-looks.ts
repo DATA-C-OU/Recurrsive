@@ -33,8 +33,8 @@ export interface Remembered {
   tookMs?: number;
   /** When an analysis the server started by itself was last left to be explained by a model. */
   explainedAt?: number;
-  /** The code and version whose analysis failed, and when. */
-  failed?: { of: string; at: number };
+  /** The code and version whose analysis failed, when, and what was said of it. */
+  failed?: { of: string; at: number; look: Omit<Look, 'at'> };
 }
 
 /** A look as it is kept, with what is remembered beside it. */
@@ -52,4 +52,15 @@ export async function lookOf(projectId: string): Promise<Look | null> {
 /** Of every project, by its id. */
 export async function allLooks(): Promise<ReadonlyMap<string, Look>> {
   return new Map((await store.entries<KeptLook>(LOOKS)).map(([id, { look }]) => [id, look]));
+}
+
+/**
+ * What a look says now. An analysis that went well after it (a person's, a
+ * push's) answers what it asked for or warned of: a repository that was
+ * analyzed since can be reached, whatever was seen before.
+ */
+export function asOfNow(look: Look | null, lastAnalysis: string | null): Look | null {
+  const settled = look === null || look.found === 'current' || look.found === 'analyzed';
+  if (settled || lastAnalysis === null || lastAnalysis <= look.at) return look;
+  return { at: look.at, found: 'current', why: null, says: 'It was analyzed after the server last looked.' };
 }

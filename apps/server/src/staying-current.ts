@@ -93,27 +93,33 @@ async function analyzeAgain(project: ProjectRecord, why: OutOfDate, of: string, 
   const began = Date.now();
   const explained = now - explainedAt >= DAY;
   const error = await analysisOf(project, explained);
-  const remembered: Remembered = { tookMs: Date.now() - began, explainedAt: explained ? now : explainedAt, ...(error === null ? {} : { failed: { of, at: now } }) };
+  const remembered: Remembered = { tookMs: Date.now() - began, explainedAt: explained ? now : explainedAt };
   if (error === null) return { look: { found: 'analyzed', why, says: `Analyzed again, because ${WHY[why]}.` }, remembered };
   const says = `It was analyzed again, because ${WHY[why]}, and that failed: ${error.replace(/\.$/, '')}. It is tried again when its code moves, or in a day.`;
-  return { look: { found: 'failed', why, says }, remembered };
+  const look = { found: 'failed', why, says } as const;
+  return { look, remembered: { ...remembered, failed: { of, at: now, look } } };
 }
 
 /** Look at one project, and analyze it again when it is out of date and has rested. */
-async function lookAt(project: ProjectRecord, before: KeptLook | undefined, now: number): Promise<Seen> {
-  const remembered = before?.remembered ?? {};
+async function lookAt(project: ProjectRecord, remembered: Remembered, now: number): Promise<Seen> {
   const head = await headNow(project);
   if ('unreachable' in head) return { look: { found: 'unreachable', why: null, says: `Its repository could not be looked at: ${head.unreachable}` }, remembered };
   const why = outOfDate(project, head.commit, now);
   if (why === null) return { look: { found: 'current', why, says: head.commit === null ? 'Nothing has changed since it was analyzed.' : 'Its code is as it was analyzed.' }, remembered };
   const of = `${head.commit ?? ''}@${engineVersion()}`;
-  if (before && remembered.failed?.of === of && now - remembered.failed.at < DAY) return { look: before.look, remembered };
+  if (remembered.failed?.of === of && now - remembered.failed.at < DAY) return { look: remembered.failed.look, remembered };
   const rested = restedAt(project, remembered);
   if (now < rested) {
     const minutes = plural(Math.ceil((rested - now) / MINUTE), 'minute');
     return { look: { found: 'resting', why, says: `It is out of date, because ${WHY[why]}. It is analyzed again in ${minutes}: after each analysis a project rests, the longer the more it took.` }, remembered };
   }
   return analyzeAgain(project, why, of, remembered, now);
+}
+
+/** When it is a project's turn again: a quarter of an hour after the last look, or as soon as it has rested, which is when it was said to be analyzed. */
+function nextLookAt(project: ProjectRecord, { look, remembered }: KeptLook): number {
+  const next = Date.parse(look.at) + LOOK_EVERY_MS;
+  return look.found === 'resting' ? Math.min(next, restedAt(project, remembered)) : next;
 }
 
 let looking = false;
@@ -135,8 +141,8 @@ export async function lookAtProjects(now = Date.now()): Promise<string[]> {
       const before = looks.get(id);
       // A first analysis is somebody's to ask for
       if (!project?.lastAnalysis || !staysCurrent(project, settings)) continue;
-      if (before && now - Date.parse(before.look.at) < LOOK_EVERY_MS) continue;
-      const { look, remembered } = await lookAt(project, before, now);
+      if (before && now < nextLookAt(project, before)) continue;
+      const { look, remembered } = await lookAt(project, before?.remembered ?? {}, now);
       // Deleted while it was looked at: nothing is kept of it
       if (!(await store.get('projects', id))) continue;
       await store.set<KeptLook>(LOOKS, id, { look: { ...look, at: nowISO() }, remembered });
