@@ -955,7 +955,16 @@ The owner asked for the entire product to be understood, not only the code (ever
     - **CSS in a `<style>` is low** while no request reaches it: in there nothing is markup but the end of the element. The extractor says which element; the rule judges. On seven public projects with 57 such places, the two that change are the charts it was reported for.
     - *Not taken from #221*: calling an `exec` safe by the word "sandbox" near it. Code that runs what its users wrote is worth a person's look, and a reason written on the line settles it.
 
-    *Next* (item 110): what a page's own address brings (`searchParams`, `params`, `location.hash`) and what a server action is handed is the caller's to write, and is not read as such. Then the question asked here of one rule, asked of every rule: an example of what it finds and of the same code done as it advises, checked by the rule itself and shown wherever the rule is.
+    *Next*: what a page's own address brings (`searchParams`, `params`, `location.hash`) and what a server action is handed is the caller's to write, and is not read as such (built as item 110). Then the question asked here of one rule, asked of every rule (item 111): an example of what it finds and of the same code done as it advises, checked by the rule itself and shown wherever the rule is.
+
+110. **What a framework hands to code is the caller's to write** (2026-12-26, branch `claude/what-the-caller-writes`). Request data was known by the names it is read under (`req.query`, `await request.json()`). Most of what is written today has no request in sight: a page of Next is handed `searchParams`, a server action its arguments, a tRPC procedure its input, a resolver of NestJS its `@Args`, a component asks `useSearchParams()`, a script reads `location.hash`. All of it is what whoever called, or made the link, wrote. Found while testing item 109: a page that puts `searchParams.q` into its HTML was as grave as one nobody could reach.
+
+    - **One table says who hands what to which function** (`ts-handed.ts`): by the file it is in, the name it is exported under (wrapped or not) and the parameter; server actions, procedures, decorators, hooks and the browser's address beside it. Everything that follows request data follows it from there, through functions and files, in every rule that asks: SQL, commands, evaluated code, HTML, the address a server connects to, queries that bypass access control.
+    - **A type is not a check.** A page that says it expects a number is handed any text, and so is a server action; NestJS and tsoa hold a value to its type, and are believed.
+    - **The row a key names is not the key.** With more read as request data, the judge had to be better too: a function of the project seen to answer with something of one argument (the item of a list) was still taken to answer with the other (the id it was looked up by). It is judged by what it was seen to give.
+    - *Measured* on 25 public projects with 442 places of security rules, before and after: three move from medium to high and one is new, all four flaws somebody planted (two DOM-based and one reflected cross-site scripting, and an SQL injection through a GraphQL argument whose query runs in another file), and nothing else changes. Labeled repositories and planted flaws as before.
+
+    *Next* (item 111): the question item 109 asked of one rule, asked of every rule.
 
 ## Phase 0 — Stop the bleeding (now)
 

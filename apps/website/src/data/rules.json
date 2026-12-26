@@ -204,7 +204,7 @@
     "severity": "high",
     "precision": 0.6,
     "judged": false,
-    "basis": "AST data flow: request input (the body, query, params, headers) is written into the text of a query, where the query is run, in a variable first, in a clause that goes on from a text the code was handed (`${base} where name = ...`), or in a piece a query builder takes raw. Followed through variables, objects and lists, and from the function that reads it through the calls that hand it on, across files, with those calls shown. Not in the text: a placeholder, a number, a value escaped for SQL, a column looked up in the project's own table, a value found in a collection the code holds itself (a list, a table, the names a model has) or matched whole by a pattern, wherever that is known to hold, what the type it was read into holds to a number (Go, FastAPI), to listed words or a pattern, or its class checks (FastAPI), and what a function of the project returns that carries nothing it was handed, or only what it found allowed. What a package made of a value another function handed on is not followed, nor in Go a function kept in a table and called from there",
+    "basis": "AST data flow: request input (the body, query, params, headers, and what a framework hands a page, a loader, a server action or a procedure of them) is written into the text of a query, where the query is run, in a variable first, in a clause that goes on from a text the code was handed (`${base} where name = ...`), or in a piece a query builder takes raw. Followed through variables, objects and lists, and from the function that reads it through the calls that hand it on, across files, with those calls shown. Not in the text: a placeholder, a number, a value escaped for SQL, a column looked up in the project's own table, a value found in a collection the code holds itself (a list, a table, the names a model has) or matched whole by a pattern, wherever that is known to hold, what the type it was read into holds to a number (Go, FastAPI), to listed words or a pattern, or its class checks (FastAPI), and what a function of the project returns that carries nothing it was handed, or only what it found allowed. What a package made of a value another function handed on is not followed, nor in Go a function kept in a table and called from there",
     "knownAs": [
      {
       "name": "SQL injection"
@@ -233,7 +233,7 @@
     "severity": "high",
     "precision": 0.75,
     "judged": false,
-    "basis": "AST data flow: request input (the body, query, params, headers) is what a server-side request's address starts with, so it decides the host: fetch, axios, got, ky, needle, superagent, request, undici, ofetch and Node's http and https; in Python requests, httpx, aiohttp, urllib and urllib3, and the clients made of them; in Go net/http and its clients. Followed as the text of a query is, across functions and files, with the calls shown; and no function on the way shows a check of the host, or hands the address to one that does (an allow-list, a refusal of private addresses, a comparison of its host, a client made with a transport, a connector or a dialer of the project's own). Not a path written after an address of the project's own, nor the server's own address (request.url)",
+    "basis": "AST data flow: request input (the body, query, params, headers, and what a framework hands a page, a loader, a server action or a procedure of them) is what a server-side request's address starts with, so it decides the host: fetch, axios, got, ky, needle, superagent, request, undici, ofetch and Node's http and https; in Python requests, httpx, aiohttp, urllib and urllib3, and the clients made of them; in Go net/http and its clients. Followed as the text of a query is, across functions and files, with the calls shown; and no function on the way shows a check of the host, or hands the address to one that does (an allow-list, a refusal of private addresses, a comparison of its host, a client made with a transport, a connector or a dialer of the project's own). Not a path written after an address of the project's own, nor the server's own address (request.url)",
     "knownAs": [
      {
       "name": "server-side request forgery"
@@ -324,7 +324,7 @@
     "severity": "high",
     "precision": 0.85,
     "judged": false,
-    "basis": "AST: eval / new Function / exec with a non-literal argument; critical where request data is in it, read in the function or handed to it by others, with the calls shown",
+    "basis": "AST: eval / new Function / exec with a non-literal argument; critical where request data is in it (what a request or a page's address brings), read in the function or handed to it by others, with the calls shown",
     "knownAs": [
      {
       "name": "code injection"
@@ -352,7 +352,7 @@
     "severity": "medium",
     "precision": 0.577,
     "judged": true,
-    "basis": "AST: innerHTML/outerHTML assignment or dangerouslySetInnerHTML with a value that is neither text written in the code (a literal, a template made only of such, or a constant that is one) nor made safe on its way: given back by a sanitizer or an escape (DOMPurify, sanitize-html, xss, escape-html, a function named sanitize… or escape…, a replacement of every \"<\", highlight.js, shiki, KaTeX), in that file or by a function of another. What a sanitizer is told to allow is not read. Written into a <style> it is low while no request data reaches it: in there nothing is markup but the end of the element",
+    "basis": "AST: innerHTML/outerHTML assignment or dangerouslySetInnerHTML with a value that is neither text written in the code (a literal, a template made only of such, or a constant that is one) nor made safe on its way: given back by a sanitizer or an escape (DOMPurify, sanitize-html, xss, escape-html, a function named sanitize… or escape…, a replacement of every \"<\", highlight.js, shiki, KaTeX), in that file or by a function of another. What a sanitizer is told to allow is not read. High where request data is in it: what a request sent, or what the address of a page brings (searchParams, params, a router's hooks, location.hash), which whoever made the link wrote. Written into a <style> it is low while none reaches it: in there nothing is markup but the end of the element",
     "knownAs": [
      {
       "name": "cross-site scripting"

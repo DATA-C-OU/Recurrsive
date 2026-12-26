@@ -489,6 +489,8 @@ export class RequestData {
     if (!fn?.givesBack || deep === 0) return 'unknown';
     const own = node.slice(node.indexOf('#') + 1);
     const at = this.position(node, c.at);
+    // Seen to answer with something it was handed, and never with this: the row of a list a key names is not the key
+    if (at !== undefined && fn.givesBack.some((v) => v.parameter) && !fn.givesBack.some((v) => v.parameter?.at === at)) return 'keeps';
     // What is read by a name is what the function gave that name, when it gave one something
     const name = c.gives === undefined ? undefined : first(c.gives);
     const named = name !== undefined && !isItem(name) && fn.givesBack.some((v) => v.under !== undefined && first(v.under) === name);
