@@ -32,9 +32,11 @@ import { limit } from './config/limits.js';
 import { getAnalysisSettings } from './analysis-settings.js';
 import { forgetProject } from './connections/issues.js';
 import { inBackground } from './background.js';
+import { forgetFixesOf } from './fixes.js';
 import { STANDINGS } from './standings.js';
 import { INSTANCE } from './instance.js';
 import { HttpError } from './http-error.js';
+import { turnInLine, turnIsTaken } from './turns.js';
 
 const logger = createLogger({ context: { component: 'server:projects' } });
 
@@ -173,9 +175,7 @@ export class ProjectStates {
   /** What routes see while the server has no project. */
   private readonly empty = new ServerState();
   private running: { projectId: string; name: string; trigger: AnalysisTrigger } | null = null;
-  /** Whether something has the turn now: an analysis from its clone to its end, or a graph written outside one. */
-  private turnHeld = false;
-  /** Set once the server is closing: no analysis or graph write starts after it. */
+  /** Set once the server is closing: no analysis starts after it. */
   private stopping = false;
   /** What was asked for by the analysis that has the turn. */
   private asked: { request: AnalysisRequest; target: AnalysisTarget } | null = null;
@@ -185,11 +185,10 @@ export class ProjectStates {
   private lastPlace = 0;
   /** The analyzed paths of what waits for its turn, first in line first. */
   private readonly line: string[] = [];
-  /** The analyzed path of what has the turn. */
+  /** The analyzed path of the analysis that has the turn; null when none has, or work between two of them. */
   private turnOf: string | null = null;
   /** Whether the analysis that has the turn says so in its project's status yet: until it does, the project still waits. */
   private begun = false;
-  private tail: Promise<void> = Promise.resolve();
 
   /** The analysis running now, if any. */
   runningAnalysis(): { projectId: string; name: string; trigger: AnalysisTrigger } | null {
@@ -226,9 +225,14 @@ export class ProjectStates {
     return this.placeOf(analysedPath) ?? (this.turnOf === analysedPath && !this.begun ? 0 : null);
   }
 
+  /** How many analyses have the turn: one, or none while it is free or something runs between two of them. */
+  private analysesRunning(): 0 | 1 {
+    return this.turnOf === null ? 0 : 1;
+  }
+
   private placeOf(analysedPath: string): number | null {
     const at = this.line.indexOf(analysedPath);
-    return at < 0 ? null : at + (this.turnHeld ? 1 : 0);
+    return at < 0 ? null : at + this.analysesRunning();
   }
 
   /** The project a request names and its state; without a name, the server's only project (none while it has none). */
@@ -310,7 +314,7 @@ export class ProjectStates {
   async ask(request: AnalysisRequest): Promise<AskedAnalysis> {
     this.assertTaking();
     const target = await this.requested(request);
-    if (!this.turnHeld && this.line.length === 0) return { started: await this.run(request, target, this.turnFor(request, target)) };
+    if (!turnIsTaken() && this.line.length === 0) return { started: await this.run(request, target, this.turnFor(request, target)) };
     if (this.turnOf === target.analysedPath && this.running) {
       throw new HttpError(409, `${this.running.name} is being analyzed now; its results follow when it finishes.`, 'ANALYSIS_RUNNING');
     }
@@ -326,7 +330,7 @@ export class ProjectStates {
     // Counted and taken with nothing awaited between: two requests cannot be given one place
     const waits = this.placeOf(target.analysedPath);
     if (waits !== null) return { waiting: { project, ahead: waits } };
-    const ahead = this.line.length + (this.turnHeld ? 1 : 0);
+    const ahead = this.line.length + this.analysesRunning();
     this.inLine(request, target, project.name);
     return { waiting: { project, ahead } };
   }
@@ -456,20 +460,16 @@ export class ProjectStates {
   private async turnFor(request: AnalysisRequest, target: AnalysisTarget): Promise<Turn> {
     this.assertCanQueue();
     const { analysedPath } = target;
-    const waits = this.turnHeld || this.line.length > 0;
+    const waits = turnIsTaken() || this.line.length > 0;
     this.line.push(analysedPath);
-    let next!: () => void;
-    const turn = this.tail;
-    this.tail = new Promise<void>((r) => { next = r; });
+    const turn = turnInLine();
     // Recorded while it waits: a restart asks for it again
     const kept = waits ? this.keepWaiting(request, target) : Promise.resolve(null);
-    await turn;
+    const next = await turn;
     this.line.splice(this.line.indexOf(analysedPath), 1);
-    this.turnHeld = true;
     this.turnOf = analysedPath;
     this.begun = false;
     const release = (): void => {
-      this.turnHeld = false;
       this.turnOf = null;
       this.begun = false;
       next();
@@ -522,7 +522,7 @@ export class ProjectStates {
   }
 
   /**
-   * The server is closing: no analysis and no graph write starts from now on
+   * The server is closing: no analysis starts from now on
    * (each is refused with 503 SERVER_STOPPING, a queued one when its turn
    * comes). What runs is stopped by the server's close, records how it ended,
    * and is asked for again when the server is back, before what waited behind
@@ -583,6 +583,7 @@ export class ProjectStates {
     await deleteProductionSource(record.id);
     await forgetProject(record.id);
     await forgetConversationsAbout(record.id);
+    await forgetFixesOf(record.id);
     // A schedule belongs to its project: it goes with it, with every report it wrote
     for (const [id, schedule] of await store.entries<{ projectId: string }>('schedules')) {
       if (schedule.projectId === record.id) await store.delete('schedules', id);

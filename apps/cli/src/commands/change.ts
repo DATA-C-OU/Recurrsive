@@ -16,12 +16,11 @@
  * @packageDocumentation
  */
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
 import { CHECK_YOURSELF, namesOf, SeveritySchema, type Severity } from '@recurrsive/core';
 import { changeMarkdown } from '@recurrsive/presentation';
-import { analyzeChange, changeLine, headDescription, notJudgedLine, toCheckYourself, userFactCacheFile, withFailOn, type ChangeReport, type FindingChange, type SideAnalysis } from '@recurrsive/engine';
+import { analyzeChange, changeLine, headDescription, notJudgedLine, sidesKeptIn, toCheckYourself, userFactCacheFile, withFailOn, type ChangeReport, type FindingChange } from '@recurrsive/engine';
 import { gateOf, loadConfig } from '../config/loader.js';
 import { outputDirOf } from '../local/analysis-output.js';
 import { projectDirProblem } from '../local/project-dir.js';
@@ -37,31 +36,6 @@ interface ChangeFlags {
   analyzers?: string;
   json?: boolean;
   markdown?: boolean;
-}
-
-/** The base analyses, kept by key in the output directory (`commits/<key>.json`). */
-function fileCache(outputDir: string) {
-  const dir = join(outputDir, 'commits');
-  const path = (key: string): string => join(dir, `${key}.json`);
-  return {
-    read: async (key: string): Promise<SideAnalysis | undefined> => {
-      try {
-        const kept: unknown = JSON.parse(await readFile(path(key), 'utf-8'));
-        const whole = kept && typeof kept === 'object' && 'findings' in kept && Array.isArray(kept.findings)
-          && 'suppressions' in kept && Array.isArray(kept.suppressions) && 'failed' in kept && Array.isArray(kept.failed)
-          && 'notAssessed' in kept && kept.notAssessed !== null && typeof kept.notAssessed === 'object';
-        return whole ? (kept as SideAnalysis) : undefined; // another shape is another build's: analyzed again
-      } catch {
-        return undefined; // not kept yet, or unreadable: the base is analyzed again
-      }
-    },
-    write: async (key: string, value: SideAnalysis): Promise<void> => {
-      await mkdir(dir, { recursive: true });
-      // Its own to forget: what is kept here is no part of the repository, nor of what a change does
-      await writeFile(join(dir, '.gitignore'), '*\n', 'utf-8');
-      await writeFile(path(key), JSON.stringify(value), 'utf-8');
-    },
-  };
 }
 
 function printList(title: string, list: readonly FindingChange[]): void {
@@ -143,7 +117,7 @@ export function registerChangeCommand(program: Command): void {
         report = await analyzeChange(loaded.projectRoot, {
           ...(opts.base ? { base: opts.base } : {}),
           analyze: { gate, factCacheFile: userFactCacheFile(loaded.projectRoot), ...(selection.ids ? { analyzerIds: selection.ids } : {}) },
-          cache: fileCache(outputDirOf(loaded.config, loaded.projectRoot)),
+          cache: sidesKeptIn(join(outputDirOf(loaded.config, loaded.projectRoot), 'commits')),
           ...(quiet ? {} : { onStage: (_stage, detail) => info(dim(`${detail}…`)) }),
         });
       } catch (err) {

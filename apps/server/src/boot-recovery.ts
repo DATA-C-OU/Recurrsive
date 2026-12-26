@@ -37,6 +37,7 @@ import { pruneEndedSessions } from './middleware/sessions.js';
 import { liveInstances } from './instance.js';
 import { refreshStandings } from './standings.js';
 import { webhooksAsKeptNow } from './deliveries/webhooks.js';
+import { closeInterruptedFixes } from './fixes.js';
 
 const logger = createLogger({ context: { component: 'server:boot-recovery' } });
 
@@ -60,6 +61,8 @@ export interface RecoveryReport {
   scheduleRuns: number;
   /** Push deliveries whose analyses were queued or running. */
   deliveries: number;
+  /** Fixes that were being written. */
+  fixes: number;
   clones: number;
   duplicateCaches: number;
   /** Sessions that ended more than a day ago, pruned. */
@@ -193,6 +196,7 @@ export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryRep
     analyses: await closeInterruptedAnalyses(now, at, runs),
     scheduleRuns: await closeInterruptedScheduleRuns(at, runs),
     deliveries: await closeQueuedDeliveries(INTERRUPTED, (delivery) => runs(delivery.instance), await projectsAt(askedAgain)),
+    fixes: await closeInterruptedFixes(runs, `${STOPPED} Ask for it again.`),
     sessions: await pruneEndedSessions(now),
     links: await pruneLinks(now),
     duplicateCaches: await removeDuplicates(),
@@ -200,8 +204,8 @@ export async function recoverAfterRestart(now = Date.now()): Promise<RecoveryRep
   };
   if (Object.values(report).some((n) => n > 0)) {
     logger.info(
-      `After the restart: ${plural(report.askedAgain, 'analysis that waited', 'analyses that waited')} asked for again; ${plural(report.analyses, 'analysis', 'analyses')}, ${plural(report.scheduleRuns, 'schedule run')} `
-      + `and ${plural(report.deliveries, 'push delivery', 'push deliveries')} closed as interrupted; ${plural(report.clones, 'stale clone')}, `
+      `After the restart: ${plural(report.askedAgain, 'analysis that waited', 'analyses that waited')} asked for again; ${plural(report.analyses, 'analysis', 'analyses')}, ${plural(report.scheduleRuns, 'schedule run')}, `
+      + `${plural(report.fixes, 'fix', 'fixes')} and ${plural(report.deliveries, 'push delivery', 'push deliveries')} closed as interrupted; ${plural(report.clones, 'stale clone')}, `
       + `${plural(report.duplicateCaches, 'duplicate analysis copy', 'duplicate analysis copies')}, ${plural(report.links, 'old link')} and ${plural(report.sessions, 'ended session')} removed`,
     );
   }

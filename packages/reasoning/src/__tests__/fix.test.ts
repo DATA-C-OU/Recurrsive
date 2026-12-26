@@ -11,10 +11,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Opportunity } from '@recurrsive/core';
-import { analyzeProject, Checkout, proveFix } from '@recurrsive/engine';
+import { analyzeProject, Checkout, isFoundAt, proveFix } from '@recurrsive/engine';
 import { casesOf, type OpportunityCase } from '@recurrsive/opportunities';
 import type { LLMAdapter, LLMMessage } from '../llm/adapter.js';
-import { filesOfCase, stretchesOf, whyNoFix, writeFix } from '../fix.js';
+import { filesOfCase, NotThere, stretchesOf, whyNoFix, whyNoFixOf, writeFix, type FixStage } from '../fix.js';
 
 const PASSWORD = 'Vq8-rT2xLm9pZ4w';
 const SOURCE = [
@@ -64,9 +64,10 @@ function model(...answers: string[]): { adapter: LLMAdapter; asked: LLMMessage[]
   };
   return { adapter: { chat } as LLMAdapter, asked };
 }
-const write = (adapter: LLMAdapter) => writeFix({ opportunity, case: sql, checkout: new Checkout(root), commit }, adapter, {
-  prove: (edits) => proveFix(root, { commit, findingId: sql.finding_id, edits }),
-});
+const write = (adapter: LLMAdapter, findingId = sql.finding_id, stages: FixStage[] = []) => writeFix({ opportunity, case: sql, checkout: new Checkout(root), commit }, adapter, {
+  found: () => isFoundAt(root, { commit, findingId }),
+  prove: (edits) => proveFix(root, { commit, findingId, edits }),
+}, { onStage: (stage) => stages.push(stage) });
 
 describe('a fix the model writes', () => {
   it('is proven by the rules, and says what a person applies and what it was proven against', async () => {
@@ -84,15 +85,17 @@ describe('a fix the model writes', () => {
 
   it('is asked for again with what the rules said of it', async () => {
     const { adapter, asked } = model(answer('  const found = await db.query(`SELECT * FROM orders WHERE id = ${req.query.id}`);'), answer(BOUND));
-    expect(await write(adapter)).toMatchObject({ proven: true, answers: 2 });
+    const stages: FixStage[] = [];
+    expect(await write(adapter, undefined, stages)).toMatchObject({ proven: true, answers: 2 });
     expect(asked[1]!.at(-1)!.content).toMatch(/^That answer was rejected: The rule still finds it/);
+    expect(stages.map((s) => `${s.is} ${s.answer}`)).toEqual(['reading 0', 'writing 1', 'proving 1', 'writing 2', 'proving 2']);
   }, 60_000);
 
   it('is asked for again when it edits what was not shown, or writes a redacted credential, before anything is analyzed', async () => {
     const { adapter, asked } = model(answer('x', { file: 'package.json' }), answer("const db = new Pool({ password: 'Vq8-… (15 chars)' });", { from: 4, to: 4 }), answer(BOUND));
     expect(await write(adapter)).toMatchObject({ proven: true, answers: 3 });
     expect(asked[1]!.at(-1)!.content).toContain('package.json is not one of the files shown');
-    expect(asked[2]!.at(-1)!.content).toContain('holds a redacted credential');
+    expect(asked[2]!.at(-1)!.content).toContain('stands for a line or a credential that is not shown');
   }, 60_000);
 
   it('that never holds is given back unproven, with why', async () => {
@@ -100,6 +103,14 @@ describe('a fix the model writes', () => {
     const fix = await write(model(silent, silent, silent).adapter);
     expect(fix).toMatchObject({ proven: false, because: ['src/index.ts suppresses the finding: that is a decision, and no fix.'], verdict: null, answers: 3 });
     expect(fix.diff).toContain('recurrsive-ignore');
+  }, 60_000);
+});
+
+describe('a case that is not in the commit', () => {
+  it('is told before the model is asked', async () => {
+    const { adapter, asked } = model();
+    await expect(write(adapter, 'a-finding-of-another-day')).rejects.toThrow(NotThere);
+    expect(asked).toEqual([]);
   }, 60_000);
 });
 
@@ -118,8 +129,13 @@ describe('what the model is shown', () => {
 describe('no fix is written', () => {
   it('where a command makes it, where the history judges it, or where there is nothing to change', () => {
     expect(whyNoFix(opportunity, [])).toBeNull();
-    expect(whyNoFix(opportunity, [{}])).toMatch(/^What settles it is said already/);
+    expect(whyNoFix(opportunity, [{ run: null }])).toBeNull();
+    expect(whyNoFix(opportunity, [{ run: { command: 'npm install pg@8', dir: '' } }])).toMatch(/^A command settles it/);
     expect(whyNoFix({ ...opportunity, validation: { ...opportunity.validation, verified_by: 'history' } }, [])).toMatch(/reads the git history/);
     expect(whyNoFix({ ...opportunity, locations: [] }, [])).toMatch(/points at no file/);
+    expect(whyNoFixOf(sql)).toBeNull();
+    const across = Array.from({ length: 7 }, (_, i) => ({ ...sql.locations[0]!, file: `src/${i}.ts` }));
+    expect(whyNoFixOf({ locations: across })).toMatch(/^It is in 7 files/);
+    expect(whyNoFixOf({ locations: [] })).toMatch(/points at no file/);
   });
 });

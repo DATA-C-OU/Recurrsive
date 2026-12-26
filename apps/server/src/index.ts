@@ -11,6 +11,7 @@
 
 import { logLevel, plural } from '@recurrsive/core';
 import { stopAnswers } from './ask/answering.js';
+import { stopFixes } from './fixes.js';
 import { projects } from './project-states.js';
 import { BlockList, isIP } from 'node:net';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -275,6 +276,7 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   // while the stores are still open; what has not ended in time is closed as interrupted at the next boot
   app.addHook('preClose', async () => {
     stopLooking();
+    stopFixes(`${STOPPED} Ask for it again.`);
     await Promise.all([projects.stopTaking(), stopAnswers()]);
     await stopJobs(STOPPED);
     const left = await settleBackground(CLOSE_WAIT_MS);

@@ -14,7 +14,7 @@ import { readFile, realpath, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { addUnder, plural } from '@recurrsive/core';
 import { atCommit } from './at-commit.js';
-import { analyzeChange, changeLine, type ChangeOptions, type ChangeReport } from './change.js';
+import { analyzeChange, changeLine, commitAnalysis, type ChangeOptions, type ChangeReport } from './change.js';
 import { git } from './git.js';
 import { extractInlineSuppressions } from './suppressions.js';
 import { parses } from './syntax.js';
@@ -97,12 +97,25 @@ function wanting(report: ChangeReport, findingId: string): string[] {
   ];
 }
 
-/** Whether these edits settle a finding of the project at `root`, as it was at `commit`. */
-export async function proveFix(root: string, { commit, findingId, edits, analyze, cache }: {
+/** A finding of a project as it was at a commit, and how the project is analyzed. */
+export interface AtCommit extends Pick<ChangeOptions, 'analyze' | 'cache'> {
   commit: string;
   findingId: string;
-  edits: readonly LineEdit[];
-} & Pick<ChangeOptions, 'analyze' | 'cache'>): Promise<Proof> {
+}
+
+/**
+ * Whether the finding is there at its commit, read as a proof reads it: with
+ * neither the history nor the advisories, and nothing that was not committed.
+ * One that is not cannot be shown to go. Asked before a fix is written, and
+ * the analysis it takes is the one every proof is made against.
+ */
+export async function isFoundAt(root: string, { commit, findingId, analyze, cache }: AtCommit): Promise<boolean> {
+  const { findings } = await commitAnalysis(root, commit, { ...(analyze ? { analyze } : {}), ...(cache ? { cache } : {}) });
+  return findings.some((f) => f.id === findingId);
+}
+
+/** Whether these edits settle a finding of the project at `root`, as it was at `commit`. */
+export async function proveFix(root: string, { commit, findingId, edits, analyze, cache }: AtCommit & { edits: readonly LineEdit[] }): Promise<Proof> {
   if (edits.length === 0) return { proven: false, because: ['It changes nothing.'], diff: '', report: null };
   return atCommit(root, commit, async (dir) => {
     let broken: string[];

@@ -9,7 +9,7 @@ import { execFile } from 'node:child_process';
 import { access, lstat, mkdir, readdir, rm } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { createLogger, HISTORY_DEFAULTS, plural, counted } from '@recurrsive/core';
-import { FETCH_VERSIONS, versionsToFetch } from '@recurrsive/engine';
+import { FETCH_VERSIONS, git, gitLine, versionsToFetch } from '@recurrsive/engine';
 import { limit } from './config/limits.js';
 import { explainCloneFailure, gitAuthEnv } from './git-credentials.js';
 import { analysedPathOf, gitUrlProblem, isGitUrl } from './project-records.js';
@@ -177,7 +177,13 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
     throw new Error(explainCloneFailure(gitUrl, message));
   }
 
-  // A repository larger than the server analyzes is removed before anything reads it
+  await refuseTooLarge(cloneDir, gitUrl);
+  await fetchOlderVersions(cloneDir, authEnv);
+  return cloneDir;
+}
+
+/** A repository larger than the server analyzes is removed before anything reads it, and refused. */
+async function refuseTooLarge(cloneDir: string, gitUrl: string): Promise<void> {
   const maxFiles = limit('maxRepositoryFiles');
   const maxMb = limit('maxRepositoryMb');
   const size = await measureCheckout(cloneDir, { files: maxFiles, bytes: maxMb * 1024 * 1024 });
@@ -189,9 +195,44 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
     logger.warn(`Clone of ${gitUrl} removed: ${over}`);
     throw new RepositoryTooLargeError(`The repository has ${over}. Its clone was removed; an operator can raise the limit.`);
   }
+}
 
-  await fetchOlderVersions(cloneDir, authEnv);
-  return cloneDir;
+/** A commit as git names one in full: what a remote is asked for by it is that, and never an option. */
+const COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+
+/**
+ * A project's files as they are at one commit, in the directory `into` under
+ * the clone root: what work on a commit reads and writes, beside whatever
+ * analysis of the same project runs, and with nothing done to a directory of
+ * somebody else's. No history comes with it. Returns where the project is in
+ * it (a project can be a directory of its repository).
+ */
+export async function filesAt(repository: string, commit: string, into: string): Promise<string> {
+  if (!isWithin(cloneRoot(), into) || into === cloneRoot()) throw new Error(`Refusing to write into ${into}: it is not inside the clone directory.`);
+  if (!COMMIT.test(commit)) throw new Error(`"${commit}" is not a commit.`);
+  await mkdir(into, { recursive: true });
+  if (!isGitUrl(repository)) {
+    const [top, prefix] = [await gitLine(repository, ['rev-parse', '--show-toplevel']), await gitLine(repository, ['rev-parse', '--show-prefix'])];
+    await git(repository, ['-c', 'core.symlinks=false', 'clone', '--quiet', '--shared', '--no-checkout', '--no-tags', '--config', 'core.symlinks=false', '--', top, into]);
+    await git(into, ['checkout', '--quiet', '--detach', commit]);
+    return path.join(into, prefix);
+  }
+  await assertReachableGitUrl(repository);
+  const authEnv = await gitAuthEnv(repository); // its own errors are already actionable
+  await git(into, ['init', '--quiet']);
+  await git(into, ['config', 'core.symlinks', 'false']);
+  try {
+    await execFileAsync('git', ['-C', into, ...gitTransport(), 'fetch', '--quiet', '--depth', '1', '--no-tags', '--', repository, commit], { timeout: 120_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, ...authEnv } });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (/not our ref|unadvertised object|couldn't find remote ref|no such remote ref/i.test(message)) {
+      throw new Error(`Commit ${commit.slice(0, 10)} can no longer be fetched: the branch it was on was rewritten or deleted. Analyze the project again, and ask once more.`);
+    }
+    throw new Error(explainCloneFailure(repository, message));
+  }
+  await git(into, ['checkout', '--quiet', '--detach', commit]);
+  await refuseTooLarge(into, repository);
+  return into;
 }
 
 /**

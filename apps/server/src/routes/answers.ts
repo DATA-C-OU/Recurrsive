@@ -5525,6 +5525,49 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    ]
   }
  },
+ "POST /api/v1/opportunities/:id/fix": {
+  "202": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/FixAsked"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_FINDING",
+    "UNKNOWN_PROJECT"
+   ]
+  },
+  "409": {
+   "codes": [
+    "NOT_FOR_MODELS",
+    "NOT_WRITTEN",
+    "NO_MODEL"
+   ]
+  },
+  "429": {
+   "codes": [
+    "BUDGET_SPENT",
+    "WRITING"
+   ]
+  }
+ },
  "POST /api/v1/opportunities/decisions": {
   "200": {
    "media": [
@@ -9119,6 +9162,96 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "github"
   ]
  },
+ "FixAsked": {
+  "description": "A fix that was asked for, as its opportunity's page reads it.",
+  "type": "object",
+  "properties": {
+   "finding_id": {
+    "type": "string"
+   },
+   "state": {
+    "type": "string",
+    "enum": [
+     "failed",
+     "written",
+     "writing"
+    ],
+    "description": "`written` whether or not the rules proved it: `fix.proven` says which."
+   },
+   "stage": {
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/FixStage"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "description": "What is being done, and at which answer of the model; null when nothing is."
+   },
+   "asked_by": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "asked_at": {
+    "type": "string"
+   },
+   "why": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "Why it could not be written; null when it was, or is being."
+   },
+   "fix": {
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/WrittenFix"
+     },
+     {
+      "type": "null"
+     }
+    ]
+   },
+   "outdated": {
+    "type": "boolean",
+    "description": "Whether the project was analyzed at another commit since: the change may no longer apply."
+   }
+  },
+  "required": [
+   "finding_id",
+   "state",
+   "stage",
+   "asked_by",
+   "asked_at",
+   "why",
+   "fix",
+   "outdated"
+  ]
+ },
+ "FixStage": {
+  "description": "What is being done, and at which answer.",
+  "type": "object",
+  "properties": {
+   "is": {
+    "type": "string",
+    "enum": [
+     "writing",
+     "reading",
+     "proving"
+    ]
+   },
+   "answer": {
+    "type": "number"
+   }
+  },
+  "required": [
+   "is",
+   "answer"
+  ]
+ },
  "FoundInProject": {
   "description": "What a rule found in one of the projects.",
   "type": "object",
@@ -10541,6 +10674,38 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "input_hash"
   ]
  },
+ "OpportunityFixes": {
+  "description": "What is said of fixes on an opportunity's page.",
+  "type": "object",
+  "properties": {
+   "refused": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "Why none can be asked for here; null when one can."
+   },
+   "refused_of": {
+    "type": "object",
+    "additionalProperties": {
+     "type": "string"
+    },
+    "description": "Why none is written of one of its cases, by its finding, where one of another can be."
+   },
+   "asked": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/FixAsked"
+    },
+    "description": "Those asked for: the last of each finding, the most severe case's first."
+   }
+  },
+  "required": [
+   "refused",
+   "refused_of",
+   "asked"
+  ]
+ },
  "OpportunityPage": {
   "description": "An opportunity as its page reads it.",
   "type": "object",
@@ -10569,6 +10734,10 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      }
     ],
     "description": "What hands it to a coding agent; null when it is closed."
+   },
+   "fixes": {
+    "$ref": "#/components/schemas/OpportunityFixes",
+    "description": "The fixes the model wrote of its cases and what the rules said of each, and why none can be asked for."
    },
    "issue": {
     "type": [
@@ -10631,6 +10800,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "ranking",
    "example",
    "fix",
+   "fixes",
    "issue",
    "steps",
    "cases",
@@ -13672,6 +13842,74 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "says",
    "file",
    "start_line"
+  ]
+ },
+ "WrittenFix": {
+  "type": "object",
+  "properties": {
+   "finding_id": {
+    "type": "string"
+   },
+   "proven": {
+    "type": "boolean",
+    "description": "Whether the rules proved it."
+   },
+   "because": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Why it is not proven, a sentence each; empty when it is."
+   },
+   "says": {
+    "type": "string",
+    "description": "What it does, in the model's words."
+   },
+   "leaves": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "What it leaves to a person, in the model's words."
+   },
+   "diff": {
+    "type": "string",
+    "description": "The change, as `git apply` takes it."
+   },
+   "verdict": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "What the rules say of the change."
+   },
+   "commit": {
+    "type": "string",
+    "description": "The commit it was written for."
+   },
+   "model": {
+    "type": "string"
+   },
+   "written_at": {
+    "type": "string"
+   },
+   "answers": {
+    "type": "number",
+    "description": "How many answers it took."
+   }
+  },
+  "required": [
+   "finding_id",
+   "proven",
+   "because",
+   "says",
+   "leaves",
+   "diff",
+   "verdict",
+   "commit",
+   "model",
+   "written_at",
+   "answers"
   ]
  }
 };

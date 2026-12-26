@@ -11,7 +11,7 @@ export { FileFactCache, userFactCacheFile } from './fact-cache.js';
 export { extractorVersion, engineVersion, standingVersion } from './code-version.js';
 export type { FactCache } from './fact-cache.js';
 export type { ExtractOptions } from './facts.js';
-export { commitsHere, repositoryHere } from './git.js';
+export { commitsHere, git, gitLine, repositoryHere } from './git.js';
 export { inventory, languageOf, roleOf, gitHead, MAX_PARSE_BYTES, PARSED_LANGUAGES } from './inventory.js';
 export { readHistory, historyOf, parseLog, versionsToFetch, FETCH_VERSIONS, type HistoryOptions } from './history.js';
 export type { InventoryEntry } from './inventory.js';
@@ -37,7 +37,7 @@ export type { AdvisorySource } from './vulnerabilities.js';
 export { DEFAULT_GATE, describeGateRules, describeGateVerdict, evaluateGate, reaches, withFailOn } from './gate.js';
 export { byNeed, foundByRule, projectInbox, standingOf } from './inbox.js';
 export type { ProjectInbox, ProjectStanding, FoundByRule, FoundState } from './inbox.js';
-export { analyzeChange, changeLine, headDescription, movedText, notJudgedLine, toCheckYourself } from './change.js';
+export { analyzeChange, changeLine, headDescription, movedText, notJudgedLine, sidesKeptIn, toCheckYourself } from './change.js';
 export type { ChangeOptions, ChangeReport, FindingChange, SideAnalysis } from './change.js';
 export type { GateInput } from './gate.js';
 export { PROJECT_CONFIG_FILES, asksForVulnerabilities, configProblems, decideVulnerabilityLookup, vulnerabilityChoice, gateRulesOf, projectConfigFileAt, readProjectConfigData } from './project-config.js';
@@ -45,8 +45,8 @@ export {
   parsePrometheusText, seriesKey, summarizeMetrics, readProductionMetrics, productionEstimators, describeSource, MAX_KEPT_SERIES,
 } from './runtime.js';
 export type { MetricSeries, ParsedMetrics, ProductionAlert, ProductionSignals, ReadMetricsOptions } from './runtime.js';
-export { ImpossibleEdit, proveFix, withEdits } from './proof.js';
-export type { LineEdit, Proof } from './proof.js';
+export { ImpossibleEdit, isFoundAt, proveFix, withEdits } from './proof.js';
+export type { AtCommit, LineEdit, Proof } from './proof.js';
 export { applySuppressions, extractInlineSuppressions, parseIgnoreFile, IGNORE_FILE } from './suppressions.js';
 export type { SuppressedLocation, SuppressionResult } from './suppressions.js';
 export { outputDirectoryOf, readStoredAnalysis, readStoredCode, writeStoredCode } from './stored-analysis.js';

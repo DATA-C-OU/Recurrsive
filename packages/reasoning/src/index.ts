@@ -55,5 +55,5 @@ export { reasonOverAnalysis, llmFromEnvironment } from './step.js';
 export type { ReasoningRecord, ReasoningInput, ReasoningOptions, ReasoningResult } from './step.js';
 export { briefProject, briefInput, briefInputHash, briefStillStands } from './brief.js';
 export type { BriefSource, BriefOptions, BriefResult } from './brief.js';
-export { writeFix, whyNoFix } from './fix.js';
-export type { FixInput, FixOptions, WrittenFix } from './fix.js';
+export { NotThere, whyNoFix, whyNoFixOf, writeFix } from './fix.js';
+export type { FixInput, FixOptions, FixStage, Rules, WrittenFix } from './fix.js';
