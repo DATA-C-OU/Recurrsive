@@ -66,7 +66,7 @@ function Counted({ by }: { by: FilterBy }) {
         <button key={c.value} type="button" aria-pressed={by.value === c.value} onClick={() => by.onChange(c.value)} className={COUNTED}>
           {by.name === 'Severity' && c.value !== '' && <SeverityDot severity={c.value} />}
           {c.label}{' '}
-          {c.count !== undefined && <span className="tabular-nums opacity-80">{formatCount(c.count)}</span>}
+          {c.count !== undefined && <span className={clsx('tabular-nums', by.value !== c.value && 'text-muted')}>{formatCount(c.count)}</span>}
         </button>
       ))}
     </div>
