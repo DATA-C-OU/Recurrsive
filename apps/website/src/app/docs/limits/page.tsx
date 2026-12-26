@@ -72,6 +72,13 @@ export default function LimitsPage() {
           Recurrsive&apos;s own project whose answers are known, and each answer was right when we read it. Twelve questions are a check, not a rate.
         </p>
       </Section>
+      <Section title="A written fix is proven by the rules, not by your tests">
+        <p>
+          “Proven” says four things: the rule no longer finds the case, no rule finds anything new, nothing was suppressed, and every file still
+          parses. It does not say that the change does what the code did before: nothing of your project is run. We have not measured yet how
+          often a model&apos;s change is proven, so no page here gives a rate. And it ends at a patch: Recurrsive opens no pull request.
+        </p>
+      </Section>
       <Section title="Verified means the rule no longer finds it">
         <p>
           An opportunity is verified when its rule stops reporting it after the code it was found in changed, or after you accepted it and worked on it.

@@ -21,13 +21,13 @@ import { exampleFor } from '@recurrsive/analyzers';
 import { CHECK_YOURSELF, placeName, plural, type Opportunity } from '@recurrsive/core';
 import { git, gitLine, readStoredCode, sidesKeptIn, userFactCacheFile } from '@recurrsive/engine';
 import { casesOf, ruleOf, type OpportunityCase } from '@recurrsive/opportunities';
-import { llmFromEnvironment, whyNoFix, whyNoFixOf, writeFixAt, type FixStage, type WrittenFix } from '@recurrsive/reasoning';
+import { llmFromEnvironment, whyNoFix, whyNoFixOf, writeFixAt, type FixStage, type LLMAdapter, type WrittenFix } from '@recurrsive/reasoning';
 import { loadConfig } from '../config/loader.js';
 import { loadOpportunityManager, outputDirOf, readAnalysisSummary, readFindings } from '../local/analysis-output.js';
 import { wholeNumber } from '../options.js';
 import { banner, bold, cyan, dim, error, green, header, info, red, success, warning, withCode, yellow } from '../output/terminal.js';
 import { selectAnalyzers } from './analyze.js';
-import { resolveId } from './opportunities.js';
+import { idOf } from './opportunities.js';
 
 interface FixFlags {
   case?: number;
@@ -52,7 +52,7 @@ function chosenCase(cases: readonly OpportunityCase[], asked: number | undefined
   return whyNoFixOf(its) ?? its;
 }
 
-function printFix(fix: WrittenFix, o: Opportunity, applied: boolean): void {
+function printFix(fix: WrittenFix, o: Opportunity, { asked, applied }: { asked: boolean; applied: boolean }): void {
   header(fix.proven ? 'A Fix, Proven by the Rules' : 'A Change, Not Proven');
   console.log(`  ${withCode(fix.says)}\n`);
   if (fix.diff) console.log(`${colored(fix.diff)}\n`);
@@ -61,8 +61,60 @@ function printFix(fix: WrittenFix, o: Opportunity, applied: boolean): void {
   for (const left of fix.leaves) console.log(`  ${dim('•')} ${bold('Left to you:')} ${withCode(left)}`);
   if (fix.proven && o.validation.check_yourself) console.log(`  ${dim('•')} ${bold(`${CHECK_YOURSELF}:`)} ${withCode(o.validation.check_yourself)}`);
   console.log(dim(`\n  Written by ${fix.model} for commit ${fix.commit.slice(0, 10)}, in ${plural(fix.answers, 'answer')}. Nothing of the project was run: read the change, and run its tests.`));
-  if (fix.proven && !applied) console.log(`\n  ${dim('To make it in your working tree, add')} ${cyan('--apply')}${dim(', or give the output of')} ${cyan('--json')} ${dim('to your own tools.')}`);
+  if (fix.proven && !asked) console.log(`\n  ${dim('To make it in your working tree, add')} ${cyan('--apply')}${dim(', or give the output of')} ${cyan('--json')} ${dim('to your own tools.')}`);
   console.log('');
+  if (applied) success('Made in your working tree. Run the project\'s tests, then `recurrsive analyze` after you commit: it records the fix as verified.');
+  else if (asked && !fix.proven) warning('It was not made: only a change the rules proved is.');
+}
+
+/** What a fix is written of: the case, in the project as it was analyzed. */
+interface ToFix {
+  root: string;
+  commit: string;
+  opportunity: Opportunity;
+  its: OpportunityCase;
+  analyze: { factCacheFile: string; analyzerIds?: string[] };
+  /** Where the analyses of commits are kept. */
+  sides: string;
+}
+
+/** What was asked for, from the latest analysis; or why no fix can be written of it, in a sentence. */
+async function whatToFix(ref: string, asked: number | undefined): Promise<ToFix | string> {
+  const { config, projectRoot: root } = await loadConfig();
+  const outputDir = outputDirOf(config, root);
+  const [manager, summary] = [await loadOpportunityManager(outputDir), await readAnalysisSummary(outputDir)];
+  if (!manager || !summary) return 'There is no analysis to fix anything of. Run `recurrsive analyze` first.';
+  const found = idOf(manager, ref);
+  if ('problem' in found) return found.problem;
+  const opportunity = manager.get(found.id)!;
+  const { steps, cases } = casesOf(opportunity, (await readFindings(outputDir)) ?? [], { kept: await readStoredCode(outputDir), commit: summary.commit });
+  const its = whyNoFix(opportunity, steps) ?? chosenCase(cases, asked);
+  if (typeof its === 'string') return its;
+  if (!summary.commit) return 'It was analyzed without a commit, and a fix is proven on the files of one: commit, and run `recurrsive analyze` again.';
+  const { ids: analyzerIds } = selectAnalyzers(undefined, config.analyzers.enabled, config.analyzers.disabled);
+  return { root, commit: summary.commit, opportunity, its, analyze: { factCacheFile: userFactCacheFile(root), ...(analyzerIds ? { analyzerIds } : {}) }, sides: join(outputDir, 'commits') };
+}
+
+/** Make the change in the working tree; whether it is there now. Said why when it does not go in. */
+async function makeIt({ root, commit }: ToFix, { diff }: WrittenFix): Promise<boolean> {
+  try {
+    await git(root, ['apply', '--whitespace=nowarn', '-'], diff);
+    return true;
+  } catch {
+    const moved = (await gitLine(root, ['rev-parse', 'HEAD']).catch(() => commit)) !== commit;
+    warning(`The working tree is not as it was at ${commit.slice(0, 10)} where the change goes, so it was not made.${moved ? ' The branch has moved since the analysis: run `recurrsive analyze` again.' : ''}`);
+    return false;
+  }
+}
+
+/** Have it written, said as it happens unless `quiet`, and made where that was asked for and it was proven. */
+async function writeIt(toFix: ToFix, adapter: LLMAdapter, { apply, quiet }: { apply: boolean; quiet: boolean }): Promise<{ fix: WrittenFix; applied: boolean }> {
+  const { root, commit, opportunity, its, analyze, sides } = toFix;
+  const example = exampleFor(ruleOf(opportunity), its.locations[0]?.file) ?? undefined;
+  const fix = await writeFixAt(root, { opportunity, case: its, example, commit }, adapter, {
+    analyze, cache: sidesKeptIn(sides), ...(quiet ? {} : { onStage: ({ is, answer }) => info(dim(STAGES[is](answer))) }),
+  });
+  return { fix, applied: apply && fix.proven ? await makeIt(toFix, fix) : false };
 }
 
 /** Register the `fix` command on the Commander program. */
@@ -74,59 +126,24 @@ export function registerFixCommand(program: Command): void {
     .option('--case <n>', 'Which of its cases, by its number in `recurrsive opportunities <id>` (default: the first a fix can be written of)', wholeNumber())
     .option('--apply', 'Make the change in the working tree, when the rules proved it')
     .option('--json', 'Output the fix as JSON, with its diff')
-    .action(async (ref: string, opts: FixFlags) => {
-      const refuse = (why: string): void => {
-        error(why);
-        process.exitCode = 1;
-      };
-      if (!opts.json) banner();
-      const loaded = await loadConfig();
-      const outputDir = outputDirOf(loaded.config, loaded.projectRoot);
-      const manager = await loadOpportunityManager(outputDir);
-      const summary = await readAnalysisSummary(outputDir);
-      if (!manager || !summary) return refuse('There is no analysis to fix anything of. Run `recurrsive analyze` first.');
-      const id = resolveId(manager, ref);
-      if (!id) return;
-      const opportunity = manager.get(id)!;
-      const { steps, cases } = casesOf(opportunity, (await readFindings(outputDir)) ?? [], { kept: await readStoredCode(outputDir), commit: summary.commit });
-      const its = whyNoFix(opportunity, steps) ?? chosenCase(cases, opts.case);
-      if (typeof its === 'string') return refuse(its);
-      const { commit } = summary;
-      if (!commit) return refuse('It was analyzed without a commit, and a fix is proven on the files of one: commit, and run `recurrsive analyze` again.');
+    .action(async (ref: string, { case: asked, apply = false, json = false }: FixFlags) => {
+      if (!json) banner();
+      const toFix = await whatToFix(ref, asked);
       const llm = llmFromEnvironment();
-      if (!llm) return refuse('A fix is written by a language model, and none is configured: set RECURRSIVE_LLM_API_KEY (RECURRSIVE_LLM_PROVIDER and RECURRSIVE_LLM_MODEL choose which one; Claude by default).');
-
-      if (!opts.json) info(`${withCode(its.statement)} ${dim(its.locations[0] ? placeName(its.locations[0]) : '')}`);
-      const root = loaded.projectRoot;
-      const { ids: analyzerIds } = selectAnalyzers(undefined, loaded.config.analyzers.enabled, loaded.config.analyzers.disabled);
-      let fix: WrittenFix;
+      if (typeof toFix === 'string' || !llm) {
+        error(typeof toFix === 'string' ? toFix : 'A fix is written by a language model, and none is configured: set RECURRSIVE_LLM_API_KEY (RECURRSIVE_LLM_PROVIDER and RECURRSIVE_LLM_MODEL choose which one; Claude by default).');
+        process.exitCode = 1;
+        return;
+      }
+      if (!json) info(`${withCode(toFix.its.statement)} ${dim(toFix.its.locations[0] ? placeName(toFix.its.locations[0]) : '')}`);
       try {
-        fix = await writeFixAt(root, { opportunity, case: its, example: exampleFor(ruleOf(opportunity), its.locations[0]?.file) ?? undefined, commit }, llm.adapter, {
-          analyze: { factCacheFile: userFactCacheFile(root), ...(analyzerIds ? { analyzerIds } : {}) },
-          cache: sidesKeptIn(join(outputDir, 'commits')),
-          ...(opts.json ? {} : { onStage: ({ is, answer }) => info(dim(STAGES[is](answer))) }),
-        });
+        const { fix, applied } = await writeIt(toFix, llm.adapter, { apply, quiet: json });
+        if (json) console.log(JSON.stringify({ ...fix, applied }, null, 2));
+        else printFix(fix, toFix.opportunity, { asked: apply, applied });
+        process.exitCode = fix.proven ? 0 : 2;
       } catch (err) {
-        return refuse(err instanceof Error ? err.message : String(err));
+        error(err instanceof Error ? err.message : String(err));
+        process.exitCode = 1;
       }
-
-      let applied = false;
-      if (opts.apply && fix.proven) {
-        try {
-          await git(root, ['apply', '--whitespace=nowarn', '-'], fix.diff);
-          applied = true;
-        } catch {
-          warning(`The working tree is not as it was at ${commit.slice(0, 10)} where the change goes, so it was not made.${await headMoved(root, commit)}`);
-        }
-      }
-      if (opts.json) console.log(JSON.stringify({ ...fix, applied }, null, 2));
-      else {
-        printFix(fix, opportunity, applied);
-        if (applied) success('Made in your working tree. Run the project\'s tests, then `recurrsive analyze` after you commit: it records the fix as verified.');
-        else if (opts.apply && !fix.proven) warning('It was not made: only a change the rules proved is.');
-      }
-      process.exitCode = fix.proven ? 0 : 2;
     });
 }
-
-const headMoved = async (root: string, commit: string): Promise<string> => ((await gitLine(root, ['rev-parse', 'HEAD']).catch(() => commit)) === commit ? '' : ' The branch has moved since the analysis: run `recurrsive analyze` again.');

@@ -62,6 +62,7 @@ export default function GettingStartedPage() {
 recurrsive opportunities                       # ranked list
 recurrsive opportunities <id>                   # the code of each case, confidence, effort, validation plan
 recurrsive opportunities --prompt <id>          # hand it to your coding agent
+recurrsive fix <id>                             # or have your model write the fix, and the rules prove it
 recurrsive opportunities --accept <id> --reason "this sprint"
 recurrsive opportunities --reject <id> --false-positive --reason "generated code"
 recurrsive opportunities --undo <id>            # take the latest decision back
@@ -143,6 +144,14 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
           each thing it looks at. Its links lead only to what it read. It changes nothing: a decision or an analysis it proposes is a
           card, and happens when you press it. Conversations are yours alone. An admin turns the assistant off under{' '}
           <em>Settings</em>, or keeps one project from every model in that project&apos;s settings.
+        </p>
+        <p>
+          With the same key, <em>Write a fix</em> stands under the code of each case of an opportunity. The model writes the change, and the
+          rules read it on a copy of the project: it is a fix when the finding is gone, no rule finds anything new and every file still
+          parses. The model is told what they refuse and tries again, three times in all; what they still refuse is shown with the reason,
+          and not called a fix. You get a patch for <code>git apply</code> and what is left to you. Your repository is not touched, and nothing
+          of it is run, so its tests are yours to run. In a terminal it is <code>recurrsive fix &lt;id&gt;</code>, where <code>--apply</code>{' '}
+          makes a proven change in your working tree. It is not written where a command makes the fix, or for what the git history judges.
         </p>
         <p>
           To bring production into the analysis, an admin connects the project&apos;s metrics under <em>Production</em>: the URL

@@ -265,11 +265,19 @@ interface OpportunitiesOptions {
   json?: boolean;
 }
 
-/** The one opportunity an id names, or the 8-character prefix the list shows; said why when it names none or several. */
-export function resolveId(manager: OpportunityManager, ref: string): string | undefined {
+/** The one opportunity an id names, or the 8-character prefix the list shows; why not, when it names none or several. */
+export function idOf(manager: OpportunityManager, ref: string): { id: string } | { problem: string } {
   const matches = manager.get(ref) ? [ref] : manager.list().filter((o) => o.id.startsWith(ref)).map((o) => o.id);
-  if (matches.length === 1) return matches[0];
-  error(matches.length === 0 ? `Opportunity not found: ${ref}` : `ID prefix "${ref}" matches ${matches.length} opportunities; use more characters.`);
+  const [id] = matches;
+  if (id === undefined) return { problem: `Opportunity not found: ${ref}` };
+  return matches.length === 1 ? { id } : { problem: `ID prefix "${ref}" matches ${matches.length} opportunities; use more characters.` };
+}
+
+/** The same, for a command that says itself why there is none. */
+function resolveId(manager: OpportunityManager, ref: string): string | undefined {
+  const found = idOf(manager, ref);
+  if ('id' in found) return found.id;
+  error(found.problem);
   process.exitCode = 1;
   return undefined;
 }

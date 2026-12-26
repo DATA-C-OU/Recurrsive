@@ -64,24 +64,31 @@ async function editable(dir: string, files: readonly string[]): Promise<Set<stri
   return new Set(listed.split('\0').filter(Boolean));
 }
 
-/** Make the edits in `dir`; what they break is returned, a sentence each. */
+/** Make the edits in `dir`, all of them or none; what they break is returned, a sentence each. */
 async function make(dir: string, edits: readonly LineEdit[]): Promise<string[]> {
   const byFile = new Map<string, LineEdit[]>();
   for (const e of edits) addUnder(byFile, e.file, e);
   const tracked = await editable(dir, [...byFile.keys()]);
   const root = await realpath(dir);
-  const broken: string[] = [];
-  for (const [file, its] of byFile) {
+  const changed = await Promise.all([...byFile].map(async ([file, its]) => {
     const path = join(dir, file);
     // A link is not followed, nor a path that leaves the copy
     if (!tracked.has(file) || (await realpath(path)) !== join(root, file)) throw new ImpossibleEdit(`${file} is not a file of this commit.`);
     const before = await readFile(path, 'utf8');
     const after = withEdits(before, its);
-    if (parses(file, before) !== false && parses(file, after) === false) broken.push(`${file} no longer parses.`);
-    if (extractInlineSuppressions(file, after).suppressions.length > extractInlineSuppressions(file, before).suppressions.length) broken.push(`${file} suppresses the finding: that is a decision, and no fix.`);
-    await writeFile(path, after, 'utf8');
-  }
-  return broken;
+    return { path, after, broken: whatBreaks(file, before, after) };
+  }));
+  await Promise.all(changed.map(({ path, after }) => writeFile(path, after, 'utf8')));
+  return changed.flatMap(({ broken }) => broken);
+}
+
+/** What a file's change takes from the rules' sight, a sentence each: code that no longer parses, a finding that is excused. */
+function whatBreaks(file: string, before: string, after: string): string[] {
+  const suppressed = (text: string): number => extractInlineSuppressions(file, text).suppressions.length;
+  return [
+    ...(parses(file, before) !== false && parses(file, after) === false ? [`${file} no longer parses.`] : []),
+    ...(suppressed(after) > suppressed(before) ? [`${file} suppresses the finding: that is a decision, and no fix.`] : []),
+  ];
 }
 
 /** Why a change that was analyzed does not settle a finding. */
