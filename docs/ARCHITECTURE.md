@@ -759,6 +759,21 @@ in each language it names. In a project with no code in any of them the rule is
 no part of the analysis: it is named beside the count, and never counted as
 one that ran and found nothing.
 
+Each rule is shown in an example for each language it reads: a small project
+in which it finds something, and the same project done as it advises
+(`evaluation/examples/<rule-id>.md`, one form for code, manifests, workflows
+and git history). `scripts/examples.mjs` makes a repository of each side and
+analyzes it as any project: the rule has to find the first, nothing in the
+second, and no other rule may find there what it did not find before. The
+engine's tests ask the same of every rule, so a rule that stops recognizing
+its own advice fails the build. What was checked is written as the change
+from the one to the other (`packages/analyzers/src/examples/written.ts`,
+`RuleExample` in core) and is what every surface draws: a rule's page on the
+website, the dashboard's Rules page and an opportunity's *How to fix it*,
+`recurrsive rules`, `GET /api/v1/rules/:id`, MCP's `list_server_rules`, and
+the help of the rule in a SARIF file, which code scanning shows beside an
+alert. An example decides nothing, so it is no part of the engine's version.
+
 A rule states the evidence it needs beyond the files (`needs`): the git
 history, a history as long as its window, the lookup of known
 vulnerabilities. Before a rule runs, each need is checked against the facts

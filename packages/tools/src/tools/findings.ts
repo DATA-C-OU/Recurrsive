@@ -12,8 +12,8 @@ import { z } from 'zod';
 import { OpportunityCategorySchema, placeName, ruleOfFinding, SeveritySchema, type Finding } from '@recurrsive/core';
 import { HEALTH_DIMENSIONS, placesIn } from '@recurrsive/engine';
 import { apiErrorResult, apiGet, apiGetList } from '../api.js';
-import type { HealthScore, ServerProduction, ServerRule } from '../server-types.js';
-import { errorResult, jsonResult } from './result.js';
+import type { HealthScore, ServerProduction, ServerRule, ServerRuleInFull } from '../server-types.js';
+import { jsonResult } from './result.js';
 import { defineTool, narrowed, ofProject, onServer, type Toolbox } from './define.js';
 
 /** Places given of one finding, at most: the rest are counted. */
@@ -100,7 +100,8 @@ export function registerFindingTools(box: Toolbox): void {
     onServer('viewer'),
     'List the rules the Recurrsive server\'s analyses ask of code: each with what it finds, its severity, the languages it reads, ' +
     'whether it is on, and in which projects it found something. With `rule`, that one in full: how sure it is and from what, ' +
-    'why it matters, how it is fixed, and its names elsewhere (CWE and the like).',
+    'why it matters, how it is fixed, its names elsewhere (CWE and the like), and an example in each language it reads, as a diff from ' +
+    'what it finds to what it advises.',
     {
       rule: z.string().min(1).max(100).optional().describe('One rule, by its id'),
       category: OpportunityCategorySchema.optional().describe('Only the rules of this category'),
@@ -108,11 +109,8 @@ export function registerFindingTools(box: Toolbox): void {
     },
     async ({ rule, category, language }) => {
       try {
+        if (rule !== undefined) return jsonResult(await apiGet<ServerRuleInFull>(`/api/v1/rules/${encodeURIComponent(rule)}`));
         const { items } = await apiGetList<ServerRule>('/api/v1/rules');
-        if (rule !== undefined) {
-          const one = items.find((r) => r.id === rule);
-          return one ? jsonResult(one) : errorResult(`No rule has the id "${rule}"; list_server_rules, asked nothing, lists them.`);
-        }
         const asked = items.filter((r) => (category === undefined || r.category === category) && (language === undefined || r.languages === null || r.languages.includes(language.toLowerCase())));
         return jsonResult({ rules: asked.map(inShort), total: asked.length });
       } catch (error) {

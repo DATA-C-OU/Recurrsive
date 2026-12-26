@@ -19,6 +19,7 @@ export const CHANGES: ReadonlyArray<{ on: string; changes: readonly Change[] }> 
   {
     on: '2026-12-26',
     changes: [
+      { what: 'Every rule, shown', says: 'Each of the rules has an example in every language it reads: what it finds, and the same code done as it advises, both checked by the rule itself. It stands on the rule’s own page here, under “How to fix it” on an opportunity, on the dashboard’s Rules page, beside an alert of GitHub’s code scanning, and in the terminal: `recurrsive rules sql injection`.', see: '/docs/rules' },
       { what: 'What a page is handed counts as request data', says: 'A page’s `searchParams`, the arguments of a server action, a tRPC or GraphQL input, a router’s hooks and `location.hash` are what whoever called wrote. They are followed through functions and files into SQL, commands, HTML and the addresses a server connects to, as `req.query` is.', see: '/docs/rules' },
       { what: 'Doing what a rule advises settles it', says: 'HTML that was sanitized or escaped on its way into a page is no longer reported, wherever that was done: in place, under a name, in a `useMemo`, or by a function of another file.', see: '/docs/rules' },
     ],

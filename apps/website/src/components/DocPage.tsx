@@ -1,16 +1,17 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { contentsOf } from '@/lib/markdown';
-import { DOC_GROUPS, DOCS, markdownPath, partAddress, type PagePath } from '@/lib/pages';
+import { amongst, DOC_GROUPS, DOCS, markdownPath, pageAt, partAddress, type ListedPage, type RulePage } from '@/lib/pages';
 
-/** The documentation's pages by part, the one being read marked. */
-function DocNav({ current }: { current: PagePath }) {
+/** The documentation's pages by part, the one being read marked; so is the one that lists it, for a page that is listed on another. */
+function DocNav({ current }: { current: ListedPage | RulePage }) {
+  const marked = (p: ListedPage) => (p.path === current.path ? 'page' : 'of' in current && p.path === current.of ? true : undefined);
   return DOC_GROUPS.map((group) => (
     <div key={group}>
       <p className="doc-nav-title">{group}</p>
       <ul>
         {DOCS.filter((p) => p.group === group).map((p) => (
-          <li key={p.path}><Link href={p.path} aria-current={p.path === current ? 'page' : undefined}>{p.title}</Link></li>
+          <li key={p.path}><Link href={p.path} aria-current={marked(p)}>{p.title}</Link></li>
         ))}
       </ul>
     </div>
@@ -32,11 +33,12 @@ const READING = '.doc-contents ul{scroll-target-group:auto}.doc-contents a:targe
  * somewhere is a `nav`, so the page as Markdown (lib/markdown.ts) has what it
  * says and none of what surrounds it.
  */
-export function DocPage({ path, title, intro, children }: { path: PagePath; title: string; intro: ReactNode; children: ReactNode }) {
+export function DocPage({ page, title, intro, children }: { page: ListedPage | RulePage; title: string; intro: ReactNode; children: ReactNode }) {
   const contents = contentsOf(children);
-  const at = DOCS.findIndex((p) => p.path === path);
-  const before = DOCS[at - 1];
-  const after = DOCS[at + 1];
+  const beside = amongst(page);
+  const at = beside.findIndex((p) => p.path === page.path);
+  const before = beside[at - 1];
+  const after = beside[at + 1];
   const parts = (
     <ul>
       {contents.map((c) => <li key={c.id} className={c.level > 2 ? 'doc-contents-sub' : undefined}><a href={`#${c.id}`}>{c.title}</a></li>)}
@@ -44,16 +46,17 @@ export function DocPage({ path, title, intro, children }: { path: PagePath; titl
   );
   return (
     <div className="container doc">
-      <nav className="doc-nav" aria-label="Documentation"><DocNav current={path} /></nav>
+      <nav className="doc-nav" aria-label="Documentation"><DocNav current={page} /></nav>
       <article className="doc-page">
         <nav className="doc-menus" aria-label="Documentation and this page">
-          <details name="doc-menu"><summary>Documentation</summary><div className="doc-nav-sheet"><DocNav current={path} /></div></details>
+          <details name="doc-menu"><summary>Documentation</summary><div className="doc-nav-sheet"><DocNav current={page} /></div></details>
           {contents.length > 1 && <details name="doc-menu"><summary>On this page</summary><div className="doc-nav-sheet doc-contents-list">{parts}</div></details>}
         </nav>
         <header className="doc-head">
+          {'of' in page && <nav aria-label="Where this page is listed"><Link href={page.of}>{pageAt(page.of).title}</Link></nav>}
           <h1>{title}</h1>
           <div className="doc-intro">{intro}</div>
-          <nav aria-label="This page for an assistant"><a href={markdownPath(path)}>This page as Markdown, for an assistant</a></nav>
+          <nav aria-label="This page for an assistant"><a href={markdownPath(page.path)}>This page as Markdown, for an assistant</a></nav>
         </header>
         <div className="doc-body">{children}</div>
         <nav className="doc-around" aria-label="Before and after this page">

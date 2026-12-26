@@ -953,7 +953,7 @@ export const dataRules: Rule[] = [
     category: 'data',
     severity: 'medium',
     precision: 0.75,
-    basis: 'AST: a typed variable is initialized with an object literal whose local interface/type shape is known; at least three and at least 60% of its explicit properties copy matching properties from one locally inferred value of the same type, while one or more named fields of that type are omitted. Spreads, imported/unresolved types and unknown source types are excluded.',
+    basis: 'AST: an object is written where its type is said (a variable\'s, or what a function says it returns) and the shape of that type is known in the file; at least three and at least 60% of its explicit properties copy matching properties from one locally inferred value of the same type, while one or more named fields of that type are omitted. Spreads, imported/unresolved types and unknown source types are excluded.',
     rationale: 'A field-by-field copy repeats the field list that existed when it was written. If the type has an optional setting, the copy can still compile while dropping that value when the reconstructed object is used to replace or update the source record.',
     fix: 'Start from the source with an object spread, then override only the fields that the update owns (for example, { ...base, language, frameworks, updatedAt }). If a smaller object is intentional, give it a narrower type rather than the source record type.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.5 },

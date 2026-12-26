@@ -5,7 +5,7 @@
  */
 
 import { Fragment, type ReactNode } from 'react';
-import { percent, type Piece, type Place, type ShownOpportunity } from '@/lib/results';
+import { percent, type ChangedLine, type Piece, type Place, type ShownOpportunity } from '@/lib/results';
 
 /** Each line of code ends as a line does, so what is copied, or read without the styles, keeps its lines. */
 const END = '\n';
@@ -64,17 +64,20 @@ export function Facts({ o, of }: { o: ShownOpportunity; of: number }) {
   );
 }
 
-/** Lines taken out and put in, as a person reviews them. */
-export function Change({ file, lines }: { file: string; lines: ReadonlyArray<{ n: number; kind: string; pieces: Piece[] }> }) {
+/** The sign of a line of a change; none for one that stays. */
+const SIGN: Readonly<Record<string, string>> = { removed: '-', added: '+' };
+
+/** Lines taken out and put in, as a person reviews them, among those that stay when they are given. */
+export function Change({ file, lines }: { file: string; lines: readonly ChangedLine[] }) {
   return (
     <figure className="place">
       <figcaption><span>{file}</span></figcaption>
       <pre className="lines" role="region" aria-label={`The change to ${file}`} tabIndex={0}>
         <code>
-          {lines.map((l) => (
-            <span key={`${l.kind}${l.n}`} className={`line line-${l.kind}`}>
-              <span className="line-n" aria-hidden="true">{l.n}</span>
-              <span className="line-sign">{l.kind === 'before' ? '−' : '+'}</span>
+          {lines.map((l, i) => (
+            <span key={i} className={`line line-${l.is}`}>
+              {l.n !== undefined && <span className="line-n" aria-hidden="true">{l.n}</span>}
+              <span className="line-sign">{SIGN[l.is] ?? ' '}</span>
               <span className="line-text"><Colored pieces={l.pieces} /></span>
               {END}
             </span>

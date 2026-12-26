@@ -55,7 +55,10 @@ describe('Sitemap', () => {
   it('lists every page there is, and none that is not: CI reads the pages it checks in a browser from here', () => {
     const app = join(__dirname, '../../app');
     const pages = readdirSync(app, { recursive: true, encoding: 'utf8' }).filter((f) => /(^|\/)page\.tsx$/.test(f)).map((f) => `/${dirname(f)}`.replace(/^\/\.$/, ''));
-    expect(entries.map((e) => e.url.replace('https://recurrsive.com', '')).sort()).toEqual(pages.sort());
+    // A page that is made for each of many (`[rule]`) stands for all its addresses
+    const drawnBy = (path: string) => pages.find((p) => p === path) ?? pages.find((p) => new RegExp(`^${p.replace(/\[[^\]]+\]/g, '[^/]+')}$`).test(path));
+    const listed = entries.map((e) => drawnBy(e.url.replace('https://recurrsive.com', '')) ?? e.url);
+    expect([...new Set(listed)].sort()).toEqual(pages.sort());
   });
 
   it('every entry has a lastModified date', () => {

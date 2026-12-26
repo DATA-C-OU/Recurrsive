@@ -299,7 +299,8 @@ push your branch at its first commit, and the Master reviews and merges.
 1. Add it to the rule list of its domain in `packages/analyzers/src/rules/` (`ai.ts`, `security.ts`, `code-health.ts`, `project.ts`).
 2. State its precision and the basis for it, the rationale, the fix and the effort model; read only `ProjectFacts`.
 3. If it needs a fact that is not extracted yet, add it to `ProjectFacts` (`packages/core/src/types/facts.ts`) and to the extractor in `packages/engine/src/extract/`.
-4. Test it on facts that should and should not fire (`packages/analyzers/src/__tests__/`), and run `node apps/cli/dist/bin.js analyze .` on this repository.
+4. Write what it finds and what it advises as an example in each language it reads (`evaluation/examples/<rule-id>.md`; `scripts/lib/examples.mjs` says how one is written), then build and run `node scripts/examples.mjs`: the rule has to find the first and nothing in the second. A test asks it of every rule, and what it writes is what every surface shows.
+5. Test it on facts that should and should not fire (`packages/analyzers/src/__tests__/`), and run `node apps/cli/dist/bin.js analyze .` on this repository.
 
 ### Adding New Server Routes
 

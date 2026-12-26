@@ -1,15 +1,16 @@
 /**
  * Every page of the site as Markdown, and the two files an assistant looks
  * for first (https://llmstxt.org): the list of the pages, and all of them in
- * one. The table below is complete by its type: a page added to the list
- * without its component does not compile.
+ * one. The table below is complete by its type: a written page added to the
+ * list without its component does not compile.
  */
 
 import { createElement, type ReactNode } from 'react';
 import { passagesOf, toMarkdown } from './markdown';
 import type { Entry } from './search';
-import { DOC_GROUPS, DOCS, markdownPath, pageAt, PAGES, type ListedPage, type PagePath } from './pages';
+import { DOC_GROUPS, DOCS, markdownPath, pageAt, PAGES, WRITTEN, type ListedPage, type PagePath, type RulePage as PageOfARule } from './pages';
 import { SITE_URL } from './site';
+import { RulePage } from '@/components/RulePage';
 import Home from '@/app/page';
 import Changelog from '@/app/changelog/page';
 import Contact from '@/app/contact/page';
@@ -27,8 +28,8 @@ import YourData from '@/app/docs/your-data/page';
 import Example from '@/app/example/page';
 import Product from '@/app/product/page';
 
-/** What draws each page. */
-export const PAGE: Readonly<Record<PagePath, () => ReactNode>> = {
+/** What draws each page that is written. */
+const PAGE: Readonly<Record<PagePath, () => ReactNode>> = {
   '/': Home,
   '/example': Example,
   '/product': Product,
@@ -47,19 +48,19 @@ export const PAGE: Readonly<Record<PagePath, () => ReactNode>> = {
   '/contact': Contact,
 };
 
-/** The page at an address of the site, or none. */
-const pathOf = (address: string): PagePath | undefined => PAGES.find((p) => p.path === address)?.path;
+/** A page of the site, as it is drawn. */
+export const drawnPage = (page: ListedPage | PageOfARule): ReactNode => ('rule' in page ? createElement(RulePage, { page }) : createElement(PAGE[page.path]));
 
 /** What a page says, as Markdown; none where the site has no such page. */
 export function twin(address: string): string | undefined {
-  const path = pathOf(address);
-  if (path === undefined) return undefined;
-  const { title, says } = pageAt(path);
+  const page = PAGES.find((p) => p.path === address);
+  if (page === undefined) return undefined;
+  const { path, title, says } = page;
   const quoted = (words: string): string => JSON.stringify(words);
-  return `---\ntitle: ${quoted(title)}\ndescription: ${quoted(says)}\nurl: ${SITE_URL}${path === '/' ? '' : path}\n---\n\n${toMarkdown(createElement(PAGE[path]))}`;
+  return `---\ntitle: ${quoted(title)}\ndescription: ${quoted(says)}\nurl: ${SITE_URL}${path === '/' ? '' : path}\n---\n\n${toMarkdown(drawnPage(page))}`;
 }
 
-const listed = (pages: readonly ListedPage[]): string => pages.map((p) => `- [${p.title}](${SITE_URL}${markdownPath(p.path)}): ${p.says}`).join('\n');
+const listed = (pages: ReadonlyArray<ListedPage | PageOfARule>): string => pages.map((p) => `- [${p.title}](${SITE_URL}${markdownPath(p.path)}): ${p.says}`).join('\n');
 
 /** The list of the site's pages, as https://llmstxt.org writes it. */
 export function llmsTxt(): string {
@@ -73,7 +74,7 @@ Every page below is Markdown. The page a person reads is at the same address wit
 
 ## The product
 
-${listed(PAGES.filter((p) => p.path !== '/docs' && p.group === undefined))}
+${listed(WRITTEN.filter((p) => p.path !== '/docs' && p.group === undefined))}
 
 ${DOC_GROUPS.map((group) => `## Documentation: ${group.toLowerCase()}\n\n${listed(DOCS.filter((p) => p.group === group))}`).join('\n\n')}
 
@@ -81,6 +82,10 @@ ${DOC_GROUPS.map((group) => `## Documentation: ${group.toLowerCase()}\n\n${liste
 
 - [All of it in one file](${SITE_URL}/llms-full.txt)
 - [Source](https://github.com/DATA-C-OU/Recurrsive)
+
+### Each rule, with an example of what it finds and what it advises
+
+${listed(PAGES.filter((p) => 'rule' in p))}
 `;
 }
 
@@ -89,9 +94,13 @@ export function llmsFullTxt(): string {
   return PAGES.map((p) => twin(p.path)).join('\n\n');
 }
 
-/** Everything a search of the site can lead to: each page, and each part of one that has an address. */
+/** Everything a search of the site can lead to: each page, and each part of one that has an address. A rule's page is one thing, among the rules. */
 export function searchIndex(): Entry[] {
-  return PAGES.flatMap((p) => passagesOf(createElement(PAGE[p.path])).map(({ id, title, words }): Entry => (
-    id === undefined ? { at: p.path, page: p.title, title: p.title, words: `${p.says} ${words}` } : { at: `${p.path}#${id}`, page: p.title, title: title ?? p.title, words }
-  )));
+  return PAGES.flatMap((p): Entry[] => {
+    const passages = passagesOf(drawnPage(p));
+    if ('rule' in p) return [{ at: p.path, page: pageAt(p.of).title, title: p.title, words: passages.map(({ words }) => words).join(' ') }];
+    return passages.map(({ id, title, words }) => (
+      id === undefined ? { at: p.path, page: p.title, title: p.title, words: `${p.says} ${words}` } : { at: `${p.path}#${id}`, page: p.title, title: title ?? p.title, words }
+    ));
+  });
 }

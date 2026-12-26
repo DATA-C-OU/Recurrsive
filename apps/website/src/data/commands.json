@@ -284,6 +284,27 @@
    "subcommands": []
   },
   {
+   "name": "rules",
+   "usage": "rules [options] [words...]",
+   "scope": "local",
+   "description": "What an analysis asks of code: every rule, or one in full with an example of what it finds and what it advises; by its id, or by what it is called (\"sql injection\", CWE-89)",
+   "options": [
+    [
+     "--language <name>",
+     "Only the rules that read this language, and their example in it: typescript, python, go"
+    ],
+    [
+     "--category <category>",
+     "Only the rules of this category: architecture, performance, security, cost, ai_quality, reliability, ux, accessibility, privacy, compliance, developer_experience, product, data, documentation, infrastructure"
+    ],
+    [
+     "--json",
+     "Output as JSON"
+    ]
+   ],
+   "subcommands": []
+  },
+  {
    "name": "config",
    "usage": "config",
    "scope": "local",

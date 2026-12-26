@@ -1,7 +1,7 @@
 import { Code, DocPage, Section, Table } from '@/components/DocPage';
 import { Fields } from '@/components/Reference';
 import { Inline } from '@/components/Result';
-import { pageMetadata } from '@/lib/pages';
+import { pageAt, pageMetadata } from '@/lib/pages';
 import { MCP, type Tool } from '@/lib/references';
 
 export const metadata = pageMetadata('/docs/mcp');
@@ -26,7 +26,7 @@ function ToolEntry({ tool: t }: { tool: Tool }) {
 export default function McpPage() {
   return (
     <DocPage
-      path="/docs/mcp"
+      page={pageAt('/docs/mcp')}
       title="Give your coding agent the analysis"
       intro={
         <p>

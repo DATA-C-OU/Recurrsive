@@ -10,6 +10,7 @@
  * @packageDocumentation
  */
 
+import { exampleFor } from '@recurrsive/analyzers';
 import { exportToSarif } from '@recurrsive/opportunities';
 import { buildReport, codeSourceOf, type AnalysisReport, type ReportInput } from './model.js';
 import { renderMarkdown } from './markdown.js';
@@ -53,7 +54,7 @@ export function generateReport(input: ReportInput, format: ReportFormat, options
     // The one SARIF implementation: open opportunities, in rank order
     const report = buildReport(input);
     const byId = new Map(input.opportunities.map((o) => [o.id, o]));
-    return exportToSarif(report.opportunities.open.map((o) => byId.get(o.id)!), { ...codeSourceOf(input), branch: input.project.branch });
+    return exportToSarif(report.opportunities.open.map((o) => byId.get(o.id)!), { ...codeSourceOf(input), branch: input.project.branch, exampleFor });
   }
   const report = buildReport(input);
   switch (format) {

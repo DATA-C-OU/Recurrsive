@@ -45,6 +45,12 @@ These commands read those files:
 | `graph`, `search` | The SQLite knowledge graph (`graph.db`); `graph --neighbors src/auth.ts` (a path, a name or an ID) says what an entity is connected to, a kind at a time ("Imported by", "Contains"), and with `--depth <n>` what is within that many steps of it. `graph --export <file>` writes the whole graph to one file: JSON, or GraphML (by the file's extension or `--format`) for tools that draw and query graphs |
 | `init`, `config` | Project configuration |
 
+`rules` needs no analysis: it lists what an analysis asks of code, and
+`rules <id>` shows one in full, with an example of what it finds and the same
+code done as it advises. A rule is found by its id, with or without its area,
+or by what it is called (`rules sql injection`, `rules CWE-89`); several are
+listed. `--language <name>`, `--category <category>`, `--json`.
+
 Color is for a terminal: what a command prints to a file or a pipe is plain
 text. `NO_COLOR=1` turns it off on a terminal too, and `FORCE_COLOR=1` turns it
 on for a log that renders it.

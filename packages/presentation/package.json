@@ -38,6 +38,7 @@
     "lint": "eslint --max-warnings 0 src/"
   },
   "dependencies": {
+    "@recurrsive/analyzers": "workspace:*",
     "@recurrsive/core": "workspace:*",
     "@recurrsive/engine": "workspace:*",
     "@recurrsive/opportunities": "workspace:*"

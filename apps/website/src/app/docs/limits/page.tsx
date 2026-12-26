@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { DocPage, Section } from '@/components/DocPage';
 import { JUDGED, RULES } from '@/lib/results';
-import { pageMetadata } from '@/lib/pages';
+import { pageAt, pageMetadata } from '@/lib/pages';
 
 export const metadata = pageMetadata('/docs/limits');
 
@@ -11,7 +11,7 @@ const READ_GO = READ_CODE.filter((r) => r.languages?.includes('Go'));
 
 export default function LimitsPage() {
   return (
-    <DocPage path="/docs/limits" title="What it does not do yet" intro={<p>Read this before you rely on it. Each point is something we know and have not closed, not something we left out.</p>}>
+    <DocPage page={pageAt('/docs/limits')} title="What it does not do yet" intro={<p>Read this before you rely on it. Each point is something we know and have not closed, not something we left out.</p>}>
       <Section title="Nobody but its makers uses it yet">
         <p>
           It has been run on dozens of public repositories, by the people who built it. No outside team uses it, so nothing here says what it does

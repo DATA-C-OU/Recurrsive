@@ -63,6 +63,24 @@ describe('SARIF export', () => {
     expect(rule.help.markdown).toContain('**Also called:** leaked secret, [CWE-798](https://cwe.mitre.org/data/definitions/798.html)');
   });
 
+  it('shows each rule in its help: an example in the language of its first place, and the page that says the rest', () => {
+    const change = " import express from 'express';\n-app.get('/', (q) => run('```' + q));\n+app.get('/', () => run('list'));";
+    const asked: unknown[] = [];
+    const log = JSON.parse(exportToSarif([opp(), opp({ id: 'x', tags: ['old.rule-that-is-no-more'] })], {
+      exampleFor: (id, file) => {
+        asked.push([id, file]);
+        return id.startsWith('old.') ? null : { language: 'TypeScript', files: [{ file: 'src/app.ts', change }] };
+      },
+    }));
+    expect(validate(log)).toBe(true);
+    const [shown, gone] = log.runs[0].tool.driver.rules;
+    expect(asked[0]).toEqual(['security.hardcoded-credential', 'src/config files/a key.ts']);
+    expect(shown.help.markdown).toContain(`\`src/app.ts\`\n\n\`\`\`\`diff\n${change}\n\`\`\`\``);
+    expect(shown.helpUri).toBe('https://recurrsive.com/docs/rules/security/hardcoded-credential');
+    expect(gone).not.toHaveProperty('helpUri');
+    expect(gone.help.markdown).not.toContain('example');
+  });
+
   it('says how a place is reached as a flow that ends at the place, and none where it all happens there', () => {
     const way = [{ says: 'GET /cats', file: 'src/app.ts', start_line: 5 }, { says: 'find()', file: 'src/app.ts', start_line: 6 }];
     const log = JSON.parse(exportToSarif([opp({ title: 'SQL built from request input (2)', locations: [{ file: 'src/db.ts', start_line: 4, way }, { file: 'src/b.ts', start_line: 5 }] })]));

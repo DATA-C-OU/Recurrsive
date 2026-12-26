@@ -6,17 +6,18 @@
  * re-analysis.
  *
  * - GET  /api/v1/rules           — catalog with enabled state and what each found here (viewer)
+ * - GET  /api/v1/rules/:id       — one rule, with an example in each language it reads (viewer)
  * - PUT  /api/v1/rules/:id       — enable/disable a rule (admin)
  * - GET  /api/v1/outcomes        — verified outcomes, newest first (viewer)
  */
 
 import { projectState } from '../project-states.js';
 import type { FastifyInstance } from 'fastify';
-import { ANALYZER_DEFINITIONS, isOptIn, languagesRead } from '@recurrsive/analyzers';
+import { ANALYZER_DEFINITIONS, examplesOf, isOptIn, languagesRead } from '@recurrsive/analyzers';
 import { store } from '../store.js';
 import { outcomeCounts } from '@recurrsive/opportunities';
 import { outcomesOf } from '../run-history.js';
-import { knownName } from '@recurrsive/core';
+import { knownName, type RuleExample } from '@recurrsive/core';
 import * as Q from './query.js';
 import { foundHere, type FoundInProject } from '../standings.js';
 import { getRuleConfig, RULE_CONFIG_ID as CONFIG_ID, RULE_CONFIG_TABLE as CONFIG_TABLE, type RuleConfig } from '../rule-config.js';
@@ -52,11 +53,25 @@ function catalog(disabled: Set<string>, found: ReadonlyMap<string, readonly Foun
   })));
 }
 
+const noRule = (id: string): string => `No rule has the id "${id}"; GET /api/v1/rules lists them.`;
+
+/** A rule in full: what the list says of it, and what it finds and advises, shown. */
+type RuleInFull = ReturnType<typeof catalog>[number] & { examples: readonly RuleExample[] };
+
 export async function registerRuleRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/v1/rules', async (_request, reply) => {
     const config = await getRuleConfig();
     const rules = catalog(new Set(config.disabled), await foundHere());
     return reply.send({ data: rules, total: rules.length });
+  });
+
+  app.get<{ Params: { id: string } }>('/api/v1/rules/:id', async (request, reply) => {
+    const { id } = request.params;
+    const config = await getRuleConfig();
+    const rule = catalog(new Set(config.disabled), await foundHere()).find((r) => r.id === id);
+    if (!rule) return reply.status(404).send({ error: 'Not Found', message: noRule(id) });
+    const data: RuleInFull = { ...rule, examples: examplesOf(id) };
+    return reply.send({ data });
   });
 
   app.put<{ Params: { id: string }; Body: { enabled: boolean } }>('/api/v1/rules/:id', {
@@ -71,7 +86,7 @@ export async function registerRuleRoutes(app: FastifyInstance): Promise<void> {
   }, async (request, reply) => {
     const known = new Set(ANALYZER_DEFINITIONS.flatMap((a) => a.rules.map((r) => r.id)));
     if (!known.has(request.params.id)) {
-      return reply.status(404).send({ error: 'Not Found', message: `Unknown rule ${request.params.id}` });
+      return reply.status(404).send({ error: 'Not Found', message: noRule(request.params.id) });
     }
     const config = await getRuleConfig();
     const disabled = new Set(config.disabled);

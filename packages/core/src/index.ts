@@ -85,6 +85,9 @@ export {
   FixStepSchema,
   type Finding,
   type FixStep,
+  changedLines,
+  type ChangedLine,
+  type RuleExample,
   // Analyzers
   AnalyzerMetadataSchema,
   type GraphClient,
@@ -227,6 +230,8 @@ export {
   isItem,
   leftAfterReading,
   knownName,
+  PRODUCT_SITE,
+  rulePage,
   namesOf,
   type KnownName,
   canonicalRepository,

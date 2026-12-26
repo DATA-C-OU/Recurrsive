@@ -3,7 +3,7 @@ import { Change, Facts, Inline, PlaceShown, Printed } from '@/components/Result'
 import { Band } from '@/components/Band';
 import { Code } from '@/components/DocPage';
 import { dated, EXAMPLE, MADE, type ShownOpportunity } from '@/lib/results';
-import { pageMetadata } from '@/lib/pages';
+import { pageMetadata, ruleAddress } from '@/lib/pages';
 
 const { project, opportunities, fixed } = EXAMPLE;
 
@@ -42,7 +42,7 @@ function Opportunity({ o }: { o: ShownOpportunity }) {
         <p><Inline text={o.fix} /></p>
       </div>
       <p className="small">
-        Why it stands here: <span className="formula">{o.formula}</span>. Found by <Link href={`/docs/rules#${o.rule}`}>{o.rule}</Link>, which says how sure it is and why.
+        Why it stands here: <span className="formula">{o.formula}</span>. Found by <Link href={ruleAddress(o.rule)}>{o.rule}</Link>, which says how sure it is and why.
       </p>
     </article>
   );

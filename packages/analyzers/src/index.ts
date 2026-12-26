@@ -46,6 +46,10 @@ export {
   type CodeRead,
 } from './rules/index.js';
 
+// ─── What each rule finds, shown ─────────────────────────────────────────────
+
+export { examplesOf, exampleFor } from './examples/index.js';
+
 // ─── What a request passes through before its handler, asked in three answers ──
 
 export { bodiesChecked, bodyChecked, passes, type Answer } from './rules/passes.js';

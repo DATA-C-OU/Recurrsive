@@ -3495,6 +3495,25 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    }
   }
  },
+ "GET /api/v1/rules/:id": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/RuleInFull"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "404": {}
+ },
  "GET /api/v1/schedules": {
   "200": {
    "media": [
@@ -10452,6 +10471,17 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "ranking": {
     "$ref": "#/components/schemas/Ranking"
    },
+   "example": {
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/RuleExample"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "description": "What its rule finds and advises, shown in the language of its first place; null when its rule is no more."
+   },
    "fix": {
     "anyOf": [
      {
@@ -10522,6 +10552,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   },
   "required": [
    "ranking",
+   "example",
    "fix",
    "issue",
    "steps",
@@ -12065,6 +12096,47 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "steps"
   ]
  },
+ "RuleExample": {
+  "description": "What a rule finds, and the same project done as it advises: checked by the rule itself (evaluation/examples, scripts/examples.mjs), so what a person is shown is what the product does.",
+  "type": "object",
+  "properties": {
+   "language": {
+    "type": "string",
+    "description": "What it is written in, as a person says it: `TypeScript`, `Dockerfile`."
+   },
+   "files": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "file": {
+       "type": "string"
+      },
+      "change": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "file",
+      "change"
+     ]
+    },
+    "description": "Each file, whole, as the change is from what the rule finds to what it advises: a line of a diff each (`-` as found, `+` as advised, a space for what stays)."
+   },
+   "history": {
+    "type": "string",
+    "description": "What the git history says, for a rule that reads it: who, how many commits, of what."
+   },
+   "later": {
+    "type": "string",
+    "description": "What the history says once it is settled, where that takes time."
+   }
+  },
+  "required": [
+   "language",
+   "files"
+  ]
+ },
  "RuleFound": {
   "description": "A rule that found something: what it is called, and how many findings and places it has.",
   "type": "object",
@@ -12087,6 +12159,155 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "title",
    "findings",
    "places"
+  ]
+ },
+ "RuleInFull": {
+  "description": "A rule in full: what the list says of it, and what it finds and advises, shown.",
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "analyzer": {
+    "type": "string"
+   },
+   "analyzer_name": {
+    "type": "string"
+   },
+   "title": {
+    "type": "string"
+   },
+   "known_as": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/KnownName"
+    }
+   },
+   "category": {
+    "type": "string",
+    "enum": [
+     "architecture",
+     "performance",
+     "security",
+     "cost",
+     "ai_quality",
+     "reliability",
+     "ux",
+     "accessibility",
+     "privacy",
+     "compliance",
+     "developer_experience",
+     "product",
+     "data",
+     "documentation",
+     "infrastructure"
+    ]
+   },
+   "severity": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info"
+    ]
+   },
+   "precision": {
+    "type": "number"
+   },
+   "stated_precision": {
+    "type": "number"
+   },
+   "judged": {
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/Judged"
+     },
+     {
+      "type": "null"
+     }
+    ]
+   },
+   "basis": {
+    "type": "string"
+   },
+   "rationale": {
+    "type": "string"
+   },
+   "fix": {
+    "type": "string"
+   },
+   "effort": {
+    "type": "object",
+    "properties": {
+     "baseHours": {
+      "type": "number"
+     },
+     "perOccurrenceHours": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "baseHours",
+     "perOccurrenceHours"
+    ]
+   },
+   "quantifiable_with": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "languages": {
+    "type": [
+     "array",
+     "null"
+    ],
+    "items": {
+     "type": "string"
+    }
+   },
+   "when_asked": {
+    "type": "boolean"
+   },
+   "enabled": {
+    "type": "boolean"
+   },
+   "found": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/FoundInProject"
+    }
+   },
+   "examples": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/RuleExample"
+    }
+   }
+  },
+  "required": [
+   "id",
+   "analyzer",
+   "analyzer_name",
+   "title",
+   "known_as",
+   "category",
+   "severity",
+   "precision",
+   "stated_precision",
+   "judged",
+   "basis",
+   "rationale",
+   "fix",
+   "effort",
+   "quantifiable_with",
+   "languages",
+   "when_asked",
+   "enabled",
+   "found",
+   "examples"
   ]
  },
  "RuleNeed": {

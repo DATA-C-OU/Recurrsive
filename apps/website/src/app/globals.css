@@ -708,6 +708,8 @@ a.card:hover {
   overflow-wrap: anywhere;
 }
 .doc-intro {
+  display: grid;
+  gap: var(--rc-space-3);
   color: var(--rc-text-secondary);
   font-size: 1.08rem;
   line-height: 1.7;
@@ -975,11 +977,11 @@ a.card:hover {
   border-color: var(--rc-code-mark);
   background: color-mix(in oklab, var(--rc-code-mark) 10%, transparent);
 }
-.line-before {
+.line-removed {
   border-color: var(--rc-danger);
   background: color-mix(in oklab, var(--rc-danger) 8%, transparent);
 }
-.line-after {
+.line-added {
   border-color: var(--rc-success);
   background: color-mix(in oklab, var(--rc-success) 8%, transparent);
 }
@@ -994,6 +996,8 @@ a.card:hover {
 .line-sign {
   flex-shrink: 0;
   width: 1.4em;
+  /* Beside a line's number, and at the edge where there is none */
+  text-align: center;
 }
 .line-text {
   padding-right: var(--rc-space-4);
@@ -1048,6 +1052,24 @@ a.card:hover {
 }
 .facts > span::first-letter {
   text-transform: uppercase;
+}
+
+/* A rule shown: each file of its example, and what the history says */
+.example {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--rc-space-3);
+}
+/* Two lines that differ are read whole: they go on under themselves, where a place in a file scrolls */
+.example .lines > code {
+  width: auto;
+}
+.example .line-text {
+  min-width: 0;
+  padding-right: var(--rc-space-3);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  tab-size: 4;
 }
 
 /* An opportunity as the product lays it out: what is wrong, how to fix it, why it stands where it does */

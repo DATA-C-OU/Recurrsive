@@ -591,6 +591,7 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     const one = await toolJson('list_server_rules', { rule: 'security.insecure-random-token' });
     expect(one).toMatchObject({ rationale: expect.any(String), fix: expect.any(String), precision: expect.any(Number) });
     expect(one.found[0]).toMatchObject({ state: 'fixed' });
+    expect(one.examples[0]).toMatchObject({ language: 'TypeScript', files: [{ change: expect.stringMatching(/^-.*Math\.random/m) }] });
     expect(await callTool('list_server_rules', { rule: 'no.such-rule' })).toMatchObject({ isError: true, text: expect.stringContaining('No rule has the id "no.such-rule"') });
   });
 

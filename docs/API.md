@@ -547,7 +547,11 @@ whose code it reads, or `null` for one that reads the repository itself), `preci
 finding shows as its confidence), `stated_precision` (its author's estimate)
 and `judged` (`true_positive`, `false_positive`, `debatable`: what reviewers
 judged of its findings on audited repositories, or `null` when none was
-judged, in which case the two precisions are equal). A lookup that does not complete is in
+judged, in which case the two precisions are equal). `GET /api/v1/rules/:id` is one of
+them with `examples`, one for each language it reads: `files`, each with the `change` from
+what the rule finds to what it advises (a line of a diff each: `-`, `+` or a space), and
+`history` and `later` for a rule that reads the git history. An opportunity's page has the
+one in the language of its first place as `example`. A lookup that does not complete is in
 `coverage.evidence_skipped` with `state: "failed"`, and the gate fails with
 "The analysis is incomplete".
 

@@ -11,68 +11,80 @@
  */
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import clsx from "clsx";
 import { Page, Section, inputClass } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import { SeverityBadge } from "@/components/category-badge";
 import { Switch } from "@/components/switch";
 import { useApi } from "@/hooks/useApi";
-import { getConfig, getRules, setRuleEnabled, updateConfig, type Rule } from "@/lib/api";
+import { getConfig, getRule, getRules, setRuleEnabled, updateConfig, type Rule } from "@/lib/api";
 import { errorMessage } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth-context";
 import { hasRole } from "@/lib/navigation";
 import { AlsoCalled } from '@/components/also-called';
+import { Examples } from '@/components/example';
+import { useOpenIfAsked } from '@/components/opens';
+import { Inline } from '@/components/inline';
 import { FoundHere, foundInWords } from '@/components/found-here';
 import { Tag } from '@/components/callout';
 import { formatHours, formatPercent, humanize, plural } from "@/lib/format";
 
 const SEVERITIES = ["critical", "high", "medium", "low", "info"];
 
-function RuleDetails({ rule: r }: { rule: Rule }) {
+/** What it finds and what it advises, shown: read when the rule is opened, for it is most of what a rule says. */
+function Shown({ id }: { id: string }) {
+  const rule = useApi(() => getRule(id), [id]);
+  if (rule.error) return <p className="text-muted">Its example could not be read: {errorMessage(rule.error)}</p>;
+  if (!rule.data) return <p className="text-muted" role="status">Reading its example…</p>;
+  if (rule.data.examples.length === 0) return null;
+  return (
+    <div className="space-y-2">
+      <p><span className="font-medium text-ink">In an example: </span><span className="text-muted">what it finds (−) and what it advises (+), as the rule itself reads them.</span></p>
+      <Examples examples={rule.data.examples} />
+    </div>
+  );
+}
+
+/** One thing a rule says of itself, under its name. */
+function Says({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <p className="max-w-[var(--rc-reading-max)]">
+      <span className="font-medium text-ink">{name}: </span>
+      <span className="text-muted">{children}</span>
+    </p>
+  );
+}
+
+/** A rule read top to bottom: why it matters, how it is fixed, both in an example; then how it knows, and how sure it is. */
+function RuleDetails({ rule: r, opened }: { rule: Rule; opened: boolean }) {
   return (
     <div className="space-y-3 pt-3 text-sm">
       <FoundHere found={r.found} />
-      {r.known_as && r.known_as.length > 0 && <p><AlsoCalled names={r.known_as} /></p>}
-      <p>
-        <span className="font-medium text-ink">Detection basis: </span>
-        <span className="text-muted">{r.basis}</span>
-      </p>
+      <Says name="Why it matters"><Inline text={r.rationale} /></Says>
+      <Says name="How to fix it"><Inline text={r.fix} /></Says>
+      {opened && <Shown id={r.id} />}
+      <Says name="How it knows"><Inline text={r.basis} /></Says>
+      <Says name="How sure it is">
+        {r.judged
+          ? `${formatPercent(r.precision)}: its author's estimate of ${formatPercent(r.stated_precision)}, brought to what reviewers judged of its findings on audited repositories (${r.judged.true_positive} true, ${r.judged.false_positive} false, ${r.judged.debatable} debatable; a debatable one counts half as each).`
+          : `${formatPercent(r.precision)}: its author's estimate. No finding of this rule has been judged by a reviewer.`}
+      </Says>
       {r.languages !== undefined && (
-        <p>
-          <span className="font-medium text-ink">Reads: </span>
-          <span className="text-muted">
-            {r.languages ? `${r.languages.join(", ")} code. A project with none is not told this rule ran.` : "the repository itself, whatever its code is written in."}
-          </span>
-        </p>
+        <Says name="Reads">
+          {r.languages ? `${r.languages.join(", ")} code. A project with none is not told this rule ran.` : "the repository itself, whatever its code is written in."}
+        </Says>
       )}
-      <p>
-        <span className="font-medium text-ink">Precision: </span>
-        <span className="text-muted">
-          {r.judged
-            ? `${formatPercent(r.precision)}: its author's estimate of ${formatPercent(r.stated_precision)}, brought to what reviewers judged of its findings on audited repositories (${r.judged.true_positive} true, ${r.judged.false_positive} false, ${r.judged.debatable} debatable; a debatable one counts half as each).`
-            : `${formatPercent(r.precision)}: its author's estimate. No finding of this rule has been judged by a reviewer.`}
-        </span>
-      </p>
-      <p>
-        <span className="font-medium text-ink">Why it matters: </span>
-        <span className="text-muted">{r.rationale}</span>
-      </p>
-      <p>
-        <span className="font-medium text-ink">Fix: </span>
-        <span className="text-muted">{r.fix}</span>
-      </p>
+      {r.known_as && r.known_as.length > 0 && <p><AlsoCalled names={r.known_as} /></p>}
       {r.when_asked && (
-        <p className="text-muted">
+        <p className="max-w-[var(--rc-reading-max)] text-muted">
           This rule runs only in an analysis that asks for what it reads: an admin turns that on for every project under{" "}
           <Link href="/settings" className="text-link">Settings</Link>, or a repository asks for itself in its
           configuration. An analysis that did not ask does not count it among its rules.
         </p>
       )}
       <p className="text-muted">
-        Effort estimate: {formatHours(r.effort.baseHours)} + {formatHours(r.effort.perOccurrenceHours)} per occurrence (rule estimate, not measured).
-      </p>
-      <p className="text-muted">
+        Effort estimate: {formatHours(r.effort.baseHours)} + {formatHours(r.effort.perOccurrenceHours)} per occurrence (rule estimate, not measured).{" "}
         {r.quantifiable_with.length > 0
           ? `Impact can be quantified with: ${r.quantifiable_with.join("; ")}.`
           : "No data source is known that would quantify this rule's impact."}
@@ -96,6 +108,8 @@ function RuleRow({
 }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [opened, setOpened] = useState(false);
+  const row = useOpenIfAsked(r.id);
 
   async function toggle(next: boolean) {
     setSaving(true);
@@ -113,7 +127,7 @@ function RuleRow({
     <li className="py-3">
       {/* The switch stands beside the rule's own line; what opens under it has the whole width, on a phone too */}
       <div className="relative">
-        <details className="group">
+        <details ref={row} id={r.id} onToggle={(e) => { if (e.currentTarget.open) setOpened(true); }} className="group scroll-mt-20">
           <summary className={clsx("cursor-pointer list-none rounded-lg hover:bg-fill", canEdit && "mr-28")}>
             <span className="block text-sm font-medium text-ink group-open:underline">{r.title}</span>
             <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
@@ -128,7 +142,7 @@ function RuleRow({
             </span>
             {r.found.length > 0 && <span className="mt-0.5 block text-xs text-ink">Here: {foundInWords(r.found)}</span>}
           </summary>
-          <RuleDetails rule={r} />
+          <RuleDetails rule={r} opened={opened} />
         </details>
         {canEdit && <span className="absolute right-0 top-0"><Switch checked={enabled} onChange={toggle} saving={saving} label={`Run the rule ${r.title}`} /></span>}
       </div>

@@ -5,7 +5,7 @@
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
-import { GateRulesSchema, inCode, inlinePieces, OpportunitySchema, placeName, renderExcerpt, type Opportunity } from '@recurrsive/core';
+import { GateRulesSchema, inCode, inlinePieces, OpportunitySchema, placeName, renderExcerpt, rulePage, type Opportunity } from '@recurrsive/core';
 import { analyzeProject, COVERAGE_NOT_RECORDED, describeGateRules, describeGateVerdict, evaluateGate, scoreFindings, type AnalysisRun } from '@recurrsive/engine';
 import { rankingOf } from '@recurrsive/opportunities';
 import { buildReport, generateReport, type ReportInput } from '../../reports/index.js';
@@ -213,6 +213,11 @@ describe('the report of an analysis', () => {
     expect(page).toContain(`<span class="marked"><i>${marked.n}</i>${html(marked.text)}\n</span>`);
 
     const sarif = JSON.parse(generateReport(from, 'sarif')) as { runs: Array<{ versionControlProvenance: unknown; results: Array<{ properties: { opportunityId: string }; locations: Array<{ physicalLocation: { region: { startLine: number; snippet?: { text: string } }; contextRegion?: { startLine: number; endLine: number; snippet: { text: string } } } }> }> }> };
+    const { rules } = (sarif.runs[0] as unknown as { tool: { driver: { rules: Array<{ id: string; helpUri: string; help: { markdown: string } }> } } }).tool.driver;
+    for (const rule of rules) {
+      expect(rule.helpUri).toBe(rulePage(rule.id));
+      expect(rule.help.markdown, rule.id).toMatch(/\*\*In an example\*\*[^]*```+diff\n[^]*^[-+]/m);
+    }
     expect(sarif.runs[0]!.versionControlProvenance).toEqual([{ repositoryUri: 'https://github.com/o/sample-app', revisionId: '0123456789abcdef' }]);
     const { region, contextRegion } = sarif.runs[0]!.results.find((r) => r.properties.opportunityId === o.id && r.locations[0]!.physicalLocation.region.startLine === place.start_line)!.locations[0]!.physicalLocation;
     expect(region.snippet!.text.split('\n')[0]).toBe(marked.text);

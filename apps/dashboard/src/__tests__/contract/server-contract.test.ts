@@ -256,6 +256,7 @@ describe('the dashboard\'s API client against the real server', () => {
     await call('getConfig');
     await call('updateConfig', { enable_reasoning: false });
     const rules = await call('getRules');
+    await call('getRule', rules[0]!.id);
     await call('setRuleEnabled', rules[0]!.id, false);
     await api.setRuleEnabled(rules[0]!.id, true);
 

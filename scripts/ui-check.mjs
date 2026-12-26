@@ -64,8 +64,8 @@ try {
   const passed = Object.fromEntries(['SWEEP_VIEWS', 'SWEEP_EXECUTABLE'].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])));
   console.log(`\nThe dashboard, signed in as the admin first-run setup made:`);
   const dashboard = await sweep({ ...passed, SWEEP_URL: urls.dashboard, SWEEP_USER: account.username, SWEEP_PASSWORD: account.password, SWEEP_ASKS: '1', SWEEP_OUT: join(OUT, 'dashboard') });
-  console.log(`\nThe website, every page its sitemap lists, the report it shows and a page that is not there:`);
-  const website = await sweep({ ...passed, SWEEP_URL: urls.website, SWEEP_PAGES: 'sitemap,/example/report.html,/no-page-here', SWEEP_OUT: join(OUT, 'website') });
+  console.log(`\nThe website, every page its sitemap lists (a few of the rules' own), the report it shows and a page that is not there:`);
+  const website = await sweep({ ...passed, SWEEP_URL: urls.website, SWEEP_PAGES: 'sitemap,/example/report.html,/no-page-here', SWEEP_ALIKE: '/docs/rules/', SWEEP_OUT: join(OUT, 'website') });
   console.log(`\nThe server's own page, the API's description:`);
   const server = await sweep({ ...passed, SWEEP_URL: urls.server, SWEEP_PAGES: '/api/docs', SWEEP_OUT: join(OUT, 'server') });
   exit = Math.max(dashboard, website, server);

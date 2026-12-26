@@ -242,6 +242,12 @@ function wordsOf(node: ReactNode): string {
 /** A page, or a part of one that can be led to, with the words that are its own: those of the parts within it are theirs. */
 export interface Passage { readonly id?: string; readonly title?: string; readonly words: string }
 
+/** Whether a heading only leads to a page of the site: what stands under it is said there, and found there. */
+function leadsElsewhere(heading: Props): boolean {
+  const [only, ...more] = childrenOf(heading.children).map(answered);
+  return more.length === 0 && isValidElement<Props>(only) && only.type === Link && PAGES.some((p) => p.path === text(only.props['href']));
+}
+
 /** The parts of a page that can be led to, in order. */
 function partsWithin(page: ReactNode): Passage[] {
   return childrenOf(page).flatMap((child) => {
@@ -250,6 +256,7 @@ function partsWithin(page: ReactNode): Passage[] {
     if (!isValidElement<Props>(at) || at.type === 'nav') return [];
     const heading = headingOf(at);
     if (!heading) return partsWithin(at.props.children);
+    if (leadsElsewhere(heading.props)) return [];
     const title = wordsOf(heading.props.children).trim();
     const words = wordsOf(at.props.children).trim();
     return [{ id: text(at.props['id']), title, words: words.startsWith(title) ? words.slice(title.length).trim() : words }, ...partsWithin(at.props.children)];

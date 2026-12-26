@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Code, DocPage, Section } from '@/components/DocPage';
 import { INSTALL } from '@/lib/site';
-import { pageMetadata } from '@/lib/pages';
+import { pageAt, pageMetadata } from '@/lib/pages';
 import { SELF_HOST } from '@/lib/self-hosting';
 
 export const metadata = pageMetadata('/docs/getting-started');
@@ -37,7 +37,7 @@ const GATE_CONFIG = `{
 export default function GettingStartedPage() {
   return (
     <DocPage
-      path="/docs/getting-started"
+      page={pageAt('/docs/getting-started')}
       title="Your first analysis"
       intro={<p>Recurrsive runs on Node.js 22. You need git and pnpm. Analysis is local: nothing leaves your machine unless you configure a language model for explanations, pass a metrics URL (one read of your deployment's metrics) or ask for the lookup of known vulnerabilities (the names and versions in your lockfiles, sent to osv.dev).</p>}
     >

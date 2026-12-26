@@ -6,13 +6,15 @@
  * - the repository and commit analyzed, when they are known,
  * - artifact URIs relative to `%SRCROOT%`, percent-encoded per RFC 3986,
  * - `security-severity` for security results (GitHub code scanning),
+ * - each rule's help with an example of what it finds and what it advises, and
+ *   the address of its page,
  * - confidence, effort and impact quantification status as properties.
  *
  * Validated against the official OASIS schema in the test suite.
  */
 
-import type { CodeSource, KeptCode, Opportunity, Severity, SourceLocation } from '@recurrsive/core';
-import { VERSION, appendAll, codeAt, hostedRepository } from '@recurrsive/core';
+import type { CodeSource, KeptCode, Opportunity, RuleExample, Severity, SourceLocation } from '@recurrsive/core';
+import { PRODUCT_SITE, VERSION, appendAll, codeAt, hostedRepository, rulePage } from '@recurrsive/core';
 
 type SarifLevel = 'error' | 'warning' | 'note' | 'none';
 
@@ -38,6 +40,7 @@ interface SarifRule {
   shortDescription: { text: string };
   fullDescription: { text: string };
   help: { text: string; markdown: string };
+  helpUri?: string;
   defaultConfiguration: { level: SarifLevel };
   properties: Record<string, unknown>;
 }
@@ -112,8 +115,15 @@ function physicalLocation(loc: SourceLocation, code: KeptCode | null | undefined
 /** An opportunity's title without the count of its places. */
 const titleOf = (o: Opportunity): string => o.title.replace(/\s*\(\d+( in \d+ files)?\)$/, '');
 
-/** A rule's description, from the first opportunity of it: its title without the count, its fix and why. */
-function sarifRule(o: Opportunity, id: string): SarifRule {
+/** An example as a viewer of Markdown draws it: a diff of each file, from what the rule finds to what it advises. */
+const drawn = ({ files }: RuleExample): string =>
+  `**In an example** (what it finds, and what it advises):\n\n${files.map(({ file, change }) => {
+    const fence = '`'.repeat([...change.matchAll(/`{3,}/g)].reduce((most, [run]) => Math.max(most, run.length + 1), 3));
+    return `\`${file}\`\n\n${fence}diff\n${change}\n${fence}`;
+  }).join('\n\n')}`;
+
+/** A rule's description, from the first opportunity of it: its title without the count, its fix, why, and an example. */
+function sarifRule(o: Opportunity, id: string, example: RuleExample | null): SarifRule {
   const title = titleOf(o);
   const security = o.category === 'security';
   return {
@@ -121,7 +131,8 @@ function sarifRule(o: Opportunity, id: string): SarifRule {
     name: id.replace(/[^A-Za-z0-9]+(.)/g, (_m, c: string) => c.toUpperCase()),
     shortDescription: { text: title },
     fullDescription: { text: o.expected_impact.summary || title },
-    help: { text: o.recommendation, markdown: `**Fix:** ${o.recommendation}\n\n**Why:** ${o.expected_impact.summary}${o.known_as ? `\n\n**Also called:** ${o.known_as.map((k) => (k.address ? `[${k.name}](${k.address})` : k.name)).join(', ')}` : ''}` },
+    help: { text: o.recommendation, markdown: `**Fix:** ${o.recommendation}\n\n**Why:** ${o.expected_impact.summary}${o.known_as ? `\n\n**Also called:** ${o.known_as.map((k) => (k.address ? `[${k.name}](${k.address})` : k.name)).join(', ')}` : ''}${example ? `\n\n${drawn(example)}` : ''}` },
+    ...(example ? { helpUri: rulePage(id) } : {}),
     defaultConfiguration: { level: LEVEL[o.severity] },
     properties: {
       tags: [...new Set([o.category, ...(security ? ['security'] : []), ...(o.known_as ?? []).flatMap((k) => k.tag ?? [])])],
@@ -161,8 +172,15 @@ function sarifResults(o: Opportunity, id: string, index: number, code: KeptCode 
 /** Opportunities that need no more work are not reported. */
 const CLOSED_FOR_SARIF = new Set(['rejected', 'archived', 'validated']);
 
+/** Where the opportunities are from, and what shows their rules. */
+interface SarifFrom extends Partial<CodeSource> {
+  branch?: string | null | undefined;
+  /** What a rule finds and advises, in the language of a file; null for a rule the product no longer has. */
+  exampleFor?: (ruleId: string, file?: string) => RuleExample | null;
+}
+
 /** The open opportunities as a SARIF 2.1.0 log: one rule per Recurrsive rule, one result per location. */
-export function exportToSarif(opportunities: readonly Opportunity[], from: Partial<CodeSource> & { branch?: string | null | undefined } = {}): string {
+export function exportToSarif(opportunities: readonly Opportunity[], from: SarifFrom = {}): string {
   const host = from.repository ? hostedRepository(from.repository) : null;
   const rules: SarifRule[] = [];
   const ruleIndex = new Map<string, number>();
@@ -172,7 +190,7 @@ export function exportToSarif(opportunities: readonly Opportunity[], from: Parti
     const id = ruleIdOf(o);
     if (!ruleIndex.has(id)) {
       ruleIndex.set(id, rules.length);
-      rules.push(sarifRule(o, id));
+      rules.push(sarifRule(o, id, from.exampleFor?.(id, o.locations[0]?.file) ?? null));
     }
     appendAll(results, sarifResults(o, id, ruleIndex.get(id)!, from.kept));
   }
@@ -187,7 +205,7 @@ export function exportToSarif(opportunities: readonly Opportunity[], from: Parti
           version: VERSION,
           semanticVersion: VERSION,
           // the product's own address: it does not move when the repository does
-          informationUri: 'https://recurrsive.com',
+          informationUri: PRODUCT_SITE,
           rules,
         },
       },

@@ -48,10 +48,10 @@ const PY_PROVIDERS: Array<[RegExp, LlmProvider]> = [
   [/^boto3$/, 'bedrock'],
 ];
 const PY_CLIENTS = new Set(['OpenAI', 'AsyncOpenAI', 'AzureOpenAI', 'AsyncAzureOpenAI', 'Anthropic', 'AsyncAnthropic', 'AnthropicBedrock', 'Mistral', 'Groq', 'AsyncGroq', 'Client', 'ClientV2']);
-const PY_CHAINS: Array<{ re: RegExp; api: string; provider?: LlmProvider }> = [
-  { re: /\.messages\.(create|stream)$/, api: 'messages.create', provider: 'anthropic' },
-  { re: /\.chat\.completions\.(create|parse)$/, api: 'chat.completions.create', provider: 'openai' },
-  { re: /\.responses\.(create|parse)$/, api: 'responses.create', provider: 'openai' },
+const PY_CHAINS: Array<{ re: RegExp; api: string; provider?: LlmProvider; /** Every call of it says which model it asks. */ namesModel?: true }> = [
+  { re: /\.messages\.(create|stream)$/, api: 'messages.create', provider: 'anthropic', namesModel: true },
+  { re: /\.chat\.completions\.(create|parse)$/, api: 'chat.completions.create', provider: 'openai', namesModel: true },
+  { re: /\.responses\.(create|parse)$/, api: 'responses.create', provider: 'openai', namesModel: true },
   { re: /\.(generate_content|generate_content_async)$/, api: 'generate_content', provider: 'google' },
   { re: /\.chat\.complete(_async)?$/, api: 'chat.complete', provider: 'mistral' },
 ];
@@ -619,14 +619,20 @@ class PythonFile {
     if (binding) this.clients.set(binding, { provider, timeout });
   }
 
-  /** A call to a model (`client.messages.create(…)`), with what its arguments and its function say about it. */
+  /**
+   * A call to a model (`client.messages.create(…)`), with what its arguments and its function say about it. The client is
+   * often made in one module and used in others: there the call itself says that it asks a model, by naming it. An SMS
+   * (`twilio.messages.create(to=…, body=…)`) and a message added to a thread of OpenAI's name none.
+   */
   private llmCall({ node, text, kw }: CallSite): void {
     const chain = PY_CHAINS.find((c) => c.re.test(text));
     if (!chain) return;
+    const handedWhole = pythonCodeText(node).includes('**');
+    if (chain.namesModel && ((!kw.has('model') && !handedWhole) || text.includes('.threads.'))) return;
     const client = this.clients.get(text.split('.').slice(0, text.startsWith('self.') ? 2 : 1).join('.'));
     const fileProviders = new Set([...this.importedFrom.values()].flatMap((m) => PY_PROVIDERS.filter(([re]) => re.test(m)).map(([, p]) => p)));
     const provider = client?.provider ?? (fileProviders.size === 1 ? [...fileProviders][0] : undefined) ?? chain.provider;
-    if (!provider || !(client || fileProviders.size > 0)) return;
+    if (!provider || !(client || fileProviders.size > 0 || (chain.namesModel && kw.has('model')))) return;
     const model = strValue(kw.get('model'));
     const mt = kw.get('max_tokens') ?? kw.get('max_completion_tokens') ?? kw.get('max_output_tokens');
     const temperature = kw.get('temperature');
@@ -634,7 +640,7 @@ class PythonFile {
     const within = this.top().node ?? this.root;
     const fnBody = within ? pythonCodeText(within, 'literals') : this.content;
     const validated = /model_validate|parse_obj|parse_raw|TypeAdapter|\.parse\(|jsonschema|response_format|instructor/.test(fnBody);
-    const unbounded = pythonCodeText(node).includes('**') ? 'dynamic' : 'absent';
+    const unbounded = handedWhole ? 'dynamic' : 'absent';
     this.out.llmCalls.push({
       id: stableId('llm_call', this.path, node.startIndex), provider, api: chain.api,
       ...(model ? { model } : {}), modelDynamic: !model,

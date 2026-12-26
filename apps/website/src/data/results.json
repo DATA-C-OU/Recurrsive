@@ -1580,7 +1580,7 @@
    "diff": [
     {
      "n": 32,
-     "kind": "before",
+     "is": "removed",
      "pieces": [
       {
        "text": "        "
@@ -1615,7 +1615,7 @@
     },
     {
      "n": 33,
-     "kind": "before",
+     "is": "removed",
      "pieces": [
       {
        "text": "        "
@@ -1650,7 +1650,7 @@
     },
     {
      "n": 34,
-     "kind": "before",
+     "is": "removed",
      "pieces": [
       {
        "text": "        "
@@ -1685,7 +1685,7 @@
     },
     {
      "n": 32,
-     "kind": "after",
+     "is": "added",
      "pieces": [
       {
        "text": "        "
@@ -1720,7 +1720,7 @@
     },
     {
      "n": 33,
-     "kind": "after",
+     "is": "added",
      "pieces": [
       {
        "text": "        "
@@ -1755,7 +1755,7 @@
     },
     {
      "n": 34,
-     "kind": "after",
+     "is": "added",
      "pieces": [
       {
        "text": "        "

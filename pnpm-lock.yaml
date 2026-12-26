@@ -501,6 +501,9 @@ importers:
 
   packages/presentation:
     dependencies:
+      '@recurrsive/analyzers':
+        specifier: workspace:*
+        version: link:../analyzers
       '@recurrsive/core':
         specifier: workspace:*
         version: link:../core

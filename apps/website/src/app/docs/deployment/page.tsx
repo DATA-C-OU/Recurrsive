@@ -1,5 +1,5 @@
 import { Code, DocPage, Section, Table } from '@/components/DocPage';
-import { pageMetadata } from '@/lib/pages';
+import { pageAt, pageMetadata } from '@/lib/pages';
 import { SELF_HOST } from '@/lib/self-hosting';
 
 export const metadata = pageMetadata('/docs/deployment');
@@ -7,7 +7,7 @@ export const metadata = pageMetadata('/docs/deployment');
 export default function DeploymentPage() {
   return (
     <DocPage
-      path="/docs/deployment"
+      page={pageAt('/docs/deployment')}
       title="Self-hosting"
       intro={
         <p>

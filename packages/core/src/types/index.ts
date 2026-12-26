@@ -85,6 +85,9 @@ export {
 // Findings
 export { FindingSchema, FixStepSchema, type Finding, type FixStep } from './findings.js';
 
+// What a rule finds and advises, shown
+export { changedLines, type ChangedLine, type RuleExample } from './rule-example.js';
+
 // Analyzers
 export {
   AnalyzerMetadataSchema,
