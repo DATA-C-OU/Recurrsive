@@ -55,7 +55,7 @@ a { color: var(--rc-brand); }
 <body>
 <main>
 <h1>Recurrsive report: owasp-nodejs-goat</h1>
-<p class="subtitle">owasp-nodejs-goat · commit c5cb68a708 · analyzed 2026-12-26T02:07:41.893Z</p>
+<p class="subtitle">owasp-nodejs-goat · commit c5cb68a708 · analyzed 2026-12-26T02:58:21.152Z</p>
 <h2>Health</h2>
 <div class="health"><svg width="180" height="180" viewBox="0 0 200 200" role="img" aria-label="Health index 81 of 100">
 <circle cx="100" cy="100" r="80" fill="none" stroke="var(--rc-fill)" stroke-width="12"/>
@@ -133,7 +133,7 @@ a { color: var(--rc-brand); }
 </span><span><i>8</i>   zapApiFeedbackSpeed: 5000, // Milliseconds.
 </span><span><i>9</i>   environmentalScripts: [
 </span></pre></div>
-<p><span class="label">Recommendation:</span> Rotate the credential now, then load it from a secret store or environment variable and add a secret scanner (e.g. gitleaks) to CI.</p>
+<p><span class="label">Recommendation:</span> Rotate the credential now, then load it from a secret store or an environment variable. A configuration names the variable and holds no value: <code>${DB_PASSWORD:?}</code> in a Compose file stops it from starting without one. Add a secret scanner (e.g. gitleaks) to CI.</p>
 <p class="label">Where (6 locations)</p><ul><li><code>artifacts/cert/server.key:1</code></li><li><code>artifacts/db-reset.js:18</code></li><li><code>artifacts/db-reset.js:27</code></li><li><code>artifacts/db-reset.js:35</code></li><li><code>config/env/development.js:6</code></li><li><code>config/env/test.js:6</code></li></ul>
 <p><span class="label">Impact:</span> Anyone with read access to the repository or its history can use these credentials. Removing the line does not help: the secret stays in git history until it is rotated.<br>Not quantified: no runtime data measures this effect.</p>
 <p><span class="label">Effort:</span> 7 h, size S · skills: application security</p>

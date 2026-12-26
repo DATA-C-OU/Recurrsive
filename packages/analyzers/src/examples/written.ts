@@ -895,6 +895,15 @@ export const EXAMPLES: Readonly<Record<string, readonly RuleExample[]>> = {
           "change": " import { createTransport } from 'nodemailer';\n \n export const mail = createTransport({\n   host: 'smtp.example.com',\n-  auth: { user: 'shop', password: 'Vq8#rT2!xLm9pZ4w' },\n+  auth: { user: 'shop', password: process.env.SMTP_PASSWORD },\n });"
         }
       ]
+    },
+    {
+      "language": "Configuration",
+      "files": [
+        {
+          "file": "compose.yml",
+          "change": " services:\n   api:\n     build: .\n     environment:\n-      DATABASE_URL: postgres://shop:Vq8-rT2xLm9pZ4w@db:5432/shop\n+      DATABASE_URL: postgres://shop:${DB_PASSWORD:?}@db:5432/shop\n     depends_on: [db]\n   db:\n     image: postgres:17.6\n     environment:\n       POSTGRES_USER: shop\n-      POSTGRES_PASSWORD: Vq8-rT2xLm9pZ4w\n+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}"
+        }
+      ]
     }
   ],
   "security.html-injection": [

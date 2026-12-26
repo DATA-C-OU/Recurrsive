@@ -86,7 +86,9 @@ export function languageOf(path: string): Language {
 
 const TEST_PATTERNS = [
   // A directory of tests by any name that says so (`smoke-tests`, `unit_test`, `e2e-auth-server`), and a model's evaluations (`evals`)
-  /(^|\/)(__tests__|tests?|spec|specs|e2e|e2e[-_][\w.-]+|[\w.-]+[-_]e2e|cypress|playwright|evals?|[\w.]+[-_]tests?)\//i,
+  /(^|\/)(__tests__|tests?|spec|specs|e2e|e2e[-_][\w.-]+|[\w.-]+[-_]e2e|cypress|playwright|evals?|[\w.]+[-_]tests?|(unit|functional|integration|system|acceptance|api|ui)tests?)\//i,
+  // As .NET and Swift name them: `Shop.Tests/`, `ShopTests/`, `ShopUITests/`
+  /(^|\/)[\w.-]*[\w.]Tests?\//,
   /\.(test|spec|e2e)\.[cm]?[jt]sx?$/i,
   // What tests are set up and written with, kept beside the source by convention (Testing Library's `test-utils`, Create React App's `setupTests`, a runner's setup file)
   /(^|\/)(test[-_.]?(utils?|helpers?|setup)|setup[-_.]?tests?|(jest|vitest|mocha|playwright|cypress)[-_.]setup)\.[cm]?[jt]sx?$/i,
@@ -99,9 +101,11 @@ const TEST_PATTERNS = [
 const FIXTURE_PATTERNS = [
   /(^|\/)(__fixtures__|fixtures?|__mocks__|testdata|__snapshots__|mocks?|stubs?|examples?\/fixtures)\//i,
   /\.snap$/i,
+  // What tests are given, beside the source it is for: `auth_session_fixtures.go`
+  /[._-]fixtures?\.[a-z]+$/i,
 ];
 const EXAMPLE_PATTERNS = [
-  /(^|\/)(examples?|samples?|demos?)\//i,
+  /(^|\/)\.?(examples?|samples?|demos?)\//i,
   // Go builds nothing in a directory whose name starts with a line: what is there is to be read (`_examples/`)
   /(^|\/)_[^/]+\/(.+\/)?[^/]+\.go$/,
 ];

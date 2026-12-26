@@ -2,13 +2,14 @@
  * Secrets in source, for every language. High-precision credential patterns
  * (`SECRET_PATTERNS`, one list in @recurrsive/core: the same patterns redact
  * what is sent to a model provider) are applied to raw file content, so they
- * work for every language and config format; a literal assigned to a
- * secret-looking name is judged by `looksLikeRealSecret`. Values are never
- * stored: facts keep a redacted preview only.
+ * work for every language and config format; a literal given to a secret's
+ * name, and the password in a connection string, are judged by
+ * `looksLikeRealSecret`. Values are never stored: facts keep a redacted
+ * preview only.
  */
 
 import type { SecretFact } from '@recurrsive/core';
-import { SECRET_NAME, SECRET_PATTERNS, secretPreview } from '@recurrsive/core';
+import { appendAll, credentialsWritten, isConfiguration, looksLikeRealSecret, namesASecret, SECRET_PATTERNS, secretPreview, type WrittenCredential } from '@recurrsive/core';
 
 /**
  * After a PEM header, the key itself: base64 lines (in source, often after a
@@ -31,6 +32,16 @@ export function hasKeyMaterial(content: string, from: number): boolean {
 export function readsAsIssued(token: string): boolean {
   return !/example|sample|dummy|placeholder|fake/i.test(token) && new Set(token).size >= 8;
 }
+
+/**
+ * Whether a Google key is one that every visitor of a page is meant to get:
+ * in the address of the Maps script, or in the configuration a web app gives
+ * to Firebase. What guards those is what they are restricted to, not that
+ * nobody knows them.
+ */
+const isForBrowsers = (content: string, at: number): boolean =>
+  /maps\.googleapis\.com\/maps\/api\/js\?[^\s"'`<>]*$/.test(content.slice(Math.max(0, at - 200), at))
+  || /\b(?:authDomain|messagingSenderId)\b/.test(content.slice(Math.max(0, at - 600), at + 600));
 
 /**
  * Where a source file holds test code: the items Rust compiles for tests only
@@ -93,33 +104,39 @@ export function scanSecrets(path: string, content: string): SecretFact[] {
     for (let m = re.exec(content); m; m = re.exec(content)) {
       const value = m[0];
       if (kind === 'private_key' ? !hasKeyMaterial(content, m.index + value.length) : !readsAsIssued(value)) continue;
+      if (kind === 'google_api_key' && isForBrowsers(content, m.index)) continue;
       const { line, column } = position(m.index);
       out.push({ kind, preview: secretPreview(value), loc: { file: path, line, column }, ...(inTest(m.index) ? { inTest: true as const } : {}) });
     }
   }
+  // The password in a connection string is one wherever it is written, in code too
+  if (content.includes('://') || /\b(?:password|pwd)\s*=/i.test(content)) appendAll(out, written(path, content, isConfiguration(path), (found) => found.name === null));
   return out;
 }
 
-const PLACEHOLDER = /(example|sample|dummy|placeholder|changeme|change-me|your[-_ ]|xxx|\*\*\*|<[^>]+>|\$\{|test|fake|mock|redacted|todo|none|null|undefined|secret|password)/i;
+/**
+ * The credentials written out in a text file that no extractor reads as code:
+ * what a configuration gives to a secret's name, in any format, and what the
+ * code of any other language does between quotes (`credentialsWritten` in
+ * @recurrsive/core, which redacts the same ones wherever the file is shown).
+ */
+export function scanWrittenCredentials(path: string, content: string): SecretFact[] {
+  return written(path, content, isConfiguration(path), (found, text) => found.name !== null && !COMMENTED.test(text));
+}
 
-/** Whether a string literal assigned to a secret-looking name reads as a real value: not a placeholder, a name (an identifier, a URN), an address without credentials or prose. */
-export function looksLikeRealSecret(value: string): boolean {
-  if (value.length < 8 || value.length > 200) return false;
-  // identifiers such as `customer_api_key`, `api-token-name` or a sentinel `__flat_cost__` are names, not values
-  if (/^_*[a-z0-9]+([_.-][a-z0-9]+)+_*$/.test(value)) return false;
-  // A word, or words joined as a language joins them, is something said, in any script: "Parolanız", "Mot-de-passe"
-  if (/^\p{L}[\p{L}\p{M}]*(?:['’.\-][\p{L}\p{M}]+)*$/u.test(value)) return false;
-  // What a value is made of, a letter being a letter in every script (an accented one is no symbol)
-  const classes = [/\p{Ll}/u, /\p{Lu}/u, /\p{N}/u, /[^\p{L}\p{M}\p{N}]/u].filter((re) => re.test(value)).length;
-  if (classes < 2) return false;
-  if (PLACEHOLDER.test(value)) return false;
-  if (/^[A-Z_]+$/.test(value)) return false; // env var name, not a value
-  // A name in a registered namespace says what kind of thing something is: `urn:ietf:params:oauth:token-type:access_token`
-  if (/^urn:[a-z0-9][a-z0-9-]{0,31}:/i.test(value)) return false;
-  // An address, in any scheme, holds a credential only when one is written in it (`scheme://user:password@host`)
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) && !/:[^/@]+@/.test(value)) return false;
-  if (/\s/.test(value)) return false;
-  return new Set(value).size >= 6;
+/** A line that is a comment, in any language: what it gives a name is an explanation, or a default nobody uses. */
+const COMMENTED = /^\s*(?:#|\/\/|\/\*|\*|;|--|<!--|%|'\s)/;
+
+/** The credentials written in a file that `counts` takes, as facts. */
+function written(file: string, content: string, configuration: boolean, counts: (found: WrittenCredential, text: string) => boolean): SecretFact[] {
+  const lines = content.split('\n');
+  const tests = testRegions(file, content);
+  const startOf = (line: number): number => lines.slice(0, line).reduce((at, text) => at + text.length + 1, 0);
+  return credentialsWritten(lines, configuration).filter((found) => counts(found, lines[found.line]!) && !hasAFormat(found.value)).map(({ name, value, line, column }) => ({
+    kind: 'password_assignment', preview: secretPreview(value), ...(name === null ? {} : { name }), ...(configuration ? { inConfiguration: true as const } : {}),
+    loc: { file, line: line + 1, column: column + 1 },
+    ...(tests.length > 0 && tests.some(([from, to]) => startOf(line) >= from && startOf(line) < to) ? { inTest: true as const } : {}),
+  }));
 }
 
 /**
@@ -129,8 +146,11 @@ export function looksLikeRealSecret(value: string): boolean {
  * reads as a real one. The one test both languages' extractors use.
  */
 export function assignsSecret(name: string, value: string): boolean {
-  return !/\s/.test(name) && SECRET_NAME.test(name) && looksLikeRealSecret(value);
+  return namesASecret(name) && looksLikeRealSecret(value) && !hasAFormat(value);
 }
+
+/** Whether a value is in the format of a provider's key: `scanSecrets` finds and judges those, whatever they are given to. */
+const hasAFormat = (value: string): boolean => SECRET_PATTERNS.some(([, re]) => value.search(re) >= 0);
 
 /** What is kept of such a value: its first characters and its length. */
 export function redact(value: string): string {

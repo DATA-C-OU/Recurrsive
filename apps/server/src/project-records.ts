@@ -10,7 +10,7 @@ import type { ProjectFacts } from '@recurrsive/core';
 import { canonicalRepository, commitUrl, generateId, hostedRepository, inTextOrder, nowISO } from '@recurrsive/core';
 import { engineVersion, type ProjectStanding } from '@recurrsive/engine';
 import { store } from './store.js';
-import { staysCurrent, type Look } from './project-looks.js';
+import { asOfNow, staysCurrent, type Look } from './project-looks.js';
 import type { AnalysisSettings } from './analysis-settings.js';
 import { cloneRoot } from './security/paths.js';
 
@@ -99,7 +99,7 @@ export function shown(project: ProjectRecord, { standing, settings, look }: Know
     commitsUrl: host ? commitUrl(host, '') : null,
     engineChanged: project.lastAnalysis !== null && project.engineVersion !== engineVersion(),
     staysCurrent: kept,
-    look: kept ? look : null,
+    look: kept ? asOfNow(look, project.lastAnalysis) : null,
     lastFailure: project.lastFailure ?? null,
     commit: project.commit ?? null,
     standing,

@@ -188,7 +188,7 @@
     "severity": "critical",
     "precision": 0.9,
     "judged": false,
-    "basis": "Provider-specific key formats (AWS, OpenAI, Anthropic, GitHub, Stripe, Slack, Google, PEM private keys with their key material); a token that says it is an example or repeats a few characters is not one; excludes tests and fixtures, test files and test code in a source file (Rust `#[cfg(test)]`)",
+    "basis": "Text, in every language and format. Keys by the format their provider gives them (AWS, OpenAI, Anthropic, GitHub, Stripe, Slack, Google, PEM private keys with their key material): critical. A value given to the name of a secret (`password`, `client_secret`, `api_key`), and the password in a connection string, where the value reads as a real one: in product code, between quotes, and in configuration (YAML, JSON, TOML, INI, properties, `.env`, a Dockerfile, Terraform, XML, the name and value pairs of Kubernetes): high, and medium in a Compose file, which starts the services it gives the passwords to. Not a placeholder, a reference to where the secret is kept, a template, a hash, an encrypted text, a commented line, a Google key made for browsers (the Maps script, a Firebase web app) or the key of a certificate for localhost; nor what is in tests, fixtures, documents, translations, or a file whose name says that it is an example, a template, or for development, tests or CI",
     "knownAs": [
      {
       "name": "leaked secret"
@@ -203,7 +203,7 @@
      }
     ],
     "why": "Anyone with read access to the repository or its history can use these credentials. Removing the line does not help: the secret stays in git history until it is rotated.",
-    "fix": "Rotate the credential now, then load it from a secret store or environment variable and add a secret scanner (e.g. gitleaks) to CI.",
+    "fix": "Rotate the credential now, then load it from a secret store or an environment variable. A configuration names the variable and holds no value: `${DB_PASSWORD:?}` in a Compose file stops it from starting without one. Add a secret scanner (e.g. gitleaks) to CI.",
     "languages": null
    },
    {

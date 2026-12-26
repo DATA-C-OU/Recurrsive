@@ -214,9 +214,9 @@ async function readSuppressions(entries: readonly InventoryEntry[], reading: Rea
 
 /** Secrets in the text files that are not code (configs, env files, notebooks, …). */
 async function secretsOutsideCode(entries: readonly InventoryEntry[], code: ReadonlySet<InventoryEntry>, reading: Reading): Promise<FileFacts['secrets']> {
-  const { scanSecrets } = await import('./extract/secrets.js');
+  const { scanSecrets, scanWrittenCredentials } = await import('./extract/secrets.js');
   const scanned = entries.filter((e) => e.content !== undefined && !code.has(e) && e.role !== 'vendored' && e.role !== 'generated' && !/\.(lock|sum)$|lock\.(json|yaml)$/.test(e.path));
-  return reading.each(scanned, (some) => some.flatMap((e) => scanSecrets(e.path, e.content!)));
+  return reading.each(scanned, (some) => some.flatMap((e) => [...scanSecrets(e.path, e.content!), ...scanWrittenCredentials(e.path, e.content!)]));
 }
 
 /**

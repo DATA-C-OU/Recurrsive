@@ -71,6 +71,8 @@ describe('a project stays current by itself', () => {
     // A quarter of an hour after an analysis at the soonest
     expect(await look(1)).toMatchObject({ found: 'resting', why: 'moved', says: expect.stringMatching(/^It is out of date, because its code had moved\. It is analyzed again in 1[34] minutes/) });
     expect(await runs()).toHaveLength(1);
+    // When it has rested, as was said: not a quarter of an hour after it was last looked at
+    await store.set<KeptLook>(LOOKS, id, { look: { ...(await project()).look!, at: new Date(Date.now() + 14 * MINUTE).toISOString() }, remembered: {} });
     expect(await look(17)).toMatchObject({ found: 'analyzed', why: 'moved', says: 'Analyzed again, because its code had moved.' });
     expect(await runs()).toHaveLength(2);
     const outcomes = (await app.inject({ method: 'GET', url: `/api/v1/outcomes?project=${id}`, headers: admin })).json().data as Array<{ ruleId: string; after: number }>;
@@ -147,7 +149,7 @@ describe('a project stays current by itself', () => {
       expect(await runs()).toHaveLength(failed);
       expect(await look(DAY / MINUTE + 17)).toMatchObject({ found: 'failed' });
       expect(await runs()).toHaveLength(failed + 1);
-      await store.set<KeptLook>(LOOKS, id, { look: (await project()).look!, remembered: { failed: { of: 'that code', at: Date.now() + 16 * MINUTE } } });
+      await store.set<KeptLook>(LOOKS, id, { look: (await project()).look!, remembered: { failed: { of: 'that code', at: Date.now() + 16 * MINUTE, look: (await project()).look! } } });
       delete process.env['RECURRSIVE_MAX_REPOSITORY_FILES'];
       // Code that moves on is tried once the project has rested from what failed
       await git.commit({ 'src/more.ts': 'export const more = 2;\n' }, 'more still');
@@ -164,6 +166,10 @@ describe('a project stays current by itself', () => {
     expect(await look(16)).toMatchObject({ found: 'unreachable', says: 'Its repository could not be looked at: The repository has no branch "gone".' });
     await change({ branch: null });
     expect(await runs()).toHaveLength(before);
+    // An analysis that went well since answers it: nobody is warned of what is settled
+    await app.inject({ method: 'POST', url: `/api/v1/analyze?project=${id}`, headers: admin, payload: { include_reasoning: false } });
+    await waitWhile(() => projects.runningAnalysis() !== null || projects.queued() > 0, 'the analysis to end');
+    expect((await project()).look).toMatchObject({ found: 'current', says: 'It was analyzed after the server last looked.' });
     expect((await app.inject({ method: 'DELETE', url: `/api/v1/projects/${id}`, headers: admin })).statusCode).toBeLessThan(300);
     expect(await store.get(LOOKS, id)).toBeNull();
     expect(await lookAtProjects(Date.now() + DAY)).toEqual([]);

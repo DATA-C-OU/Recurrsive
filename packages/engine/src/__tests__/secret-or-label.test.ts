@@ -54,7 +54,7 @@ describe('what names a kind of thing, or says where something is, is not a crede
       'database_secret = "postgresql://app:Xk29fLq8ZpW3@db.internal:5432/app"',
       'db_password = "Tr0ub4dor&3xK"',
     ].join('\n');
-    const inPython = extractPython('app/oauth.py', python).secrets.filter((s) => s.kind === 'password_assignment').map((s) => s.loc.line);
+    const inPython = extractPython('app/oauth.py', python).secrets.filter((s) => s.kind === 'password_assignment').map((s) => s.loc.line).sort((a, b) => a - b);
     expect(inPython).toEqual([lineOf(python, 'database_secret'), lineOf(python, 'db_password')]);
 
     const typescript = [

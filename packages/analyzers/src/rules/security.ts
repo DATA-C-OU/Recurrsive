@@ -2,8 +2,8 @@
  * Security rules over code, configuration, CI and container facts.
  */
 
-import { inCode, plural } from '@recurrsive/core';
-import type { DangerousCallFact, SecretKind } from '@recurrsive/core';
+import { inCode, listed, plural } from '@recurrsive/core';
+import type { DangerousCallFact, SecretFact, SecretKind } from '@recurrsive/core';
 import type { Rule, RuleHit } from './framework.js';
 import { perFile } from './framework.js';
 import { saysHow, saysWhich } from './request-data.js';
@@ -23,6 +23,25 @@ const named = (symbol: string | undefined): string => {
   return last && !last.startsWith('<') ? ` (in ${last})` : '';
 };
 
+/**
+ * A configuration nobody deploys, by its name or its directory: a template to
+ * copy, one for development, tests or a build's own services, a description of
+ * an API, a manifest of packages, a table of translations.
+ */
+const FOR_SHOW = [
+  /(^|[/._-])(examples?|samples?|templates?|tmpl|tpl|dist|defaults?|local|dev|devel|development|debug|tests?|testing|e2e|ci|demo|mock|override)([/._-]|$)/i,
+  /(^|\/)(\.github|\.gitlab[^/]*|\.circleci|\.devcontainer|\.vscode|l10n|i18n|locales?|lang|translations?|messages)(\/|$)|(^|\/)[^/]*(pipelines?|travis|appveyor|openapi|swagger|postman)[^/]*\.(ya?ml|json)$/i,
+  /(^|\/)(package|composer|bower|tsconfig[^/]*)\.json$/i,
+];
+/** A Compose file: it starts the services it gives the passwords to. */
+const COMPOSE = /(^|\/)(docker-)?compose[^/]*\.ya?ml$/i;
+
+/** What a configuration writes out, by the names: "MYSQL_PASSWORD, MYSQL_ROOT_PASSWORD and the password of a connection string". */
+const writtenOut = (found: readonly SecretFact[]): string => {
+  const names = [...new Set(found.flatMap((s) => s.name ?? []))];
+  return listed([...names, ...(found.some((s) => s.name === undefined) ? ['the password in a connection string'] : [])]);
+};
+
 export const securityRules: Rule[] = [
   {
     id: 'security.hardcoded-credential',
@@ -32,21 +51,27 @@ export const securityRules: Rule[] = [
     category: 'security',
     severity: 'critical',
     precision: 0.9,
-    basis: 'Provider-specific key formats (AWS, OpenAI, Anthropic, GitHub, Stripe, Slack, Google, PEM private keys with their key material); a token that says it is an example or repeats a few characters is not one; excludes tests and fixtures, test files and test code in a source file (Rust `#[cfg(test)]`)',
+    basis: 'Text, in every language and format. Keys by the format their provider gives them (AWS, OpenAI, Anthropic, GitHub, Stripe, Slack, Google, PEM private keys with their key material): critical. A value given to the name of a secret (`password`, `client_secret`, `api_key`), and the password in a connection string, where the value reads as a real one: in product code, between quotes, and in configuration (YAML, JSON, TOML, INI, properties, `.env`, a Dockerfile, Terraform, XML, the name and value pairs of Kubernetes): high, and medium in a Compose file, which starts the services it gives the passwords to. Not a placeholder, a reference to where the secret is kept, a template, a hash, an encrypted text, a commented line, a Google key made for browsers (the Maps script, a Firebase web app) or the key of a certificate for localhost; nor what is in tests, fixtures, documents, translations, or a file whose name says that it is an example, a template, or for development, tests or CI',
     rationale: 'Anyone with read access to the repository or its history can use these credentials. Removing the line does not help: the secret stays in git history until it is rotated.',
-    fix: 'Rotate the credential now, then load it from a secret store or environment variable and add a secret scanner (e.g. gitleaks) to CI.',
+    fix: 'Rotate the credential now, then load it from a secret store or an environment variable. A configuration names the variable and holds no value: `${DB_PASSWORD:?}` in a Compose file stops it from starting without one. Add a secret scanner (e.g. gitleaks) to CI.',
     effort: { baseHours: 1, perOccurrenceHours: 1 },
     check: (facts, ix) => {
       const relevant = facts.secrets.filter((s) => {
         const role = ix.role(s.loc.file);
         return role !== 'test' && role !== 'fixture' && role !== 'docs' && !s.inTest;
       });
-      const strong = relevant.filter((s) => STRONG_SECRET.has(s.kind));
-      const weak = relevant.filter((s) => !STRONG_SECRET.has(s.kind) && ix.isProduct(s.loc.file));
+      // The key of a certificate for localhost guards nothing but its developer's own machine
+      const strong = relevant.filter((s) => STRONG_SECRET.has(s.kind) && !(s.kind === 'private_key' && /localhost/i.test(s.loc.file)));
+      const given = relevant.filter((s) => !STRONG_SECRET.has(s.kind));
+      const weak = given.filter((s) => !s.inConfiguration && ix.isProduct(s.loc.file));
+      const configured = given.filter((s) => s.inConfiguration && ix.role(s.loc.file) !== 'example' && !FOR_SHOW.some((name) => name.test(s.loc.file)));
       return [
         ...perFile(strong, (file, l) => `${file} contains ${l.map((s) => (s.kind === 'private_key' ? 'a private key' : `${s.kind.replace(/_/g, ' ')} ${s.preview}`)).join(', ')}.`),
         ...perFile(weak, (file, l) => `${file} assigns ${plural(l.length, 'literal value')} to password/secret-named variables (${l.map((s) => s.preview).join(', ')}).`,
           () => ({ severity: 'high', confidence: 0.6 })),
+        ...perFile(configured, (file, l) => `${file} writes out ${plural(l.length, 'credential')}: ${writtenOut(l)}.`,
+          // Whoever starts a Compose file gets services with the passwords everybody can read; elsewhere it is what a running system uses
+          (file) => ({ severity: COMPOSE.test(file) ? 'medium' : 'high', confidence: 0.6 })),
       ].map((h) => ({ ...h, key: `${h.key}:${h.severity ?? 'critical'}` }));
     },
   },

@@ -32,14 +32,15 @@ What the code does today:
   monitor, filters, hooks, a transport): a clone does not carry that
   configuration, an unpacked archive or a shared directory does. Your own git
   configuration, Git LFS included, applies as always.
-- **Credentials are redacted at extraction**: provider-specific credential
-  patterns are detected, and their values never leave the extractor in full.
+- **Credentials are redacted at extraction**: keys in a provider's format,
+  values given to a secret's name and passwords in connection strings are
+  detected, and their values never leave the extractor in full.
 - **The CLI writes only to `.recurrsive/`** in the repository it analyses
   (results, reports, the knowledge graph); the MCP server keeps its graph in
   memory. Neither changes your code.
 - **What leaves the machine**: only what somebody turns on. Explanations send
   opportunity evidence and short code excerpts to the language model you
-  configure, with every credential the secret patterns recognize redacted to
+  configure, with every credential Recurrsive recognizes redacted to
   its length and its first characters, four at most; for a finding made from the git
   history, so do the day, id and subject of the commits it counted, never
   their authors, with e-mail addresses in a subject removed. A question asked
