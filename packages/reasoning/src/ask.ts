@@ -2,7 +2,7 @@
  * How the model is asked, whatever is asked of it: one question with the
  * shape its answer must have, an answer read against that shape and judged,
  * and one more try, told exactly why, when it does not hold. A second
- * rejection is final.
+ * rejection is final, unless the question is worth more tries.
  *
  * What an answer is held to, the model is told: a limit it does not know is a
  * paid answer thrown away for nothing it did wrong (a test holds every schema
@@ -45,14 +45,16 @@ export interface Question<T> {
   /** The shape of the answer (JSON Schema), with every limit it is held to in its descriptions. */
   schema: Record<string, unknown>;
   /** The answer, once it holds; a {@link RejectedAnswer} when it does not. `final` when it will not be asked again. */
-  judge: (content: string, final: boolean) => T;
+  judge: (content: string, final: boolean) => T | Promise<T>;
   /** What to keep to, said after why the first answer was rejected. */
   again: string;
   /** How long one answer may take. */
   timeoutMs: number;
+  /** How many answers are asked for at most; two when left out. */
+  tries?: number;
 }
 
-/** Ask the model, and once more when `judge` rejects the answer. `onAnswer` hears of every answer, rejected or not: each was paid for. */
+/** Ask the model, and again when `judge` rejects the answer (once, unless the question says more). `onAnswer` hears of every answer, rejected or not: each was paid for. */
 export async function ask<T>(
   adapter: LLMAdapter, question: Question<T>, options: { maxTokens?: number | undefined; onAnswer?: (answer: LLMResponse) => void } = {},
 ): Promise<{ answer: T; model: string }> {
@@ -64,13 +66,13 @@ export async function ask<T>(
     options.onAnswer?.(answer);
     return answer;
   };
-  const first = await once();
-  try {
-    return { answer: question.judge(first.content, false), model: first.model };
-  } catch (err) {
-    if (!(err instanceof RejectedAnswer)) throw err;
-    messages.push({ role: 'assistant', content: first.content }, { role: 'user', content: `That answer was rejected: ${err.message}. Answer again, ${question.again}` });
-    const second = await once();
-    return { answer: question.judge(second.content, true), model: second.model };
+  for (let left = (question.tries ?? 2) - 1; ; left--) {
+    const given = await once();
+    try {
+      return { answer: await question.judge(given.content, left <= 0), model: given.model };
+    } catch (err) {
+      if (left <= 0 || !(err instanceof RejectedAnswer)) throw err;
+      messages.push({ role: 'assistant', content: given.content }, { role: 'user', content: `That answer was rejected: ${err.message}. Answer again, ${question.again}` });
+    }
   }
 }

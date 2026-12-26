@@ -37,6 +37,7 @@ import {
   registerAskCommand,
   registerNextCommand,
   registerOpportunitiesCommand,
+  registerFixCommand,
   registerGraphCommand,
   registerTimelineCommand,
   registerHealthCommand,
@@ -84,7 +85,7 @@ export function createProgram(): Command {
 
   // Each command says where it works: on what `analyze` wrote here, or against a server
   registerAs('local', program, [
-    registerInitCommand, registerAnalyzeCommand, registerNextCommand, registerOpportunitiesCommand, registerGraphCommand, registerTimelineCommand,
+    registerInitCommand, registerAnalyzeCommand, registerNextCommand, registerOpportunitiesCommand, registerFixCommand, registerGraphCommand, registerTimelineCommand,
     registerHealthCommand, registerFindingsCommand, registerReportCommand, registerRulesCommand, registerConfigCommand, registerSearchCommand, registerGateCommand, registerChangeCommand,
   ]);
   registerAs('server', program, [

@@ -444,7 +444,7 @@
   },
   {
    "name": "get_server_opportunity",
-   "says": "Get one opportunity of a project on the Recurrsive server by its id (from list_server_opportunities): what is wrong case by case with the code at each place and, where a rule followed calls or imports to it, the steps that lead there, each with its line (the 20 most severe cases; case_count says how many there are), recommendation, the changes to start with, each for many of the cases at once and with its command where one does it (steps), effort, impact, validation plan, rank and priority, the decision recorded on it with its reason, and the issue it is tracked in when its project is tracked in its repository's issues.",
+   "says": "Get one opportunity of a project on the Recurrsive server by its id (from list_server_opportunities): what is wrong case by case with the code at each place and, where a rule followed calls or imports to it, the steps that lead there, each with its line (the 20 most severe cases; case_count says how many there are), recommendation, the changes to start with, each for many of the cases at once and with its command where one does it (steps), effort, impact, validation plan, rank and priority, the fix `write_fix` wrote of a case with what the rules said of it, the decision recorded on it with its reason, and the issue it is tracked in when its project is tracked in its repository's issues.",
    "where": "server",
    "role": "viewer",
    "does": "reads",
@@ -454,6 +454,33 @@
      "takes": "text",
      "required": true,
      "says": "The opportunity's id, as list_server_opportunities returns it"
+    },
+    {
+     "name": "project",
+     "takes": "text",
+     "required": false,
+     "says": "The project it is about, by its slug or ID (from list_projects); left out, the one this connection is for, or the server's only one"
+    }
+   ]
+  },
+  {
+   "name": "write_fix",
+   "says": "Have the language model of the Recurrsive server write a fix of one case of an opportunity, and the rules prove it on a copy of the project: it is proven when the rule no longer finds the case, no rule finds anything new and every file still parses; what is not is given back with why. Nothing changes in the repository. The answer is at once and the fix takes some minutes: get_server_opportunity then has it on its case, with the change (`fix.diff`, which `git apply` takes when `applies`: not where a credential in it was redacted), what it leaves to a person, and `proven`. No test of the project is run by it. It costs the workspace's model budget: a coding agent that has the repository can write the fix itself, and ask check_change of it. Needs the analyst role, or an admin.",
+   "where": "server",
+   "role": "analyst",
+   "does": "writes",
+   "takes": [
+    {
+     "name": "id",
+     "takes": "text, at most 64 characters",
+     "required": true,
+     "says": "The opportunity's id"
+    },
+    {
+     "name": "finding_id",
+     "takes": "text, at most 64 characters",
+     "required": false,
+     "says": "The case to fix, by the finding_id get_server_opportunity gives it (default: the most severe one a fix can be written of)"
     },
     {
      "name": "project",

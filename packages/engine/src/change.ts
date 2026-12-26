@@ -17,6 +17,8 @@
  */
 
 import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { VERSION, inTextOrder, keepCode, knownName, placeNames, placesShownWith, plural, whyNoCode, type CodePlace, type Finding, type GateRulesInForce, type KeptCode, type KnownName, type Severity, counted } from '@recurrsive/core';
 import { allRules } from '@recurrsive/analyzers';
 import { caseOf, type OpportunityCase } from '@recurrsive/opportunities';
@@ -289,10 +291,40 @@ async function analyzeSide(dir: string, options: ChangeOptions['analyze']): Prom
   return { findings: run.findings, suppressions: run.suppressions.applied, notAssessed, failed: run.analyzers.failed.map((f) => f.id), gate: run.gate, codeOff: run.code.off };
 }
 
-/** Analyze a commit of the repository at `root`. */
-async function analyzeCommit(root: string, commit: string, options: ChangeOptions['analyze']): Promise<SideAnalysis> {
-  const { findings, suppressions, notAssessed, failed } = await atCommit(root, commit, (dir) => analyzeSide(dir, options));
-  return { findings, suppressions, notAssessed, failed };
+/** A commit of the repository at `root` as a change's base is analyzed: the analysis kept of it, or one made now and kept. */
+export async function commitAnalysis(root: string, commit: string, { analyze, cache, onStage }: Omit<ChangeOptions, 'base'> = {}): Promise<SideAnalysis> {
+  const key = cacheKey(commit, analyze);
+  const kept = await cache?.read(key);
+  if (kept) return kept;
+  onStage?.('base', `Analyzing the base, ${commit.slice(0, 10)}`);
+  const { findings, suppressions, notAssessed, failed } = await atCommit(root, commit, (dir) => analyzeSide(dir, analyze));
+  const side: SideAnalysis = { findings, suppressions, notAssessed, failed };
+  await cache?.write(key, side);
+  return side;
+}
+
+/** The analyses of base commits kept as files of a directory, by key (`<key>.json`). */
+export function sidesKeptIn(dir: string): NonNullable<ChangeOptions['cache']> {
+  const path = (key: string): string => join(dir, `${key}.json`);
+  return {
+    read: async (key) => {
+      try {
+        const kept: unknown = JSON.parse(await readFile(path(key), 'utf-8'));
+        const whole = kept && typeof kept === 'object' && 'findings' in kept && Array.isArray(kept.findings)
+          && 'suppressions' in kept && Array.isArray(kept.suppressions) && 'failed' in kept && Array.isArray(kept.failed)
+          && 'notAssessed' in kept && kept.notAssessed !== null && typeof kept.notAssessed === 'object';
+        return whole ? (kept as SideAnalysis) : undefined; // another shape is another build's: analyzed again
+      } catch {
+        return undefined; // not kept yet, or unreadable: the base is analyzed again
+      }
+    },
+    write: async (key, value) => {
+      await mkdir(dir, { recursive: true });
+      // Its own to forget: what is kept here is no part of the repository, nor of what a change does
+      await writeFile(join(dir, '.gitignore'), '*\n', 'utf-8');
+      await writeFile(path(key), JSON.stringify(value), 'utf-8');
+    },
+  };
 }
 
 /**
@@ -386,20 +418,9 @@ export async function analyzeChange(root: string, options: ChangeOptions = {}): 
 
   options.onStage?.('head', 'Analyzing the working tree');
   const head = await analyzeSide(root, options.analyze);
-  let baseSide: SideAnalysis;
-  if (headCommit === base.commit && uncommitted.length === 0) {
-    baseSide = head; // nothing changed: the base is the head
-  } else {
-    const key = cacheKey(base.commit, options.analyze);
-    const kept = await options.cache?.read(key);
-    if (kept) {
-      baseSide = kept;
-    } else {
-      options.onStage?.('base', `Analyzing the base, ${base.commit.slice(0, 10)}`);
-      baseSide = await analyzeCommit(root, base.commit, options.analyze);
-      await options.cache?.write(key, baseSide);
-    }
-  }
+  // Nothing changed: the base is the head
+  const same = headCommit === base.commit && uncommitted.length === 0;
+  const baseSide: SideAnalysis = same ? head : await commitAnalysis(root, base.commit, options);
   const compared = compareChange(baseSide, head, options.analyze?.gate ?? head.gate);
   await addDetail(root, base.commit, { commit: headCommit, uncommitted }, compared.introduced, head);
   return { base, head: { commit: headCommit, uncommitted }, ...compared, summary: describeChange(compared) };

@@ -23,7 +23,7 @@
  * made outlives it but the reports.
  */
 
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { cpSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -55,6 +55,11 @@ try {
       cpSync(join(ROOT, 'packages/engine/src/__tests__/fixtures/sample-app'), path, { recursive: true });
       notAnalyzed = join(work, 'not-analyzed');
       cpSync(path, notAnalyzed, { recursive: true });
+      // With a commit, as a project has: what a fix is written and proven on
+      const git = (...args) => execFileSync('git', ['-c', 'user.name=ui-check', '-c', 'user.email=ui-check@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: path, stdio: 'pipe' });
+      git('init', '--quiet', '--initial-branch=main');
+      git('add', '--all');
+      git('commit', '--quiet', '--message', 'The sample app');
       return { path };
     },
   });

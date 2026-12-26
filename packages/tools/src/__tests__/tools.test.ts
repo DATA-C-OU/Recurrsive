@@ -123,7 +123,7 @@ describe('what a call is, in words', () => {
 
   it('is said by every tool in words of its own, not by its name', () => {
     const least: Record<string, unknown> = {
-      get_project: { id: 'x' }, get_server_opportunity: { id: 'x' }, decide_opportunities: { ids: ['x'], status: 'accepted' }, undo_decisions: { ids: ['x'] },
+      get_project: { id: 'x' }, get_server_opportunity: { id: 'x' }, write_fix: { id: 'x' }, decide_opportunities: { ids: ['x'], status: 'accepted' }, undo_decisions: { ids: ['x'] },
       get_server_entity: { entity: 'x' }, trace_server_entity: { entity: 'x' }, search_codebase: { query: 'x' }, export_report: { format: 'json' },
       register_webhook: { url: 'https://x.example' }, manage_webhook: { webhook_id: 'x', action: 'test' },
     };

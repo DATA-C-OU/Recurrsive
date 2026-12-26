@@ -20,6 +20,9 @@ import * as Q from './query.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendError } from '../middleware/error-handler.js';
 import { issueJson, linkOf } from '../connections/issues.js';
+import { askForFix, fixesOf, type OpportunityFixes } from '../fixes.js';
+import type { AuthUser } from '../middleware/auth.js';
+import { findProject } from '../project-records.js';
 
 
 /** An opportunity and where it ranks among the project's open ones. */
@@ -45,6 +48,8 @@ interface OpportunityPage extends OpportunityCases {
   example: RuleExample | null;
   /** What hands it to a coding agent; null when it is closed. */
   fix: Fix | null;
+  /** The fixes the model wrote of its cases and what the rules said of each, and why none can be asked for. */
+  fixes: OpportunityFixes;
   /** The issue it is tracked in; null when it is not. */
   issue: ReturnType<typeof issueJson> | null;
 }
@@ -56,7 +61,12 @@ async function inFull(state: ServerState, opportunity: Opportunity): Promise<Opp
   const source = await state.codeSource();
   const cases = casesOf(opportunity, state.getAnalysisCache()?.findings ?? [], source);
   const prompt = fixPrompt(opportunity, cases, source.commit);
-  return { ...withRanking(state.getOpportunities(), [opportunity])[0]!, ...cases, example: exampleFor(ruleOf(opportunity), opportunity.locations[0]?.file), fix: prompt === null ? null : { prompt, github: source.repository ? gitHubSlug(source.repository) : null }, issue: link ? issueJson(link) : null };
+  return {
+    ...withRanking(state.getOpportunities(), [opportunity])[0]!, ...cases, example: exampleFor(ruleOf(opportunity), opportunity.locations[0]?.file),
+    fix: prompt === null ? null : { prompt, github: source.repository ? gitHubSlug(source.repository) : null },
+    fixes: await fixesOf(projectId ? await findProject(projectId) : null, source.commit, opportunity, cases),
+    issue: link ? issueJson(link) : null,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -221,6 +231,27 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
         }
         return sendError(request, reply, err, 'Failed to update opportunity status');
       }
+    },
+  );
+
+  /**
+   * POST /api/v1/opportunities/:id/fix
+   *
+   * Have the model write a fix of one case, which the rules then prove. The
+   * answer is at once; what comes of it is on the opportunity.
+   */
+  app.post<{ Params: OpportunityParams; Body: { finding_id?: string } | undefined }>(
+    '/api/v1/opportunities/:id/fix',
+    { preHandler: [authMiddleware], schema: { body: { type: ['object', 'null'], additionalProperties: false, properties: { finding_id: { type: 'string', minLength: 1, maxLength: 64, description: 'The case to fix, by its finding; left out, the most severe one a fix can be written of' } } } } },
+    async (request, reply) => {
+      const state = await projectState(request);
+      if (!state.isInitialized()) return sendNoAnalysis(reply);
+      const opportunity = state.getOpportunities().get(request.params.id);
+      if (!opportunity) return reply.status(404).send({ error: 'Not Found', message: `Opportunity ${request.params.id} not found` });
+      const projectId = state.getProjectId();
+      const its = casesOf(opportunity, state.getAnalysisCache()?.findings ?? [], await state.codeSource());
+      const { user } = request as typeof request & { user: AuthUser };
+      return reply.status(202).send({ data: await askForFix({ project: projectId ? await findProject(projectId) : null, state, opportunity, its, finding: request.body?.finding_id, person: user }) });
     },
   );
 

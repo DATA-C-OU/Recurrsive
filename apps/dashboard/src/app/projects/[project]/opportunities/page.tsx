@@ -311,8 +311,10 @@ function DecideOnSeveral({ chosen, onClear, onChanged }: { chosen: readonly Oppo
 /** The opportunity picked in the list, with its cases once they are read: the list gives none. */
 function OpenOpportunity({ opportunity, onChanged }: { opportunity: Opportunity; onChanged: (o: OpportunityWithCases) => void }) {
   const read = useLiveApi(() => getOpportunity(opportunity.id), [opportunity.id]);
-  // The list may hold a decision made here since the cases were read: what is decided is the list's, what was found is the reading's
-  return <OpportunityDetail opportunity={read.data ? { ...read.data, ...opportunity, issue: read.data.issue } : opportunity} onChanged={onChanged} />;
+  const its = read.data;
+  // The list may hold a decision made on several since this one was read: until it is read again, what is decided is the list's
+  const shown = its && its.updated_at < opportunity.updated_at ? { ...its, ...opportunity } : its ?? opportunity;
+  return <OpportunityDetail opportunity={shown} onChanged={(updated) => { read.set(updated); onChanged(updated); }} />;
 }
 
 function matchesStatus(o: Opportunity, status: string): boolean {

@@ -32,7 +32,7 @@ export const SENT: readonly Sent[] = [
   {
     to: 'The git host of a repository',
     what: 'The repository’s address and branch, with the access token saved for that host when there is one. Nothing is pushed.',
-    when: 'A project is given by its git address: each time it is analyzed, and every 15 minutes while the server keeps it current, to ask which commit its branch is at (an admin turns that off, for all projects or one)',
+    when: 'A project is given by its git address: each time it is analyzed or a fix of it is written, and every 15 minutes while the server keeps it current, to ask which commit its branch is at (an admin turns that off, for all projects or one)',
     code: ['apps/server/src/checkout.ts'],
   },
   {
@@ -45,6 +45,12 @@ export const SENT: readonly Sent[] = [
     to: 'The same model provider, when somebody asks a question in words',
     what: 'The question, what was said before in that conversation, and what the assistant looks up for it with that person’s own rights: findings and opportunities with their excerpts of code, how files are connected, history, decisions and settings. Credentials are redacted first. Nothing about a project whose settings say that no model may read it.',
     when: 'A model key is set, an admin has not turned the assistant off, and somebody asks',
+    code: ['packages/reasoning/src/llm/anthropic-adapter.ts', 'packages/reasoning/src/llm/openai-adapter.ts'],
+  },
+  {
+    to: 'The same model provider, when somebody has a fix written',
+    what: 'What is wrong in one case and what its rule advises, and the files the case is in: six at most, whole up to 600 lines, longer ones in part. Credentials are redacted first. Nothing about a project whose settings say that no model may read it.',
+    when: 'A model key is set, and somebody presses “Write a fix”, runs `recurrsive fix` or has an agent ask for one',
     code: ['packages/reasoning/src/llm/anthropic-adapter.ts', 'packages/reasoning/src/llm/openai-adapter.ts'],
   },
   {
@@ -118,9 +124,9 @@ export const KEPT: readonly Kept[] = [
   },
   {
     what: 'A project’s analyses',
-    holds: 'Findings and the opportunities they make, with a few lines of code around each place they point at (at most 2 million characters of the latest analysis), the decisions on them, what the model wrote, the last 100 runs and before them one a week for 10 years, the last 5,000 verified outcomes, the knowledge graph (the names of files, functions, routes and packages, and how they connect), and what was read of each file, so that the next analysis reads only what changed. Of the git history, counts and dates; never who the authors are.',
+    holds: 'Findings and the opportunities they make, with a few lines of code around each place they point at (at most 2 million characters of the latest analysis), the decisions on them, what the model wrote (its explanations, and the last fix asked for of each finding), the last 100 runs and before them one a week for 10 years, the last 5,000 verified outcomes, the knowledge graph (the names of files, functions, routes and packages, and how they connect), and what was read of each file, so that the next analysis reads only what changed. Of the git history, counts and dates; never who the authors are.',
     until: 'An admin deletes the project',
-    tables: ['projects', 'analysis_cache', 'analysis_code', 'analysis_history', 'outcomes', 'standings', 'running_analyses', 'waiting_analyses', 'production_signals', 'project_looks', 'issue_tracking', 'issue_links'],
+    tables: ['projects', 'analysis_cache', 'analysis_code', 'analysis_history', 'outcomes', 'standings', 'running_analyses', 'waiting_analyses', 'production_signals', 'project_looks', 'issue_tracking', 'issue_links', 'fixes'],
   },
   {
     what: 'Questions asked in words',

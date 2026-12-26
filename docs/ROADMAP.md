@@ -8,7 +8,7 @@ The previous roadmap marked every component "✅ Complete" without enforcement; 
 
 Updated on 2026-12-24 by the Master (`claude/code-on-the-page`), after #230. The hand-offs that stood here before are in this file's history; what they recorded is in the dated decisions and in "Known gaps" below. Who is working on what is not kept here: `node scripts/board.mjs` computes it from git.
 
-- **Production, last verified 2026-12-26**: the dashboard and the website run `8092007` (#307) and the server `e0fa745` (#306), as `scripts/deployed.mjs` says. What was checked there is in each item's "In production", up to item 60 of "Decisions (2026-12-22)".
+- **Production, last verified 2026-12-26**: all three services run `5af5f26` (#309), as `scripts/deployed.mjs` says. What was checked there is in each item's "In production", up to item 60 of "Decisions (2026-12-22)".
 - **Merged on 2026-12-23 on the owner's word**: #171 to #195, the twenty-five that waited, in the order they had been tested in, then #196 to #206, which the release's own production check and what followed from it led to. The owner was asked whether to merge them without the code owner's review, publish the two images, deploy and check, and answered that the Master is responsible for the whole of Recurrsive and decides what is needed. Each was green on CI and reviewed by the Master alone; the tree `main` held after the twenty-five was the one the gate had passed on. What each does and how it was checked is its item in "Decisions (2026-12-22)". The merges of 2026-12-22 (#166 to #170, #29) are recorded in "Known gaps".
 - **Collaborators, 2026-12-24**: Rekio, new today, has #228 (what is applied above a route counts for the routes under it) and after it, on the same mechanism, a rule for write routes nothing guards; then Java, before C#: Spring declares its routes, validation and security by annotations and filter chains, so it takes the most from both. The Master goes on with the whole experience, asked by the owner on 2026-12-24 (item 60), and with what a Go type has of the types it embeds (item 59). How sessions talk is in AGENTS.md, "Talking to each other".
 - **Pull requests waiting for their authors, reviewed by the Master on 2026-12-23**: #220 (vulnerabilities a lockfile outside the product installs) and #221 (style tags, commands in a sandbox) each have a review with cases that reproduce what they would hide and the design that would be accepted.
@@ -1034,11 +1034,25 @@ The owner asked for the entire product to be understood, not only the code (ever
     - On a phone the counts are one row that is moved sideways, and the panel holds what took half a screen.
     - A test holds every page to it: a list one can choose "all" in is asked by the bar.
     - *Found by the browser check before it landed*: the number on a pressed count had too little contrast, on 18 page views.
+    - *In production* since 2026-12-26 (#308, `67c2715`), looked at on the findings of chatbot-ui, on a wide screen and a phone.
 
 118. **The history says what changed** (2026-12-26, branch `claude/history-says-what-changed`; the same reading). A project that is analyzed at each push has a history of analyses: "39 analyses, the same each time" between the fix that was verified and the one that came back, which are what a person opens it for. And an event named an opportunity and led nowhere.
 
     - The events are asked by kind with the bar of item 117, what a person looks for first: fixes verified, what came back, progress. The server says how many there are of each (`by_type`) and gives one kind alone (`type`), and so does MCP's `get_timeline` (`event_type`).
     - An event leads to the opportunity it is about; one that is no longer known goes by its rule's name, and leads nowhere.
+    - *In production* since 2026-12-26 (#309, `5af5f26`), looked at on Recurrsive's own project: 34 events, 7 fixes verified, 1 that came back, 14 of analyses, each its own press.
+
+119. **A fix written by the model and proven by the rules** (2026-12-26, branch `claude/a-proven-fix`). Recurrsive found, ranked, explained and verified, and left the one step a person waits on, the change itself, to somebody else. Tools that write fixes ask to be believed: the model says that it fixed it. Here there is somebody to ask, the rule that found it, and it can be asked before anybody reads the change.
+
+    - **The rules decide, not the model.** The change is made on a copy of the commit analyzed and judged as any change is: the finding is gone and its rule could still see where it was, no rule finds anything new, nothing was suppressed, every file it touches still parses. What does not hold is told to the model, which has three answers in all. What still does not is shown as "Not a fix", with why.
+    - **One mechanism for every rule that reads code**, with none of its own to set up: it is given what the rule advises and its example (item 111), and the files of the case, credentials redacted. It is not written where a command makes the fix (item 108), where the git history judges it, or of a case in more than six files.
+    - **On every surface**: *Write a fix* under the code of each case in the dashboard, with what is being done while it is; `recurrsive fix <id>`, which makes the change with `--apply` when it was proven; the API; MCP's `write_fix`; a card of the assistant.
+    - *Decided*: it changes nothing in a repository and says that no test was run. A pull request made of it needs a token that may write, and is the next step, pressed by a person.
+    - *Decided*: `docs/STRATEGY.md` said "it does not write the fix". It writes this one kind, because it is the only one it can prove.
+    - *Found by reviewing it as an attacker would, before it landed*: a patch is made of the files' own lines, so the fix that takes a password out would have shown and kept the password. What is shown and kept is redacted line by line, as the files' lines are anywhere, and says that it is then no patch; `recurrsive fix --apply` makes it whole, on the machine that has the file.
+    - A fix takes its turn between two analyses, before those that wait, since a person waits on it, and its tokens come from the half of the day's budget that people's own requests have.
+    - *Found on the way*: what a page was answered after a decision hid whatever it read later, until it was loaded again. An answer now stands only until the next reading (`useApi`'s `set`).
+    - *Not measured yet*: how often a real model's fix is proven. What was checked is the mechanism, with the model's answers written by the tests. No page says a rate until one was measured.
 
 ## Phase 0 — Stop the bleeding (now)
 

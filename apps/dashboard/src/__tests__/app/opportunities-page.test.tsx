@@ -24,7 +24,11 @@ const opp = (id: string, title: string, status: OpportunityStatus) => makeOpport
 
 function serve(items: ReturnType<typeof makeOpportunity>[]) {
   fetchMock.mockReset();
-  fetchMock.mockImplementation((url: string) => Promise.resolve(answerProjects(String(url)) ?? jsonResponse({ data: items, total: items.length, limit: 200, offset: 0, has_more: false })));
+  fetchMock.mockImplementation((url: string) => {
+    // One of them, asked for by its id, is answered alone
+    const one = items.find((o) => String(url).startsWith(`/api/v1/opportunities/${o.id}`));
+    return Promise.resolve(answerProjects(String(url)) ?? jsonResponse(one ? { data: one } : { data: items, total: items.length, limit: 200, offset: 0, has_more: false }));
+  });
 }
 
 describe('Opportunities page', () => {

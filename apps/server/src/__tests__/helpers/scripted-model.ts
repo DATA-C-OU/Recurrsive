@@ -1,6 +1,6 @@
 /**
  * A model provider on this machine that says what a test tells it to, as an
- * OpenAI-compatible endpoint streams it: the one thing replaced, everything
+ * OpenAI-compatible endpoint does, streamed or whole, as it is asked: the one thing replaced, everything
  * from the adapter to the store is the product's own.
  */
 
@@ -9,6 +9,7 @@ import type { AddressInfo } from 'node:net';
 
 /** What it was asked: the messages and the tools' names. */
 export interface Asked {
+  stream?: boolean;
   messages: Array<{ role: string; content: string }>;
   tools: Array<{ function: { name: string; parameters: Record<string, unknown> } }>;
 }
@@ -27,6 +28,10 @@ function stream(res: ServerResponse, { text = '', calls = [] }: Exclude<Says, 'n
   res.end(`data: ${JSON.stringify({ model: 'scripted', choices: [], usage: { prompt_tokens: 900, completion_tokens: 100 } })}\n\ndata: [DONE]\n\n`);
 }
 
+function whole(res: ServerResponse, { text = '' }: Exclude<Says, 'nothing yet'>): void {
+  res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ model: 'scripted', choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }], usage: { prompt_tokens: 900, completion_tokens: 100, total_tokens: 1000 } }));
+}
+
 /** Starts it and points the server's variables at it. */
 export async function scriptedModel(): Promise<{ asked: Asked[]; says: (...turns: Array<Says | ((asked: Asked) => Says)>) => void; close: () => Promise<void> }> {
   const asked: Asked[] = [];
@@ -41,7 +46,7 @@ export async function scriptedModel(): Promise<{ asked: Asked[]; says: (...turns
       const said = typeof next === 'function' ? next(its) : next;
       if (said === 'nothing yet') res.writeHead(200, { 'content-type': 'text/event-stream' }).write(': …\n\n');
       else if (said.status) res.writeHead(said.status, { 'content-type': 'application/json' }).end('{"error":{"message":"refused by the script"}}');
-      else stream(res, said);
+      else (its.stream ? stream : whole)(res, said);
     });
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));

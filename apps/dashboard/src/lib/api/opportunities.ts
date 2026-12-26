@@ -218,6 +218,50 @@ export interface OpportunityWithCases extends Opportunity, OpportunityCases {
   example?: RuleExample | null;
   /** What hands it to a coding agent: the prompt, and `owner/name` of its repository when it is on GitHub. Null when it is closed. */
   fix: { prompt: string; github: string | null } | null;
+  /** The fixes the model wrote of its cases; absent from a server before it wrote any. */
+  fixes?: OpportunityFixes;
+}
+
+/** A change the model wrote, and what the rules said of it. */
+export interface WrittenFix {
+  /** Whether the rules proved it: the finding is gone, nothing new is found, and every file still parses. */
+  proven: boolean;
+  /** Why it is not proven, a sentence each. */
+  because: string[];
+  /** What it does, in the model's words. */
+  says: string;
+  /** What it leaves to a person, in the model's words. */
+  leaves: string[];
+  /** The change as `git diff` writes it, credentials redacted. */
+  diff: string;
+  /** Whether `git apply` takes it: not where a credential in it was redacted. */
+  applies: boolean;
+  commit: string;
+  model: string;
+  written_at: string;
+}
+
+/** A fix that was asked for of one case. */
+export interface FixAsked {
+  finding_id: string;
+  state: 'writing' | 'written' | 'failed';
+  /** What is being done, and at which answer of the model; null when nothing is. */
+  stage: { is: 'reading' | 'writing' | 'proving'; answer: number } | null;
+  asked_by: string | null;
+  asked_at: string;
+  /** Why it could not be written. */
+  why: string | null;
+  fix: WrittenFix | null;
+  /** Whether the project was analyzed at another commit since. */
+  outdated: boolean;
+}
+
+export interface OpportunityFixes {
+  /** Why none can be asked for here; null when one can. */
+  refused: string | null;
+  /** Why none is written of one of its cases, by its finding. */
+  refused_of: Record<string, string>;
+  asked: FixAsked[];
 }
 
 export interface Opportunity {
@@ -301,6 +345,11 @@ export function getOpportunities(params: OpportunitiesQuery = {}): Promise<Page<
 /** `GET /api/v1/opportunities/:id` */
 export function getOpportunity(id: string): Promise<OpportunityWithCases> {
   return apiFetch<OpportunityWithCases>(`/api/v1/opportunities/${seg(id)}`);
+}
+
+/** `POST /api/v1/opportunities/:id/fix`: have the model write a fix of one case, and the rules prove it. */
+export function askForFix(id: string, finding: string): Promise<FixAsked> {
+  return apiFetch<FixAsked>(`/api/v1/opportunities/${seg(id)}/fix`, { method: 'POST', body: { finding_id: finding } });
 }
 
 /**

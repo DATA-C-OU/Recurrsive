@@ -11,6 +11,7 @@ export { registerAnalyzeCommand } from './analyze.js';
 export { registerAskCommand } from './ask.js';
 export { registerNextCommand } from './next.js';
 export { registerOpportunitiesCommand } from './opportunities.js';
+export { registerFixCommand } from './fix.js';
 export { registerGraphCommand } from './graph.js';
 export { registerTimelineCommand } from './timeline.js';
 export { registerHealthCommand } from './health.js';

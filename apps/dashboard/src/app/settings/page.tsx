@@ -355,7 +355,7 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
             ? `Questions are answered by a model of ${providerName(config.reasoning.provider)}, and go there with what is looked up for them:`
             : 'No model is configured on the server (RECURRSIVE_LLM_API_KEY is not set), so nothing answers even when this is on. With one, a question goes there with what is looked up for it:'}{' '}
           findings and the code kept with them, how files are connected, history and decisions, never more than the person who asks may read,
-          with credentials redacted. It changes nothing by itself. Questions use half of the day&apos;s model budget at most. A project is
+          with credentials redacted. It changes nothing by itself. Questions, and the fixes people ask for, use half of the day&apos;s model budget at most. A project is
           kept from every model in its own settings.
         </Choice>
 

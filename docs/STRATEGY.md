@@ -34,6 +34,7 @@ What makes it different, each part true today:
 | Ranked, not listed | One opportunity per rule, ranked by the risk a fix removes per hour of work (the severity weights of its locations × confidence ÷ effort hours), with the formula and its numbers shown | every surface (`ranking`) |
 | Verified outcomes | A fix counts when its rule stops reporting it after the code it was found in changed, or after it was accepted; regressions reopen; what merely disappears is not counted | the outcome loop |
 | Impact from evidence only | Quantified from production metrics when they exist; otherwise "not quantified", naming the data that would quantify it | production metrics |
+| A fix that is proven before it is read | A model can write the fix of a case; whether it is one is for the rules to say, on a copy: the finding is gone, nothing new is found, every file still parses. What they refuse is shown as refused | `recurrsive fix`, the dashboard, API and MCP |
 | A model that reads, never invents | It checks each finding against the code, says what each priority and effort mean in this project, and briefs the analysis; it sets no number, and an answer with a figure that is not in its evidence is rejected | reasoning |
 | Yours to run | Apache-2.0, self-hosted; code leaves your server only when you configure a model provider, and the names and versions of installed packages only when you ask for the lookup of known vulnerabilities | the whole repository |
 | One pipeline everywhere | The CLI and CI (SARIF, `--fail-on`), the dashboard and API, and MCP for coding agents give the same findings and ranks | `analyzeProject()` |
@@ -58,7 +59,11 @@ to.
 
 ### What it is not
 
-- Not a coding assistant: it does not write the fix (an agent can, through MCP).
+- Not a coding assistant. It writes one kind of change, the fix of a case its
+  rules found, and says whether those rules take it (since 2026-12-26; before,
+  "it does not write the fix"). It takes no other task, runs no project's code
+  and changes no repository. A coding agent goes further, and is handed the
+  same case through its prompt or MCP.
 - Not observability: it reads one metrics endpoint per project, it does not
   collect telemetry.
 - Not a linter or SAST replacement.

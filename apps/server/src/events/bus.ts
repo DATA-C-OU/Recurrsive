@@ -17,7 +17,8 @@ export type WSEventType =
   | 'analysis:complete'
   | 'analysis:error'
   | 'opportunity:updated'
-  | 'opportunity:issue';
+  | 'opportunity:issue'
+  | 'opportunity:fix';
 
 /** Shape of a WebSocket event payload. */
 export interface WSEvent {

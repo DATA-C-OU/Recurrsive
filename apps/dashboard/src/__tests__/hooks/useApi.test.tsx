@@ -29,6 +29,17 @@ describe('useApi', () => {
     expect(result.current.error).toBeNull();
   });
 
+  it('shows what a change was answered with, and then what it reads next: an answer never hides what came after it', async () => {
+    const reads = ['proposed', 'validated'];
+    const { result } = renderHook(() => useApi(() => Promise.resolve(reads.shift()), []));
+    await waitFor(() => expect(result.current.data).toBe('proposed'));
+    act(() => result.current.set('accepted'));
+    expect(result.current.data).toBe('accepted');
+    expect(result.current.loading).toBe(false);
+    act(() => result.current.reload());
+    await waitFor(() => expect(result.current.data).toBe('validated'));
+  });
+
   it('surfaces the error and no data when the call fails', async () => {
     const { result } = renderHook(() =>
       useApi(() => Promise.reject(new ApiError(500, 'Graph query failed', '/api/v1/graph/stats')), []),

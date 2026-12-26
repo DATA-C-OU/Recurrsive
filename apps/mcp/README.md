@@ -1,7 +1,7 @@
 # Recurrsive MCP Server
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server, over stdio, that gives an AI assistant
-(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 42 tools, 11 resources and 3 prompts.
+(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 43 tools, 11 resources and 3 prompts.
 
 It works in two ways, and each tool says which one it uses:
 
@@ -129,6 +129,7 @@ Server-backed (role needed on the server):
 | `get_analysis_brief` | The brief of the project's latest analysis: where to start, likely noise, what drives the health index (null when it has none) | viewer |
 | `list_server_opportunities` | The project's opportunities on the server in rank order, with their decisions, filtered by status, category or severity | viewer |
 | `get_server_opportunity` | One of them: what is wrong case by case with the code at each place, rank and priority, the decision recorded and its reason, and the issue it is tracked in | viewer |
+| `write_fix` | Have the server's model write a fix of one case of an opportunity, and the rules prove it on a copy of the project. The case then has the change, as `git apply` takes it, with whether it was proven and why not. Nothing changes in the repository | analyst |
 | `decide_opportunities` | Record a decision on one or several as the key's owner (kept in the audit trail): `accepted` takes them on (the next analysis verifies the fix; a tracked project opens an issue for each), `in_progress`, `implemented`, `rejected` (saying whether the finding is wrong here), `archived`, `proposed`. Never `validated`: an analysis sets it | analyst |
 | `undo_decisions` | Take back the latest decision on one or several: each is again as it was before it, and an issue the decision opened is closed. Only a decision made since the latest analysis | analyst |
 | `get_inbox` | What to do now in the project, and why, with the decisions recorded on the server: what its Overview shows | viewer |

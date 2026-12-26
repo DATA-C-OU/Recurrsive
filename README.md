@@ -250,6 +250,13 @@ coding agent: the places, how to fix them and how to check the fix. An
 opportunity's page opens Claude Code or Cursor with it, or copies it for any
 other; nothing is sent until you send it there.
 
+`recurrsive fix <id>` has the model you configured write the fix of a case, and
+the rules prove it on a copy of the commit: the finding is gone, no rule finds
+anything new, every file still parses. It prints the change and what is left
+to you; `--apply` makes it in your working tree, when it was proven. An
+opportunity's page has the same as *Write a fix*. Nothing of your project is
+run by it, so its tests are yours to run.
+
 `recurrsive rules` lists what an analysis asks of code, and `recurrsive rules
 <id>` (or `rules sql injection`, `rules CWE-89`) shows one in full, with an
 example in each language it reads: what it finds, and the same code done as it

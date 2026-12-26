@@ -278,7 +278,7 @@ describe('an answer that does not end well', () => {
       expect((await store.all('model_usage'))[0]).toEqual({ tokens: 2000, asked: 2000 });
       await recordModelTokens(3000, new Date(), true);
       model.says({ text: 'Yes.' });
-      expect((await ask('x')).message).toMatchObject({ unfinished: 'budget_spent', why: 'Questions have used their half of the daily model budget of 10,000 tokens; it renews at 00:00 UTC.' });
+      expect((await ask('x')).message).toMatchObject({ unfinished: 'budget_spent', why: 'Questions and fixes have used their half of the daily model budget of 10,000 tokens; it renews at 00:00 UTC.' });
       expect(model.asked).toHaveLength(0);
       await store.clear('model_usage');
       await recordModelTokens(10_000);

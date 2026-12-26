@@ -51,6 +51,11 @@ export async function readCheckoutLines(root: string, file: string): Promise<str
   } catch {
     return null;
   }
+  return linesAsShown(file, text);
+}
+
+/** The lines of a file as they may be shown, sent or kept: credentials redacted, a line too long to read said to be one. */
+export function linesAsShown(file: string, text: string): string[] {
   const lines = text.split(/\r?\n/);
   if (lines.at(-1) === '') lines.pop(); // the newline that ends the file is not a line
   return redactSecretLines(lines.map((l) => (l.length > MAX_READ_LINE_CHARS ? `[${plural(l.length, 'character')} on this line, not read]` : l)), isConfiguration(file));

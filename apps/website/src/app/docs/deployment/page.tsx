@@ -56,7 +56,7 @@ TRUST_PROXY=1`}</Code>
             ['RATE_LIMIT_MAX', 'Requests per minute per client IP (default 100)'],
             ['SESSION_MAX_AGE_HOURS', 'Absolute session lifetime (default 168)'],
             ['OUTBOUND_ALLOWED_HOSTS', 'Internal hosts webhooks or git may reach (public addresses only by default)'],
-            ['RECURRSIVE_LLM_API_KEY', 'Optional: a language model’s key. It answers what people ask in the dashboard, and explains opportunities once an admin turns that on'],
+            ['RECURRSIVE_LLM_API_KEY', 'Optional: a language model’s key. It answers what people ask in the dashboard, writes the fixes they ask for, and explains opportunities once an admin turns that on'],
           ].map(([v, p]) => [<code key="v">{v}</code>, p])}
         />
       </Section>

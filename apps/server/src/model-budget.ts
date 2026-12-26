@@ -12,8 +12,9 @@
  * (`withTokenBudget`): the analysis still completes, and its record says why
  * the model was not asked. With no limit, calls are still counted.
  *
- * What people ask in words is answered from the same day, and from half of it
- * at most: a day of questions leaves the analyses theirs.
+ * What people ask for themselves, an answer in words or a fix written, comes
+ * from the same day, and from half of it at most: a day of questions leaves the
+ * analyses theirs.
  */
 
 import { withTokenBudget, type LLMAdapter, type TokenBudget } from '@recurrsive/reasoning';
@@ -26,11 +27,11 @@ export const MODEL_USAGE = 'model_usage';
 
 interface DayUsage {
   tokens: number;
-  /** Of these, those of questions asked in words. */
+  /** Of these, those of questions asked in words and of fixes asked for. */
   asked?: number;
 }
 
-/** The part of a day's budget questions may use. */
+/** The part of a day's budget that questions and fixes may use. */
 const ASKING_SHARE = 0.5;
 
 /** The UTC day of `now`, as the count's key (`2026-12-08`). */
@@ -71,7 +72,7 @@ export async function dailyModelBudget(now = new Date()): Promise<TokenBudget> {
   return { tokens: Math.max(0, daily - (await modelTokensUsedToday(now))), reason: budgetSpentReason(daily), record };
 }
 
-/** What a question may still use today: what is left of the day, and of the questions' share of it. */
+/** What a question or a fix may still use today: what is left of the day, and of their share of it. */
 export async function askingBudget(now = new Date()): Promise<TokenBudget> {
   const daily = limit('llmDailyTokens');
   const record = (tokens: number): Promise<void> => recordModelTokens(tokens, new Date(), true);
@@ -80,7 +81,7 @@ export async function askingBudget(now = new Date()): Promise<TokenBudget> {
   const [day, share] = [daily - tokens, Math.floor(daily * ASKING_SHARE) - asked];
   return {
     tokens: Math.max(0, Math.min(day, share)),
-    reason: day <= share ? budgetSpentReason(daily) : `questions have used their half of the daily model budget of ${plural(daily, 'token')}; it renews at 00:00 UTC`,
+    reason: day <= share ? budgetSpentReason(daily) : `questions and fixes have used their half of the daily model budget of ${plural(daily, 'token')}; it renews at 00:00 UTC`,
     record,
   };
 }

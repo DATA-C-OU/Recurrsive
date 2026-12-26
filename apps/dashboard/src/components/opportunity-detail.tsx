@@ -22,6 +22,7 @@ import { Example } from '@/components/example';
 import { FixWith } from '@/components/fix-with';
 import { More, Opens, Rows, RowSummary } from '@/components/opens';
 import { Steps } from '@/components/steps';
+import { WrittenFix } from '@/components/written-fix';
 import {
   CLOSED_STATUSES,
   STATUS_MOVES,
@@ -473,11 +474,12 @@ function MissingExplanation({ opportunityId, isAdmin }: { opportunityId: string;
  * cases (the latest analysis found nothing of it, or they are being read) as
  * it was stated, with the places it was found at and the commits it counted.
  */
-function WhatIsWrong({ opportunity: o, under }: { opportunity: Opportunity & Partial<OpportunityWithCases>; under: 1 | 2 }) {
+function WhatIsWrong({ opportunity: o, under, onChanged }: { opportunity: Opportunity & Partial<OpportunityWithCases>; under: 1 | 2; onChanged?: (o: OpportunityWithCases) => void }) {
   const [all, setAll] = useState(false);
   const href = useProjectHref();
   const cases = o.cases ?? [];
   const count = o.case_count ?? cases.length;
+  const { fixes } = o;
   // Its findings as the Findings page lists them: every one, a page at a time, to be asked where
   const findings = <Link href={href(`/findings?rule=${encodeURIComponent(ruleOf(o))}`)} className="text-sm text-link" data-testid="its-findings">Its findings, listed</Link>;
   if (cases.length > 0) {
@@ -487,7 +489,8 @@ function WhatIsWrong({ opportunity: o, under }: { opportunity: Opportunity & Par
         title={count > 1 ? `What is wrong, and where (${formatCount(count)})` : 'What is wrong, and where'}
         action={<span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">{someClosed(cases) && <button type="button" aria-pressed={all} onClick={() => setAll((v) => !v)} className="text-sm text-link">{all ? 'Open the first alone' : 'Open every place'}</button>}{findings}</span>}
       >
-        <Cases cases={cases} count={count} note={o.code_note ?? null} readings={o.explanation?.findings ?? []} all={all} />
+        <Cases cases={cases} count={count} note={o.code_note ?? null} readings={o.explanation?.findings ?? []} all={all}
+          beneath={fixes && onChanged && ((c, first) => <WrittenFix opportunity={o.id} finding={c.finding_id} fixes={fixes} onAsked={async () => onChanged(await getOpportunity(o.id))} first={first} />)} />
       </Part>
     );
   }
@@ -636,7 +639,7 @@ export default function OpportunityDetail({
       <div className="grid gap-x-8 gap-y-6 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-6 @4xl:col-start-1">
           {steps.length > 0 && <Part under={under} title="Start here"><Steps steps={steps} count={o.case_count ?? 0} /></Part>}
-          <WhatIsWrong opportunity={o} under={under} />
+          <WhatIsWrong opportunity={o} under={under} onChanged={onChanged} />
           <Part under={under} title="How to fix it"><HowToFix opportunity={o} /></Part>
         </div>
         <div className="min-w-0 @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1">
