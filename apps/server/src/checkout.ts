@@ -95,13 +95,15 @@ export async function headOf(repository: string, branch: string | null): Promise
   if (!isGitUrl(repository)) {
     return execFileAsync('git', ['-C', repository, 'rev-parse', '--verify', '--quiet', 'HEAD'], { timeout: 30_000 }).then(({ stdout }) => stdout.trim() || null, () => null);
   }
-  let answer: string;
+  const ref = branch ? `refs/heads/${branch}` : 'HEAD';
+  let answer: Map<string, string>;
   try {
-    answer = await askRemote(['--', repository, branch ? `refs/heads/${branch}` : 'HEAD'], repository);
+    answer = headsFrom(await askRemote(['--', repository, ref], repository));
   } catch (err) {
     throw new Error(explainCloneFailure(repository, err instanceof Error ? err.message : String(err)));
   }
-  const commit = /^[0-9a-f]{40,64}(?=\s)/.exec(answer)?.[0];
+  // git answers with every ref that ends so (`refs/heads/x/refs/heads/main`, `refs/remotes/origin/HEAD`): the one that is it
+  const commit = answer.get(ref);
   if (!commit) throw new Error(branch ? `The repository has no branch "${branch}".` : 'The repository has no commit yet.');
   return commit;
 }

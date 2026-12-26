@@ -14,6 +14,7 @@ vi.hoisted(() => {
 });
 
 import { createServer } from '../index.js';
+import { headOf } from '../checkout.js';
 import { projects } from '../project-states.js';
 import { LOOKS, type KeptLook, type Look } from '../project-looks.js';
 import type { ProjectRecord, ShownProject } from '../project-records.js';
@@ -63,13 +64,15 @@ describe('a project stays current by itself', () => {
   });
 
   it('analyzes code that moved, so that a fix is verified with nobody asking and nothing set up at the host', async () => {
-    const commit = await git.commit({ 'src/token.ts': "import { randomBytes } from 'node:crypto';\nexport const resetToken = randomBytes(16).toString('hex');\n" }, 'a token nobody can guess');
+    // A branch whose name ends as the default one's ref does is another branch
+    await git.commit({ 'src/other.ts': 'export const other = 1;\n' }, 'elsewhere', 'a/refs/heads/main');
+    expect(await headOf(git.url, 'main')).toBe((await project()).commit);
+    await git.commit({ 'src/token.ts': "import { randomBytes } from 'node:crypto';\nexport const resetToken = randomBytes(16).toString('hex');\n" }, 'a token nobody can guess');
     // A quarter of an hour after an analysis at the soonest
     expect(await look(1)).toMatchObject({ found: 'resting', why: 'moved', says: expect.stringMatching(/^It is out of date, because its code had moved\. It is analyzed again in 1[34] minutes/) });
     expect(await runs()).toHaveLength(1);
     expect(await look(17)).toMatchObject({ found: 'analyzed', why: 'moved', says: 'Analyzed again, because its code had moved.' });
     expect(await runs()).toHaveLength(2);
-    if (typeof commit === 'string') expect((await project()).commit).toBe(commit);
     const outcomes = (await app.inject({ method: 'GET', url: `/api/v1/outcomes?project=${id}`, headers: admin })).json().data as Array<{ ruleId: string; after: number }>;
     expect(outcomes).toContainEqual(expect.objectContaining({ ruleId: 'security.insecure-random-token', after: 0 }));
   });
