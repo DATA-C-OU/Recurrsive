@@ -53,11 +53,11 @@ describe('the workspace home', () => {
     serve({ '/api/v1/analysis/queue': { data: { running: null, queued: 0, waiting: [] } } });
     render(<ProjectsPage />, { wrapper: ProjectsProvider });
     const addresses = await screen.findAllByTestId('project-repository');
-    const other = addresses.find((a) => a.textContent?.includes(OTHER.repository))!;
-    expect(other).toHaveTextContent('https://github.com/org/caime');
+    const other = addresses.find((a) => a.querySelector('code')?.title === OTHER.repository)!;
+    expect(other).toHaveTextContent(/^github\.com\/org\/caime\b/);
     expect(other.className).not.toMatch(/\btruncate\b/);
-    // a place to break after "https://", after the host and after the owner
-    expect([...other.querySelectorAll('wbr')].map((b) => b.previousSibling?.textContent)).toEqual(['https://', 'github.com/', 'org/']);
+    // a place to break after the host and after the owner
+    expect([...other.querySelectorAll('wbr')].map((b) => b.previousSibling?.textContent)).toEqual(['github.com/', 'org/']);
   });
 
   it('lets a project be asked for while another is analyzed: only the one running or waiting is held', async () => {

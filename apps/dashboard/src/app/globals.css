@@ -100,6 +100,20 @@
   }
 }
 
+/* What opens beside what was pressed: under it, along its end, or wherever there is room. A browser that cannot place it shows it in the middle. */
+.popover {
+  width: min(22rem, calc(100vw - 2rem));
+  max-height: 80dvh;
+  margin: auto;
+  overflow: auto;
+  @supports (position-area: block-end) {
+    inset: auto;
+    margin: 0.25rem 0;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  }
+}
+
 html {
   accent-color: var(--rc-brand);
   scrollbar-width: thin;

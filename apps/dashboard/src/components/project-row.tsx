@@ -9,13 +9,13 @@
  */
 
 import Link from 'next/link';
-import { AnalyzeButton, placeInLine } from '@/components/analysis-control';
+import { AnalyzeButton } from '@/components/analysis-control';
 import { Tag } from '@/components/callout';
 import { SeverityBadge } from '@/components/category-badge';
-import { OTHER_ENGINE } from '@/components/coverage-notice';
 import { afterSlashes } from '@/components/inline';
 import type { Project } from '@/lib/api';
-import { formatCount, formatDateTime, humanize, timeAgo } from '@/lib/format';
+import { formatCount, formatDateTime, humanize, repositoryName, timeAgo } from '@/lib/format';
+import { placeInLine } from '@/lib/how-current';
 
 export function ProjectRow({
   project,
@@ -54,9 +54,9 @@ export function ProjectRow({
         )}
         {/* Whole, wrapped after a slash: cut where the row ended, an address lost the repository's own name on a phone */}
         <p className="text-xs text-muted wrap-anywhere" data-testid="project-repository">
-          <code>{afterSlashes(project.repository)}</code>{project.branch ? <> · branch <code>{project.branch}</code></> : null}
+          <code title={project.repository}>{afterSlashes(repositoryName(project.repository))}</code>{project.branch ? <> · branch <code>{project.branch}</code></> : null}
           {project.language ? ` · ${humanize(project.language)}` : ''}
-          {project.lastAnalysis ? <> · <span title={formatDateTime(project.lastAnalysis)}>analyzed {timeAgo(project.lastAnalysis)}</span>{project.engineChanged ? ` ${OTHER_ENGINE}` : ''}</> : null}
+          {project.lastAnalysis ? <> · <span title={formatDateTime(project.lastAnalysis)}>analyzed {timeAgo(project.lastAnalysis)}</span></> : null}
         </p>
         {project.lastFailure && !analyzing && ahead === null && (
           <p className="text-sm text-danger wrap-anywhere" data-testid="project-failure">

@@ -24,6 +24,7 @@ import { DataView, EmptyState } from '@/components/data-state';
 import { Callout, Tag } from '@/components/callout';
 import { CoverageNotice } from '@/components/coverage-notice';
 import { FailedRunBanner, latestRuns } from '@/components/failed-run';
+import { CurrencyNotice } from '@/components/how-current';
 import { useLiveApi } from '@/hooks/useApi';
 import {
   getAnalysisBrief,
@@ -36,7 +37,7 @@ import {
   type ExplanationOutcome,
   type Inbox,
 } from '@/lib/api';
-import { formatCount, formatDateTime, formatDuration, humanize, plural } from '@/lib/format';
+import { formatCount, formatDateTime, formatDuration, humanize, plural, repositoryName } from '@/lib/format';
 
 /** What the explanation step of the latest run did, in one line; a failure says why and where to look. */
 function ExplanationsLine({ outcome }: { outcome: ExplanationOutcome | undefined }) {
@@ -263,7 +264,7 @@ export default function OverviewPage() {
   return (
     <Page
       title="Overview"
-      subtitle={`${project.repository}${project.branch ? ` · branch ${project.branch}` : ''}`}
+      subtitle={`${repositoryName(project.repository)}${project.branch ? ` · branch ${project.branch}` : ''}`}
       actions={
         // Once it has been analyzed, or tried: before that the page itself offers the first analysis, once
         canAnalyze && (runs.data?.length ?? 0) > 0 ? (
@@ -271,6 +272,7 @@ export default function OverviewPage() {
         ) : undefined
       }
     >
+      <CurrencyNotice />
       <DataView
         state={runs}
         loadingLabel="Loading analysis history…"

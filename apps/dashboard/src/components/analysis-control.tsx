@@ -7,7 +7,7 @@
  * another runs, an analysis waits its turn, and the status bar says how many
  * run before it. A project's pages share one reading of its status
  * (`ProjectAnalysisProvider`), so whichever page an analysis is asked from
- * says how far it is, and the button is the same on all of them. The workspace's pages
+ * says how far it is (`HowCurrent`, beside its title). The workspace's pages
  * follow `GET /api/v1/analysis/queue`: what runs, for which project, and
  * what waits, without speaking for any one project.
  */
@@ -21,21 +21,14 @@ import { getAnalysisQueue, getAnalysisStatus, triggerAnalysis, type AnalysisQueu
 import { errorMessage } from '@/lib/api/client';
 import { buttonClass } from '@/components/button-class';
 import { plural } from '@/lib/format';
+import { isBusy, underWay } from '@/lib/how-current';
 import { Callout } from '@/components/callout';
 import { useProjects } from '@/lib/projects-context';
 
-/** This project is being analyzed, or waits to be: asking for it again would change nothing. */
-const BUSY = (s: AnalysisStatus | undefined) =>
-  !!s && ((s.phase !== 'idle' && s.phase !== 'complete' && s.phase !== 'error') || !!s.waiting);
 /** An answer that says where an analysis is: anything else read from that address is not a status. */
 const isStatus = (s: AnalysisStatus | undefined): s is AnalysisStatus => typeof s?.phase === 'string';
 /** Something is under way that this status will change with: this project's analysis, or the one it waits behind. */
-const RUNNING = (s: AnalysisStatus | undefined) => BUSY(s) || !!s?.running;
-
-/** "2 analyses run before it", "It is next". */
-export function placeInLine(ahead: number): string {
-  return ahead === 0 ? 'It is next' : `${plural(ahead, 'analysis runs', 'analyses run')} before it`;
-}
+const RUNNING = (s: AnalysisStatus | undefined) => isBusy(s) || !!s?.running;
 
 /** Ask for an analysis of a project: the server analyzes it at the address and branch it has. */
 export const analyzeProject = (project: string) => triggerAnalysis({ project });
@@ -57,7 +50,7 @@ export function useAnalysisStatus(project?: string) {
     const t = setTimeout(reload, 1500);
     return () => clearTimeout(t);
   }, [running, status.data, reload]);
-  return { ...status, running, busy: BUSY(status.data) };
+  return { ...status, running, busy: isBusy(status.data) };
 }
 
 /** A project's analysis, read once for all its pages. */
@@ -80,12 +73,6 @@ export function ProjectAnalysisProvider({ children }: { children: ReactNode }) {
 /** The analysis of the project whose page this is; null off a project's pages. */
 export function useProjectAnalysis(): ProjectAnalysis | null {
   return useContext(ProjectAnalysisContext);
-}
-
-/** Where the project's analysis is, on whichever of its pages is open; nothing off a project's pages, or while none runs, waits or failed. */
-export function ProjectAnalysisBar() {
-  const analysis = useProjectAnalysis();
-  return analysis ? <AnalysisStatusBar status={analysis.status} /> : null;
 }
 
 /** How many analyses run before a project's, from the workspace's queue; null when none of it waits. */
@@ -129,49 +116,27 @@ export function AnalysisQueueBar({ queue }: { queue: AnalysisQueue | undefined }
   );
 }
 
-export function AnalysisStatusBar({ status }: { status: AnalysisStatus | undefined }) {
-  if (!status) return null;
-  const elsewhere = status.running && status.running.projectId !== status.project_id ? status.running : null;
-  if (status.waiting) {
-    return (
-      <Callout tone="info" icon={Loader2} spin role="status" aria-live="polite" data-testid="analysis-waiting">
-        Waiting for its turn to be analyzed{elsewhere ? `, behind ${elsewhere.name}` : ''}. {placeInLine(status.waiting.ahead)}; one analysis runs at a time.
-      </Callout>
-    );
-  }
-  if (elsewhere && (status.phase === 'idle' || status.phase === 'complete' || status.phase === 'error')) {
-    return (
-      <Callout tone="info" icon={Loader2} spin role="status" aria-live="polite">
-        Analyzing {elsewhere.name}{status.queued > 0 ? ` (${plural(status.queued, 'more waits its turn', 'more wait their turn')})` : ''}. One analysis runs at a time; asked for now, this project waits its turn.
-      </Callout>
-    );
-  }
-  if (status.phase === 'idle') return null;
-  if (status.phase === 'error') {
-    return (
-      <Callout tone="danger" role="alert" title="The last analysis failed">
-        {status.error ?? status.message}
-      </Callout>
-    );
-  }
-  if (status.phase === 'complete') return null;
+/** How far an analysis is. */
+export function Progress({ percent }: { percent: number }) {
   return (
-    <Callout tone="info" icon={Loader2} spin role="status" aria-live="polite">
-      <p>
-        Analysis {status.phase}: {status.message} ({status.progress}%)
-      </p>
-      <div
-        className="mt-2 h-1.5 overflow-hidden rounded-full bg-fill-strong"
-        role="progressbar"
-        aria-label="Analysis progress"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={status.progress}
-      >
-        <div className="h-full bg-info" style={{ width: `${status.progress}%` }} />
-      </div>
-    </Callout>
+    <div className="h-1.5 overflow-hidden rounded-full bg-fill-strong" role="progressbar" aria-label="Analysis progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+      <div className="h-full bg-info" style={{ width: `${percent}%` }} />
+    </div>
   );
+}
+
+/** An analysis that was asked for: how far it is, what it waits for, or why it failed; nothing once it is done. */
+export function AnalysisStatusBar({ status }: { status: AnalysisStatus | undefined }) {
+  if (status && isBusy(status)) {
+    const { says, progress } = underWay(status);
+    return (
+      <Callout tone="info" icon={Loader2} spin role="status" aria-live="polite" data-testid={progress === null ? 'analysis-waiting' : 'analysis-running'}>
+        <p>{says}{progress !== null && ` (${progress}%)`}</p>
+        {progress !== null && <div className="mt-2"><Progress percent={progress} /></div>}
+      </Callout>
+    );
+  }
+  return status?.phase === 'error' ? <Callout tone="danger" role="alert" title="The last analysis failed">{status.error ?? status.message}</Callout> : null;
 }
 
 export function AnalyzeButton({

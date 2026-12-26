@@ -131,7 +131,7 @@ export function NoAnalysisState({ what }: { what?: string }) {
   const current = useProjectHere();
   const analysis = useProjectAnalysis();
   const from = what ? `Data for ${what} comes from an analysis of this project.` : FROM_AN_ANALYSIS;
-  if (current && analysis) return <NotAnalyzedHere project={current.id} busy={analysis.busy} failed={analysis.status?.phase === 'error'} from={from} />;
+  if (current && analysis) return <NotAnalyzedHere project={current.id} busy={analysis.busy} failed={analysis.status?.phase === 'error' ? analysis.status.error ?? analysis.status.message : null} from={from} />;
   return (
     <EmptyState
       title="Not analyzed yet"
@@ -149,16 +149,16 @@ export function NoAnalysisState({ what }: { what?: string }) {
 }
 
 /** The same, on a page of the project: what this reader can do about it. */
-function NotAnalyzedHere({ project, busy, failed, from }: { project: string; busy: boolean; failed: boolean; from: string }) {
+function NotAnalyzedHere({ project, busy, failed, from }: { project: string; busy: boolean; failed: string | null; from: string }) {
   const { user } = useAuth();
   if (busy) return <EmptyState title="Not analyzed yet" description={`${from} Its first analysis has been asked for: it appears here once it has run.`} />;
   const may = hasRole(user?.role, 'analyst');
-  // An analysis that failed is not "never analyzed": the notice above the page says what failed
-  if (failed) {
+  // An analysis that failed is not "never analyzed"
+  if (failed !== null) {
     return (
       <EmptyState
         title="No successful analysis yet"
-        description={`${from} The last one failed, and why is said above.${may ? '' : ' An analyst or admin runs the next.'}`}
+        description={<>{from} <span role="alert" className="wrap-anywhere">The last one failed: {failed.replace(/\.$/, '')}.</span>{may ? '' : ' An analyst or admin runs the next.'}</>}
         {...(may ? { action: <AnalyzeButton project={project} variant="primary">Analyze again</AnalyzeButton> } : {})}
       />
     );

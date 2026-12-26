@@ -55,7 +55,7 @@ describe('a page of a project that was never analyzed', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
     // It waits its turn: the page it was asked from says so, and no longer offers it
-    expect(await screen.findByTestId('analysis-waiting')).toHaveTextContent('Waiting for its turn to be analyzed, behind another project. 1 analysis runs before it; one analysis runs at a time.');
+    expect(await screen.findByTestId('how-current')).toHaveTextContent('Waits its turnWaiting for its turn to be analyzed, behind another project. 1 analysis runs before it; one analysis runs at a time.');
     expect(asked).toEqual([`/api/v1/analyze?project=${PROJECT.id}`]);
     await waitFor(() => expect(screen.getByText(/Its first analysis has been asked for: it appears here once it has run\./)).toBeInTheDocument());
     expect(screen.queryByRole('button', { name: 'Analyze' })).toBeNull();
@@ -72,8 +72,8 @@ describe('a page of a project that was never analyzed', () => {
     status = { ...idle, phase: 'error', message: 'Analysis failed: the repository has no branch "main"', error: 'the repository has no branch "main"' };
     page('/health');
     expect(await screen.findByText('No successful analysis yet')).toBeInTheDocument();
-    expect(screen.getByText('This page shows what an analysis of the project found. The last one failed, and why is said above.')).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('the repository has no branch "main"');
+    expect(screen.getByText('This page shows what an analysis of the project found.')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('The last one failed: the repository has no branch "main".');
     expect(screen.getByRole('button', { name: 'Analyze again' })).toBeEnabled();
   });
 

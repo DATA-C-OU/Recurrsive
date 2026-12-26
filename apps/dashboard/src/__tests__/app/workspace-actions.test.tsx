@@ -93,6 +93,21 @@ describe('projects another version analyzed', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(`Not asked for: ${PROJECT.name}: It is being analyzed now.`);
   });
 
+  it('are handed to the server by an admin, once, where the workspace leaves them to people', async () => {
+    goTo('/');
+    let kept = false;
+    serve((u, m) => {
+      if (/^\/api\/v1\/projects(\?|$)/.test(u)) return answerProjects(u, [{ ...PROJECT, engineChanged: true, staysCurrent: kept }, { ...OTHER, engineChanged: true, staysCurrent: kept }]);
+      if (u !== '/api/v1/config') return null;
+      if (m === 'PATCH') kept = true;
+      return jsonResponse({ data: { current: { kept, looks_every_minutes: 15 } } });
+    });
+    render(<ProjectsPage />, { wrapper: ProjectsProvider });
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep projects current' }));
+    await waitFor(() => expect(screen.queryByText('2 projects were analyzed by a different version of Recurrsive')).toBeNull());
+    expect(calls.filter((c) => c.method !== 'GET').map((c) => [c.method, c.url, c.body])).toEqual([['PATCH', '/api/v1/config', { keep_current: true }]]);
+  });
+
   it('are left to themselves where they stay current; a repository that does not answer is said in its row', async () => {
     goTo('/');
     const says = 'Its repository could not be looked at: The repository has no branch "gone".';
