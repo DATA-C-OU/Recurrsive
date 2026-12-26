@@ -232,5 +232,18 @@ export type ServerOpportunity = Opportunity & {
   issue?: ServerIssueLink | null;
 };
 
-/** GET /api/v1/opportunities/:id: with its cases in the latest analysis, and the code of each. */
-export type ServerOpportunityWithCases = ServerOpportunity & OpportunityCases & { fix: { prompt: string; github: string | null } | null };
+/** A fix that was asked for of one case (apps/server/src/fixes.ts): what is being done, or what came of it. */
+export interface ServerFix {
+  finding_id: string;
+  state: 'writing' | 'written' | 'failed';
+  why: string | null;
+  fix: { proven: boolean; because: string[]; says: string; leaves: string[]; diff: string; commit: string; model: string; written_at: string } | null;
+  outdated: boolean;
+}
+
+/** GET /api/v1/opportunities/:id: with its cases in the latest analysis, the code of each, and the fixes written of them. */
+export type ServerOpportunityWithCases = ServerOpportunity & OpportunityCases & {
+  fix: { prompt: string; github: string | null } | null;
+  /** Absent from a server before it wrote any. */
+  fixes?: { refused: string | null; refused_of: Record<string, string>; asked: ServerFix[] };
+};

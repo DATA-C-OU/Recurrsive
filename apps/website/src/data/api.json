@@ -1697,6 +1697,74 @@
     },
     {
      "method": "POST",
+     "path": "/api/v1/opportunities/:id/fix",
+     "role": "analyst",
+     "says": "Have the model write a fix of one case, which the rules prove on a copy of the project. The answer is at once; what came of it is on the opportunity, under `fixes`. Nothing changes in the repository.",
+     "query": [],
+     "body": [
+      {
+       "name": "finding_id",
+       "takes": "text, at most 64 characters",
+       "required": false,
+       "says": "The case to fix, by its finding; left out, the most severe one a fix can be written of"
+      }
+     ],
+     "answers": [
+      {
+       "status": 202,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "data",
+         "takes": "FixAsked",
+         "required": true
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 400,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "PROJECT_REQUIRED"
+       ]
+      },
+      {
+       "status": 404,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "NO_ANALYSIS",
+        "UNKNOWN_FINDING",
+        "UNKNOWN_PROJECT"
+       ]
+      },
+      {
+       "status": 409,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "NOT_FOR_MODELS",
+        "NOT_WRITTEN",
+        "NO_MODEL"
+       ]
+      },
+      {
+       "status": 429,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "BUDGET_SPENT",
+        "WRITING"
+       ]
+      }
+     ]
+    },
+    {
+     "method": "POST",
      "path": "/api/v1/opportunities/decisions",
      "role": "analyst",
      "says": "Record one decision on up to 200 opportunities. Those it cannot change are named with why, and the others are changed.",
@@ -10737,6 +10805,74 @@
    ]
   },
   {
+   "name": "FixAsked",
+   "says": "A fix that was asked for, as its opportunity's page reads it.",
+   "of": [],
+   "fields": [
+    {
+     "name": "finding_id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "state",
+     "takes": "failed, written or writing",
+     "required": true,
+     "says": "`written` whether or not the rules proved it: `fix.proven` says which."
+    },
+    {
+     "name": "stage",
+     "takes": "FixStage or null",
+     "required": true,
+     "says": "What is being done, and at which answer of the model; null when nothing is."
+    },
+    {
+     "name": "asked_by",
+     "takes": "text or null",
+     "required": true
+    },
+    {
+     "name": "asked_at",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "why",
+     "takes": "text or null",
+     "required": true,
+     "says": "Why it could not be written; null when it was, or is being."
+    },
+    {
+     "name": "fix",
+     "takes": "WrittenFix or null",
+     "required": true
+    },
+    {
+     "name": "outdated",
+     "takes": "true or false",
+     "required": true,
+     "says": "Whether the project was analyzed at another commit since: the change may no longer apply."
+    }
+   ]
+  },
+  {
+   "name": "FixStage",
+   "says": "What is being done, and at which answer.",
+   "of": [],
+   "fields": [
+    {
+     "name": "is",
+     "takes": "writing, reading or proving",
+     "required": true
+    },
+    {
+     "name": "answer",
+     "takes": "number",
+     "required": true
+    }
+   ]
+  },
+  {
    "name": "FoundInProject",
    "says": "What a rule found in one of the projects.",
    "of": [],
@@ -11972,6 +12108,31 @@
    ]
   },
   {
+   "name": "OpportunityFixes",
+   "says": "What is said of fixes on an opportunity's page.",
+   "of": [],
+   "fields": [
+    {
+     "name": "refused",
+     "takes": "text or null",
+     "required": true,
+     "says": "Why none can be asked for here; null when one can."
+    },
+    {
+     "name": "refused_of",
+     "takes": "object, each value text",
+     "required": true,
+     "says": "Why none is written of one of its cases, by its finding, where one of another can be."
+    },
+    {
+     "name": "asked",
+     "takes": "list of FixAsked",
+     "required": true,
+     "says": "Those asked for: the last of each finding, the most severe case's first."
+    }
+   ]
+  },
+  {
    "name": "OpportunityPage",
    "says": "An opportunity as its page reads it.",
    "of": [],
@@ -11992,6 +12153,12 @@
      "takes": "Fix or null",
      "required": true,
      "says": "What hands it to a coding agent; null when it is closed."
+    },
+    {
+     "name": "fixes",
+     "takes": "OpportunityFixes",
+     "required": true,
+     "says": "The fixes the model wrote of its cases and what the rules said of each, and why none can be asked for."
     },
     {
      "name": "issue",
@@ -14766,6 +14933,75 @@
      "name": "start_line",
      "takes": "number",
      "required": true
+    }
+   ]
+  },
+  {
+   "name": "WrittenFix",
+   "of": [],
+   "fields": [
+    {
+     "name": "finding_id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "proven",
+     "takes": "true or false",
+     "required": true,
+     "says": "Whether the rules proved it."
+    },
+    {
+     "name": "because",
+     "takes": "list of text",
+     "required": true,
+     "says": "Why it is not proven, a sentence each; empty when it is."
+    },
+    {
+     "name": "says",
+     "takes": "text",
+     "required": true,
+     "says": "What it does, in the model's words."
+    },
+    {
+     "name": "leaves",
+     "takes": "list of text",
+     "required": true,
+     "says": "What it leaves to a person, in the model's words."
+    },
+    {
+     "name": "diff",
+     "takes": "text",
+     "required": true,
+     "says": "The change, as `git apply` takes it."
+    },
+    {
+     "name": "verdict",
+     "takes": "text or null",
+     "required": true,
+     "says": "What the rules say of the change."
+    },
+    {
+     "name": "commit",
+     "takes": "text",
+     "required": true,
+     "says": "The commit it was written for."
+    },
+    {
+     "name": "model",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "written_at",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "answers",
+     "takes": "number",
+     "required": true,
+     "says": "How many answers it took."
     }
    ]
   }

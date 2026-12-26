@@ -31,7 +31,7 @@ const LOCAL_TOOLS = [
 /** Tools that call the Recurrsive server's API (exercised in server-backed.test.ts). */
 const SERVER_TOOLS = [
   'list_projects', 'get_project', 'compare_project_health', 'get_analysis_brief', 'get_inbox', 'get_gate',
-  'list_server_opportunities', 'get_server_opportunity', 'decide_opportunities', 'undo_decisions',
+  'list_server_opportunities', 'get_server_opportunity', 'write_fix', 'decide_opportunities', 'undo_decisions',
   'list_server_findings', 'get_server_health', 'list_server_rules', 'get_server_production',
   'map_server_project', 'get_server_entity', 'trace_server_entity',
   'get_timeline', 'compare_analysis_runs',
@@ -113,7 +113,7 @@ describe('MCP server', () => {
       expect(Boolean(tool._meta?.[ROLE]), tool.name).toBe(SERVER_TOOLS.includes(tool.name));
     }
     expect(Object.fromEntries(tools.filter((t) => nature(t) !== 'reads').map((t) => [t.name, nature(t)]))).toEqual({
-      decide_opportunities: 'writes', undo_decisions: 'writes', start_analysis: 'writes', register_webhook: 'writes', manage_webhook: 'removes',
+      write_fix: 'writes', decide_opportunities: 'writes', undo_decisions: 'writes', start_analysis: 'writes', register_webhook: 'writes', manage_webhook: 'removes',
     });
   });
 

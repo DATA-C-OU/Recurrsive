@@ -123,7 +123,15 @@ export function someClosed(cases: readonly OpportunityCase[]): boolean {
 }
 
 /** The cases of an opportunity, the most severe first: the first open, or `all`. */
-export function Cases({ cases, count, note, readings, all = false }: { cases: readonly OpportunityCase[]; count: number; note: string | null; readings: readonly FindingReading[]; all?: boolean }) {
+export function Cases({ cases, count, note, readings, all = false, beneath }: {
+  cases: readonly OpportunityCase[];
+  count: number;
+  note: string | null;
+  readings: readonly FindingReading[];
+  all?: boolean;
+  /** What stands under a case's code. */
+  beneath?: (c: OpportunityCase, first: boolean) => ReactNode;
+}) {
   const byPlace = new Map(readings.map((r) => [r.location, r]));
   const readingOf = (place: PlaceWithCode) => byPlace.get(`${place.file}:${place.start_line ?? ''}`);
   const body = (c: OpportunityCase) => (
@@ -136,6 +144,7 @@ export function Cases({ cases, count, note, readings, all = false }: { cases: re
           <EvidenceCommits evidence={ev} />
         </div>
       ))}
+      {beneath?.(c, c === cases[0])}
     </>
   );
   const open = all ? cases : cases.slice(0, 1);

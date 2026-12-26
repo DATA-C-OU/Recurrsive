@@ -37,7 +37,7 @@ export const onThisMachine = (effect: Effect = 'reads', reach?: 'reaches out'): 
 export const onServer = (role: ToolRole, effect: Effect = 'reads', reach?: 'reaches out'): ToolNature => ({ where: 'server', role, effect, reachesOut: reach !== undefined });
 
 /** A tool that asks the Recurrsive server about one of its projects. */
-export const ofProject = (role: ToolRole, effect: Effect = 'reads'): ToolNature => ({ where: 'server', role, effect, ofProject: true, reachesOut: false });
+export const ofProject = (role: ToolRole, effect: Effect = 'reads', reach?: 'reaches out'): ToolNature => ({ where: 'server', role, effect, ofProject: true, reachesOut: reach !== undefined });
 
 /** A tool, whoever it is offered to. */
 export interface Tool {

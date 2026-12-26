@@ -8,6 +8,7 @@
  *
  * - `list_server_opportunities` — the project's opportunities in rank order, filtered
  * - `get_server_opportunity` — one opportunity with its evidence, rank and issue
+ * - `write_fix` — have the server's model write a fix of one case, which the rules prove
  * - `decide_opportunities` — record a decision on one or several: take on, mark the work done, set aside
  * - `undo_decisions` — take the latest decision back
  */
@@ -15,7 +16,7 @@
 import { z } from 'zod';
 import { OpportunityCategorySchema, OpportunityStatusSchema, placeName, placeShown, plural, renderExcerpt, SeveritySchema } from '@recurrsive/core';
 import { apiGet, apiGetList, apiPost, apiErrorResult } from '../api.js';
-import type { ServerOpportunity, ServerOpportunityWithCases } from '../server-types.js';
+import type { ServerFix, ServerOpportunity, ServerOpportunityWithCases } from '../server-types.js';
 import { errorResult, jsonResult } from './result.js';
 import { defineTool, narrowed, ofProject, type Toolbox } from './define.js';
 
@@ -54,11 +55,14 @@ const CASES_GIVEN = 20;
  * it) they are all there is of where it was. The prompt for another agent says
  * all of this once more, so it is left out.
  */
-function inFull({ cases, evidence, locations, fix: _prompt, ...o }: ServerOpportunityWithCases) {
+function inFull({ cases, evidence, locations, fix: _prompt, fixes, ...o }: ServerOpportunityWithCases) {
   if (cases.length === 0) return { ...o, evidence, locations };
+  const written = new Map((fixes?.asked ?? []).map(({ finding_id: id, ...fix }) => [id, fix]));
   return {
     ...o,
+    ...(fixes?.refused ? { no_fix_is_written: fixes.refused } : {}),
     cases: cases.slice(0, CASES_GIVEN).map((c) => ({
+      finding_id: c.finding_id,
       statement: c.statement,
       severity: c.severity,
       places: c.locations.map((l) => ({
@@ -74,6 +78,9 @@ function inFull({ cases, evidence, locations, fix: _prompt, ...o }: ServerOpport
         ...(l.url ? { url: l.url } : {}),
       })),
       ...(c.evidence.length > 0 ? { evidence: c.evidence } : {}),
+      // What the server's model wrote of it, when it was asked, and what the rules said of that
+      ...(written.has(c.finding_id) ? { fix: written.get(c.finding_id) } : {}),
+      ...(fixes?.refused_of[c.finding_id] ? { no_fix_is_written: fixes.refused_of[c.finding_id] } : {}),
     })),
   };
 }
@@ -118,7 +125,7 @@ export function registerDecisionTools(box: Toolbox): void {
     'get_server_opportunity',
     ofProject('viewer'),
     'Get one opportunity of a project on the Recurrsive server by its id (from list_server_opportunities): ' +
-    'what is wrong case by case with the code at each place and, where a rule followed calls or imports to it, the steps that lead there, each with its line (the 20 most severe cases; case_count says how many there are), recommendation, the changes to start with, each for many of the cases at once and with its command where one does it (steps), effort, impact, validation plan, rank and priority, the ' +
+    'what is wrong case by case with the code at each place and, where a rule followed calls or imports to it, the steps that lead there, each with its line (the 20 most severe cases; case_count says how many there are), recommendation, the changes to start with, each for many of the cases at once and with its command where one does it (steps), effort, impact, validation plan, rank and priority, the fix `write_fix` wrote of a case with what the rules said of it, the ' +
     'decision recorded on it with its reason, and the issue it is tracked in when its project is tracked in its ' +
     'repository\'s issues.',
     {
@@ -132,6 +139,30 @@ export function registerDecisionTools(box: Toolbox): void {
       }
     },
     () => 'An opportunity, case by case',
+  );
+
+  defineTool(
+    box,
+    'write_fix',
+    ofProject('analyst', 'writes', 'reaches out'),
+    'Have the language model of the Recurrsive server write a fix of one case of an opportunity, and the rules prove it on a copy of the project: ' +
+    'it is proven when the rule no longer finds the case, no rule finds anything new and every file still parses; what is not is given back with why. ' +
+    'Nothing changes in the repository. The answer is at once and the fix takes some minutes: get_server_opportunity then has it on its case, ' +
+    'with the change as `git apply` takes it (`fix.diff`), what it leaves to a person, and `proven`. No test of the project is run by it. ' +
+    'It costs the workspace\'s model budget: a coding agent that has the repository can write the fix itself, and ask check_change of it.',
+    {
+      id: z.string().min(1).max(64).describe('The opportunity\'s id'),
+      finding_id: z.string().min(1).max(64).optional().describe('The case to fix, by the finding_id get_server_opportunity gives it (default: the most severe one a fix can be written of)'),
+    },
+    async ({ id, finding_id: finding }) => {
+      try {
+        const { state, why, finding_id: its } = await apiPost<ServerFix>(`/api/v1/opportunities/${encodeURIComponent(id)}/fix`, finding ? { finding_id: finding } : {});
+        return jsonResult({ finding_id: its, state, ...(why ? { why } : {}), next: 'Read it with get_server_opportunity: the case has it once it is written.' });
+      } catch (error) {
+        return apiErrorResult(error, 'have a fix written');
+      }
+    },
+    () => 'Write a fix, proven by the rules',
   );
 
   const ids = z.array(z.string().min(1).max(64)).min(1).max(200).describe('The opportunities\' ids; one or several');

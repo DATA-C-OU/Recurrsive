@@ -69,8 +69,8 @@ async function onlyProject(): Promise<ProjectRecord | null> {
 }
 
 /** The opportunities a change is about, by their titles, each linked to its page. Rejects when one is not there. */
-async function subjects({ ids }: Record<string, unknown>, project: string | undefined): Promise<Card['about']> {
-  const named = z.array(z.string()).optional().parse(ids) ?? [];
+async function subjects({ ids, id }: Record<string, unknown>, project: string | undefined): Promise<Card['about']> {
+  const named = z.array(z.string()).optional().parse(ids ?? (id === undefined ? undefined : [id])) ?? [];
   const [one] = named.length > 0 && !project ? (await apiGet<ProjectRecord[]>('/api/v1/projects')) : [];
   const slug = project ?? one?.slug ?? '';
   return about(project, () => Promise.all(named.map(async (id) => {

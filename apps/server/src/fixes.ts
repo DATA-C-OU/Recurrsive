@@ -16,7 +16,7 @@ import path from 'node:path';
 import { exampleFor } from '@recurrsive/analyzers';
 import { createLogger, generateId, nowISO, type Opportunity } from '@recurrsive/core';
 import { Checkout, type LineEdit, type Proof } from '@recurrsive/engine';
-import { ruleOf, type OpportunityCase, type OpportunityCases } from '@recurrsive/opportunities';
+import { isClosed, ruleOf, type OpportunityCase, type OpportunityCases } from '@recurrsive/opportunities';
 import { llmFromEnvironment, TokenBudgetSpentError, whyNoFix, whyNoFixOf, withTokenBudget, writeFix, type FixStage, type LLMAdapter, type WrittenFix } from '@recurrsive/reasoning';
 import { inBackground } from './background.js';
 import { filesAt, removeClone } from './checkout.js';
@@ -102,6 +102,7 @@ function asRead(kept: KeptFix, commit: string | null | undefined): FixAsked {
 
 /** Why no fix can be asked for of an opportunity on this server, whoever asks; null when one can. */
 function refusalOf(project: ProjectRecord | null, commit: string | null | undefined, hasModel: boolean, o: Opportunity, { steps, cases }: Pick<OpportunityCases, 'steps' | 'cases'>): { why: string; code: 'NO_MODEL' | 'NOT_FOR_MODELS' | 'NOT_WRITTEN' } | null {
+  if (isClosed(o)) return { why: 'It is closed: reopen it to have a fix of it written.', code: 'NOT_WRITTEN' };
   const its = whyNoFix(o, steps) ?? (cases.length === 0 ? 'The latest analysis finds nothing of it, so there is nothing to change.' : null);
   if (its) return { why: its, code: 'NOT_WRITTEN' };
   if (!project || !commit) return { why: 'The project was analyzed without a commit, and a fix is proven on the files of one.', code: 'NOT_WRITTEN' };

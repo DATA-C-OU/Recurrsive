@@ -70,6 +70,7 @@ export const AREAS: readonly Area[] = [
       'GET /api/v1/opportunities': 'The project’s opportunities in rank order, a page at a time, the closed ones last, with the decisions recorded on them.',
       'GET /api/v1/opportunities/:id': 'One opportunity: each case with its code, the fix, its rank and the formula behind it, and what was decided.',
       'PATCH /api/v1/opportunities/:id': 'Record a decision on one opportunity. A rejection can give its reason and say whether the finding was wrong here.',
+      'POST /api/v1/opportunities/:id/fix': 'Have the model write a fix of one case, which the rules prove on a copy of the project. The answer is at once; what came of it is on the opportunity, under `fixes`. Nothing changes in the repository.',
       'POST /api/v1/opportunities/decisions': 'Record one decision on up to 200 opportunities. Those it cannot change are named with why, and the others are changed.',
       'POST /api/v1/opportunities/decisions/undo': 'Take back the latest decision on each of up to 200: it stands again as it did before. One decided before the latest analysis cannot be taken back, and is named with why.',
       'GET /api/v1/gate': 'Whether the project passes its gate as it stands, what fails it, and the rules in force.',

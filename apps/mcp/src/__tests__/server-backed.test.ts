@@ -672,7 +672,7 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(takes).toEqual([
       'compare_analysis_runs', 'decide_opportunities', 'export_report', 'get_analysis_brief', 'get_analysis_status', 'get_gate', 'get_inbox',
       'get_server_entity', 'get_server_health', 'get_server_opportunity', 'get_server_production', 'get_timeline', 'list_server_findings',
-      'list_server_opportunities', 'map_server_project', 'search_codebase', 'start_analysis', 'trace_server_entity', 'undo_decisions',
+      'list_server_opportunities', 'map_server_project', 'search_codebase', 'start_analysis', 'trace_server_entity', 'undo_decisions', 'write_fix',
     ]);
   });
 });

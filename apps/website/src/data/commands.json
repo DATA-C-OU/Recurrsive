@@ -143,6 +143,27 @@
    "subcommands": []
   },
   {
+   "name": "fix",
+   "usage": "fix [options] <id>",
+   "scope": "local",
+   "description": "Have the language model you configured write a fix of an opportunity, and the rules prove it on a copy of the commit (RECURRSIVE_LLM_API_KEY; it costs tokens)",
+   "options": [
+    [
+     "--case <n>",
+     "Which of its cases, by its number in `recurrsive opportunities <id>` (default: the first a fix can be written of)"
+    ],
+    [
+     "--apply",
+     "Make the change in the working tree, when the rules proved it"
+    ],
+    [
+     "--json",
+     "Output the fix as JSON, with its diff"
+    ]
+   ],
+   "subcommands": []
+  },
+  {
    "name": "graph",
    "usage": "graph [options]",
    "scope": "local",
