@@ -3982,13 +3982,20 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
      },
      "offset": {
       "type": "number"
+     },
+     "by_type": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "number"
+      }
      }
     },
     "required": [
      "data",
      "total",
      "limit",
-     "offset"
+     "offset",
+     "by_type"
     ]
    }
   },
@@ -13337,11 +13344,11 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "no_longer_detected",
      "progress",
      "recounted",
-     "analysis",
-     "analysis_failed",
      "fix_verified",
+     "regression",
      "grew",
-     "regression"
+     "analysis",
+     "analysis_failed"
     ]
    },
    "timestamp": {

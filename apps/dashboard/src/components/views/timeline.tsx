@@ -1,25 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { FilterBar } from "@/components/filter-bar";
 import { Page, Section } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import HealthChart from "@/components/health-chart";
 import { Paged, Pager } from "@/components/pager";
 import { useLiveApi } from "@/hooks/useApi";
-import { getTimelineEvents, getTimelineMonths, getTimelineTrends, type TimelineEventType, type TimelineMonth, type TrendSeries } from "@/lib/api";
+import { getTimelineEvents, getTimelineMonths, getTimelineTrends, type TimelineEvent, type TimelineEventType, type TimelineMonth, type TrendSeries } from "@/lib/api";
 import { formatCount, formatDateTime, formatMonth, formatSpan, humanize, plural } from "@/lib/format";
+import { useProjectHref } from "@/lib/projects-context";
+import { useListOffset, useQueryState } from "@/lib/query-state";
 
-/** What each kind of event means, in the words the rest of the dashboard uses. */
-const EVENT_STYLE: Record<TimelineEventType, { label: string; dot: string }> = {
-  analysis: { label: "Analysis", dot: "bg-info" },
-  analysis_failed: { label: "Analysis failed", dot: "bg-danger" },
-  fix_verified: { label: "Fix verified", dot: "bg-success" },
-  progress: { label: "Progress", dot: "bg-brand-secondary" },
-  grew: { label: "More occurrences", dot: "bg-severity-medium" },
-  regression: { label: "Regression", dot: "bg-severity-high" },
-  no_longer_detected: { label: "No longer detected (not counted as a fix)", dot: "bg-disabled" },
-  recounted: { label: "Counted differently (not a change to the code)", dot: "bg-disabled" },
+/** What each kind of event means, in the words the rest of the dashboard uses, and what several of them are called; first what a person looks for. */
+const EVENT_STYLE: Record<TimelineEventType, { label: string; many: string; dot: string }> = {
+  fix_verified: { label: "Fix verified", many: "Fixes verified", dot: "bg-success" },
+  regression: { label: "Regression", many: "Came back", dot: "bg-severity-high" },
+  progress: { label: "Progress", many: "Progress", dot: "bg-brand-secondary" },
+  grew: { label: "More occurrences", many: "Grew", dot: "bg-severity-medium" },
+  no_longer_detected: { label: "No longer detected (not counted as a fix)", many: "No longer detected", dot: "bg-disabled" },
+  recounted: { label: "Counted differently (not a change to the code)", many: "Counted differently", dot: "bg-disabled" },
+  analysis: { label: "Analysis", many: "Analyses", dot: "bg-info" },
+  analysis_failed: { label: "Analysis failed", many: "Failed analyses", dot: "bg-danger" },
 };
+const EVENT_TYPES = Object.keys(EVENT_STYLE) as TimelineEventType[];
 
 const MONTHS_SHOWN = 12;
 const EVENTS_SHOWN = 50;
@@ -114,10 +118,22 @@ function Scores({ series }: { series: readonly TrendSeries[] }) {
   );
 }
 
+/** What happened; where it is about an opportunity that is still known, the way to it. */
+function EventTitle({ event: e }: { event: TimelineEvent }) {
+  const href = useProjectHref();
+  const { opportunity_id: id, rule_id: rule } = e.metadata ?? {};
+  // One that is no longer known goes by its rule's id
+  const known = typeof id === "string" && !(typeof rule === "string" && e.title.endsWith(rule));
+  return known ? <Link href={href(`/opportunities/${encodeURIComponent(id)}`)} className="hover:underline">{e.title}</Link> : e.title;
+}
+
 export default function TimelinePage() {
   const months = useLiveApi(() => getTimelineMonths(), []);
-  const [offset, setOffset] = useState(0);
-  const events = useLiveApi(() => getTimelineEvents(EVENTS_SHOWN, offset), [offset]);
+  const [type, setType] = useQueryState("event");
+  const { offset, setOffset, anew } = useListOffset();
+  const events = useLiveApi(() => getTimelineEvents({ type: type || undefined, limit: EVENTS_SHOWN, offset }), [type, offset]);
+  const counts = events.data?.by_type;
+  const kinds = EVENT_TYPES.filter((t) => (counts?.[t] ?? 0) > 0 || t === type);
   const trends = useLiveApi(() => getTimelineTrends(), []);
 
   return (
@@ -153,6 +169,12 @@ export default function TimelinePage() {
       </Section>
 
       <Section title="Events" description="Newest first. A fix is verified when a tracked opportunity's findings are gone on re-analysis.">
+        {/* What happened between dozens of analyses is asked for by its kind */}
+        {counts && kinds.length > 1 && (
+          <div className="mb-5">
+            <FilterBar by={{ name: "Kind of event", value: type, onChange: anew(setType), total: EVENT_TYPES.reduce((n, t) => n + (counts[t] ?? 0), 0), choices: kinds.map((t) => ({ value: t, label: EVENT_STYLE[t].many, count: counts[t] ?? 0 })) }} />
+          </div>
+        )}
         <DataView
           state={events}
           loadingLabel="Loading events…"
@@ -167,7 +189,7 @@ export default function TimelinePage() {
                   return (
                     <li key={e.id} className="relative">
                       <span className={`absolute -left-[29px] top-1.5 h-2.5 w-2.5 rounded-full ${style.dot}`} aria-hidden="true" />
-                      <p className="text-sm font-medium text-ink">{e.title}</p>
+                      <p className="text-sm font-medium text-ink"><EventTitle event={e} /></p>
                       <p className="text-sm text-muted">{e.description}</p>
                       <p className="mt-0.5 text-xs text-muted">
                         {/* A run of analyses that found the same: from its first to its last */}

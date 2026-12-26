@@ -4585,8 +4585,14 @@
      "method": "GET",
      "path": "/api/v1/timeline/events",
      "role": "viewer",
-     "says": "What happened, newest first, a page at a time. Analyses that found the same, with nothing between them, are one event: `metadata.analyses` says how many and `metadata.since` when the first was.",
+     "says": "What happened, newest first, a page at a time; `type` asks for one kind, and `by_type` says how many there are of each. Analyses that found the same, with nothing between them, are one event: `metadata.analyses` says how many and `metadata.since` when the first was.",
      "query": [
+      {
+       "name": "type",
+       "takes": "fix_verified, regression, progress, grew, no_longer_detected, recounted, analysis or analysis_failed",
+       "required": false,
+       "says": "Only the events of this type."
+      },
       {
        "name": "limit",
        "takes": "whole number, 1 to 200 (50 when not given)",
@@ -4626,6 +4632,11 @@
         {
          "name": "offset",
          "takes": "number",
+         "required": true
+        },
+        {
+         "name": "by_type",
+         "takes": "object, each value number",
          "required": true
         }
        ],
@@ -14444,7 +14455,7 @@
     },
     {
      "name": "type",
-     "takes": "no_longer_detected, progress, recounted, analysis, analysis_failed, fix_verified, grew or regression",
+     "takes": "no_longer_detected, progress, recounted, fix_verified, regression, grew, analysis or analysis_failed",
      "required": true
     },
     {

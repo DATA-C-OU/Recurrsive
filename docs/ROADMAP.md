@@ -1034,6 +1034,11 @@ The owner asked for the entire product to be understood, not only the code (ever
     - On a phone the counts are one row that is moved sideways, and the panel holds what took half a screen.
     - A test holds every page to it: a list one can choose "all" in is asked by the bar.
 
+118. **The history says what changed** (2026-12-26, branch `claude/history-says-what-changed`; the same reading). A project that is analyzed at each push has a history of analyses: "39 analyses, the same each time" between the fix that was verified and the one that came back, which are what a person opens it for. And an event named an opportunity and led nowhere.
+
+    - The events are asked by kind with the bar of item 117, what a person looks for first: fixes verified, what came back, progress. The server says how many there are of each (`by_type`) and gives one kind alone (`type`), and so does MCP's `get_timeline` (`event_type`).
+    - An event leads to the opportunity it is about; one that is no longer known goes by its rule's name, and leads nowhere.
+
 ## Phase 0 — Stop the bleeding (now)
 
 - [x] CI workflow: install, build, typecheck, lint, hermetic tests on every PR
