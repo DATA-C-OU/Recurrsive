@@ -107,6 +107,9 @@ export function historyRules(): string[] {
   return allRules().filter((r) => (r.needs ?? []).some((n) => n.startsWith('git.history'))).map((r) => r.id).sort();
 }
 
+/** Whether a rule is asked of a change: one that rests on the code alone. The git history and the advisories on a package are not read for one. */
+export const isAskedOfAChange = (ruleId: string): boolean => (allRules().find((r) => r.id === ruleId)?.needs ?? []).every((need) => need.startsWith('code'));
+
 const SEVERITIES: readonly Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
 const severityRank = (s: Severity): number => SEVERITIES.indexOf(s);
 const occurrencesOf = (f: Finding): number => (typeof f.metadata?.['occurrences'] === 'number' ? f.metadata['occurrences'] : f.locations.length);
