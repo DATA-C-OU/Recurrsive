@@ -56,7 +56,9 @@ export interface TrendSeries {
   data_points: Array<{ timestamp: string; value: number; complete: boolean | null; same_scale: boolean }>;
 }
 
-export type TimelineEventType = 'analysis' | 'analysis_failed' | 'fix_verified' | 'progress' | 'grew' | 'regression' | 'no_longer_detected' | 'recounted';
+/** What can happen to a project over time, what a person looks for first. */
+export const TIMELINE_EVENT_TYPES = ['fix_verified', 'regression', 'progress', 'grew', 'no_longer_detected', 'recounted', 'analysis', 'analysis_failed'] as const;
+export type TimelineEventType = (typeof TIMELINE_EVENT_TYPES)[number];
 
 export interface TimelineEvent {
   id: string;

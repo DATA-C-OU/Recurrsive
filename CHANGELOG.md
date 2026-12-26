@@ -30,6 +30,10 @@ they remain in the git history.
   in what is there to be copied, for development or for tests. The same ones
   are redacted wherever a file's lines are shown or read by a model. A gate can
   fail on what was in a project all along.
+- The history can be asked for one kind of event, such as fixes verified or what
+  came back, with how many there are of each: `type` of
+  `GET /api/v1/timeline/events`, `event_type` of MCP's `get_timeline`. An event
+  leads to the opportunity it is about.
 - Every list is asked the same way: findings, opportunities, rules, the audit
   trail and the entities of the system map. The counts are the filter (press
   *Critical 4*), what else it can be asked by is in one panel, and what is in

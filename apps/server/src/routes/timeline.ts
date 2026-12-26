@@ -17,7 +17,7 @@ import { projectState } from '../project-states.js';
 import type { ServerState } from '../state.js';
 import { outcomesOf } from '../run-history.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { buildTimeline, type Timeline } from '../timeline.js';
+import { buildTimeline, TIMELINE_EVENT_TYPES, type Timeline, type TimelineEventType } from '../timeline.js';
 
 /** Two runs' counts compared: the differences, and one sentence saying them. */
 interface ComparisonResult {
@@ -69,13 +69,13 @@ export async function registerTimelineRoutes(app: FastifyInstance): Promise<void
     return reply.send({ data: timeline.months, total: timeline.months.length });
   });
 
-  /** GET /api/v1/timeline/events: newest first, paginated. */
-  app.get<{ Querystring: { limit?: number; offset?: number } }>('/api/v1/timeline/events', {
+  /** GET /api/v1/timeline/events: newest first, paginated; of one type when asked, and how many there are of each. */
+  app.get<{ Querystring: { type?: TimelineEventType; limit?: number; offset?: number } }>('/api/v1/timeline/events', {
     preHandler: [authMiddleware],
     schema: {
       querystring: {
         type: 'object', additionalProperties: false,
-        properties: page(50, 200),
+        properties: { type: { type: 'string', enum: TIMELINE_EVENT_TYPES, description: 'Only the events of this type.' }, ...page(50, 200) },
       },
     },
   }, async (request, reply) => {
@@ -83,7 +83,10 @@ export async function registerTimelineRoutes(app: FastifyInstance): Promise<void
     if (!timeline) return sendNoAnalysis(reply);
     const limit = request.query.limit ?? 50;
     const offset = request.query.offset ?? 0;
-    return reply.send({ data: timeline.events.slice(offset, offset + limit), total: timeline.events.length, limit, offset });
+    const { type } = request.query;
+    const events = type ? timeline.events.filter((e) => e.type === type) : timeline.events;
+    const byType = Object.fromEntries(TIMELINE_EVENT_TYPES.map((t) => [t, timeline.events.filter((e) => e.type === t).length]));
+    return reply.send({ data: events.slice(offset, offset + limit), total: events.length, limit, offset, by_type: byType });
   });
 
   /**

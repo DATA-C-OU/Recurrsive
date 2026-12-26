@@ -762,6 +762,12 @@
      "says": "How many of the newest events to return (default 20)"
     },
     {
+     "name": "event_type",
+     "takes": "fix_verified, regression, progress, grew, no_longer_detected, recounted, analysis or analysis_failed",
+     "required": false,
+     "says": "Only the events of this type: `fix_verified` for what was fixed, `regression` for what came back"
+    },
+    {
      "name": "project",
      "takes": "text",
      "required": false,

@@ -5,10 +5,11 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, within, waitFor } from '@testing-library/react';
 import type { TimelineMonth } from '@/lib/api';
 import TimelineView from '@/components/views/timeline';
 import { answerProjects, renderProjectPage } from '../project-page';
+import { countedBy } from '@/components/filter-bar';
 import { fetchMock, jsonResponse } from '../fixtures';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ana', role: 'analyst' }, loading: false }) }));
@@ -59,8 +60,10 @@ beforeEach(() => {
     if (url.pathname === '/api/v1/timeline/months') return Promise.resolve(jsonResponse({ data: months, total: months.length }));
     if (url.pathname === '/api/v1/timeline/events') {
       const [limit, offset] = [Number(url.searchParams.get('limit')), Number(url.searchParams.get('offset'))];
-      const all = given.length > 0 ? given : Array.from({ length: events }, (_, i) => event(i + 1));
-      return Promise.resolve(jsonResponse({ data: all.slice(offset, offset + limit), total: all.length, limit, offset }));
+      const every = given.length > 0 ? given : Array.from({ length: events }, (_, i) => event(i + 1));
+      const type = url.searchParams.get('type');
+      const all = type ? every.filter((e) => e.type === type) : every;
+      return Promise.resolve(jsonResponse({ data: all.slice(offset, offset + limit), total: all.length, limit, offset, by_type: countedBy(every, (e) => e.type) }));
     }
     return Promise.resolve(jsonResponse({ data: [], total: 0 }));
   });
@@ -120,6 +123,25 @@ describe('the timeline, month by month', () => {
     const run = (await screen.findByText('17 analyses, the same each time')).closest('li')!;
     expect(run.textContent).toContain('Analysis · 24 Dec 2026, 11:28 to 20:29');
     expect(screen.getByText('Analysis completed').closest('li')!.textContent).toContain('Analysis · 23 Dec 2026, 16:05');
+  });
+
+  it('is asked by what happened, and leads to what it happened to', async () => {
+    const at = '2026-12-24T10:00:00.000Z';
+    given = [
+      { id: 'a1', type: 'analysis', timestamp: at, title: '39 analyses, the same each time', description: '6 findings.' },
+      { id: 'f1', type: 'fix_verified', timestamp: at, title: 'Fix verified: Oversized source files', description: '1 → 0 occurrences.', metadata: { opportunity_id: 'opp-1', rule_id: 'architecture.oversized-module' } },
+      { id: 'f2', type: 'fix_verified', timestamp: at, title: 'Fix verified: api.gone', description: '1 → 0 occurrences.', metadata: { opportunity_id: 'opp-2', rule_id: 'api.gone' } },
+    ];
+    renderProjectPage(<TimelineView />, '/history');
+    expect(await screen.findByRole('link', { name: 'Fix verified: Oversized source files' })).toHaveAttribute('href', '/projects/werhythm-production/opportunities/opp-1');
+    // one no longer known goes by its rule's id, and leads nowhere
+    expect(screen.queryByRole('link', { name: 'Fix verified: api.gone' })).toBeNull();
+    const kinds = within(screen.getByRole('group', { name: 'Kind of event' }));
+    // what a person looks for first, and nothing that never happened
+    expect(kinds.getAllByRole('button').map((b) => b.textContent)).toEqual(['All 3', 'Fixes verified 2', 'Analyses 1']);
+    fireEvent.click(kinds.getByRole('button', { name: 'Fixes verified 2' }));
+    await waitFor(() => expect(screen.queryByText('39 analyses, the same each time')).toBeNull());
+    expect(screen.getByText('Fix verified: api.gone')).toBeInTheDocument();
   });
 
   it('has the older months and the older events a page away', async () => {

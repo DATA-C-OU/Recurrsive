@@ -100,6 +100,15 @@ describe('outcome verification loop', () => {
     expect(timeline.events.filter((e) => e.type === 'analysis')).toHaveLength(2);
     expect(timeline.events.filter((e) => e.type === 'fix_verified')).toEqual([expect.objectContaining({ title: expect.stringMatching(/^Fix verified: /) })]);
 
+    // One kind of event is asked for alone, with how many there are of each whatever is asked
+    const asked = async (query: string) => (await app.inject({ method: 'GET', url: `/api/v1/timeline/events${query}`, headers: auth })).json() as { data: Array<{ type: string }>; total: number; by_type: Record<string, number> };
+    const [every, fixes] = [await asked(''), await asked('?type=fix_verified')];
+    expect([fixes.total, fixes.data.map((e) => e.type)]).toEqual([1, ['fix_verified']]);
+    expect(fixes.by_type).toEqual(every.by_type);
+    expect(every.by_type).toMatchObject({ analysis: 2, fix_verified: 1, regression: 0 });
+    expect(Object.values(every.by_type).reduce((n, c) => n + c, 0)).toBe(every.total);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/timeline/events?type=nothing', headers: auth })).statusCode).toBe(400);
+
     // The health score reported for the latest run is the one on the timeline
     const health = (await app.inject({ method: 'GET', url: '/api/v1/health-score', headers: auth })).json().data;
     expect(health.overall).toBe(second!.overall_health);

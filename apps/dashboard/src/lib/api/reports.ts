@@ -86,8 +86,8 @@ export async function getTimelineTrends(): Promise<TrendSeries[]> {
 }
 
 /** `GET /api/v1/timeline/events`: newest first, a page of them. */
-export async function getTimelineEvents(limit = 50, offset = 0): Promise<Page<TimelineEvent>> {
-  return apiFetchPage<TimelineEvent>(`/api/v1/timeline/events${query({ limit, offset })}`);
+export async function getTimelineEvents({ type, limit = 50, offset = 0 }: { type?: string | undefined; limit?: number; offset?: number } = {}): Promise<Page<TimelineEvent> & { by_type?: Partial<Record<TimelineEventType, number>> }> {
+  return apiFetchPage<TimelineEvent>(`/api/v1/timeline/events${query({ type, limit, offset })}`);
 }
 
 // ─── Search ──────────────────────────────────────────────────────────────────

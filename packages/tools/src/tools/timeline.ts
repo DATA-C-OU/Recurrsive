@@ -74,6 +74,9 @@ export function compareRuns({ snapshots, events }: Pick<Timeline, 'snapshots' | 
   };
 }
 
+/** What can happen to a project over time, as the server's timeline types it. */
+const EVENT_TYPES = ['fix_verified', 'regression', 'progress', 'grew', 'no_longer_detected', 'recounted', 'analysis', 'analysis_failed'] as const;
+
 /**
  * Put the timeline tools in a box.
  *
@@ -94,13 +97,15 @@ export function registerTimelineTools(box: Toolbox): void {
       last_runs: z.number().int().min(1).max(200).optional().describe('How many of the most recent runs to return (default 20)'),
       months: z.number().int().min(0).max(240).optional().describe('How many of the most recent months to return (default 12)'),
       events: z.number().int().min(0).max(200).optional().describe('How many of the newest events to return (default 20)'),
+      event_type: z.enum(EVENT_TYPES).optional().describe('Only the events of this type: `fix_verified` for what was fixed, `regression` for what came back'),
     },
-    async ({ last_runs, months, events }) => {
+    async ({ last_runs, months, events, event_type }) => {
       try {
         const timeline = await apiGet<Timeline>('/api/v1/timeline');
         const runs = timeline.snapshots.map((s, i) => ({ run: i + 1, ...s }));
         const shownRuns = runs.slice(-(last_runs ?? 20));
-        const shownEvents = timeline.events.slice(0, events ?? 20);
+        const asked = event_type ? timeline.events.filter((e) => e.type === event_type) : timeline.events;
+        const shownEvents = asked.slice(0, events ?? 20);
         return jsonResult({
           runs_on_record: runs.length,
           runs_shown: shownRuns.length,
@@ -108,7 +113,7 @@ export function registerTimelineTools(box: Toolbox): void {
           total_months: timeline.months.length,
           months: timeline.months.slice(0, months ?? 12),
           events_shown: shownEvents.length,
-          total_events: timeline.events.length,
+          total_events: asked.length,
           events: shownEvents,
         });
       } catch (error) {
