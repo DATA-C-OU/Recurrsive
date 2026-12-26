@@ -13,7 +13,7 @@ import { chainText, declarationOf, hasModifier, isAssignment, isWrittenText, mod
 const bare = (module: string | undefined): string | undefined => module?.replace(/^node:/, '');
 
 /** The module a name comes from, and the name it has there: `*` for all of the module. */
-function takenFrom(name: ts.Identifier): { module: string; exported: string } | undefined {
+export function takenFrom(name: ts.Identifier): { module: string; exported: string } | undefined {
   const binding = declarationOf(name);
   const module = binding && bare(moduleOf(binding));
   if (!binding || module === undefined) return undefined;
@@ -98,7 +98,7 @@ function givenAs(parameter: ts.ParameterDeclaration, sf: ts.SourceFile): ts.Expr
 
 /** What a variable or a parameter is given, everywhere it is; undefined when that cannot be told. Read once for each, however many commands are made of it. */
 const givenOf = new WeakMap<ts.Node, { given: ts.Expression[] | undefined }>();
-function givenTo(binding: ts.Node, sf: ts.SourceFile): ts.Expression[] | undefined {
+export function givenTo(binding: ts.Node, sf: ts.SourceFile): ts.Expression[] | undefined {
   let known = givenOf.get(binding);
   if (!known) givenOf.set(binding, known = { given: ts.isVariableDeclaration(binding) ? assignedTo(binding, sf) : ts.isParameter(binding) ? givenAs(binding, sf) : undefined });
   return known.given;

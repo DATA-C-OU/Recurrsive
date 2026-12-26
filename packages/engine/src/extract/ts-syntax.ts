@@ -356,7 +356,7 @@ export function constantOf(name: ts.Identifier): ts.Expression | undefined {
 }
 
 /** What a name another file gives is called here: `SCRIPT`, `texts.SCRIPT`; undefined for a name of this file, or what is computed. */
-function givenByImport(x: ts.Expression): string | undefined {
+export function givenByImport(x: ts.Expression): string | undefined {
   let root: ts.Expression = x;
   while (ts.isPropertyAccessExpression(root)) root = root.expression;
   const binding = ts.isIdentifier(root) ? declarationOf(root) : undefined;

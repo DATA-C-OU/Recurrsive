@@ -50,6 +50,7 @@ import { withoutPassedOn } from './env-given.js';
 import { environmentDefinitions } from './ts-env.js';
 import { extractObjectReconstructions } from './ts-object-reconstruction.js';
 import { typescriptSavedOver } from './ts-saved-over.js';
+import { elementMade, isSafeMarkup, markupHanded } from './ts-markup.js';
 import { EITHER_OPERATORS, bindingNames, chainText, declarationOf, isAssignment, isCallback, isWrittenText, keptAs, parameterFor, rootIdentifier, stringValue, unwrap } from './ts-syntax.js';
 import type { Binding } from './ts-syntax.js';
 import { ownTextOf } from './ts-text.js';
@@ -180,10 +181,10 @@ function isDynamicString(node: ts.Node | undefined): boolean {
 }
 
 /** Whether the text a sink is handed is made as the program runs, and the names of other files that would settle that it is not. */
-function madeAsItRuns(text: ts.Expression | undefined, isWritten: (e: ts.Expression, elsewhere: Set<string>) => boolean = isWrittenText): Pick<DangerousCallFact, 'dynamic' | 'writtenIf'> {
+function madeAsItRuns(text: ts.Expression | readonly ts.Expression[] | undefined, isWritten: (e: ts.Expression, elsewhere: Set<string>) => boolean = isWrittenText): Pick<DangerousCallFact, 'dynamic' | 'writtenIf'> {
   const elsewhere = new Set<string>();
   if (!text) return { dynamic: false };
-  if (!isWritten(text, elsewhere)) return { dynamic: true };
+  if (![text].flat().every((t) => isWritten(t, elsewhere))) return { dynamic: true };
   return elsewhere.size === 0 ? { dynamic: false } : { dynamic: true, writtenIf: [...elsewhere].sort() };
 }
 
@@ -1156,8 +1157,9 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     // x.innerHTML = nonLiteral
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
       && ts.isPropertyAccessExpression(node.left) && (node.left.name.text === 'innerHTML' || node.left.name.text === 'outerHTML')) {
-      const made = madeAsItRuns(node.right);
-      if (made.dynamic) out.dangerous.push({ kind: 'inner_html', ...made, ...inputIn(node.right), snippet: snippet(node), loc: loc(node) });
+      const made = madeAsItRuns(node.right, isSafeMarkup);
+      const element = elementMade(node.left.expression);
+      if (made.dynamic) out.dangerous.push({ kind: 'inner_html', ...made, ...(element ? { element } : {}), ...inputIn(node.right), snippet: snippet(node), loc: loc(node) });
     }
     // rejectUnauthorized: false
     if (ts.isPropertyAssignment(node) && propName(node.name) === 'rejectUnauthorized' && node.initializer.kind === ts.SyntaxKind.FalseKeyword && !uncheckedByChoice(node, sf)) {
@@ -1268,10 +1270,11 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     }
     if (attrs.has('dangerouslySetInnerHTML')) {
       const html = attrs.get('dangerouslySetInnerHTML')?.initializer;
-      // `{{ __html: … }}`: text written in the code (a constant script, a literal) carries no data into the page
-      const markup = html && ts.isJsxExpression(html) && html.expression ? objectProps(html.expression).get('__html') : undefined;
-      const made = markup ? madeAsItRuns(markup) : { dynamic: true };
-      out.dangerous.push({ kind: 'dangerously_set_inner_html', ...made, ...inputIn(made.dynamic ? html : undefined), snippet: snippet(node), loc: loc(node) });
+      // `{{ __html: … }}`: text written in the code (a constant script, a literal) carries no data into the page, nor does what was made safe
+      const handed = html && ts.isJsxExpression(html) ? html.expression : undefined;
+      const markup = handed && markupHanded(handed);
+      const made = markup ? madeAsItRuns(markup, isSafeMarkup) : { dynamic: true };
+      out.dangerous.push({ kind: 'dangerously_set_inner_html', ...made, ...(/^[a-z]/.test(tag) ? { element: tag } : {}), ...inputIn(made.dynamic ? markup ?? handed : undefined), snippet: snippet(node), loc: loc(node) });
     }
     // Attributes spread in may carry what is looked for: nothing is said about the element
     if (spread) return;

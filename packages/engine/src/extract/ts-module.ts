@@ -8,7 +8,8 @@
 import { addUnder } from '@recurrsive/core';
 import ts from 'typescript';
 import type { ExportFact, ExportKind } from '@recurrsive/core';
-import { bindingNames, hasModifier, isWrittenText } from './ts-syntax.js';
+import { safeMarkupOf } from './ts-markup.js';
+import { bindingNames, hasModifier, isCallback, isWrittenText } from './ts-syntax.js';
 
 /** Whether an identifier is read as a value: not a type, not a property's or declaration's name. */
 function isValueReference(id: ts.Identifier): boolean {
@@ -334,10 +335,13 @@ export function exportsOf(sf: ts.SourceFile, path: string): ExportFact[] {
   });
 }
 
-/** Whether an export is a constant that is text written in the code, and the names other files give it is made with. */
-function textKept(node: ts.Node): Pick<ExportFact, 'written'> {
+/** Whether an export is a constant that is text written in the code, or a function that gives safe markup, and the names other files give that takes. */
+function textKept(node: ts.Node): Pick<ExportFact, 'written' | 'safeMarkup'> {
   const value = ts.isExportAssignment(node) ? node.expression
     : ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.parent.flags & ts.NodeFlags.Const ? node.initializer : undefined;
+  const fn = ts.isFunctionDeclaration(node) ? node : isCallback(value) ? value : undefined;
+  const safeMarkup = fn && safeMarkupOf(fn);
+  if (safeMarkup) return { safeMarkup };
   const elsewhere = new Set<string>();
   return value && isWrittenText(value, elsewhere) ? { written: [...elsewhere].sort() } : {};
 }

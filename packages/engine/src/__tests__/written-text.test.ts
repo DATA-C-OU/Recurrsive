@@ -32,7 +32,7 @@ describe('HTML put into a page', () => {
       'export const C = ({ markup }: { markup: { __html: string } }) => <div dangerouslySetInnerHTML={markup} />;',
       // a parameter of the same name as a constant is the parameter
       'export const D = (LIGHT: string) => <div dangerouslySetInnerHTML={{ __html: LIGHT }} />;',
-      'let changing = "a"; export const E = () => <div dangerouslySetInnerHTML={{ __html: changing }} />;',
+      'let changing = "a"; export const load = (text: string) => { changing = text; }; export const E = () => <div dangerouslySetInnerHTML={{ __html: changing }} />;',
     ].join('\n'))).toEqual(Array.from({ length: 5 }, () => 'dangerously_set_inner_html dynamic'));
   });
 

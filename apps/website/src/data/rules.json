@@ -352,7 +352,7 @@
     "severity": "medium",
     "precision": 0.577,
     "judged": true,
-    "basis": "AST: innerHTML/outerHTML assignment or dangerouslySetInnerHTML with a value that is not text written in the code (a literal, a template made only of such, or a constant that is one, in that file or another)",
+    "basis": "AST: innerHTML/outerHTML assignment or dangerouslySetInnerHTML with a value that is neither text written in the code (a literal, a template made only of such, or a constant that is one) nor made safe on its way: given back by a sanitizer or an escape (DOMPurify, sanitize-html, xss, escape-html, a function named sanitize… or escape…, a replacement of every \"<\", highlight.js, shiki, KaTeX), in that file or by a function of another. What a sanitizer is told to allow is not read. Written into a <style> it is low while no request data reaches it: in there nothing is markup but the end of the element",
     "knownAs": [
      {
       "name": "cross-site scripting"
@@ -367,7 +367,7 @@
      }
     ],
     "why": "Unescaped HTML from data is the classic stored/reflected XSS vector: it runs script in your users' sessions.",
-    "fix": "Render text instead of HTML, or sanitize with a maintained sanitizer (DOMPurify) at the point of insertion.",
+    "fix": "Render text instead of HTML, or sanitize it with a maintained sanitizer (DOMPurify) on its way there; JSON in a <script> has to have each \"<\" written as \"\\u003c\".",
     "languages": [
      "TypeScript",
      "JavaScript"

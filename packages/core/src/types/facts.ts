@@ -352,6 +352,11 @@ export interface ExportFact {
    * another is as much the project's own as text written where it is used.
    */
   written?: string[];
+  /**
+   * A function that gives markup nobody else wrote anything into that runs: what a sanitizer or an escape gave, and
+   * text of its own. The names of other files that takes, as this file writes them; absent when it is not so.
+   */
+  safeMarkup?: string[];
 }
 
 export type HttpFramework = 'fastify' | 'express' | 'hono' | 'koa' | 'nextjs' | 'nuxt' | 'astro' | 'remix' | 'sveltekit' | 'solid-start' | 'nestjs' | 'flask' | 'fastapi' | 'django' | 'starlette' | 'aiohttp' | 'tornado' | 'falcon'
@@ -632,10 +637,16 @@ export type DangerousKind =
 
 export interface DangerousCallFact {
   kind: DangerousKind;
-  /** The risky argument is made while the program runs, not text written in the project. */
+  /** The risky argument is made while the program runs, not text written in the project; of HTML, nor made safe on its way (sanitized, escaped). */
   dynamic: boolean;
-  /** Names of other files that are all that keeps the argument from being text written here: where each is such text ({@link ExportFact.written}), so is the argument. */
+  /**
+   * Names of other files that are all that keeps the argument from being text written here: where each is such text
+   * ({@link ExportFact.written}), so is the argument. A name with `()` is a function's answer, which has to be safe
+   * markup ({@link ExportFact.safeMarkup}).
+   */
   writtenIf?: string[];
+  /** The element HTML is written into, where the code says which: what is markup in most is no markup in a `style`. */
+  element?: string;
   /**
    * An interpolated value is visibly derived from request/user input
    * (`req.*`, `body`, `params`, `query`, `input`, …). Interpolated code
