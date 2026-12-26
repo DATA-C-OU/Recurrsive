@@ -1033,6 +1033,7 @@ The owner asked for the entire product to be understood, not only the code (ever
     - **A finding is what is wrong**, in its rule's words, with the place under it. How sure the rule is stands once over them.
     - On a phone the counts are one row that is moved sideways, and the panel holds what took half a screen.
     - A test holds every page to it: a list one can choose "all" in is asked by the bar.
+    - *Found by the browser check before it landed*: the number on a pressed count had too little contrast, on 18 page views.
 
 118. **The history says what changed** (2026-12-26, branch `claude/history-says-what-changed`; the same reading). A project that is analyzed at each push has a history of analyses: "39 analyses, the same each time" between the fix that was verified and the one that came back, which are what a person opens it for. And an event named an opportunity and led nowhere.
 
