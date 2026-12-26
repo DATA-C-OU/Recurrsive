@@ -987,6 +987,11 @@ The owner asked for the entire product to be understood, not only the code (ever
     - *Decided*, and other than before: on 2026-12-22 the server was not to analyze every project again after a release, since that would clone every repository at once. One at a time, behind everything else and with a rest, it does not.
     - *Checked here*: on the real server and engine with a real git server, a fix verified with nobody asking; the whole gate; 232 page views in a real browser, 0 with a problem.
 
+113. **One idea of a fix** (2026-12-26, branch `claude/one-idea-of-a-fix`; a recursive cycle). Recurrsive's first opportunity on itself was "Files that keep needing fixes", and the settings page stood in it for five fixes. One of them was "resolve all lint errors", which repaired nothing the page does. The rule beside it (a fix that a copy of the code did not get) already knew that such a commit is no repair of the code, in a pattern of its own that took any mention of a linter for one.
+
+    - **A commit is a fix when it repairs what the code does**, for every rule that counts fixes: not when all it names as fixed is the build, the tests, the types, the formatting or what a linter says ("fix the build", "Fix selector in login component tests", "PageHeader type errors", "lint fix"). A subject that names a fault of the product among them still is one ("typescript fixes, replayer close error"), and so is what only sounds like it ("fix minute label formatting", "fix revenue type").
+    - *Measured* on the 36 cached checkouts and this repository as it is: 74 commits counted as fixes no longer are, each read; three findings go (a component of Umami, a copied snippet of Juice Shop, the settings page here) and none comes. Labeled repositories and planted flaws as before.
+
 ## Phase 0 — Stop the bleeding (now)
 
 - [x] CI workflow: install, build, typecheck, lint, hermetic tests on every PR

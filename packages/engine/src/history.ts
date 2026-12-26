@@ -153,12 +153,45 @@ export function isAutomated(email: string, name = ''): boolean {
     || NO_REPLY.test(email);
 }
 
-/** What was repaired, by the subject, is what checks the code or builds it, not what the code does: "fix the build", "fix failing tests", whatever names a linter or a type checker. */
-const REPAIRS_THE_TOOLS = /\bfix(es|ed|ing)?\s+(?:(?:the|some|all|failing|broken|flaky|unit)\s+)*(builds?|compil\w+|(\w+\s)?tests?|types?|typings?|formatting|warnings?|ci)\b|\b((es|type)?lint(er|ing|s)?|type\s?check(er|ing|s)?|type errors?|prettier|biome|tsc|mypy|pyright|ruff|flake8|pylint|clippy|rubocop|golangci\S*|phpstan|psalm)\b/i;
+/**
+ * What checks or builds the code, named as what is fixed: "the build", "api
+ * tests", "lint"; and by what it says: "all lint errors", "PageHeader type
+ * errors", "SCSS warnings". The formatting of a label is the product's own.
+ */
+const CHECKS = [
+  /^(?:\S+\s+)*(?:tests?|specs?|builds?|ci|(?:es|ts|type|style)?lint(?:er|ers|ing|s)?|test (?:assertions?|expectations?|snapshots?|race))$/i,
+  /^(?:(?:the|all|some|code)\s+)*(?:formatting|types?|typings?|compilation)$/i,
+  // a rule of a linter, named after it: "eslint no-continue"
+  /^(?:eslint|tslint|stylelint|prettier|mypy|pyright|ruff|flake8|pylint|clippy|rubocop|golangci\S*|phpstan|psalm)\b/i,
+  /\b(?:tests?|builds?|ci|compil\w+|types?|typescript|type[ -]?check\w*|(?:es|ts|type|style)?lint\w*|prettier|biome|tsc|mypy|pyright|ruff|flake8|pylint|clippy|rubocop|golangci\S*|phpstan|psalm|s?css|sass|deprecation)\s+(?:errors?|issues?|failures?|warnings?|violations?|complaints?|problems?|clean-?ups?)$/i,
+];
+const isACheck = (what: string): boolean => CHECKS.some((check) => check.test(what.trim()));
+/** Where the name of what is fixed ends: how, where and what else come after it. */
+const ENDS = '(?=\\s*(?:$|[,.;:()/&\u2013\u2014]|\\s(?:by|in|for|after|on|to|with|and|when|during|from|of|across|again)\\b))';
+/** "fix: resolve all lint errors": the description of a typed commit. */
+const TYPED = new RegExp(`^fix(?:\\([^)]*\\))?!?:\\s+([^,.;:()/&]+?)${ENDS}`, 'i');
+/** "Fix the build", "and fix unit tests": what the commit says it fixes. */
+const FIXED = new RegExp(`\\bfix(?:es|ed|ing)?\\s+([^,.;:()/&\u2013\u2014]+?)${ENDS}`, 'gi');
+/** "lint fix", "frontend test fix": the name of what the commit is. */
+const NAMED_FIX = /([^\s,.;:()]+)\s+fix(?:es)?(?=\s*(?:$|[,.;:()]|\sagain\b))/gi;
+/** Something fixed in the tests: "Fix the selector in login component tests". */
+const IN_THE_TESTS = /\b(?:in|of|for)\s+(?:[^\s,.;:]+\s+){0,3}(?:tests?|specs?)\b/i;
 
-/** Whether a commit subject says the commit repairs something. */
+/**
+ * Whether what a commit repairs, by its subject, is what checks the code or
+ * builds it (the tests, the build, the types, what a linter says) and nothing
+ * else: no fault of what the code does.
+ */
+function repairsTheChecks(subject: string): boolean {
+  if (/^fix\((?:ci|tests?|lint|build|types?|typings?)\)!?:/i.test(subject) || IN_THE_TESTS.test(subject)) return true;
+  if (isACheck(TYPED.exec(subject)?.[1] ?? '')) return true;
+  const fixed = [...subject.matchAll(FIXED), ...subject.matchAll(NAMED_FIX)].map((m) => m[1]!);
+  return fixed.length > 0 && fixed.every(isACheck);
+}
+
+/** Whether a commit subject says the commit repairs a fault of the code: not of its build, its tests, its types or what a linter says of it. */
 export function isFix(subject: string): boolean {
-  if (NOT_CORRECTIVE.test(subject) || /\btypos?\b/i.test(subject)) return false;
+  if (NOT_CORRECTIVE.test(subject) || /\btypos?\b/i.test(subject) || repairsTheChecks(subject)) return false;
   if (TYPED_FIX.test(subject)) return true;
   const again = AGAIN.exec(subject)?.[1];
   if (again !== undefined) return isFix(again);
@@ -220,7 +253,7 @@ class NamesNow {
 export function repairedFiles(commits: readonly Commit[], present: ReadonlySet<string>): RepairedFile[] {
   const names = new NamesNow(present);
   return commits.flatMap((commit, index) => {
-    const repairs = repairsItsFiles({ fix: commit.fix, files: commit.changes.length }) && !REPAIRS_THE_TOOLS.test(commit.subject);
+    const repairs = repairsItsFiles({ fix: commit.fix, files: commit.changes.length });
     return commit.changes.flatMap((change) => {
       const now = names.of(change);
       return repairs && now !== undefined ? [{ commit: index, id: commit.id, path: change.path, now }] : [];
