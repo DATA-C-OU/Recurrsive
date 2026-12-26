@@ -619,7 +619,7 @@ export const architectureRules: Rule[] = [
     category: 'architecture',
     severity: 'low',
     precision: 0.85,
-    basis: 'In TypeScript, JavaScript, Python and Go. Functions and methods of 50 names, values and signs or more whose parameters and body are the same to the last one, in two product files or more, whatever each is called; comments, layout, trailing commas and the kind of quotes are left out. Functions that the same files share are one finding; one written inside another that is a copy is said with it. Copies that differ in a single name are not reported',
+    basis: 'In TypeScript, JavaScript, Python and Go. Functions and methods of 8 lines and 50 names, values and signs or more whose parameters and body are the same to the last one, in two product files or more, whatever each is called; comments, layout, trailing commas and the kind of quotes are left out. Functions that the same files share are one finding; one written inside another that is a copy is said with it. Copies that differ in a single name are not reported',
     rationale: 'What is fixed in one copy stays wrong in the others, and nothing in either says that the others exist. Where it was measured, changes that reached some copies and not others were very frequent, and a significant number of them were faults (Juergens et al. 2009).',
     fix: 'Keep one where every place that needs it can import it, and delete the others. Where they are meant to go separate ways, or live in parts that can share no code, suppress it with the reason.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.25 },

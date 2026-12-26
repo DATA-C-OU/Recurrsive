@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { DocPage, Section } from '@/components/DocPage';
 import { ShapeEntry } from '@/components/Reference';
-import { pageMetadata } from '@/lib/pages';
+import { pageAt, pageMetadata } from '@/lib/pages';
 import { SHAPES } from '@/lib/references';
 
 export const metadata = pageMetadata('/docs/api-shapes');
@@ -12,7 +12,7 @@ const LETTERS = [...new Set(SHAPES.map((s) => s.name.charAt(0)))].map((letter) =
 export default function ApiShapesPage() {
   return (
     <DocPage
-      path="/docs/api-shapes"
+      page={pageAt('/docs/api-shapes')}
       title="What API answers hold"
       intro={
         <p>

@@ -23,6 +23,9 @@
  * SWEEP_PAGES lists its paths (comma-separated), or is `sitemap` for the
  * pages the site's own /sitemap.xml lists (so a page added to the site is
  * swept without anyone remembering to list it here); nothing is signed in to.
+ * SWEEP_ALIKE names addresses under which one template draws every page (such
+ * as `/docs/rules/`): of a sitemap's pages under one, a few are swept, evenly
+ * apart.
  *
  * SWEEP_VIEWS: widths, `-dark` after one for the dark theme (the choice a person
  * makes in the page, kept as the page keeps it); default "1440,390,1440-dark". SWEEP_OUT: where the report and
@@ -62,7 +65,17 @@ async function sitemapPages() {
   if (!response.ok) throw new Error(`${BASE}/sitemap.xml answered ${response.status}`);
   const paths = [...(await response.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1].trim()).pathname);
   if (paths.length === 0) throw new Error(`${BASE}/sitemap.xml lists no page`);
-  return [...new Set(paths)];
+  return afewAlike([...new Set(paths)]);
+}
+/** Pages swept of those one template draws, at most: what one of them has wrong, most have. */
+const ALIKE_SWEPT = 5;
+/** The pages, of those under an address of SWEEP_ALIKE a few: the first, the last and as many evenly between. */
+function afewAlike(paths) {
+  return (process.env.SWEEP_ALIKE?.split(',') ?? []).filter(Boolean).reduce((left, under) => {
+    const alike = left.filter((p) => p.startsWith(under));
+    const kept = new Set(Array.from({ length: ALIKE_SWEPT }, (_, i) => alike[Math.round((i * (alike.length - 1)) / (ALIKE_SWEPT - 1))]));
+    return left.filter((p) => !p.startsWith(under) || kept.has(p));
+  }, paths);
 }
 const listedPages = process.env.SWEEP_PAGES?.split(',').map((s) => s.trim()).filter(Boolean);
 const PUBLIC = listedPages?.includes('sitemap') ? [...new Set([...await sitemapPages(), ...listedPages.filter((p) => p !== 'sitemap')])] : listedPages;

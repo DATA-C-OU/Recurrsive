@@ -18,6 +18,11 @@ they remain in the git history.
   and output.
 - 56 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
+- Every rule is shown in an example, in each language it reads: what it finds,
+  and the same code done as it advises, both checked by the rule itself. On a
+  page of its own on the website, on the dashboard's Rules page and in an
+  opportunity's *How to fix it*, with `recurrsive rules <id>`, in
+  `GET /api/v1/rules/:id`, over MCP, and beside a code scanning alert.
 - The list of projects says which one needs someone first, and why: whether
   each passes its gate, what it asks ("2 came back, 5 to decide") and the one
   thing to do next, in the words of the project's own pages. The dashboard's

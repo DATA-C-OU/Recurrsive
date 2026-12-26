@@ -96,13 +96,12 @@ const CLIENT_CLASSES: Record<string, LlmProvider | undefined> = {
 };
 
 /** Method chains that invoke a model, with the provider they imply. */
-const LLM_CHAINS: Array<{ re: RegExp; api: string; provider?: LlmProvider }> = [
-  { re: /\.messages\.(create|stream)$/, api: 'messages.create', provider: 'anthropic' },
-  { re: /\.beta\.messages\.(create|stream)$/, api: 'messages.create', provider: 'anthropic' },
-  { re: /\.chat\.completions\.(create|parse|stream)$/, api: 'chat.completions.create', provider: 'openai' },
-  { re: /\.beta\.chat\.completions\.(parse|stream)$/, api: 'chat.completions.parse', provider: 'openai' },
-  { re: /\.responses\.(create|parse|stream)$/, api: 'responses.create', provider: 'openai' },
-  { re: /(^|\.)completions\.create$/, api: 'completions.create' },
+const LLM_CHAINS: Array<{ re: RegExp; api: string; provider?: LlmProvider; /** Every call of it says which model it asks. */ namesModel?: true }> = [
+  { re: /\.messages\.(create|stream)$/, api: 'messages.create', provider: 'anthropic', namesModel: true },
+  { re: /\.beta\.chat\.completions\.(parse|stream)$/, api: 'chat.completions.parse', provider: 'openai', namesModel: true },
+  { re: /\.chat\.completions\.(create|parse|stream)$/, api: 'chat.completions.create', provider: 'openai', namesModel: true },
+  { re: /\.responses\.(create|parse|stream)$/, api: 'responses.create', provider: 'openai', namesModel: true },
+  { re: /(^|\.)completions\.create$/, api: 'completions.create', namesModel: true },
   { re: /\.(generateContent|generateContentStream)$/, api: 'generateContent', provider: 'google' },
   { re: /\.models\.generateContent(Stream)?$/, api: 'models.generateContent', provider: 'google' },
   { re: /\.chat\.(complete|stream)$/, api: 'chat.complete', provider: 'mistral' },
@@ -971,15 +970,20 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   };
 
   // LLM calls
-  /** A call that ends like a known SDK's (`.messages.create`), attributed only when the file uses an LLM SDK or a known client. */
+  /**
+   * A call that ends like a known SDK's (`.messages.create`), attributed only when the file uses an LLM SDK or a known
+   * client, or the call says which model it asks. Others end the same way: an SMS (`twilio.messages.create({ to, body })`)
+   * and a message added to a thread of OpenAI's ask no model, and name none.
+   */
   const sdkModelCall = ({ call, callee }: CallSite, text: string, chain: (typeof LLM_CHAINS)[number]): void => {
+    const names = optionPresence(call.arguments[0], ['model', 'modelId']);
+    if (chain.namesModel && (names === 'absent' || /\.threads\./.test(text))) return;
     const recv = rootIdentifier(callee);
     const binding = recv ? clientBindings.get(recv) ?? clientBindings.get(text.split('.').slice(0, 2).join('.')) : undefined;
     const provider = binding?.provider ?? providerForIdentifier(recv, importedFrom)
       ?? (fileProviders.size === 1 ? [...fileProviders][0] : undefined) ?? chain.provider;
-    if (!provider || !(binding || fileProviders.size > 0 || chain.provider === 'anthropic' || chain.provider === 'openai')) return;
-    // `.completions.create` without a known provider is too ambiguous.
-    if (chain.api === 'completions.create' && !binding && fileProviders.size === 0) return;
+    // Where neither the client nor the file says whose it is, the call does
+    if (!provider || !(binding || fileProviders.size > 0 || (chain.provider !== undefined && chain.namesModel && names === 'present'))) return;
     recordLlmCall(call, provider, chain.api);
   };
 

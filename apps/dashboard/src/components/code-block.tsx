@@ -8,15 +8,14 @@
  * on the repository's host. The one way code is shown on every page.
  */
 
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useMemo } from 'react';
 import { ExternalLink } from 'lucide-react';
 import clsx from 'clsx';
 import { CopyButton } from '@/components/copy-button';
+import { Colored, useColors } from '@/components/colored';
 import { afterSlashes } from '@/components/inline';
 import { SeverityBadge } from '@/components/category-badge';
 import type { CodeExcerpt, PlaceWithCode } from '@/lib/api';
-import { codeLanguageOf } from '@/lib/code-language';
-import type { CodeKind, CodePiece } from '@/lib/highlight';
 import { plural } from '@/lib/format';
 
 /** The lines a place points at; none when it names no line. */
@@ -78,38 +77,9 @@ function hostName(url: string): string {
   return { 'github.com': 'GitHub', 'gitlab.com': 'GitLab', 'bitbucket.org': 'Bitbucket', 'codeberg.org': 'Codeberg' }[host] ?? host;
 }
 
-const COLOR: Record<CodeKind, string> = {
-  keyword: 'text-code-keyword',
-  string: 'text-code-string',
-  number: 'text-code-number',
-  comment: 'text-code-comment',
-  name: 'text-code-name',
-};
-
 /** The lines before and after what is left out: each is read on its own, so a string cut in one does not color the other. */
 function stretchesOf({ lines, gap }: CodeExcerpt): Array<CodeExcerpt['lines']> {
   return gap ? [lines.filter((l) => l.n < gap.from), lines.filter((l) => l.n > gap.to)] : [lines];
-}
-
-/** Each line's colored pieces by its number, once the grammars are loaded; the plain text until then, and for a language without one. */
-function useColors(code: CodeExcerpt, file: string): ReadonlyMap<number, CodePiece[]> {
-  const [colors, setColors] = useState<ReadonlyMap<number, CodePiece[]>>(new Map());
-  useEffect(() => {
-    const language = codeLanguageOf(file);
-    if (!language) return;
-    let shown = true;
-    void import('@/lib/highlight').then(({ highlightLines }) => {
-      if (!shown) return;
-      setColors(new Map(stretchesOf(code).flatMap((lines) => {
-        const pieces = highlightLines(lines.map((l) => l.text), language);
-        return lines.map((l, i): [number, CodePiece[]] => [l.n, pieces[i] ?? [{ text: l.text }]]);
-      })));
-    }, () => undefined); // the grammars could not be loaded: the code is there, in one color
-    return () => {
-      shown = false;
-    };
-  }, [code, file]);
-  return colors;
 }
 
 /** What can be done with a place, at the end of its bar. */
@@ -159,7 +129,7 @@ export function CodeBlock({ place }: { place: PlaceWithCode }) {
 }
 
 function CodeLines({ place, code }: { place: PlaceWithCode; code: CodeExcerpt }) {
-  const colors = useColors(code, place.file);
+  const colors = useColors(useMemo(() => stretchesOf(code), [code]), place.file);
   const pointed = linesOf(place);
   const tint = pointed.reduce((n, { from, to }) => n + to - from + 1, 0) <= MOST_TINTED;
   const digits = String(code.lines.at(-1)?.n ?? 0).length;
@@ -187,8 +157,7 @@ function CodeLines({ place, code }: { place: PlaceWithCode; code: CodeExcerpt })
                 </span>
                 <span className="whitespace-pre pr-4 text-ink">
                   {pointed.some(({ from }) => from === l.n) && <span className="sr-only">Line {l.n}: </span>}
-                  {(colors.get(l.n) ?? [{ text: l.text }]).map((piece, i) => (piece.kind ? <span key={i} className={COLOR[piece.kind]}>{piece.text}</span> : piece.text))}
-                  {l.text === '' && ' '}
+                  <Colored line={l} colors={colors} />
                 </span>
               </span>
             </span>

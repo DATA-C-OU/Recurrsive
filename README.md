@@ -250,6 +250,11 @@ coding agent: the places, how to fix them and how to check the fix. An
 opportunity's page opens Claude Code or Cursor with it, or copies it for any
 other; nothing is sent until you send it there.
 
+`recurrsive rules` lists what an analysis asks of code, and `recurrsive rules
+<id>` (or `rules sql injection`, `rules CWE-89`) shows one in full, with an
+example in each language it reads: what it finds, and the same code done as it
+advises. The rule itself is run on both before the example is shown anywhere.
+
 `recurrsive opportunities <id>` shows what is wrong case by case, with
 the code of each place and the lines it points at marked. Where a rule followed
 calls to it, the steps from the request that starts them come first, each with

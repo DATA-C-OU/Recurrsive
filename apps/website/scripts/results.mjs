@@ -103,12 +103,12 @@ function fixed(dir) {
   const [from, to] = [before.split('\n'), after.split('\n')];
   const changed = from.flatMap((l, i) => (l === to[i] ? [] : [i]));
   if (changed.length !== 3) throw new Error(`The fix changes ${changed.length} lines of ${file}, not the 3 it is meant to`);
-  const draw = (lines, at, kind) => { const p = highlightLines(at.map((i) => lines[i]), 'javascript'); return at.map((i, k) => ({ n: i + 1, kind, pieces: p[k] })); };
+  const draw = (lines, at, kind) => { const p = highlightLines(at.map((i) => lines[i]), 'javascript'); return at.map((i, k) => ({ n: i + 1, is: kind, pieces: p[k] })); };
   const said = recurrsive(dir, 'change');
   // From the first thing it found of the change: before it stand the banner and what was compared
   const text = said.slice(said.indexOf('── Fixed')).trim();
   if (!/introduces no finding and fixes 1 finding/.test(text)) throw new Error(`The fix is not seen as one:\n${said}`);
-  return { file, diff: [...draw(from, changed, 'before'), ...draw(to, changed, 'after')], says: text };
+  return { file, diff: [...draw(from, changed, 'removed'), ...draw(to, changed, 'added')], says: text };
 }
 
 try {

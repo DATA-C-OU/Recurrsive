@@ -1,7 +1,7 @@
 import { Code, DocPage, Section, Table } from '@/components/DocPage';
 import { OperationEntry } from '@/components/Reference';
 import { Inline } from '@/components/Result';
-import { pageMetadata } from '@/lib/pages';
+import { pageAt, pageMetadata } from '@/lib/pages';
 import { API, DELIVERIES, OPERATIONS } from '@/lib/references';
 
 export const metadata = pageMetadata('/docs/api-reference');
@@ -27,7 +27,7 @@ const DELIVERY = `{
 export default function ApiReferencePage() {
   return (
     <DocPage
-      path="/docs/api-reference"
+      page={pageAt('/docs/api-reference')}
       title="REST API"
       intro={
         <p>

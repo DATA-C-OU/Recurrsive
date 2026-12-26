@@ -12,18 +12,17 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import nextConfig from '../../../next.config';
 import { contentsOf, textAddress, toMarkdown } from '@/lib/markdown';
-import { DOCS, markdownPath, PAGES, pageMetadata } from '@/lib/pages';
+import { DOCS, markdownPath, PAGES, pageMetadata, rulePageOf, WRITTEN } from '@/lib/pages';
 import { SITE_URL } from '@/lib/site';
-import { llmsFullTxt, llmsTxt, PAGE, twin } from '@/lib/twins';
+import { drawnPage, llmsFullTxt, llmsTxt, twin } from '@/lib/twins';
 
 const plain = (words: string): string => words.replace(/\s+/g, ' ').trim();
 /** Markdown's words without what it writes around them. */
 const said = (markdown: string): string => plain(markdown.replace(/\\([\\`*[\]<_|#>+.)-])/g, '$1'));
 
 const drawn = PAGES.map((page) => {
-  const Page = PAGE[page.path];
   const dom = document.createElement('div');
-  dom.innerHTML = renderToStaticMarkup(<Page />);
+  dom.innerHTML = renderToStaticMarkup(drawnPage(page));
   return { ...page, dom, markdown: twin(page.path) ?? '' };
 });
 /** What only leads elsewhere, what a screen reader is not told and the picture for the other theme are no part of what a page says. */
@@ -58,6 +57,18 @@ describe('a page as Markdown', () => {
     expect(twin('/docs/nothing')).toBeUndefined();
   });
 
+  it('gives a rule as an assistant would write it: its example a diff, with the lines that stay', () => {
+    const { path } = rulePageOf('security.sql-built-from-input')!;
+    const words = twin(path)!;
+    expect(path).toBe('/docs/rules/security/sql-built-from-input');
+    expect(words).toContain('### In Python');
+    const fence = /### In TypeScript\n[^]*?```\n([^]*?)\n```/.exec(words)![1]!;
+    for (const sign of ['-', '+', ' ']) expect(fence.split('\n').some((l) => l.startsWith(sign)), sign).toBe(true);
+    expect(fence.split('\n').every((l) => /^[-+ ]/.test(l))).toBe(true);
+    expect(twin('/docs/rules/security/no-such-rule')).toBeUndefined();
+    expect(WRITTEN.some((p) => p.path === path)).toBe(false);
+  });
+
   it('writes each kind of element as Markdown does', () => {
     expect(toMarkdown(<><h2>A  title</h2><p>One <strong>two</strong> <em>three</em>{' '}
       <code>{'a `b`'}</code> and a*b, snake_case, _x_, [y], &lt;z&gt;</p></>)).toBe('## A title\n\nOne **two** _three_ `` a `b` `` and a\\*b, snake_case, \\_x\\_, \\[y\\], \\<z>\n');
@@ -80,7 +91,8 @@ describe('what an assistant finds first', () => {
     // The documentation's index is what this list is
     expect(listed.sort()).toEqual(PAGES.filter((p) => p.path !== '/docs').map((p) => `${SITE_URL}${markdownPath(p.path)}`).sort());
     expect(llmsTxt()).toMatch(/^# Recurrsive\n\n> /);
-    for (const p of PAGES) expect(llmsFullTxt()).toContain(`url: ${SITE_URL}${p.path === '/' ? '' : p.path}\n`);
+    const all = llmsFullTxt();
+    for (const p of PAGES) expect(all).toContain(`url: ${SITE_URL}${p.path === '/' ? '' : p.path}\n`);
   });
 
   it('is told of the Markdown by the page itself, and answered with it at its address or for asking', async () => {
@@ -93,8 +105,9 @@ describe('what an assistant finds first', () => {
     };
     expect(to(index, '/index.md')).toBe('/markdown');
     expect(asked!.has).toEqual([{ type: 'header', key: 'accept', value: '.*text/markdown.*' }]);
-    for (const { path } of PAGES) {
-      expect(pageMetadata(path).alternates).toEqual({ canonical: path, types: { 'text/markdown': markdownPath(path) } });
+    for (const page of PAGES) {
+      const { path } = page;
+      expect(pageMetadata('rule' in page ? page : page.path).alternates).toEqual({ canonical: path, types: { 'text/markdown': markdownPath(path) } });
       if (path !== '/') expect(to(named, markdownPath(path))).toBe(`/markdown${path}`);
       expect(to(asked, path)?.replace(/\/$/, '')).toBe(`/markdown${path}`.replace(/\/$/, ''));
     }
@@ -124,7 +137,7 @@ describe('the links of the site', () => {
       const ids = [...dom.querySelectorAll('[id]')].map((e) => e.id);
       expect(ids.filter((id, i) => ids.indexOf(id) !== i), path).toEqual([]);
     }
-    for (const { path } of DOCS) {
+    for (const { path } of [...DOCS, ...PAGES.filter((p) => 'rule' in p)]) {
       const { dom } = drawn.find((p) => p.path === path)!;
       const sections = [...dom.querySelectorAll('.doc-body section[id]')].map((s) => `#${s.id}`);
       expect(sections.length, path).toBeGreaterThan(1);

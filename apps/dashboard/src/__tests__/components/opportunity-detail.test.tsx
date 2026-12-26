@@ -117,6 +117,23 @@ describe('OpportunityDetail', () => {
     }
   });
 
+  it('shows its fix done, in an example a press away, and leads to its rule', () => {
+    const example = { language: 'npm', files: [{ file: '.gitignore', change: ' node_modules\n-package-lock.json\n+dist' }], history: 'Ana, 3 commits' };
+    const { rerender } = render(<OpportunityDetail opportunity={{ ...makeOpportunity(), example }} onChanged={vi.fn()} />);
+    const shown = screen.getByTestId('example');
+    expect(shown.closest('details')!.open).toBe(false);
+    expect(shown.closest('details')!.querySelector('summary')).toHaveTextContent('See it done, in a small example');
+    const lines = [...within(shown).getByRole('region', { name: 'What changes in .gitignore' }).querySelectorAll('[data-line]')];
+    expect(lines.map((l) => [l.getAttribute('data-line'), l.lastElementChild!.textContent])).toEqual([['kept', 'node_modules'], ['removed', 'As found: package-lock.json'], ['added', 'As advised: dist']]);
+    expect(within(shown).getByRole('region', { name: 'Its history, when it is found:' })).toHaveTextContent('Ana, 3 commits');
+    expect(screen.getByRole('link', { name: /^The rule: how sure it is/ })).toHaveAttribute('href', '/rules#dependency.missing-lockfile');
+    // A rule that is no more, or a server that does not say it yet
+    for (const none of [{ example: null }, {}]) {
+      rerender(<OpportunityDetail opportunity={{ ...makeOpportunity(), ...none }} onChanged={vi.fn()} />);
+      expect(screen.queryByTestId('example')).toBeNull();
+    }
+  });
+
   it('is titled by its page when it is the page, its parts one level up', () => {
     render(<OpportunityDetail titled opportunity={makeOpportunity()} />);
     expect(screen.queryByRole('heading', { name: 'Dependencies without a lockfile' })).toBeNull();

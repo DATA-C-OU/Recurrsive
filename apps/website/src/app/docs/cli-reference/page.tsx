@@ -1,6 +1,6 @@
 import { Code, DocPage, Section, Table } from '@/components/DocPage';
 import { COMMANDS, type Command } from '@/lib/references';
-import { pageMetadata } from '@/lib/pages';
+import { pageAt, pageMetadata } from '@/lib/pages';
 
 export const metadata = pageMetadata('/docs/cli-reference');
 
@@ -19,7 +19,7 @@ export default function CliReferencePage() {
   );
   return (
     <DocPage
-      path="/docs/cli-reference"
+      page={pageAt('/docs/cli-reference')}
       title="recurrsive"
       intro={
         <p>

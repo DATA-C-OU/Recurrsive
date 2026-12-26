@@ -38,8 +38,9 @@ const listed = [...new Set([...read('.env.example').matchAll(/^#? ?([A-Z][A-Z0-9
 /** The settings the code reads: `env.X`, `env['X']`, and a name given to what reads a number or a limit. */
 const readByCode = (() => {
   const found = new Set<string>();
+  // What a rule is shown with is code of nobody's: analyzers/src/examples holds it as text
   const code = (dir: string): string[] => readdirSync(join(ROOT, dir), { recursive: true, encoding: 'utf8' })
-    .filter((f) => /\.(ts|tsx|mjs)$/.test(f) && !/(^|\/)(node_modules|dist|\.next|__tests__)\//.test(f)).map((f) => join(dir, f));
+    .filter((f) => /\.(ts|tsx|mjs)$/.test(f) && !/(^|\/)(node_modules|dist|\.next|__tests__|examples)\//.test(f)).map((f) => join(dir, f));
   const sources = ['apps', 'packages'].flatMap((top) => readdirSync(join(ROOT, top)).map((name) => `${top}/${name}/src`)).filter((src) => existsSync(join(ROOT, src))).flatMap(code);
   for (const file of sources) {
     for (const [, named, asked, given] of read(file).matchAll(/\benv(?:\.|\[\s*['"])([A-Z][A-Z0-9_]+)|\benv: '([A-Z][A-Z0-9_]+)'|\b(?:numberFrom|limitFromEnv|variable)\('([A-Z][A-Z0-9_]+)'/g)) found.add((named ?? asked ?? given)!);

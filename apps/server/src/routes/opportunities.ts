@@ -7,10 +7,11 @@
  */
 
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { casesOf, InvalidTransitionError, OpportunityNotFoundError, rankingOf } from '@recurrsive/opportunities';
+import { exampleFor } from '@recurrsive/analyzers';
+import { casesOf, InvalidTransitionError, OpportunityNotFoundError, rankingOf, ruleOf } from '@recurrsive/opportunities';
 import type { OpportunityCases, OpportunityManager, Ranking } from '@recurrsive/opportunities';
 import type { Changed, ServerState } from '../state.js';
-import { gitHubSlug, type Opportunity } from '@recurrsive/core';
+import { gitHubSlug, type Opportunity, type RuleExample } from '@recurrsive/core';
 import { fixPrompt } from '@recurrsive/presentation';
 import type { OpportunityCategory, OpportunityStatus, Severity } from '@recurrsive/core';
 import { projectState } from '../project-states.js';
@@ -40,6 +41,8 @@ interface Fix { prompt: string; github: string | null }
 /** An opportunity as its page reads it. */
 interface OpportunityPage extends OpportunityCases {
   ranking: Ranking;
+  /** What its rule finds and advises, shown in the language of its first place; null when its rule is no more. */
+  example: RuleExample | null;
   /** What hands it to a coding agent; null when it is closed. */
   fix: Fix | null;
   /** The issue it is tracked in; null when it is not. */
@@ -53,7 +56,7 @@ async function inFull(state: ServerState, opportunity: Opportunity): Promise<Opp
   const source = await state.codeSource();
   const cases = casesOf(opportunity, state.getAnalysisCache()?.findings ?? [], source);
   const prompt = fixPrompt(opportunity, cases, source.commit);
-  return { ...withRanking(state.getOpportunities(), [opportunity])[0]!, ...cases, fix: prompt === null ? null : { prompt, github: source.repository ? gitHubSlug(source.repository) : null }, issue: link ? issueJson(link) : null };
+  return { ...withRanking(state.getOpportunities(), [opportunity])[0]!, ...cases, example: exampleFor(ruleOf(opportunity), opportunity.locations[0]?.file), fix: prompt === null ? null : { prompt, github: source.repository ? gitHubSlug(source.repository) : null }, issue: link ? issueJson(link) : null };
 }
 
 // ---------------------------------------------------------------------------

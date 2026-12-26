@@ -6,6 +6,7 @@
   "rules": [
    {
     "id": "ai.llm-call-without-timeout",
+    "page": "/docs/rules/ai/llm-call-without-timeout",
     "title": "LLM calls without a timeout",
     "severity": "medium",
     "precision": 0.8,
@@ -31,6 +32,7 @@
    },
    {
     "id": "ai.llm-call-without-output-cap",
+    "page": "/docs/rules/ai/llm-call-without-output-cap",
     "title": "LLM calls without an output token limit",
     "severity": "medium",
     "precision": 0.735,
@@ -57,6 +59,7 @@
    },
    {
     "id": "ai.unvalidated-structured-output",
+    "page": "/docs/rules/ai/unvalidated-structured-output",
     "title": "Model output parsed as JSON without schema validation",
     "severity": "medium",
     "precision": 0.7,
@@ -80,6 +83,7 @@
    },
    {
     "id": "ai.retired-model",
+    "page": "/docs/rules/ai/retired-model",
     "title": "Code references a retired model",
     "severity": "high",
     "precision": 0.95,
@@ -103,6 +107,7 @@
    },
    {
     "id": "ai.model-hardcoded-in-many-places",
+    "page": "/docs/rules/ai/model-hardcoded-in-many-places",
     "title": "Model identifier hard-coded across several files",
     "severity": "low",
     "precision": 0.95,
@@ -123,6 +128,7 @@
    },
    {
     "id": "ai.no-llm-observability",
+    "page": "/docs/rules/ai/no-llm-observability",
     "title": "Model calls are not observable",
     "severity": "medium",
     "precision": 0.727,
@@ -146,6 +152,7 @@
    },
    {
     "id": "ai.llm-call-unhandled",
+    "page": "/docs/rules/ai/llm-call-unhandled",
     "title": "LLM calls without error handling at the call site",
     "severity": "low",
     "precision": 0.5,
@@ -176,6 +183,7 @@
   "rules": [
    {
     "id": "security.hardcoded-credential",
+    "page": "/docs/rules/security/hardcoded-credential",
     "title": "Credentials committed to the repository",
     "severity": "critical",
     "precision": 0.9,
@@ -200,6 +208,7 @@
    },
    {
     "id": "security.sql-built-from-input",
+    "page": "/docs/rules/security/sql-built-from-input",
     "title": "SQL built from request input",
     "severity": "high",
     "precision": 0.6,
@@ -229,6 +238,7 @@
    },
    {
     "id": "security.request-chooses-server-url",
+    "page": "/docs/rules/security/request-chooses-server-url",
     "title": "Server requests to a URL the request chose",
     "severity": "high",
     "precision": 0.75,
@@ -258,6 +268,7 @@
    },
    {
     "id": "security.privileged-query-from-request",
+    "page": "/docs/rules/security/privileged-query-from-request",
     "title": "Request data reaches a client that bypasses access control",
     "severity": "high",
     "precision": 0.6,
@@ -288,6 +299,7 @@
    },
    {
     "id": "security.shell-command-from-input",
+    "page": "/docs/rules/security/shell-command-from-input",
     "title": "Shell commands built from dynamic input",
     "severity": "high",
     "precision": 0.7,
@@ -320,6 +332,7 @@
    },
    {
     "id": "security.dynamic-code-evaluation",
+    "page": "/docs/rules/security/dynamic-code-evaluation",
     "title": "Dynamic code evaluation",
     "severity": "high",
     "precision": 0.85,
@@ -348,6 +361,7 @@
    },
    {
     "id": "security.html-injection",
+    "page": "/docs/rules/security/html-injection",
     "title": "HTML injected from dynamic values",
     "severity": "medium",
     "precision": 0.577,
@@ -375,6 +389,7 @@
    },
    {
     "id": "security.tls-verification-disabled",
+    "page": "/docs/rules/security/tls-verification-disabled",
     "title": "TLS certificate verification disabled",
     "severity": "high",
     "precision": 0.95,
@@ -404,6 +419,7 @@
    },
    {
     "id": "security.insecure-random-token",
+    "page": "/docs/rules/security/insecure-random-token",
     "title": "Security tokens generated with Math.random()",
     "severity": "medium",
     "precision": 0.85,
@@ -431,6 +447,7 @@
    },
    {
     "id": "security.unpinned-ci-actions",
+    "page": "/docs/rules/security/unpinned-ci-actions",
     "title": "Third-party CI actions referenced by mutable tag",
     "severity": "medium",
     "precision": 0.87,
@@ -455,6 +472,7 @@
    },
    {
     "id": "security.container-runs-as-root",
+    "page": "/docs/rules/security/container-runs-as-root",
     "title": "Container image runs as root",
     "severity": "medium",
     "precision": 0.875,
@@ -479,6 +497,7 @@
    },
    {
     "id": "security.unpinned-base-image",
+    "page": "/docs/rules/security/unpinned-base-image",
     "title": "Container base image not pinned",
     "severity": "low",
     "precision": 0.95,
@@ -505,6 +524,7 @@
   "rules": [
    {
     "id": "reliability.http-call-without-timeout",
+    "page": "/docs/rules/reliability/http-call-without-timeout",
     "title": "Outbound HTTP calls without a timeout",
     "severity": "medium",
     "precision": 0.696,
@@ -534,6 +554,7 @@
    },
    {
     "id": "reliability.swallowed-error",
+    "page": "/docs/rules/reliability/swallowed-error",
     "title": "Errors silently swallowed",
     "severity": "medium",
     "precision": 0.679,
@@ -563,6 +584,7 @@
    },
    {
     "id": "reliability.silent-wait",
+    "page": "/docs/rules/reliability/silent-wait",
     "title": "Waits and retries that give up without saying so",
     "severity": "medium",
     "precision": 0.8,
@@ -585,6 +607,7 @@
    },
    {
     "id": "reliability.defect-prone-file",
+    "page": "/docs/rules/reliability/defect-prone-file",
     "title": "Files that keep needing fixes",
     "severity": "medium",
     "precision": 0.667,
@@ -604,6 +627,7 @@
    },
    {
     "id": "reliability.fix-missed-copy",
+    "page": "/docs/rules/reliability/fix-missed-copy",
     "title": "A fix that other copies of the code did not get",
     "severity": "medium",
     "precision": 0.65,
@@ -626,6 +650,7 @@
    },
    {
     "id": "reliability.client-function-called-on-server",
+    "page": "/docs/rules/reliability/client-function-called-on-server",
     "title": "Pages that call a browser function on the server",
     "severity": "high",
     "precision": 0.85,
@@ -655,6 +680,7 @@
   "rules": [
    {
     "id": "performance.sequential-await-in-loop",
+    "page": "/docs/rules/performance/sequential-await-in-loop",
     "title": "Independent async calls awaited one at a time",
     "severity": "low",
     "precision": 0.591,
@@ -681,6 +707,7 @@
    },
    {
     "id": "performance.blocking-work",
+    "page": "/docs/rules/performance/blocking-work",
     "title": "Work that holds the server's thread",
     "severity": "medium",
     "precision": 0.8,
@@ -711,6 +738,7 @@
   "rules": [
    {
     "id": "architecture.import-cycle",
+    "page": "/docs/rules/architecture/import-cycle",
     "title": "Circular dependencies between modules",
     "severity": "medium",
     "precision": 0.867,
@@ -734,6 +762,7 @@
    },
    {
     "id": "architecture.complex-function",
+    "page": "/docs/rules/architecture/complex-function",
     "title": "Functions too complex to change safely",
     "severity": "medium",
     "precision": 0.864,
@@ -758,6 +787,7 @@
    },
    {
     "id": "architecture.hotspot",
+    "page": "/docs/rules/architecture/hotspot",
     "title": "Complex code that changes often (hotspots)",
     "severity": "high",
     "precision": 0.833,
@@ -782,6 +812,7 @@
    },
    {
     "id": "architecture.change-coupling",
+    "page": "/docs/rules/architecture/change-coupling",
     "title": "Files that always change together",
     "severity": "low",
     "precision": 0.633,
@@ -806,6 +837,7 @@
    },
    {
     "id": "architecture.knowledge-concentration",
+    "page": "/docs/rules/architecture/knowledge-concentration",
     "title": "Code only one person changes",
     "severity": "low",
     "precision": 0.682,
@@ -830,6 +862,7 @@
    },
    {
     "id": "architecture.oversized-module",
+    "page": "/docs/rules/architecture/oversized-module",
     "title": "Oversized source files",
     "severity": "low",
     "precision": 0.9,
@@ -849,11 +882,12 @@
    },
    {
     "id": "architecture.copied-function",
+    "page": "/docs/rules/architecture/copied-function",
     "title": "The same function written in several files",
     "severity": "low",
     "precision": 0.85,
     "judged": false,
-    "basis": "In TypeScript, JavaScript, Python and Go. Functions and methods of 50 names, values and signs or more whose parameters and body are the same to the last one, in two product files or more, whatever each is called; comments, layout, trailing commas and the kind of quotes are left out. Functions that the same files share are one finding; one written inside another that is a copy is said with it. Copies that differ in a single name are not reported",
+    "basis": "In TypeScript, JavaScript, Python and Go. Functions and methods of 8 lines and 50 names, values and signs or more whose parameters and body are the same to the last one, in two product files or more, whatever each is called; comments, layout, trailing commas and the kind of quotes are left out. Functions that the same files share are one finding; one written inside another that is a copy is said with it. Copies that differ in a single name are not reported",
     "knownAs": [
      {
       "name": "duplicated code"
@@ -881,6 +915,7 @@
    },
    {
     "id": "architecture.unused-export",
+    "page": "/docs/rules/architecture/unused-export",
     "title": "Exported code nothing uses",
     "severity": "low",
     "precision": 0.933,
@@ -915,6 +950,7 @@
   "rules": [
    {
     "id": "dependency.known-vulnerability",
+    "page": "/docs/rules/dependency/known-vulnerability",
     "title": "Installed packages with known vulnerabilities",
     "severity": "medium",
     "precision": 0.95,
@@ -945,6 +981,7 @@
    },
    {
     "id": "dependency.undeclared-import",
+    "page": "/docs/rules/dependency/undeclared-import",
     "title": "Packages imported but not declared",
     "severity": "high",
     "precision": 0.85,
@@ -967,6 +1004,7 @@
    },
    {
     "id": "dependency.unused-runtime-dependency",
+    "page": "/docs/rules/dependency/unused-runtime-dependency",
     "title": "Runtime dependencies that nothing imports",
     "severity": "low",
     "precision": 0.789,
@@ -989,6 +1027,7 @@
    },
    {
     "id": "dependency.version-drift",
+    "page": "/docs/rules/dependency/version-drift",
     "title": "Same dependency at different versions across packages",
     "severity": "low",
     "precision": 0.962,
@@ -1008,6 +1047,7 @@
    },
    {
     "id": "dependency.missing-lockfile",
+    "page": "/docs/rules/dependency/missing-lockfile",
     "title": "Dependencies without a lockfile",
     "severity": "medium",
     "precision": 0.95,
@@ -1034,6 +1074,7 @@
   "rules": [
    {
     "id": "docs.missing-readme",
+    "page": "/docs/rules/docs/missing-readme",
     "title": "No README at the repository root",
     "severity": "medium",
     "precision": 0.99,
@@ -1050,6 +1091,7 @@
    },
    {
     "id": "docs.missing-security-policy",
+    "page": "/docs/rules/docs/missing-security-policy",
     "title": "No security policy",
     "severity": "low",
     "precision": 0.929,
@@ -1069,6 +1111,7 @@
    },
    {
     "id": "docs.undocumented-env-vars",
+    "page": "/docs/rules/docs/undocumented-env-vars",
     "title": "Environment variables written down nowhere",
     "severity": "low",
     "precision": 0.906,
@@ -1093,6 +1136,7 @@
    },
    {
     "id": "docs.unread-settings",
+    "page": "/docs/rules/docs/unread-settings",
     "title": "Settings written down that nothing reads",
     "severity": "low",
     "precision": 0.85,
@@ -1119,6 +1163,7 @@
   "rules": [
    {
     "id": "devex.no-ci",
+    "page": "/docs/rules/devex/no-ci",
     "title": "No continuous integration",
     "severity": "medium",
     "precision": 0.955,
@@ -1138,6 +1183,7 @@
    },
    {
     "id": "devex.no-tests",
+    "page": "/docs/rules/devex/no-tests",
     "title": "No automated tests",
     "severity": "high",
     "precision": 0.9,
@@ -1157,6 +1203,7 @@
    },
    {
     "id": "devex.ci-skips-tests",
+    "page": "/docs/rules/devex/ci-skips-tests",
     "title": "CI does not run the tests",
     "severity": "medium",
     "precision": 0.75,
@@ -1180,11 +1227,12 @@
   "rules": [
    {
     "id": "data.object-reconstruction-drops-fields",
+    "page": "/docs/rules/data/object-reconstruction-drops-fields",
     "title": "Object copies that omit fields of their type",
     "severity": "medium",
     "precision": 0.75,
     "judged": false,
-    "basis": "AST: a typed variable is initialized with an object literal whose local interface/type shape is known; at least three and at least 60% of its explicit properties copy matching properties from one locally inferred value of the same type, while one or more named fields of that type are omitted. Spreads, imported/unresolved types and unknown source types are excluded.",
+    "basis": "AST: an object is written where its type is said (a variable's, or what a function says it returns) and the shape of that type is known in the file; at least three and at least 60% of its explicit properties copy matching properties from one locally inferred value of the same type, while one or more named fields of that type are omitted. Spreads, imported/unresolved types and unknown source types are excluded.",
     "knownAs": [
      {
       "name": "lost field"
@@ -1202,6 +1250,7 @@
    },
    {
     "id": "data.failed-read-saved-over",
+    "page": "/docs/rules/data/failed-read-saved-over",
     "title": "Data that a failed read would erase",
     "severity": "medium",
     "precision": 0.75,
@@ -1225,6 +1274,7 @@
    },
    {
     "id": "data.destructive-migration",
+    "page": "/docs/rules/data/destructive-migration",
     "title": "Destructive schema migrations",
     "severity": "low",
     "precision": 0.818,
@@ -1254,6 +1304,7 @@
   "rules": [
    {
     "id": "ux.image-without-alt",
+    "page": "/docs/rules/ux/image-without-alt",
     "title": "Images without alternative text",
     "severity": "medium",
     "precision": 0.9,
@@ -1281,6 +1332,7 @@
    },
    {
     "id": "ux.click-handler-not-keyboard-accessible",
+    "page": "/docs/rules/ux/click-handler-not-keyboard-accessible",
     "title": "Clickable elements that keyboards cannot reach",
     "severity": "medium",
     "precision": 0.921,
@@ -1305,6 +1357,7 @@
    },
    {
     "id": "ux.anchor-without-href",
+    "page": "/docs/rules/ux/anchor-without-href",
     "title": "Links without a destination",
     "severity": "low",
     "precision": 0.8,
@@ -1336,6 +1389,7 @@
   "rules": [
    {
     "id": "api.mutating-endpoint-without-validation",
+    "page": "/docs/rules/api/mutating-endpoint-without-validation",
     "title": "Write endpoints without input validation",
     "severity": "medium",
     "precision": 0.618,
@@ -1362,6 +1416,7 @@
    },
    {
     "id": "api.duplicate-route",
+    "page": "/docs/rules/api/duplicate-route",
     "title": "Same route registered twice",
     "severity": "medium",
     "precision": 0.9,
@@ -1386,6 +1441,7 @@
    },
    {
     "id": "api.spec-drift",
+    "page": "/docs/rules/api/spec-drift",
     "title": "API description out of sync with the code",
     "severity": "medium",
     "precision": 0.7,

@@ -6,13 +6,15 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ANALYZER_DEFINITIONS, languagesRead } from '@recurrsive/analyzers';
+import { ANALYZER_DEFINITIONS, examplesOf as shownOf, languagesRead } from '@recurrsive/analyzers';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import ExamplePage from '@/app/example/page';
 import LimitsPage from '@/app/docs/limits/page';
 import RulesPage from '@/app/docs/rules/page';
-import { ANALYZERS, EXAMPLE, PROJECTS, RULES } from '@/lib/results';
+import { RulePage } from '@/components/RulePage';
+import { PAGES, rulePageOf } from '@/lib/pages';
+import { ANALYZERS, EXAMPLE, examplesOf, PROJECTS, RULES } from '@/lib/results';
 
 const AGAIN = 'run `pnpm build`, then apps/website/scripts/references.mjs and results.mjs';
 const PUBLIC = join(__dirname, '../../../public');
@@ -24,7 +26,7 @@ describe('what the site shows of the product', () => {
     expect(ANALYZERS, AGAIN).toEqual(ANALYZER_DEFINITIONS.map((a) => ({
       id: a.id, name: a.name, description: a.description,
       rules: a.rules.map((r) => ({
-        id: r.id, title: r.title, severity: r.severity, precision: r.precision, judged: r.judged !== undefined, basis: r.basis,
+        id: r.id, page: `/docs/rules/${r.id.replace('.', '/')}`, title: r.title, severity: r.severity, precision: r.precision, judged: r.judged !== undefined, basis: r.basis,
         // The address of an entry of a public catalog is held by core's own test
         knownAs: r.knownAs.map((name) => expect.objectContaining({ name })), why: r.rationale, fix: r.fix, languages: languagesRead(r) ?? null,
       })),
@@ -62,12 +64,32 @@ describe('what the site shows of the product', () => {
     const [first] = EXAMPLE.opportunities;
     expect(within(all[0]!).getByRole('region', { name: `Code at ${first!.cases[0]!.places[0]!.name}` })).toHaveTextContent('eval(req.body.preTax)');
     expect(all[0]).toHaveTextContent(first!.formula);
-    expect(within(all[0]!).getByRole('link', { name: first!.rule })).toHaveAttribute('href', `/docs/rules#${first!.rule}`);
+    expect(within(all[0]!).getByRole('link', { name: first!.rule })).toHaveAttribute('href', rulePageOf(first!.rule)!.path);
   });
 
   it('has an entry for every rule, reached by its id', () => {
     const { container } = render(<RulesPage />);
     for (const r of RULES) expect(container.querySelector(`[id="${r.id}"]`), r.id).toHaveTextContent(r.title);
+  });
+
+  it('shows of each rule the examples the product has, line by line, in every language', () => {
+    const signs: Record<string, string> = { removed: '-', added: '+', kept: ' ' };
+    for (const r of RULES) {
+      const drawn = examplesOf(r).map((e) => ({ ...e, files: e.files.map((f) => ({ file: f.file, change: f.lines.map((l) => signs[l.is]! + l.pieces.map((p) => p.text).join('')).join('\n') })) }));
+      expect(drawn, `${r.id}: ${AGAIN}`).toEqual(shownOf(r.id));
+      expect(drawn.length, r.id).toBeGreaterThan(0);
+    }
+  });
+
+  it('gives every rule a page: what it finds, what it advises, how it knows and how to leave it out', () => {
+    expect(PAGES.filter((p) => 'rule' in p).map((p) => p.path)).toEqual(RULES.map((r) => r.page));
+    const page = rulePageOf('architecture.hotspot')!;
+    render(<RulePage page={page} />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(page.rule.title);
+    expect(screen.getAllByRole('region', { name: /^The change to / }).length).toBeGreaterThan(0);
+    expect(screen.getByRole('region', { name: 'Its history, when it is found' })).toHaveTextContent('commits');
+    expect(document.body).toHaveTextContent('recurrsive-ignore architecture.hotspot -- the reason');
+    expect(screen.getAllByRole('link', { name: 'The rules' }).map((a) => a.getAttribute('href'))).toContain('/docs/rules');
   });
 
   it('counts in its limits what the catalog holds', () => {

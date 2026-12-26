@@ -1,14 +1,14 @@
 import Link from 'next/link';
 import { DocPage, Section, Table } from '@/components/DocPage';
 import { KEPT, SENT } from '@/lib/data-handling';
-import { pageMetadata } from '@/lib/pages';
+import { pageAt, pageMetadata } from '@/lib/pages';
 
 export const metadata = pageMetadata('/docs/your-data');
 
 export default function DataPage() {
   return (
     <DocPage
-      path="/docs/your-data"
+      page={pageAt('/docs/your-data')}
       title="What it sends, and what it keeps"
       intro={
         <p>

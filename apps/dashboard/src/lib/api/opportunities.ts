@@ -10,6 +10,7 @@
 import { apiFetch, apiFetchPage, query, seg, type Page } from './client';
 import type { Evidence, KnownName, PlaceWithCode, Severity, SourceLocation } from './analysis';
 import type { IssueLinkInfo } from './connections';
+import type { RuleExample } from './settings';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -211,6 +212,8 @@ export interface OpportunityCases {
 }
 
 export interface OpportunityWithCases extends Opportunity, OpportunityCases {
+  /** What its rule finds and advises, shown in the language of its first place. Null when its rule is no more; absent from a server before it was served. */
+  example?: RuleExample | null;
   /** What hands it to a coding agent: the prompt, and `owner/name` of its repository when it is on GitHub. Null when it is closed. */
   fix: { prompt: string; github: string | null } | null;
 }

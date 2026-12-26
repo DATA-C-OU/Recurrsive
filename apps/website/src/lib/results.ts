@@ -1,11 +1,13 @@
 /**
  * What the product said when it was run (scripts/results.mjs writes it): the
- * example, the projects measured and the catalog of the rules. Every number
+ * example, the projects measured, the catalog of the rules and what each finds
+ * and advises in an example. Every number
  * and every line of code the site shows of the product comes from here.
  */
 
 import results from '@/data/results.json';
 import catalog from '@/data/rules.json';
+import examples from '@/data/examples.json';
 
 /** A piece of a line of code, with what it is when it has a color of its own. */
 export interface Piece {
@@ -43,8 +45,27 @@ export interface ShownOpportunity {
   cases: Array<{ statement: string; places: Place[] }>;
 }
 
+/** A line of a change: what becomes of it, and its pieces. */
+export interface ChangedLine {
+  /** Its number, where the change is of a file that has more. */
+  n?: number;
+  is: string;
+  pieces: Piece[];
+}
+
+/** What a rule finds and what it advises, as the change to a small project that the rule itself checked. */
+export interface RuleExample {
+  language: string;
+  files: Array<{ file: string; lines: ChangedLine[] }>;
+  /** What the git history says, for a rule that reads it, and what it says once it is settled. */
+  history?: string;
+  later?: string;
+}
+
 export interface Rule {
   id: string;
+  /** The address of its own page. */
+  page: string;
   title: string;
   severity: string;
   precision: number;
@@ -65,6 +86,9 @@ export const PROJECTS = results.projects;
 export const ANALYZERS: ReadonlyArray<{ id: string; name: string; description: string; rules: Rule[] }> = catalog;
 
 export const RULES = ANALYZERS.flatMap((a) => a.rules);
+const EXAMPLES: Readonly<Record<string, readonly RuleExample[]>> = examples;
+/** A rule's examples, one for each language it reads. */
+export const examplesOf = (rule: Rule): readonly RuleExample[] => EXAMPLES[rule.id] ?? [];
 export const JUDGED = RULES.filter((r) => r.judged).length;
 
 /** "24 December 2026". */

@@ -55,6 +55,11 @@ Add it to its domain's list in `src/rules/` (`ai.ts`, `security.ts`,
 and effort model, and test it on facts that should and should not fire
 (`src/__tests__/`).
 
+Each rule is shown in an example for each language it reads
+(`evaluation/examples/<rule-id>.md` in the repository), checked by the rule
+itself: `examplesOf(ruleId)`, or `exampleFor(ruleId, file)` for the one in a
+file's language.
+
 ## License
 
 [Apache-2.0](../../LICENSE)

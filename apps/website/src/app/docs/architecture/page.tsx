@@ -1,12 +1,12 @@
 import { Code, DocPage, Section } from '@/components/DocPage';
-import { pageMetadata } from '@/lib/pages';
+import { pageAt, pageMetadata } from '@/lib/pages';
 
 export const metadata = pageMetadata('/docs/architecture');
 
 export default function ArchitecturePage() {
   return (
     <DocPage
-      path="/docs/architecture"
+      page={pageAt('/docs/architecture')}
       title="One deterministic pipeline"
       intro={<p>The CLI, the server and the MCP server all run the same function on the same input, so a finding means the same thing everywhere and re-running gives identical results.</p>}
     >

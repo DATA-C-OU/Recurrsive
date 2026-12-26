@@ -4,7 +4,7 @@
  * and are exercised against the real server by the tests of apps/mcp.
  */
 
-import type { GateVerdict, Opportunity } from '@recurrsive/core';
+import type { GateVerdict, Opportunity, RuleExample } from '@recurrsive/core';
 import type { CoverageReport, FoundByRule, ProductionSignals, ProjectInbox, ProjectStanding } from '@recurrsive/engine';
 import type { OpportunityCases } from '@recurrsive/opportunities';
 
@@ -130,6 +130,11 @@ export interface ServerRule {
   languages: string[] | null;
   enabled: boolean;
   found: Array<Omit<FoundByRule, 'rule'> & { project: { id: string; name: string; slug: string } }>;
+}
+
+/** GET /api/v1/rules/:id: one rule, and what it finds and advises, shown in each language it reads. */
+export interface ServerRuleInFull extends ServerRule {
+  examples: RuleExample[];
 }
 
 /** GET /api/v1/production (apps/server/src/routes/production.ts): where a project's metrics are read, and the latest read. */

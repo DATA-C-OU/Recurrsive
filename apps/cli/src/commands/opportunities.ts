@@ -17,7 +17,7 @@ import type { OpportunityCategory, OpportunityStatus, Opportunity } from '@recur
 import { evidenceLines, hoursSaid, namesOf, OPPORTUNITY_KINDS, placeName, plural, counted } from '@recurrsive/core';
 import { readStoredCode } from '@recurrsive/engine';
 import { debateLine, debateRoundLines, EXPLANATION_ATTRIBUTION, fixPrompt, problemStatements, readingLine } from '@recurrsive/presentation';
-import { casesOf, OpportunityManager, priorityFormula, rankingOf, type OpportunityCases, type Ranking } from '@recurrsive/opportunities';
+import { casesOf, OpportunityManager, priorityFormula, rankingOf, ruleOf, type OpportunityCases, type Ranking } from '@recurrsive/opportunities';
 import { loadConfig } from '../config/loader.js';
 import { OTHER_ENGINE_NOTE, madeByAnotherEngine, readAnalysisSummary, readFindings } from '../local/analysis-output.js';
 import {
@@ -150,7 +150,7 @@ function printBasis(opp: Opportunity, ranking?: Ranking): void {
   row('Impact', impactText(opp.expected_impact));
   // The fix's risk, said as the fix's: the severity above is the problem's
   row('Fix risk', `${opp.risk.level}. ${[opp.risk.description, ...opp.risk.mitigations].filter(Boolean).join(' ')}`);
-  row('Rule', opp.reasoning.proposer.replace(/^rule:/, ''));
+  row('Rule', `${ruleOf(opp)}  ${dim(`with an example: recurrsive rules ${ruleOf(opp)}`)}`);
   if (opp.known_as) row('Also called', namesOf(opp.known_as));
 
   header('How a Fix Is Verified');

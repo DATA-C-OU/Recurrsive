@@ -26,6 +26,7 @@ const rule = (id: string, analyzer: string, analyzer_name: string, severity: str
 const found = (name: string, state: FoundInProject['state'], places = 0): FoundInProject => ({ project: { id: name, slug: name, name }, opportunity: `o-${name}`, state, places });
 
 const RULES = [rule('security.sql', 'security', 'Security', 'critical'), rule('security.ssrf', 'security', 'Security', 'high', false), rule('docs.env', 'docs', 'Documentation', 'low')];
+const EXAMPLES = [{ language: 'TypeScript', files: [{ file: 'src/a.ts', change: '-run(input)\n+run(known)' }] }, { language: 'Go', files: [{ file: 'a.go', change: ' package main' }] }];
 const sent: { url: string; method: string; body: unknown }[] = [];
 
 function serve({ refuseRule = false, rules = RULES } = {}) {
@@ -47,6 +48,8 @@ function serve({ refuseRule = false, rules = RULES } = {}) {
     if (url.startsWith('/api/v1/rules/') && method === 'PUT') {
       return Promise.resolve(refuseRule ? jsonResponse({ error: 'Forbidden', message: 'Only an admin can switch rules' }, 403) : jsonResponse({ data: { id: url.split('/').pop(), enabled: body.enabled, disabled: [] } }));
     }
+    if (url.startsWith('/api/v1/rules/') && url.endsWith('security.sql')) return Promise.resolve(jsonResponse({ data: { ...rules[0], examples: EXAMPLES } }));
+    if (url.startsWith('/api/v1/rules/')) return Promise.resolve(jsonResponse({ error: 'Not Found', message: 'No rule has that id' }, 404));
     const projects = answerProjects(url);
     if (projects) return Promise.resolve(projects);
     if (url.startsWith('/api/v1/rules')) return Promise.resolve(jsonResponse({ data: rules, total: rules.length }));
@@ -88,6 +91,33 @@ describe('Rules page', () => {
     expect(screen.getByRole('switch', { name: 'Run the rule Rule security.sql' })).toBeInTheDocument();
     fireEvent.change(here, { target: { value: 'nothing' } });
     expect(screen.getAllByRole('switch', { name: /^Run the rule / }).map((s) => s.getAttribute('aria-label'))).toEqual(['Run the rule Rule security.ssrf']);
+  });
+
+  it('shows what a rule finds and advises once it is opened, a language at a time, and says when that cannot be read', async () => {
+    serve();
+    render(<RulesPage />, { wrapper: ProjectsProvider });
+    const [sql, ssrf] = (await screen.findAllByRole('group')).filter((d) => d.tagName === 'DETAILS') as HTMLDetailsElement[];
+    const asked = () => fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/v1/rules/')).length;
+    expect(asked()).toBe(0);
+    const open = (row: HTMLDetailsElement) => { row.open = true; fireEvent(row, new Event('toggle')); };
+    open(sql!);
+    expect(await within(sql!).findByRole('region', { name: 'What changes in src/a.ts' })).toHaveTextContent('As found: run(input)');
+    fireEvent.click(within(sql!).getByRole('button', { name: 'Go' }));
+    expect(within(sql!).getByRole('region', { name: 'What changes in a.go' })).toBeInTheDocument();
+    expect(within(sql!).queryByRole('region', { name: 'What changes in src/a.ts' })).toBeNull();
+    expect(asked()).toBe(1);
+    open(ssrf!);
+    expect(await within(ssrf!).findByText('Its example could not be read: No rule has that id')).toBeInTheDocument();
+  });
+
+  it('opens the rule a link leads to', async () => {
+    window.location.hash = '#security.ssrf';
+    serve();
+    render(<RulesPage />, { wrapper: ProjectsProvider });
+    await screen.findByText('Rule security.ssrf');
+    expect((document.getElementById('security.ssrf') as HTMLDetailsElement).open).toBe(true);
+    expect((document.getElementById('security.sql') as HTMLDetailsElement).open).toBe(false);
+    window.location.hash = '';
   });
 
   it('switches an analyzer through the analysis settings, and keeps one running', async () => {

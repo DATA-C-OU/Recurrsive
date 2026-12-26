@@ -2,10 +2,12 @@
  * The site's pages, once. What a page is called and what it says it holds is
  * read from here by the page itself, the sitemap, the documentation's
  * navigation and index, the footer and `/llms.txt`, so a page added here is
- * found everywhere, by a person and by an assistant.
+ * found everywhere, by a person and by an assistant. Each rule has a page of
+ * its own, made from the catalog.
  */
 
 import type { Metadata } from 'next';
+import { RULES, type Rule } from './results';
 
 /** The parts of the documentation, in the order they are read. */
 export const DOC_GROUPS = ['Start', 'Reference', 'Run it', 'Know it'] as const;
@@ -42,22 +44,42 @@ const LIST = [
   { path: '/contact', title: 'Contact', says: 'Report a bug, ask a question, report a vulnerability in private, or contribute.', priority: 0.6 },
 ] as const satisfies readonly SitePage[];
 
-/** The address of a page of the site. */
+/** The address of a page that is written, one by one. */
 export type PagePath = (typeof LIST)[number]['path'];
 
 /** A page of the site, by an address the site has. */
 export type ListedPage = SitePage & { readonly path: PagePath };
 
+/** A rule's own page: one entry of the rules, drawn as every other. */
+export interface RulePage extends SitePage { readonly of: '/docs/rules'; readonly rule: Rule }
+
+/** The first sentence, without the marks that say what is code: what a list or a search engine shows of a page. */
+const firstSentence = (words: string): string => (/^[^]+?[.!?](?=\s|$)/.exec(words)?.[0] ?? words).replaceAll('`', '');
+
+const RULE_PAGES: readonly RulePage[] = RULES.map((rule) => ({ path: rule.page, title: rule.title, says: firstSentence(rule.why), priority: 0.5, often: true, of: '/docs/rules', rule }));
+
+/** The pages that are written, without the rules' own. */
+export const WRITTEN: readonly ListedPage[] = LIST;
+
 /** Every page of the site. */
-export const PAGES: readonly ListedPage[] = LIST;
+export const PAGES: ReadonlyArray<ListedPage | RulePage> = [...LIST, ...RULE_PAGES];
 
 /** The documentation's own pages, without its index, as they are read one after the other. */
-export const DOCS: readonly ListedPage[] = PAGES.filter((p) => p.group !== undefined);
+export const DOCS: readonly ListedPage[] = WRITTEN.filter((p) => p.group !== undefined);
 
-/** A page of the list. */
+/** A page that is written. */
 export function pageAt(path: PagePath): ListedPage {
-  return PAGES.find((p) => p.path === path) ?? LIST[0];
+  return WRITTEN.find((p) => p.path === path) ?? LIST[0];
 }
+
+/** The page of a rule, by its address or by the rule's id. */
+export const rulePageOf = (pathOrId: string): RulePage | undefined => RULE_PAGES.find((p) => p.path === pathOrId || p.rule.id === pathOrId);
+
+/** Where a rule stands on the site; the list of them all for one the product no longer has. */
+export const ruleAddress = (id: string): string => rulePageOf(id)?.path ?? '/docs/rules';
+
+/** The pages a page of the documentation stands among, in the order they are read. */
+export const amongst = (page: ListedPage | RulePage): ReadonlyArray<ListedPage | RulePage> => ('rule' in page ? RULE_PAGES : DOCS);
 
 /** Where a page is read as Markdown: its address with `.md` after it. */
 export const markdownPath = (path: string): string => (path === '/' ? '/index.md' : `${path}.md`);
@@ -67,12 +89,12 @@ export const markdownPath = (path: string): string => (path === '/' ? '/index.md
  * its name and its sentence from the list, its own address as the canonical
  * one, and where it is read as Markdown.
  */
-export function pageMetadata(path: PagePath, more: Metadata = {}): Metadata {
-  const page = pageAt(path);
+export function pageMetadata(at: PagePath | RulePage, more: Metadata = {}): Metadata {
+  const page = typeof at === 'string' ? pageAt(at) : at;
   return {
-    title: page.group ? `${page.title} · Docs` : page.title,
+    title: 'rule' in page ? `${page.title} · Rules` : page.group ? `${page.title} · Docs` : page.title,
     description: page.says,
-    alternates: { canonical: path, types: { 'text/markdown': markdownPath(path) } },
+    alternates: { canonical: page.path, types: { 'text/markdown': markdownPath(page.path) } },
     ...more,
   };
 }

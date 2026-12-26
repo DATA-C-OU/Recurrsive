@@ -32,7 +32,9 @@ describe('the version of the code behind a kept result', () => {
   it('of findings: every rule, every reader of code and what builds opportunities; not what judges, orders or words them', () => {
     const { modules } = now.findings;
     const under = (dir: string) => readdirSync(resolve(PACKAGES, dir), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts') && !f.includes('__tests__') && !/(^|\/)index\.ts$/.test(f)).map((f) => `${dir}/${f}`);
-    expect(under('analyzers/src').filter((m) => !modules.includes(m))).toEqual([]);
+    // An example shows what a rule finds, and changes nothing of it
+    expect(under('analyzers/src').filter((m) => !m.startsWith('analyzers/src/examples/') && !modules.includes(m))).toEqual([]);
+    expect(modules.filter((m) => m.startsWith('analyzers/src/examples/'))).toEqual([]);
     expect(under('engine/src/extract').filter((m) => !modules.includes(m))).toEqual([]);
     for (const module of ['engine/src/pipeline.ts', 'engine/src/suppressions.ts', 'engine/src/project-config.ts', 'engine/src/vulnerabilities.ts', 'opportunities/src/builder.ts', 'opportunities/src/ranking.ts', 'core/src/file-kinds.ts']) expect(modules).toContain(module);
     for (const module of ['engine/src/inbox.ts', 'engine/src/gate.ts', 'engine/src/change.ts', 'opportunities/src/sarif.ts', 'opportunities/src/cases.ts', 'opportunities/src/outcomes.ts', 'core/src/utils/logger.ts']) expect(modules).not.toContain(module);

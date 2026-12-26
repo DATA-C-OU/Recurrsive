@@ -135,7 +135,7 @@ Server-backed (role needed on the server):
 | `get_gate` | Whether the project passes its gate as it stands, with the decisions recorded on the server: the verdict, what fails it and what warns, and the rules in force at its latest analysis | viewer |
 | `list_server_findings` | What the latest analysis found, by severity, category, health dimension, rule or where (`path`), each with what it says and its places | viewer |
 | `get_server_health` | The health index and its formula, each dimension's score with what takes points off it, and what the analysis checked | viewer |
-| `list_server_rules` | What the analyses ask of code, by category and language, and what each rule found; with `rule`, that one in full: how sure it is and from what, why it matters, how it is fixed | viewer |
+| `list_server_rules` | What the analyses ask of code, by category and language, and what each rule found; with `rule`, that one in full: how sure it is and from what, why it matters, how it is fixed, and an example in each language it reads | viewer |
 | `get_server_production` | What was last read from the project's production metrics: the alerts, which fire, and the AI spend measured | viewer |
 | `map_server_project` | How the project is made: its parts, what each imports of the others, the circles among them, and how many open opportunities each holds | viewer |
 | `get_server_entity` | One file, function, endpoint, package or model of the project, and what it is connected to, a kind at a time | viewer |

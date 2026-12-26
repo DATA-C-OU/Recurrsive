@@ -8,13 +8,33 @@
  * line under what it is a detail of (`More`).
  */
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { ChevronRight } from 'lucide-react';
 import clsx from 'clsx';
 
 /** What says that a row opens, and that it is open. */
 function Turn({ className }: { className?: string }) {
   return <ChevronRight className={clsx('shrink-0 transition-transform group-open:rotate-90', className)} aria-hidden="true" />;
+}
+
+/**
+ * What a link to `id` opens, and brings to the top: a row is drawn after what
+ * it shows was read, when the browser has already looked for it.
+ */
+export function useOpenIfAsked(id: string | undefined): RefObject<HTMLDetailsElement | null> {
+  const row = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!id) return;
+    const openIfAsked = () => {
+      if (window.location.hash !== `#${id}` || !row.current) return;
+      row.current.open = true;
+      row.current.scrollIntoView();
+    };
+    openIfAsked();
+    window.addEventListener('hashchange', openIfAsked);
+    return () => window.removeEventListener('hashchange', openIfAsked);
+  }, [id]);
+  return row;
 }
 
 /** One row that opens. A link to its `id` opens it. */
@@ -29,16 +49,7 @@ export function Opens({ id, summary, open = false, onOpen, className, children, 
   children: ReactNode;
   'data-testid'?: string;
 }) {
-  const row = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    if (!id) return;
-    const openIfAsked = () => {
-      if (window.location.hash === `#${id}` && row.current) row.current.open = true;
-    };
-    openIfAsked();
-    window.addEventListener('hashchange', openIfAsked);
-    return () => window.removeEventListener('hashchange', openIfAsked);
-  }, [id]);
+  const row = useOpenIfAsked(id);
   return (
     <details ref={row} id={id} open={open} onToggle={onOpen && ((e) => { if (e.currentTarget.open) onOpen(); })} className={clsx('group scroll-mt-20 rounded-lg border border-edge bg-surface', className)} {...rest}>
       <summary className="flex cursor-pointer list-none items-start gap-2 rounded-lg px-3 py-2 text-sm text-ink hover:bg-raised [&::-webkit-details-marker]:hidden">

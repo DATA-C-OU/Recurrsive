@@ -134,6 +134,13 @@ describe('outcome verification loop', () => {
     expect(rules.length).toBeGreaterThan(30);
     expect(rules.every((r) => r.enabled && r.precision > 0 && r.basis.length > 0)).toBe(true);
 
+    // One in full, with an example in each language it reads; and none where there is no such rule
+    const one = (await app.inject({ method: 'GET', url: '/api/v1/rules/architecture.import-cycle', headers: auth })).json().data as { examples: Array<{ language: string; files: unknown[] }> };
+    expect(one).toMatchObject(rules.find((r) => r.id === 'architecture.import-cycle')!);
+    expect(one.examples.map((e) => [e.language, e.files.length > 0])).toEqual([['TypeScript', true], ['Python', true]]);
+    const none = await app.inject({ method: 'GET', url: '/api/v1/rules/not.a-rule', headers: auth });
+    expect([none.statusCode, none.json().message]).toEqual([404, 'No rule has the id "not.a-rule"; GET /api/v1/rules lists them.']);
+
     const off = await app.inject({ method: 'PUT', url: '/api/v1/rules/architecture.import-cycle', headers: auth, payload: { enabled: false } });
     expect(off.statusCode, off.body).toBe(200);
     expect((await app.inject({ method: 'PUT', url: '/api/v1/rules/not.a-rule', headers: auth, payload: { enabled: false } })).statusCode).toBe(404);

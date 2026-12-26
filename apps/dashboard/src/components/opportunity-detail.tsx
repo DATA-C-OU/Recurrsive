@@ -18,8 +18,9 @@ import { Cases, Reading, someClosed } from '@/components/cases';
 import { placeName, PlaceText } from '@/components/code-block';
 import { keyShown, moveKey, moveLabel, RejectForm, sayDecided, takeBack } from '@/components/decide';
 import { EvidenceCommits } from '@/components/evidence-commits';
+import { Example } from '@/components/example';
 import { FixWith } from '@/components/fix-with';
-import { Opens, Rows, RowSummary } from '@/components/opens';
+import { More, Opens, Rows, RowSummary } from '@/components/opens';
 import { Steps } from '@/components/steps';
 import {
   CLOSED_STATUSES,
@@ -365,6 +366,12 @@ function HowToFix({ opportunity: o }: { opportunity: Opportunity & Partial<Oppor
           </ol>
         </div>
       )}
+      {o.example && (
+        <More className="mt-3 text-sm" summary="See it done, in a small example">
+          <p className="max-w-[var(--rc-reading-max)] pb-1 text-muted">Not this project&apos;s code: what the rule finds (−) and what it advises (+), as the rule itself reads them.</p>
+          <Example example={o.example} />
+        </More>
+      )}
       {o.fix && <FixWith {...o.fix} />}
     </>
   );
@@ -542,6 +549,7 @@ function RecordRow({ opportunity: o }: { opportunity: Opportunity }) {
   const href = useProjectHref();
   return (
     <Opens summary={<RowSummary name="Rule"><code className="wrap-anywhere">{o.reasoning.proposer.replace(/^rule:/, '')}</code></RowSummary>}>
+      <p className="text-sm"><Link href={`/rules#${ruleOf(o)}`} className="text-link">The rule: how sure it is and from what, and what it found in every project here</Link></p>
       <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-sm">
         <dt className="text-muted">ID</dt>
         <dd className="min-w-0"><code className="wrap-anywhere">{o.id}</code></dd>

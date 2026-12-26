@@ -21,7 +21,7 @@ describe('what the search finds', () => {
     const at = ENTRIES.map((e) => e.at);
     expect(new Set(at).size).toBe(at.length);
     for (const p of PAGES) expect(at).toContain(p.path);
-    for (const r of RULES) expect(at).toContain(`/docs/rules#${r.id}`);
+    for (const r of RULES) expect(at).toContain(r.page);
     for (const c of COMMANDS.commands) expect(at).toContain(`/docs/cli-reference#${c.name.split('|')[0]}`);
     for (const t of MCP.tools) expect(at).toContain(`/docs/mcp#${t.name}`);
     expect(at.filter((a) => a.startsWith('/docs/api-reference#')).length).toBeGreaterThan(OPERATIONS.length);
@@ -34,7 +34,7 @@ describe('what the search finds', () => {
     expect(first('check_change')).toBe('/docs/mcp#check_change');
     expect(first('POST /api/v1/analyze')).toBe('/docs/api-reference#post-api-v1-analyze');
     // A rule by its id: what the rules say of it, and the real result it found
-    for (const r of RULES) expect(find(r.id).slice(0, 2).map((f) => f.at), r.id).toContain(`/docs/rules#${r.id}`);
+    for (const r of RULES) expect(find(r.id).slice(0, 2).map((f) => f.at), r.id).toContain(r.page);
     expect(find('zzqx')).toEqual([]);
     expect(find('  ')).toEqual([]);
     expect(find('recurrsive').length).toBeLessThanOrEqual(20);
@@ -45,13 +45,13 @@ describe('what the search finds', () => {
     ['what does it cost', '/#pricing'],
     ['pricing', '/#pricing'],
     ['license', '/#pricing'],
-    ['sql injection', '/docs/rules#security.sql-built-from-input'],
-    ['ssrf', '/docs/rules#security.request-chooses-server-url'],
-    ['xss', '/docs/rules#security.html-injection'],
-    ['idor', '/docs/rules#security.privileged-query-from-request'],
-    ['CWE-89', '/docs/rules#security.sql-built-from-input'],
-    ['n+1', '/docs/rules#performance.sequential-await-in-loop'],
-    ['bus factor', '/docs/rules#architecture.knowledge-concentration'],
+    ['sql injection', '/docs/rules/security/sql-built-from-input'],
+    ['ssrf', '/docs/rules/security/request-chooses-server-url'],
+    ['xss', '/docs/rules/security/html-injection'],
+    ['idor', '/docs/rules/security/privileged-query-from-request'],
+    ['CWE-89', '/docs/rules/security/sql-built-from-input'],
+    ['n+1', '/docs/rules/performance/sequential-await-in-loop'],
+    ['bus factor', '/docs/rules/architecture/knowledge-concentration'],
     ['how do I suppress a finding', '/docs/getting-started#suppress-a-finding'],
     ['pull request check', '/docs/getting-started#4-gate-pull-requests-in-ci'],
     ['--fail-on', '/docs/cli-reference#gate'],

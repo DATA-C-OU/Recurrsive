@@ -128,6 +128,23 @@ export async function getRules(): Promise<Rule[]> {
   return (await apiFetchPage<Rule>('/api/v1/rules')).data;
 }
 
+/** What a rule finds and what it advises, shown: a small project as the change from the one to the other, checked by the rule itself. */
+export interface RuleExample {
+  /** What it is written in, as a person says it: `TypeScript`, `Dockerfile`. */
+  language: string;
+  /** Each file whole, a line of a diff each: `-` as found, `+` as advised, a space for what stays. */
+  files: Array<{ file: string; change: string }>;
+  /** What the git history says, for a rule that reads it. */
+  history?: string;
+  /** What the history says once it is settled, where that takes time. */
+  later?: string;
+}
+
+/** `GET /api/v1/rules/:id` — one rule, with an example in each language it reads. */
+export function getRule(id: string): Promise<Rule & { examples: RuleExample[] }> {
+  return apiFetch(`/api/v1/rules/${seg(id)}`);
+}
+
 /** `PUT /api/v1/rules/:id` (admin) — enable or disable a rule for the next analysis. */
 export function setRuleEnabled(id: string, enabled: boolean): Promise<{ id: string; enabled: boolean; disabled: string[] }> {
   return apiFetch(`/api/v1/rules/${seg(id)}`, { method: 'PUT', body: { enabled } });

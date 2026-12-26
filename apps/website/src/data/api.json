@@ -5221,6 +5221,36 @@
      ]
     },
     {
+     "method": "GET",
+     "path": "/api/v1/rules/:id",
+     "role": "viewer",
+     "says": "One rule, as the list has it, and an example of it in each language it reads: the change from what it finds to what it advises, checked by the rule itself.",
+     "query": [],
+     "body": [],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "data",
+         "takes": "RuleInFull",
+         "required": true
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 404,
+       "media": [],
+       "fields": [],
+       "codes": []
+      }
+     ]
+    },
+    {
      "method": "PUT",
      "path": "/api/v1/rules/:id",
      "role": "admin",
@@ -11874,6 +11904,12 @@
      "required": true
     },
     {
+     "name": "example",
+     "takes": "RuleExample or null",
+     "required": true,
+     "says": "What its rule finds and advises, shown in the language of its first place; null when its rule is no more."
+    },
+    {
      "name": "fix",
      "takes": "Fix or null",
      "required": true,
@@ -13227,6 +13263,47 @@
    ]
   },
   {
+   "name": "RuleExample",
+   "says": "What a rule finds, and the same project done as it advises: checked by the rule itself (evaluation/examples, scripts/examples.mjs), so what a person is shown is what the product does.",
+   "of": [],
+   "fields": [
+    {
+     "name": "language",
+     "takes": "text",
+     "required": true,
+     "says": "What it is written in, as a person says it: `TypeScript`, `Dockerfile`."
+    },
+    {
+     "name": "files",
+     "takes": "list of objects",
+     "required": true,
+     "says": "Each file, whole, as the change is from what the rule finds to what it advises: a line of a diff each (`-` as found, `+` as advised, a space for what stays)."
+    },
+    {
+     "name": "files[].file",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "files[].change",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "history",
+     "takes": "text",
+     "required": false,
+     "says": "What the git history says, for a rule that reads it: who, how many commits, of what."
+    },
+    {
+     "name": "later",
+     "takes": "text",
+     "required": false,
+     "says": "What the history says once it is settled, where that takes time."
+    }
+   ]
+  },
+  {
    "name": "RuleFound",
    "says": "A rule that found something: what it is called, and how many findings and places it has.",
    "of": [],
@@ -13249,6 +13326,123 @@
     {
      "name": "places",
      "takes": "number",
+     "required": true
+    }
+   ]
+  },
+  {
+   "name": "RuleInFull",
+   "says": "A rule in full: what the list says of it, and what it finds and advises, shown.",
+   "of": [],
+   "fields": [
+    {
+     "name": "id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "analyzer",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "analyzer_name",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "title",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "known_as",
+     "takes": "list of KnownName",
+     "required": true
+    },
+    {
+     "name": "category",
+     "takes": "architecture, performance, security, cost, ai_quality, reliability, ux, accessibility, privacy, compliance, developer_experience, product, data, documentation or infrastructure",
+     "required": true
+    },
+    {
+     "name": "severity",
+     "takes": "critical, high, medium, low or info",
+     "required": true
+    },
+    {
+     "name": "precision",
+     "takes": "number",
+     "required": true
+    },
+    {
+     "name": "stated_precision",
+     "takes": "number",
+     "required": true
+    },
+    {
+     "name": "judged",
+     "takes": "Judged or null",
+     "required": true
+    },
+    {
+     "name": "basis",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "rationale",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "fix",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "effort",
+     "takes": "object",
+     "required": true
+    },
+    {
+     "name": "effort.baseHours",
+     "takes": "number",
+     "required": true
+    },
+    {
+     "name": "effort.perOccurrenceHours",
+     "takes": "number",
+     "required": true
+    },
+    {
+     "name": "quantifiable_with",
+     "takes": "list of text",
+     "required": true
+    },
+    {
+     "name": "languages",
+     "takes": "list of text or null",
+     "required": true
+    },
+    {
+     "name": "when_asked",
+     "takes": "true or false",
+     "required": true
+    },
+    {
+     "name": "enabled",
+     "takes": "true or false",
+     "required": true
+    },
+    {
+     "name": "found",
+     "takes": "list of FoundInProject",
+     "required": true
+    },
+    {
+     "name": "examples",
+     "takes": "list of RuleExample",
      "required": true
     }
    ]

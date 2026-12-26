@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import type { FactLocation, ObjectReconstructionFact } from '@recurrsive/core';
-import { declarationOf, type Binding } from './ts-syntax.js';
+import { declarationOf, functionAround, type Binding } from './ts-syntax.js';
 
 interface TypeInfo {
   name: string;
@@ -23,7 +23,8 @@ interface ReconstructionContext {
 interface NamedAssignments {
   target: TypeInfo;
   shape: Set<string>;
-  properties: readonly ts.PropertyAssignment[];
+  /** `name: value`, and `name` alone for a value of that name. */
+  properties: ReadonlyArray<ts.PropertyAssignment | ts.ShorthandPropertyAssignment>;
   names: string[];
 }
 
@@ -288,17 +289,30 @@ function copiedProperty(expression: ts.Expression): { source: string; field: str
   return { source: node.expression.text, field: node.name.text };
 }
 
-function namedAssignments(node: ts.Node, declarations: Declarations): NamedAssignments | undefined {
-  if (!ts.isVariableDeclaration(node) || !node.initializer || !ts.isObjectLiteralExpression(node.initializer)) return undefined;
+/** An object written where its type is said: a variable's, or what a function that says what it gives returns. */
+function typedObject(node: ts.Node): { type: ts.TypeNode | undefined; object: ts.ObjectLiteralExpression } | undefined {
+  const [type, value] = ts.isVariableDeclaration(node) ? [node.type, node.initializer]
+    : ts.isReturnStatement(node) ? [functionAround(node)?.type, node.expression]
+      : ts.isArrowFunction(node) && !ts.isBlock(node.body) ? [node.type, node.body] : [];
+  const object = value && unwrapExpression(value);
+  if (!object || !ts.isObjectLiteralExpression(object)) return undefined;
+  // What an async function gives is what its promise holds
+  const held = type && ts.isTypeReferenceNode(type) && entityName(type.typeName) === 'Promise' ? type.typeArguments?.[0] : type;
+  return { type: held, object };
+}
 
-  const target = typeReference(node.type);
+function namedAssignments(node: ts.Node, declarations: Declarations): NamedAssignments | undefined {
+  const written = typedObject(node);
+  if (!written) return undefined;
+
+  const target = typeReference(written.type);
   if (!target || target.array) return undefined;
 
   const shape = shapeOfNamedType(target.name, declarations.types, new Set());
   if (!shape) return undefined;
 
-  const properties = node.initializer.properties;
-  const assignments = properties.filter(ts.isPropertyAssignment);
+  const { properties } = written.object;
+  const assignments = properties.filter((p) => ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p));
   if (assignments.length !== properties.length) return undefined;
 
   const names = assignments.map((property) => propertyName(property.name));
@@ -307,18 +321,22 @@ function namedAssignments(node: ts.Node, declarations: Declarations): NamedAssig
   return { target, shape, properties: assignments, names: names as string[] };
 }
 
+/** What a property of the object copies; a value given by its name alone is one of the code's own. */
+const copiedIn = (property: NamedAssignments['properties'][number]): { source: string; field: string } | undefined =>
+  (ts.isPropertyAssignment(property) ? copiedProperty(property.initializer) : undefined);
+
 function copiedFields(assignments: NamedAssignments): CopiedFields | undefined {
   const copied = assignments.properties.flatMap((property, index) => {
     const name = assignments.names[index]!;
-    const source = copiedProperty(property.initializer);
+    const source = copiedIn(property);
     return source && source.field === name ? [{ name, source: source.source }] : [];
   });
   const sources = [...new Set(copied.map((field) => field.source))];
   if (sources.length !== 1) return undefined;
 
   const source = sources[0]!;
-  const sourceProperty = assignments.properties.find((property) => copiedProperty(property.initializer)?.source === source);
-  const sourceExpression = sourceProperty ? copiedSource(sourceProperty.initializer) : undefined;
+  const sourceProperty = assignments.properties.find((property) => copiedIn(property)?.source === source);
+  const sourceExpression = sourceProperty && ts.isPropertyAssignment(sourceProperty) ? copiedSource(sourceProperty.initializer) : undefined;
   if (!sourceExpression) return undefined;
 
   return { source, sourceExpression, names: copied.map((field) => field.name) };
