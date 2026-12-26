@@ -176,7 +176,7 @@ function SentOutside() {
           Let the language model read this project
           <span className="block text-xs text-muted">
             {config.data?.reasoning.configured === false ? 'No model is configured on this server, so none reads it today. ' : ''}
-            Off, the assistant cannot look into it and its analyses are not explained. Its name, its health and what it asks still stand in the
+            Off, the assistant cannot look into it, its analyses are not explained and no fix of it is written. Its name, its health and what it asks still stand in the
             list of projects, which the assistant reads. What a model wrote until now stays.
           </span>
         </span>

@@ -18,6 +18,13 @@ they remain in the git history.
   and output.
 - 56 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
+- A fix, written by the model you configure and proven by the rules on a copy of
+  the commit: the finding is gone, no rule finds anything new, every file still
+  parses. What the rules refuse is told to the model, which tries again, and
+  what they still refuse is shown as refused, with why. *Write a fix* under
+  each case in the dashboard, `recurrsive fix <id>` (`--apply` makes it),
+  `POST /api/v1/opportunities/:id/fix`, MCP's `write_fix`, and a card of the
+  assistant. It changes nothing in the repository.
 - Every rule is shown in an example, in each language it reads: what it finds,
   and the same code done as it advises, both checked by the rule itself. On a
   page of its own on the website, on the dashboard's Rules page and in an

@@ -46,7 +46,9 @@ What the code does today:
   their authors, with e-mail addresses in a subject removed. A question asked
   of the assistant sends the question and what is looked up for it, with the
   rights of the person who asks and redacted the same way; an admin can turn
-  the assistant off, and keep a project from any model. The lookup of
+  the assistant off, and keep a project from any model. A fix somebody asks
+  for sends the files of the case it is of (six at most, long ones in part),
+  redacted the same way. The lookup of
   known vulnerabilities sends the names and versions of installed packages to
   osv.dev. A metrics URL is read once per analysis. A server also asks a
   repository's git host for its code, and every 15 minutes which commit its
@@ -99,6 +101,14 @@ What the code does today:
   own button, with their role. Links to anything that was not read are taken
   out of an answer; answers are drawn as text, never as HTML, and load no
   picture. A conversation is read by its person alone.
+- **A fix the model writes** is a change to read, never one that is made: the
+  server has no way to write to a repository. It is written for a person with
+  the analyst role or an admin, on a copy of the commit analyzed that is
+  removed afterwards; it may change only lines the model was shown of files git
+  tracks there, never through a link or out of the copy; and nothing of the
+  project is run. The rules say whether it holds, not the model: text in a
+  repository that talks the model into something else ends as a change the
+  rules refuse, or one a person reads before it is theirs.
 - **Secrets at rest** (repository tokens, webhook addresses and secrets, the
   push secret, metrics tokens) are encrypted with AES-256-GCM under `SECRETS_ENCRYPTION_KEY`;
   links to join or to a new password are kept as hashes; passwords with scrypt.

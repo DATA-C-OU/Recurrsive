@@ -1113,8 +1113,8 @@ and impact come from the rules. A language model reads them, at two levels.
 
 **Per opportunity.** `explainOpportunities` asks the model about every open
 opportunity (four at a time; a decided one keeps the explanation it has and is
-not asked about again). There are at most as many opportunities as rules (41),
-one per rule. The model is given the rule id, the evidence, up to forty
+not asked about again). There are at most as many opportunities as rules, one
+per rule. The model is given the rule id, the evidence, up to forty
 locations, the code at up to six of them, the impact measured from runtime
 evidence, and the rules' numbers: the priority formula with this
 opportunity's inputs (severity weight, confidence, occurrences, effort hours),
@@ -1262,6 +1262,26 @@ reused, failed, stale dropped, model, first error, each failure with its
 opportunity, the brief's status, and the tokens the model read and wrote). An
 open opportunity without an explanation says why on its page. Nothing else
 depends on it.
+
+**A fix, written and proven (`fix.ts`; `proof.ts` in the engine).** Asked
+for one case of an opportunity, the model is shown what is wrong there, what
+the rule advises with its example, and the files of the case by line (six at
+most; of one longer than 600 lines its beginning and 80 lines around each
+place), and answers with whole lines to replace. `proveFix` makes the change on
+a worktree of the commit analyzed and has `analyzeChange` judge it against that
+commit: proven means that the finding is gone (not merely out of its rule's
+sight), no rule finds anything new, nothing was suppressed and every file it
+touches still parses (`syntax.ts`). What does not hold is told to the model,
+which has three answers in all; what still does not is given back as unproven,
+with why. Before the model is asked at all, the rules confirm that the case is
+in the commit. None is written where a command makes the fix, where the git
+history judges it, or of a case in more than six files (`whyNoFix`,
+`whyNoFixOf`). The server fetches that one commit into a directory of the
+fix's own (`filesAt`), asks the rules on a worker thread
+(`fix-worker.ts`), and only between two analyses (`turns.ts`): each reading
+takes what an analysis takes, while the model's writing holds nothing up. The
+tokens count toward the half of the day's budget that people's own requests
+have.
 
 **Debate on verdicts (`debate.ts`, `context.ts`).** A verdict is the
 reading most worth checking when a wrong one costs the most: a dismissal

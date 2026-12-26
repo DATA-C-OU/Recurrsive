@@ -213,7 +213,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
           repository: { type: 'string', maxLength: 2048, description: 'Where the same repository lives now' },
           branch: { type: ['string', 'null'], maxLength: 200, description: 'null is the repository’s default one' },
           lookupVulnerabilities: { type: ['boolean', 'null'], description: 'Known vulnerabilities for this project: true always asks osv.dev, false never does, null follows the repository\'s configuration, then the workspace\'s setting (admin only)' },
-          modelReads: { type: 'boolean', description: 'Whether a model may read this project: false, and no analysis of it is explained by one, nor can the assistant look into it (admin only)' },
+          modelReads: { type: 'boolean', description: 'Whether a model may read this project: false, and no analysis of it is explained by one, no fix of it is written, nor can the assistant look into it (admin only)' },
           keepCurrent: { type: ['boolean', 'null'], description: 'Whether the server looks at its repository and analyzes it again when it is out of date: true or false for this project, null follows the server\'s setting' },
         },
         additionalProperties: false,

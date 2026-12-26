@@ -723,7 +723,7 @@
        "name": "modelReads",
        "takes": "true or false",
        "required": false,
-       "says": "Whether a model may read this project: false, and no analysis of it is explained by one, nor can the assistant look into it (admin only)"
+       "says": "Whether a model may read this project: false, and no analysis of it is explained by one, no fix of it is written, nor can the assistant look into it (admin only)"
       },
       {
        "name": "keepCurrent",

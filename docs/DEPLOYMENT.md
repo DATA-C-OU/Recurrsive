@@ -462,11 +462,11 @@ What holds state, and what a restore needs:
   (`OUTBOUND_ALLOWED_HOSTS`). Private addresses are refused by default.
 - Optional: `RECURRSIVE_LLM_API_KEY` for a model (Claude by default,
   `RECURRSIVE_LLM_PROVIDER` and `RECURRSIVE_LLM_MODEL` to change it). It
-  answers what people ask in the dashboard, as soon as there is a key, and
-  writes the explanations and the brief of an analysis once an admin turns
+  answers what people ask in the dashboard and writes the fixes they ask for,
+  as soon as there is a key, and writes the explanations and the brief of an analysis once an admin turns
   them on. Settings turns the assistant off for everybody, and a project's
   own settings keep that project from every model. The model spends at most `RECURRSIVE_LLM_DAILY_TOKENS` tokens
-  per UTC day (default 3,000,000; 0 for no limit), questions half of them at most; while the analysis setting
+  per UTC day (default 3,000,000; 0 for no limit), questions and fixes half of them at most; while the analysis setting
   `enable_reasoning` is off, only an admin can ask for it in an analysis.
 - Optional: the lookup of known vulnerabilities (Settings, "Known
   vulnerabilities", or a repository's own `vulnerabilities.lookup`). The
