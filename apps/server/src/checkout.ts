@@ -12,7 +12,7 @@ import { createLogger, HISTORY_DEFAULTS, plural, counted } from '@recurrsive/cor
 import { FETCH_VERSIONS, versionsToFetch } from '@recurrsive/engine';
 import { limit } from './config/limits.js';
 import { explainCloneFailure, gitAuthEnv } from './git-credentials.js';
-import { analysedPathOf, gitUrlProblem } from './project-records.js';
+import { analysedPathOf, gitUrlProblem, isGitUrl } from './project-records.js';
 import { assertPublicUrl } from './security/outbound.js';
 import { cloneRoot, isWithin } from './security/paths.js';
 
@@ -73,12 +73,37 @@ export async function repositoryHeads(repository: string): Promise<Map<string, s
     const { stdout } = await execFileAsync('git', ['-C', repository, 'for-each-ref', '--format=%(objectname)\t%(refname)', 'refs/heads'], { timeout: 30_000, maxBuffer: 10 * 1024 * 1024 });
     return headsFrom(stdout);
   }
+  return headsFrom(await askRemote(['--heads', '--', repository], repository));
+}
+
+/** What a remote answers to `ls-remote`, asked under the protections of a clone. */
+async function askRemote(what: readonly string[], repository: string): Promise<string> {
   await assertReachableGitUrl(repository);
   const authEnv = await gitAuthEnv(repository);
-  const { stdout } = await execFileAsync('git', [...gitTransport(), 'ls-remote', '--heads', '--', repository], {
+  const { stdout } = await execFileAsync('git', [...gitTransport(), 'ls-remote', ...what], {
     timeout: 30_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, ...authEnv },
   });
-  return headsFrom(stdout);
+  return stdout;
+}
+
+/**
+ * The commit an analysis would read now: that of the branch, or of the
+ * repository's default one. Null for a directory git keeps no commit of.
+ * @throws with the reason a clone would give, or that the branch is not there.
+ */
+export async function headOf(repository: string, branch: string | null): Promise<string | null> {
+  if (!isGitUrl(repository)) {
+    return execFileAsync('git', ['-C', repository, 'rev-parse', '--verify', '--quiet', 'HEAD'], { timeout: 30_000 }).then(({ stdout }) => stdout.trim() || null, () => null);
+  }
+  let answer: string;
+  try {
+    answer = await askRemote(['--', repository, branch ? `refs/heads/${branch}` : 'HEAD'], repository);
+  } catch (err) {
+    throw new Error(explainCloneFailure(repository, err instanceof Error ? err.message : String(err)));
+  }
+  const commit = /^[0-9a-f]{40,64}(?=\s)/.exec(answer)?.[0];
+  if (!commit) throw new Error(branch ? `The repository has no branch "${branch}".` : 'The repository has no commit yet.');
+  return commit;
 }
 
 /**

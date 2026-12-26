@@ -63,6 +63,7 @@ export function ProjectRow({
             The latest analysis failed <span title={formatDateTime(project.lastFailure.at)}>{timeAgo(project.lastFailure.at)}</span>: {project.lastFailure.error}
           </p>
         )}
+        {project.look?.found === 'unreachable' && <p className="text-sm text-warning wrap-anywhere" data-testid="project-unreachable">{project.look.says}</p>}
         {(analyzing || ahead !== null) && (
           <p className="text-xs text-info" data-testid="project-in-line">
             {analyzing ? 'Being analyzed now.' : `Waits its turn to be analyzed. ${placeInLine(ahead ?? 0)}.`}

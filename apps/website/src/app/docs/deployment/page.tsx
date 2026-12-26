@@ -66,6 +66,7 @@ TRUST_PROXY=1`}</Code>
           <li>After a restart the server reopens the project it analyzed last; results, decisions and history are persisted.</li>
           <li><code>GET /health</code> is the unauthenticated liveness check used by the container health check.</li>
           <li>Back up <code>/app/data</code> (or the PostgreSQL database): it holds users, decisions, outcomes, settings and the graph.</li>
+          <li>Projects stay current by themselves: every 15 minutes the server asks each repository which commit its branch is at, and analyzes again what is out of date, after an upgrade too. It waits for everybody’s own analyses and rests after each; <em>Settings → Staying current</em> turns it off, for all projects or, in a project’s settings, for one.</li>
           <li>Private repositories: an admin adds a read-only token for the git host under <em>Settings → Repository access</em> (for GitHub, a fine-grained token with Contents: read). Tokens are stored encrypted with <code>SECRETS_ENCRYPTION_KEY</code>, sent only to that host over HTTPS, and never shown again; if the key changes, save them again. Credentials in the URL itself are refused.</li>
         </ul>
       </Section>

@@ -243,6 +243,8 @@ describe('the dashboard\'s API client against the real server', () => {
     await call('setProjectLookup', extra.id, false);
     await call('setProjectLookup', extra.id, null);
     await call('setModelReads', extra.id, false);
+    await call('setKeepCurrent', extra.id, false);
+    await call('setKeepCurrent', extra.id, null);
     await call('deleteProject', extra.id);
 
     const schedule = await call('createSchedule', { name: 'Weekly', schedule: '0 9 * * 1', projectId: project.id, formats: ['markdown'] });

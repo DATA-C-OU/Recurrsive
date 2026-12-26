@@ -48,11 +48,11 @@ function BeforeTheFirst({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
-/** Projects another version of Recurrsive analyzed show what that version found: one press analyzes them all again. */
+/** Projects another version of Recurrsive analyzed show what that version found: one press analyzes them all again. Those that stay current are, by themselves. */
 function AnalyzedByAnother({ list, waits, onAsked }: { list: readonly Project[]; waits: (project: Project) => boolean; onAsked: () => void }) {
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const changed = list.filter((p) => p.engineChanged && !waits(p));
+  const changed = list.filter((p) => p.engineChanged && !p.staysCurrent && !waits(p));
   if (changed.length === 0) return null;
 
   async function analyze() {

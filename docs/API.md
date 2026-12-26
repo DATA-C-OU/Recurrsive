@@ -116,7 +116,7 @@ analyzed, or waits to be, is not deleted or moved to another address (`409`). A 
 starts no analysis (`503 { code: 'SERVER_STOPPING' }`), and the one running is
 recorded as interrupted; it, and those that waited their turn, are asked for
 again when the server is back, in the same order (a schedule's waits for its
-next time). A project whose latest analysis failed says so on its own record
+next time, one the server started by itself for its next look). A project whose latest analysis failed says so on its own record
 (`lastFailure`, with why), until one completes. A clone larger than
 `RECURRSIVE_MAX_REPOSITORY_FILES` files (default 200,000) or
 `RECURRSIVE_MAX_REPOSITORY_MB` megabytes (default 2,048), without `.git`, is
@@ -445,7 +445,24 @@ link is replaced by asking again. A script that makes accounts uses the token
 itself: `POST /api/v1/links/use` with a `username` and a `password` answers
 with the account and a session.
 
-Re-analysis on push: an admin generates a secret with
+A project stays current by itself: every 15 minutes the server looks at its
+repository (`git ls-remote`, at any git host, with nothing set up there) and
+analyzes it again when it is out of date: its code has moved, a different
+version of Recurrsive runs here than the one that analyzed it, or what it asked
+about known vulnerabilities is a day old. Such an analysis starts only when no
+other runs or waits; the project then rests, nineteen times as long as the
+analysis took (15 minutes at least, a day at most); and a model explains one of
+them a day at most, where `enable_reasoning` is on. `staysCurrent` says of a
+project whether the server does this, and `look` what it saw last:
+`{ at, found, why, says }`, where `found` is `current`, `analyzed`, `resting`
+(out of date, and analyzed again once it has rested), `unreachable` (its
+repository did not answer) or `failed` (its analysis failed; the same code is
+tried again in a day), and `says` is that in a sentence. The setting is
+`keep_current` (`PATCH /api/v1/config`, admin; on by default, and shown as
+`current: { kept, looks_every_minutes }`); a project chooses for itself with
+`keepCurrent` (`PUT /api/v1/projects/:id`; `null` follows the setting).
+
+Re-analysis on push, for a push to be analyzed at once: an admin generates a secret with
 `POST /api/v1/push-hook/secret` (returned once) and adds a GitHub webhook
 (content type `application/json`, the push event) pointing at
 `POST /api/v1/hooks/github`. Deliveries are verified with HMAC-SHA256 over the

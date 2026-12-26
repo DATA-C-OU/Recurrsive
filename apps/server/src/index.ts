@@ -40,6 +40,7 @@ import { allowJobs, stopJobs } from './worker-job.js';
 import { settleBackground } from './background.js';
 import { STOPPED } from './boot-recovery.js';
 import { holdLease } from './instance.js';
+import { keepProjectsCurrent } from './staying-current.js';
 
 /** An answer shorter than this is sent as it is: compressing it saves nothing. */
 const COMPRESS_FROM_BYTES = 1024;
@@ -267,9 +268,13 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
   // A backup every day by default, the newest seven kept (BACKUP_EVERY_HOURS, BACKUP_KEEP); never in tests
   const stopBackups = process.env['NODE_ENV'] === 'test' ? () => undefined : scheduleBackups();
 
+  // Projects stay current by themselves, where nobody turned that off; never in tests
+  const stopLooking = process.env['NODE_ENV'] === 'test' ? () => undefined : keepProjectsCurrent();
+
   // Closing: nothing new starts, what runs on a worker is stopped, and what was running records how it ended
   // while the stores are still open; what has not ended in time is closed as interrupted at the next boot
   app.addHook('preClose', async () => {
+    stopLooking();
     await Promise.all([projects.stopTaking(), stopAnswers()]);
     await stopJobs(STOPPED);
     const left = await settleBackground(CLOSE_WAIT_MS);

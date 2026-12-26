@@ -33,6 +33,8 @@ export interface EffectiveConfig {
   vulnerabilities: { source: string; lookup_by_default: boolean };
   /** Whether an analysis keeps the lines of code its results point at. */
   code: { kept: boolean };
+  /** Whether the server looks at each repository and analyzes again what is out of date, and how often it looks. */
+  current: { kept: boolean; looks_every_minutes: number };
   security: {
     session_max_age_minutes: number;
     /** Requests per window: `max` for an address that is not signed in, `account_max` for a signed-in account. */
@@ -51,6 +53,7 @@ export interface ConfigChanges {
   /** Off deletes what was kept, at once. */
   keep_code?: boolean;
   assistant?: boolean;
+  keep_current?: boolean;
 }
 
 /** `GET /api/v1/config` */

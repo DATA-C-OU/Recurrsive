@@ -10,6 +10,8 @@ import type { ProjectFacts } from '@recurrsive/core';
 import { canonicalRepository, commitUrl, generateId, hostedRepository, inTextOrder, nowISO } from '@recurrsive/core';
 import { engineVersion, type ProjectStanding } from '@recurrsive/engine';
 import { store } from './store.js';
+import { staysCurrent, type Look } from './project-looks.js';
+import type { AnalysisSettings } from './analysis-settings.js';
 import { cloneRoot } from './security/paths.js';
 
 export interface ProjectRecord {
@@ -39,6 +41,14 @@ export interface ProjectRecord {
    * true: it may, where the workspace has a model.
    */
   modelReads?: boolean;
+  /**
+   * Whether the server keeps it current by itself (staying-current.ts):
+   * true or false, somebody's choice for this project; null or absent, the
+   * server's setting.
+   */
+  keepCurrent?: boolean | null;
+  /** Whether its latest analysis asked something outside the repository (known vulnerabilities), whose answer changes without the code. */
+  asksOutside?: boolean;
   lastAnalysis: string | null;
   /** The analysis after it failed, and why: what the project shows is what the one before found. Null or absent once one completes. */
   lastFailure?: { at: string; error: string } | null;
@@ -68,18 +78,28 @@ export interface ShownProject extends ProjectRecord {
    * runs recorded their engine.
    */
   engineChanged: boolean;
+  /** Whether the server keeps it current by itself: its own `keepCurrent`, or the server's setting where it has none. */
+  staysCurrent: boolean;
+  /** What the server saw when it last looked whether it is current; null before it did, and where it does not look. */
+  look: Look | null;
   lastFailure: { at: string; error: string } | null;
   commit: string | null;
   /** Whether it passes its gate and what its inbox asks, counted; null until it has been analyzed. */
   standing: ProjectStanding | null;
 }
 
-export function shown(project: ProjectRecord, standing: ProjectStanding | null): ShownProject {
+/** What is known of a project beside its record: where it stands, the server's settings and what it last saw of it. */
+interface KnownOfProject { standing: ProjectStanding | null; settings: Pick<AnalysisSettings, 'keep_current'>; look: Look | null }
+
+export function shown(project: ProjectRecord, { standing, settings, look }: KnownOfProject): ShownProject {
   const host = hostedRepository(project.repository);
+  const kept = staysCurrent(project, settings);
   return {
     ...project,
     commitsUrl: host ? commitUrl(host, '') : null,
     engineChanged: project.lastAnalysis !== null && project.engineVersion !== engineVersion(),
+    staysCurrent: kept,
+    look: kept ? look : null,
     lastFailure: project.lastFailure ?? null,
     commit: project.commit ?? null,
     standing,

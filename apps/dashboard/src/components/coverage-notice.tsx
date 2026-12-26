@@ -19,7 +19,7 @@ import { Callout } from '@/components/callout';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import type { Coverage } from '@/lib/api';
-import { formatCount, humanize, plural } from '@/lib/format';
+import { formatCount, formatDateTime, humanize, plural, timeAgo } from '@/lib/format';
 import { useProjectHref, useProjects } from '@/lib/projects-context';
 
 /** What a notice opens on: one name, wherever something was not checked. */
@@ -131,11 +131,24 @@ export function EngineChangedNotice() {
       role="status"
       data-testid="engine-changed"
       title="This project was analyzed by a different version of Recurrsive."
-      action={analysis && !busy && hasRole(user?.role, 'analyst') ? <AnalyzeButton project={current.id} size="sm">Analyze again</AnalyzeButton> : undefined}
+      action={analysis && !busy && hasRole(user?.role, 'analyst') ? <AnalyzeButton project={current.id} size="sm">{current.staysCurrent ? 'Analyze now' : 'Analyze again'}</AnalyzeButton> : undefined}
     >
       {busy
         ? 'What is shown is still what that version found: this one is analyzing it now.'
-        : 'What is shown is what that version found: analyze it again to see what this one finds.'}
+        : current.staysCurrent
+          ? 'What is shown is what that version found. The server analyzes it again by itself, when it has nothing else to do.'
+          : 'What is shown is what that version found: analyze it again to see what this one finds.'}
+    </Callout>
+  );
+}
+
+/** Says that the server could not look at the project's repository, on every page of the project: what is listed may be out of date, and nothing else would say so. */
+export function UnreachableNotice() {
+  const { current } = useProjects();
+  if (current?.look?.found !== 'unreachable') return null;
+  return (
+    <Callout tone="warning" role="status" data-testid="unreachable" title="What is shown may be out of date.">
+      <span className="wrap-anywhere">{current.look.says}</span> Looked at <span title={formatDateTime(current.look.at)}>{timeAgo(current.look.at)}</span>.
     </Callout>
   );
 }

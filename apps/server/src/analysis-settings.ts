@@ -31,6 +31,12 @@ export interface AnalysisSettings {
    * turns it off; without a model there is nothing to turn on.
    */
   assistant?: boolean;
+  /**
+   * Whether the server keeps projects current by itself: looks at each
+   * repository and analyzes again what is out of date (staying-current.ts).
+   * On unless an admin turns it off; a project can choose for itself.
+   */
+  keep_current?: boolean;
   updated_at?: string;
 }
 

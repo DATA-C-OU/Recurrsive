@@ -16,7 +16,7 @@ import Header from './header';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole, requiredRole } from '@/lib/navigation';
 import { buttonClass } from '@/components/button-class';
-import { EngineChangedNotice } from '@/components/coverage-notice';
+import { EngineChangedNotice, UnreachableNotice } from '@/components/coverage-notice';
 import { ProjectAnalysisBar } from '@/components/analysis-control';
 
 /**
@@ -87,6 +87,7 @@ export function Page({
         <div className="p-6 max-sm:p-4">
         <div className={clsx('mx-auto w-full max-w-[var(--rc-content-max)] space-y-6', className)}>
           <ProjectAnalysisBar />
+          <UnreachableNotice />
           <EngineChangedNotice />
           {children}
         </div>

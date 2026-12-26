@@ -178,7 +178,7 @@ function PushHookPanel() {
   return (
     <Section
       title="Re-analyze on push"
-      description="GitHub tells the server about pushes; a push to the default branch of a repository that is a project here re-analyzes it, so fixes are verified as soon as they land."
+      description="GitHub tells the server about pushes; a push to the default branch of a repository that is a project here re-analyzes it at once, so fixes are verified as soon as they land. Without it, a project that stays current is looked at every quarter of an hour."
     >
       <DataView state={hook} loadingLabel="Loading…">
         {(info) => (
@@ -245,6 +245,7 @@ const choicesOf = (c: EffectiveConfig) => ({
   lookup_vulnerabilities: c.vulnerabilities.lookup_by_default,
   keep_code: c.code.kept,
   assistant: c.assistant.enabled,
+  keep_current: c.current.kept,
 });
 
 /** One of those choices: a box, what it does, and what it means for the project's data. */
@@ -303,6 +304,19 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
       }
     >
       <form onSubmit={save} className="space-y-4">
+        <Choice
+          title="Staying current"
+          does={`Look at each project's repository every ${plural(config.current.looks_every_minutes, 'minute')}, and analyze again what is out of date`}
+          checked={chosen.keep_current}
+          onChange={(keep_current) => choose({ keep_current })}
+          disabled={!canEdit}
+        >
+          A project is out of date once its code has moved, once a different version of Recurrsive runs here, and once what it asked about known
+          vulnerabilities is a day old. Nothing is set up at the repository&apos;s host: it is asked for the id of one commit. The server starts such an
+          analysis only when nobody&apos;s runs or waits, and a project then rests, the longer the more it took. A project can choose for itself, in its
+          settings.
+        </Choice>
+
         <Choice
           title="Code in results"
           does="Keep the lines of code each result points at, so that whoever reads it sees the code"

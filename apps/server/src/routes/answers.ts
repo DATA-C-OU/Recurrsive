@@ -599,7 +599,8 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
           "enum": [
            "manual",
            "schedule",
-           "push"
+           "push",
+           "current"
           ]
          }
         },
@@ -1234,6 +1235,21 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
          "kept"
         ]
        },
+       "current": {
+        "type": "object",
+        "properties": {
+         "kept": {
+          "type": "boolean"
+         },
+         "looks_every_minutes": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "kept",
+         "looks_every_minutes"
+        ]
+       },
        "security": {
         "type": "object",
         "properties": {
@@ -1292,6 +1308,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
        "assistant",
        "vulnerabilities",
        "code",
+       "current",
        "security",
        "updated_at"
       ]
@@ -7047,6 +7064,10 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "type": "boolean",
     "description": "Whether people may ask in words, answered by the configured model from what they may read. On wherever a model is configured unless an admin turns it off; without a model there is nothing to turn on."
    },
+   "keep_current": {
+    "type": "boolean",
+    "description": "Whether the server keeps projects current by itself: looks at each repository and analyzes again what is out of date (staying-current.ts). On unless an admin turns it off; a project can choose for itself."
+   },
    "updated_at": {
     "type": "string"
    }
@@ -9776,6 +9797,48 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "commit"
   ]
  },
+ "Look": {
+  "description": "What the server saw when it last looked at a project.",
+  "type": "object",
+  "properties": {
+   "at": {
+    "type": "string"
+   },
+   "found": {
+    "type": "string",
+    "enum": [
+     "current",
+     "analyzed",
+     "failed",
+     "resting",
+     "unreachable"
+    ],
+    "description": "`current`: nothing to do. `analyzed`: it was out of date, and was analyzed again. `resting`: it is out of date, and is analyzed again once it has rested. `unreachable`: its repository did not answer. `failed`: its analysis failed, and is tried again when its code moves, or in a day."
+   },
+   "why": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "enum": [
+     "moved",
+     "upgraded",
+     "answers",
+     null
+    ]
+   },
+   "says": {
+    "type": "string",
+    "description": "The same in a sentence."
+   }
+  },
+  "required": [
+   "at",
+   "found",
+   "why",
+   "says"
+  ]
+ },
  "Lookup": {
   "type": "object",
   "properties": {
@@ -11171,7 +11234,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
       "enum": [
        "manual",
        "schedule",
-       "push"
+       "push",
+       "current"
       ]
      }
     },
@@ -12777,6 +12841,21 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "type": "boolean",
     "description": "Whether its latest analysis was made by another version of the engine than the one running: what the project shows is what that version found, and only a new analysis says what this one finds. So was one made before runs recorded their engine."
    },
+   "staysCurrent": {
+    "type": "boolean",
+    "description": "Whether the server keeps it current by itself: its own `keepCurrent`, or the server's setting where it has none."
+   },
+   "look": {
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/Look"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "description": "What the server saw when it last looked whether it is current; null before it did, and where it does not look."
+   },
    "lastFailure": {
     "type": [
      "object",
@@ -12869,6 +12948,17 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "type": "boolean",
     "description": "Whether a model may read it. false, an admin's choice: no analysis of it is explained by one, and the assistant cannot look into it. Absent or true: it may, where the workspace has a model."
    },
+   "keepCurrent": {
+    "type": [
+     "boolean",
+     "null"
+    ],
+    "description": "Whether the server keeps it current by itself (staying-current.ts): true or false, somebody's choice for this project; null or absent, the server's setting."
+   },
+   "asksOutside": {
+    "type": "boolean",
+    "description": "Whether its latest analysis asked something outside the repository (known vulnerabilities), whose answer changes without the code."
+   },
    "lastAnalysis": {
     "type": [
      "string",
@@ -12892,6 +12982,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   "required": [
    "commitsUrl",
    "engineChanged",
+   "staysCurrent",
+   "look",
    "lastFailure",
    "commit",
    "standing",

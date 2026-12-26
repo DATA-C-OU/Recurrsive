@@ -48,7 +48,8 @@ What the code does today:
   the assistant off, and keep a project from any model. The lookup of
   known vulnerabilities sends the names and versions of installed packages to
   osv.dev. A metrics URL is read once per analysis. A server also asks a
-  repository's git host for its code, and, where an admin connects them,
+  repository's git host for its code, and every 15 minutes which commit its
+  branch is at (an admin can turn that off), and, where an admin connects them,
   writes opportunities to the repository's GitHub issues and posts what happens
   to webhook addresses (a channel in Slack, Microsoft Teams, Google Chat or
   Discord, or a system of yours). The command line and the MCP tools

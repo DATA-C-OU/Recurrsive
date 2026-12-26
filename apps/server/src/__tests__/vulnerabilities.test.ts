@@ -138,7 +138,7 @@ describe('the lookup of known vulnerabilities on a server', () => {
     // Every field the update takes, from the route's own description, but the two that cannot change once analyzed (the repository moves, the branch is another project)
     const spec = (await get('/api/v1/openapi.json')).json() as { paths: Record<string, { put?: { requestBody?: { content: Record<string, { schema: { properties: Record<string, unknown> } }> } } }> };
     const fields = Object.keys(spec.paths['/api/v1/projects/{id}']!.put!.requestBody!.content['application/json']!.schema.properties).filter((f) => f !== 'repository' && f !== 'branch');
-    const values: Record<string, unknown> = { name: 'Shop, renamed', slug: 'shop-renamed', description: 'Set by a person', lookupVulnerabilities: false, modelReads: false };
+    const values: Record<string, unknown> = { name: 'Shop, renamed', slug: 'shop-renamed', description: 'Set by a person', lookupVulnerabilities: false, modelReads: false, keepCurrent: false };
     expect(fields.sort()).toEqual(Object.keys(values).sort());
     const set = await app.inject({ method: 'PUT', url: `/api/v1/projects/${projectId}`, headers: admin, payload: values });
     expect(set.statusCode, set.body).toBe(200);

@@ -8,6 +8,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { Page } from '@/components/page';
 import { answerProjects, PROJECT, renderProjectPage } from '../project-page';
 import { fetchMock, jsonResponse } from '../fixtures';
+import type { Project } from '../../lib/api';
 
 const role = vi.hoisted(() => ({ is: 'analyst' }));
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ana', role: role.is }, loading: false }) }));
@@ -16,7 +17,7 @@ const idle = { phase: 'complete', progress: 100, message: 'Analysis complete', s
 let status: Record<string, unknown> = idle;
 let asked: string[] = [];
 
-function withProject(engineChanged: boolean) {
+function withProject(engineChanged: boolean, more: Partial<Project> = {}) {
   fetchMock.mockReset();
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
     const u = String(url);
@@ -26,7 +27,7 @@ function withProject(engineChanged: boolean) {
       status = { ...idle, phase: 'collecting', progress: 0, message: 'Fetching the repository…' };
       return Promise.resolve(jsonResponse({ message: 'Analysis started', project: { id: PROJECT.id, name: PROJECT.name, slug: PROJECT.slug }, status }, 202));
     }
-    return Promise.resolve(answerProjects(u, [{ ...PROJECT, engineChanged }]) ?? jsonResponse({ data: [], total: 0 }));
+    return Promise.resolve(answerProjects(u, [{ ...PROJECT, engineChanged, ...more }]) ?? jsonResponse({ data: [], total: 0 }));
   });
 }
 
@@ -51,6 +52,20 @@ describe('results made by another version of the engine', () => {
     // While it runs the notice says so, and offers nothing to press twice
     await waitFor(() => expect(screen.getByTestId('engine-changed')).toHaveTextContent('What is shown is still what that version found: this one is analyzing it now.'));
     expect(within(screen.getByTestId('engine-changed')).queryByRole('button')).toBeNull();
+  });
+
+  it('are soon replaced where the project stays current, and can be at once', async () => {
+    withProject(true, { staysCurrent: true });
+    renderProjectPage(<Page title="Opportunities"><p>the list</p></Page>, '/opportunities');
+    const notice = await screen.findByTestId('engine-changed');
+    expect(notice).toHaveTextContent('The server analyzes it again by itself, when it has nothing else to do.');
+    expect(within(notice).getByRole('button', { name: 'Analyze now' })).toBeInTheDocument();
+  });
+
+  it('a repository that does not answer is said on every page: what is shown may be out of date', async () => {
+    withProject(false, { staysCurrent: true, look: { at: new Date().toISOString(), found: 'unreachable', why: null, says: 'Its repository could not be looked at: The repository has no branch "gone".' } });
+    renderProjectPage(<Page title="Opportunities"><p>the list</p></Page>, '/opportunities');
+    expect(await screen.findByTestId('unreachable')).toHaveTextContent('What is shown may be out of date.Its repository could not be looked at: The repository has no branch "gone". Looked at just now.');
   });
 
   it('are said without the button to whoever may not analyze', async () => {
