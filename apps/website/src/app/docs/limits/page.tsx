@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { DocPage, Section } from '@/components/DocPage';
-import { JUDGED, RULES } from '@/lib/results';
+import { Precision } from '@/components/Figures';
+import { JUDGED, REVIEWED, RULES } from '@/lib/results';
 import { pageAt, pageMetadata } from '@/lib/pages';
 
 export const metadata = pageMetadata('/docs/limits');
@@ -19,9 +20,10 @@ export default function LimitsPage() {
         </p>
       </Section>
       <Section title="You cannot rely on its precision in advance">
+        <Precision />
         <p>
           On three public projects the rules had never been run on, a separate AI reviewer (not a person, and not shown the rules&apos; code) read a sample
-          of 116 findings against the code: 49 were true, 26 false and 41 debatable, so 49 of the 75 it could judge. On the first corpus it was
+          of {REVIEWED.findings} findings against the code: {REVIEWED.held} were true, {REVIEWED.wrong} false and {REVIEWED.debatable} debatable, so {REVIEWED.held} of the {REVIEWED.held + REVIEWED.wrong} it could judge. On the first corpus it was
           39 of 66 when first reviewed; the rules were then corrected on those very findings, and of what they still flag there 39 of 41 are true. That
           says the corrections held, not what to expect on your code.
         </p>

@@ -9,6 +9,8 @@
 export interface Sent {
   /** Who receives it. */
   to: string;
+  /** The same in two words, for a picture of them all; two kinds of request to one receiver have one name. */
+  name: string;
   /** What is in it, and what is left out. */
   what: string;
   /** Who turns it on, and how: none is on by itself. */
@@ -31,65 +33,78 @@ export interface Kept {
 export const SENT: readonly Sent[] = [
   {
     to: 'The git host of a repository',
+    name: 'Your git host',
     what: 'The repository’s address and branch, with the access token saved for that host when there is one. Nothing is pushed.',
     when: 'A project is given by its git address: each time it is analyzed or a fix of it is written, and every 15 minutes while the server keeps it current, to ask which commit its branch is at (an admin turns that off, for all projects or one)',
     code: ['apps/server/src/checkout.ts'],
   },
   {
     to: 'The model provider you configure',
+    name: 'Your model provider',
     what: 'The evidence of open opportunities, short excerpts of the code it points at and of code that bears on it, the commits a finding from the history counted (day, id and subject, never their authors), and the analysis’s own figures. Every credential the secret patterns recognize is redacted first.',
     when: 'A model key is set, and an analysis is explained: because an admin said so for the workspace or for the project, or because somebody asked for it',
     code: ['packages/reasoning/src/llm/anthropic-adapter.ts', 'packages/reasoning/src/llm/openai-adapter.ts'],
   },
   {
     to: 'The same model provider, when somebody asks a question in words',
+    name: 'Your model provider',
     what: 'The question, what was said before in that conversation, and what the assistant looks up for it with that person’s own rights: findings and opportunities with their excerpts of code, how files are connected, history, decisions and settings. Credentials are redacted first. Nothing about a project whose settings say that no model may read it.',
     when: 'A model key is set, an admin has not turned the assistant off, and somebody asks',
     code: ['packages/reasoning/src/llm/anthropic-adapter.ts', 'packages/reasoning/src/llm/openai-adapter.ts'],
   },
   {
     to: 'The same model provider, when somebody has a fix written',
+    name: 'Your model provider',
     what: 'What is wrong in one case and what its rule advises, and the files the case is in: six at most, whole up to 600 lines, longer ones in part. Credentials are redacted first. Nothing about a project whose settings say that no model may read it.',
     when: 'A model key is set, and somebody presses “Write a fix”, runs `recurrsive fix` or has an agent ask for one',
     code: ['packages/reasoning/src/llm/anthropic-adapter.ts', 'packages/reasoning/src/llm/openai-adapter.ts'],
   },
   {
     to: 'osv.dev',
+    name: 'osv.dev',
     what: 'The names and versions of the packages the lockfiles install. Names under a scope that the project’s .npmrc keeps on another registry, and Go modules that its builds take as private (GOPRIVATE), are left out.',
     when: 'The lookup of known vulnerabilities is asked for: by a project, a repository’s configuration, the workspace or a command',
     code: ['packages/engine/src/vulnerabilities.ts'],
   },
   {
     to: 'Your deployment’s metrics address',
+    name: 'Your metrics',
     what: 'One read, with the token saved for it. Nothing about the code.',
     when: 'A metrics address is given for a project, or to a command',
     code: ['packages/engine/src/runtime.ts', 'apps/server/src/production.ts'],
   },
   {
     to: 'The repository’s issues on GitHub',
+    name: 'GitHub issues',
     what: 'An opportunity’s problem, files and lines, recommended fix and severity, a comment as its fix progresses, and the reason written with a decision. One about security or privacy is never opened on a public repository.',
     when: 'An admin turns issue tracking on for a project, and somebody accepts an opportunity',
     code: ['apps/server/src/connections/issues.ts'],
   },
   {
     to: 'The site a coding agent says describes it',
+    name: 'A coding agent’s site',
     what: 'A request for the address the agent gave, and nothing else.',
     when: 'Somebody is asked whether that agent may act for them',
     code: ['apps/server/src/agents/clients.ts'],
   },
   {
     to: 'Webhook addresses you register: a channel in Slack, Microsoft Teams, Google Chat or Discord, or a system of yours',
+    name: 'Your channels and webhooks',
     what: 'What happened: the project’s name, counts, and the titles, rules, severities and status changes of opportunities, with the reason written for a change, why an analysis failed, and a link to the dashboard. No code.',
     when: 'An admin registers an address, for the events, projects and severities it is to be sent',
     code: ['apps/server/src/deliveries/webhooks.ts'],
   },
   {
     to: 'Your own Recurrsive server',
+    name: 'Your own server',
     what: 'What the command or the tool asks for, with your session or API key.',
     when: 'You signed in to a server on your computer, or named one, and ask the command line or the MCP tools something of it',
     code: ['apps/cli/src/sign-in.ts', 'packages/client/src/machine.ts'],
   },
 ];
+
+/** Everybody a request can go to, each once. */
+export const RECEIVERS: readonly string[] = [...new Set(SENT.map((s) => s.name))];
 
 export const KEPT: readonly Kept[] = [
   {

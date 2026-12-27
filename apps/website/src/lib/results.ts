@@ -82,6 +82,16 @@ export interface Rule {
   languages: string[] | null;
 }
 
+/** One thing to do on a project's list, and how many findings it settles. */
+export interface Holding {
+  title: string;
+  severity: string;
+  findings: number;
+}
+
+/** What a separate AI reviewer, not shown the rules, said of findings on three public projects the rules had never run on. */
+export const REVIEWED = results.reviewed;
+
 export const MADE = results.made;
 export const EXAMPLE: Omit<typeof results.example, 'opportunities'> & { opportunities: ShownOpportunity[] } = results.example;
 export const PROJECTS = results.projects;

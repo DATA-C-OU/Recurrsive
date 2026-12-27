@@ -61,7 +61,7 @@ The shared tokens file at packages/brand/tokens.css is the single source for sha
 
 ### Logo and mark
 
-The identity should signal a continuous inspect → decide → change → re-analyze feedback loop. The mark must work in a 16px favicon, app icon, sidebar, monochrome export and light/dark contexts. Wordmark and symbol are separate assets/uses. Never create one-off logo treatments in the footer, auth screens, reports or docs.
+The identity should signal a continuous inspect → decide → change → re-analyze feedback loop: the same step made again, each time closer to what matters (docs/BRAND.md, "Logo system"). The mark must work in a 16px favicon, app icon, sidebar, monochrome export and light/dark contexts. Wordmark and symbol are separate assets/uses. Never create one-off logo treatments in the footer, auth screens, reports or docs.
 
 ## 4. Design-system primitives
 

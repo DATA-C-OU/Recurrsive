@@ -1,28 +1,32 @@
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
+import { AboutPage } from '@/components/AboutPage';
 import { Band } from '@/components/Band';
 import { Table } from '@/components/DocPage';
+import { Flow } from '@/components/Figures';
+import { Shot } from '@/components/Picture';
 import { LEAVES_ONLY_WHEN_TURNED_ON } from '@/lib/data-handling';
 import { PROJECTS } from '@/lib/results';
-import { pageMetadata } from '@/lib/pages';
+import { pageAt, pageMetadata } from '@/lib/pages';
 
 export const metadata = pageMetadata('/product');
 
+/** The parts of an opportunity's page, in the order their numbers have on its picture (scripts/screens.mjs). */
 const ANATOMY = [
   ['Problem and evidence', 'What the rule found and the code of each place, as it was in the commit analyzed, leading to it on the repository’s host.'],
   ['Recommendation', 'The rule’s fix, written for the person who will make it. With a model configured, steps that name your own code.'],
-  ['Confidence and its basis', 'The rule’s precision and where it comes from: its author’s estimate, brought to what reviewers judged where any of its findings were, then moved by your team’s accept and reject decisions.'],
   ['Effort with its formula', 'Base hours and hours for each place, set by the rule’s author and labeled as an estimate. It has not been compared with real fixes yet.'],
+  ['Confidence and its basis', 'The rule’s precision and where it comes from: its author’s estimate, brought to what reviewers judged where any of its findings were, then moved by your team’s accept and reject decisions.'],
   ['Impact, or what is missing', 'Quantified only from evidence, with its formula, assumptions and range. Otherwise “not quantified”, with the data that would quantify it.'],
-  ['Change scope', 'How many places and files the fix touches. This is its size, not a chance of breaking something.'],
   ['Validation plan', 'What the next analysis must say for the fix to count (the rule reports 0 occurrences), and the checks to run.'],
+  ['Change scope', 'How many places and files the fix touches. This is its size, not a chance of breaking something.'],
 ];
 
 const LOOP = [
-  ['Decide', 'Accept, reject with a reason, or archive: one or several at once, by keyboard, and undone until the next analysis. A decision carries over from one analysis to the next.'],
-  ['Change', 'Hand it to your coding agent with everything it needs, or work it as an issue in the repository on GitHub, which accepting opens. A security finding is never opened on a public repository. Before the change lands, recurrsive change says what it introduces, fixes and suppresses.'],
-  ['Re-analyze', 'By itself once the code has moved, on demand, on a schedule, or in CI. The same code always gives the same opportunities, with the same ids.'],
-  ['Verify', 'Verified when the rule stops reporting it after its code changed or after you took it on, and its issue is closed with that evidence. What comes back is reopened. What disappears with no change to its code is “no longer detected”, never a fix.'],
+  { title: 'Decide', says: 'Accept, reject with a reason, or archive: one or several at once, by keyboard, and undone until the next analysis. A decision carries over from one analysis to the next.' },
+  { title: 'Change', says: 'Hand it to your coding agent with everything it needs, or work it as an issue in the repository on GitHub, which accepting opens. A security finding is never opened on a public repository. Before the change lands, recurrsive change says what it introduces, fixes and suppresses.' },
+  { title: 'Re-analyze', says: 'By itself once the code has moved, on demand, on a schedule, or in CI. The same code always gives the same opportunities, with the same ids.' },
+  { title: 'Verify', says: 'Verified when the rule stops reporting it after its code changed or after you took it on, and its issue is closed with that evidence. What comes back is reopened. What disappears with no change to its code is “no longer detected”, never a fix.' },
 ];
 
 const SURFACES = [
@@ -49,6 +53,7 @@ const [FEWEST, MOST] = [BY_FINDINGS[0]!, BY_FINDINGS.at(-1)!];
 export default function ProductPage() {
   return (
     <>
+      <AboutPage page={pageAt('/product')} />
       <section className="container">
         <header className="band-head page-head">
           <h1>A short list of what to do, with the evidence attached</h1>
@@ -58,30 +63,28 @@ export default function ProductPage() {
           </p>
           <div className="actions"><Link href="/example" className="btn btn-primary">See a real result <ArrowRight size={18} aria-hidden="true" /></Link></div>
         </header>
-        <figure className="shot">
-          {/* The product as it is, taken by scripts/screens.mjs; the one of the theme the page is drawn in */}
-          <img src="/product/overview-light.webp" className="only-light" width={1440} height={900} alt="The dashboard's overview of a project: whether it passes its gate, the one thing to do next with its code and why it comes first, and what waits for a decision." />
-          <img src="/product/overview-dark.webp" className="only-dark" width={1440} height={900} loading="lazy" alt="The dashboard's overview of a project, in its dark theme." />
-        </figure>
+        <Shot name="overview" isFirst alt="The dashboard's overview of a project: whether it passes its gate, the one thing to do next with its code and why it comes first, and what waits for a decision." />
       </section>
 
       <Band
         title="What an opportunity holds"
         says="They stand in the order of the risk a fix removes for each hour of work: the severity of every place it fixes, times the rule&apos;s confidence, divided by the effort. A cheap fix of a serious and certain problem comes first."
       >
-        <div className="columns">
-          {ANATOMY.map(([title, text]) => <div key={title}><h3>{title}</h3><p>{text}</p></div>)}
+        <div className="anatomy">
+          <Shot name="opportunity" alt="An opportunity's page: what is wrong with its code, how to fix it, what it rests on, and the decision beside it." />
+          <ol className="numbers">
+            {ANATOMY.map(([title, text]) => <li key={title}><h3>{title}</h3><p>{text}</p></li>)}
+          </ol>
         </div>
       </Band>
 
       <Band
         title="From a decision to a verified fix"
         isQuiet
+        art="check"
         says="Two analyses are compared only where a rule is the same in both: when a rule changes, what it then finds is not a regression and what it stops finding is not a fix."
       >
-        <div className="columns">
-          {LOOP.map(([title, text]) => <div key={title}><h3>{title}</h3><p>{text}</p></div>)}
-        </div>
+        <Flow steps={LOOP} back="What comes back is reopened" />
       </Band>
 
       <Band

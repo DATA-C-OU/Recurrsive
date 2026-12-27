@@ -10,8 +10,14 @@ export const SITE_HOST = 'recurrsive.com';
 /** The site's address, no trailing slash. */
 export const SITE_URL = `https://${SITE_HOST}`;
 
+/** Where its source is. */
+export const REPOSITORY = 'https://github.com/DATA-C-OU/Recurrsive';
+
+/** What the product promises, in one line; the README and the command line say the same (docs/BRAND.md). */
+export const PROMISE = 'What to fix first in your code, and a check that the fix landed';
+
 /** The commands that build the CLI from its source, wherever a page gives them. */
-export const INSTALL = `git clone https://github.com/DATA-C-OU/Recurrsive.git
+export const INSTALL = `git clone ${REPOSITORY}.git
 cd Recurrsive
 corepack enable
 pnpm install --frozen-lockfile

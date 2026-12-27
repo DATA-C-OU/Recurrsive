@@ -1,7 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import { cleanup, render, within } from '@testing-library/react';
 import { afterEach } from 'vitest';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
+import api from '@/data/api.json';
+import commands from '@/data/commands.json';
+import mcp from '@/data/mcp.json';
 
 vi.mock('next/link', () => ({
   default: ({ href, children, ...props }: { href: string; children: React.ReactNode; [key: string]: unknown }) => (
@@ -58,6 +63,16 @@ describe('Landing page', () => {
       expect(within(row!).getAllByRole('cell')[1], a.name).toHaveTextContent(String(a.rules.length));
       expect(within(row!).getAllByRole('cell')[2]!.textContent, a.name).not.toBe('');
     }
+  });
+
+  it('opens each way in with a line of its own that is there', () => {
+    const { container } = render(<HomePage />);
+    const lines = [...container.querySelectorAll('.hub-ways code')].map((c) => c.textContent);
+    const [command, place, tool, operation] = lines;
+    expect(commands.commands.map((c) => `recurrsive ${c.name}`)).toContain(command);
+    expect(existsSync(join(__dirname, '../../../../dashboard/src/app', place!, 'page.tsx'))).toBe(true);
+    expect(mcp.tools.map((t) => t.name)).toContain(tool);
+    expect(api.areas.flatMap((a) => a.operations.map((o) => `${o.method} ${o.path}`))).toContain(operation);
   });
 
   it('says what it does not do yet', () => {

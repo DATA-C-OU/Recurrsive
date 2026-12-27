@@ -9,7 +9,8 @@
  *   pnpm build && node apps/website/scripts/results.mjs
  *
  * Needs git and the network (it clones the projects at the commits named
- * here). Writes src/data/results.json and public/example/report.html; a test
+ * here), and what the last audit of precision gave (evaluation/precision).
+ * Writes src/data/results.json and public/example/report.html; a test
  * holds the rules in them to the analyzers, so a rule that changes asks for
  * this to be run again. The projects are training material, deliberately vulnerable, and Recurrsive
  * itself: a finding about anybody else's code is not ours to publish.
@@ -83,13 +84,17 @@ function analyzed(project) {
   const seconds = Number(process.hrtime.bigint() - started) / 1e9;
   const report = JSON.parse(recurrsive(dir, 'report', '--format', 'json'));
   const { name, what, language, repository, commit } = project;
+  // What each thing to do is made of, in their order: the picture of a list is drawn from it
+  const holds = report.opportunities.open.map((o) => ({ title: o.title, severity: o.severity, findings: o.case_count }));
+  const held = holds.reduce((sum, o) => sum + o.findings, 0);
+  if (held !== report.findings.total) throw new Error(`${name}: its opportunities hold ${held} findings of ${report.findings.total}`);
   return {
     dir, report,
     row: {
       name, what, language, repository, commit: commit.slice(0, 10),
       files: git(dir, 'ls-files').trim().split('\n').length,
       lines: report.coverage.product_lines, seconds: Math.round(seconds * 10) / 10,
-      findings: report.findings.total, opportunities: report.opportunities.open.length,
+      findings: report.findings.total, opportunities: report.opportunities.open.length, holds,
     },
   };
 }
@@ -132,11 +137,16 @@ try {
   writeFileSync(join(SITE, 'public/example/report.html'), readFileSync(join(dir, '.recurrsive/reports/analysis-report.html')));
   const example = {
     project: EXAMPLE, analyzed_at: report.analyzed_at, findings: report.findings.total, rules: report.coverage.rules.run,
+    left_out: [...report.coverage.not_run, ...report.coverage.not_asked].map(({ rule_id, reason }) => ({ rule: rule_id, reason })),
     gate: { verdict: report.gate.verdict, says: report.gate.reasons[0] },
     next: next.slice(next.indexOf('── Do This Next'), next.indexOf('── Fails the gate')).trimEnd(),
     opportunities, fixed: fixed(dir),
   };
+  // What reviewers said of findings on code the rules had never run on: the last audit, as its labels were given
+  const audits = JSON.parse(readFileSync(join(ROOT, 'evaluation/precision/results.json'), 'utf8')).audits;
+  const { true_positive: held, false_positive: wrong, debatable } = audits.at(-1).when_labelled;
   const results = {
+    reviewed: { findings: held + wrong + debatable, held, wrong, debatable },
     made: { on: report.analyzed_at.slice(0, 10), by: PROJECTS.at(-1).commit.slice(0, 10), cores: cpus().length },
     example, projects: runs.map((r) => r.row).sort((a, b) => a.lines - b.lines),
   };

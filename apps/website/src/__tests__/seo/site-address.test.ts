@@ -52,7 +52,8 @@ describe('the site\'s address', () => {
     expect(String(layoutMetadata.metadataBase)).toBe(`${SITE_URL}/`);
     // Relative to each page: /product names https://recurrsive.com/product, whatever host served it
     expect(layoutMetadata.alternates).toEqual({ canonical: './' });
-    expect(homeMetadata.openGraph).toMatchObject({ url: SITE_URL });
+    // The preview's address and its picture are read against the same base
+    expect(homeMetadata.openGraph).toMatchObject({ url: '/', images: [{ url: '/preview/index.png' }] });
   });
 
   it('sends www. to the apex, keeping the path', async () => {

@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import RulesPage from '../../app/rules/page';
 import type { FoundInProject, Rule } from '../../lib/api';
 import type { Role } from '../../lib/auth-context';
@@ -115,7 +115,8 @@ describe('Rules page', () => {
     serve();
     render(<RulesPage />, { wrapper: ProjectsProvider });
     await screen.findByText('Rule security.ssrf');
-    expect((document.getElementById('security.ssrf') as HTMLDetailsElement).open).toBe(true);
+    // It is opened once it is drawn, which is after it is found
+    await waitFor(() => expect((document.getElementById('security.ssrf') as HTMLDetailsElement).open).toBe(true));
     expect((document.getElementById('security.sql') as HTMLDetailsElement).open).toBe(false);
     window.location.hash = '';
   });

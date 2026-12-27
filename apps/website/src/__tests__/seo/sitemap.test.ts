@@ -61,10 +61,8 @@ describe('Sitemap', () => {
     expect([...new Set(listed)].sort()).toEqual(pages.sort());
   });
 
-  it('every entry has a lastModified date', () => {
-    for (const entry of entries) {
-      expect(entry.lastModified).toBeInstanceOf(Date);
-    }
+  it('claims no day a page changed: the only one at hand is the build\'s, and it would be said of every page at every build', () => {
+    expect(entries.filter((entry) => 'lastModified' in entry)).toEqual([]);
   });
 
   it('homepage has priority 1.0', () => {

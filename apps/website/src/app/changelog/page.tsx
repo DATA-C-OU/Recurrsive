@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { AboutPage } from '@/components/AboutPage';
 import { Inline } from '@/components/Result';
 import { CHANGES } from '@/data/changes';
 import { dated } from '@/lib/results';
@@ -9,6 +10,7 @@ export const metadata = pageMetadata('/changelog');
 export default function ChangelogPage() {
   return (
     <div className="container column">
+      <AboutPage page={pageAt('/changelog')} />
       <header className="band-head page-head">
         <h1>What changed</h1>
         <p>
