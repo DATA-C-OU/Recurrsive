@@ -1,0 +1,97 @@
+{
+  "measured_at": "2026-12-27",
+  "recurrsive_commit": "00be8c62fbf6",
+  "model": "claude-opus-5-5",
+  "of": "One public project in TypeScript that is not named, because what is found in it is its owners' to publish.",
+  "chosen": "Before any was written: the first ten open opportunities by rank that a fix is offered on, the most severe case of each. Asked for once.",
+  "reviewed_by": "An AI agent that builds Recurrsive, reading each change against the project's code. No change was compiled, run or tested.",
+  "asked": 10,
+  "written": 9,
+  "proven": 9,
+  "proven_at_first_answer": 9,
+  "accepted": 8,
+  "to_change": 1,
+  "median_seconds": 19,
+  "each": [
+    {
+      "rule": "ux.click-handler-not-keyboard-accessible",
+      "proven": true,
+      "answers": 1,
+      "seconds": 19,
+      "reviewed": "accept",
+      "because": "A role, a place in the tab order and Enter and Space, on the one element."
+    },
+    {
+      "rule": "security.privileged-query-from-request",
+      "proven": true,
+      "answers": 1,
+      "seconds": 29,
+      "reviewed": "accept",
+      "because": "The query runs as the person who asks, by the pattern the project uses elsewhere; its table has the row-level policy the fix says to confirm."
+    },
+    {
+      "rule": "architecture.unused-export",
+      "proven": true,
+      "answers": 1,
+      "seconds": 19,
+      "reviewed": "accept",
+      "because": "Nothing uses it. The file is left empty, and the fix says to delete it: a patch could have."
+    },
+    {
+      "rule": "ai.llm-call-without-timeout",
+      "proven": true,
+      "answers": 1,
+      "seconds": 18,
+      "reviewed": "accept",
+      "because": "A limit of 30 seconds on a list that is read."
+    },
+    {
+      "rule": "ai.llm-call-without-output-cap",
+      "proven": true,
+      "answers": 1,
+      "seconds": 18,
+      "reviewed": "change",
+      "because": "A cap of 4,096 tokens for every model. The project's own table of limits, which the model was not shown, gives one of them 4,096 for question and answer together. The fix does say that its number is a guess."
+    },
+    {
+      "rule": "security.request-chooses-server-url",
+      "proven": true,
+      "answers": 1,
+      "seconds": 37,
+      "reviewed": "accept",
+      "because": "Refuses private addresses before each request. It names what it leaves: an address that changes between the check and the request, and redirects."
+    },
+    {
+      "rule": "reliability.http-call-without-timeout",
+      "proven": true,
+      "answers": 1,
+      "seconds": 18,
+      "reviewed": "accept",
+      "because": "A limit of 30 seconds, and it names the call beside it that has none either."
+    },
+    {
+      "rule": "api.mutating-endpoint-without-validation",
+      "proven": true,
+      "answers": 1,
+      "seconds": 27,
+      "reviewed": "accept",
+      "because": "A schema of the fields the route uses, with a library the project has, and a 400 for the rest."
+    },
+    {
+      "rule": "architecture.complex-function",
+      "proven": true,
+      "answers": 1,
+      "seconds": 44,
+      "reviewed": "accept",
+      "because": "Split into five named functions. Read line by line against what it was: the same requests, in the same order."
+    },
+    {
+      "rule": "ai.no-llm-observability",
+      "proven": null,
+      "answers": 0,
+      "seconds": 0,
+      "reviewed": null,
+      "because": "Not written: the case is in ten files, and a fix is written of six at most."
+    }
+  ]
+}

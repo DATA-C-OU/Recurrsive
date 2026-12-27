@@ -254,6 +254,27 @@ describe('what the product says was measured', () => {
     expect(home).toContain(`read ${w.true_positive + w.false_positive + w.debatable} findings against the code: ${w.true_positive} of the ${w.true_positive + w.false_positive} it could judge were true, and ${w.debatable} were debatable`);
   });
 
+  it('the page of limits says what came of the fixes that were asked for, as they were counted', () => {
+    const fixes = JSON.parse(readFileSync(join(ROOT, 'evaluation/fixes/results.json'), 'utf8')) as {
+      measured_at: string; asked: number; written: number; proven: number; proven_at_first_answer: number; accepted: number; to_change: number;
+      each: { rule: string; proven: boolean | null; answers: number; reviewed: string | null }[];
+    };
+    const written = fixes.each.filter((f) => f.proven !== null);
+    expect(fixes).toMatchObject({
+      asked: fixes.each.length, written: written.length, proven: written.filter((f) => f.proven).length,
+      proven_at_first_answer: written.filter((f) => f.proven && f.answers === 1).length,
+      accepted: written.filter((f) => f.reviewed === 'accept').length, to_change: written.filter((f) => f.reviewed === 'change').length,
+    });
+    const ids = new Set(allRules().map((r) => r.id));
+    for (const f of fixes.each) expect(ids.has(f.rule), f.rule).toBe(true);
+    const text = readable(LIMITS);
+    expect(text).toContain(`on ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(fixes.measured_at))},`);
+    expect(text).toContain(`of ${fixes.asked} fixes asked for on one public project, chosen before any was seen, ${fixes.asked - fixes.written} was refused beforehand`);
+    expect(fixes.proven_at_first_answer).toBe(fixes.written);
+    expect(text).toContain(`The other ${fixes.written} were each proven at the model's first answer.`);
+    expect(text).toContain(`${fixes.accepted} could be taken as they are, and ${fixes.to_change} put a limit`);
+  });
+
   it('the README and the strategy give the figure weighted by what each rule reported, and the README each project\'s', () => {
     const weighted = `${Math.round(unseen.when_labelled.weighted_by_what_each_rule_reported!.precision * 100)}%`;
     for (const [doc, text] of said.slice(1)) expect(text, doc).toContain(`each rule reported, ${weighted}`);
