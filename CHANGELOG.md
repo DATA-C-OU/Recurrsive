@@ -18,6 +18,18 @@ they remain in the git history.
   and output.
 - 56 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
+- A mark of its own (`packages/brand/mark.svg`): four cards, each turned by the
+  same angle and smaller by the same share, in the dashboard, the website and
+  the reports.
+- The website shows before it tells: the product photographed as it is, wide and
+  as a phone shows it, with the parts of an opportunity numbered; figures drawn
+  from what the product said (a square for each finding, a box for each thing to
+  do, a rank's formula); and one family of illustrations for the idea.
+- Every page of the website has its own title and picture where a link to it is
+  shown (`/preview/<page>.png`), and says what it is in the words of schema.org:
+  the software and its price, the page, its place among the others and, for a
+  rule, its CWE. The sitemap no longer claims that every page changed at every
+  build.
 - A fix, written by the model you configure and proven by the rules on a copy of
   the commit: the finding is gone, no rule finds anything new, every file still
   parses. What the rules refuse is told to the model, which tries again, and

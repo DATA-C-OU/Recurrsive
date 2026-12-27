@@ -29,14 +29,6 @@ export const metadata: Metadata = {
     'technical debt',
     'knowledge graph',
   ],
-  openGraph: {
-    title: 'Recurrsive: engineering intelligence for your codebase',
-    description:
-      'What to fix first in a TypeScript, JavaScript, Python or Go repository, with the evidence, and a check that the fix landed.',
-    type: 'website',
-    locale: 'en_US',
-    siteName: 'Recurrsive',
-  },
   robots: {
     index: true,
     follow: true,

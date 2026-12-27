@@ -4,17 +4,21 @@
  * A rule that changes asks for both scripts named below.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ANALYZER_DEFINITIONS, examplesOf as shownOf, languagesRead } from '@recurrsive/analyzers';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
 import ExamplePage from '@/app/example/page';
+import ProductPage from '@/app/product/page';
 import LimitsPage from '@/app/docs/limits/page';
 import RulesPage from '@/app/docs/rules/page';
+import { Formula, Held, Precision } from '@/components/Figures';
 import { RulePage } from '@/components/RulePage';
 import { PAGES, rulePageOf } from '@/lib/pages';
-import { ANALYZERS, EXAMPLE, examplesOf, PROJECTS, RULES } from '@/lib/results';
+import { ANALYZERS, EXAMPLE, examplesOf, PROJECTS, REVIEWED, RULES } from '@/lib/results';
+import { drawnPage } from '@/lib/twins';
 
 const AGAIN = 'run `pnpm build`, then apps/website/scripts/references.mjs and results.mjs';
 const PUBLIC = join(__dirname, '../../../public');
@@ -53,8 +57,40 @@ describe('what the site shows of the product', () => {
   });
 
   it('has the files its pages lead to', () => {
-    for (const file of ['example/report.html', 'product/overview-light.webp', 'product/overview-dark.webp']) expect(existsSync(join(PUBLIC, file)), file).toBe(true);
+    expect(existsSync(join(PUBLIC, 'example/report.html'))).toBe(true);
     expect(readFileSync(join(PUBLIC, 'example/report.html'), 'utf8')).toContain(EXAMPLE.project.commit.slice(0, 10));
+  });
+
+  it('shows every picture there is of it, in both themes, and each leads to a file', () => {
+    const asked = new Set(PAGES.flatMap((p) => {
+      const dom = document.createElement('div');
+      dom.innerHTML = renderToStaticMarkup(drawnPage(p));
+      return [...dom.querySelectorAll('img, source')].map((e) => (e.getAttribute('src') ?? e.getAttribute('srcset'))!).filter((src) => !src.startsWith('data:'));
+    }));
+    asked.add('/art/missing.webp'); // the page that is not there is no page of the list
+    const there = readdirSync(PUBLIC, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.webp')).map((f) => `/${f}`);
+    expect([...asked].sort()).toEqual(there.sort());
+  });
+
+  it('counts what it draws: a square for each finding, a box for each thing to do, and a number in the picture for each part named beside it', () => {
+    for (const p of PROJECTS) {
+      expect(p.holds, p.name).toHaveLength(p.opportunities);
+      const { container } = render(<Held list={p.holds} />);
+      expect(container.querySelectorAll('.held-box'), p.name).toHaveLength(p.opportunities);
+      expect(container.querySelectorAll('.held-boxes .square'), p.name).toHaveLength(p.findings);
+      cleanup();
+    }
+    const { held, wrong, debatable, findings } = REVIEWED;
+    expect(held + wrong + debatable).toBe(findings);
+    const { container: read } = render(<Precision />);
+    expect(read.querySelectorAll('.squares .square')).toHaveLength(findings);
+    cleanup();
+    const { container: rank } = render(<Formula formula="severity 120 (3 locations) × confidence 90% ÷ 7 hours of effort = 15.43" />);
+    expect([...rank.querySelectorAll('.term')].map((t) => t.textContent)).toEqual(['120severity (3 locations)', '×90%confidence', '÷7hours of effort', '=15.43puts it first']);
+    cleanup();
+    const { container: product } = render(<ProductPage />);
+    const parts = product.querySelectorAll('.numbers > li').length;
+    for (const kind of ['wide', 'phone']) expect(product.querySelectorAll(`.anatomy .shot-point-${kind}`), kind).toHaveLength(parts);
   });
 
   it('gives the whole of one analysis on a page', () => {

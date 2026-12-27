@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { DOCS } from '@/lib/pages';
+import { REPOSITORY } from '@/lib/site';
 import { MARK } from '../../../../packages/brand/mark';
 import { ThemeChoice } from './ThemeChoice';
 
@@ -13,8 +14,8 @@ const FOOTER_LINKS = {
   ],
   Docs: DOCS.map((p) => ({ label: p.title, href: p.path })),
   'Open source': [
-    { label: 'GitHub', href: 'https://github.com/DATA-C-OU/Recurrsive' },
-    { label: 'Apache 2.0 License', href: 'https://github.com/DATA-C-OU/Recurrsive/blob/main/LICENSE' },
+    { label: 'GitHub', href: REPOSITORY },
+    { label: 'Apache 2.0 License', href: `${REPOSITORY}/blob/main/LICENSE` },
   ],
 };
 

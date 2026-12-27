@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { AboutPage } from '@/components/AboutPage';
 import { contentsOf } from '@/lib/markdown';
 import { amongst, DOC_GROUPS, DOCS, markdownPath, pageAt, partAddress, type ListedPage, type RulePage } from '@/lib/pages';
 
@@ -46,6 +47,7 @@ export function DocPage({ page, title, intro, children }: { page: ListedPage | R
   );
   return (
     <div className="container doc">
+      <AboutPage page={page} />
       <nav className="doc-nav" aria-label="Documentation"><DocNav current={page} /></nav>
       <article className="doc-page">
         <nav className="doc-menus" aria-label="Documentation and this page">

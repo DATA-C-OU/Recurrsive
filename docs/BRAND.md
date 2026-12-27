@@ -1,11 +1,11 @@
 # Recurrsive brand identity guidelines
 
-**Version:** 1.1: light and dark from one set of names  
+**Version:** 1.2: a mark of its own, and one hand for every picture  
 **Applies to:** the existing Recurrsive software-analyzer product UI, website, documentation, CLI, API references, MCP, reports, release notes and repository assets.
 
 This document defines how the existing Recurrsive software-analyzer product looks, sounds and identifies itself. The shared design tokens in packages/brand/tokens.css are the implementation source of truth for that product's interface values.
 
-**Portfolio scope (2026-12-22):** Neursive is the working name of the suite of four standalone product families, superseding the earlier choice of Recurrsive for the suite. This guide remains the brand contract for the existing Recurrsive software-analyzer product; it is not the completed Neursive suite identity system or a brand specification for Connectors, Brains and Rhythms. Product-specific experience and brand expressions must preserve shared standards without cloning this product's screens or assuming its capabilities. See [docs/PORTFOLIO.md](PORTFOLIO.md). Public Neursive suite-brand rollout is pending trademark clearance and owner registration of Neursive.com. This decision does not authorize replacing the existing Analyzer identity, mark, website or technical identifiers.
+**Portfolio scope (2026-12-22):** Neursive is the working name of the suite of four standalone product families, superseding the earlier choice of Recurrsive for the suite. This guide remains the brand contract for the existing Recurrsive software-analyzer product; it is not the completed Neursive suite identity system or a brand specification for Connectors, Brains and Rhythms. Product-specific experience and brand expressions must preserve shared standards without cloning this product's screens or assuming its capabilities. See [docs/PORTFOLIO.md](PORTFOLIO.md). Public Neursive suite-brand rollout is pending trademark clearance and owner registration of Neursive.com. This decision does not authorize replacing the existing Analyzer identity, mark, website or technical identifiers. (The mark of section 2 is new since 2026-12-27 on the owner's word, for this product and not for the suite.)
 
 ## 1. Brand core
 
@@ -17,7 +17,7 @@ This document defines how the existing Recurrsive software-analyzer product look
 
 **Inspect → understand → decide → change → re-analyze → learn.**
 
-The mark represents that loop. Its center point represents the evidence that makes a decision accountable.
+The mark is what the name says: a figure that holds itself. One rule is applied to its own result, turn after turn, and each turn is closer to the one thing in the middle.
 
 ### Character
 
@@ -37,7 +37,9 @@ Recurrsive is not:
 
 ### Primary symbol
 
-The symbol is the two-direction feedback loop and its central evidence point. The violet arc represents the primary action/inspection side; the cyan arc represents the supporting feedback side. The dot is the stable reference point between them.
+Four square cards, one on the other: each is turned 22 degrees further than the one under it and is 74.5% of its size. Violet, paper, violet, and in the middle the teal one. It says recursion without a word: the same step made again on what it left, until what is in the middle is what matters: the thing to do first, and the check that it is done.
+
+It replaced two arrows around a dot on 2026-12-27. That was the drawing every product uses for "refresh"; on a dark page its dark tile could not be seen, and at 16 pixels the arrows were a smudge. Some twenty others were set beside it at the sizes a mark is used in, in both themes; an R was among them and was left out: the name stands beside the mark already.
 
 Canonical source asset: packages/brand/mark.svg.
 
@@ -64,12 +66,12 @@ Do not use a gradient letter R, a text-only substitute where the full lockup fit
 - Do not place text, borders or another icon inside that clear space.
 - Use the symbol at 24 CSS pixels or larger in normal product UI.
 - The 64-unit source viewBox may be used down to 16 CSS pixels for a favicon; do not shrink it further for interface controls.
-- At small sizes, keep the complete silhouette and central dot visible. Never crop or animate away either arc.
-- The symbol carries its own dark tile, so it is the same on a light and on a dark page. Do not put it over busy photos, patterned textures or colored gradients.
+- At small sizes, keep all four cards.
+- The symbol carries its own violet tile, so it is the same on a light and on a dark page. Do not put it over busy photos, patterned textures or colored gradients.
 
 ### Logo misuse
 
-Never stretch, skew, rotate, outline, bevel, add a drop shadow, change the arc colors, use a gradient, animate it continuously, add a robot/brain/sparkle, or place the mark inside an unapproved badge. Never create a local one-off recreation.
+Never stretch, skew, rotate, outline, bevel, add a drop shadow, change the colors or the angle of the cards, use a gradient, animate it continuously, add a robot/brain/sparkle, or place the mark inside an unapproved badge. Never create a local one-off recreation.
 
 ## 3. Color system
 
@@ -174,6 +176,14 @@ Recurrsive is a technical instrument. The preferred visual content is:
 - Source excerpts and actual report examples with safe, synthetic or public sample data.
 - Architecture diagrams where they clarify actual system boundaries.
 
+What a page shows comes from one of three hands, and it is always plain which:
+
+- **The product, as it is.** Taken by `apps/website/scripts/screens.mjs` from the running build with a public training project in it, wide and as a phone shows it, in both themes. The numbers on a picture are placed where the script found the words they point at.
+- **Figures, drawn in code from what the product said.** `apps/website/src/components/Figures.tsx`: a square for each thing counted, a box for each thing to do, a formula with its numbers large, steps at cards that turn as the mark's do. A figure draws no number that is not in `src/data`, and the words beside it say all it shows. Shares differ by how full a square is and not by color alone.
+- **Illustrations, of the idea and never of the product.** One family: folded paper in daylight, off-white with the brand's violet and teal, cut out so that it stands on either theme; `apps/website/public/art`. Made with an image model from one description of the material and light, and looked at beside the others before it is taken. They have no words, no numbers, no screens and no people, and a screen reader is not told of them, because the text beside them says it. One to a section at most. The mark itself in paper (`packages/brand/mark-in-paper.jpg`) stands behind the first thing seen and on the picture a link is shown with.
+
+Do not draw a page as a row of cards each with an icon in a tinted box: it says nothing of what is in them and is the first thing a page made by a machine is known by. An index is a list; a comparison is a table; a way in opens with a line of its own (`recurrsive analyze`, `what_next`).
+
 Do not use generic AI stock imagery, robot heads, brains, glowing circuits, abstract purple gradients, fake terminal screenshots or fabricated analytics. Never show a UI capability or metric in marketing artwork that is not available in the released product.
 
 ## 9. Brand voice and writing
@@ -194,7 +204,7 @@ Use the canonical product terms in docs/PRODUCT-EXPERIENCE.md. Keep the spelling
 
 | Surface | Brand application |
 |---|---|
-| Website | Wordmark and symbol, accurate product promise, real product screenshots, clear limitations and installation routes |
+| Website | Wordmark and symbol, one picture for each shared link, accurate product promise, real product screenshots, clear limitations and installation routes |
 | Dashboard | Shared tokens and components, explicit workspace/project scope, evidence-first hierarchy |
 | CLI | Plain-text Recurrsive identity; consistent object names and status words; no decorative color required for correctness |
 | GitHub Action | Clear pass/fail result, changed/fixed/suppressed distinction and links to the same evidence |

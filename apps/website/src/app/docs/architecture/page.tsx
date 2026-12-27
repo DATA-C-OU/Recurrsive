@@ -1,7 +1,18 @@
-import { Code, DocPage, Section } from '@/components/DocPage';
+import { DocPage, Section } from '@/components/DocPage';
+import { Flow } from '@/components/Figures';
 import { pageAt, pageMetadata } from '@/lib/pages';
+import { RULES } from '@/lib/results';
 
 export const metadata = pageMetadata('/docs/architecture');
+
+const PIPELINE = [
+  { title: 'Inventory', says: 'The files, from git' },
+  { title: 'Extraction', says: 'The facts in each' },
+  { title: 'Graph', says: 'How they connect' },
+  { title: 'Rules', says: `${RULES.length} of them judge` },
+  { title: 'Opportunities', says: 'Ranked, by a formula' },
+  { title: 'Outcomes', says: 'Checked by the next analysis' },
+];
 
 export default function ArchitecturePage() {
   return (
@@ -10,8 +21,7 @@ export default function ArchitecturePage() {
       title="One deterministic pipeline"
       intro={<p>The CLI, the server and the MCP server all run the same function on the same input, so a finding means the same thing everywhere and re-running gives identical results.</p>}
     >
-      <Code>{`inventory ─► extract ─► graph ─► rules ─► opportunities ─► outcomes
-(git files)  (facts)   (SQLite)  (56)     (ranked)          (checked on re-analysis)`}</Code>
+      <Flow steps={PIPELINE} title="strong" back="Every analysis starts here again, and is compared with the one before" />
 
       <Section title="Inventory">
         <p>

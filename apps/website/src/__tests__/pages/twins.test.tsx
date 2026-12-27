@@ -12,7 +12,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import nextConfig from '../../../next.config';
 import { contentsOf, textAddress, toMarkdown } from '@/lib/markdown';
-import { DOCS, markdownPath, PAGES, pageMetadata, rulePageOf, WRITTEN } from '@/lib/pages';
+import { generateStaticParams as pictures } from '@/app/preview/[...path]/route';
+import { DOCS, markdownPath, PAGES, pageMetadata, previewPath, rulePageOf, shownTitle, WRITTEN } from '@/lib/pages';
 import { SITE_URL } from '@/lib/site';
 import { drawnPage, llmsFullTxt, llmsTxt, twin } from '@/lib/twins';
 
@@ -25,8 +26,8 @@ const drawn = PAGES.map((page) => {
   dom.innerHTML = renderToStaticMarkup(drawnPage(page));
   return { ...page, dom, markdown: twin(page.path) ?? '' };
 });
-/** What only leads elsewhere, what a screen reader is not told and the picture for the other theme are no part of what a page says. */
-const LEFT_OUT = 'nav, [aria-hidden="true"], .only-dark, style';
+/** What only leads elsewhere, what a screen reader is not told, what is written for a machine and the picture for the other theme are no part of what a page says. */
+const LEFT_OUT = 'nav, [aria-hidden="true"], .only-dark, style, script';
 
 describe('a page as Markdown', () => {
   it.each(drawn)('says all that $path says, in its order', ({ dom, markdown }) => {
@@ -113,6 +114,50 @@ describe('what an assistant finds first', () => {
     }
     // The site's own files are not pages
     for (const path of ['/_next/static/a.js', '/icon.svg', '/llms.txt', '/markdown/docs']) expect(to(asked, path)).toBeNull();
+  });
+});
+
+describe('what a page says of itself where it is found or sent', () => {
+  /** Everything in it that has a type, by its type; what only names another (`@id`) is a reference. */
+  const said = (dom: HTMLElement): Map<string, Record<string, unknown>> => {
+    const scripts = dom.querySelectorAll('script[type="application/ld+json"]');
+    expect(scripts).toHaveLength(1);
+    const { '@context': context, '@graph': graph } = JSON.parse(scripts[0]!.textContent) as { '@context': string; '@graph': Array<Record<string, unknown>> };
+    expect(context).toBe('https://schema.org');
+    return new Map(graph.map((thing) => [String(thing['@type']), thing]));
+  };
+
+  it.each(drawn)('$path tells a search engine and an assistant what it is, and where it stands', (page) => {
+    const things = said(page.dom);
+    const url = `${SITE_URL}${page.path === '/' ? '' : page.path}`;
+    const about = things.get('TechArticle') ?? things.get('WebPage')!;
+    expect(about).toMatchObject({ url, headline: shownTitle(page), description: page.says });
+    expect(things.has('TechArticle')).toBe(page.group !== undefined || 'of' in page);
+    expect(things.get('SoftwareApplication')).toMatchObject({ name: 'Recurrsive', isAccessibleForFree: true, offers: { price: 0 } });
+    const trail = things.get('BreadcrumbList') as { itemListElement: Array<{ position: number; item: string }> } | undefined;
+    const steps = trail?.itemListElement.map((step) => step.item) ?? [];
+    // Each step of the way is a page of the site, and the last is this one
+    expect(steps.filter((step) => !PAGES.some((p) => `${SITE_URL}${p.path === '/' ? '' : p.path}` === step))).toEqual([]);
+    expect(steps.at(-1)).toBe(page.path === '/' ? undefined : url);
+    // Whatever a page is called, nothing in it ends the element early
+    expect(page.dom.querySelector('script[type="application/ld+json"]')!.innerHTML).not.toContain('<');
+  });
+
+  it('names a rule\'s problem as the rest of the world does, with its address there', () => {
+    const { dom } = drawn.find((p) => p.path === '/docs/rules/security/sql-built-from-input')!;
+    expect(said(dom).get('TechArticle')!['about']).toContainEqual({ '@type': 'DefinedTerm', name: 'CWE-89', url: 'https://cwe.mitre.org/data/definitions/89.html' });
+  });
+
+  it('is sent with its own title and a picture of its own', () => {
+    for (const page of PAGES) {
+      const { openGraph, twitter } = pageMetadata('rule' in page ? page : page.path);
+      expect(openGraph).toMatchObject({ title: shownTitle(page), description: page.says, url: page.path, images: [{ url: previewPath(page.path), width: 1200, height: 630 }] });
+      expect(twitter).toMatchObject({ card: 'summary_large_image', title: shownTitle(page) });
+    }
+    // One picture for each page, and each is a file to whatever stands in front of the site (next.config.ts)
+    expect(pictures()).toEqual(PAGES.map((p) => ({ path: previewPath(p.path).split('/').slice(2) })));
+    expect(new Set(PAGES.map((p) => previewPath(p.path))).size).toBe(PAGES.length);
+    expect(PAGES.every((p) => /^\/preview\/.+\.png$/.test(previewPath(p.path)))).toBe(true);
   });
 });
 

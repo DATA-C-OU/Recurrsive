@@ -389,6 +389,10 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
   font-size: clamp(1.75rem, 4vw, 2.5rem);
 }
 
+.site-message .art {
+  max-width: 26rem;
+}
+
 .site-message p {
   color: var(--rc-text-secondary);
 }
@@ -450,21 +454,6 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
   outline: 2px solid var(--rc-brand);
 }
 
-/* ── Card ─────────────────────────────────────────────────────────────────── */
-
-.card {
-  background: var(--rc-bg-surface);
-  border: 1px solid var(--rc-border-subtle);
-  border-radius: var(--rc-radius-xl);
-  padding: var(--rc-space-8);
-  transition: border-color var(--rc-duration-normal) var(--rc-ease-standard);
-}
-
-/* Only a card that leads somewhere answers the pointer */
-a.card:hover {
-  border-color: var(--rc-brand-border);
-}
-
 /* ── Buttons ──────────────────────────────────────────────────────────────── */
 
 .btn {
@@ -509,23 +498,6 @@ a.card:hover {
   padding: 8px 16px;
   min-height: 44px; /* a finger's width, wherever it is drawn */
   font-size: 0.875rem;
-}
-
-/* ── Badge ────────────────────────────────────────────────────────────────── */
-
-/* ── Grid ─────────────────────────────────────────────────────────────────── */
-
-.grid-2 {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: var(--rc-space-8);
-}
-
-@media (max-width: 1024px) {
-}
-
-@media (max-width: 640px) {
-  .grid-2 { grid-template-columns: 1fr; }
 }
 
 /* ── Code Block ───────────────────────────────────────────────────────────── */
@@ -824,9 +796,6 @@ a.card:hover {
   max-width: 1040px;
   padding-block: var(--rc-space-16);
 }
-.doc-group .card:only-child {
-  grid-column: 1 / -1;
-}
 .doc-group {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -840,25 +809,45 @@ a.card:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.doc-card {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--rc-space-3);
-  padding: var(--rc-space-4) var(--rc-space-6);
+.doc-index h1 {
+  font-size: clamp(2.1rem, 4vw, 3.1rem);
 }
-.doc-card svg {
-  flex-shrink: 0;
-  margin-top: 3px;
-  color: var(--rc-brand);
+
+/* Places to go, as an index has them */
+.entries {
+  list-style: none;
+  border-bottom: 1px solid var(--rc-border);
 }
-.doc-card h3 {
-  margin-bottom: 2px;
-  font-size: 1.02rem;
+.entries a {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: var(--rc-space-1) var(--rc-space-8);
+  padding: var(--rc-space-4) 0;
+  border-top: 1px solid var(--rc-border);
 }
-.doc-card p {
+.entries h2,
+.entries h3 {
+  font-size: 1.05rem;
+  line-height: 1.6;
+}
+.entries p {
   color: var(--rc-text-secondary);
-  font-size: 0.92rem;
-  line-height: 1.55;
+}
+.entries .entries-does {
+  color: var(--rc-brand);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.entries a:hover h2,
+.entries a:hover h3,
+.entries a:hover .entries-does {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 640px) {
+  .entries a {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Links inside documentation text are underlined so they are distinguishable without color (WCAG 1.4.1). */
@@ -1158,6 +1147,9 @@ a.card:hover {
 .column {
   --rc-page-width: 940px;
 }
+.column.container {
+  padding-bottom: var(--rc-space-16);
+}
 .page-head {
   margin: var(--rc-space-16) 0 var(--rc-space-8);
 }
@@ -1275,20 +1267,521 @@ a.card:hover {
 
 /* A picture of the product, in the theme the page is drawn in */
 .shot {
-  overflow: hidden;
+  position: relative;
   border: 1px solid var(--rc-border);
   border-radius: var(--rc-radius-xl);
   box-shadow: var(--rc-shadow-md);
 }
 .shot img {
   width: 100%;
+  border-radius: inherit;
   vertical-align: bottom;
+}
+.shot picture {
+  border-radius: inherit;
+}
+
+/* A number, on a picture and beside what is said of that part of it */
+.numbered {
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: var(--rc-radius-xs);
+  background: var(--rc-brand);
+  color: var(--rc-text-inverse);
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.shot-point {
+  position: absolute;
+  width: 1.2rem;
+  height: 1.2rem;
+  translate: calc(-100% - 3px) -50%;
+  font-size: 0.7rem;
+}
+.shot-point-phone {
+  display: none;
+}
+@media (max-width: 640px) {
+  .shot-point-wide {
+    display: none;
+  }
+  .shot-point-phone {
+    display: grid;
+  }
+}
+
+/* The picture of an opportunity and, beside it, what each of its parts is */
+.anatomy {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  align-items: start;
+  gap: var(--rc-space-10);
+}
+.numbers {
+  display: grid;
+  gap: var(--rc-space-5);
+  list-style: none;
+  counter-reset: part;
+}
+.numbers > li {
+  position: relative;
+  padding-left: 2.6rem;
+}
+.numbers > li::before {
+  counter-increment: part;
+  content: counter(part);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: var(--rc-radius-xs);
+  background: var(--rc-brand);
+  color: var(--rc-text-inverse);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.numbers h3 {
+  font-size: 1.05rem;
+  line-height: 1.6rem;
+}
+.numbers p {
+  color: var(--rc-text-secondary);
+  font-size: 0.95rem;
+}
+
+/* An illustration, cut out of its background */
+.art {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* The first thing seen: what the product answers with, before the figure its mark is made of */
+.hero-show {
+  position: relative;
+  isolation: isolate;
+  padding-top: 10rem;
+}
+.hero-show > .art {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: -3rem;
+  width: 17.5rem;
+}
+
+/* The whole of it in three pictures */
+.glance {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--rc-space-8);
+  padding-bottom: var(--rc-space-16);
+  list-style: none;
+}
+.glance h2 {
+  margin: var(--rc-space-3) 0 var(--rc-space-1);
+  font-size: 1.35rem;
+}
+.glance p {
+  color: var(--rc-text-secondary);
+}
+
+.band-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 17rem;
+  align-items: center;
+  gap: var(--rc-space-10);
+}
+
+/* Things counted one by one */
+.squares {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.square {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.square-full {
+  color: var(--rc-chart-1);
+}
+.square-half {
+  border: 1px solid var(--rc-chart-1);
+  background: linear-gradient(135deg, var(--rc-chart-1) 50%, transparent 50%);
+}
+.square-empty {
+  border: 1px solid var(--rc-border-strong);
+  background: none;
+}
+.square-critical {
+  color: var(--rc-severity-critical);
+}
+.square-high {
+  color: var(--rc-severity-high);
+}
+.square-medium {
+  color: var(--rc-severity-medium);
+}
+.square-low {
+  color: var(--rc-severity-low);
+}
+.square-info {
+  color: var(--rc-severity-info);
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rc-space-1) var(--rc-space-5);
+  color: var(--rc-text-secondary);
+  font-size: 0.875rem;
+}
+.legend b {
+  color: var(--rc-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.legend .square {
+  margin-right: 0.45em;
+}
+.shares {
+  display: grid;
+  gap: var(--rc-space-3);
+}
+
+/* A list as what it is made of: a box for each thing to do */
+.held {
+  display: grid;
+  gap: var(--rc-space-4);
+  margin-bottom: var(--rc-space-10);
+}
+.held-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--rc-space-2);
+}
+.held-box {
+  display: grid;
+  gap: 3px;
+  padding: 7px;
+  border: 1px solid var(--rc-border);
+  border-radius: var(--rc-radius-sm);
+  background: var(--rc-bg-surface);
+}
+.held-box .square {
+  width: 14px;
+  height: 14px;
+}
+.held figcaption {
+  display: grid;
+  gap: var(--rc-space-1);
+  color: var(--rc-text-secondary);
+  font-size: 0.875rem;
+}
+.rule-count {
+  display: grid;
+  grid-template-columns: 1.6em minmax(0, 1fr);
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.rule-count .squares {
+  max-width: 8rem;
+}
+.doc-table + .legend,
+.legend {
+  margin-top: var(--rc-space-2);
+}
+
+/* A formula with its numbers large */
+.terms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--rc-space-1) var(--rc-space-2);
+}
+.term {
+  display: flex;
+  gap: var(--rc-space-2);
+}
+.term > span {
+  display: grid;
+  max-width: 5rem;
+}
+.term b {
+  color: var(--rc-text-primary);
+  font-size: 1.45rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.term i {
+  color: var(--rc-text-tertiary);
+  font-size: 1.2rem;
+  font-style: normal;
+  line-height: 1.5;
+}
+.term small {
+  color: var(--rc-text-tertiary);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+.columns .terms,
+.columns .shares {
+  align-content: start;
+  min-height: 7.5rem;
+  margin-bottom: var(--rc-space-3);
+}
+
+/* Steps that follow one another, at cards turned further each time */
+.flow {
+  container-type: inline-size;
+}
+.flow-steps {
+  display: grid;
+  gap: var(--rc-space-6);
+  list-style: none;
+}
+.flow-steps > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  gap: var(--rc-space-5);
+}
+.flow-card {
+  position: relative;
+  z-index: 1;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid var(--rc-brand);
+  border-radius: var(--rc-radius-sm);
+  background: var(--rc-bg-surface);
+}
+.flow-steps > li:first-child .flow-card {
+  background: var(--rc-brand);
+}
+.flow-steps > li:last-child .flow-card {
+  border-color: var(--rc-brand-secondary);
+  background: var(--rc-brand-secondary);
+}
+/* The line from one to the next */
+.flow-steps > li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 1.75rem;
+  bottom: calc(-1 * var(--rc-space-6));
+  left: calc(0.875rem - 1px);
+  border-left: 2px solid var(--rc-border);
+}
+.flow-steps h3 {
+  margin-bottom: var(--rc-space-1);
+  font-size: 1.15rem;
+}
+.flow-steps strong {
+  color: var(--rc-text-primary);
+  font-size: 0.92rem;
+}
+.flow-steps strong + p {
+  font-size: 0.875rem;
+}
+.flow-steps p {
+  color: var(--rc-text-secondary);
+}
+/* And from the last to the first again */
+.flow-back {
+  position: relative;
+  margin-top: var(--rc-space-4);
+  padding-left: 3rem;
+  color: var(--rc-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+@container (min-width: 40rem) {
+  .flow-steps {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--rc-space-5);
+  }
+  .flow-steps > li {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--rc-space-3);
+  }
+  .flow-steps > li:not(:last-child)::before {
+    top: calc(0.875rem - 1px);
+    bottom: auto;
+    left: 1.75rem;
+    width: calc(100% - 1.75rem + var(--rc-space-5));
+    border-top: 2px solid var(--rc-border);
+    border-left: 0;
+  }
+  /* Under them all, from below the last to below the first, where it points up */
+  .flow-back {
+    --step: calc((100% - (var(--steps) - 1) * var(--rc-space-5)) / var(--steps));
+    padding: 1.4rem 0 0 2.2rem;
+  }
+  .flow-back::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: calc(0.875rem - 1px);
+    right: calc(var(--step) - 0.875rem - 1px);
+    height: 1rem;
+    border: 2px solid var(--rc-border);
+    border-top: 0;
+  }
+  .flow-back::after {
+    content: '';
+    position: absolute;
+    top: -2px;
+    left: calc(0.875rem - 5px);
+    border: 5px solid transparent;
+    border-top: 0;
+    border-bottom: 7px solid var(--rc-border-strong);
+  }
+}
+
+/* One thing behind several: a line that parts */
+.hub {
+  margin-bottom: var(--rc-space-10);
+}
+.hub-one {
+  width: fit-content;
+  padding: var(--rc-space-2) var(--rc-space-4);
+  border-radius: var(--rc-radius-sm);
+  background: var(--rc-brand);
+  color: var(--rc-text-inverse);
+  font-weight: 600;
+}
+.hub-ways {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 var(--rc-space-8);
+  margin-left: var(--rc-space-5);
+}
+.hub-ways > div {
+  position: relative;
+  padding-top: 3.5rem;
+}
+/* Down from the one, across to each, and down to it */
+.hub-ways > div::before {
+  content: '';
+  position: absolute;
+  top: 1.5rem;
+  left: 0;
+  width: calc(100% + var(--rc-space-8));
+  height: 1.4rem;
+  border: solid var(--rc-border-strong);
+  border-width: 1px 0 0 1px;
+}
+.hub-ways > div:last-child::before {
+  width: 0;
+}
+.hub-ways > div:first-child::before {
+  top: 0;
+  height: 2.9rem;
+  border-top: 0;
+}
+.hub-ways > div:first-child::after {
+  content: '';
+  position: absolute;
+  top: 1.5rem;
+  left: 0;
+  width: calc(100% + var(--rc-space-8));
+  border-top: 1px solid var(--rc-border-strong);
+}
+.hub-ways code {
+  color: var(--rc-brand);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+.hub-ways h3 {
+  margin: var(--rc-space-1) 0 var(--rc-space-2);
+  font-size: 1.15rem;
+}
+.hub-ways p {
+  color: var(--rc-text-secondary);
+}
+
+/* What stays, and what a person can let out */
+.boundary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--rc-space-6);
+}
+.boundary-in {
+  display: grid;
+  align-content: center;
+  padding: var(--rc-space-5);
+  border: 2px solid var(--rc-brand-secondary);
+  border-radius: var(--rc-radius-xl);
+}
+.boundary-in .art {
+  max-width: 15rem;
+}
+.boundary ul {
+  display: grid;
+  margin-top: var(--rc-space-3);
+  list-style: none;
+}
+.boundary li {
+  padding: var(--rc-space-2) 0;
+  border-top: 1px dashed var(--rc-border-strong);
+}
+.boundary p + p {
+  color: var(--rc-text-secondary);
 }
 
 @media (max-width: 960px) {
   .hero,
-  .steps > li {
+  .steps > li,
+  .anatomy {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .hero-show {
+    padding-top: 8.5rem;
+  }
+  .hero-show > .art {
+    right: -0.5rem;
+    width: 14.5rem;
+  }
+  .band-top {
+    grid-template-columns: minmax(0, 1fr) 10rem;
+    gap: var(--rc-space-5);
+  }
+  .hub-ways {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hub-ways > div,
+  .hub-ways > div:first-child {
+    padding: var(--rc-space-5) 0 0 var(--rc-space-6);
+  }
+  .hub-ways > div::before,
+  .hub-ways > div:first-child::before {
+    top: 0;
+    width: var(--rc-space-4);
+    height: 2.1rem;
+    border-width: 0 0 1px 1px;
+  }
+  .hub-ways > div:not(:last-child)::after,
+  .hub-ways > div:first-child::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 0;
+    border-top: 0;
+    border-left: 1px solid var(--rc-border-strong);
   }
   .hero {
     gap: var(--rc-space-8);
@@ -1306,6 +1799,33 @@ a.card:hover {
   }
   .framed {
     padding: var(--rc-space-4);
+  }
+}
+
+@media (max-width: 640px) {
+  .glance,
+  .band-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .glance > li {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--rc-space-5);
+  }
+  .glance .art {
+    grid-row: 1 / span 2;
+  }
+  .glance h2 {
+    align-self: end;
+    margin-top: 0;
+  }
+  .glance p {
+    align-self: start;
+  }
+  .band-top .art {
+    order: -1;
+    width: 12rem;
   }
 }
 

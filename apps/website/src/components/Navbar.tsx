@@ -5,10 +5,10 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, X } from 'lucide-react';
+import { REPOSITORY } from '@/lib/site';
 import { MARK } from '../../../../packages/brand/mark';
 import { SiteSearch } from './SiteSearch';
 
-const REPOSITORY = 'https://github.com/DATA-C-OU/Recurrsive';
 
 /** The site's places, one press each: nothing is behind a menu that opens on hover. */
 const PLACES = [

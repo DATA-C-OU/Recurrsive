@@ -10,6 +10,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { MARK } from '../../../../packages/brand/mark';
+import { PRINT } from '../../../../packages/brand/print';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../');
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
@@ -132,6 +133,11 @@ describe('the shared brand', () => {
     // The browser's own bar is told its color in a page's head, before any style is read: the light canvas, as a number
     expect(own.filter((c) => !/app\/layout\.tsx: #f9fafb$/.test(c))).toEqual([]);
     expect(THEMES.light.get('bg-canvas')!.rgb.map((x) => Math.round(x * 255))).toEqual([0xf9, 0xfa, 0xfb]);
+  });
+
+  it('draws the picture of a link in the light theme\'s own colors', () => {
+    const hex = (role: string): string => `#${THEMES.light.get(role)!.rgb.map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('')}`;
+    expect(PRINT).toEqual(Object.fromEntries(Object.keys(PRINT).map((role) => [role, hex(role)])));
   });
 
   it('writes the one thing to press as the inverse text on the brand, in both interfaces', () => {

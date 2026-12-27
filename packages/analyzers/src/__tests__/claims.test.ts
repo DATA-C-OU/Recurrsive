@@ -43,9 +43,11 @@ const LIMITS = join('apps', 'website', 'src', 'app', 'docs', 'limits', 'page.tsx
 
 /** A document as a visitor reads it: a number the page takes from the catalog of rules is the catalog's (the site's own test holds its copy to it). */
 function readable(doc: string): string {
+  const { reviewed } = JSON.parse(readFileSync(join(ROOT, 'apps/website/src/data/results.json'), 'utf8')) as { reviewed: Record<'findings' | 'held' | 'wrong' | 'debatable', number> };
   const readCode = allRules().filter((rule) => rule.languages !== undefined);
   const taken: Record<string, number> = {
     '{RULES.length - JUDGED}': RULES - Object.keys(JUDGED).length, '{RULES.length}': RULES, '{JUDGED}': Object.keys(JUDGED).length,
+    ...Object.fromEntries(Object.entries(reviewed).map(([what, n]) => [`{REVIEWED.${what}}`, n])), '{REVIEWED.held + REVIEWED.wrong}': reviewed.held + reviewed.wrong,
     '{READ_CODE.length}': readCode.length, '{READ_GO.length}': readCode.filter((rule) => rule.languages!.includes('go')).length,
   };
   const text = readFileSync(join(ROOT, doc), 'utf8').replace(/\s+/g, ' ').replaceAll('&apos;', '\'');

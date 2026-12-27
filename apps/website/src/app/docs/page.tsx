@@ -1,38 +1,26 @@
 import Link from 'next/link';
-import { BookOpen, Bot, Braces, CircleSlash, Code2, Database, ListChecks, Network, Server, Terminal, type LucideIcon } from 'lucide-react';
-import { DOC_GROUPS, DOCS, pageMetadata } from '@/lib/pages';
+import { AboutPage } from '@/components/AboutPage';
+import { Entries } from '@/components/Entries';
+import { Art } from '@/components/Picture';
+import { DOC_GROUPS, DOCS, pageAt, pageMetadata } from '@/lib/pages';
 
 export const metadata = pageMetadata('/docs');
-
-const ICON: Readonly<Record<string, LucideIcon>> = {
-  '/docs/getting-started': BookOpen, '/docs/rules': ListChecks, '/docs/cli-reference': Terminal, '/docs/api-reference': Code2, '/docs/api-shapes': Braces,
-  '/docs/mcp': Bot, '/docs/deployment': Server, '/docs/your-data': Database, '/docs/architecture': Network, '/docs/limits': CircleSlash,
-};
 
 export default function DocsPage() {
   return (
     <div className="container doc-index">
-      <header className="band-head">
-        <h1>Documentation</h1>
-        <p>Everything here describes the product as it is today. What is planned is in the roadmap on GitHub.</p>
-      </header>
+      <AboutPage page={pageAt('/docs')} />
+      <div className="band-top">
+        <header className="band-head">
+          <h1>Documentation</h1>
+          <p>Everything here describes the product as it is today. What is planned is in the roadmap on GitHub.</p>
+        </header>
+        <Art name="turn" isFirst />
+      </div>
       {DOC_GROUPS.map((group) => (
         <section key={group} className="doc-group">
           <h2>{group}</h2>
-          <div className="grid-2">
-            {DOCS.filter((p) => p.group === group).map((p) => {
-              const Icon = ICON[p.path] ?? BookOpen;
-              return (
-                <Link key={p.path} href={p.path} className="card doc-card">
-                  <Icon size={20} aria-hidden="true" />
-                  <div>
-                    <h3>{p.title}</h3>
-                    <p>{p.says}</p>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
+          <Entries title="h3" of={DOCS.filter((p) => p.group === group).map((p) => ({ title: p.title, says: p.says, href: p.path }))} />
         </section>
       ))}
       <section className="doc-group">

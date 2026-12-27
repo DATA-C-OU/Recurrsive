@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { DocPage, Section, Table } from '@/components/DocPage';
-import { KEPT, SENT } from '@/lib/data-handling';
+import { Art } from '@/components/Picture';
+import { KEPT, RECEIVERS, SENT } from '@/lib/data-handling';
 import { pageAt, pageMetadata } from '@/lib/pages';
 
 export const metadata = pageMetadata('/docs/your-data');
@@ -18,6 +19,18 @@ export default function DataPage() {
         </p>
       }
     >
+      <div className="boundary">
+        <div className="boundary-in">
+          <Art name="yours" isFirst />
+          <p><strong>On your machine</strong></p>
+          <p>The code, the analysis, its results and every decision.</p>
+        </div>
+        <div className="boundary-out">
+          <p><strong>Beyond it, only what you turn on</strong></p>
+          <ul>{RECEIVERS.map((name) => <li key={name}>{name}</li>)}</ul>
+        </div>
+      </div>
+
       <Section id="sent" title="What it sends">
         <p>
           None of these happens by itself: each is turned on by somebody. There is no telemetry, no usage tracking and no check for updates.

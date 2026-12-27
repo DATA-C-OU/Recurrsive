@@ -8,6 +8,7 @@
 
 import type { Metadata } from 'next';
 import { RULES, type Rule } from './results';
+import { PROMISE } from './site';
 
 /** The parts of the documentation, in the order they are read. */
 export const DOC_GROUPS = ['Start', 'Reference', 'Run it', 'Know it'] as const;
@@ -84,17 +85,27 @@ export const amongst = (page: ListedPage | RulePage): ReadonlyArray<ListedPage |
 /** Where a page is read as Markdown: its address with `.md` after it. */
 export const markdownPath = (path: string): string => (path === '/' ? '/index.md' : `${path}.md`);
 
+/** What a link to a page is called where it is shown: the home page by what the product promises. */
+export const shownTitle = (page: { path: string; title: string }): string => (page.path === '/' ? PROMISE : page.title);
+
+/** The picture a link to a page is shown with: its size, as every service that shows one expects it, and its address. */
+export const PREVIEW = { width: 1200, height: 630 } as const;
+export const previewPath = (path: string): string => `/preview${path === '/' ? '/index' : path}.png`;
+
 /**
- * What a page tells a browser, a search engine and an assistant of itself:
- * its name and its sentence from the list, its own address as the canonical
- * one, and where it is read as Markdown.
+ * What a page tells a browser, a search engine, an assistant and whoever is
+ * sent a link to it: its name and its sentence from the list, its own address
+ * as the canonical one, where it is read as Markdown, and its picture.
  */
 export function pageMetadata(at: PagePath | RulePage, more: Metadata = {}): Metadata {
   const page = typeof at === 'string' ? pageAt(at) : at;
+  const shown = { title: shownTitle(page), description: page.says, images: [{ url: previewPath(page.path), ...PREVIEW, alt: `${shownTitle(page)}. ${page.says}` }] };
   return {
     title: 'rule' in page ? `${page.title} · Rules` : page.group ? `${page.title} · Docs` : page.title,
     description: page.says,
     alternates: { canonical: page.path, types: { 'text/markdown': markdownPath(page.path) } },
+    openGraph: { ...shown, type: 'website', locale: 'en_US', siteName: 'Recurrsive', url: page.path },
+    twitter: { ...shown, card: 'summary_large_image' },
     ...more,
   };
 }

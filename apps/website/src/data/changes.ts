@@ -17,6 +17,13 @@ export interface Change {
 
 export const CHANGES: ReadonlyArray<{ on: string; changes: readonly Change[] }> = [
   {
+    on: '2026-12-27',
+    changes: [
+      { what: 'A new mark, and a site that shows', says: 'Recurrsive has a mark of its own: a card that holds a card that holds a card, each turned a little further, closing in on the one that matters. It is on the dashboard, in reports and here. And this site shows before it tells: the product as it is today, on a desk and on a phone, with each part of an opportunity numbered; a square for every finding and a box for every thing to do; the numbers a rank is made of.', see: '/product' },
+      { what: 'Links that say where they lead', says: 'Send a link to any page of this site, each rule’s own among them, and it arrives with that page’s title, its sentence and a picture. Search engines and assistants are told the same: what the page is, where it stands among the others and, of a rule, its CWE number.', see: '/docs/rules' },
+    ],
+  },
+  {
     on: '2026-12-26',
     changes: [
       { what: 'A fix, written and proven', says: 'Press “Write a fix” under the code of a finding. The language model you configured writes the change, and the rules read it on a copy of your project: it is a fix when the finding is gone, nothing new is found and every file still parses. What they refuse is shown as refused, with the reason. You get the change as a patch, with what is left to you; your repository is not touched and nothing of it is run. In a terminal it is `recurrsive fix`, for a coding agent `write_fix`.', see: '/docs/getting-started' },

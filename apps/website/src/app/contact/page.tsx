@@ -1,70 +1,46 @@
-import { Github, Bug, MessageCircle, ShieldAlert } from 'lucide-react';
-import { pageMetadata, partAddress } from '@/lib/pages';
+import { AboutPage } from '@/components/AboutPage';
+import { Entries } from '@/components/Entries';
+import { pageAt, pageMetadata, partAddress } from '@/lib/pages';
+import { REPOSITORY } from '@/lib/site';
 
 export const metadata = pageMetadata('/contact');
 
-const REPO = 'https://github.com/DATA-C-OU/Recurrsive';
-
-const channels = [
+const CHANNELS = [
   {
-    icon: Bug,
     title: 'Report a bug or request a feature',
-    description: 'Open a GitHub issue. Include the command you ran, the output, and your environment.',
-    href: `${REPO}/issues/new/choose`,
-    cta: 'Open an issue',
+    says: 'Open a GitHub issue. Include the command you ran, the output, and your environment.',
+    href: `${REPOSITORY}/issues/new/choose`,
+    does: 'Open an issue',
   },
   {
-    icon: MessageCircle,
     title: 'Ask a question',
-    description: 'Search existing issues first; if nothing matches, open one labeled as a question.',
-    href: `${REPO}/issues`,
-    cta: 'Browse issues',
+    says: 'Search existing issues first; if nothing matches, open one labeled as a question.',
+    href: `${REPOSITORY}/issues`,
+    does: 'Browse issues',
   },
   {
-    icon: ShieldAlert,
     title: 'Report a security vulnerability',
-    description: 'Do not open a public issue. Use GitHub private vulnerability reporting for this repository.',
-    href: `${REPO}/security/advisories/new`,
-    cta: 'Report privately',
+    says: 'Do not open a public issue. Use GitHub private vulnerability reporting for this repository.',
+    href: `${REPOSITORY}/security/advisories/new`,
+    does: 'Report privately',
   },
   {
-    icon: Github,
     title: 'Contribute',
-    description: 'Read the development guide, then open a pull request against the repository.',
-    href: REPO,
-    cta: 'View repository',
+    says: 'Read the development guide, then open a pull request against the repository.',
+    href: REPOSITORY,
+    does: 'View repository',
   },
 ];
 
 export default function ContactPage() {
   return (
     <div className="container column">
+      <AboutPage page={pageAt('/contact')} />
       <header className="band-head page-head">
         <h1>Contact</h1>
         <p>Recurrsive is an open-source project in active development. All contact happens on GitHub, so nothing you send is lost.</p>
       </header>
-      <div style={{ display: 'grid', gap: 'var(--rc-space-6)' }}>
-        {channels.map((c) => (
-          <a
-            key={c.title}
-            id={partAddress(c.title)}
-            href={c.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="card"
-            style={{ display: 'flex', gap: 'var(--rc-space-4)', alignItems: 'flex-start', textDecoration: 'none' }}
-          >
-            <c.icon size={22} aria-hidden="true" style={{ color: 'var(--rc-brand)', flexShrink: 0, marginTop: 2 }} />
-            <div>
-              <h2 style={{ fontSize: '1.05rem', marginBottom: 'var(--rc-space-1)' }}>{c.title}</h2>
-              <p className="text-secondary" style={{ fontSize: '0.92rem', marginBottom: 'var(--rc-space-2)' }}>
-                {c.description}
-              </p>
-              <span style={{ color: 'var(--rc-brand)', fontSize: '0.9rem', fontWeight: 600 }}>{c.cta} →</span>
-            </div>
-          </a>
-        ))}
-      </div>
+      <Entries title="h2" of={CHANNELS.map((c) => ({ ...c, id: partAddress(c.title) }))} />
     </div>
   );
 }

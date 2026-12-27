@@ -1,9 +1,10 @@
 import Link from 'next/link';
+import { AboutPage } from '@/components/AboutPage';
 import { Change, Facts, Inline, PlaceShown, Printed } from '@/components/Result';
 import { Band } from '@/components/Band';
 import { Code } from '@/components/DocPage';
 import { dated, EXAMPLE, MADE, RULES, type ShownOpportunity } from '@/lib/results';
-import { pageMetadata, ruleAddress } from '@/lib/pages';
+import { pageAt, pageMetadata, ruleAddress } from '@/lib/pages';
 
 const { project, opportunities, fixed } = EXAMPLE;
 
@@ -53,6 +54,7 @@ function Opportunity({ o }: { o: ShownOpportunity }) {
 export default function ExamplePage() {
   return (
     <div className="column">
+      <AboutPage page={pageAt('/example')} />
       <div className="container">
         <header className="band-head page-head">
           <h1>What Recurrsive says of {project.name}</h1>

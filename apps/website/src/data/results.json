@@ -1,7 +1,13 @@
 {
+ "reviewed": {
+  "findings": 116,
+  "held": 49,
+  "wrong": 26,
+  "debatable": 41
+ },
  "made": {
-  "on": "2026-12-26",
-  "by": "e2f1299c5f",
+  "on": "2026-12-27",
+  "by": "00be8c62fb",
   "cores": 4
  },
  "example": {
@@ -12,9 +18,15 @@
    "repository": "https://github.com/OWASP/NodeGoat",
    "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8"
   },
-  "analyzed_at": "2026-12-26T03:24:03.755Z",
+  "analyzed_at": "2026-12-27T04:21:41.995Z",
   "findings": 8,
   "rules": 55,
+  "left_out": [
+   {
+    "rule": "dependency.known-vulnerability",
+    "reason": "the lookup of known vulnerabilities was not asked for"
+   }
+  ],
   "gate": {
    "verdict": "fail",
    "says": "3 open opportunities fail the gate (at or above \"high\")."
@@ -1801,9 +1813,36 @@
    "commit": "c5cb68a708",
    "files": 111,
    "lines": 1837,
-   "seconds": 1.6,
+   "seconds": 2,
    "findings": 8,
-   "opportunities": 5
+   "opportunities": 5,
+   "holds": [
+    {
+     "title": "Dynamic code evaluation (3)",
+     "severity": "critical",
+     "findings": 1
+    },
+    {
+     "title": "Credentials committed to the repository (6 in 4 files)",
+     "severity": "critical",
+     "findings": 4
+    },
+    {
+     "title": "Server requests to a URL the request chose",
+     "severity": "high",
+     "findings": 1
+    },
+    {
+     "title": "Runtime dependencies that nothing imports (4)",
+     "severity": "low",
+     "findings": 1
+    },
+    {
+     "title": "No security policy",
+     "severity": "low",
+     "findings": 1
+    }
+   ]
   },
   {
    "name": "Go Test Bench",
@@ -1813,9 +1852,51 @@
    "commit": "9244570082",
    "files": 162,
    "lines": 3064,
-   "seconds": 1.3,
+   "seconds": 1.4,
    "findings": 9,
-   "opportunities": 8
+   "opportunities": 8,
+   "holds": [
+    {
+     "title": "Same route registered twice (2)",
+     "severity": "medium",
+     "findings": 1
+    },
+    {
+     "title": "Outbound HTTP calls without a timeout (3 in 2 files)",
+     "severity": "medium",
+     "findings": 2
+    },
+    {
+     "title": "API description out of sync with the code (4 in 2 files)",
+     "severity": "medium",
+     "findings": 1
+    },
+    {
+     "title": "Third-party CI actions referenced by mutable tag",
+     "severity": "medium",
+     "findings": 1
+    },
+    {
+     "title": "The same function written in several files (3 in 3 files)",
+     "severity": "low",
+     "findings": 1
+    },
+    {
+     "title": "Container image runs as root",
+     "severity": "medium",
+     "findings": 1
+    },
+    {
+     "title": "Container base image not pinned",
+     "severity": "low",
+     "findings": 1
+    },
+    {
+     "title": "No security policy",
+     "severity": "low",
+     "findings": 1
+    }
+   ]
   },
   {
    "name": "PyGoat",
@@ -1825,9 +1906,96 @@
    "commit": "ade9cd1f91",
    "files": 536,
    "lines": 7645,
-   "seconds": 1.8,
+   "seconds": 2,
    "findings": 84,
-   "opportunities": 17
+   "opportunities": 17,
+   "holds": [
+    {
+     "title": "Shell commands built from dynamic input (3 in 3 files)",
+     "severity": "critical",
+     "findings": 3
+    },
+    {
+     "title": "Dynamic code evaluation (5 in 4 files)",
+     "severity": "critical",
+     "findings": 4
+    },
+    {
+     "title": "Credentials committed to the repository (4 in 3 files)",
+     "severity": "critical",
+     "findings": 3
+    },
+    {
+     "title": "SQL built from request input (3 in 2 files)",
+     "severity": "high",
+     "findings": 2
+    },
+    {
+     "title": "Server requests to a URL the request chose (2 in 2 files)",
+     "severity": "high",
+     "findings": 2
+    },
+    {
+     "title": "Errors silently swallowed (7 in 6 files)",
+     "severity": "medium",
+     "findings": 6
+    },
+    {
+     "title": "Outbound HTTP calls without a timeout (8 in 5 files)",
+     "severity": "medium",
+     "findings": 5
+    },
+    {
+     "title": "Dependencies without a lockfile (2 in 2 files)",
+     "severity": "medium",
+     "findings": 2
+    },
+    {
+     "title": "Container image runs as root (25 in 25 files)",
+     "severity": "medium",
+     "findings": 25
+    },
+    {
+     "title": "CI does not run the tests (2 in 2 files)",
+     "severity": "medium",
+     "findings": 1
+    },
+    {
+     "title": "Write endpoints without input validation (67 in 23 files)",
+     "severity": "medium",
+     "findings": 23
+    },
+    {
+     "title": "The same function written in several files (4 in 4 files)",
+     "severity": "low",
+     "findings": 2
+    },
+    {
+     "title": "HTML injected from dynamic values",
+     "severity": "medium",
+     "findings": 1
+    },
+    {
+     "title": "Complex code that changes often (hotspots)",
+     "severity": "high",
+     "findings": 1
+    },
+    {
+     "title": "No security policy",
+     "severity": "low",
+     "findings": 1
+    },
+    {
+     "title": "Functions too complex to change safely (2 in 2 files)",
+     "severity": "medium",
+     "findings": 2
+    },
+    {
+     "title": "Oversized source files",
+     "severity": "low",
+     "findings": 1
+    }
+   ]
   },
   {
    "name": "OWASP Juice Shop",
@@ -1837,21 +2005,180 @@
    "commit": "2ce4a9b3f6",
    "files": 1500,
    "lines": 71304,
-   "seconds": 7.8,
+   "seconds": 9,
    "findings": 122,
-   "opportunities": 29
+   "opportunities": 29,
+   "holds": [
+    {
+     "title": "Packages imported but not declared (12 in 5 files)",
+     "severity": "high",
+     "findings": 1
+    },
+    {
+     "title": "SQL built from request input (13 in 13 files)",
+     "severity": "high",
+     "findings": 13
+    },
+    {
+     "title": "Runtime dependencies that nothing imports (14 in 2 files)",
+     "severity": "low",
+     "findings": 2
+    },
+    {
+     "title": "Credentials committed to the repository (16 in 4 files)",
+     "severity": "critical",
+     "findings": 4
+    },
+    {
+     "title": "Exported code nothing uses (49 in 47 files)",
+     "severity": "low",
+     "findings": 47
+    },
+    {
+     "title": "Same route registered twice (9)",
+     "severity": "medium",
+     "findings": 3
+    },
+    {
+     "title": "API description out of sync with the code (278 in 10 files)",
+     "severity": "medium",
+     "findings": 1
+    },
+    {
+     "title": "Work that holds the server's thread (5 in 2 files)",
+     "severity": "medium",
+     "findings": 2
+    },
+    {
+     "title": "Third-party CI actions referenced by mutable tag (3 in 2 files)",
+     "severity": "medium",
+     "findings": 2
+    },
+    {
+     "title": "Environment variables written down nowhere (7 in 6 files)",
+     "severity": "low",
+     "findings": 1
+    },
+    {
+     "title": "Server requests to a URL the request chose",
+     "severity": "high",
+     "findings": 1
+    },
+    {
+     "title": "Outbound HTTP calls without a timeout (5 in 3 files)",
+     "severity": "medium",
+     "findings": 3
+    },
+    {
+     "title": "The same function written in several files (44 in 29 files)",
+     "severity": "low",
+     "findings": 12
+    },
+    {
+     "title": "Dynamic code evaluation (2 in 2 files)",
+     "severity": "high",
+     "findings": 2
+    },
+    {
+     "title": "Write endpoints without input validation (3 in 3 files)",
+     "severity": "medium",
+     "findings": 3
+    },
+    {
+     "title": "Security tokens generated with Math.random()",
+     "severity": "medium",
+     "findings": 1
+    },
+    {
+     "title": "HTML injected from dynamic values (2 in 2 files)",
+     "severity": "medium",
+     "findings": 2
+    },
+    {
+     "title": "LLM calls without an output token limit",
+     "severity": "medium",
+     "findings": 1
+    },
+    {
+     "title": "A fix that other copies of the code did not get",
+     "severity": "medium",
+     "findings": 1
+    },
+    {
+     "title": "Same dependency at different versions across packages (2 in 2 files)",
+     "severity": "low",
+     "findings": 1
+    },
+    {
+     "title": "Container base image not pinned (2 in 2 files)",
+     "severity": "low",
+     "findings": 2
+    },
+    {
+     "title": "Functions too complex to change safely (54 in 5 files)",
+     "severity": "high",
+     "findings": 5
+    },
+    {
+     "title": "Container image runs as root",
+     "severity": "medium",
+     "findings": 1
+    },
+    {
+     "title": "Complex code that changes often (hotspots)",
+     "severity": "high",
+     "findings": 1
+    },
+    {
+     "title": "Independent async calls awaited one at a time (7 in 6 files)",
+     "severity": "low",
+     "findings": 6
+    },
+    {
+     "title": "Circular dependencies between modules (5 in 5 files)",
+     "severity": "medium",
+     "findings": 1
+    },
+    {
+     "title": "Model calls are not observable",
+     "severity": "medium",
+     "findings": 1
+    },
+    {
+     "title": "Code only one person changes",
+     "severity": "low",
+     "findings": 1
+    },
+    {
+     "title": "Oversized source files",
+     "severity": "low",
+     "findings": 1
+    }
+   ]
   },
   {
    "name": "Recurrsive",
    "what": "this product, by itself",
    "language": "TypeScript",
    "repository": "https://github.com/DATA-C-OU/Recurrsive",
-   "commit": "e2f1299c5f",
-   "files": 1291,
-   "lines": 102839,
-   "seconds": 16.7,
+   "commit": "00be8c62fb",
+   "files": 1310,
+   "lines": 104591,
+   "seconds": 17.7,
    "findings": 4,
-   "opportunities": 2
+   "opportunities": 2,
+   "holds": [
+    {
+     "title": "Files that keep needing fixes (3 in 3 files)",
+     "severity": "medium",
+     "findings": 3
+    },
+    {
+     "title": "Same dependency at different versions across packages (3 in 3 files)",
+     "severity": "info",
+     "findings": 1
+    }
+   ]
   }
  ]
 }

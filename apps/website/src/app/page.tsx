@@ -1,29 +1,44 @@
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { Change, Facts, Inline, PlaceShown, Printed } from '@/components/Result';
+import { AboutPage } from '@/components/AboutPage';
 import { Band } from '@/components/Band';
+import { Formula, Held, Precision, RuleCount, RuleSeverities, Shares } from '@/components/Figures';
+import { Art, Shot } from '@/components/Picture';
 import { Code, Table } from '@/components/DocPage';
-import { ANALYZERS, counted, dated, EXAMPLE, JUDGED, MADE, PROJECTS, RULES } from '@/lib/results';
-import { pageMetadata } from '@/lib/pages';
-import { INSTALL, SITE_URL } from '@/lib/site';
+import { ANALYZERS, counted, dated, EXAMPLE, JUDGED, MADE, PROJECTS, REVIEWED, RULES } from '@/lib/results';
+import { pageAt, pageMetadata } from '@/lib/pages';
+import { INSTALL, PROMISE, REPOSITORY } from '@/lib/site';
 
 const DESCRIPTION =
   'Recurrsive reads a TypeScript, JavaScript, Python or Go repository and answers with a short ranked list. ' +
   'Each entry shows the code, says why it comes first and how to fix it, and the next analysis says whether the rule still finds it.';
 
-const TITLE = 'What to fix first in your code, and a check that the fix landed';
-
 export const metadata = pageMetadata('/', {
-  title: { absolute: `Recurrsive: ${TITLE[0]!.toLowerCase()}${TITLE.slice(1)}` },
+  title: { absolute: `Recurrsive: ${PROMISE[0]!.toLowerCase()}${PROMISE.slice(1)}` },
   description: DESCRIPTION,
-  openGraph: { title: 'Recurrsive', description: DESCRIPTION, type: 'website', url: SITE_URL },
-  twitter: { card: 'summary_large_image', title: 'Recurrsive', description: DESCRIPTION },
 });
 
 const FIRST = EXAMPLE.opportunities[0]!;
 const OPEN = EXAMPLE.opportunities.length;
 const LARGEST = PROJECTS.reduce((most, p) => (p.findings > most.findings ? p : most));
+const LEFT_OUT = EXAMPLE.left_out;
 const SECONDS = PROJECTS.map((p) => p.seconds).sort((a, b) => a - b);
+
+/** The whole of it at a glance, in the numbers of the largest project measured. */
+const GLANCE = [
+  { art: 'read', title: 'It reads', says: `The code, its history and the project around it: ${counted(LARGEST.lines)} lines of ${LARGEST.name} in ${LARGEST.seconds} seconds.` },
+  { art: 'rank', title: 'It ranks', says: `${counted(LARGEST.findings)} findings become ${LARGEST.opportunities} things to do, the one that is worth most for an hour of work first.` },
+  { art: 'check', title: 'It checks', says: 'After your fix it reads again: verified once its rule no longer finds it, reopened if it comes back.' },
+] as const;
+
+/** Every way in, by a line of its own; each has the same analysis behind it. */
+const WAYS = [
+  { line: 'recurrsive analyze', title: 'Command line and CI', says: `Seconds on your machine (${SECONDS[0]} to ${SECONDS.at(-1)} on the projects above). As a GitHub Action it judges what a pull request does, and code scanning shows the results.` },
+  { line: '/projects', title: 'Dashboard', says: 'What to do now for each project, decisions the whole team shares, by keyboard and several at once, and what became of every fix.' },
+  { line: 'what_next', title: 'Your coding agent', says: 'Over MCP an assistant reads the same list, records decisions and checks each edit before it is done.' },
+  { line: 'GET /api/v1/opportunities', title: 'API', says: 'Everything the dashboard does, described by OpenAPI, with roles, SAML sign-in, API keys and an audit trail.' },
+];
 
 /** What each analyzer looks for, in the words of the problems it finds. */
 const LOOKS_FOR: Readonly<Record<string, string>> = {
@@ -43,9 +58,10 @@ const LOOKS_FOR: Readonly<Record<string, string>> = {
 export default function HomePage() {
   return (
     <>
+      <AboutPage page={pageAt('/')} />
       <section className="container hero">
         <div className="hero-text">
-          <h1>{TITLE}</h1>
+          <h1>{PROMISE}</h1>
           <p>{DESCRIPTION}</p>
           <div className="actions">
             <Link href="/example" className="btn btn-primary">See a real result <ArrowRight size={18} aria-hidden="true" /></Link>
@@ -53,19 +69,30 @@ export default function HomePage() {
           </div>
           <p className="small">Free and open source, every feature. It runs on your machine or your servers, and needs no language model.</p>
         </div>
-        <article className="opportunity framed" aria-label="An opportunity as Recurrsive shows it">
-          <h2>{FIRST.title}</h2>
-          <Facts o={FIRST} of={OPEN} />
-          <p><Inline text={FIRST.cases[0]!.statement} /></p>
-          <PlaceShown place={FIRST.cases[0]!.places[0]!} />
-          <div>
-            <h3 style={{ fontSize: '0.95rem' }}>How to fix it</h3>
-            <p><Inline text={FIRST.fix} /></p>
-          </div>
-          <p className="small">
-            Found in <a href={EXAMPLE.project.repository} target="_blank" rel="noopener noreferrer">{EXAMPLE.project.name}</a>, {EXAMPLE.project.what}, on {dated(MADE.on)}. <Link href="/example">All {OPEN} of them</Link>
-          </p>
-        </article>
+        <div className="hero-show">
+          <Art name="deep" isFirst />
+          <article className="opportunity framed" aria-label="An opportunity as Recurrsive shows it">
+            <h2>{FIRST.title}</h2>
+            <Facts o={FIRST} of={OPEN} />
+            <p><Inline text={FIRST.cases[0]!.statement} /></p>
+            <PlaceShown place={FIRST.cases[0]!.places[0]!} />
+            <div>
+              <h3 style={{ fontSize: '0.95rem' }}>How to fix it</h3>
+              <p><Inline text={FIRST.fix} /></p>
+            </div>
+            <p className="small">
+              Found in <a href={EXAMPLE.project.repository} target="_blank" rel="noopener noreferrer">{EXAMPLE.project.name}</a>, {EXAMPLE.project.what}, on {dated(MADE.on)}. <Link href="/example">All {OPEN} of them</Link>
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section className="container" aria-label="At a glance">
+        <ol className="glance">
+          {GLANCE.map(({ art, title, says }) => (
+            <li key={title}><Art name={art} /><h2>{title}</h2><p>{says}</p></li>
+          ))}
+        </ol>
       </section>
 
       <Band
@@ -102,6 +129,7 @@ export default function HomePage() {
         title="A list you can finish"
         says={<>One entry for a problem, not one for each line that has it: {counted(LARGEST.findings)} findings in {LARGEST.name} are {LARGEST.opportunities} things to do. The same commit always gives the same list, so a decision made on it still stands at the next analysis.</>}
       >
+        <Held list={LARGEST.holds} />
         <Table
           label="Projects analyzed, with the time it took and what was found"
           head={['Project', 'Language', 'Lines of product code', 'Analyzed in', 'Findings', 'Things to do']}
@@ -121,14 +149,17 @@ export default function HomePage() {
       >
         <div className="columns">
           <div>
+            <Formula formula={FIRST.formula} />
             <h3>Every number shows where it comes from</h3>
             <p>&ldquo;<span className="formula">{FIRST.formula}</span>&rdquo; is why the first one is first. Effort is the rule&apos;s own estimate and says so. Impact is counted only from evidence; without it the entry says &ldquo;not quantified&rdquo; and what is missing.</p>
           </div>
           <div>
+            <Precision />
             <h3>Precision, as far as it is measured</h3>
-            <p>On three public projects the rules had never run on, a separate AI reviewer read 116 findings against the code: 49 of the 75 it could judge were true, and 41 were debatable. Findings of {JUDGED} of the {RULES.length} rules have been judged so far; for the rest, confidence is their author&apos;s estimate.</p>
+            <p>On three public projects the rules had never run on, a separate AI reviewer read {REVIEWED.findings} findings against the code: {REVIEWED.held} of the {REVIEWED.held + REVIEWED.wrong} it could judge were true, and {REVIEWED.debatable} were debatable. Findings of {JUDGED} of the {RULES.length} rules have been judged so far; for the rest, confidence is their author&apos;s estimate.</p>
           </div>
           <div>
+            <Shares of={[{ n: EXAMPLE.rules, is: 'full', says: 'rules ran on the example' }, { n: LEFT_OUT.length, is: 'empty', says: `left out: ${LEFT_OUT.map((r) => r.reason).join('; ')}` }]} />
             <h3>It says what it could not judge</h3>
             <p>A rule that lacked what it reads is named, never counted as clean, and an analysis that could not read the source cannot pass the gate. No team other than its makers uses it yet. <Link href="/docs/limits">What it does not do yet</Link> is a page of its own.</p>
           </div>
@@ -142,8 +173,9 @@ export default function HomePage() {
         <Table
           label="What each analyzer looks for"
           head={['Analyzer', 'Rules', 'It looks for']}
-          rows={ANALYZERS.map((a) => [<Link key="a" href={`/docs/rules#${a.id}`}>{a.name}</Link>, a.rules.length, LOOKS_FOR[a.id]])}
+          rows={ANALYZERS.map((a) => [<Link key="a" href={`/docs/rules#${a.id}`}>{a.name}</Link>, <RuleCount key="n" rules={a.rules} />, LOOKS_FOR[a.id]])}
         />
+        <RuleSeverities />
       </Band>
 
       <Band
@@ -151,12 +183,13 @@ export default function HomePage() {
         isQuiet
         says="One analysis behind every way in, so a finding means the same thing in each of them."
       >
-        <div className="columns">
-          <div><h3>Command line and CI</h3><p>Seconds on your machine ({SECONDS[0]} to {SECONDS.at(-1)} on the projects above). As a GitHub Action it judges what a pull request does, and code scanning shows the results.</p></div>
-          <div><h3>Dashboard</h3><p>What to do now for each project, decisions the whole team shares, by keyboard and several at once, and what became of every fix.</p></div>
-          <div><h3>Your coding agent</h3><p>Over MCP an assistant reads the same list, records decisions and checks each edit before it is done.</p></div>
-          <div><h3>API</h3><p>Everything the dashboard does, described by OpenAPI, with roles, SAML sign-in, API keys and an audit trail.</p></div>
+        <div className="hub">
+          <p className="hub-one">One analysis</p>
+          <div className="hub-ways">
+            {WAYS.map(({ line, title, says }) => <div key={title}><code>{line}</code><h3>{title}</h3><p>{says}</p></div>)}
+          </div>
         </div>
+        <Shot name="map" alt="The dashboard's map of a project: its folders as boxes, joined by lines where one imports another, each with how much is open in it." />
       </Band>
 
       <Band
@@ -170,12 +203,13 @@ export default function HomePage() {
       <Band
         title="Run it on your code"
         isQuiet
+        art="yours"
         says={<>With Node.js 22, git and pnpm. Your code stays on your machine: <Link href="/docs/your-data" style={{ textDecoration: 'underline' }}>every request it can make, and what turns each on</Link>.</>}
       >
         <Code label="Build it, then analyze a repository">{`${INSTALL}\nrecurrsive analyze /path/to/your/repo`}</Code>
         <div className="actions" style={{ marginTop: 'var(--rc-space-6)' }}>
           <Link href="/docs/getting-started" className="btn btn-primary">Get started <ArrowRight size={18} aria-hidden="true" /></Link>
-          <a href="https://github.com/DATA-C-OU/Recurrsive" className="btn btn-secondary" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
+          <a href={REPOSITORY} className="btn btn-secondary" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
         </div>
       </Band>
     </>
