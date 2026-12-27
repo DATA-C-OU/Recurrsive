@@ -202,7 +202,7 @@ async function visit(page, path, view, errors, failed, opened) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   // A picture in the first screen that the page asks for only once it is laid out comes after everything around it. Of two
   // drawn one for each theme, the dark one may: asked for with the page, it would cost every reader a picture they do not see
-  const late = opened ? [] : await page.evaluate(() => [...document.images].filter((i) => i.loading === 'lazy' && !i.matches('.only-dark') && i.getBoundingClientRect().height > 0 && i.getBoundingClientRect().top < innerHeight).map((i) => i.currentSrc.slice(0, 80)));
+  const late = opened ? [] : await page.evaluate(() => [...document.images].filter((i) => i.loading === 'lazy' && !i.closest('.only-dark') && i.getBoundingClientRect().height > 0 && i.getBoundingClientRect().top < innerHeight).map((i) => i.currentSrc.slice(0, 80)));
   const title = await page.title();
   // Where it ended: a redirect, or what was opened, can lead to another page
   const at = new URL(page.url()).pathname;
