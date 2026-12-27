@@ -1,11 +1,18 @@
+<img src="packages/brand/mark.svg" width="72" height="72" alt="">
+
 # Recurrsive
 
-[recurrsive.com](https://recurrsive.com)
+**What to fix first in your code, and a check that the fix landed.** For
+TypeScript, JavaScript, Python and Go teams, sharpest for teams shipping
+features that call language models and teams that work with coding agents.
+Apache-2.0, self-hosted, nothing held back for a paid plan. A product of DATA C.
 
-**What to fix first, with the evidence, and a check that the fix landed.** For
-TypeScript, JavaScript and Python teams, sharpest for teams shipping features
-that call language models and teams that work with coding agents. Apache-2.0,
-self-hosted, nothing held back for a paid plan. A product of DATA C.
+[Website](https://recurrsive.com) · [A real result](https://recurrsive.com/example) · [Get started](https://recurrsive.com/docs/getting-started) · [Every rule](https://recurrsive.com/docs/rules)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="apps/website/public/product/overview-wide-dark.webp">
+  <img src="apps/website/public/product/overview-wide-light.webp" alt="The dashboard's overview of a project: whether it passes its gate, the one thing to do next with its code and why it comes first, and what waits for a decision.">
+</picture>
 
 Recurrsive reads a codebase, builds a knowledge graph of it, checks it against
 56 evidence-based rules and turns what it finds into a short, ranked list of
