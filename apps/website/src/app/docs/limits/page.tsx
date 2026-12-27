@@ -77,8 +77,14 @@ export default function LimitsPage() {
       <Section title="A written fix is proven by the rules, not by your tests">
         <p>
           “Proven” says four things: the rule no longer finds the case, no rule finds anything new, nothing was suppressed, and every file still
-          parses. It does not say that the change does what the code did before: nothing of your project is run. We have not measured yet how
-          often a model&apos;s change is proven, so no page here gives a rate. And it ends at a patch: Recurrsive opens no pull request.
+          parses. It does not say that the change does what the code did before: nothing of your project is run. And it ends at a patch: Recurrsive
+          opens no pull request.
+        </p>
+        <p>
+          Measured once, on 27 December 2026, with Claude Opus 5.5: of 10 fixes asked for on one public project, chosen before any was seen, 1 was
+          refused beforehand because it is in ten files. The other 9 were each proven at the model&apos;s first answer. Then an AI reviewer (not a
+          person) read them against the project: 8 could be taken as they are, and 1 put a limit on a model&apos;s answers that is too high for one
+          of the models the project uses. So read a proven fix before you take it. Nine fixes are a check, not a rate.
         </p>
       </Section>
       <Section title="Verified means the rule no longer finds it">
