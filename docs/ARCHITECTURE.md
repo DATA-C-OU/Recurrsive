@@ -1267,11 +1267,18 @@ depends on it.
 for one case of an opportunity, the model is shown what is wrong there, what
 the rule advises with its example, and the files of the case by line (six at
 most; of one longer than 600 lines its beginning and 80 lines around each
-place), and answers with whole lines to replace. `proveFix` makes the change on
+place), and answers with whole lines to replace. It is also shown how the rest
+of the project does the same thing (`look.ts`): where the project's own code
+uses the names the rule's advice gives and its example brings, by the lookups a
+debate is given evidence by; and it may ask twice for more, a definition or
+every line that has a text, before it writes. The places are kept with the fix
+(`seen`). `proveFix` makes the change on
 a worktree of the commit analyzed and has `analyzeChange` judge it against that
 commit: proven means that the finding is gone (not merely out of its rule's
-sight), no rule finds anything new, nothing was suppressed and every file it
-touches still parses (`syntax.ts`). What does not hold is told to the model,
+sight), no rule finds anything new, nothing was suppressed, every file it
+touches still parses (`syntax.ts`) and no import is left leading to no file
+(`leadsNowhere` of any change's report). A file whose last line goes is deleted,
+unless an empty one of its name says something (`__init__.py`). What does not hold is told to the model,
 which has three answers in all; what still does not is given back as unproven,
 with why. The diff that is shown and kept is of the files' redacted lines, and
 says when it is therefore no patch (`applies`); the raw one stays with whoever
@@ -1279,7 +1286,7 @@ makes the change on that machine. Before the model is asked at all, the rules co
 in the commit. None is written where a command makes the fix, where the git
 history judges it, or of a case in more than six files (`whyNoFix`,
 `whyNoFixOf`). The server fetches that one commit into a directory of the
-fix's own (`filesAt`), asks the rules on a worker thread
+fix's own (`filesAt`), asks the rules and looks into the project on a worker thread
 (`fix-worker.ts`), and only between two analyses (`turns.ts`): each reading
 takes what an analysis takes, while the model's writing holds nothing up. The
 tokens count toward the half of the day's budget that people's own requests

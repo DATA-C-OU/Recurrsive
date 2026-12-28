@@ -15,9 +15,9 @@ import { copyFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { exampleFor } from '@recurrsive/analyzers';
 import { createLogger, generateId, nowISO, type Opportunity } from '@recurrsive/core';
-import { Checkout, type LineEdit, type Proof } from '@recurrsive/engine';
+import { Checkout, whereTheyMeet, type Proof } from '@recurrsive/engine';
 import { isClosed, ruleOf, type OpportunityCase, type OpportunityCases } from '@recurrsive/opportunities';
-import { llmFromEnvironment, TokenBudgetSpentError, whyNoFix, whyNoFixOf, withTokenBudget, writeFix, type FixStage, type LLMAdapter, type WrittenFix } from '@recurrsive/reasoning';
+import { llmFromEnvironment, TokenBudgetSpentError, whyNoFix, whyNoFixOf, withTokenBudget, writeFix, type FixStage, type LLMAdapter, type Looked, type WrittenFix } from '@recurrsive/reasoning';
 import { inBackground } from './background.js';
 import { filesAt, removeClone } from './checkout.js';
 import { emit } from './events/bus.js';
@@ -70,6 +70,16 @@ export interface FixAsked {
   fix: WrittenFix | null;
   /** Whether the project was analyzed at another commit since: the change may no longer apply. */
   outdated: boolean;
+  /** Other proven fixes kept for this project that are written against the same lines: once one is made, the others no longer go in. */
+  meets: FixMet[];
+}
+
+/** Another fix written against lines this one is written against. */
+export interface FixMet {
+  opportunity: string;
+  title: string;
+  finding_id: string;
+  files: string[];
 }
 
 /** What is said of fixes on an opportunity's page. */
@@ -93,11 +103,22 @@ interface UnderWay {
 const underWay = new Map<string, UnderWay>();
 const keyOf = (project: string, finding: string): string => `${project}:${finding}`;
 
-function asRead(kept: KeptFix, commit: string | null | undefined): FixAsked {
+function asRead(kept: KeptFix, commit: string | null | undefined, meets: FixMet[] = []): FixAsked {
   return {
     finding_id: kept.finding, state: kept.state, stage: underWay.get(keyOf(kept.project, kept.finding))?.stage ?? null,
-    asked_by: kept.askedBy.name, asked_at: kept.askedAt, why: kept.why, fix: kept.fix, outdated: kept.fix !== null && kept.fix.commit !== commit,
+    asked_by: kept.askedBy.name, asked_at: kept.askedAt, why: kept.why, fix: kept.fix && { ...kept.fix, seen: kept.fix.seen ?? [] }, outdated: kept.fix !== null && kept.fix.commit !== commit, meets,
   };
+}
+
+/** The proven fixes, of those kept, that are written against the same lines as one: each of an opportunity the project still has. */
+function metBy({ fix: its, finding }: KeptFix, kept: readonly KeptFix[], titleOf: (id: string) => string | undefined): FixMet[] {
+  if (!its?.proven) return [];
+  return kept.flatMap(({ fix, finding: other, opportunity }): FixMet[] => {
+    if (other === finding || !fix?.proven || fix.commit !== its.commit) return [];
+    const files = whereTheyMeet(its.diff, fix.diff);
+    const title = titleOf(opportunity);
+    return files.length > 0 && title !== undefined ? [{ opportunity, title, finding_id: other, files }] : [];
+  });
 }
 
 /** Why no fix can be asked for of an opportunity on this server, whoever asks; null when one can. */
@@ -112,13 +133,14 @@ function refusalOf(project: ProjectRecord | null, commit: string | null | undefi
 }
 
 /** What is said of fixes on an opportunity's page. */
-export async function fixesOf(project: ProjectRecord | null, commit: string | null | undefined, opportunity: Opportunity, its: Pick<OpportunityCases, 'steps' | 'cases'>): Promise<OpportunityFixes> {
+export async function fixesOf(project: ProjectRecord | null, commit: string | null | undefined, opportunity: Opportunity, its: Pick<OpportunityCases, 'steps' | 'cases'>, titleOf: (id: string) => string | undefined): Promise<OpportunityFixes> {
   const refused = refusalOf(project, commit, llmFromEnvironment() !== null, opportunity, its)?.why ?? null;
-  const kept = project ? await Promise.all(its.cases.map((c) => store.get<KeptFix>(FIXES, keyOf(project.id, c.finding_id)))) : [];
+  const kept = project ? (await store.entries<KeptFix>(FIXES)).map(([, k]) => k).filter((k) => k.project === project.id) : [];
+  const byFinding = new Map(kept.map((k) => [k.finding, k]));
   return {
     refused,
     refused_of: Object.fromEntries(refused === null ? its.cases.flatMap((c) => { const why = whyNoFixOf(c); return why ? [[c.finding_id, why]] : []; }) : []),
-    asked: kept.flatMap((k) => (k ? [asRead(k, commit)] : [])),
+    asked: its.cases.flatMap((c) => { const k = byFinding.get(c.finding_id); return k ? [asRead(k, commit, metBy(k, kept, titleOf))] : []; }),
   };
 }
 
@@ -210,13 +232,13 @@ async function written({ project, commit, opportunity, case: its }: { project: P
     const facts = projectFactCachePath(analysedPathOfProject(project));
     if (facts) await copyFile(facts, factCacheFile).catch(() => undefined); // none kept: every file is read
     const { disabled } = await getRuleConfig();
-    const rules = <T>(edits?: readonly LineEdit[]): Promise<T> => betweenAnalyses(() => runOnWorker<T>(WORKER_ENTRY, {
-      root, commit, findingId: its.finding_id, disabledRules: disabled, factCacheFile, sides: path.join(dir, 'sides'), ...(edits ? { edits: [...edits] } : {}),
+    const asks = <T>(asked: Pick<RulesAsked, 'edits' | 'looks'> = {}): Promise<T> => betweenAnalyses(() => runOnWorker<T>(WORKER_ENTRY, {
+      root, commit, findingId: its.finding_id, disabledRules: disabled, factCacheFile, sides: path.join(dir, 'sides'), ...asked,
     } satisfies RulesAsked, 'Asking the rules'));
     // Its patch can hold a credential the change takes out: only what may be shown is kept
     const { fix } = await writeFix(
       { opportunity, case: its, example: exampleFor(ruleOf(opportunity), its.locations[0]?.file) ?? undefined, checkout: new Checkout(root), commit },
-      adapter, { found: () => rules<boolean>(), prove: (edits) => rules<Proof>(edits) }, { onStage },
+      adapter, { found: () => asks<boolean>(), look: (looks) => asks<Looked>({ looks }), prove: (edits) => asks<Proof>({ edits: [...edits] }) }, { onStage },
     );
     return fix;
   } finally {

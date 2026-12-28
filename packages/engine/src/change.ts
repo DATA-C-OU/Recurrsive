@@ -18,8 +18,8 @@
 
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { VERSION, inTextOrder, keepCode, knownName, placeNames, placesShownWith, plural, whyNoCode, type CodePlace, type Finding, type GateRulesInForce, type KeptCode, type KnownName, type Severity, counted } from '@recurrsive/core';
+import { join, posix } from 'node:path';
+import { VERSION, inTextOrder, keepCode, knownName, placeNames, placesShownWith, plural, whyNoCode, type CodePlace, type Finding, type GateRulesInForce, type KeptCode, type KnownName, type ProjectFacts, type Severity, counted } from '@recurrsive/core';
 import { allRules } from '@recurrsive/analyzers';
 import { caseOf, type OpportunityCase } from '@recurrsive/opportunities';
 import { atCommit } from './at-commit.js';
@@ -70,6 +70,14 @@ export interface SideAnalysis {
   notAssessed: Record<string, string[]>;
   /** Analyzers that did not finish: what they would have found is unknown. */
   failed: string[];
+  /** Imports of the project's own files that lead to none. */
+  nowhere: ImportOfNothing[];
+}
+
+/** An import of a file of the project that is not there. */
+export interface ImportOfNothing {
+  file: string;
+  specifier: string;
 }
 
 export interface ChangeReport {
@@ -84,6 +92,8 @@ export interface ChangeReport {
   noLongerAssessed: FindingChange[];
   /** Findings in files their rule could not judge at the base: the change let the rule see them, it did not write them. */
   newlyAssessed: FindingChange[];
+  /** Imports that lead to no file, and led to one or were not there before the change: no rule's to judge, and code that does not run. */
+  leadsNowhere: ImportOfNothing[];
   /** Rules not judged on a change (they read the history, not the code), and why. */
   notJudged: { rules: string[]; reason: string };
   verdict: 'pass' | 'fail';
@@ -100,6 +110,22 @@ const NOT_JUDGED_REASON = 'they read the git history, which judges the branch, n
 export function notJudgedLine({ notJudged }: Pick<ChangeReport, 'notJudged'>): string {
   const n = notJudged.rules.length;
   return n === 0 ? '' : `${plural(n, 'rule that reads', 'rules that read')} the git history ${n === 1 ? 'is' : 'are'} not asked of a change: ${n === 1 ? 'it judges' : 'they judge'} the branch.`;
+}
+
+/** The imports a change leaves leading to no file, in a sentence; '' when there are none. */
+export function leadsNowhereLine({ leadsNowhere: its }: Pick<ChangeReport, 'leadsNowhere'>): string {
+  const [first] = its;
+  if (!first) return '';
+  return `${plural(its.length, 'import leads', 'imports lead')} to no file: ${its.slice(0, 3).map((i) => `${i.file} imports \`${i.specifier}\``).join(', ')}${its.length > 3 ? ` and ${plural(its.length - 3, 'more')}` : ''}.`;
+}
+
+/** Imports of the project's own files that lead to none of them, as the analysis read them. */
+function importsOfNothing({ imports, files }: Pick<ProjectFacts, 'imports' | 'files'>): ImportOfNothing[] {
+  const there = new Set(files.map((f) => f.path));
+  return imports
+    // What is no code (a style, a picture) is resolved by nobody here, and is there or not by its path
+    .filter((i) => i.kind === 'relative' && i.resolved === undefined && !i.samePackage && !there.has(posix.join(posix.dirname(i.file), i.specifier)))
+    .map(({ file, specifier }) => ({ file, specifier }));
 }
 
 /** Rules whose findings depend on the history rather than the code. */
@@ -209,6 +235,9 @@ export function compareChange(base: SideAnalysis, head: SideAnalysis, gate: Gate
   const bySeverity = (a: FindingChange, b: FindingChange): number => severityRank(a.severity) - severityRank(b.severity) || inTextOrder(a.rule, b.rule) || inTextOrder(a.id, b.id);
   for (const list of [introduced, fixed, suppressed, noLongerAssessed, newlyAssessed]) list.sort(bySeverity);
 
+  const was = new Set(base.nowhere.map((i) => `${i.file}\0${i.specifier}`));
+  const leadsNowhere = head.nowhere.filter((i) => !was.has(`${i.file}\0${i.specifier}`));
+
   const reasons: string[] = [];
   const failing = introduced.filter((c) => c.gate === 'fail');
   if (failing.length > 0) reasons.push(`It introduces ${plural(failing.length, 'finding')} the gate fails on.`);
@@ -217,7 +246,7 @@ export function compareChange(base: SideAnalysis, head: SideAnalysis, gate: Gate
     reasons.push(`${plural(unfinished.length, 'analyzer')} did not finish (${unfinished.join(', ')}): what ${unfinished.length === 1 ? 'it' : 'they'} would have found is unknown, so the change cannot pass.`);
   }
   return {
-    introduced, fixed, suppressed, noLongerAssessed, newlyAssessed,
+    introduced, fixed, suppressed, noLongerAssessed, newlyAssessed, leadsNowhere,
     notJudged: { rules: [...skip].sort(), reason: NOT_JUDGED_REASON },
     verdict: reasons.length > 0 ? 'fail' : 'pass',
     reasons,
@@ -291,7 +320,7 @@ function cacheKey(commit: string, options: ChangeOptions['analyze']): string {
 async function analyzeSide(dir: string, options: ChangeOptions['analyze']): Promise<SideAnalysis & { gate: GateRulesInForce; codeOff: KeptCode['off'] }> {
   const run = await analyzeProject(dir, { ...options, gitHistory: false, vulnerabilities: false });
   const notAssessed = Object.fromEntries((run.coverage.notAssessed ?? []).map((n) => [n.ruleId, n.files]));
-  return { findings: run.findings, suppressions: run.suppressions.applied, notAssessed, failed: run.analyzers.failed.map((f) => f.id), gate: run.gate, codeOff: run.code.off };
+  return { findings: run.findings, suppressions: run.suppressions.applied, notAssessed, failed: run.analyzers.failed.map((f) => f.id), nowhere: importsOfNothing(run.facts), gate: run.gate, codeOff: run.code.off };
 }
 
 /** A commit of the repository at `root` as a change's base is analyzed: the analysis kept of it, or one made now and kept. */
@@ -300,8 +329,8 @@ export async function commitAnalysis(root: string, commit: string, { analyze, ca
   const kept = await cache?.read(key);
   if (kept) return kept;
   onStage?.('base', `Analyzing the base, ${commit.slice(0, 10)}`);
-  const { findings, suppressions, notAssessed, failed } = await atCommit(root, commit, (dir) => analyzeSide(dir, analyze));
-  const side: SideAnalysis = { findings, suppressions, notAssessed, failed };
+  const { findings, suppressions, notAssessed, failed, nowhere } = await atCommit(root, commit, (dir) => analyzeSide(dir, analyze));
+  const side: SideAnalysis = { findings, suppressions, notAssessed, failed, nowhere };
   await cache?.write(key, side);
   return side;
 }
@@ -315,6 +344,7 @@ export function sidesKeptIn(dir: string): NonNullable<ChangeOptions['cache']> {
         const kept: unknown = JSON.parse(await readFile(path(key), 'utf-8'));
         const whole = kept && typeof kept === 'object' && 'findings' in kept && Array.isArray(kept.findings)
           && 'suppressions' in kept && Array.isArray(kept.suppressions) && 'failed' in kept && Array.isArray(kept.failed)
+          && 'nowhere' in kept && Array.isArray(kept.nowhere)
           && 'notAssessed' in kept && kept.notAssessed !== null && typeof kept.notAssessed === 'object';
         return whole ? (kept as SideAnalysis) : undefined; // another shape is another build's: analyzed again
       } catch {

@@ -237,8 +237,10 @@ export interface ServerFix {
   finding_id: string;
   state: 'writing' | 'written' | 'failed';
   why: string | null;
-  fix: { proven: boolean; because: string[]; says: string; leaves: string[]; diff: string; applies: boolean; commit: string; model: string; written_at: string } | null;
+  fix: { proven: boolean; because: string[]; says: string; leaves: string[]; diff: string; applies: boolean; commit: string; model: string; seen: string[]; written_at: string } | null;
   outdated: boolean;
+  /** Other proven fixes written against the same lines: one of them can be made, not both. */
+  meets: Array<{ opportunity: string; title: string; finding_id: string; files: string[] }>;
 }
 
 /** GET /api/v1/opportunities/:id: with its cases in the latest analysis, the code of each, and the fixes written of them. */

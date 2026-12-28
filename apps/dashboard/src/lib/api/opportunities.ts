@@ -224,7 +224,7 @@ export interface OpportunityWithCases extends Opportunity, OpportunityCases {
 
 /** A change the model wrote, and what the rules said of it. */
 export interface WrittenFix {
-  /** Whether the rules proved it: the finding is gone, nothing new is found, and every file still parses. */
+  /** Whether the rules proved it: the finding is gone, nothing new is found, every file still parses and every import still leads to a file. */
   proven: boolean;
   /** Why it is not proven, a sentence each. */
   because: string[];
@@ -238,6 +238,8 @@ export interface WrittenFix {
   applies: boolean;
   commit: string;
   model: string;
+  /** The places elsewhere in the project the model was shown, to do as they do: `file:line`. */
+  seen: string[];
   written_at: string;
 }
 
@@ -246,7 +248,7 @@ export interface FixAsked {
   finding_id: string;
   state: 'writing' | 'written' | 'failed';
   /** What is being done, and at which answer of the model; null when nothing is. */
-  stage: { is: 'reading' | 'writing' | 'proving'; answer: number } | null;
+  stage: { is: 'reading' | 'looking' | 'writing' | 'proving'; answer: number } | null;
   asked_by: string | null;
   asked_at: string;
   /** Why it could not be written. */
@@ -254,6 +256,8 @@ export interface FixAsked {
   fix: WrittenFix | null;
   /** Whether the project was analyzed at another commit since. */
   outdated: boolean;
+  /** Other proven fixes written against the same lines: once one is made, the others no longer go in. */
+  meets: Array<{ opportunity: string; title: string; finding_id: string; files: string[] }>;
 }
 
 export interface OpportunityFixes {

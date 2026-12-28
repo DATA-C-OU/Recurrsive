@@ -14,7 +14,7 @@ const detail: NonNullable<FindingChange['detail']> = {
   locations: [{ file: 'src/cats.ts', start_line: 2, url: 'https://github.com/acme/cats/blob/abc/src/cats.ts#L2', code: { lines: [{ n: 1, text: 'const a = 1;' }, { n: 2, text: 'db.query(`${x}`);' }] } }],
 };
 const report = (over: Partial<ChangeReport> = {}): ChangeReport => ({
-  base: { ref: 'main', commit: 'a'.repeat(40) }, head: { commit: 'b'.repeat(40), uncommitted: [] }, introduced: [], fixed: [], suppressed: [], noLongerAssessed: [], newlyAssessed: [],
+  base: { ref: 'main', commit: 'a'.repeat(40) }, head: { commit: 'b'.repeat(40), uncommitted: [] }, introduced: [], fixed: [], suppressed: [], noLongerAssessed: [], newlyAssessed: [], leadsNowhere: [],
   notJudged: { rules: [], reason: '' }, verdict: 'pass', reasons: [], rules: 'The rules.', summary: 'This change introduces no finding. It passes.', ...over,
 });
 

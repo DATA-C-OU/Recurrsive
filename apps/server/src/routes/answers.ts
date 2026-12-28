@@ -9218,6 +9218,13 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "outdated": {
     "type": "boolean",
     "description": "Whether the project was analyzed at another commit since: the change may no longer apply."
+   },
+   "meets": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/FixMet"
+    },
+    "description": "Other proven fixes kept for this project that are written against the same lines: once one is made, the others no longer go in."
    }
   },
   "required": [
@@ -9228,7 +9235,35 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "asked_at",
    "why",
    "fix",
-   "outdated"
+   "outdated",
+   "meets"
+  ]
+ },
+ "FixMet": {
+  "description": "Another fix written against lines this one is written against.",
+  "type": "object",
+  "properties": {
+   "opportunity": {
+    "type": "string"
+   },
+   "title": {
+    "type": "string"
+   },
+   "finding_id": {
+    "type": "string"
+   },
+   "files": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   }
+  },
+  "required": [
+   "opportunity",
+   "title",
+   "finding_id",
+   "files"
   ]
  },
  "FixStage": {
@@ -9240,6 +9275,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "enum": [
      "writing",
      "reading",
+     "looking",
      "proving"
     ]
    },
@@ -13901,6 +13937,13 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "model": {
     "type": "string"
    },
+   "seen": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "The places elsewhere in the project it was shown, to do as they do: `file:line`."
+   },
    "written_at": {
     "type": "string"
    },
@@ -13920,6 +13963,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "verdict",
    "commit",
    "model",
+   "seen",
    "written_at",
    "answers"
   ]

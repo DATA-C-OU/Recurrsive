@@ -23,7 +23,7 @@ function finding(id: string, places: Severity[], rule = 'security.shell-command-
     confidence: 0.8, tags: [rule], metadata: { rule_id: rule, occurrences: places.length }, created_at: '2026-12-24T00:00:00.000Z',
   };
 }
-const side = (...findings: Finding[]): SideAnalysis => ({ findings, suppressions: [], notAssessed: {}, failed: [] });
+const side = (...findings: Finding[]): SideAnalysis => ({ findings, suppressions: [], notAssessed: {}, failed: [], nowhere: [] });
 const said = (before: Severity[] | null, after: Severity[] | null) => {
   const { introduced, fixed, verdict } = compareChange(side(...(before ? [finding('f', before)] : [])), side(...(after ? [finding('f', after)] : [])), GATE, []);
   const line = (list: typeof introduced) => list.map((c) => `${c.gate ?? 'not judged'}: ${changeLine(c).split(' · `')[0]}`);

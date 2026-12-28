@@ -56,4 +56,6 @@ export type { ReasoningRecord, ReasoningInput, ReasoningOptions, ReasoningResult
 export { briefProject, briefInput, briefInputHash, briefStillStands } from './brief.js';
 export type { BriefSource, BriefOptions, BriefResult } from './brief.js';
 export { NotThere, whyNoFix, whyNoFixOf, writeFix, writeFixAt } from './fix.js';
-export type { FixInput, FixOptions, FixStage, FixToMake, Rules, WrittenFix } from './fix.js';
+export type { FixInput, FixOptions, FixStage, FixToMake, Project, Rules, WrittenFix } from './fix.js';
+export { lookInto } from './look.js';
+export type { Looked, LooksFor } from './look.js';

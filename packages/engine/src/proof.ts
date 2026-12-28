@@ -3,18 +3,18 @@
  * written to a copy of the commit the finding was found at, the copy is
  * analyzed as any change is, and the rule that made the finding is asked
  * again. A fix is proven when that rule no longer finds it, no rule finds
- * anything new, nothing was taken from a rule's sight or excused, and every
- * file it touches still parses.
+ * anything new, nothing was taken from a rule's sight or excused, every file
+ * it touches still parses, and no import is left leading to no file.
  *
  * What that does not say is said too: nothing of the project is run here, so
  * whether its tests pass is for whoever makes the change to see.
  */
 
-import { readFile, realpath, writeFile } from 'node:fs/promises';
-import { isAbsolute, join } from 'node:path';
+import { readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { basename, isAbsolute, join } from 'node:path';
 import { addUnder, plural } from '@recurrsive/core';
 import { atCommit } from './at-commit.js';
-import { analyzeChange, changeLine, commitAnalysis, type ChangeOptions, type ChangeReport } from './change.js';
+import { analyzeChange, changeLine, commitAnalysis, leadsNowhereLine, type ChangeOptions, type ChangeReport } from './change.js';
 import { linesAsShown } from './checkout.js';
 import { git } from './git.js';
 import { extractInlineSuppressions } from './suppressions.js';
@@ -76,7 +76,13 @@ interface Changed {
   after: string;
 }
 
-/** Make the edits in `dir`, all of them or none. */
+/** Files that say something by being there, whatever is in them: a Python package and its types, and what keeps a directory in git. */
+const SAYS_BY_BEING_THERE = /^(?:__init__\.pyi?|py\.typed|\.[^.]*keep|\.nojekyll)$/i;
+
+/** Whether nothing is left of a file: its last line went, and an empty file of its name says nothing. */
+export const isGone = (file: string, before: string, after: string): boolean => before.trim() !== '' && after.trim() === '' && !SAYS_BY_BEING_THERE.test(basename(file));
+
+/** Make the edits in `dir`, all of them or none. A file nothing is left of is deleted: an empty one is a thing more to tidy. */
 async function make(dir: string, edits: readonly LineEdit[]): Promise<Changed[]> {
   const byFile = new Map<string, LineEdit[]>();
   for (const e of edits) addUnder(byFile, e.file, e);
@@ -89,7 +95,7 @@ async function make(dir: string, edits: readonly LineEdit[]): Promise<Changed[]>
     const before = await readFile(path, 'utf8');
     return { file, before, after: withEdits(before, its) };
   }));
-  await Promise.all(changed.map(({ file, after }) => writeFile(join(dir, file), after, 'utf8')));
+  await Promise.all(changed.map(({ file, before, after }) => (isGone(file, before, after) ? rm(join(dir, file)) : writeFile(join(dir, file), after, 'utf8'))));
   return changed;
 }
 
@@ -123,7 +129,8 @@ function asShown(patch: string, changed: readonly Changed[]): Pick<Proof, 'diff'
       left = { before: Number(stretch[3] ?? 1), after: Number(stretch[5] ?? 1) };
       return stretch[1]!;
     }
-    const named = /^\+\+\+ b\/(.*?)\t?$/.exec(line)?.[1];
+    // Of the two names git gives, the last: a file that goes has only the one before
+    const named = /^(?:--- a|\+\+\+ b)\/(.*?)\t?$/.exec(line)?.[1];
     if (named !== undefined) its = lines.get(named);
     return line;
   });
@@ -148,8 +155,36 @@ function wanting(report: ChangeReport, findingId: string): string[] {
     ...(settled ? [] : [unseen ? 'The rule can no longer judge the file it was found in, so it is not known to be fixed.' : `The rule still finds it${left ? `: ${changeLine(left)}` : ''}.`]),
     ...(report.introduced.length > 0 ? [`It introduces ${plural(report.introduced.length, 'finding')}: ${report.introduced.slice(0, 5).map(changeLine).join('; ')}.`] : []),
     ...(report.suppressed.length > 0 ? ['It suppresses a finding: that is a decision, and no fix.'] : []),
+    ...[leadsNowhereLine(report)].filter(Boolean),
     ...report.reasons.filter((reason) => reason.includes('did not finish')),
   ];
+}
+
+/** The lines a change is written against, of each file it touches: those it takes and those around them, by their numbers before it. */
+function linesTaken(diff: string): Map<string, Array<readonly [from: number, to: number]>> {
+  const taken = new Map<string, Array<readonly [number, number]>>();
+  let file = '';
+  let left = { before: 0, after: 0 };
+  for (const line of diff.split('\n')) {
+    if (left.before > 0 || left.after > 0) {
+      if (line.startsWith('\\')) continue;
+      if (!line.startsWith('+')) left.before--;
+      if (!line.startsWith('-')) left.after--;
+      continue;
+    }
+    file = /^--- a\/(.*?)\t?$/.exec(line)?.[1] ?? file;
+    const stretch = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line);
+    if (!stretch) continue;
+    left = { before: Number(stretch[2] ?? 1), after: Number(stretch[3] ?? 1) };
+    addUnder(taken, file, [Number(stretch[1]), Number(stretch[1]) + left.before - 1] as const);
+  }
+  return taken;
+}
+
+/** The files in which two changes to one commit are written against the same lines: once one is made, the other no longer goes in. */
+export function whereTheyMeet(one: string, other: string): string[] {
+  const theirs = linesTaken(other);
+  return [...linesTaken(one)].filter(([file, its]) => its.some(([a, b]) => theirs.get(file)?.some(([c, d]) => a <= d && c <= b))).map(([file]) => file);
 }
 
 /** A finding of a project as it was at a commit, and how the project is analyzed. */

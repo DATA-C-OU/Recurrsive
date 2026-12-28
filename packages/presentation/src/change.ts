@@ -9,7 +9,7 @@
  */
 
 import { appendAll, CHECK_YOURSELF, namesOf } from '@recurrsive/core';
-import { changeLine, headDescription, movedText, notJudgedLine, toCheckYourself, type ChangeReport, type FindingChange } from '@recurrsive/engine';
+import { changeLine, headDescription, leadsNowhereLine, movedText, notJudgedLine, toCheckYourself, type ChangeReport, type FindingChange } from '@recurrsive/engine';
 import { caseBody } from './cases.js';
 
 const GATE_MARK = { fail: '**fails the gate** · ', warn: 'warns · ' } as const;
@@ -51,6 +51,8 @@ export function changeMarkdown(report: ChangeReport): string {
   section('Suppressed in the code (a decision, not a fix)', report.suppressed, oneLineEach);
   section('No longer judged (the rule cannot see them at the head; not counted as fixed)', report.noLongerAssessed, oneLineEach);
   section('Judged now (the rule could not see them at the base; not counted as introduced)', report.newlyAssessed, oneLineEach);
+  const nowhere = leadsNowhereLine(report);
+  if (nowhere) lines.push(`⚠️ ${nowhere}`, '');
   if (report.notJudged.rules.length > 0) lines.push(notJudgedLine(report));
   return `${lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd()}\n`;
 }

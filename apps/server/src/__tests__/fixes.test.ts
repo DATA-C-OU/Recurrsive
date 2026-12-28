@@ -44,7 +44,7 @@ const FILES = {
   ].join('\n'),
 };
 const BOUND = "  const found = await db.query('SELECT * FROM orders WHERE name = $1', [req.query.name]);";
-const answer = (text: string) => ({ text: JSON.stringify({ says: 'Binds the name.', leaves: ['Run the tests of the orders page.'], edits: [{ file: 'src/index.ts', from: 6, to: 6, text }] }) });
+const answer = (text: string) => ({ text: JSON.stringify({ look: [], says: 'Binds the name.', leaves: ['Run the tests of the orders page.'], edits: [{ file: 'src/index.ts', from: 6, to: 6, text }] }) });
 
 /** A clone of the served repository, made without holding this thread: the server that serves it runs on it. */
 const cloneTo = (dir: string) => promisify(execFile)('git', ['clone', '-q', git.url, dir]);
@@ -116,6 +116,21 @@ describe('a fix asked for on the server', () => {
   it('is kept without the password that stands beside it, and says that it is then no patch', async () => {
     expect((await page()).fixes.asked[0].fix.applies).toBe(false);
     expect(JSON.stringify(await store.entries('fixes'))).not.toContain(PASSWORD);
+  });
+
+  it('names another proven one that is written against the same lines, for only one of them can be made', async () => {
+    const [[, kept]] = await store.entries<{ project: string; finding: string; opportunity: string }>('fixes') as [[string, { project: string; finding: string; opportunity: string }]];
+    const other = ((await app.inject({ url: `/api/v1/opportunities?limit=200&project=${project}`, headers: admin })).json().data as Array<{ id: string; title: string }>).find((o) => o.id !== id)!;
+    const key = `${project}:of-another`;
+    try {
+      await store.set('fixes', key, { ...kept, finding: 'of-another', opportunity: other.id });
+      expect((await page()).fixes.asked).toEqual([expect.objectContaining({ meets: [{ opportunity: other.id, title: other.title, finding_id: 'of-another', files: ['src/index.ts'] }] })]);
+      // One of an opportunity the project no longer has is nobody's to make
+      await store.set('fixes', key, { ...kept, finding: 'of-another', opportunity: 'gone' });
+      expect((await page()).fixes.asked[0].meets).toEqual([]);
+    } finally {
+      await store.delete('fixes', key);
+    }
   });
 
   it('applies to the repository it was written for', async () => {

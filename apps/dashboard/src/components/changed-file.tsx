@@ -10,6 +10,7 @@
 
 import { useMemo } from 'react';
 import clsx from 'clsx';
+import { Tag } from '@/components/callout';
 import { PlaceText } from '@/components/code-block';
 import { Colored, useColors } from '@/components/colored';
 
@@ -25,8 +26,8 @@ const SIGNS: Readonly<Record<string, ChangedLine['is']>> = { '-': 'removed', '+'
 export const linesOfChange = (change: string): ChangedLine[] => change.split('\n').map((line) => ({ is: SIGNS[line.slice(0, 1)] ?? 'kept', text: line.slice(1) }));
 
 /** The files of a change as `git diff` writes it, each with its lines. */
-export function filesOfDiff(diff: string): Array<{ file: string; lines: ChangedLine[] }> {
-  const files: Array<{ file: string; lines: ChangedLine[] }> = [];
+export function filesOfDiff(diff: string): Array<{ file: string; lines: ChangedLine[]; isGone: boolean }> {
+  const files: Array<{ file: string; lines: ChangedLine[]; isGone: boolean }> = [];
   /** How many lines of each side the stretch being read still has: past them, a line is git's own. */
   let left = { removed: 0, added: 0 };
   for (const line of diff.split('\n')) {
@@ -47,8 +48,11 @@ export function filesOfDiff(diff: string): Array<{ file: string; lines: ChangedL
     }
     // Of the two names git gives, the one it has after the change; a file that goes has none
     const named = /^(---|\+\+\+) (?:[ab]\/(.*?)|\/dev\/null)\t?$/.exec(line);
-    if (named?.[1] === '---') files.push({ file: named[2] ?? '', lines: [] });
-    else if (named?.[2] && its) its.file = named[2];
+    if (named?.[1] === '---') files.push({ file: named[2] ?? '', lines: [], isGone: false });
+    else if (named && its) {
+      its.file = named[2] ?? its.file;
+      its.isGone = named[2] === undefined;
+    }
   }
   return files;
 }
@@ -60,8 +64,8 @@ const DRAWN: Readonly<Record<'kept' | 'removed' | 'added', { sign: string; tint:
   added: { sign: '+', tint: 'border-success bg-success/8', mark: 'text-success' },
 };
 
-/** One file's change; `said` is what the two kinds of line are called where they are not seen. */
-export function ChangedFile({ file, lines: given, said = { removed: 'Removed', added: 'Added' } }: { file: string; lines: readonly ChangedLine[]; said?: { removed: string; added: string } }) {
+/** One file's change; `said` is what the two kinds of line are called where they are not seen, `isGone` whether the file goes with its lines. */
+export function ChangedFile({ file, lines: given, isGone = false, said = { removed: 'Removed', added: 'Added' } }: { file: string; lines: readonly ChangedLine[]; isGone?: boolean; said?: { removed: string; added: string } }) {
   // The words make the lines what they are: the same ones keep their colors from one drawing to the next
   const key = JSON.stringify(given);
   const lines = useMemo(() => (JSON.parse(key) as ChangedLine[]).map((l, n) => ({ ...l, n })), [key]);
@@ -72,6 +76,7 @@ export function ChangedFile({ file, lines: given, said = { removed: 'Removed', a
     <figure className="overflow-hidden rounded-lg border border-edge bg-code">
       <figcaption className="px-3 py-2 text-xs text-muted">
         <code className="wrap-anywhere"><PlaceText name={file} strong /></code>
+        {isGone && <Tag tone="danger" className="ml-2">Deleted</Tag>}
       </figcaption>
       <div role="region" aria-label={`What changes in ${file}`} tabIndex={0} className="max-h-96 overflow-auto border-t border-edge py-1.5 text-xs leading-5">
         <code className="block">

@@ -17,6 +17,13 @@ export interface Change {
 
 export const CHANGES: ReadonlyArray<{ on: string; changes: readonly Change[] }> = [
   {
+    on: '2026-12-29',
+    changes: [
+      { what: 'Fixes written the way your project does it', says: 'Before the model writes a fix it is shown where the rest of your code does the same thing, and it can ask to see more: the table your limits are kept in, the helper you validate with. A fix lists the places it was written after. A file that a fix empties is deleted, and one that would leave an import leading nowhere is refused, whether the file was deleted or made up. Where two fixes change the same lines, each names the other.', see: '/docs/getting-started' },
+      { what: 'Imports that lead nowhere', says: '`recurrsive change`, the GitHub Action and a coding agent’s check say when a change leaves an import of a file that is not there, with the file and the import.', see: '/docs/cli-reference' },
+    ],
+  },
+  {
     on: '2026-12-27',
     changes: [
       { what: 'A new mark, and a site that shows', says: 'Recurrsive has a mark of its own: a card that holds a card that holds a card, each turned a little further, closing in on the one that matters. It is on the dashboard, in reports and here. And this site shows before it tells: the product as it is today, on a desk and on a phone, with each part of an opportunity numbered; a square for every finding and a box for every thing to do; the numbers a rank is made of.', see: '/product' },

@@ -21,8 +21,8 @@ const DIFF = [
   '@@ -40,2 +41,2 @@ async function find(name) {', '-  return db.query(`SELECT ${name}`);', "+  return db.query('SELECT $1', [name]);", ' }', '',
 ].join('\n');
 const written = (over: Partial<NonNullable<FixAsked['fix']>> = {}): FixAsked => ({
-  finding_id: 'finding-1', state: 'written', stage: null, asked_by: 'ana', asked_at: '2026-12-26T04:00:00.000Z', why: null, outdated: false,
-  fix: { proven: true, because: [], says: 'Binds `name`.', leaves: ['Try it with a quote.'], diff: DIFF, applies: true, commit: 'abcdef0123456789', model: 'claude-test', written_at: '2026-12-26T04:01:00.000Z', ...over },
+  finding_id: 'finding-1', state: 'written', stage: null, asked_by: 'ana', asked_at: '2026-12-26T04:00:00.000Z', why: null, outdated: false, meets: [],
+  fix: { proven: true, because: [], says: 'Binds `name`.', leaves: ['Try it with a quote.'], diff: DIFF, applies: true, commit: 'abcdef0123456789', model: 'claude-test', seen: [], written_at: '2026-12-26T04:01:00.000Z', ...over },
 });
 const show = (asked: FixAsked[] = [], over: Partial<OpportunityFixes> = {}, onAsked = vi.fn(async () => undefined)) => {
   const drawn = render(<WithActions><WrittenFix opportunity="o1" finding="finding-1" fixes={{ refused: null, refused_of: {}, asked, ...over }} onAsked={onAsked} first /></WithActions>);
@@ -58,9 +58,21 @@ describe('a fix of a case', () => {
     const { unmount } = show([at({ is: 'writing', answer: 1 })]);
     expect(screen.getByRole('status')).toHaveTextContent('The model writes a change…');
     unmount();
+    const looking = show([at({ is: 'looking', answer: 0 })]);
+    expect(screen.getByRole('status')).toHaveTextContent('Looking at how the rest of the project does it…');
+    looking.unmount();
     show([at({ is: 'writing', answer: 2 })]);
     expect(screen.getByRole('status')).toHaveTextContent('The rules refused that change. The model writes another…');
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('says which other fixes change the same lines, and what of the project it was written after', () => {
+    show([{ ...written({ seen: ['src/orders.ts:12', 'src/limits.ts:3'] }), meets: [{ opportunity: 'o2', title: 'Outbound HTTP calls without a timeout', finding_id: 'finding-2', files: ['src/db.ts'] }] }]);
+    const fix = screen.getByTestId('fix-proven');
+    expect(fix).toHaveTextContent('Another fix changes the same lines.');
+    expect(within(fix).getByRole('link', { name: 'Outbound HTTP calls without a timeout' })).toHaveAttribute('href', expect.stringMatching(/\/opportunities\/o2$/));
+    expect(within(fix).getByText('Written after 2 places elsewhere in the project')).toBeInTheDocument();
+    expect(within(fix).getByText('src/limits.ts:3')).toBeInTheDocument();
   });
 
   it('that is proven shows its change, what is left to a person, and how to take it', () => {
@@ -130,8 +142,19 @@ describe('a diff git wrote', () => {
   it('is read as its files and their lines, a line that looks like git\'s own among them', () => {
     const odd = ['diff --git a/a.sql b/a.sql', '--- a/a.sql', '+++ b/a.sql', '@@ -3,2 +3,1 @@', '--- a comment of the file', '-+++ another', '++++ b/kept', '\\ No newline at end of file', 'diff --git a/b.md b/b.md', '--- a/b.md', '+++ b/b.md', '@@ -1 +1 @@', '-x', '+y'].join('\n');
     expect(filesOfDiff(odd)).toEqual([
-      { file: 'a.sql', lines: [{ is: 'skipped', text: 'From line 3' }, { is: 'removed', text: '-- a comment of the file' }, { is: 'removed', text: '+++ another' }, { is: 'added', text: '+++ b/kept' }] },
-      { file: 'b.md', lines: [{ is: 'removed', text: 'x' }, { is: 'added', text: 'y' }] },
+      { file: 'a.sql', lines: [{ is: 'skipped', text: 'From line 3' }, { is: 'removed', text: '-- a comment of the file' }, { is: 'removed', text: '+++ another' }, { is: 'added', text: '+++ b/kept' }], isGone: false },
+      { file: 'b.md', lines: [{ is: 'removed', text: 'x' }, { is: 'added', text: 'y' }], isGone: false },
     ]);
+  });
+
+  it('says that a file goes, and only that file', () => {
+    const goes = [
+      'diff --git a/src/old.ts b/src/old.ts', 'deleted file mode 100644', 'index 1111111..0000000', '--- a/src/old.ts', '+++ /dev/null',
+      '@@ -1 +0,0 @@', '-export const old = 1;',
+      'diff --git a/src/db.ts b/src/db.ts', '--- a/src/db.ts', '+++ b/src/db.ts', '@@ -1 +1 @@', '-x', '+y', '',
+    ].join('\n');
+    expect(filesOfDiff(goes).map(({ file, isGone }) => ({ file, isGone }))).toEqual([{ file: 'src/old.ts', isGone: true }, { file: 'src/db.ts', isGone: false }]);
+    show([written({ diff: goes })]);
+    expect(screen.getAllByText('Deleted')).toHaveLength(1);
   });
 });

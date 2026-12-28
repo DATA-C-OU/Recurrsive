@@ -27,6 +27,8 @@ export interface Evidence {
   /** What it is, as the debaters and the people reading the debate see it. */
   label: string;
   file: string;
+  /** The line it is about, where its lines have others around it. */
+  line?: number;
   excerpt: CodeExcerpt;
   /** A note under the lines (what else was found and not shown). */
   note?: string;
@@ -85,7 +87,7 @@ const ROLE_ORDER: FileRole[] = ['source', 'test', 'config', 'build', 'script', '
 
 const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|go)$/;
 const CODE_EXT = /\.(?:[cm]?[jt]sx?|py)$/;
-const KEYWORDS = new Set([
+export const KEYWORDS: ReadonlySet<string> = new Set([
   'async', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'default', 'delete', 'else', 'export', 'extends', 'false',
   'finally', 'for', 'from', 'function', 'if', 'import', 'in', 'instanceof', 'let', 'new', 'null', 'of', 'return', 'static', 'super',
   'switch', 'this', 'throw', 'true', 'try', 'typeof', 'undefined', 'var', 'void', 'while', 'yield', 'type', 'interface', 'def', 'self',
@@ -103,6 +105,8 @@ export interface CodeContext {
   construct(file: string, line: number, endLine?: number): Evidence | null;
   /** The first round's lookups for a location: chosen by rule from its code. */
   firstLookups(file: string, line: number, endLine?: number): Lookup[];
+  /** On how many lines a text appears, outside the lines already shown. */
+  count(term: string, shown: ShownLines): number;
   /** Answer a lookup asked about a location, leaving out lines already shown. Empty when there is nothing new to show. */
   answer(lookup: Lookup, from: LookupOrigin, shown: ShownLines): Evidence[];
 }
@@ -360,6 +364,8 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
     return hits;
   };
 
+  const count = (term: string, shown: ShownLines): number => hitsOf(term, shown).reduce((sum, h) => sum + h.lines.length, 0);
+
   /** Every line that contains a text, outside the lines already shown: spread over kinds of file and files, with what else was found. */
   const mentions = (term: string, shown: ShownLines): Evidence[] => {
     const hits = hitsOf(term, shown);
@@ -388,7 +394,7 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
         const excerpt = excerptOf(lines, n, n, { context: 1, max: 3 });
         if (!excerpt) continue;
         const where = within(h.file, n, lines);
-        pieces.push({ label: `"${term}" at ${h.file}:${n}${where ? ` (${where})` : ''}`, file: h.file, excerpt });
+        pieces.push({ label: `"${term}" at ${h.file}:${n}${where ? ` (${where})` : ''}`, file: h.file, line: n, excerpt });
       }
     }
     // What was searched, so that what is not there can be told from what is not shown
@@ -436,8 +442,7 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
     const out: Lookup[] = [];
     for (const t of [...new Set(literals)].filter(distinctive)) {
       if (out.length >= FIRST_MENTIONS) break;
-      const n = hitsOf(t, shown).reduce((sum, h) => sum + h.lines.length, 0);
-      if (n <= MAX_FIRST_MENTIONS) out.push({ kind: 'mentions', term: t });
+      if (count(t, shown) <= MAX_FIRST_MENTIONS) out.push({ kind: 'mentions', term: t });
     }
     return out;
   };
@@ -463,5 +468,5 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
     return definitions(term, from, shown);
   };
 
-  return { construct, firstLookups, answer };
+  return { construct, firstLookups, count, answer };
 }

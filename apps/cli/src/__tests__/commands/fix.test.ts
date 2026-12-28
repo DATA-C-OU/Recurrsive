@@ -49,7 +49,7 @@ beforeAll(async () => {
     req.resume();
     req.on('end', () => {
       calls++;
-      const text = JSON.stringify({ says: 'Binds the name as a parameter.', leaves: ['Try the search with a quote in it.'], edits: [{ file: 'src/index.ts', from: 6, to: 6, text: writes }] });
+      const text = JSON.stringify({ look: [], says: 'Binds the name as a parameter.', leaves: ['Try the search with a quote in it.'], edits: [{ file: 'src/index.ts', from: 6, to: 6, text: writes }] });
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
         id: 'msg', type: 'message', role: 'assistant', model: 'claude-test', content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 },
       }));
