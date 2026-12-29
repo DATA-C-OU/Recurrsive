@@ -18,6 +18,10 @@ they remain in the git history.
   and output.
 - 56 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
+- The rules that read the git history take something to go on only at half its
+  usual pace or more in the last 90 days, where one recent commit was enough: a
+  file fixed ten times in a year and once lately is no longer said to keep
+  needing fixes, nor called a hotspot for one recent change.
 - Every page of the dashboard and the website fits its window at every width: the
   website's bar was cut off on a tablet. The browser check measures each page
   from 320 to 1920 pixels. The assistant's panel closes when a person goes to

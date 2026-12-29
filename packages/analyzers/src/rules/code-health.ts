@@ -6,7 +6,7 @@ import { posix } from 'node:path';
 import { listed, addUnder, packageIsDirectory, COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, placeNames, plural, repairsItsFiles, SCREEN_LINES, routeName, stepAt, inTextOrder, counted } from '@recurrsive/core';
 import type { CommitFact, FactLocation, MissedRepairFact, PerformanceFact, ProjectFacts, WayStep } from '@recurrsive/core';
 import type { FactIndex, Rule, RuleHit } from './framework.js';
-import { commitEvidence, fileLoc, listedCommits, perFile, quantile, wholeFile } from './framework.js';
+import { commitEvidence, fileLoc, listedCommits, perFile, quantile, STILL_SAID, wholeFile } from './framework.js';
 import { CallGraph } from './call-graph.js';
 import { copiedFunctions, type SharedCopies } from './copies.js';
 import { asCall, callStep } from './request-data.js';
@@ -85,7 +85,7 @@ export const reliabilityRules: Rule[] = [
     category: 'reliability',
     severity: 'medium',
     precision: 0.6,
-    basis: `Git history: a product source file changed by more fix commits than nine in ten of the source files that were fixed in the window before HEAD (at least ${HISTORY_DEFAULTS.minRevisions}), one of them at least in the last ${plural(HISTORY_DEFAULTS.recentDays, 'day')} of it: a file fixed often and not since does not keep needing fixes. A fix commit is one whose subject says it repairs something (a "fix:" type, or the words fix, bug, hotfix, revert, regression, crash; never a commit whose type says it is something else: a feature, docs, style, tests or tooling), read from the subject alone (Mockus and Votta 2000). "Fix" counts where the commit does it or is one ("Fix the limit", "minor fixes", "fixes #12"), not where the subject speaks of a fix ("shown with its fix", "after the validation fix", "a fixed width"), nor where all it repairs is the build, the tests, the types or what a linter says ("fix the build", "resolve all lint errors"); one that changed more than ${HISTORY_DEFAULTS.maxChangeset} files is a mass edit and counts as a fix of none of them`,
+    basis: `Git history: a product source file changed by more fix commits than nine in ten of the source files that were fixed in the window before HEAD (at least ${HISTORY_DEFAULTS.minRevisions}), and still being fixed, ${STILL_SAID}: a file fixed often and seldom since does not keep needing fixes. A fix commit is one whose subject says it repairs something (a "fix:" type, or the words fix, bug, hotfix, revert, regression, crash; never a commit whose type says it is something else: a feature, docs, style, tests or tooling), read from the subject alone (Mockus and Votta 2000). "Fix" counts where the commit does it or is one ("Fix the limit", "minor fixes", "fixes #12"), not where the subject speaks of a fix ("shown with its fix", "after the validation fix", "a fixed width"), nor where all it repairs is the build, the tests, the types or what a linter says ("fix the build", "resolve all lint errors"); one that changed more than ${HISTORY_DEFAULTS.maxChangeset} files is a mass edit and counts as a fix of none of them`,
     rationale: 'Where faults were fixed is where the next ones appear (Graves et al. 2000; Kim et al. 2007): the fixes treat symptoms while their cause, a design that makes the same mistake easy to repeat, is still there.',
     fix: 'Read its fixes together: what they have in common is the thing to change (a missing test, an unclear contract, a state too many places write). Cover that with a test before the next change.',
     effort: { baseHours: 2, perOccurrenceHours: 3 },
@@ -97,7 +97,7 @@ export const reliabilityRules: Rule[] = [
       return fixed.filter(([, f]) => f.fixes >= threshold).flatMap(([path, f]) => {
         const fixes = f.changes.filter((i) => { const c = history.commits[i]; return c !== undefined && repairsItsFiles(c); });
         // Fixed often, and still being fixed: what was fixed months ago and not since is what the file was
-        const recent = ix.recent(fixes);
+        const recent = ix.goingOn(fixes);
         if (recent.length === 0) return [];
         const newest = fixes.map((i) => history.commits[i]!.at).reduce((a, b) => (b > a ? b : a), '');
         return [{
@@ -108,7 +108,7 @@ export const reliabilityRules: Rule[] = [
           data: { fixes: f.fixes, recent_fixes: recent.length, commits: f.commits, reached_by_tests: ix.isRead(path) ? ix.reachedByTests(path) : null, window: history.window },
           history: [commitEvidence(history, path, fixes, (e) => `${path}: ${listedCommits(e)} the rule read as fixes ${sinceText(history)}`)],
           // Fix commits leave only with time: no change to the code makes the next analysis stop counting them
-          verification: `${path}: the rule reads the fix commits of the ${plural(windowDays(history), 'day')} before each analysis, so a guard on their cause shows as no new fix commits, not at the next analysis: it stops reporting the file once ${plural(HISTORY_DEFAULTS.recentDays, 'day')} have passed without a new one${newest ? ` (${dayAfter(newest, HISTORY_DEFAULTS.recentDays)} at the earliest)` : ''}.`,
+          verification: `${path}: the rule reads the fix commits of the ${plural(windowDays(history), 'day')} before each analysis, so a guard on their cause shows as no new fix commits, not at the next analysis: it stops reporting the file once they come at less than half the pace they had, with no new one${newest ? ` by ${dayAfter(newest, HISTORY_DEFAULTS.recentDays)}` : ` within ${plural(HISTORY_DEFAULTS.recentDays, 'day')}`} at the latest.`,
         }];
       });
     },
@@ -494,7 +494,7 @@ export const architectureRules: Rule[] = [
     category: 'architecture',
     severity: 'high',
     precision: 0.8,
-    basis: `Git history (hotspots, Tornhill 2015: complexity where the changes are): a product source file changed in more commits than nine in ten of the source files that changed in the window before HEAD (at least ${HOTSPOT_MIN_COMMITS}), one of them at least in the last ${plural(HISTORY_DEFAULTS.recentDays, 'day')} of it, holding a function the complex-function rule flags`,
+    basis: `Git history (hotspots, Tornhill 2015: complexity where the changes are): a product source file changed in more commits than nine in ten of the source files that changed in the window before HEAD (at least ${HOTSPOT_MIN_COMMITS}), and still changing, ${STILL_SAID}, holding a function the complex-function rule flags`,
     rationale: 'Complexity costs where code changes. Each change to a tangled file that changes often risks a defect and slows the next one; fixing these few files pays back on every later change, while complex code nobody touches can wait.',
     fix: 'Start with the file\'s most complex function: cover its paths with tests, then split it along its branches. The next analysis shows whether its complexity fell.',
     effort: { baseHours: 1, perOccurrenceHours: 4 },
@@ -506,7 +506,7 @@ export const architectureRules: Rule[] = [
       for (const [path, file] of Object.entries(history.files)) {
         if (!ix.isProduct(path) || file.commits < threshold) continue;
         // Changed often, and still changing: code that changed often months ago and not since can wait like any other
-        const recent = ix.recent(file.changes).length;
+        const recent = ix.goingOn(file.changes).length;
         if (recent === 0) continue;
         const complex = facts.symbols.filter((s) => s.loc.file === path && isComplexFunction(s)).sort((a, b) => b.complexity - a.complexity);
         const worst = complex[0];
@@ -531,7 +531,7 @@ export const architectureRules: Rule[] = [
     category: 'architecture',
     severity: 'low',
     precision: 0.7,
-    basis: `Git history (change coupling: Gall, Hajek and Jazayeri 1998; Zimmermann et al. 2005): two product source files in different directories, neither importing the other directly (in Go, the other's package), that changed in the same commits at least ${plural(HISTORY_DEFAULTS.minShared, 'time')} and in at least half of their commits (shared ÷ the average of each one's), counting commits of at most ${plural(HISTORY_DEFAULTS.maxChangeset, 'file')}, one of them at least in the last ${plural(HISTORY_DEFAULTS.recentDays, 'day')} of the window`,
+    basis: `Git history (change coupling: Gall, Hajek and Jazayeri 1998; Zimmermann et al. 2005): two product source files in different directories, neither importing the other directly (in Go, the other's package), that changed in the same commits at least ${plural(HISTORY_DEFAULTS.minShared, 'time')} and in at least half of their commits (shared ÷ the average of each one's), counting commits of at most ${plural(HISTORY_DEFAULTS.maxChangeset, 'file')} in the window before HEAD, and still do, ${STILL_SAID}`,
     rationale: 'A change to one needs a change to the other, and nothing in either file says so: the next person changes one and ships, and the other breaks or drifts.',
     fix: 'Make the dependency explicit: derive one from the other so there is one source of truth, or move what changes together into one module.',
     effort: { baseHours: 1, perOccurrenceHours: 2 },
@@ -547,7 +547,7 @@ export const architectureRules: Rule[] = [
       return history.coupling
         .filter((c) => c.degree >= STRONG_COUPLING && source(c.a) && source(c.b) && posix.dirname(c.a) !== posix.dirname(c.b) && !explicit(c.a, c.b))
         // Changed together, and still doing so: a pair last changed together months ago may no longer depend on each other
-        .map((c) => ({ c, recent: ix.recent(c.shared).length }))
+        .map((c) => ({ c, recent: ix.goingOn(c.shared).length }))
         .filter(({ recent }) => recent > 0)
         .map(({ c, recent }) => ({
           key: `${c.a}|${c.b}`,

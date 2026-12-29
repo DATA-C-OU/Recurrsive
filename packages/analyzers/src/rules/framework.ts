@@ -407,6 +407,11 @@ export type Rule = RuleDefinition & (
   | { reads: 'repository'; languages?: never; check: (facts: RepositoryFacts, index: FactIndex) => RuleHit[] }
 );
 
+/** How much of its pace something keeps while it still goes on: less than half of it, and it has slowed. */
+const STILL = 0.5;
+/** How a rule that asks whether something goes on says so in its basis (`FactIndex.goingOn`). */
+export const STILL_SAID = `in the last ${plural(HISTORY_DEFAULTS.recentDays, 'day')} of it at half the pace of the whole window or more`;
+
 /** Precomputed lookups shared by all rules. */
 export class FactIndex {
   readonly files: Map<string, FileFact>;
@@ -601,20 +606,25 @@ export class FactIndex {
     return this.dirsWithRoutes.has(p.dir) || deps.some((d) => SERVER_FRAMEWORKS.has(d.toLowerCase()) || d.startsWith('@remix-run/'));
   }
 
-  private recentFrom?: number;
-
   /**
-   * Those of the given commits of the history (by their place in it) that
-   * were made in the last HISTORY_DEFAULTS.recentDays before HEAD: what is
-   * still going on. One definition of "recent" for every rule that reads
-   * history.
+   * What goes on: of the given commits of the history (by their place in it),
+   * those of the last HISTORY_DEFAULTS.recentDays before HEAD, where they come
+   * at half the pace of the whole window or more; none where they have slowed
+   * to less. Ten fixes in a year and one in its last 90 days is a file that
+   * was fixed often, not one that keeps needing fixes. A pace and not a
+   * count, so it says the same of a busy project and of a slow one. One
+   * definition of "still" for every rule that reads history.
    */
-  recent(commits: readonly number[]): number[] {
+  goingOn(commits: readonly number[]): number[] {
     const history = this.facts.history;
     if (!history) return [];
-    this.recentFrom ??= Date.parse(history.window.until) - HISTORY_DEFAULTS.recentDays * 86_400_000;
-    const from = this.recentFrom;
-    return commits.filter((i) => { const commit = history.commits[i]; return commit !== undefined && Date.parse(commit.at) >= from; });
+    const { since, first, until, truncated } = history.window;
+    const recentMs = HISTORY_DEFAULTS.recentDays * 86_400_000;
+    const to = Date.parse(until);
+    const recent = commits.filter((i) => { const commit = history.commits[i]; return commit !== undefined && Date.parse(commit.at) >= to - recentMs; });
+    // What the whole window's pace makes of the last days of it; a window no longer than they are is all recent
+    const atThatPace = commits.length * Math.min(1, recentMs / (to - Date.parse(truncated ? first : since)));
+    return recent.length >= atThatPace * STILL ? recent : [];
   }
 
   private hot?: number | null;

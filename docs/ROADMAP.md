@@ -1135,6 +1135,12 @@ The owner asked for the entire product to be understood, not only the code (ever
     - **How long, and how long ago, are said one way** (`durationSaid` and `agoSaid` in the core's `words.ts`): "765 ms", "4 min 47 s", "2 days 3 h", "4 min ago", as effort was already ("1 h"). Five places had five formats: "500ms", "30.0 s", "3m 4s", "2h 0m", "30 minutes".
     - A check that is interrupted takes the servers it started along, and one that finds its ports taken says so instead of checking somebody else's pages (`scripts/lib/stack.mjs`).
 
+129. **What the history shows still goes on, or it does not** (2026-12-29, branch `claude/keeps-means-more-than-once`). Recurrsive on itself, with the whole history in the clone: it said that `apps/server/src/routes/health.ts` *keeps* needing fixes, of ten fix commits in a year and one in its last 90 days. Three rules took one recent commit for a habit that goes on: files that keep needing fixes, hotspots, and files that change together.
+
+    - "Still" is one definition now (`FactIndex.goingOn`): in the last 90 days at half the pace of the whole window or more. A pace and not a count, so it says the same of a busy project and of a slow one: eight fixes in a year and one lately goes on, twenty and two has slowed. A history shorter than 90 days is recent as a whole.
+    - The three rules say it in what they rest on, and the plan of a file that keeps needing fixes says when it leaves the list: once its fixes come at less than half their pace, by the day 90 days after the last one at the latest.
+    - On this repository: three files became two (`state.ts` and `routes/analysis.ts`, two recent fixes each of ten and six), and the next analysis said so itself: "counted differently (not a change to the code)".
+
 ## Phase 0 — Stop the bleeding (now)
 
 - [x] CI workflow: install, build, typecheck, lint, hermetic tests on every PR

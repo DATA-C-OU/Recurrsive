@@ -1105,9 +1105,34 @@ describe('what history says about defects, tests and people', () => {
     // Fix commits leave only with time: the plan says when, not "re-run the analysis"
     const leaves = new Date(Date.parse(fixes!.commits[0]!.at) + 90 * 86_400_000).toISOString().slice(0, 10);
     expect(prone.find((f) => f.locations[0]?.file === 'src/router.ts')!.metadata?.['verification']).toBe(
-      `src/router.ts: the rule reads the fix commits of the 365 days before each analysis, so a guard on their cause shows as no new fix commits, not at the next analysis: it stops reporting the file once 90 days have passed without a new one (${leaves} at the earliest).`,
+      `src/router.ts: the rule reads the fix commits of the 365 days before each analysis, so a guard on their cause shows as no new fix commits, not at the next analysis: it stops reporting the file once they come at less than half the pace they had, with no new one by ${leaves} at the latest.`,
     );
     expect(historical(prone.find((f) => f.locations[0]?.file === 'src/reply.ts')!)[0]).toMatchObject({ total: 15, description: 'src/reply.ts: the latest 12 of the 15 commits the rule read as fixes in the year before the analyzed commit' });
+  });
+
+  it.each([
+    // [fixes in the year, of them in its last 90 days, whether they go on]: the year's own pace makes a quarter of them recent
+    ['often, and as often lately', 20, 5, true],
+    ['often, and half as often lately', 20, 3, true],
+    ['often, and seldom lately', 20, 2, false],
+    ['often, and once lately', 10, 1, false],
+    ['now and then in a slow project, and still so', 8, 1, true],
+    ['often, and not lately', 20, 0, false],
+  ])('takes a habit to go on by its own pace: fixed %s', async (_said, fixes, lately, goesOn) => {
+    const path = 'src/reply.ts';
+    const history = historyWith(window, { [path]: changed(24, { fixes }), ...Object.fromEntries(quiet.map((p) => [p, changed(3, { fixes: 1 })])) }, { fixes: 80 });
+    // The first `fixes` commits of the fixture are its fixes, the first `lately` of them recent
+    history.files[path]!.changes.forEach((at, i) => { if (i >= lately) history.commits[at] = { ...history.commits[at]!, at: LONG_AGO }; });
+    const of = await run(facts({ files: [file(path), ...quiet.map((p) => file(p))], history }));
+    const found = of('reliability.defect-prone-file').filter((f) => f.locations[0]?.file === path);
+    expect(found.map((f) => f.description.includes(`changed by ${fixes} fix commits among its 24 commits in the year before the analyzed commit, ${lately} of them in the last 90 days`))).toEqual(goesOn ? [true] : []);
+  });
+
+  it('takes a history shorter than the days called recent for recent as a whole', async () => {
+    const short = { since: '2025-01-01T00:00:00.000Z', until: '2026-01-01T00:00:00.000Z', first: '2025-11-20T00:00:00.000Z', commits: 60, truncated: true };
+    const history = historyWith(short, { 'src/reply.ts': changed(24, { fixes: 9 }), ...Object.fromEntries(quiet.map((p) => [p, changed(3, { fixes: 1 })])) }, { fixes: 30 });
+    const of = await run(facts({ files: [file('src/reply.ts'), ...quiet.map((p) => file(p))], history }));
+    expect(of('reliability.defect-prone-file').map((f) => f.locations[0]?.file)).toEqual(['src/reply.ts']);
   });
 
   it('lists a mass edit whose subject says "fix" as a change, never as a fix: the mark on a line means what the count means', async () => {
