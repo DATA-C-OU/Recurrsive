@@ -6,7 +6,9 @@
  *   SWEEP_URL=https://app.example.com SWEEP_USER=… SWEEP_PASSWORD=… node scripts/ui-sweep.mjs
  *
  * For each page and view it records the page's title and main heading, the
- * WCAG 2.1 A and AA violations axe finds, whether the page scrolls sideways,
+ * WCAG 2.1 A and AA violations axe finds, whether the page scrolls sideways
+ * (in the first view, at every width from 320 to 1920 pixels too: a layout
+ * breaks between the widths somebody looks at),
  * console errors, requests the page made that failed, and a screenshot; and
  * it reports a page with no title and two pages that share one (a tab, the
  * history and a screen reader tell pages apart by it; a page is where a visit
@@ -201,6 +203,29 @@ function weighed(page) {
   });
 }
 
+/** The widths a page has to fit: from the narrowest WCAG asks for (1.4.10, 320 pixels) to a wide screen. */
+const WIDTHS = Array.from({ length: 41 }, (_, i) => 320 + i * 40);
+
+const TOO_WIDE_BY = () => new Promise((done) => requestAnimationFrame(() => done(document.documentElement.scrollWidth - document.documentElement.clientWidth)));
+
+/** Where a page is wider than its window, as the window goes through every width: runs of widths, each with by how much at most. */
+async function tooWide(page) {
+  const { width, height } = page.viewportSize();
+  const runs = [];
+  let last = null;
+  for (const at of WIDTHS) {
+    await page.setViewportSize({ width: at, height });
+    let by = await page.evaluate(TOO_WIDE_BY);
+    // What is drawn to its box's size (a chart) follows the window a moment later
+    if (by > 0) by = await page.waitForTimeout(300).then(() => page.evaluate(TOO_WIDE_BY));
+    if (by <= 0) last = null;
+    else if (last) Object.assign(last, { to: at, by: Math.max(last.by, by) });
+    else runs.push(last = { from: at, to: at, by });
+  }
+  await page.setViewportSize({ width, height });
+  return runs;
+}
+
 /** What one page says and how it behaves in one view, as it is or with something opened on it. */
 async function visit(page, path, view, errors, failed, opened) {
   errors.length = 0;
@@ -216,7 +241,7 @@ async function visit(page, path, view, errors, failed, opened) {
     await opened.open(page);
     await page.waitForTimeout(200);
   }
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const overflow = await page.evaluate(TOO_WIDE_BY);
   // A picture in the first screen that the page asks for only once it is laid out comes after everything around it. Of two
   // drawn one for each theme, the dark one may: asked for with the page, it would cost every reader a picture they do not see
   const late = opened ? [] : await page.evaluate(() => [...document.images].filter((i) => i.loading === 'lazy' && !i.closest('.only-dark') && i.getBoundingClientRect().height > 0 && i.getBoundingClientRect().top < innerHeight).map((i) => i.currentSrc.slice(0, 80)));
@@ -242,8 +267,10 @@ async function visit(page, path, view, errors, failed, opened) {
   const shot = shotName(opened ? `${path} ${opened.what}` : path, view.name);
   // What is open stands in the window, not on the length of the page
   await page.screenshot({ path: join(OUT, 'shots', shot), fullPage: !opened });
+  // Asked last: the page is drawn anew at each width
+  const wide = view === VIEWS[0] && !opened ? await tooWide(page) : [];
   return {
-    path, ...(opened ? { opened: opened.what } : {}), ...(at !== path ? { at } : {}), view: view.name, status: response?.status() ?? null, title, h1, overflow, axe, late, unseen,
+    path, ...(opened ? { opened: opened.what } : {}), ...(at !== path ? { at } : {}), view: view.name, status: response?.status() ?? null, title, h1, overflow, wide, axe, late, unseen,
     caching, mayBeRewritten: !caching.split(',').some((directive) => directive.trim().toLowerCase() === 'no-transform'),
     // A console error that only reports a refused request the page expects says nothing more than the request
     consoleErrors: errors.filter((e) => !(EXPECTED.length && failed.some((f) => EXPECTED.some((x) => x.test(f))) && /status of 4\d\d/.test(e))),
@@ -319,12 +346,13 @@ for (const p of pages) {
   // A tab with no name shows an address
   p.untitled = !/\S/.test(p.title);
 }
-const problems = pages.filter((p) => p.axe.length > 0 || p.overflow > 0 || p.consoleErrors.length > 0 || p.failedRequests.length > 0 || p.sharesTitleWith.length > 0 || p.untitled || p.mayBeRewritten || p.late.length > 0 || p.uncompressed.length > 0 || p.unseen.length > 0);
+const problems = pages.filter((p) => p.axe.length > 0 || p.overflow > 0 || p.wide.length > 0 || p.consoleErrors.length > 0 || p.failedRequests.length > 0 || p.sharesTitleWith.length > 0 || p.untitled || p.mayBeRewritten || p.late.length > 0 || p.uncompressed.length > 0 || p.unseen.length > 0);
 writeFileSync(join(OUT, 'report.json'), `${JSON.stringify({ url: BASE, views: VIEWS.map((v) => v.name), pages }, null, 1)}\n`);
 for (const p of problems) {
   const said = [
     ...p.axe.map((v) => `axe ${v.impact} ${v.id} (${v.nodes}): ${v.help}`),
     ...(p.overflow > 0 ? [`scrolls sideways by ${p.overflow}px`] : []),
+    ...p.wide.map(({ from, to, by }) => `scrolls sideways ${from === to ? `at ${from}px` : `from ${from}px to ${to}px`}, by up to ${by}px`),
     ...(p.untitled ? ['the page has no title: its tab shows an address'] : []),
     ...(p.mayBeRewritten ? [`may be rewritten on its way: its Cache-Control ("${p.caching}") does not say no-transform`] : []),
     ...(p.sharesTitleWith.length > 0 ? [`title "${p.title}" is also the title of ${p.sharesTitleWith.slice(0, 3).join(', ')}${p.sharesTitleWith.length > 3 ? ', …' : ''}`] : []),

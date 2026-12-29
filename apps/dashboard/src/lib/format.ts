@@ -6,7 +6,7 @@
  * surface's (`words.ts` of the core).
  */
 
-import { hoursSaid, plural } from '../../../../packages/core/src/words';
+import { agoSaid, durationSaid, hoursSaid, plural } from '../../../../packages/core/src/words';
 
 export const DASH = '—';
 
@@ -52,26 +52,17 @@ export function formatMonth(month: string): string {
   return d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
-/** `3m ago` style relative time, or —. */
+/** `3 min ago`, the day and time of a moment to come, or —. */
 export function timeAgo(value: string | null | undefined, now = Date.now()): string {
   if (!value) return DASH;
   const t = new Date(value).getTime();
   if (Number.isNaN(t)) return DASH;
-  const s = Math.round((now - t) / 1000);
-  if (s < 0) return formatDateTime(value);
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86400)}d ago`;
+  return now < t ? formatDateTime(value) : agoSaid(now - t);
 }
 
-/** Milliseconds as `850 ms` / `1.2 s` / `3m 4s`. */
+/** `850 ms`, `1.2 s`, `3 min 4 s`, or —. */
 export function formatDuration(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined || !Number.isFinite(ms)) return DASH;
-  if (ms < 1000) return `${Math.round(ms)} ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
-  const m = Math.floor(ms / 60_000);
-  return `${m}m ${Math.round((ms % 60_000) / 1000)}s`;
+  return ms === null || ms === undefined || !Number.isFinite(ms) ? DASH : durationSaid(ms);
 }
 
 /**
@@ -184,14 +175,6 @@ export function describeClient(userAgent: string | null | undefined): string {
     : null;
   if (browser && os) return `${browser} on ${os}`;
   return browser ?? ua;
-}
-
-/** A process uptime in seconds, as days and hours, hours and minutes, or minutes. */
-export function formatUptime(seconds: number): string {
-  const d = Math.floor(seconds / 86400);
-  const h = Math.floor((seconds % 86400) / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
 /** A repository as people name it: its host and its path there, without how it is fetched (`https://`, `git@`, `.git`). A directory is its path. */

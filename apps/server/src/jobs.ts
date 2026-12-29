@@ -17,7 +17,7 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { constants, setPriority, totalmem } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { counted, createLogger, plural } from '@recurrsive/core';
+import { counted, createLogger, durationSaid } from '@recurrsive/core';
 import { LIMITS, limit } from './config/limits.js';
 import type { JobEnd, JobStart } from './job.js';
 
@@ -52,9 +52,6 @@ export async function stopJobs(reason: string): Promise<void> {
 export function allowJobs(): void {
   refusing = undefined;
 }
-
-/** How long a job ran, as a person says it. */
-const spoken = (ms: number): string => (ms >= 60_000 ? plural(Math.round(ms / 60_000), 'minute') : `${Math.round(ms / 1000)} s`);
 
 /** What a program needs of its surroundings to run and to find git: the search path, its home and temporary directories, language and time zone, and how much to log. */
 const NEEDED = new Set(['PATH', 'PATHEXT', 'HOME', 'USERPROFILE', 'SYSTEMROOT', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'TZ', 'NODE_ENV', 'LOG_LEVEL']);
@@ -123,7 +120,7 @@ export function runJob<Result, Message extends { type: string } = never, Answer 
       await gone;
     };
     const outOfTime = setTimeout(() => {
-      void stop(`${what} was stopped after ${spoken(ms)}: longer than a job may run on this server (${LIMITS.maxJobMinutes.env}).`);
+      void stop(`${what} was stopped after ${durationSaid(ms)}: longer than a job may run on this server (${LIMITS.maxJobMinutes.env}).`);
     }, ms);
     const say = (message: unknown): void => {
       // One that has ended hears nothing: what ended it is told by its end

@@ -166,7 +166,7 @@ export {
   sourceUrl,
   commitUrl,
 } from './code.js';
-export { inlinePieces } from './words.js';
+export { agoSaid, durationSaid, inlinePieces } from './words.js';
 export type { CodeExcerpt, CodePlace, CodeSource, ExcerptSize, HostedRepository, KeptCode, PlaceAbout, PlaceWithCode } from './code.js';
 
 // ─── Utilities ───────────────────────────────────────────────────────────────
@@ -178,7 +178,6 @@ export {
   judgedPrecision,
   RECURRSIVE_ID_NAMESPACE,
   nowISO,
-  formatDuration,
   formatRunTime,
   listed,
   plural,

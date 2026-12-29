@@ -8,7 +8,7 @@
 
 export { generateId, stableId, RECURRSIVE_ID_NAMESPACE } from './id.js';
 
-export { nowISO, formatDuration, formatRunTime } from './datetime.js';
+export { nowISO, formatRunTime } from './datetime.js';
 export { counted, hoursSaid, listed, plural } from '../words.js';
 export { effortSaid, estimated, versionBefore, isPreRelease, inVersionRanges, firstVersionOutside } from './text.js';
 export { historyEvidenceOf, commitLine, evidenceLines, repairsItsFiles } from './evidence.js';

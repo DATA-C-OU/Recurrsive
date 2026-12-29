@@ -134,6 +134,8 @@ html {
 }
 
 body {
+  /* A word longer than its line (an address, a command, a path) breaks: it never widens the page */
+  overflow-wrap: break-word;
   font-family: var(--rc-font-sans);
   background: var(--rc-bg-canvas);
   color: var(--rc-text-primary);

@@ -41,7 +41,7 @@ import { ShownOnce } from '@/components/callout';
 import { Feedback, type Result } from '@/components/feedback';
 import { More } from '@/components/opens';
 import { PushDeliveries } from '@/components/push-deliveries';
-import { DASH, formatBytes, formatDateTime, formatMinutes, formatUptime, plural } from '@/lib/format';
+import { DASH, formatBytes, formatDateTime, formatMinutes, formatDuration, plural } from '@/lib/format';
 import { providerName } from '@/lib/model-provider';
 
 function RepositoryAccessPanel() {
@@ -508,7 +508,7 @@ function ServerStatus() {
           <div className="grid grid-cols-2 gap-4 @3xl/page:grid-cols-4">
             <Stat label="Status" value={s.status} />
             <Stat label="Version" value={s.version} hint={s.commit ? `Commit ${s.commit.slice(0, 7)}` : undefined} />
-            <Stat label="Uptime" value={formatUptime(s.uptime)} />
+            <Stat label="Uptime" value={formatDuration(s.uptime * 1000)} />
             <Stat
               label="Process memory (RSS)"
               value={s.process?.rss !== undefined ? formatBytes(s.process.rss) : DASH}

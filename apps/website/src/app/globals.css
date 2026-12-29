@@ -86,7 +86,7 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
   letter-spacing: -0.02em;
 }
 
-.site-nav-wide,
+.site-nav-places,
 .site-nav-actions {
   display: flex;
   align-items: center;
@@ -290,13 +290,24 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
   flex: 1;
 }
 
-@media (max-width: 768px) {
-  .site-nav-wide {
+/* The bar needs 986px with every place in it: on a tablet they go into the menu, on a phone the actions too */
+@media (max-width: 1023px) {
+  .site-nav-places {
     display: none;
   }
   .site-nav-toggle {
     display: flex;
     margin-left: 0;
+  }
+}
+@media (min-width: 769px) {
+  .site-nav-sheet .site-nav-actions {
+    display: none;
+  }
+}
+@media (max-width: 768px) {
+  .site-nav-wide {
+    display: none;
   }
   .search-open {
     min-width: 44px;
@@ -1412,7 +1423,8 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
   position: absolute;
   z-index: -1;
   top: 0;
-  right: -3rem;
+  /* Past the card's edge by as much as the window has beside the page, and never past the window */
+  right: calc(-1 * clamp(0.5rem, (100vw - var(--rc-page-width)) / 2, 3rem));
   width: 17.5rem;
 }
 
@@ -1791,7 +1803,6 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
     padding-top: 8.5rem;
   }
   .hero-show > .art {
-    right: -0.5rem;
     width: 14.5rem;
   }
   .band-top {

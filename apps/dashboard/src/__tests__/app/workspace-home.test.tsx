@@ -127,7 +127,7 @@ describe("the API server's status", () => {
     serve({ '/api/v1/health/detailed': server, '/api/v1/config': null }); // the configuration is not what this checks
     render(<SettingsPage />, { wrapper: ProjectsProvider });
     expect(await screen.findByRole('heading', { name: 'API server' })).toBeInTheDocument();
-    expect(await screen.findByText('2h 0m')).toBeInTheDocument();
+    expect(await screen.findByText('2 h')).toBeInTheDocument();
   });
 
   it("is not on a project's Health page", async () => {

@@ -36,8 +36,8 @@ describe('buildTimeline', () => {
       run('model', '2026-11-02T10:00:00.000Z', '2026-11-02T10:04:47.000Z', { findingCount: 3, explanations: { ...EXPLANATIONS, requested: true, duration_ms: 245_000 } }),
     ], [], () => undefined);
     expect(t.events.map((e) => e.description)).toEqual([
-      '3 findings, 3 open opportunities, health 80; took 4m 47s, 4m 5s of it for the model\'s explanations.',
-      '4 findings, 3 open opportunities, health 80; took 42s.',
+      '3 findings, 3 open opportunities, health 80; took 4 min 47 s, 4 min 5 s of it for the model\'s explanations.',
+      '4 findings, 3 open opportunities, health 80; took 42 s.',
     ]);
     // Each snapshot keeps both times, whatever the events say once
     expect(t.snapshots.map((s) => [s.duration_ms, s.model_ms])).toEqual([[42_000, undefined], [287_000, 245_000]]);
@@ -66,7 +66,7 @@ describe('buildTimeline', () => {
     // The one that verified the fix began its run: what it verified reads after it
     expect(t.events[2]).toMatchObject({ id: 'r23-9', metadata: { analyses: 3, since: '2026-12-21T09:00:05.000Z', validated: 1 } });
     // An analysis alone is said as it always was
-    expect(t.events[4]!.description).toBe('5 findings, 3 open opportunities, health 78; took 5s.');
+    expect(t.events[4]!.description).toBe('5 findings, 3 open opportunities, health 78; took 5 s.');
     expect(t.snapshots).toHaveLength(6);
   });
 
