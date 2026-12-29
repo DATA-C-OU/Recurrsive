@@ -3,7 +3,7 @@
  * analysis, built from what each run recorded, and the events between them.
  *
  * - `get_timeline` — the recorded runs and recent events
- * - `compare_analysis_runs` — what changed between two recorded runs
+ * - `compare_analyses` — what changed between two recorded runs
  */
 
 import { z } from 'zod';
@@ -125,7 +125,7 @@ export function registerTimelineTools(box: Toolbox): void {
 
   defineTool(
     box,
-    'compare_analysis_runs',
+    'compare_analyses',
     ofProject('viewer'),
     'Compare two completed analyses recorded on the Recurrsive server\'s timeline of a project: the net ' +
     'change in health score, findings, open opportunities and each dimension\'s score, and the outcomes recorded in ' +

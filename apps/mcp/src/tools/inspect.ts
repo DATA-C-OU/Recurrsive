@@ -2,29 +2,27 @@
  * @module @recurrsive/mcp/tools/inspect
  *
  * MCP tool definitions for entity inspection and impact analysis. Local: they
- * read the analysis run in this process by `analyze_project`.
+ * read the analysis run in this process by `analyze_here`.
  *
- * Provides seven tools:
- * - `map_system` — The parts the project is made of and what each imports of the others
- * - `list_findings` — List analysis findings with optional severity filter
- * - `get_entity` — An entity's details and what it is connected to, a kind at a time
- * - `trace_dependency` — What an entity depends on, and the chain that leads to another
- * - `explain_entity` — LLM-powered entity explanation (requires reasoning config)
- * - `analyze_impact` — What depends on an entity (imports, dependencies, model use)
- * - `search_graph` — Search the knowledge graph
+ * Provides five tools:
+ * - `map_system_here` — The parts the project is made of and what each imports of the others
+ * - `list_findings_here` — List analysis findings with optional severity filter
+ * - `get_entity_here` — An entity's details and what it is connected to, a kind at a time
+ * - `trace_entity_here` — What depends on an entity or what it depends on, and the chain that leads to another
+ * - `explain_entity_here` — LLM-powered entity explanation (requires reasoning config)
  *
  * @packageDocumentation
  */
 
 import { z } from 'zod';
 import type { Entity, Finding } from '@recurrsive/core';
-import { EntityTypeSchema, OpportunityCategorySchema, RelationTypeSchema, SeveritySchema, placeName, plural, counted, ruleOfFinding } from '@recurrsive/core';
+import { OpportunityCategorySchema, RelationTypeSchema, SeveritySchema, placeName, plural, counted, ruleOfFinding } from '@recurrsive/core';
 import { findingsWhere, HEALTH_DIMENSIONS, placesIn } from '@recurrsive/engine';
 import { circleWords, dependence, type ExtendedGraphClient, mapWords, unnamedWords } from '@recurrsive/graph';
 import { state } from '../state.js';
 import { defineTool, errorResult, onThisMachine, type ErrorResult, textResult, type Toolbox } from '@recurrsive/tools';
-import { noAnalysisResult } from './result.js';
-import { dependencyReport, impactReport } from './impact.js';
+import { fromAnalysis } from './result.js';
+import { dependenceReport } from './impact.js';
 import { connectionSections } from './connections.js';
 import { EXPLAINED_CONNECTIONS, formatEntityDetail, modelExplanation, structuredExplanation } from './entity-explanation.js';
 
@@ -74,7 +72,7 @@ const ENTITY = 'its path ("src/auth.ts"), its qualified name ("src/auth.ts#login
 async function entityNamed(graph: ExtendedGraphClient, word: string): Promise<Entity | ErrorResult> {
   const named = await graph.named(word);
   if (named.entity) return named.entity;
-  const { says, candidates } = unnamedWords(word, named, '`search_graph` finds them');
+  const { says, candidates } = unnamedWords(word, named, '`list_entities_here` finds them');
   return errorResult([says, ...(candidates.length > 0 ? [''] : []), ...candidates.map((e) => `- **${e.qualified_name}** (${e.type}) — \`${e.id}\``)].join('\n'));
 }
 
@@ -88,11 +86,11 @@ async function entityNamed(graph: ExtendedGraphClient, word: string): Promise<En
  * @param box - Where they are put.
  */
 export function registerInspectTools(box: Toolbox): void {
-  // ── list_findings ──────────────────────────────────────────────────────
+  // ── list_findings_here ──────────────────────────────────────────────────────
 
   defineTool(
     box,
-    'list_findings',
+    'list_findings_here',
     onThisMachine(),
     'List analysis findings from the most recent analysis run. ' +
     'Findings are the rules\' observations, one per rule and place; each rule\'s findings are grouped, ' +
@@ -107,17 +105,8 @@ export function registerInspectTools(box: Toolbox): void {
       path: z.string().min(1).max(500).optional().describe('Only findings with a place whose path contains this text: a file ("src/billing/invoice.ts") or a directory ("src/billing")'),
       limit: z.number().int().min(1).optional().describe('Maximum number of findings to return (default: 20)'),
     },
-    async ({ limit, ...filter }) => {
+    fromAnalysis(async ({ limit, ...filter }, cache) => {
       try {
-        if (!state.isInitialized()) {
-          return noAnalysisResult();
-        }
-
-        const cache = state.getAnalysisCache();
-        if (!cache) {
-          return noAnalysisResult();
-        }
-
         // The one filter and the one order every surface lists findings by. A value outside a filter's
         // vocabulary never reaches here: the tool's schema refuses it
         const findings = findingsWhere(cache.findings, filter);
@@ -154,21 +143,20 @@ export function registerInspectTools(box: Toolbox): void {
           isError: true,
         };
       }
-    },
+    }),
   );
 
-  // ── map_system ─────────────────────────────────────────────────────────
+  // ── map_system_here ─────────────────────────────────────────────────────────
 
   defineTool(
     box,
-    'map_system',
+    'map_system_here',
     onThisMachine(),
     'How the project is made: its parts (its packages, or the folders of a single one), what each imports of the others and in how many files, ' +
     'and the circles among them with the files that close them. What imports comes first. Read it before changing code you do not know: it says ' +
     'where a thing belongs and what a change reaches. Any folder can be mapped the same way.',
     { within: z.string().min(1).optional().describe('A folder, by its path from the root of the project ("apps/server"): its own parts, with those outside it they are connected to. Default: the whole project') },
-    async ({ within }) => {
-      if (!state.isInitialized()) return noAnalysisResult();
+    fromAnalysis(async ({ within }) => {
       try {
         const map = await state.getGraph().map(within?.replace(/^\/+|\/+$/g, '') ?? null);
         if (map.parts.length === 0) {
@@ -188,14 +176,14 @@ export function registerInspectTools(box: Toolbox): void {
       } catch (error) {
         return { content: [{ type: 'text' as const, text: `Failed to map the system: ${error instanceof Error ? error.message : String(error)}` }], isError: true };
       }
-    },
+    }),
   );
 
-  // ── get_entity ─────────────────────────────────────────────────────────
+  // ── get_entity_here ─────────────────────────────────────────────────────────
 
   defineTool(
     box,
-    'get_entity',
+    'get_entity_here',
     onThisMachine(),
     'Get one entity of the knowledge graph: its properties, where it is, and its own relationships a kind at a time ' +
     '("Imported by", "Contains"), each with how many there are and a page of the entities at the other end, by path ' +
@@ -207,12 +195,8 @@ export function registerInspectTools(box: Toolbox): void {
       limit: z.number().int().min(1).max(200).optional().describe('Connections of each kind to list (default 20)'),
       offset: z.number().int().min(0).optional().describe('Connections of each kind to skip first (default 0)'),
     },
-    async ({ entity: word, direction, relationship, limit, offset }) => {
+    fromAnalysis(async ({ entity: word, direction, relationship, limit, offset }) => {
       try {
-        if (!state.isInitialized()) {
-          return noAnalysisResult();
-        }
-
         const graph = state.getGraph();
         const entity = await entityNamed(graph, word);
         if ('isError' in entity) return entity;
@@ -240,51 +224,43 @@ export function registerInspectTools(box: Toolbox): void {
           isError: true,
         };
       }
-    },
+    }),
   );
 
-  // ── trace_dependency ───────────────────────────────────────────────────
+  // ── trace_entity_here ──────────────────────────────────────────────────
 
   defineTool(
     box,
-    'trace_dependency',
+    'trace_entity_here',
     onThisMachine(),
-    'What an entity depends on, directly and through others: the files it imports, the packages and models it uses, ' +
-    'followed transitively, the nearest first. With a target, says whether it depends on that one and by which ' +
-    'shortest chain. Calls between functions are not in the graph, so a function, class or endpoint is answered for the ' +
-    'file that contains it, and the answer says so.',
+    'Follow what depends on an entity, directly and through others: what a change of it could affect (`direction` "in", the ' +
+    'default); or what it depends on ("out"). With `to`, whether one leads to the other and by which shortest chain. Imports, ' +
+    'package dependencies and model use are followed; calls between functions are not in the graph, so a function, class or ' +
+    'endpoint is answered for the file that contains it, and the answer says so.',
     {
-      entity: z.string().describe(`The entity to trace from: ${ENTITY}`),
-      target: z.string().optional().describe('Another entity, named the same way: whether the first depends on it, and the shortest chain between them'),
+      entity: z.string().describe(`From which: ${ENTITY}`),
+      direction: z.enum(['in', 'out']).optional().describe('"in": what depends on it (default). "out": what it depends on'),
+      to: z.string().optional().describe('Another entity, named the same way: the shortest chain to it'),
     },
-    async ({ entity: word, target: targetWord }) => {
+    fromAnalysis(async ({ entity: word, direction = 'in', to }) => {
       try {
-        if (!state.isInitialized()) {
-          return noAnalysisResult();
-        }
-
         const graph = state.getGraph();
-
-        const sourceEntity = await entityNamed(graph, word);
-        if ('isError' in sourceEntity) return sourceEntity;
-        const asked = targetWord ? await entityNamed(graph, targetWord) : null;
-        if (asked && 'isError' in asked) return asked;
-        return textResult(dependencyReport(await dependence(graph, sourceEntity, 'out', asked ? { to: asked } : {}), asked ?? undefined));
+        const from = await entityNamed(graph, word);
+        if ('isError' in from) return from;
+        const other = to ? await entityNamed(graph, to) : null;
+        if (other && 'isError' in other) return other;
+        return textResult(dependenceReport(await dependence(graph, from, direction, other ? { to: other } : {}), direction, other ?? undefined));
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        return {
-          content: [{ type: 'text' as const, text: `Dependency trace failed: ${message}` }],
-          isError: true,
-        };
+        return errorResult(`Could not follow what ${direction === 'out' ? `${word} depends on` : `depends on ${word}`}: ${error instanceof Error ? error.message : String(error)}`);
       }
-    },
+    }),
   );
 
-  // ── explain_entity ─────────────────────────────────────────────────────
+  // ── explain_entity_here ─────────────────────────────────────────────────────
 
   defineTool(
     box,
-    'explain_entity',
+    'explain_entity_here',
     onThisMachine('reads', 'reaches out'),
     'Use the LLM to explain what an entity does based on its knowledge ' +
     'graph context: its properties and its own relationships, the first ' +
@@ -293,12 +269,8 @@ export function registerInspectTools(box: Toolbox): void {
     {
       entity: z.string().describe(`The entity to explain: ${ENTITY}`),
     },
-    async ({ entity: word }) => {
+    fromAnalysis(async ({ entity: word }) => {
       try {
-        if (!state.isInitialized()) {
-          return noAnalysisResult();
-        }
-
         const graph = state.getGraph();
         const entity = await entityNamed(graph, word);
         if ('isError' in entity) return entity;
@@ -317,106 +289,6 @@ export function registerInspectTools(box: Toolbox): void {
           isError: true,
         };
       }
-    },
-  );
-
-  // ── analyze_impact ─────────────────────────────────────────────────────
-
-  defineTool(
-    box,
-    'analyze_impact',
-    onThisMachine(),
-    'List what depends on an entity in the knowledge graph: the files that import a file or module, and the files and ' +
-    'manifests that use a dependency or a model, followed transitively. Calls between functions are not in the graph, so ' +
-    'for a function, class or endpoint the tool analyzes the file that contains it, and says so.',
-    {
-      entity: z.string().describe(`The entity (a file, module, dependency or model; a function, class or endpoint is answered for its file): ${ENTITY}`),
-    },
-    async ({ entity: word }) => {
-      try {
-        if (!state.isInitialized()) {
-          return noAnalysisResult();
-        }
-
-        const graph = state.getGraph();
-        const asked = await entityNamed(graph, word);
-        if ('isError' in asked) return asked;
-        return textResult(impactReport(await dependence(graph, asked, 'in')));
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        return {
-          content: [{ type: 'text' as const, text: `Impact analysis failed: ${message}` }],
-          isError: true,
-        };
-      }
-    },
-  );
-
-  // ── search_graph ─────────────────────────────────────────────────────
-
-  defineTool(
-    box,
-    'search_graph',
-    onThisMachine(),
-    'Search the knowledge graph: the entities whose name, qualified name or description contains a term of the query, wherever in it and whatever its case ("analysis" finds runAnalysis). The closest first: a name or a path that is the query ("src/auth.ts"), a path that ends with it, then names holding more of its terms, names that begin with it, shorter names; other matches in a path or a description come last.',
-    {
-      query: z.string().describe(
-        'Terms separated by spaces; an entity containing any of them is found. Examples: "auth", "payment handler", "server.ts".',
-      ),
-      type: EntityTypeSchema.optional().describe('Only entities of this type'),
-      limit: z.number().int().min(1).max(100).optional().describe('Maximum number of results to return (default 20)'),
-    },
-    async ({ query, type, limit: asked }) => {
-      const limit = asked ?? 20;
-      if (!state.isInitialized()) {
-        return noAnalysisResult();
-      }
-
-      try {
-        const graph = state.getGraph();
-        // The graph's own search, as every surface uses it
-        const results = await graph.searchEntities(query, { ...(type ? { type } : {}), limit });
-
-        if (results.length === 0) {
-          return {
-            content: [
-              {
-                type: 'text' as const,
-                text: `No entities found matching "${query}"${type ? ` (type: ${type})` : ''}.`,
-              },
-            ],
-          };
-        }
-
-        const lines: string[] = [
-          `# Search Results for "${query}"`,
-          '',
-          `Found **${results.length}** ${results.length === 1 ? 'entity' : 'entities'}${type ? ` of type \`${type}\`` : ''}:`,
-          '',
-        ];
-
-        for (const entity of results) {
-          lines.push(`## ${entity.name}`);
-          lines.push(`- **ID:** \`${entity.id}\``);
-          lines.push(`- **Type:** ${entity.type}`);
-          lines.push(`- **Qualified Name:** \`${entity.qualified_name}\``);
-          if (entity.description) {
-            lines.push(`- **Description:** ${entity.description}`);
-          }
-          if (entity.source_location?.file) lines.push(`- **Location:** ${placeName({ ...entity.source_location, file: entity.source_location.file })}`);
-          lines.push('');
-        }
-
-        return {
-          content: [{ type: 'text' as const, text: lines.join('\n') }],
-        };
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        return {
-          content: [{ type: 'text' as const, text: `Search failed: ${message}` }],
-          isError: true,
-        };
-      }
-    },
+    }),
   );
 }

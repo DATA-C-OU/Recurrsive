@@ -62,7 +62,7 @@ export interface Toolbox {
 /** What a description ends with, for whoever may not call it: a viewer may call every other. */
 const NEEDS: Readonly<Record<ToolRole, string>> = { viewer: '', analyst: ' Needs the analyst role, or an admin.', admin: ' Needs an admin.' };
 
-/** `compare_analysis_runs` as a person reads it. */
+/** `compare_analyses` as a person reads it. */
 const titleOf = (name: string): string => `${name[0]!.toUpperCase()}${name.slice(1).replaceAll('_', ' ')}`;
 
 /** What was asked for, and what it was narrowed to: `Findings: high, src/db.ts`. */

@@ -1,5 +1,5 @@
 /**
- * `analyze_project` with `lookup_vulnerabilities`: a real MCP client drives
+ * `analyze_here` with `lookup_vulnerabilities`: a real MCP client drives
  * the server over an in-memory transport, and the shared engine analyses a
  * small project with a lockfile. Only the advisory database is replaced:
  * `fetch` answers as osv.dev's API documents, the network boundary.
@@ -64,9 +64,9 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-describe('analyze_project and known vulnerabilities', () => {
+describe('analyze_here and known vulnerabilities', () => {
   it('asks nothing unless asked to', async () => {
-    const { text, isError } = await callTool('analyze_project', { path: dir });
+    const { text, isError } = await callTool('analyze_here', { path: dir });
     expect(isError, text).toBe(false);
     expect(asked).toEqual([]);
     expect(text).not.toContain('**Asked:**');
@@ -74,17 +74,17 @@ describe('analyze_project and known vulnerabilities', () => {
   }, 60_000);
 
   it('asks when told to, says what was asked and ranks what is found', async () => {
-    const { text, isError } = await callTool('analyze_project', { path: dir, lookup_vulnerabilities: true });
+    const { text, isError } = await callTool('analyze_here', { path: dir, lookup_vulnerabilities: true });
     expect(isError, text).toBe(false);
     expect(asked).toEqual(['lodash@4.17.20', 'lodash@4.17.21']);
     expect(text).toContain('osv.dev was asked about 1 installed package version: 1 has known vulnerabilities.');
     expect(text).toContain('Installed packages with known vulnerabilities');
-    const list = await callTool('get_opportunities', { top_n: 20 });
+    const list = await callTool('list_opportunities_here', { limit: 20 });
     expect(list.text).toContain('`lodash` 4.17.20 has 1 known vulnerability: GHSA-35jh-r3h4-6jhm (high): Command Injection in lodash. Version 4.17.21 is the first that fixes it.');
   }, 60_000);
 
   it('refuses a value that is not yes or no', async () => {
-    const { isError } = await callTool('analyze_project', { path: dir, lookup_vulnerabilities: 'please' }).catch(() => ({ text: '', isError: true }));
+    const { isError } = await callTool('analyze_here', { path: dir, lookup_vulnerabilities: 'please' }).catch(() => ({ text: '', isError: true }));
     expect(isError).toBe(true);
   });
 });

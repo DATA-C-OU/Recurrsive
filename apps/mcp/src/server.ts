@@ -28,7 +28,7 @@ import { state } from './state.js';
 askThrough(() => connectionFrom({ program: 'recurrsive-mcp' }));
 
 /** What an agent is told of the tools of this machine, before what it is told of a server's. */
-const HERE = `These tools work in two places. Those that analyze a directory of this machine need no server: analyze_project first, then what_next says what to do and get_opportunity_detail gives it; check_change says after an edit what the change introduces and fixes, and whether it passes the gate. The others ask the Recurrsive server your person is signed in to on this computer, where a team keeps its projects and its decisions: left out, \`project\` is that of the repository you are in. Where they are signed in to none, work here.`;
+const HERE = `These tools work in two places, and a name says which: one that ends in _here works on a directory of this machine and needs no server, and the same name without it asks a server the same question. Here: what_next_here says what to do and get_opportunity_here gives it; the first question analyzes the repository you are in, and analyze_here does it again once the code has changed, or for another directory. check_change_here says after an edit what the change introduces and fixes, and whether it passes the gate. The others ask the Recurrsive server your person is signed in to on this computer, where a team keeps its projects and its decisions: left out, \`project\` is that of the repository you are in. Where they are signed in to none, work here.`;
 
 /**
  * Create a configured MCP server with all tools, resources, and prompts
@@ -36,8 +36,8 @@ const HERE = `These tools work in two places. Those that analyze a directory of 
  *
  * The server exposes:
  * - **Local tools** that run the analysis engine in this process on a
- *   directory of this machine (`analyze_project` first), and the graph,
- *   findings, opportunities, health and gate tools that read that run
+ *   directory of this machine: the repository they are started in, analyzed
+ *   on the first question, or another given to `analyze_here`
  * - **Server-backed tools** that read or change a Recurrsive server's data
  *   through its API (projects, timeline, search, reports, analyses, webhooks,
  *   audit log, secret metadata), as whoever `recurrsive login` signed in on

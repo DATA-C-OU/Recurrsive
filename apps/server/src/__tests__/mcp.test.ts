@@ -49,7 +49,7 @@ describe('an agent given this server\'s address and a key', () => {
     await connected({ 'x-api-key': keys.viewer }, async (client) => {
       expect(client.getNegotiatedProtocolVersion()).toBe(typeof mode === 'string' ? '2025-11-25' : mode.pin);
       expect(client.getServerVersion()).toMatchObject({ name: 'recurrsive', version: VERSION });
-      expect(client.getInstructions()).toContain('get_inbox says what to do next');
+      expect(client.getInstructions()).toContain('what_next says what to do next');
       const { tools } = await client.listTools();
       expect(tools.map((t) => t.name).sort()).toEqual(serverTools().filter((t) => t.nature.role === 'viewer').map((t) => t.name).sort());
       expect(JSON.parse((await said(client, 'list_projects')).text).projects.map((p: { name: string }) => p.name).sort()).toEqual(['One', 'Two']);
@@ -76,8 +76,8 @@ describe('an agent given this server\'s address and a key', () => {
 
   it('is about the project its address names, and says what to do when none is named', async () => {
     const [named, unnamed] = [
-      await connected({ 'x-api-key': keys.viewer }, (client) => said(client, 'get_gate'), '?project=one'),
-      await connected({ 'x-api-key': keys.viewer }, (client) => said(client, 'get_gate')),
+      await connected({ 'x-api-key': keys.viewer }, (client) => said(client, 'check_gate'), '?project=one'),
+      await connected({ 'x-api-key': keys.viewer }, (client) => said(client, 'check_gate')),
     ];
     expect(named).toMatchObject({ isError: true, text: expect.stringContaining('has no analysis of "one" yet') });
     expect(unnamed).toMatchObject({ isError: true, text: expect.stringContaining('several projects and none is named. Pass `project`') });
@@ -86,7 +86,7 @@ describe('an agent given this server\'s address and a key', () => {
   });
 
   it('leaves its reads in the audit trail as its owner\'s, by its own name', async () => {
-    await connected({ 'x-api-key': keys.viewer }, (client) => said(client, 'compare_project_health'));
+    await connected({ 'x-api-key': keys.viewer }, (client) => said(client, 'compare_projects'));
     const trail = (await app.inject({ method: 'GET', url: '/api/v1/audit?action=read&limit=50', headers: admin.headers })).json().data as Array<{ url: string; userId: string; userAgent: string }>;
     expect(trail.find((e) => e.url.startsWith('/api/v1/projects/compare/health'))).toMatchObject({ userId: viewer.id, userAgent: `recurrsive-mcp/${VERSION} (an-agent/1.0)` });
   });

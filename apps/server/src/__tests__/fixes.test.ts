@@ -187,11 +187,11 @@ describe('a coding agent', () => {
       const res = await app.inject({ method: 'POST', url: '/mcp', headers: { ...admin, accept: 'application/json, text/event-stream' }, payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: { project, ...args } } } });
       return JSON.parse(JSON.parse(/^data: (.*)$/m.exec(res.body)![1]!).result.content[0].text);
     };
-    const { cases: [its] } = await call('get_server_opportunity', { id });
+    const { cases: [its] } = await call('get_opportunity', { id });
     model.says(answer(BOUND));
     expect(await call('write_fix', { id, finding_id: its.finding_id })).toMatchObject({ finding_id: its.finding_id, state: 'writing' });
     await ended();
-    const { cases: [after] } = await call('get_server_opportunity', { id });
+    const { cases: [after] } = await call('get_opportunity', { id });
     expect(after.fix).toMatchObject({ state: 'written', fix: { proven: true, says: 'Binds the name.' } });
   }, 60_000);
 });

@@ -1,19 +1,21 @@
 # Recurrsive MCP Server
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server, over stdio, that gives an AI assistant
-(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 43 tools, 11 resources and 3 prompts.
+(Claude Code, Claude Desktop, IDE assistants) Recurrsive's analysis: 41 tools, 11 resources and 3 prompts.
 
 It works in two ways, and each tool says which one it uses:
 
-- **Local**: `analyze_project` runs the analysis engine (the same `analyzeProject()` as the CLI and the
-  server) in the MCP process on a directory of your machine. The other local tools read that run. Nothing
-  leaves your machine, except the open opportunities (their evidence and the code at their first six
-  locations, at most 60 lines each) sent to an LLM when you ask for explanations
-  (`include_reasoning`, `explain_entity` with `RECURRSIVE_LLM_API_KEY`) and one read of your deployment's
-  metrics when you pass `metrics_url`.
-- **Server-backed**: the tools and resources that say "Recurrsive server" read or change a Recurrsive
+- **Local** (a name that ends in `_here`): runs the analysis engine (the same `analyzeProject()` as the CLI and
+  the server) in the MCP process, on the repository your agent works in or a directory you name. Nothing
+  leaves your machine unless you ask for it: the open opportunities (their evidence and the code at their first six
+  locations, at most 60 lines each) go to an LLM for explanations (`include_reasoning`, `explain_entity_here`
+  with `RECURRSIVE_LLM_API_KEY`), your deployment's metrics are read once with `metrics_url`, and `analyze_here`
+  sends the names and versions in your lockfiles to osv.dev with `lookup_vulnerabilities` or where the project's
+  own configuration asks for it.
+- **Server-backed** (the same name without `_here`): these read or change a Recurrsive
   server's data through its API: projects, the timeline of recorded analyses, search, reports, analyses,
-  webhooks and the audit log. They need the server's address and an API key.
+  webhooks and the audit log. They act as whoever `recurrsive login` signed in on this computer,
+  or with an API key.
 
 An agent that needs only the second kind needs no program and no key: a Recurrsive server speaks the protocol
 itself, at `/mcp` of the dashboard's address (`claude mcp add --transport http recurrsive
@@ -76,7 +78,7 @@ claude mcp add recurrsive \
 | `RECURRSIVE_API_KEY` | server-backed tools | An API key, sent as `X-API-Key`, in place of the sign-in. Each person creates their own in the dashboard under Your account (the menu at the top right) → API keys. A key acts as its owner: never above the owner's current role, and not at all once the owner is disabled. |
 | `RECURRSIVE_API_TOKEN` | server-backed tools | A session token, sent as `Authorization: Bearer`, used when no API key is set. Session tokens expire. |
 | `RECURRSIVE_PROJECT` | server-backed tools | The project, by id or slug, a tool is about when it is not told one with `project`. Left out: the one of the repository the program runs in (by its remotes, or by the commit the project was last analyzed at), or the server's only one; `list_projects` lists them. |
-| `RECURRSIVE_LLM_API_KEY` | `analyze_project` with `include_reasoning`, `explain_entity` | Key for the LLM that writes explanations (`RECURRSIVE_LLM_PROVIDER`, `RECURRSIVE_LLM_MODEL` and `RECURRSIVE_LLM_BASE_URL` optional). Without it `explain_entity` returns the graph context only. |
+| `RECURRSIVE_LLM_API_KEY` | `analyze_here` with `include_reasoning`, `explain_entity_here` | Key for the LLM that writes explanations (`RECURRSIVE_LLM_PROVIDER`, `RECURRSIVE_LLM_MODEL` and `RECURRSIVE_LLM_BASE_URL` optional). Without it `explain_entity_here` returns the graph context only. |
 
 Requests to the server identify themselves as `recurrsive-mcp/<version>`, which the server's audit log
 records.
@@ -99,25 +101,24 @@ Every tool takes the arguments its schema declares and no others: a call that ca
 refused with the argument's name, never answered as if it had been applied. A filter takes one of the values
 its schema lists; any other value is refused with the list.
 
-Local (run `analyze_project` first):
+Local. They work on the repository the program is started in, which is where an agent works; the first question analyzes it,
+and the answer says so. `analyze_here` does it again once the code has changed, or for another directory:
 
 | Tool | What it does |
 | --- | --- |
-| `analyze_project` | Analyze a directory of this machine; optionally add LLM explanations to every open opportunity and a brief of the analysis (where to start, likely noise, what drives the health index) |
-| `get_opportunities` | Ranked opportunities, filtered by category, severity or status |
-| `get_opportunity_detail` | One opportunity: what is wrong case by case with the code at each place, impact, effort, risk, validation and rollback plan |
-| `list_findings` | Findings, asked by severity, category, health dimension, analyzer, rule, or where: `path` takes a file or a directory, so an agent learns what was found there before changing it |
-| `query_graph` | Knowledge-graph entities by type or name, each with how many connections of each kind it has; a type lists what the most depends on first |
-| `search_graph` | Entities whose name, qualified name or description contains a term of the query, the closest first (a file's own path finds that file first) |
-| `map_system` | How the project is made: its parts (packages, or the folders of a single one), what each imports of the others, and the circles among them with the files that close them; of the project or of any folder |
-| `get_entity` | One entity (by its path, name or id, as every tool below takes one) and what it is connected to: its own relationships a kind at a time ("Imported by"), a page of each |
-| `trace_dependency` | What an entity depends on, directly and through others; with a target, the shortest chain that leads to it |
-| `analyze_impact` | Dependents of an entity (what a change could affect) |
-| `explain_entity` | LLM explanation grounded in the entity's graph context |
-| `get_health_score` | Health score and per-dimension maturity of the local run |
-| `what_next` | What to do now, and why: the one thing to do next, then every opportunity that asks for a decision, a fix or an analysis, each once, and what the latest analysis found fixed |
-| `check_gate` | Whether the project passes its gate as it stands: the verdict `recurrsive analyze --gate` exits with, what fails it and what warns, and the rules in force (the project's own, `gate` in its `.recurrsive/config.json`, or the defaults) |
-| `check_change` | What the working tree's change does against its base, before it lands: the findings it introduces (each judged by the gate), fixes and suppresses, with a pass or fail verdict, as `recurrsive change` says it. For an agent between two edits; the base's analysis is kept for the session |
+| `analyze_here` | Analyze a directory of this machine; optionally add LLM explanations to every open opportunity and a brief of the analysis (where to start, likely noise, what drives the health index) |
+| `list_opportunities_here` | Ranked opportunities, filtered by category, severity or status |
+| `get_opportunity_here` | One opportunity: what is wrong case by case with the code at each place, impact, effort, risk, validation and rollback plan |
+| `list_findings_here` | Findings, asked by severity, category, health dimension, analyzer, rule, or where: `path` takes a file or a directory, so an agent learns what was found there before changing it |
+| `list_entities_here` | The parts of the code: with a `query`, those whose name, path or description contains a term of it, the closest first (a file's own path finds that file first); without one, what the most depends on first. Of one `type` when asked, each with how many connections of each kind it has |
+| `map_system_here` | How the project is made: its parts (packages, or the folders of a single one), what each imports of the others, and the circles among them with the files that close them; of the project or of any folder |
+| `get_entity_here` | One entity (by its path, name or id, as every tool below takes one) and what it is connected to: its own relationships a kind at a time ("Imported by"), a page of each |
+| `trace_entity_here` | What depends on an entity, directly and through others (what a change of it could affect), or with `direction` "out" what it depends on; with `to`, the shortest chain between two |
+| `explain_entity_here` | LLM explanation grounded in the entity's graph context |
+| `get_health_here` | Health score and per-dimension maturity of the local run |
+| `what_next_here` | What to do now, and why: the one thing to do next, then every opportunity that asks for a decision, a fix or an analysis, each once, and what the latest analysis found fixed |
+| `check_gate_here` | Whether the project passes its gate as it stands: the verdict `recurrsive analyze --gate` exits with, what fails it and what warns, and the rules in force (the project's own, `gate` in its `.recurrsive/config.json`, or the defaults) |
+| `check_change_here` | What the working tree's change does against its base, before it lands: the findings it introduces (each judged by the gate), fixes and suppresses, with a pass or fail verdict, as `recurrsive change` says it. For an agent between two edits; the base's analysis is kept for the session |
 
 Server-backed (role needed on the server):
 
@@ -125,32 +126,32 @@ Server-backed (role needed on the server):
 | --- | --- | --- |
 | `list_projects` | The projects, first the one that needs someone most: where each stands (whether it passes its gate, what it asks, what to do next), its repository, language, frameworks, latest health score and last analysis | viewer |
 | `get_project` | One project by ID or slug | viewer |
-| `compare_project_health` | Projects ranked by latest health score, with the average of the analyzed ones | viewer |
-| `get_analysis_brief` | The brief of the project's latest analysis: where to start, likely noise, what drives the health index (null when it has none) | viewer |
-| `list_server_opportunities` | The project's opportunities on the server in rank order, with their decisions, filtered by status, category or severity | viewer |
-| `get_server_opportunity` | One of them: what is wrong case by case with the code at each place, rank and priority, the decision recorded and its reason, and the issue it is tracked in | viewer |
+| `compare_projects` | Projects ranked by latest health score, with the average of the analyzed ones | viewer |
+| `get_brief` | The brief of the project's latest analysis: where to start, likely noise, what drives the health index (null when it has none) | viewer |
+| `list_opportunities` | The project's opportunities on the server in rank order, with their decisions, filtered by status, category or severity | viewer |
+| `get_opportunity` | One of them: what is wrong case by case with the code at each place, rank and priority, the decision recorded and its reason, and the issue it is tracked in | viewer |
 | `write_fix` | Have the server's model write a fix of one case of an opportunity, and the rules prove it on a copy of the project. The case then has the change, as `git apply` takes it, with whether it was proven and why not. Nothing changes in the repository | analyst |
 | `decide_opportunities` | Record a decision on one or several as the key's owner (kept in the audit trail): `accepted` takes them on (the next analysis verifies the fix; a tracked project opens an issue for each), `in_progress`, `implemented`, `rejected` (saying whether the finding is wrong here), `archived`, `proposed`. Never `validated`: an analysis sets it | analyst |
 | `undo_decisions` | Take back the latest decision on one or several: each is again as it was before it, and an issue the decision opened is closed. Only a decision made since the latest analysis | analyst |
-| `get_inbox` | What to do now in the project, and why, with the decisions recorded on the server: what its Overview shows | viewer |
-| `get_gate` | Whether the project passes its gate as it stands, with the decisions recorded on the server: the verdict, what fails it and what warns, and the rules in force at its latest analysis | viewer |
-| `list_server_findings` | What the latest analysis found, by severity, category, health dimension, rule or where (`path`), each with what it says and its places | viewer |
-| `get_server_health` | The health index and its formula, each dimension's score with what takes points off it, and what the analysis checked | viewer |
-| `list_server_rules` | What the analyses ask of code, by category and language, and what each rule found; with `rule`, that one in full: how sure it is and from what, why it matters, how it is fixed, and an example in each language it reads | viewer |
-| `get_server_production` | What was last read from the project's production metrics: the alerts, which fire, and the AI spend measured | viewer |
-| `map_server_project` | How the project is made: its parts, what each imports of the others, the circles among them, and how many open opportunities each holds | viewer |
-| `get_server_entity` | One file, function, endpoint, package or model of the project, and what it is connected to, a kind at a time | viewer |
-| `trace_server_entity` | What depends on an entity (what a change of it could affect), or what it depends on, directly and through others; with `to`, the shortest chain to another | viewer |
+| `what_next` | What to do now in the project, and why, with the decisions recorded on the server: what its Overview shows | viewer |
+| `check_gate` | Whether the project passes its gate as it stands, with the decisions recorded on the server: the verdict, what fails it and what warns, and the rules in force at its latest analysis | viewer |
+| `list_findings` | What the latest analysis found, by severity, category, health dimension, rule or where (`path`), each with what it says and its places | viewer |
+| `get_health` | The health index and its formula, each dimension's score with what takes points off it, and what the analysis checked | viewer |
+| `list_rules` | What the analyses ask of code, by category and language, and what each rule found; with `rule`, that one in full: how sure it is and from what, why it matters, how it is fixed, and an example in each language it reads | viewer |
+| `get_production` | What was last read from the project's production metrics: the alerts, which fire, and the AI spend measured | viewer |
+| `map_system` | How the project is made: its parts, what each imports of the others, the circles among them, and how many open opportunities each holds | viewer |
+| `get_entity` | One file, function, endpoint, package or model of the project, and what it is connected to, a kind at a time | viewer |
+| `trace_entity` | What depends on an entity (what a change of it could affect), or what it depends on, directly and through others; with `to`, the shortest chain to another | viewer |
 | `get_timeline` | One snapshot per completed analysis on record (health, findings, open opportunities, dimension scores, outcomes), the months one by one (where each ended, what was verified, how long fixes took) and the newest events | viewer |
-| `compare_analysis_runs` | Net change between two recorded runs and the outcomes recorded in between | viewer |
-| `search_codebase` | Search the latest analysis: opportunities, findings, files, functions and other entities, by name, text, file or id, each with its place and how it stands | viewer |
-| `export_report` | The server's report as Markdown, JSON or SARIF 2.1.0 | viewer |
+| `compare_analyses` | Net change between two recorded runs and the outcomes recorded in between | viewer |
+| `search` | Search the latest analysis: opportunities, findings, files, functions and other entities, by name, text, file or id, each with its place and how it stands | viewer |
+| `get_report` | The server's report as Markdown, JSON or SARIF 2.1.0 | viewer |
 | `start_analysis` | Analyze the project again, at the repository and branch it has (after a fix was pushed): it starts, or waits its turn. Or `repository`: a git URL or a directory of the server that is no project yet, and becomes one | analyst |
 | `get_analysis_status` | How far the project's analysis is: waiting its turn, its phase and progress, or how it ended | viewer |
 | `list_webhooks` | Where the server posts what happens: what each webhook is sent, its state, and how its deliveries went (neither a secret nor an address that would let anyone post is returned) | admin |
-| `register_webhook` | Post what happens to a channel (Slack, Microsoft Teams, Google Chat, Discord) or to a system, as JSON (optionally HMAC-signed): its address is enough | admin |
+| `add_webhook` | Post what happens to a channel (Slack, Microsoft Teams, Google Chat, Discord) or to a system, as JSON (optionally HMAC-signed): its address is enough | admin |
 | `manage_webhook` | Send a test event to, enable, disable or delete a webhook | admin |
-| `get_audit_events` | The audit log, newest first, filtered by action, method, status class or user | admin |
+| `list_audit_events` | The audit log, newest first, filtered by action, method, status class or user | admin |
 
 Every tool about a project takes `project`, its slug or id. Left out, it is the one `RECURRSIVE_PROJECT` names, or
 the server's only one; a server with several refuses, naming them: which project an assistant reads never changes
@@ -178,7 +179,7 @@ What a person starts by name, as a command in most clients. Each is a job with a
 only tools that exist (a test checks both):
 
 - `fix`: works what comes first, or the opportunity named, to a fix that can be verified. It reads the opportunity,
-  changes the code, asks `check_change` after every edit until its findings are fixed and nothing the gate fails on is
+  changes the code, asks `check_change_here` after every edit until its findings are fixed and nothing the gate fails on is
   introduced, and runs the tests. A suppression, or a finding its rule can no longer see, is never counted as a fix.
   Where the team keeps the project on a server, it records there that the opportunity is taken on, so that the next
   analysis verifies it.
@@ -187,7 +188,7 @@ only tools that exist (a test checks both):
 
 ## One health index
 
-The local tools (`analyze_project`, `get_health_score`, `recurrsive://health/latest`,
+The local tools (`analyze_here`, `get_health_here`, `recurrsive://health/latest`,
 `recurrsive://report/latest`) and the server compute the health index with the same formula, from the
 run's findings (`healthIndex` in the engine): the same repository gives the same number in both.
 

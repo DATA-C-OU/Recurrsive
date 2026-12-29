@@ -1,16 +1,16 @@
 {
  "tools": [
   {
-   "name": "analyze_project",
-   "says": "Run the Recurrsive analysis pipeline in this MCP process on a project directory of this machine: extracts code facts, builds the knowledge graph, runs the analyzers and ranks the opportunities. The other local tools read this run. Nothing leaves this machine unless include_reasoning sends the open opportunities (their evidence and a few lines of code at their first locations) to an LLM, metrics_url reads the deployment's metrics, or lookup_vulnerabilities (or the project's own configuration) sends the names and versions in its lockfiles to osv.dev.",
+   "name": "analyze_here",
+   "says": "Run the Recurrsive analysis pipeline in this MCP process on a project directory of this machine: extracts code facts, builds the knowledge graph, runs the analyzers and ranks the opportunities. The other local tools read this run, and make it themselves when none was made: ask for it after the code changed, for another directory, or with an option below. Nothing leaves this machine unless include_reasoning sends the open opportunities (their evidence and a few lines of code at their first locations) to an LLM, metrics_url reads the deployment's metrics, or lookup_vulnerabilities (or the project's own configuration) sends the names and versions in its lockfiles to osv.dev.",
    "where": "this machine",
    "does": "reads",
    "takes": [
     {
      "name": "path",
      "takes": "text",
-     "required": true,
-     "says": "Absolute path to the project directory to analyze"
+     "required": false,
+     "says": "The project directory to analyze (default: the one analyzed before in this session, or the repository you are in)"
     },
     {
      "name": "analyzers",
@@ -39,7 +39,7 @@
    ]
   },
   {
-   "name": "get_opportunities",
+   "name": "list_opportunities_here",
    "says": "Get prioritized improvement opportunities from the most recent analysis. Opportunities are ranked by priority = the severity weights of their locations × confidence ÷ max(1, effort hours), the risk a fix removes per hour; closed ones (validated, rejected, archived) rank last.",
    "where": "this machine",
    "does": "reads",
@@ -57,7 +57,7 @@
      "says": "Only opportunities of this severity"
     },
     {
-     "name": "top_n",
+     "name": "limit",
      "takes": "whole number, 1 or more",
      "required": false,
      "says": "Maximum number of opportunities to return (default: 10)"
@@ -71,7 +71,7 @@
    ]
   },
   {
-   "name": "get_opportunity_detail",
+   "name": "get_opportunity_here",
    "says": "Get the full detail of a specific opportunity: what is wrong case by case with the code at each place, impact assessment, validation plan, and rollback plan.",
    "where": "this machine",
    "does": "reads",
@@ -85,40 +85,40 @@
    ]
   },
   {
-   "name": "query_graph",
-   "says": "Query the Recurrsive knowledge graph: an entity type (file, module, function, class, endpoint, model, dependency, pipeline, infrastructure_resource) lists those entities with how many connections of each kind they have; any other text is searched for in entity names, qualified names and descriptions (as search_graph does), the closest matches first.",
+   "name": "list_entities_here",
+   "says": "The entities of the knowledge graph: files, modules, functions, classes, endpoints, models, dependencies, pipelines, infrastructure. With `query`, those whose name, path or description contains a term of it, wherever in it and whatever its case (\"analysis\" finds runAnalysis), the closest first: a name or a path that is the query comes before names that hold it. Without it, what the most depends on first. Each with its id and how many connections of each kind it has.",
    "where": "this machine",
    "does": "reads",
    "takes": [
     {
      "name": "query",
      "takes": "text",
-     "required": true,
-     "says": "An entity type name (e.g. \"function\", \"endpoint\", \"model\") or text to find in entity names, such as \"auth\" or \"server.ts\""
+     "required": false,
+     "says": "Terms separated by spaces; an entity containing any of them is found: \"auth\", \"payment handler\", \"src/server.ts\""
     },
     {
-     "name": "entity_type",
+     "name": "type",
      "takes": "repository, file, function, class, module, endpoint, prompt, agent, tool, model, dataset, table, collection, query, index, dependency, config, secret, mcp_server, mcp_tool, mcp_resource, workflow, pipeline, job, step, user, team, organization, incident, alert, cost_metric, business_metric, performance_metric, infrastructure_resource, deployment, environment, experiment, feature_flag, evaluation, document, adr, rfc or api_contract",
      "required": false,
-     "says": "List the entities of this type, whatever the query says"
+     "says": "Only entities of this type"
     },
     {
      "name": "limit",
-     "takes": "whole number, 1 or more",
+     "takes": "whole number, 1 to 100",
      "required": false,
-     "says": "Maximum results to return (default: 20)"
+     "says": "At most this many (default 20)"
     }
    ]
   },
   {
-   "name": "get_health_score",
+   "name": "get_health_here",
    "says": "Get the overall health index and each dimension's score for the analyzed project. Returns a score from 0–100 with dimension breakdowns and top risks.",
    "where": "this machine",
    "does": "reads",
    "takes": []
   },
   {
-   "name": "list_findings",
+   "name": "list_findings_here",
    "says": "List analysis findings from the most recent analysis run. Findings are the rules' observations, one per rule and place; each rule's findings are grouped, deterministically, into one opportunity. Ask by severity, category, health dimension, rule, or where: give `path` a file or a directory to learn what was found there, before changing it.",
    "where": "this machine",
    "does": "reads",
@@ -168,7 +168,7 @@
    ]
   },
   {
-   "name": "map_system",
+   "name": "map_system_here",
    "says": "How the project is made: its parts (its packages, or the folders of a single one), what each imports of the others and in how many files, and the circles among them with the files that close them. What imports comes first. Read it before changing code you do not know: it says where a thing belongs and what a change reaches. Any folder can be mapped the same way.",
    "where": "this machine",
    "does": "reads",
@@ -182,7 +182,7 @@
    ]
   },
   {
-   "name": "get_entity",
+   "name": "get_entity_here",
    "says": "Get one entity of the knowledge graph: its properties, where it is, and its own relationships a kind at a time (\"Imported by\", \"Contains\"), each with how many there are and a page of the entities at the other end, by path or qualified name.",
    "where": "this machine",
    "does": "reads",
@@ -220,8 +220,8 @@
    ]
   },
   {
-   "name": "trace_dependency",
-   "says": "What an entity depends on, directly and through others: the files it imports, the packages and models it uses, followed transitively, the nearest first. With a target, says whether it depends on that one and by which shortest chain. Calls between functions are not in the graph, so a function, class or endpoint is answered for the file that contains it, and the answer says so.",
+   "name": "trace_entity_here",
+   "says": "Follow what depends on an entity, directly and through others: what a change of it could affect (`direction` \"in\", the default); or what it depends on (\"out\"). With `to`, whether one leads to the other and by which shortest chain. Imports, package dependencies and model use are followed; calls between functions are not in the graph, so a function, class or endpoint is answered for the file that contains it, and the answer says so.",
    "where": "this machine",
    "does": "reads",
    "takes": [
@@ -229,18 +229,24 @@
      "name": "entity",
      "takes": "text",
      "required": true,
-     "says": "The entity to trace from: its path (\"src/auth.ts\"), its qualified name (\"src/auth.ts#login\"), its name when only one entity has it, or its id"
+     "says": "From which: its path (\"src/auth.ts\"), its qualified name (\"src/auth.ts#login\"), its name when only one entity has it, or its id"
     },
     {
-     "name": "target",
+     "name": "direction",
+     "takes": "in or out",
+     "required": false,
+     "says": "\"in\": what depends on it (default). \"out\": what it depends on"
+    },
+    {
+     "name": "to",
      "takes": "text",
      "required": false,
-     "says": "Another entity, named the same way: whether the first depends on it, and the shortest chain between them"
+     "says": "Another entity, named the same way: the shortest chain to it"
     }
    ]
   },
   {
-   "name": "explain_entity",
+   "name": "explain_entity_here",
    "says": "Use the LLM to explain what an entity does based on its knowledge graph context: its properties and its own relationships, the first 30 of each kind. NOTE: Requires RECURRSIVE_LLM_API_KEY environment variable to be set.",
    "where": "this machine",
    "does": "reads",
@@ -254,61 +260,21 @@
    ]
   },
   {
-   "name": "analyze_impact",
-   "says": "List what depends on an entity in the knowledge graph: the files that import a file or module, and the files and manifests that use a dependency or a model, followed transitively. Calls between functions are not in the graph, so for a function, class or endpoint the tool analyzes the file that contains it, and says so.",
-   "where": "this machine",
-   "does": "reads",
-   "takes": [
-    {
-     "name": "entity",
-     "takes": "text",
-     "required": true,
-     "says": "The entity (a file, module, dependency or model; a function, class or endpoint is answered for its file): its path (\"src/auth.ts\"), its qualified name (\"src/auth.ts#login\"), its name when only one entity has it, or its id"
-    }
-   ]
-  },
-  {
-   "name": "search_graph",
-   "says": "Search the knowledge graph: the entities whose name, qualified name or description contains a term of the query, wherever in it and whatever its case (\"analysis\" finds runAnalysis). The closest first: a name or a path that is the query (\"src/auth.ts\"), a path that ends with it, then names holding more of its terms, names that begin with it, shorter names; other matches in a path or a description come last.",
-   "where": "this machine",
-   "does": "reads",
-   "takes": [
-    {
-     "name": "query",
-     "takes": "text",
-     "required": true,
-     "says": "Terms separated by spaces; an entity containing any of them is found. Examples: \"auth\", \"payment handler\", \"server.ts\"."
-    },
-    {
-     "name": "type",
-     "takes": "repository, file, function, class, module, endpoint, prompt, agent, tool, model, dataset, table, collection, query, index, dependency, config, secret, mcp_server, mcp_tool, mcp_resource, workflow, pipeline, job, step, user, team, organization, incident, alert, cost_metric, business_metric, performance_metric, infrastructure_resource, deployment, environment, experiment, feature_flag, evaluation, document, adr, rfc or api_contract",
-     "required": false,
-     "says": "Only entities of this type"
-    },
-    {
-     "name": "limit",
-     "takes": "whole number, 1 to 100",
-     "required": false,
-     "says": "Maximum number of results to return (default 20)"
-    }
-   ]
-  },
-  {
-   "name": "what_next",
-   "says": "What to do now in the analyzed project, and why: `next` is the one thing to do next (what a person or an agent should start with), and `sections` holds every opportunity that asks something, each once, in the first section it fits: came back after a verified fix, fails the gate, needs a decision, accepted, waiting for an analysis; then what is for information, what the latest analysis found fixed, and what is gone without anything showing a fix. Each item says why it stands there, what it asks for (`action`: decide, fix or analyze) and the first place it was found in. Read the code of one with get_opportunity_detail. The same answer as `recurrsive next` and the dashboard's Overview.",
+   "name": "what_next_here",
+   "says": "What to do now in the analyzed project, and why: `next` is the one thing to do next (what a person or an agent should start with), and `sections` holds every opportunity that asks something, each once, in the first section it fits: came back after a verified fix, fails the gate, needs a decision, accepted, waiting for an analysis; then what is for information, what the latest analysis found fixed, and what is gone without anything showing a fix. Each item says why it stands there, what it asks for (`action`: decide, fix or analyze) and the first place it was found in. Read the code of one with get_opportunity_here. The same answer as `recurrsive next` and the dashboard's Overview.",
    "where": "this machine",
    "does": "reads",
    "takes": []
   },
   {
-   "name": "check_gate",
+   "name": "check_gate_here",
    "says": "Whether the analyzed project passes its gate as it stands: the verdict `recurrsive analyze --gate` exits with. An open opportunity at or above the failing threshold fails it, one at or above the warning threshold warns; the thresholds are the project's own (gate in its .recurrsive/config.json) or the defaults (fail on high, warn on medium). Lists what fails it and what warns, each with what judged it. A fix the next analysis checks clears it, or a suppression written in the repository with its reason; a decision `recurrsive opportunities` recorded in the project's directory counts here as it does for `recurrsive gate`.",
    "where": "this machine",
    "does": "reads",
    "takes": []
   },
   {
-   "name": "check_change",
+   "name": "check_change_here",
    "says": "What the working tree's change does against its base, before it lands: the findings it introduces (a new one, more places of one, or a place made more severe, such as a new route into an old command; each judged by the project's gate: fails or warns, with the code at the places the change wrote or leads a request to, and how to fix it), fixes and suppresses, as `recurrsive change` says it. Ask it after editing code to learn whether the edit fixed what it meant to and introduced nothing the gate fails on; the verdict is \"pass\" or \"fail\". The base is a branch, tag or commit (default: where HEAD leaves the default branch); rules that read the git history are not judged on a change. A finding its rule could no longer judge is said apart, never counted as fixed.",
    "where": "this machine",
    "does": "reads",
@@ -317,7 +283,7 @@
      "name": "path",
      "takes": "text",
      "required": false,
-     "says": "A directory in a git repository (default: the analyzed project)"
+     "says": "A directory in a git repository (default: the one analyzed before in this session, or the repository you are in)"
     },
     {
      "name": "base",
@@ -351,7 +317,7 @@
    ]
   },
   {
-   "name": "compare_project_health",
+   "name": "compare_projects",
    "says": "Rank the projects on the Recurrsive server by the health score of their latest analysis (best first; projects not yet analyzed come last with a null score), with the average over the analyzed projects.",
    "where": "server",
    "role": "viewer",
@@ -359,7 +325,7 @@
    "takes": []
   },
   {
-   "name": "get_analysis_brief",
+   "name": "get_brief",
    "says": "Read from the Recurrsive server: the brief of a project's latest analysis: where to start and why, which open opportunities look like noise here, and what drives the health index. Written by a language model from the rule engine's numbers and the explanations; it changes no number or rank. Each opportunity it names comes with its current title, rank and status. `brief` is null when the latest analysis has none (explanations off, no model configured on the server, or nothing open).",
    "where": "server",
    "role": "viewer",
@@ -374,7 +340,7 @@
    ]
   },
   {
-   "name": "get_inbox",
+   "name": "what_next",
    "says": "Read from the Recurrsive server: what to do now in a project, and why. `next` is the one thing to do next; `sections` holds every opportunity that asks something, each once, in the first section it fits (came back, fails the gate, needs a decision, accepted, waiting for an analysis), with the decisions recorded on the server applied, then what is for information and what the latest analysis found fixed or gone. What the project's Overview shows.",
    "where": "server",
    "role": "viewer",
@@ -389,7 +355,7 @@
    ]
   },
   {
-   "name": "get_gate",
+   "name": "check_gate",
    "says": "Read from the Recurrsive server: whether a project passes its gate as it stands. Its open opportunities, with the decisions recorded on the server, are judged by the rules in force at its latest analysis: the project's own (gate in its .recurrsive/config.json, read from the analyzed commit) or the defaults (fail on high, warn on medium). Gives the verdict, what fails it and what warns, and why. A verified fix or a recorded decision clears it.",
    "where": "server",
    "role": "viewer",
@@ -404,7 +370,7 @@
    ]
   },
   {
-   "name": "list_server_opportunities",
+   "name": "list_opportunities",
    "says": "List the opportunities of a project on the Recurrsive server, in rank order (the highest priority open one first), as its latest analysis and the decisions recorded since leave them: id, rank, title, severity, category, status and where it is. Filter by status (\"open\" for those not yet resolved, or one status), category or severity. These are the team's opportunities, with their decisions.",
    "where": "server",
    "role": "viewer",
@@ -443,8 +409,8 @@
    ]
   },
   {
-   "name": "get_server_opportunity",
-   "says": "Get one opportunity of a project on the Recurrsive server by its id (from list_server_opportunities): what is wrong case by case with the code at each place and, where a rule followed calls or imports to it, the steps that lead there, each with its line (the 20 most severe cases; case_count says how many there are), recommendation, the changes to start with, each for many of the cases at once and with its command where one does it (steps), effort, impact, validation plan, rank and priority, the fix `write_fix` wrote of a case with what the rules said of it, the decision recorded on it with its reason, and the issue it is tracked in when its project is tracked in its repository's issues.",
+   "name": "get_opportunity",
+   "says": "Get one opportunity of a project on the Recurrsive server by its id (from list_opportunities): what is wrong case by case with the code at each place and, where a rule followed calls or imports to it, the steps that lead there, each with its line (the 20 most severe cases; case_count says how many there are), recommendation, the changes to start with, each for many of the cases at once and with its command where one does it (steps), effort, impact, validation plan, rank and priority, the fix `write_fix` wrote of a case with what the rules said of it, the decision recorded on it with its reason, and the issue it is tracked in when its project is tracked in its repository's issues.",
    "where": "server",
    "role": "viewer",
    "does": "reads",
@@ -453,7 +419,7 @@
      "name": "id",
      "takes": "text",
      "required": true,
-     "says": "The opportunity's id, as list_server_opportunities returns it"
+     "says": "The opportunity's id, as list_opportunities returns it"
     },
     {
      "name": "project",
@@ -465,7 +431,7 @@
   },
   {
    "name": "write_fix",
-   "says": "Have the language model of the Recurrsive server write a fix of one case of an opportunity, and the rules prove it on a copy of the project: it is proven when the rule no longer finds the case, no rule finds anything new, every file still parses and every import still leads to a file; what is not is given back with why. Nothing changes in the repository. The answer is at once and the fix takes some minutes: get_server_opportunity then has it on its case, with the change (`fix.diff`, which `git apply` takes when `applies`: not where a credential in it was redacted), what it leaves to a person, `proven`, in `meets` the other fixes written against the same lines, of which one can be made, and in `pull_request` the one a person opened it as. No test of the project is run by it. It costs the workspace's model budget: a coding agent that has the repository can write the fix itself, and ask check_change of it. Needs the analyst role, or an admin.",
+   "says": "Have the language model of the Recurrsive server write a fix of one case of an opportunity, and the rules prove it on a copy of the project: it is proven when the rule no longer finds the case, no rule finds anything new, every file still parses and every import still leads to a file; what is not is given back with why. Nothing changes in the repository. The answer is at once and the fix takes some minutes: get_opportunity then has it on its case, with the change (`fix.diff`, which `git apply` takes when `applies`: not where a credential in it was redacted), what it leaves to a person, `proven`, in `meets` the other fixes written against the same lines, of which one can be made, and in `pull_request` the one a person opened it as. No test of the project is run by it. It costs the workspace's model budget: a coding agent that has the repository can write the fix itself, and ask check_change_here of it. Needs the analyst role, or an admin.",
    "where": "server",
    "role": "analyst",
    "does": "writes",
@@ -480,7 +446,7 @@
      "name": "finding_id",
      "takes": "text, at most 64 characters",
      "required": false,
-     "says": "The case to fix, by the finding_id get_server_opportunity gives it (default: the most severe one a fix can be written of)"
+     "says": "The case to fix, by the finding_id get_opportunity gives it (default: the most severe one a fix can be written of)"
     },
     {
      "name": "project",
@@ -551,7 +517,7 @@
    ]
   },
   {
-   "name": "list_server_findings",
+   "name": "list_findings",
    "says": "List what the latest analysis of a project on the Recurrsive server found, the most severe first: each finding with its rule, what it says and where. A finding is one rule at one place; the findings of a rule are one opportunity, which is what is decided on. Ask by severity, category, health dimension, rule, or where: `path` takes a file or a directory, to learn what was found there before changing it.",
    "where": "server",
    "role": "viewer",
@@ -576,10 +542,16 @@
      "says": "Only the findings a health dimension's score is computed from"
     },
     {
+     "name": "analyzer",
+     "takes": "text, at most 100 characters",
+     "required": false,
+     "says": "Only the findings of this analyzer, by its id (from list_rules)"
+    },
+    {
      "name": "rule",
      "takes": "text, at most 100 characters",
      "required": false,
-     "says": "Only the findings of this rule, by its id (from list_server_rules, or an opportunity's tags)"
+     "says": "Only the findings of this rule, by its id (from list_rules, or an opportunity's tags)"
     },
     {
      "name": "path",
@@ -602,7 +574,7 @@
    ]
   },
   {
-   "name": "get_server_health",
+   "name": "get_health",
    "says": "Get the health of a project on the Recurrsive server as its latest analysis left it: the index from 0 to 100 and the one formula it is computed by, how it changed since the analysis before, each dimension's score (null when none of its rules ran) with what takes points off it, and what the analysis checked.",
    "where": "server",
    "role": "viewer",
@@ -617,7 +589,7 @@
    ]
   },
   {
-   "name": "list_server_rules",
+   "name": "list_rules",
    "says": "List the rules the Recurrsive server's analyses ask of code: each with what it finds, its severity, the languages it reads, whether it is on, and in which projects it found something. With `rule`, that one in full: how sure it is and from what, why it matters, how it is fixed, its names elsewhere (CWE and the like), and an example in each language it reads, as a diff from what it finds to what it advises.",
    "where": "server",
    "role": "viewer",
@@ -644,7 +616,7 @@
    ]
   },
   {
-   "name": "get_server_production",
+   "name": "get_production",
    "says": "Get what the Recurrsive server last read from a project's production metrics: the alerts and which of them fire, the AI spend its service measured over 24 hours, when that was, and why a read failed. `source` is null for a project connected to no metrics.",
    "where": "server",
    "role": "viewer",
@@ -659,7 +631,7 @@
    ]
   },
   {
-   "name": "map_server_project",
+   "name": "map_system",
    "says": "Get how a project on the Recurrsive server is made: its parts (its packages, or the folders of a single one) with what imports first, what each imports of the others and in how many files, how many open opportunities each holds, and the circles among them with the imports that close them. Read it before changing code you do not know.",
    "where": "server",
    "role": "viewer",
@@ -680,7 +652,7 @@
    ]
   },
   {
-   "name": "get_server_entity",
+   "name": "get_entity",
    "says": "Get one entity of a project's code on the Recurrsive server (a file, function, class, endpoint, package, model): where it is, what is known of it, and what it is connected to, a kind at a time (\"Imported by\", \"Contains\"), each with how many there are and a page of them.",
    "where": "server",
    "role": "viewer",
@@ -725,7 +697,7 @@
    ]
   },
   {
-   "name": "trace_server_entity",
+   "name": "trace_entity",
    "says": "Follow what depends on an entity of a project's code on the Recurrsive server, directly and through others: what a change of it could affect (`direction` \"in\", the default); or what it depends on (\"out\"). Says how many, of which kinds, and the nearest. With `to`, whether one leads to the other and by which shortest chain. Imports, package dependencies and model use are followed; calls are not, so a function is answered for its file, and the answer says so.",
    "where": "server",
    "role": "viewer",
@@ -803,7 +775,7 @@
    ]
   },
   {
-   "name": "compare_analysis_runs",
+   "name": "compare_analyses",
    "says": "Compare two completed analyses recorded on the Recurrsive server's timeline of a project: the net change in health score, findings, open opportunities and each dimension's score, and the outcomes recorded in between (fixes verified, progress, opportunities with more occurrences, regressions, counts that moved with no change to the code). Runs are numbered from 1 (the oldest on record) as in get_timeline; by default the latest run is compared with the one before it.",
    "where": "server",
    "role": "viewer",
@@ -830,7 +802,7 @@
    ]
   },
   {
-   "name": "search_codebase",
+   "name": "search",
    "says": "Search a project's latest analysis on the Recurrsive server: opportunities and findings by title, text, file or id (the whole id or its first part), and files, functions and other entities by name or path. Each comes with its place, and its severity, decision or kind. A name or a path that is the query comes first, then names that hold it, then what only a text or a file mentions. A project not analyzed yet has nothing to search.",
    "where": "server",
    "role": "viewer",
@@ -863,7 +835,7 @@
    ]
   },
   {
-   "name": "get_audit_events",
+   "name": "list_audit_events",
    "says": "Read the Recurrsive server's audit log, newest first: one event per API request with its time, user, role, method, path, status code, action class and client. Needs an admin.",
    "where": "server",
    "role": "admin",
@@ -902,7 +874,7 @@
    ]
   },
   {
-   "name": "export_report",
+   "name": "get_report",
    "says": "Get the report the Recurrsive server generates for a project: its health, whether it passes its gate, its findings and its open opportunities with their evidence, as Markdown (for reading) or JSON (for processing); or its open opportunities as SARIF 2.1.0 (for code-scanning tools). Always the whole report.",
    "where": "server",
    "role": "viewer",
@@ -973,7 +945,7 @@
    "takes": []
   },
   {
-   "name": "register_webhook",
+   "name": "add_webhook",
    "says": "Have the Recurrsive server post what happens to an address: an incoming webhook of Slack, Microsoft Teams, Google Chat or Discord, which gets messages about what somebody has something to do about, or a URL of your own, which gets every event as JSON. The address alone is enough. It is sent a test at once, and last_delivery says how that went. It must resolve to a public address. Needs an admin.",
    "where": "server",
    "role": "admin",
@@ -1050,7 +1022,7 @@
   },
   {
    "uri": "recurrsive://gate/verdict",
-   "says": "Whether the analyzed project passes its gate as it stands: the verdict, the rules in force and where they come from, and the open opportunities that fail it or warn. The same verdict as the check_gate tool and `recurrsive analyze --gate`."
+   "says": "Whether the analyzed project passes its gate as it stands: the verdict, the rules in force and where they come from, and the open opportunities that fail it or warn. The same verdict as the check_gate_here tool and `recurrsive analyze --gate`."
   },
   {
    "uri": "recurrsive://report/latest",

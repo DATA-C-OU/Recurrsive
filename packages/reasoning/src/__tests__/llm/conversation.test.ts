@@ -67,7 +67,7 @@ beforeEach(() => {
 const claude = (model = 'claude-opus-5-5'): Converser => new AnthropicAdapter({ apiKey: 'k', baseUrl: url, model, maxRetries: 0 });
 const openai = (): Converser => new OpenAIAdapter({ apiKey: 'k', baseUrl: url, model: 'any', provider: 'openai', maxRetries: 1 });
 
-const TOOL = { name: 'get_gate', description: 'Reads the gate.', input: { type: 'object', properties: { project: { type: 'string' } }, additionalProperties: false } };
+const TOOL = { name: 'check_gate', description: 'Reads the gate.', input: { type: 'object', properties: { project: { type: 'string' } }, additionalProperties: false } };
 const asked: Exchange = { system: 'Answer.', turns: [{ by: 'person', text: 'Does it pass?' }], tools: [TOOL] };
 const listen = async (converser: Converser, exchange = asked) => {
   const pieces: string[] = [];
@@ -76,15 +76,15 @@ const listen = async (converser: Converser, exchange = asked) => {
 
 describe('a conversation with Claude', () => {
   const thinking = { type: 'thinking', thinking: '', signature: 'signed' };
-  const call = { type: 'tool_use', id: 'toolu_1', name: 'get_gate', input: { project: 'app' } };
+  const call = { type: 'tool_use', id: 'toolu_1', name: 'check_gate', input: { project: 'app' } };
 
   it('streams a turn with its words and calls, and sends it back whole with what the tools answered', async () => {
     reply = events(messageEvents([thinking, { type: 'text', text: 'Let me look at the gate.' }, call], 'tool_use'), true);
     const { turn, pieces } = await listen(claude());
-    expect(turn).toMatchObject({ text: 'Let me look at the gate.', calls: [{ id: 'toolu_1', name: 'get_gate', input: { project: 'app' } }], model: 'claude-served', cut: false, usage: { prompt_tokens: 100, completion_tokens: 20 } });
+    expect(turn).toMatchObject({ text: 'Let me look at the gate.', calls: [{ id: 'toolu_1', name: 'check_gate', input: { project: 'app' } }], model: 'claude-served', cut: false, usage: { prompt_tokens: 100, completion_tokens: 20 } });
     expect(pieces.length).toBeGreaterThan(1);
     expect(pieces.join('')).toBe(turn.text);
-    expect(sent[0]).toMatchObject({ system: 'Answer.', stream: true, cache_control: { type: 'ephemeral' }, fallbacks: 'default', tools: [{ name: 'get_gate', description: 'Reads the gate.', input_schema: TOOL.input }] });
+    expect(sent[0]).toMatchObject({ system: 'Answer.', stream: true, cache_control: { type: 'ephemeral' }, fallbacks: 'default', tools: [{ name: 'check_gate', description: 'Reads the gate.', input_schema: TOOL.input }] });
 
     reply = events(messageEvents([{ type: 'text', text: 'It passes.' }], 'end_turn'), true);
     await listen(claude(), { ...asked, turns: [...asked.turns, { by: 'model', ...turn }, { by: 'tools', answers: [{ id: 'toolu_1', text: '{"pass":true}' }] }] });
@@ -130,30 +130,30 @@ describe('a conversation through an OpenAI-compatible endpoint', () => {
   it('puts a turn together from its pieces: words, and two calls whose arguments come in parts', async () => {
     reply = events([
       piece({ role: 'assistant', content: 'Look' }), piece({ content: 'ing.' }),
-      piece({ tool_calls: [{ index: 0, id: 'c0', type: 'function', function: { name: 'get_gate', arguments: '{"proj' } }] }),
-      piece({ tool_calls: [{ index: 0, function: { arguments: 'ect":"app"}' } }, { index: 1, id: 'c1', function: { name: 'get_gate', arguments: '{oops' } }] }),
+      piece({ tool_calls: [{ index: 0, id: 'c0', type: 'function', function: { name: 'check_gate', arguments: '{"proj' } }] }),
+      piece({ tool_calls: [{ index: 0, function: { arguments: 'ect":"app"}' } }, { index: 1, id: 'c1', function: { name: 'check_gate', arguments: '{oops' } }] }),
       piece({}, 'tool_calls'), { model: 'served', choices: [], usage: { prompt_tokens: 7, completion_tokens: 3 } },
     ], false);
     const { turn, pieces } = await listen(openai());
     expect(pieces).toEqual(['Look', 'ing.']);
-    expect(turn).toEqual({ text: 'Looking.', model: 'served', cut: false, usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 }, calls: [{ id: 'c0', name: 'get_gate', input: { project: 'app' } }, { id: 'c1', name: 'get_gate', input: null }] });
+    expect(turn).toEqual({ text: 'Looking.', model: 'served', cut: false, usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 }, calls: [{ id: 'c0', name: 'check_gate', input: { project: 'app' } }, { id: 'c1', name: 'check_gate', input: null }] });
 
     reply = events([piece({ content: 'Yes' }), piece({}, 'length')], false);
     const next = await listen(openai(), { ...asked, turns: [...asked.turns, { by: 'model', ...turn }, { by: 'tools', answers: [{ id: 'c0', text: 'passes' }, { id: 'c1', text: 'not JSON', failed: true }] }] });
     expect(next.turn.cut).toBe(true);
-    expect(sent[1]).toMatchObject({ stream: true, tools: [{ type: 'function', function: { name: 'get_gate', parameters: TOOL.input } }] });
+    expect(sent[1]).toMatchObject({ stream: true, tools: [{ type: 'function', function: { name: 'check_gate', parameters: TOOL.input } }] });
     expect(sent[1]!['messages']).toEqual([
       { role: 'system', content: 'Answer.' },
       { role: 'user', content: 'Does it pass?' },
-      { role: 'assistant', content: 'Looking.', tool_calls: [{ id: 'c0', type: 'function', function: { name: 'get_gate', arguments: '{"project":"app"}' } }, { id: 'c1', type: 'function', function: { name: 'get_gate', arguments: '{}' } }] },
+      { role: 'assistant', content: 'Looking.', tool_calls: [{ id: 'c0', type: 'function', function: { name: 'check_gate', arguments: '{"project":"app"}' } }, { id: 'c1', type: 'function', function: { name: 'check_gate', arguments: '{}' } }] },
       { role: 'tool', tool_call_id: 'c0', content: 'passes' },
       { role: 'tool', tool_call_id: 'c1', content: 'not JSON' },
     ]);
   });
 
   it('reads the one body of a server that does not stream', async () => {
-    reply = (res) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ model: 'served', choices: [{ message: { content: 'All of it.', tool_calls: [{ function: { name: 'get_gate', arguments: '' } }] }, finish_reason: 'stop' }] }));
-    expect((await listen(openai())).turn).toMatchObject({ text: 'All of it.', calls: [{ id: 'call_0', name: 'get_gate', input: {} }], usage: { total_tokens: 0 } });
+    reply = (res) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ model: 'served', choices: [{ message: { content: 'All of it.', tool_calls: [{ function: { name: 'check_gate', arguments: '' } }] }, finish_reason: 'stop' }] }));
+    expect((await listen(openai())).turn).toMatchObject({ text: 'All of it.', calls: [{ id: 'call_0', name: 'check_gate', input: {} }], usage: { total_tokens: 0 } });
   });
 
   it('an error in the middle of the stream is one, not a short answer', async () => {

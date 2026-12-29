@@ -95,7 +95,7 @@ describe('an agent on a computer whose person is signed in', () => {
 
   it('reads and decides, and does not administer: that takes a key made for it', async () => {
     const offered = () => connected(async (client) => (await client.listTools()).tools.map((t) => t.name));
-    const administers = ['get_audit_events', 'list_webhooks', 'manage_webhook', 'register_webhook'];
+    const administers = ['add_webhook', 'list_audit_events', 'list_webhooks', 'manage_webhook'];
     const its = await offered();
     expect(its).toContain('decide_opportunities');
     expect(its.filter((name) => administers.includes(name))).toEqual([]);

@@ -2,9 +2,9 @@
  * The code of a project as the Recurrsive server knows it: the parts it is
  * made of, and what each file, package and function is connected to.
  *
- * - `map_server_project` — the parts, what each imports of the others, and the circles
- * - `get_server_entity` — one file, function, package or model, and its connections
- * - `trace_server_entity` — what depends on it, or what it depends on
+ * - `map_system` — the parts, what each imports of the others, and the circles
+ * - `get_entity` — one file, function, package or model, and its connections
+ * - `trace_entity` — what depends on it, or what it depends on
  */
 
 import { z } from 'zod';
@@ -30,7 +30,7 @@ const pathOf = (entity: string): string => `/api/v1/graph/entities/${encodeURICo
 export function registerCodeTools(box: Toolbox): void {
   defineTool(
     box,
-    'map_server_project',
+    'map_system',
     ofProject('viewer'),
     'Get how a project on the Recurrsive server is made: its parts (its packages, or the folders of a single one) with what ' +
     'imports first, what each imports of the others and in how many files, how many open opportunities each holds, and the ' +
@@ -55,7 +55,7 @@ export function registerCodeTools(box: Toolbox): void {
 
   defineTool(
     box,
-    'get_server_entity',
+    'get_entity',
     ofProject('viewer'),
     'Get one entity of a project\'s code on the Recurrsive server (a file, function, class, endpoint, package, model): where it is, ' +
     'what is known of it, and what it is connected to, a kind at a time ("Imported by", "Contains"), each with how many there are and a page of them.',
@@ -90,7 +90,7 @@ export function registerCodeTools(box: Toolbox): void {
 
   defineTool(
     box,
-    'trace_server_entity',
+    'trace_entity',
     ofProject('viewer'),
     'Follow what depends on an entity of a project\'s code on the Recurrsive server, directly and through others: what a change of it ' +
     'could affect (`direction` "in", the default); or what it depends on ("out"). Says how many, of which kinds, and the nearest. ' +

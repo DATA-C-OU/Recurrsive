@@ -31,7 +31,7 @@ describe('what the search finds', () => {
   it('puts what is called so before what mentions it', () => {
     expect(first('mcp server')).toBe('/docs/mcp');
     expect(first('getting started')).toBe('/docs/getting-started');
-    expect(first('check_change')).toBe('/docs/mcp#check_change');
+    expect(first('check_change_here')).toBe('/docs/mcp#check_change_here');
     expect(first('POST /api/v1/analyze')).toBe('/docs/api-reference#post-api-v1-analyze');
     // A rule by its id: what the rules say of it, and the real result it found
     for (const r of RULES) expect(find(r.id).slice(0, 2).map((f) => f.at), r.id).toContain(r.page);

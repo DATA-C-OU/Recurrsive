@@ -32,7 +32,7 @@ export function connectionSections(groups: readonly ConnectionGroup[], offset = 
       '',
       ...group.connections.map(({ entity }) => `- **${entity.qualified_name}** (${entity.type}) — \`${entity.id}\``),
       ...(group.connections.length > 0 && next < group.total
-        ? ['', `_The rest: \`get_entity\` with \`direction\` "${group.direction}", \`relationship\` "${group.type}" and \`offset\` ${next}._`]
+        ? ['', `_The rest: \`get_entity_here\` with \`direction\` "${group.direction}", \`relationship\` "${group.type}" and \`offset\` ${next}._`]
         : []),
       '',
     ];

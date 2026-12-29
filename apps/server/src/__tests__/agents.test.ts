@@ -107,7 +107,7 @@ describe('an agent that is given an address and nothing else', () => {
 
     // An admin let it read, and no more: it is not even shown the rest
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toContain('get_inbox');
+    expect(tools.map((t) => t.name)).toContain('what_next');
     expect(tools.map((t) => t.name)).not.toContain('decide_opportunities');
     const { content } = await client.callTool({ name: 'list_projects', arguments: {} });
     expect(JSON.stringify(content)).toContain('acme/one');
@@ -293,9 +293,9 @@ describe('what an agent gets in with', () => {
     const person = await signIn('admin', 'agents-changing');
     const { access_token } = await access('admin', person);
     const tools = async () => app.inject({ method: 'POST', url: '/mcp', headers: { authorization: `Bearer ${access_token}` }, payload: { jsonrpc: '2.0', id: 1, method: 'tools/list' } });
-    expect((await tools()).body).toContain('register_webhook');
+    expect((await tools()).body).toContain('add_webhook');
     await updateUser(person.id, { role: 'viewer' });
-    expect((await tools()).body).not.toContain('register_webhook');
+    expect((await tools()).body).not.toContain('add_webhook');
     expect((await app.inject({ method: 'GET', url: `/api/v1/users/${person.id}/access`, headers: admin.headers })).json().data.agents).toMatchObject([{ name: 'An agent', role: 'admin' }]);
     await updateUser(person.id, { status: 'disabled' });
     expect((await tools()).statusCode).toBe(401);

@@ -15,10 +15,20 @@
  * @packageDocumentation
  */
 
-import type { McpServer } from '@modelcontextprotocol/server';
+import type { McpServer, ReadResourceResult } from '@modelcontextprotocol/server';
 import { generateReport, type ReportOptions } from '@recurrsive/presentation';
 import { state } from '../state.js';
-import { NO_ANALYSIS_YET } from '../tools/result.js';
+import { notAnalyzed } from '../tools/result.js';
+
+/** A page of this session's analysis, made now where there is none, as the tools have it; or why there is none to read. */
+async function page(uri: URL, text: () => Promise<string>): Promise<ReadResourceResult> {
+  try {
+    await state.analyzed();
+  } catch (error) {
+    return { contents: [{ uri: uri.href, mimeType: 'text/plain', text: notAnalyzed(error) }] };
+  }
+  return { contents: [{ uri: uri.href, mimeType: 'text/markdown', text: await text() }] };
+}
 
 // ---------------------------------------------------------------------------
 // Resource Registration
@@ -32,14 +42,8 @@ import { NO_ANALYSIS_YET } from '../tools/result.js';
 export function registerReportResources(server: McpServer): void {
   /** A resource that is a part of the one report of the latest analysis. */
   const reportResource = (name: string, uri: string, description: string, options: ReportOptions) => {
-    server.registerResource(name, uri, { description, mimeType: 'text/markdown' }, async (u) => {
-      const input = state.reportInput();
-      return {
-        contents: [input
-          ? { uri: u.href, mimeType: 'text/markdown', text: generateReport(input, 'markdown', options) }
-          : { uri: u.href, mimeType: 'text/plain', text: NO_ANALYSIS_YET }],
-      };
-    });
+    server.registerResource(name, uri, { description, mimeType: 'text/markdown' }, (u) =>
+      page(u, async () => generateReport(state.reportInput()!, 'markdown', options)));
   };
 
   // ── recurrsive://health/latest, opportunities/top, gate/verdict, report/latest ──
@@ -54,7 +58,7 @@ export function registerReportResources(server: McpServer): void {
     { sections: ['opportunities'], limit: 10 });
 
   reportResource('gate-verdict', 'recurrsive://gate/verdict',
-    'Whether the analyzed project passes its gate as it stands: the verdict, the rules in force and where they come from, and the open opportunities that fail it or warn. The same verdict as the check_gate tool and `recurrsive analyze --gate`.',
+    'Whether the analyzed project passes its gate as it stands: the verdict, the rules in force and where they come from, and the open opportunities that fail it or warn. The same verdict as the check_gate_here tool and `recurrsive analyze --gate`.',
     { sections: ['gate'] });
 
   reportResource('report-latest', 'recurrsive://report/latest',
@@ -70,17 +74,7 @@ export function registerReportResources(server: McpServer): void {
       description: 'Knowledge graph statistics: entity and relationship counts by type.',
       mimeType: 'text/markdown',
     },
-    async (uri) => {
-      if (!state.isInitialized()) {
-        return {
-          contents: [{
-            uri: uri.href,
-            mimeType: 'text/plain',
-            text: NO_ANALYSIS_YET,
-          }],
-        };
-      }
-
+    (uri) => page(uri, async () => {
       const stats = await state.getGraph().getStats();
 
       const lines = [
@@ -115,13 +109,7 @@ export function registerReportResources(server: McpServer): void {
         lines.push(`| ${relType} | ${count} |`);
       }
 
-      return {
-        contents: [{
-          uri: uri.href,
-          mimeType: 'text/markdown',
-          text: lines.join('\n'),
-        }],
-      };
-    },
+      return lines.join('\n');
+    }),
   );
 }

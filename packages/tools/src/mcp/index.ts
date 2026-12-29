@@ -35,8 +35,8 @@ export function registerServerResources(server: McpServer, may: (role: ToolRole)
 /** What an agent is told of a server it connects to, before it asks anything. */
 export const INSTRUCTIONS = `Recurrsive analyzes code repositories: rules find problems with evidence, the findings of a rule are one opportunity, opportunities are ranked, people decide on them, and the next analysis verifies the fix.
 
-To fix something: get_inbox says what to do next in a project and why; get_server_opportunity gives it case by case with the code at each place. Read the file before you change it: the excerpt is of the analyzed commit. Once the fix is pushed, start_analysis asks for the project again, get_analysis_status says when it is over, and the opportunity is then verified, or says what is left.
-Before you change code you do not know: list_server_findings with its \`path\`, trace_server_entity for what depends on it, map_server_project for how the project is made.
+To fix something: what_next says what to do next in a project and why; get_opportunity gives it case by case with the code at each place. Read the file before you change it: the excerpt is of the analyzed commit. Once the fix is pushed, start_analysis asks for the project again, get_analysis_status says when it is over, and the opportunity is then verified, or says what is left.
+Before you change code you do not know: list_findings with its \`path\`, trace_entity for what depends on it, map_system for how the project is made.
 A finding can be wrong. When the code shows that it is, say so to the person you work for; decide_opportunities records a decision in their name, and only a person's word makes one.
 A server can hold several projects, and \`project\` names one in a call: ${WHICH_PROJECT.replaceAll('`', '')}.`;
 

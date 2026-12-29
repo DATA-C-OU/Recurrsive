@@ -2,7 +2,7 @@
  * A decision recorded in a directory is the directory's. The local MCP tools
  * compare an analysis with the one before: the record `recurrsive analyze`
  * keeps in the project's directory when there is one (so a rejection made
- * with the CLI is not open again for the agent, and `check_gate` answers as
+ * with the CLI is not open again for the agent, and `check_gate_here` answers as
  * `recurrsive gate` does), and this session's own previous analysis when
  * there is none (so an agent that fixes what it was shown, and analyzes
  * again, is told it is fixed). Real directories, the real server over MCP.
@@ -58,30 +58,30 @@ afterAll(async () => {
 describe('with no record in the directory', () => {
   it('compares with this session\'s analysis before: fixing what it showed, and analyzing again, is a fix', async () => {
     const dir = await copy('session');
-    const first = await callTool('analyze_project', { path: dir });
+    const first = await callTool('analyze_here', { path: dir });
     expect(first).not.toContain('**Since');
 
-    expect(await callTool('analyze_project', { path: dir })).toContain("**Since this session's analysis before:** no change");
+    expect(await callTool('analyze_here', { path: dir })).toContain("**Since this session's analysis before:** no change");
 
     await fix(dir);
-    const again = await callTool('analyze_project', { path: dir });
+    const again = await callTool('analyze_here', { path: dir });
     expect(again).toContain("**Since this session's analysis before:** 1 validated (fixed, confirmed by this run)");
     const fixed = state.getAnalysisCache()!.opportunities.find((o) => ruleOf(o) === RULE)!;
     expect(fixed).toMatchObject({ status: 'validated', resolution: 'verified' });
     expect(fixed.decision_reason).toContain('before it was accepted: the rule no longer reports it, and src/server.ts changed since it did.');
     // What the agent is told to do now has it as the news of this analysis
-    const inbox = JSON.parse(await callTool('what_next')) as ProjectInbox;
+    const inbox = JSON.parse(await callTool('what_next_here')) as ProjectInbox;
     expect(inbox.sections.find((s) => s.key === 'verified')!.items.map((i) => i.id)).toEqual([fixed.id]);
   });
 
   it('does not compare one project with another analyzed earlier in the session', async () => {
     const other = await copy('other');
-    expect(await callTool('analyze_project', { path: other })).not.toContain('**Since');
+    expect(await callTool('analyze_here', { path: other })).not.toContain('**Since');
   });
 });
 
 describe('with the record `recurrsive analyze` keeps in the directory', () => {
-  it('a rejection made there is not open again, and check_gate answers as the record does', async () => {
+  it('a rejection made there is not open again, and check_gate_here answers as the record does', async () => {
     const dir = await copy('recorded');
     // The record as the CLI writes it: the opportunities with their decisions, and what made the analysis
     const run = await analyzeProject(dir);
@@ -92,12 +92,12 @@ describe('with the record `recurrsive analyze` keeps in the directory', () => {
     await kept.save(join(dir, '.recurrsive', 'opportunities.json'));
     await writeFile(join(dir, '.recurrsive', 'analysis.json'), JSON.stringify({ engine_version: run.engineVersion, suppressions: { applied: [] } }));
 
-    const text = await callTool('analyze_project', { path: dir });
+    const text = await callTool('analyze_here', { path: dir });
     expect(text).toContain("**Since the analysis recorded in the project's directory (`recurrsive analyze`):** no change");
     const mine = state.getAnalysisCache()!.opportunities.find((o) => o.id === rejected.id)!;
     expect(mine).toMatchObject({ status: 'rejected', decision_reason: 'accepted for this project' });
 
-    const gate = JSON.parse(await callTool('check_gate')) as GateVerdict;
+    const gate = JSON.parse(await callTool('check_gate_here')) as GateVerdict;
     const recorded = evaluateGate({ opportunities: kept.list(), coverage: run.coverage, inForce: run.gate });
     expect(gate.failing.map((hit) => hit.id)).not.toContain(rejected.id);
     expect(gate.failing.map((hit) => hit.id).sort()).toEqual(recorded.failing.map((hit) => hit.id).sort());

@@ -74,7 +74,7 @@ const toolsAnswered = (asked: Asked | undefined): string => (asked?.messages ?? 
 describe('a question', () => {
   it('is answered from what was looked up, told as it happens, and kept', async () => {
     model.says(
-      { text: 'Let me look.', calls: [{ name: 'get_gate', args: {} }, { name: 'list_server_opportunities', args: { limit: 1 } }] },
+      { text: 'Let me look.', calls: [{ name: 'check_gate', args: {} }, { name: 'list_opportunities', args: { limit: 1 } }] },
       { text: `It fails: [${first.title}](/projects/${project.slug}/opportunities/${first.id}) comes first.` },
     );
     const { events, message, conversation: id } = await ask('  Does it pass its gate?\nAnd why?  ', { project: project.slug });
@@ -109,7 +109,7 @@ describe('a question', () => {
   });
 
   it('keeps a link only when it leads to something that was read', async () => {
-    model.says({ calls: [{ name: 'list_server_opportunities', args: { limit: 1 } }] }, {
+    model.says({ calls: [{ name: 'list_opportunities', args: { limit: 1 } }] }, {
       text: `[One](/projects/${project.slug}/opportunities/${first.id}), [made up](/projects/${project.slug}/opportunities/0000-made-up), [elsewhere](https://evil.example/?q=1), ![shown](https://evil.example/x.png), [the rules](/rules), [no page](/nowhere).`,
     });
     const { message } = await ask('What is there?', { project: project.slug });
@@ -149,17 +149,17 @@ describe('who asks', () => {
       return model.asked[0]!.tools.map((t) => t.function.name);
     };
     const [viewer, analyst, admin] = [await given(people.viewer), await given(people.analyst), await given(people.admin)];
-    expect(viewer).toContain('get_gate');
-    for (const name of ['decide_opportunities', 'start_analysis', 'get_audit_events']) expect(viewer).not.toContain(name);
+    expect(viewer).toContain('check_gate');
+    for (const name of ['decide_opportunities', 'start_analysis', 'list_audit_events']) expect(viewer).not.toContain(name);
     expect(analyst).toContain('decide_opportunities');
     expect(analyst).not.toContain('list_webhooks');
-    expect(admin).toContain('get_audit_events');
+    expect(admin).toContain('list_audit_events');
     // An address that lets anyone post does not go through a conversation
-    expect(admin).not.toContain('register_webhook');
+    expect(admin).not.toContain('add_webhook');
     // Asked for all the same, it is not there
-    model.says({ calls: [{ name: 'get_audit_events', args: {} }] }, { text: 'I cannot.' });
+    model.says({ calls: [{ name: 'list_audit_events', args: {} }] }, { text: 'I cannot.' });
     await ask('Who did what?', {}, people.viewer);
-    expect(toolsAnswered(model.asked[1])).toBe('There is no tool "get_audit_events".');
+    expect(toolsAnswered(model.asked[1])).toBe('There is no tool "list_audit_events".');
   });
 
   it('has their conversations to themselves: nobody else reads, goes on with, stops or deletes one', async () => {
@@ -273,7 +273,7 @@ describe('an answer that does not end well', () => {
   it('is within the day\'s budget, of which questions have half', async () => {
     process.env['RECURRSIVE_LLM_DAILY_TOKENS'] = '10000';
     try {
-      model.says({ calls: [{ name: 'get_gate', args: {} }] }, { text: 'Yes.' });
+      model.says({ calls: [{ name: 'check_gate', args: {} }] }, { text: 'Yes.' });
       expect((await ask('x', { project: project.slug })).message.unfinished).toBeNull();
       expect((await store.all('model_usage'))[0]).toEqual({ tokens: 2000, asked: 2000 });
       await recordModelTokens(3000, new Date(), true);
@@ -311,7 +311,7 @@ describe('where nothing is asked of a model', () => {
     expect((await keep(false, people.analyst)).statusCode).toBe(403);
     expect((await keep(false, people.admin)).json().data.modelReads).toBe(false);
     // Named, or not named where it is the only one
-    model.says({ calls: [{ name: 'get_gate', args: { project: project.slug } }, { name: 'list_server_findings', args: {} }] }, { text: 'I may not.' });
+    model.says({ calls: [{ name: 'check_gate', args: { project: project.slug } }, { name: 'list_findings', args: {} }] }, { text: 'I may not.' });
     const { message } = await ask('Does it pass?');
     expect(message.steps.map((s) => s.ok)).toEqual([false, false]);
     expect(toolsAnswered(model.asked[1]).match(/No model may read/g)).toHaveLength(2);
