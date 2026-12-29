@@ -14,8 +14,8 @@ import { InvalidTransitionError, NothingToUndoError, OpportunityManager, Opportu
 import { llmFromEnvironment, reasonOverAnalysis, type ReasoningInput } from '@recurrsive/reasoning';
 import type { BriefSource, ReasoningRecord } from '@recurrsive/reasoning';
 import { describeCoverage, reconcileScopeOf, healthIndex, healthOfWeight, scoreFindings, sizeFactor, SEVERITY_WEIGHT, storedCoverage, type AnalysisCoverage, type ProductionSignals, type SuppressedLocation } from '@recurrsive/engine';
-import { analyzeInWorker } from './analysis-thread.js';
-import type { AnalysisResult, RunGraph, ServedRun as PipelineRun } from './analysis-messages.js';
+import { analyzeBeside } from './analysis-job.js';
+import type { AnalysisRequest, AnalysisResult, RunGraph, ServedRun as PipelineRun } from './analysis-messages.js';
 import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
 import { judgeRun, ruleFeedback, settleRun, CLOSED_STATUSES, type Outcome } from '@recurrsive/opportunities';
 import { addToLedger, keptRuns } from './run-history.js';
@@ -267,7 +267,6 @@ export class ServerState {
   private projectInfo: ProjectInfo | null = null;
   private analysisCache: AnalysisCache | null = null;
   /** Facts from the most recent analysis (typed project model). */
-  private lastFacts: PipelineRun['facts'] | null = null;
   private lastExplanation: ExplanationOutcome = { requested: false, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0 };
   private _analysisStatus: AnalysisStatus = {
     phase: 'idle',
@@ -378,11 +377,6 @@ export class ServerState {
     };
   }
 
-  /** Typed facts from the most recent analysis, or null before the first run. */
-  getFacts(): PipelineRun['facts'] | null {
-    return this.lastFacts;
-  }
-
   /**
    * The reasoning step (one for every surface, `reasonOverAnalysis`): what
    * the model wrote for code or evidence that changed is dropped on every
@@ -459,7 +453,7 @@ export class ServerState {
         const production = await this.productionEvidence();
         const record = this.projectId ? await store.get<ProjectRecord>('projects', this.projectId) : null;
         const lookup = { chosen: record?.lookupVulnerabilities ?? undefined, byDefault: defaults.lookup_vulnerabilities === true };
-        const { run, graph } = await this.runPipeline(analyzers, previousCache?.opportunities ?? [], production.signals, lookup, defaults.keep_code !== false);
+        const { run, graph } = await this.runPipeline(analyzers, previousCache?.opportunities ?? [], production.signals, { lookup, keepCode: defaults.keep_code !== false, isRead: reasoning && llmFromEnvironment() !== null });
         await this.storeGraph(run, graph);
         // Judged now, for the model to read what stands; and settled when the reading ends, by what was decided meanwhile
         const { scope, suppressedByRule } = reconcileScopeOf(run, previousCache?.suppressions.byRule ?? {}, previousCache?.engineVersion);
@@ -508,18 +502,17 @@ export class ServerState {
   }
 
   /** The shared pipeline (facts → graph → analyzers → opportunities), its progress and its findings said as they come. */
-  private async runPipeline(analyzerIds: string[] | undefined, previous: readonly Opportunity[], signals: ProductionSignals | null, lookup: { chosen: boolean | undefined; byDefault: boolean }, keepCode: boolean): Promise<AnalysisResult> {
+  private async runPipeline(analyzerIds: string[] | undefined, previous: readonly Opportunity[], signals: ProductionSignals | null, asked: Pick<AnalysisRequest, 'lookup' | 'keepCode' | 'isRead'>): Promise<AnalysisResult> {
     const progressOf: Record<PipelineStage, number> = { extract: 10, graph: 35, analyze: 50, opportunities: 70 };
     const ruleConfig = await getRuleConfig();
-    // On its own thread: the server keeps answering (its health check too) while a large repository is analyzed
+    // In a process of its own: the server keeps answering (its health check too) while a large repository is analyzed
     const graphFile = projectGraphPath(this.projectPath!);
-    const result = await analyzeInWorker({
+    const result = await analyzeBeside({
       root: this.projectPath!,
       ...(analyzerIds && analyzerIds.length > 0 ? { analyzerIds } : {}),
       disabledRules: ruleConfig.disabled,
       ruleFeedback: ruleFeedback(previous),
-      lookup,
-      keepCode,
+      ...asked,
       signals,
       ...(projectFactCachePath(this.projectPath!) ? { factCacheFile: projectFactCachePath(this.projectPath!)! } : {}),
       // A graph in a file is written by the worker; one in memory lives on this thread and is written here
@@ -562,7 +555,6 @@ export class ServerState {
       frameworks: run.facts.frameworks,
       ai_providers: run.facts.aiProviders,
     };
-    this.lastFacts = run.facts;
   }
 
   /** The project's opportunities as they are now, with every decision made on them: those of the analysis before until a run is done. */

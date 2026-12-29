@@ -1,8 +1,8 @@
 /**
  * Waiting in the server's tests: by the clock, never by a count of tries. A
  * counted wait lasts as long as the machine is fast; under the load of the
- * whole build it ran out while an analysis (on its own worker thread, which
- * costs time to start) was still running, and the test went on as if it had
+ * whole build it ran out while an analysis (in a process of its own,
+ * which takes time to start) was still running, and the test went on as if it had
  * finished. The deadline sits inside the tests' time limit (30 s), so a wait
  * that ends without what it waited for fails, saying what it waited for.
  */

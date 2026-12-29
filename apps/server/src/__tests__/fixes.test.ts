@@ -1,6 +1,6 @@
 /**
  * A fix asked for on the server, from the request to what its page reads: a
- * real git server, a real analysis, and the rules asked on worker threads;
+ * real git server, a real analysis, and the rules asked in jobs;
  * only the model is scripted. What it writes is kept with the finding and
  * changes nothing in the repository.
  */

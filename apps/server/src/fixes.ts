@@ -29,6 +29,7 @@ import { pullRequestOf } from './fix-pull-request.js';
 import type { RulesAsked } from './fix-worker.js';
 import { HttpError } from './http-error.js';
 import { INSTANCE } from './instance.js';
+import { jobEntry, runJob } from './jobs.js';
 import { askingBudget } from './model-budget.js';
 import { analysedPathOfProject, type ProjectRecord } from './project-records.js';
 import { getRuleConfig } from './rule-config.js';
@@ -36,13 +37,12 @@ import { cloneRoot } from './security/paths.js';
 import { projectFactCachePath, type ServerState } from './state.js';
 import { store } from './store.js';
 import { betweenAnalyses } from './turns.js';
-import { runOnWorker, workerEntry } from './worker-job.js';
 
 const logger = createLogger({ context: { component: 'server:fixes' } });
 
 /** Where they are kept, by project and finding. */
 const FIXES = 'fixes';
-const WORKER_ENTRY = workerEntry('fix-worker');
+const JOB = jobEntry('fix-worker');
 /** Fixes one person may have written at the same time. */
 const AT_ONCE = 3;
 
@@ -264,7 +264,7 @@ async function written({ project, commit, opportunity, case: its }: { project: P
     const facts = projectFactCachePath(analysedPathOfProject(project));
     if (facts) await copyFile(facts, factCacheFile).catch(() => undefined); // none kept: every file is read
     const { disabled } = await getRuleConfig();
-    const asks = <T>(asked: Pick<RulesAsked, 'edits' | 'looks'> = {}): Promise<T> => betweenAnalyses(() => runOnWorker<T>(WORKER_ENTRY, {
+    const asks = <T>(asked: Pick<RulesAsked, 'edits' | 'looks'> = {}): Promise<T> => betweenAnalyses(() => runJob<T>(JOB, {
       root, commit, findingId: its.finding_id, disabledRules: disabled, factCacheFile, sides: path.join(dir, 'sides'), ...asked,
     } satisfies RulesAsked, 'Asking the rules'));
     // Its patch can hold a credential the change takes out: only what may be shown is kept

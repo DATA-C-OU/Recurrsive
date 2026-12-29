@@ -39,6 +39,26 @@ TRUST_PROXY=1`}</Code>
         </p>
       </Section>
 
+      <Section title="How much memory it needs">
+        <p>
+          4 GB is enough for all but the largest projects, and 8 GB for those too. The server itself stays under 400 MB. Each analysis is a
+          process of its own beside it, one at a time, which may use half of the machine and is given none of the server&apos;s secrets. One
+          that needs more ends alone, says so in the project&apos;s history, and the server goes on.
+        </p>
+        <Table
+          head={['Project', 'First analysis', 'Again, nothing changed', 'On disk']}
+          rows={[
+            ['320 files', '3 s, 207 MB', '1 s, 83 MB', '4 MB'],
+            ['1,356 files (Recurrsive itself)', '18 s, 450 MB', '3 s, 253 MB', '33 MB'],
+            ['18,443 files', '310 s, 2,145 MB', '54 s, 1,714 MB', '950 MB'],
+          ]}
+        />
+        <p>
+          Time and the most memory an analysis took, measured on 29 December 2026 on a machine with 4 processors and 16 GB, with 2 GB for an
+          analysis. On disk are the knowledge graph and what was read of each file, kept so that the next analysis reads only what changed.
+        </p>
+      </Section>
+
       <Section title="Configuration">
         <p>
           <code>.env.example</code> lists every setting the code reads, with its default. In production the server refuses to start when{' '}
@@ -55,6 +75,7 @@ TRUST_PROXY=1`}</Code>
             ['TRUST_PROXY', 'Reverse-proxy hops to trust for client IPs (1 behind Traefik or nginx)'],
             ['RATE_LIMIT_MAX', 'Requests per minute per client IP (default 100)'],
             ['SESSION_MAX_AGE_HOURS', 'Absolute session lifetime (default 168)'],
+            ['RECURRSIVE_MAX_JOB_MEMORY_MB', 'Memory one analysis may use (default: half of the machine, at least 2,048)'],
             ['OUTBOUND_ALLOWED_HOSTS', 'Internal hosts webhooks or git may reach (public addresses only by default)'],
             ['RECURRSIVE_LLM_API_KEY', 'Optional: a language model’s key. It answers what people ask in the dashboard, writes the fixes they ask for, and explains opportunities once an admin turns that on'],
           ].map(([v, p]) => [<code key="v">{v}</code>, p])}

@@ -6677,10 +6677,10 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   "description": "From T, pick a set of properties whose keys are in the union K",
   "type": "object",
   "properties": {
-   "id": {
+   "name": {
     "type": "string"
    },
-   "name": {
+   "id": {
     "type": "string"
    },
    "slug": {
@@ -6688,8 +6688,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    }
   },
   "required": [
-   "id",
    "name",
+   "id",
    "slug"
   ]
  },
@@ -11133,6 +11133,9 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   "description": "A place with the code kept for it, its address on the repository's host and what it is about, each when there is one.",
   "type": "object",
   "properties": {
+   "commit": {
+    "type": "string"
+   },
    "severity": {
     "type": "string",
     "enum": [
@@ -11161,9 +11164,6 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "type": "number"
    },
    "repository": {
-    "type": "string"
-   },
-   "commit": {
     "type": "string"
    },
    "way": {
@@ -13164,15 +13164,15 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "owner": {
     "type": "string"
    },
+   "name": {
+    "type": "string",
+    "description": "What it calls itself, and the site that says so when one does."
+   },
    "id": {
     "type": "string"
    },
    "createdAt": {
     "type": "string"
-   },
-   "name": {
-    "type": "string",
-    "description": "What it calls itself, and the site that says so when one does."
    },
    "opens": {
     "type": "string",
@@ -13204,9 +13204,9 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    }
   },
   "required": [
+   "name",
    "id",
    "createdAt",
-   "name",
    "opens",
    "site",
    "role",
