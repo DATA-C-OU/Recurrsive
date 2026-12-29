@@ -2,10 +2,10 @@
  * Suppressions: findings a team accepted on purpose, written in the
  * repository so they are reviewed with the code.
  *
- * - Inline, in any comment: `recurrsive-ignore <rule-id>[,<rule-id>…] -- <reason>`.
+ * - Inline, in any comment: the ignore marker <rule-id>[,<rule-id>…] -- <reason>`.
  *   After code on the same line it covers that line; on a line of its own it
  *   covers the next line of code.
- * - `.recurrsiveignore` at the root: `<rule-id>[,…] <path pattern> -- <reason>`
+ * - the ignore file at the root: `<rule-id>[,…] <path pattern> -- <reason>`
  *   per line (gitignore patterns), for findings with no line of code
  *   (package.json, YAML) or whole directories.
  *
@@ -13,20 +13,20 @@
  * nothing is reported as unused: suppressions stay honest and get cleaned up.
  */
 
-import { unknownRules } from '@recurrsive/analyzers';
-import { plural } from '@recurrsive/core';
+import { unknownRules } from '#analyzers';
+import { PRODUCT, plural } from '#core';
 import ignore from 'ignore';
 import ts from 'typescript';
 import { parseSource, scriptKindOf } from './extract/ts-parse.js';
 import { isMatchable, MAX_DOUBLE_STARS } from './extract/patterns.js';
-import type { Finding, InvalidSuppressionFact, SuppressionFact } from '@recurrsive/core';
+import type { Finding, InvalidSuppressionFact, SuppressionFact } from '#core';
 
-export const IGNORE_FILE = '.recurrsiveignore';
+export const IGNORE_FILE = PRODUCT.ignoreFile;
 
 /** The word every suppression written in a comment holds: a file without it holds none. */
-export const SUPPRESSION_MARKER = 'recurrsive-ignore';
+export const SUPPRESSION_MARKER = PRODUCT.ignoreMarker;
 /** The marker, right after a comment opener (so a mention in a string or a document is not one). */
-const MARKER = /(?:^|\s)(\/\/+|#+|\/\*+|\*|<!--|--)[ \t]*recurrsive-ignore\b/;
+const MARKER = new RegExp(`(?:^|\\s)(//+|#+|/\\*+|\\*|<!--|--)[ \\t]*${PRODUCT.ignoreMarker}\\b`);
 const RULES = /^([a-z0-9_.*-]+(?:\s*,\s*[a-z0-9_.*-]+)*)$/i;
 /** Lines that hold no code (blank, or only comment syntax). */
 const NOT_CODE = /^\s*(\/\/|#|\*|\/\*|\*\/|<!--|-->|$)/;
@@ -73,7 +73,7 @@ export function extractInlineSuppressions(file: string, content: string): { supp
     if (!at) return;
     if (SCRIPT.test(file)) {
       spans ??= literalSpans(file, content);
-      const offset = lineStart[i]! + at.index + at[0].indexOf('recurrsive-ignore');
+      const offset = lineStart[i]! + at.index + at[0].indexOf(PRODUCT.ignoreMarker);
       if (spans.some(([start, end]) => offset >= start && offset < end)) return;
     }
     const loc = { file, line: i + 1, column: at.index + 1 };
@@ -84,7 +84,7 @@ export function extractInlineSuppressions(file: string, content: string): { supp
     const reason = sep >= 0 ? body.slice(sep + 4).trim() : '';
     const rules = parseRules(sep >= 0 ? body.slice(0, sep) : body);
     const raw = text.trim().slice(0, 200);
-    if (!rules) return void invalid.push({ loc, text: raw, problem: 'Name the rule: recurrsive-ignore <rule-id> -- <reason>.' });
+    if (!rules) return void invalid.push({ loc, text: raw, problem: `Name the rule: ${PRODUCT.ignoreMarker} <rule-id> -- <reason>.` });
     if (!reason) return void invalid.push({ loc, text: raw, problem: 'Give the reason after " -- ": a suppression without one is not applied.' });
     // After code on the same line: that line. Alone: the next line of code.
     const before = text.slice(0, at.index).trim();
@@ -100,7 +100,7 @@ export function extractInlineSuppressions(file: string, content: string): { supp
   return { suppressions, invalid };
 }
 
-/** The lines of `.recurrsiveignore`. */
+/** The lines of the ignore file. */
 export function parseIgnoreFile(content: string): { suppressions: SuppressionFact[]; invalid: InvalidSuppressionFact[] } {
   const suppressions: SuppressionFact[] = [];
   const invalid: InvalidSuppressionFact[] = [];
@@ -169,7 +169,7 @@ export function applySuppressions(findings: Finding[], suppressions: Suppression
     out.push({
       ...f,
       locations: kept,
-      description: `${f.description}\n\n${plural(removed, 'location')} suppressed in the repository (recurrsive-ignore).`,
+      description: `${f.description}\n\n${plural(removed, 'location')} suppressed in the repository (${PRODUCT.ignoreMarker}).`,
       ...(Number.isFinite(occurrences) ? { metadata: { ...f.metadata, occurrences: Math.max(kept.length, occurrences - removed) } } : {}),
     });
   }

@@ -35,6 +35,7 @@ import { createServer } from '../index.js';
 import { flushEventDispatch } from '../deliveries/dispatch.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 let app: FastifyInstance;
 let dir = '';
@@ -66,9 +67,9 @@ type Recorded = { kind: string; ruleId: string; before: number; after: number; c
 const outcomesOf = async (rule: string): Promise<Recorded[]> => ((await get('/api/v1/outcomes')) as Recorded[]).filter((o) => o.ruleId === rule);
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-count-'));
+  dir = await mkdtemp(join(tmpdir(), 'count-'));
   await cp(FIXTURE, dir, { recursive: true });
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
 });

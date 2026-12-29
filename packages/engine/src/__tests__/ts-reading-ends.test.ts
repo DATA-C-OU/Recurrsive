@@ -23,12 +23,13 @@ import type { TsFileFacts } from '../extract/typescript.js';
 import { MAX_CONFIG_DEPTH, MAX_SOURCE_DEPTH } from '../extract/ts-parse.js';
 import { MAX_FOLLOWED } from '../extract/ts-object-reconstruction.js';
 import { MAX_DOUBLE_STARS } from '../extract/patterns.js';
+import { PRODUCT } from '#core';
 
 const roots: string[] = [];
 afterAll(async () => { await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true }))); });
 
 async function project(files: Record<string, string>): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-ts-reading-ends-'));
+  const root = await mkdtemp(join(tmpdir(), 'ts-reading-ends-'));
   roots.push(root);
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });
@@ -45,7 +46,7 @@ const routes = (run: AnalysisRun): string[] => run.facts.endpoints.map((e) => `$
 const notRead = (run: AnalysisRun): string[] => run.facts.stats.parseErrors.map((e) => `${e.file}: ${e.error}`);
 
 /** A small product with two routes: what must still be read when another file of the project cannot be. */
-const PRODUCT = {
+const SHOP = {
   'package.json': '{"name":"shop","private":true,"dependencies":{"express":"^4.19.0"}}',
   'src/routes.ts': lines(
     "import express from 'express';",
@@ -68,10 +69,10 @@ describe('a file the reader cannot read', () => {
       { files: { 'docker-compose.yml': lines('services:', '  web:', '    image: nginx', '    environment:', '      A: { toString: 1 }') }, named: [] },
       { files: { 'tsconfig.json': deep('[', ']') }, named: [`tsconfig.json: its data is nested more than ${MAX_CONFIG_DEPTH} levels deep`] },
       { files: { 'biome.json': deep('[', ']') }, named: [`biome.json: its data is nested more than ${MAX_CONFIG_DEPTH} levels deep`] },
-      { files: { 'src/sum.ts': `// recurrsive-ignore security.x -- a reason\nexport const sum = 1${' + 1'.repeat(20_000)};\n` }, named: [`src/sum.ts: ${TOO_DEEP}`] },
+      { files: { 'src/sum.ts': `// ${SHOP.ignoreMarker} security.x -- a reason\nexport const sum = 1${' + 1'.repeat(20_000)};\n` }, named: [`src/sum.ts: ${TOO_DEEP}`] },
     ];
     for (const { files, named } of cases) {
-      const run = await analyzed({ ...PRODUCT, ...files });
+      const run = await analyzed({ ...SHOP, ...files });
       expect(routes(run), Object.keys(files).join()).toEqual(PRODUCT_ROUTES);
       expect(notRead(run), Object.keys(files).join()).toEqual(named);
     }
@@ -83,9 +84,9 @@ describe('a file the reader cannot read', () => {
     // the routes of the product were lost while the file still counted as read
     const hostile = `export const deep = ${'('.repeat(3000)}1${')'.repeat(3000)};\n`;
     expect(() => extractTypeScript('src/a.ts', hostile)).toThrow(TOO_DEEP);
-    expect(extractTypeScript('src/routes.ts', PRODUCT['src/routes.ts']).endpoints.map((e) => e.path)).toEqual(['/users', '/orders']);
+    expect(extractTypeScript('src/routes.ts', SHOP['src/routes.ts']).endpoints.map((e) => e.path)).toEqual(['/users', '/orders']);
 
-    const run = await analyzed({ ...PRODUCT, 'src/a.ts': hostile });
+    const run = await analyzed({ ...SHOP, 'src/a.ts': hostile });
     expect(routes(run)).toEqual(PRODUCT_ROUTES);
     expect(notRead(run)).toEqual([`src/a.ts: ${TOO_DEEP}`]);
     // Named with why in what every surface says of the analysis
@@ -94,7 +95,7 @@ describe('a file the reader cannot read', () => {
 
   it('is one the parser does not finish in the time a file of its size is given', async () => {
     // sixteen kilobytes of `<,` in a .tsx held the parser a minute, and nothing bounded a parse
-    const run = await analyzed({ ...PRODUCT, 'src/held.tsx': `const a = ${'<,'.repeat(8000)};\n` });
+    const run = await analyzed({ ...SHOP, 'src/held.tsx': `const a = ${'<,'.repeat(8000)};\n` });
     expect(routes(run)).toEqual(PRODUCT_ROUTES);
     expect(notRead(run)).toEqual(['src/held.tsx: reading it took longer than the 3 s a file of its size is given']);
     // read twice, the second time with eight times the watch
@@ -103,7 +104,7 @@ describe('a file the reader cannot read', () => {
   it('keeps nothing of it for the next analysis', async () => {
     const kept = new Map<string, TsFileFacts>();
     const cache: FactCache = { has: (path) => kept.has(path), get: (path) => kept.get(path), set: (path, _content, facts) => { kept.set(path, facts); } };
-    const root = await project({ ...PRODUCT, 'src/a.ts': `export const deep = ${'('.repeat(3000)}1${')'.repeat(3000)};\n` });
+    const root = await project({ ...SHOP, 'src/a.ts': `export const deep = ${'('.repeat(3000)}1${')'.repeat(3000)};\n` });
     const facts = await extractFacts(root, { gitHistory: false, cache });
     expect(facts.stats.parseErrors.map((e) => e.file)).toEqual(['src/a.ts']);
     expect([...kept.keys()]).toEqual(['src/routes.ts']);
@@ -240,7 +241,7 @@ describe('a file made to cost the TypeScript reader', () => {
       '  list() { return []; }',
       '}',
     );
-    const run = await analyzed({ ...PRODUCT, 'src/many.controller.ts': controller('Many', 400), 'src/few.controller.ts': controller('Few', 3) });
+    const run = await analyzed({ ...SHOP, 'src/many.controller.ts': controller('Many', 400), 'src/few.controller.ts': controller('Few', 3) });
     expect(notRead(run)).toEqual([`src/many.controller.ts: its controllers lead to more than ${MAX_ROUTES.toLocaleString('en')} routes`]);
     expect(run.facts.endpoints).toHaveLength(9 + PRODUCT_ROUTES.length);
   });
@@ -266,7 +267,7 @@ describe('a project file made to cost its reader', () => {
     // each `**` more in one pattern multiplied the time by the depth of the path: ten of them and one file forty directories deep took 56 s
     const deepFile = `${times(40, (i) => `d${i}`).join('/')}/a.ts`;
     const pattern = `${'**/'.repeat(10)}x`;
-    const run = await analyzed({ ...PRODUCT, '.eslintignore': `${pattern}\nlegacy/**\n`, [deepFile]: 'export const a = 1;\n', 'legacy/old.ts': 'export const old = 1;\n' });
+    const run = await analyzed({ ...SHOP, '.eslintignore': `${pattern}\nlegacy/**\n`, [deepFile]: 'export const a = 1;\n', 'legacy/old.ts': 'export const old = 1;\n' });
     expect(routes(run)).toEqual(PRODUCT_ROUTES);
     // a pattern that can be matched still is
     const roleOf = (path: string): string | undefined => run.facts.files.find((f) => f.path === path)?.role;
@@ -276,7 +277,7 @@ describe('a project file made to cost its reader', () => {
 
   it('says a pattern of the ignore file it cannot match is not one', async () => {
     const line = (stars: number): string => `security.hardcoded-credential ${'**/'.repeat(stars)}x.ts -- written by a tool`;
-    const run = await analyzed({ ...PRODUCT, '.recurrsiveignore': lines(line(MAX_DOUBLE_STARS), line(10)), [`${times(40, (i) => `d${i}`).join('/')}/a.ts`]: 'export const a = 1;\n' });
+    const run = await analyzed({ ...SHOP, [PRODUCT.ignoreFile]: lines(line(MAX_DOUBLE_STARS), line(10)), [`${times(40, (i) => `d${i}`).join('/')}/a.ts`]: 'export const a = 1;\n' });
     expect(run.facts.suppressions.map((s) => s.loc.line)).toEqual([1]);
     expect(run.facts.invalidSuppressions.map((s) => `line ${s.loc.line}: ${s.problem}`)).toEqual([`line 2: Write the path pattern with at most ${MAX_DOUBLE_STARS} \`**\`: one with more is not applied.`]);
   });
@@ -290,7 +291,7 @@ describe('a project file made to cost its reader', () => {
       'services:',
       ...times(400, (i) => [`  s${i}:`, '    image: nginx', '    environment: *env']).flat(),
     );
-    const run = await analyzed({ ...PRODUCT, 'docker-compose.yml': compose });
+    const run = await analyzed({ ...SHOP, 'docker-compose.yml': compose });
     expect(routes(run)).toEqual(PRODUCT_ROUTES);
     expect(notRead(run)).toEqual([]);
   });
@@ -299,7 +300,7 @@ describe('a project file made to cost its reader', () => {
     // "the start of a line, then any space" also took the line breaks: every blank line was a start tried to the end of the blank run
     const blank = '\n'.repeat(40_000);
     const run = await analyzed({
-      ...PRODUCT,
+      ...SHOP,
       '.env.example': `${blank}API_URL=\n`,
       'Dockerfile': `FROM node:22\n${blank}ENV PORT=3000\n`,
       '.github/workflows/ci.yml': `on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pnpm test\n${blank}      - uses: someone/action@v1\n`,

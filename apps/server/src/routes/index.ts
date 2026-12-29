@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes
+ * @module server/routes
  *
  * Route registration aggregator. Registers every route group on the
  * Fastify app instance. Every route is part of the open-source server

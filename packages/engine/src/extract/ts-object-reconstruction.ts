@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import type { FactLocation, ObjectReconstructionFact } from '@recurrsive/core';
+import type { FactLocation, ObjectReconstructionFact } from '#core';
 import { declarationOf, functionAround, type Binding } from './ts-syntax.js';
 
 interface TypeInfo {

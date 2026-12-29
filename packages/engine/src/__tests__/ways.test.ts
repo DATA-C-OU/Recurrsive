@@ -10,8 +10,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { Finding } from '@recurrsive/core';
-import { casesOf } from '@recurrsive/opportunities';
+import type { Finding } from '#core';
+import { casesOf } from '#opportunities';
 import { analyzeChange, analyzeProject, type ProjectAnalysis } from '../index.js';
 
 const FILES: Record<string, string[]> = {
@@ -49,7 +49,7 @@ let run: ProjectAnalysis;
 const git = (...args: string[]): string => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: root, encoding: 'utf8' }).trim();
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'recurrsive-ways-'));
+  root = await mkdtemp(join(tmpdir(), 'ways-'));
   for (const [path, lines] of Object.entries(FILES)) {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), `${lines.join('\n')}\n`);

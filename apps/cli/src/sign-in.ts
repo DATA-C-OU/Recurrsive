@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/cli/sign-in
+ * @module cli/sign-in
  *
  * How the command line comes to act for a person: as any program does here.
  * It opens the dashboard, they sign in there the way they always do and say
@@ -15,6 +15,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { hostname } from 'node:os';
 import { apiPost, ApiError, plainRequest, type Login } from './config.js';
+import { PRODUCT } from '#core';
 
 /** How long a person has to answer in the browser. */
 const ANSWER_WITHIN_MS = 5 * 60_000;
@@ -35,7 +36,7 @@ async function whereToAsk(server: string): Promise<Asked | null> {
   try {
     const at = await plainRequest<Asked>(`${server}/.well-known/oauth-authorization-server`);
     // It speaks for the address it was asked at, and for no other (RFC 8414, 3.3)
-    if (at.issuer !== new URL(server).origin) throw new SignInError(`${server} answers for ${at.issuer}. Sign in there: recurrsive login ${at.issuer}`);
+    if (at.issuer !== new URL(server).origin) throw new SignInError(`${server} answers for ${at.issuer}. Sign in there: ${PRODUCT.command} login ${at.issuer}`);
     return at;
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) return null;
@@ -51,7 +52,7 @@ export async function dashboardOf(server: string): Promise<string | null> {
 
 /** What this program asks with, once: who it is, where it is answered, and what shows later that it is the one that asked. */
 async function begin(at: Asked, server: string, redirect: string) {
-  const { client_id: clientId } = await plainRequest<{ client_id: string }>(at.registration_endpoint, { client_name: `Recurrsive command line on ${hostname()}`, redirect_uris: [redirect] });
+  const { client_id: clientId } = await plainRequest<{ client_id: string }>(at.registration_endpoint, { client_name: `${PRODUCT.name} command line on ${hostname()}`, redirect_uris: [redirect] });
   const verifier = randomBytes(32).toString('base64url');
   const state = randomBytes(16).toString('base64url');
   const asks = {
@@ -60,7 +61,7 @@ async function begin(at: Asked, server: string, redirect: string) {
   };
   /** Trades the answer for what it is good for. */
   const collect = async (answer: URLSearchParams): Promise<Login> => {
-    if (answer.get('state') !== state || answer.get('iss') !== at.issuer) throw new SignInError('The answer is not to what was asked here. Run `recurrsive login` again.');
+    if (answer.get('state') !== state || answer.get('iss') !== at.issuer) throw new SignInError(`The answer is not to what was asked here. Run \`${PRODUCT.command} login\` again.`);
     if (answer.get('error')) throw new SignInError(answer.get('error') === 'access_denied' ? 'It was not allowed.' : `The server answered: ${answer.get('error')}`);
     const body = new URLSearchParams({ grant_type: 'authorization_code', code: answer.get('code') ?? '', client_id: clientId, redirect_uri: redirect, code_verifier: verifier });
     return loginOf(server, clientId, await plainRequest<Passes>(at.token_endpoint, body));
@@ -72,7 +73,7 @@ interface Passes { access_token: string; refresh_token: string; expires_in: numb
 
 const loginOf = (server: string, clientId: string, { access_token: token, refresh_token: refresh, expires_in: seconds }: Passes): Login => ({ server, token, refresh, clientId, until: Date.now() + seconds * 1000 });
 
-const page = (says: string): string => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Recurrsive</title><style>:root{color-scheme:light dark}body{font:1rem system-ui;max-width:30rem;margin:20vh auto;padding:0 1.5rem}</style><h1>${says}</h1><p>Go back to the terminal: this page can be closed.</p></html>`;
+const page = (says: string): string => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${PRODUCT.name}</title><style>:root{color-scheme:light dark}body{font:1rem system-ui;max-width:30rem;margin:20vh auto;padding:0 1.5rem}</style><h1>${says}</h1><p>Go back to the terminal: this page can be closed.</p></html>`;
 
 /** Waits on this computer for the browser to bring the answer. */
 async function listen(): Promise<{ redirect: string; answer: Promise<URLSearchParams>; close: () => void }> {
@@ -121,7 +122,7 @@ export async function signInThroughBrowser(server: string, { onAddress, pasted }
         if (!URL.canParse(address)) throw new SignInError('That is not an address. Paste all of the one the browser ended at.');
         return new URL(address).searchParams;
       })] : []),
-      new Promise<never>((_, reject) => { late = setTimeout(() => reject(new SignInError('Nobody answered within 5 minutes. Run `recurrsive login` again.')), ANSWER_WITHIN_MS); }),
+      new Promise<never>((_, reject) => { late = setTimeout(() => reject(new SignInError(`Nobody answered within 5 minutes. Run \`${PRODUCT.command} login\` again.`)), ANSWER_WITHIN_MS); }),
     ]);
     return await collect(answer);
   } finally {

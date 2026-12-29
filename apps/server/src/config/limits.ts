@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/config/limits
+ * @module server/config/limits
  *
  * The server's resource limits, each from one environment variable with a
  * default that is right without configuration. A value that is set must be a
@@ -10,7 +10,7 @@
  * so a change takes effect at the next restart and tests can set their own.
  */
 
-import { listed, LOG_LEVELS } from '@recurrsive/core';
+import { PRODUCT, listed, LOG_LEVELS } from '#core';
 
 export interface LimitSpec {
   /** The environment variable. */
@@ -27,12 +27,12 @@ export interface LimitSpec {
 
 export const LIMITS = {
   /** Model tokens (read and written) one UTC day may use, across every project. 0: no limit. */
-  llmDailyTokens: { env: 'RECURRSIVE_LLM_DAILY_TOKENS', fallback: 3_000_000, min: 0, what: 'model tokens per UTC day (0: no limit)' },
+  llmDailyTokens: { env: PRODUCT.setting('LLM_DAILY_TOKENS'), fallback: 3_000_000, min: 0, what: 'model tokens per UTC day (0: no limit)' },
   /** Analyses waiting behind the running one (people's, schedules', pushes'). */
-  maxQueuedAnalyses: { env: 'RECURRSIVE_MAX_QUEUED_ANALYSES', fallback: 20, min: 1, what: 'analyses waiting for their turn' },
+  maxQueuedAnalyses: { env: PRODUCT.setting('MAX_QUEUED_ANALYSES'), fallback: 20, min: 1, what: 'analyses waiting for their turn' },
   /** Minutes one job (an analysis, the rules asked about a fix) may run before it is stopped. */
   maxJobMinutes: {
-    env: 'RECURRSIVE_MAX_JOB_MINUTES',
+    env: PRODUCT.setting('MAX_JOB_MINUTES'),
     fallback: 30,
     min: 1,
     // A timer holds at most 2^31 - 1 ms, about 24.8 days: past it Node runs the timer at once.
@@ -40,15 +40,15 @@ export const LIMITS = {
     what: 'minutes an analysis may run',
   },
   /** Memory one job may use, in megabytes. 0: half of what the machine or the container has, and 2,048 at least (jobs.ts). */
-  maxJobMemoryMb: { env: 'RECURRSIVE_MAX_JOB_MEMORY_MB', fallback: 0, min: 0, what: 'megabytes of memory an analysis may use (0: half of the machine\'s)' },
+  maxJobMemoryMb: { env: PRODUCT.setting('MAX_JOB_MEMORY_MB'), fallback: 0, min: 0, what: 'megabytes of memory an analysis may use (0: half of the machine\'s)' },
   /** Size of a cloned repository's checkout, in megabytes (without .git). */
-  maxRepositoryMb: { env: 'RECURRSIVE_MAX_REPOSITORY_MB', fallback: 2048, min: 1, what: 'megabytes of a cloned repository' },
+  maxRepositoryMb: { env: PRODUCT.setting('MAX_REPOSITORY_MB'), fallback: 2048, min: 1, what: 'megabytes of a cloned repository' },
   /** Files in a cloned repository's checkout (without .git). */
-  maxRepositoryFiles: { env: 'RECURRSIVE_MAX_REPOSITORY_FILES', fallback: 200_000, min: 1, what: 'files of a cloned repository' },
+  maxRepositoryFiles: { env: PRODUCT.setting('MAX_REPOSITORY_FILES'), fallback: 200_000, min: 1, what: 'files of a cloned repository' },
   /** Event stream connections open at once for one account. */
-  maxSocketsPerAccount: { env: 'RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT', fallback: 20, min: 1, what: 'event stream connections per account' },
+  maxSocketsPerAccount: { env: PRODUCT.setting('MAX_SOCKETS_PER_ACCOUNT'), fallback: 20, min: 1, what: 'event stream connections per account' },
   /** Event stream connections open at once on the server. */
-  maxSockets: { env: 'RECURRSIVE_MAX_SOCKETS', fallback: 1000, min: 1, what: 'event stream connections on the server' },
+  maxSockets: { env: PRODUCT.setting('MAX_SOCKETS'), fallback: 1000, min: 1, what: 'event stream connections on the server' },
 } as const satisfies Record<string, LimitSpec>;
 
 export type LimitName = keyof typeof LIMITS;

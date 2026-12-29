@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/opportunities/inbox
+ * @module opportunities/inbox
  *
  * What to do now. Every opportunity that asks something, or that the latest
  * analysis closed, once: in the first section it fits, in the order they are
@@ -8,8 +8,8 @@
  * this, so "what is next" has one answer.
  */
 
-import type { GateHit, KeptCode, Opportunity, OpportunityStatus, Severity } from '@recurrsive/core';
-import { CHECK_YOURSELF, inTextOrder, placeLine } from '@recurrsive/core';
+import type { GateHit, KeptCode, Opportunity, OpportunityStatus, Severity } from '#core';
+import { CHECK_YOURSELF, inTextOrder, placeLine } from '#core';
 import { rankingOf, rankOpportunities, SEVERITY_WEIGHT, type Ranking } from './ranking.js';
 import { isClosed } from './status.js';
 

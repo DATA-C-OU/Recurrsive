@@ -23,6 +23,7 @@ import { analysedPathOfProject, type ProjectRecord } from '../project-records.js
 import { closeQueuedDeliveries, recordDelivery } from '../push-hook.js';
 import { store } from '../store.js';
 import { waitWhile } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 let app: FastifyInstance;
@@ -41,9 +42,9 @@ async function gitHostGone(until: () => Promise<unknown>): Promise<void> {
 }
 
 beforeAll(async () => {
-  base = await mkdtemp(join(tmpdir(), 'recurrsive-asked-again-'));
+  base = await mkdtemp(join(tmpdir(), 'asked-again-'));
   for (const name of ['one', 'two', 'scheduled']) await cp(FIXTURE, join(base, name), { recursive: true });
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
   hanging = createHttpServer(() => undefined);

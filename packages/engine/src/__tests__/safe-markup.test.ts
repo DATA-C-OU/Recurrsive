@@ -17,7 +17,7 @@ afterAll(async () => { for (const root of roots) await rm(root, { recursive: tru
 
 /** The lines of a project the rule finds, each with its severity. */
 async function found(files: Record<string, string[]>): Promise<string[]> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-markup-'));
+  const root = await mkdtemp(join(tmpdir(), 'markup-'));
   roots.push(root);
   for (const [path, lines] of Object.entries({ 'package.json': ['{ "name": "page", "version": "1.0.0", "private": true }'], ...files })) {
     await mkdir(dirname(join(root, path)), { recursive: true });

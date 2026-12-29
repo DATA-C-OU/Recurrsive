@@ -1,6 +1,6 @@
 /** What the conditions of a Go file say of its values, for ./conditions.ts: the checks that are known, and how they are written. */
 
-import type { CarriedValue } from '@recurrsive/core';
+import type { CarriedValue } from '#core';
 import { WHOLE_HOST, isFree, isFromElsewhere, isPlainPattern } from './carried-values.js';
 import type { Check, Conditions } from './conditions.js';
 import type { Given, GoScopes } from './go-scopes.js';

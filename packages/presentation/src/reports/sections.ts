@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/presentation/reports/sections
+ * @module presentation/reports/sections
  *
  * The parts of a report a surface may ask for alone (an export of the
  * health only, say). The brief belongs to the opportunities: it is about

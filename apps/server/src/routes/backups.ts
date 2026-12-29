@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/backups
+ * @module server/routes/backups
  *
  * Backups of the server's state, taken while it runs (see ../backup.ts).
  *

@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/state
+ * @module server/state
  *
  * What the server holds of one project: its knowledge graph, its
  * opportunities, its last analysis and the runs before it, and the running
@@ -9,15 +9,15 @@
  */
 
 import * as path from 'node:path';
-import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
-import { InvalidTransitionError, NothingToUndoError, OpportunityManager, OpportunityNotFoundError } from '@recurrsive/opportunities';
-import { llmFromEnvironment, reasonOverAnalysis, type ReasoningInput } from '@recurrsive/reasoning';
-import type { BriefSource, ReasoningRecord } from '@recurrsive/reasoning';
-import { describeCoverage, reconcileScopeOf, healthIndex, healthOfWeight, scoreFindings, sizeFactor, SEVERITY_WEIGHT, storedCoverage, type AnalysisCoverage, type ProductionSignals, type SuppressedLocation } from '@recurrsive/engine';
+import { createGraphClient, type ExtendedGraphClient } from '#graph';
+import { InvalidTransitionError, NothingToUndoError, OpportunityManager, OpportunityNotFoundError } from '#opportunities';
+import { llmFromEnvironment, reasonOverAnalysis, type ReasoningInput } from '#reasoning';
+import type { BriefSource, ReasoningRecord } from '#reasoning';
+import { describeCoverage, reconcileScopeOf, healthIndex, healthOfWeight, scoreFindings, sizeFactor, SEVERITY_WEIGHT, storedCoverage, type AnalysisCoverage, type ProductionSignals, type SuppressedLocation } from '#engine';
 import { analyzeBeside } from './analysis-job.js';
 import type { AnalysisRequest, AnalysisResult, RunGraph, ServedRun as PipelineRun } from './analysis-messages.js';
 import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
-import { judgeRun, ruleFeedback, settleRun, CLOSED_STATUSES, type Outcome } from '@recurrsive/opportunities';
+import { judgeRun, ruleFeedback, settleRun, CLOSED_STATUSES, type Outcome } from '#opportunities';
 import { addToLedger, keptRuns } from './run-history.js';
 import { getRuleConfig } from './rule-config.js';
 import { analysedPathOfProject, upsertProjectForAnalysis, type ProjectRecord } from './project-records.js';
@@ -25,7 +25,7 @@ import { createHash } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { getAnalysisSettings, type AnalysisSettings } from './analysis-settings.js';
 import { budgetedAdapter } from './model-budget.js';
-import type { PipelineStage } from '@recurrsive/engine';
+import type { PipelineStage } from '#engine';
 import type {
   Finding,
   GateRulesInForce,
@@ -35,10 +35,10 @@ import type {
   ProjectInfo,
   ProjectFacts,
   OpportunityStatus,
-} from '@recurrsive/core';
-import { createLogger, generateId, nowISO, plural, type CodeSource, counted, Laps } from '@recurrsive/core';
+} from '#core';
+import { createLogger, generateId, nowISO, plural, type CodeSource, counted, Laps } from '#core';
 import { emit, type WSEvent } from './events/bus.js';
-import { store } from './store.js';
+import { store, storeFile } from './store.js';
 import { keptCodeOf, saveKeptCode } from './kept-code.js';
 import { keepStanding } from './standings.js';
 
@@ -227,7 +227,7 @@ export interface AnalysisCache {
 export function graphDbPath(): string {
   if (process.env['GRAPH_DB_PATH']) return process.env['GRAPH_DB_PATH'];
   if (process.env['NODE_ENV'] === 'test') return ':memory:';
-  const storePath = process.env['DATABASE_PATH'] ?? './data/recurrsive.db';
+  const storePath = storeFile();
   return storePath === ':memory:' ? ':memory:' : path.join(path.dirname(storePath), 'graph.db');
 }
 
@@ -250,7 +250,7 @@ export function projectFactCachePath(projectPath: string): string | undefined {
 }
 
 /** The health index is the engine's (one formula for every surface). */
-export { scoreFindings, dimensionScore, HEALTH_DIMENSIONS } from '@recurrsive/engine';
+export { scoreFindings, dimensionScore, HEALTH_DIMENSIONS } from '#engine';
 
 /**
  * Centralized state container for the Fastify API server.
@@ -382,7 +382,7 @@ export class ServerState {
    * the model wrote for code or evidence that changed is dropped on every
    * run; when the run asks for it, every open opportunity is explained, its
    * verdicts are debated against more of the repository, and the analysis is
-   * briefed, reusing what still stands. Requires RECURRSIVE_LLM_API_KEY;
+   * briefed, reusing what still stands. Requires LLM_API_KEY;
    * without it the analysis still completes and the run records why nothing
    * was written. The model is asked only within the day's budget
    * (`model-budget.ts`): past it, the remaining calls are not made and the
@@ -404,7 +404,7 @@ export class ServerState {
       this.updateStatus('reasoning', from + Math.round((span * done) / Math.max(1, of)), `${detail}…`);
       this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'reasoning', detail, phase: 'reasoning', done, total: of } });
     };
-    // Every model call of the step goes through today's budget (RECURRSIVE_LLM_DAILY_TOKENS)
+    // Every model call of the step goes through today's budget (LLM_DAILY_TOKENS)
     const configured = requested ? llmFromEnvironment() : null;
     const llm = configured ? { adapter: await budgetedAdapter(configured.adapter), model: configured.model } : null;
     if (llm) {
@@ -459,7 +459,7 @@ export class ServerState {
         // Judged now, for the model to read what stands; and settled when the reading ends, by what was decided meanwhile
         const { scope, suppressedByRule } = reconcileScopeOf(run, previousCache?.suppressions.byRule ?? {}, previousCache?.engineVersion);
         const judged = judgeRun(this.latestOpportunities(previousCache), run.opportunities, nowISO(), scope);
-        laps.begin('the model');
+        laps.begin('the explanations');
         const read = await this.readOpportunities(run, judged.opportunities, previousCache, reasoning);
         laps.begin('keeping the results');
         // From here to the run being the project's, nothing waits: no decision can fall between the two

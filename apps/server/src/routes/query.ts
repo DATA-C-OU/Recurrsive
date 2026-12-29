@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/query
+ * @module server/routes/query
  *
  * How every route reads what it is sent, its query string and its body: it
  * declares what it takes, and nothing else is accepted. A name a route does
@@ -18,7 +18,7 @@
  */
 
 import type { FastifyInstance, RouteOptions } from 'fastify';
-import { OpportunityCategorySchema, OpportunityStatusSchema, SeveritySchema } from '@recurrsive/core';
+import { OpportunityCategorySchema, OpportunityStatusSchema, SeveritySchema } from '#core';
 
 type JsonSchema = Readonly<Record<string, unknown>>;
 

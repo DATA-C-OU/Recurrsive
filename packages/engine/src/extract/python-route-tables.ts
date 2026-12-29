@@ -5,7 +5,7 @@
  * rows; a framework that writes routes another way is a row here.
  */
 
-import type { HttpFramework } from '@recurrsive/core';
+import type { HttpFramework } from '#core';
 
 export const HTTP = 'get|post|put|patch|delete|head|options';
 const METHODS = HTTP.split('|');

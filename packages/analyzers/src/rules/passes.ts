@@ -10,7 +10,7 @@
  * one that is not there is not known.
  */
 
-import type { EndpointFact, PassedFact, ProjectFacts, SymbolFact } from '@recurrsive/core';
+import type { EndpointFact, PassedFact, ProjectFacts, SymbolFact } from '#core';
 import { viewsOf } from './framework.js';
 import type { FactIndex, Rule } from './framework.js';
 import { purposeOf } from './package-purposes.js';

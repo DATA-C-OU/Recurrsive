@@ -1,5 +1,5 @@
 /**
- * `recurrsive change` through the real program, on a real git repository:
+ * `change` through the real program, on a real git repository:
  * exit code 0 when the change passes, 2 when it does not, 1 when it cannot be
  * judged; the same report as text, JSON and Markdown; the base analyzed once.
  */
@@ -10,13 +10,14 @@ import { cp, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { runCli as run } from '../helpers/run-cli.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../../packages/engine/src/__tests__/fixtures/sample-app');
 let root: string;
 let dir: string;
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'recurrsive-cli-change-'));
+  root = await mkdtemp(join(tmpdir(), 'cli-change-'));
   dir = join(root, 'sample-app');
   await cp(FIXTURE, dir, { recursive: true });
   const env = { ...process.env, GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'fixture@example.invalid', GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid' };
@@ -30,7 +31,7 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-describe('recurrsive change', () => {
+describe('change', () => {
   it('passes a change that fixes and introduces nothing, and keeps the base\'s analysis', async () => {
     await rm(join(dir, 'app.py'));
     const text = await run(dir, 'change', dir, '--base', 'HEAD');
@@ -40,7 +41,7 @@ describe('recurrsive change', () => {
     expect(text.output).toMatch(/This change introduces no finding and fixes \d+ findings\. It passes\./);
     // The base was analyzed once and kept by commit and rules
     // Kept for the next time, and out of git's sight: it is no part of what the change does
-    expect((await readdir(join(dir, '.recurrsive', 'commits'))).sort()).toEqual(['.gitignore', expect.stringMatching(/^[0-9a-f]{32}\.json$/)]);
+    expect((await readdir(join(dir, PRODUCT.folder, 'commits'))).sort()).toEqual(['.gitignore', expect.stringMatching(/^[0-9a-f]{32}\.json$/)]);
 
     const json = await run(dir, 'change', dir, '--base', 'HEAD', '--json');
     expect(JSON.parse(json.output)).toMatchObject({ verdict: 'pass', introduced: [], base: { ref: 'HEAD' } });

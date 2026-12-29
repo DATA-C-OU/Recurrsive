@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Entity, EntityType } from '@recurrsive/core';
+import type { Entity, EntityType } from '#core';
 import { createSqliteClient, type SqliteGraphClient } from '../../providers/sqlite.js';
 import * as parts from '../../parts.js';
 

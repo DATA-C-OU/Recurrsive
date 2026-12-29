@@ -1,6 +1,6 @@
 /**
  * What a failure is to the person at the terminal: the machine's refusal in
- * words, a defect of Recurrsive's with its trace. Run as a user who does not
+ * words, a defect of the product's with its trace. Run as a user who does not
  * own the project, the whole of it is checked on the images
  * (`node scripts/images.mjs check`), where such a user exists.
  */
@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { failureOf } from '../output/failure.js';
 import { writable } from '../local/project-dir.js';
+import { PRODUCT } from '#core';
 
 /** An error as Node gives it when the system refuses a call on a path. */
 const refused = (code: string, words: string, syscall: string, path: string): Error =>
@@ -19,9 +20,9 @@ const refused = (code: string, words: string, syscall: string, path: string): Er
 
 describe('a failure, as the person meets it', () => {
   it('says a directory that may not be written in words, with what to do and no trace', () => {
-    const failure = failureOf(refused('EACCES', 'permission denied', 'mkdir', '/repo/.recurrsive'));
+    const failure = failureOf(refused('EACCES', 'permission denied', 'mkdir', `/repo/${PRODUCT.folder}`));
     expect(failure.defect).toBe(false);
-    expect(failure.message).toBe('Permission denied: /repo/.recurrsive');
+    expect(failure.message).toBe(`Permission denied: /repo/${PRODUCT.folder}`);
     const said = failure.detail.join('\n');
     expect(said).toContain('a user who may write there');
     expect(said).toContain('docker run --user "$(id -u):$(id -g)"');
@@ -42,7 +43,7 @@ describe('a failure, as the person meets it', () => {
   });
 
   it('keeps the trace of anything else: a defect is reported with it', async () => {
-    const missing = await open(join(tmpdir(), 'recurrsive-no-such-file-here'), 'r').catch((err: unknown) => err);
+    const missing = await open(join(tmpdir(), 'no-such-file-here'), 'r').catch((err: unknown) => err);
     const system = failureOf(missing);
     expect(system.defect).toBe(true);
     expect(system.message).toContain('ENOENT');
@@ -58,7 +59,7 @@ describe('a failure, as the person meets it', () => {
 describe('whether what a command keeps can be written', () => {
   const dirs: string[] = [];
   const project = (): string => {
-    const dir = mkdtempSync(join(tmpdir(), 'recurrsive-writable-'));
+    const dir = mkdtempSync(join(tmpdir(), 'writable-'));
     dirs.push(dir);
     return dir;
   };
@@ -68,10 +69,10 @@ describe('whether what a command keeps can be written', () => {
 
   it('accepts a directory that exists and one that can be created under it, and creates nothing', async () => {
     const dir = project();
-    mkdirSync(join(dir, '.recurrsive'));
-    await expect(writable(join(dir, '.recurrsive'))).resolves.toBeUndefined();
+    mkdirSync(join(dir, PRODUCT.folder));
+    await expect(writable(join(dir, PRODUCT.folder))).resolves.toBeUndefined();
     const fresh = project();
-    await expect(writable(join(fresh, 'out', 'deep', '.recurrsive'))).resolves.toBeUndefined();
+    await expect(writable(join(fresh, 'out', 'deep', PRODUCT.folder))).resolves.toBeUndefined();
     expect(() => writeFileSync(join(fresh, 'out', 'file'), '')).toThrow(/ENOENT/);
   });
 });

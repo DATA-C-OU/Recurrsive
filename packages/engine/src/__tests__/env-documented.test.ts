@@ -18,7 +18,7 @@ const roots: string[] = [];
 afterAll(async () => { await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true }))); });
 
 async function repository(files: Record<string, string>): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-env-'));
+  const root = await mkdtemp(join(tmpdir(), 'env-'));
   roots.push(root);
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });

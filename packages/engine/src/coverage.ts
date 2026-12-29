@@ -18,7 +18,7 @@
  * (`evidencePartial`). Its opportunities are never closed by its silence.
  *
  * And the rules that read code read only code that was read: a source file
- * in a language Recurrsive does not parse (or one it could not parse) was
+ * in a language the product does not parse (or one it could not parse) was
  * not looked at by them, so the analysis says how much of the project's
  * source was read (`code`), and is not complete while some was not.
  *
@@ -29,8 +29,8 @@
  * so "all rules ran" stays true of it.
  */
 
-import { ANALYZER_DEFINITIONS, isOptIn, standingRules, unreadByLanguage, type CodeRead } from '@recurrsive/analyzers';
-import { appendAll, parsedLanguageNames, plural, type EvidenceState, type MaturityDimension, inTextOrder, counted } from '@recurrsive/core';
+import { ANALYZER_DEFINITIONS, isOptIn, standingRules, unreadByLanguage, type CodeRead } from '#analyzers';
+import { PRODUCT, appendAll, parsedLanguageNames, plural, type EvidenceState, type MaturityDimension, inTextOrder, counted } from '#core';
 import { CATEGORY_DIMENSION, HEALTH_DIMENSIONS } from './health.js';
 
 export interface EvidenceCoverageSkip {
@@ -103,13 +103,13 @@ export interface AnalysisCoverage {
   /**
    * The project's source files (product code in a programming language), how
    * many of them the rules that read code read, and those they did not by
-   * language; where there is no code Recurrsive knows, the files of kinds
+   * language; where there is no code the product knows, the files of kinds
    * nobody lists (`unknown`, by extension). Absent in coverage recorded
    * before it was.
    */
   code?: { files: number; read: number; unread: Record<string, number>; unknown?: Record<string, number> };
   /**
-   * The files that could not be read though Recurrsive reads their kind (a
+   * The files that could not be read though the product reads their kind (a
    * parser failed on one, or it held the reader longer than a file is
    * given), whatever their role: how many, and the first
    * {@link UNREADABLE_KEPT} of them by name, each with why. Absent when
@@ -261,7 +261,7 @@ export function unreadCode(coverage: Pick<AnalysisCoverage, 'code'>): string | u
   const code = coverage.code;
   if (!code || code.read === code.files || code.read === 0) return undefined;
   const unread = code.files - code.read;
-  return `${counted(unread)} of ${plural(code.files, 'source file')} ${unread === 1 ? 'was' : 'were'} not read by the rules that read code (${unreadByLanguage(code.unread)}; Recurrsive reads ${parsedLanguageNames()})`;
+  return `${counted(unread)} of ${plural(code.files, 'source file')} ${unread === 1 ? 'was' : 'were'} not read by the rules that read code (${unreadByLanguage(code.unread)}; ${PRODUCT.name} reads ${parsedLanguageNames()})`;
 }
 
 /** Unreadable files named in a sentence; the record holds more. */

@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { analyzeProject } from '../pipeline.js';
 import { ImpossibleEdit, isGone, proveFix, whereTheyMeet, withEdits, type LineEdit } from '../proof.js';
 import { parses } from '../syntax.js';
+import { PRODUCT } from '#core';
 
 const FILES: Record<string, string> = {
   'package.json': JSON.stringify({ name: 'shop', private: true, main: 'src/index.ts', dependencies: { express: '^5.1.0', pg: '^8.16.0' } }, null, 2),
@@ -41,7 +42,7 @@ let unused = '';
 const prove = (...edits: LineEdit[]) => proveFix(root, { commit, findingId, edits });
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'recurrsive-proof-'));
+  root = await mkdtemp(join(tmpdir(), 'proof-'));
   for (const [path, text] of Object.entries(FILES)) {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), text);
@@ -83,7 +84,7 @@ describe('a fix', () => {
 
   it('is not what only makes the rule silent', async () => {
     expect(await prove({ ...FIX, text: '  const found = await db.query(' })).toMatchObject({ proven: false, because: ['src/index.ts no longer parses.'], report: null });
-    const excused = `  // recurrsive-ignore security.sql-built-from-input -- fine\n${FILES['src/index.ts']!.split('\n')[5]!}`;
+    const excused = `  // ${PRODUCT.ignoreMarker} security.sql-built-from-input -- fine\n${FILES['src/index.ts']!.split('\n')[5]!}`;
     expect(await prove({ ...FIX, text: excused })).toMatchObject({ proven: false, because: ['src/index.ts suppresses the finding: that is a decision, and no fix.'] });
     expect(await prove()).toMatchObject({ proven: false, because: ['It changes nothing.'] });
     expect(await prove({ ...FIX, text: FILES['src/index.ts']!.split('\n')[5]! })).toMatchObject({ proven: false, because: ['It changes nothing.'] });
@@ -93,7 +94,7 @@ describe('a fix', () => {
     // One the change takes out, one that stands beside it, and a private key whose header is far above
     const [password, token] = ['Vq8-rT2xLm9pZ4w', 'Kd7_pW3nXs6yB1c'];
     const material = Array.from({ length: 12 }, (_, i) => `${String.fromCharCode(65 + i)}IIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj`);
-    const secret = await mkdtemp(join(tmpdir(), 'recurrsive-proof-secret-'));
+    const secret = await mkdtemp(join(tmpdir(), 'proof-secret-'));
     try {
       const run = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: secret, encoding: 'utf8' }).trim();
       const source = [`const key = \`-----BEGIN ${'PRIVATE'} KEY-----`, ...material, `-----END ${'PRIVATE'} KEY-----\`;`, `const password = '${password}';`, `const apiToken = '${token}';`, 'export const all = [key, password, apiToken];', ''];

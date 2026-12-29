@@ -1,11 +1,11 @@
 /**
- * @module @recurrsive/core
+ * @module core
  *
  * Core type system, Zod schemas, utilities, and constants for the
- * Recurrsive packages.
+ * packages.
  *
  * This package contains no runtime logic beyond utilities — it is the
- * shared vocabulary that all other Recurrsive packages depend on.
+ * shared vocabulary that all other packages depend on.
  *
  * @packageDocumentation
  */
@@ -132,8 +132,8 @@ export {
   type GateRulesInForce,
   type GateVerdict,
   // Config
-  RecurrsiveConfigSchema,
-  type RecurrsiveConfig,
+  ProjectConfigSchema,
+  type ProjectConfig,
 } from './types/index.js';
 export type * from './types/facts.js';
 export type { Judged, RuleFeedback } from './utils/calibration.js';
@@ -176,7 +176,7 @@ export {
   stableId,
   calibratedPrecision,
   judgedPrecision,
-  RECURRSIVE_ID_NAMESPACE,
+  ID_NAMESPACE,
   nowISO,
   formatRunTime,
   listed,
@@ -215,7 +215,7 @@ export {
   type LogLevel,
   type LogEntry,
   type LoggerOptions,
-  RecurrsiveError,
+  ProductError,
   ReasoningError,
   GraphError,
   ConfigError,
@@ -235,12 +235,15 @@ export {
   isItem,
   leftAfterReading,
   knownName,
-  PRODUCT_SITE,
   rulePage,
   namesOf,
   type KnownName,
   canonicalRepository,
 } from './utils/index.js';
+
+// ─── The product's name ──────────────────────────────────────────────────────
+
+export { PRODUCT, productOf, type Said } from './product.js';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 

@@ -4,7 +4,7 @@
  * server holds the repository). An analyst cannot ask for the model's
  * reasoning while the admin's setting has it off; the day's tokens, counted
  * as each model call answers, are capped by
- * RECURRSIVE_LLM_DAILY_TOKENS: past it the model is not asked, the analysis
+ * LLM_DAILY_TOKENS: past it the model is not asked, the analysis
  * still completes and its record says why.
  */
 
@@ -24,6 +24,7 @@ import { LimitConfigError, limitProblems } from '../config/limits.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
 import { waitWhile } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 let app: FastifyInstance;
 let git: GitServer;
@@ -70,22 +71,22 @@ beforeAll(async () => {
     });
   });
   await new Promise<void>((r) => model.listen(0, '127.0.0.1', r));
-  process.env['RECURRSIVE_LLM_PROVIDER'] = 'anthropic';
-  process.env['RECURRSIVE_LLM_BASE_URL'] = `http://127.0.0.1:${(model.address() as AddressInfo).port}`;
-  process.env['RECURRSIVE_LLM_API_KEY'] = 'test-key';
+  process.env[PRODUCT.setting('LLM_PROVIDER')] = 'anthropic';
+  process.env[PRODUCT.setting('LLM_BASE_URL')] = `http://127.0.0.1:${(model.address() as AddressInfo).port}`;
+  process.env[PRODUCT.setting('LLM_API_KEY')] = 'test-key';
   git = await startGitServer({ 'src/token.ts': 'export const token = Math.random().toString(36);\n', 'package.json': JSON.stringify({ name: 'spend-app', private: true }) });
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
 });
 
 afterEach(() => {
-  delete process.env['RECURRSIVE_LLM_DAILY_TOKENS'];
+  delete process.env[PRODUCT.setting('LLM_DAILY_TOKENS')];
 });
 
 afterAll(async () => {
-  delete process.env['RECURRSIVE_LLM_API_KEY'];
-  delete process.env['RECURRSIVE_LLM_BASE_URL'];
-  delete process.env['RECURRSIVE_LLM_PROVIDER'];
+  delete process.env[PRODUCT.setting('LLM_API_KEY')];
+  delete process.env[PRODUCT.setting('LLM_BASE_URL')];
+  delete process.env[PRODUCT.setting('LLM_PROVIDER')];
   await app.close();
   await git.close();
   model.closeAllConnections();
@@ -143,7 +144,7 @@ describe('the daily model budget', () => {
 
   it('once spent, the model is not asked: the analysis completes and its record says why and when the budget renews', async () => {
     const used = await modelTokensUsedToday();
-    process.env['RECURRSIVE_LLM_DAILY_TOKENS'] = String(used);
+    process.env[PRODUCT.setting('LLM_DAILY_TOKENS')] = String(used);
     await git.commit({ 'src/token.ts': 'export const token = Math.random().toString(16);\n' }, 'hex token');
     const before = calls;
     const spent = await analyze(admin, true);
@@ -154,8 +155,8 @@ describe('the daily model budget', () => {
     });
   });
 
-  it('with RECURRSIVE_LLM_DAILY_TOKENS=0 there is no limit', async () => {
-    process.env['RECURRSIVE_LLM_DAILY_TOKENS'] = '0';
+  it('with LLM_DAILY_TOKENS=0 there is no limit', async () => {
+    process.env[PRODUCT.setting('LLM_DAILY_TOKENS')] = '0';
     await git.commit({ 'src/token.ts': 'export const token = Math.random().toString(32);\n' }, 'base 32');
     const before = calls;
     const free = await analyze(admin, true);
@@ -164,14 +165,14 @@ describe('the daily model budget', () => {
   });
 
   it('a value that is not a whole number stops the server at boot, naming the variable', async () => {
-    expect(limitProblems({ RECURRSIVE_LLM_DAILY_TOKENS: 'lots' })).toEqual(['RECURRSIVE_LLM_DAILY_TOKENS must be a whole number (model tokens per UTC day (0: no limit)); it is "lots"']);
-    expect(limitProblems({ RECURRSIVE_LLM_DAILY_TOKENS: '-5' })).toHaveLength(1);
-    expect(limitProblems({ RECURRSIVE_LLM_DAILY_TOKENS: '0' })).toEqual([]);
-    expect(limitProblems({ RECURRSIVE_LLM_DAILY_TOKENS: '' })).toEqual([]);
+    expect(limitProblems({ [PRODUCT.setting('LLM_DAILY_TOKENS')]: 'lots' })).toEqual([`${PRODUCT.setting('LLM_DAILY_TOKENS')} must be a whole number (model tokens per UTC day (0: no limit)); it is "lots"`]);
+    expect(limitProblems({ [PRODUCT.setting('LLM_DAILY_TOKENS')]: '-5' })).toHaveLength(1);
+    expect(limitProblems({ [PRODUCT.setting('LLM_DAILY_TOKENS')]: '0' })).toEqual([]);
+    expect(limitProblems({ [PRODUCT.setting('LLM_DAILY_TOKENS')]: '' })).toEqual([]);
     // What the log says is a choice of four
     expect(limitProblems({ LOG_LEVEL: 'warn' })).toEqual([]);
     expect(limitProblems({ LOG_LEVEL: 'quiet' })).toEqual(['LOG_LEVEL must be debug, info, warn or error; it is "quiet"']);
-    process.env['RECURRSIVE_LLM_DAILY_TOKENS'] = '3e6';
+    process.env[PRODUCT.setting('LLM_DAILY_TOKENS')] = '3e6';
     await expect(createServer({ logger: false })).rejects.toThrow(LimitConfigError);
   });
 });

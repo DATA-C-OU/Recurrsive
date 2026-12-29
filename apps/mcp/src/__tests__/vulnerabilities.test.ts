@@ -41,7 +41,7 @@ async function callTool(name: string, args: Record<string, unknown> = {}): Promi
 }
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-mcp-vulns-'));
+  dir = await mkdtemp(join(tmpdir(), 'mcp-vulns-'));
   await mkdir(join(dir, 'src'));
   await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'shop', version: '1.0.0', private: true, dependencies: { lodash: '^4.17.20' } }, null, 2));
   await writeFile(join(dir, 'package-lock.json'), JSON.stringify({

@@ -2,8 +2,8 @@
  * Built-in analyzers: each groups the rules of one domain.
  */
 
-import type { Analyzer } from '@recurrsive/core';
-import { judgedPrecision } from '@recurrsive/core';
+import type { Analyzer } from '#core';
+import { judgedPrecision } from '#core';
 import { RuleAnalyzer, isOptIn } from './framework.js';
 import { JUDGED } from './judged.js';
 import type { Rule } from './framework.js';

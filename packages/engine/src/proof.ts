@@ -12,7 +12,7 @@
 
 import { readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { basename, isAbsolute, join } from 'node:path';
-import { addUnder, plural } from '@recurrsive/core';
+import { addUnder, plural } from '#core';
 import { atCommit } from './at-commit.js';
 import { analyzeChange, changeLine, commitAnalysis, leadsNowhereLine, type ChangeOptions, type ChangeReport } from './change.js';
 import { linesAsShown } from './checkout.js';

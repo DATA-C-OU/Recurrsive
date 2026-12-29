@@ -17,9 +17,10 @@ import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
 import { projects } from '../project-states.js';
 import { MAX_NEIGHBORS } from '../routes/graph.js';
-import type { Entity, Relationship } from '@recurrsive/core';
+import type { Entity, Relationship } from '#core';
 import { signIn } from './helpers/sign-in.js';
 import { waitWhile } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 const admin = { authorization: `Bearer ${(await signIn('admin', 'graph-admin')).token}` };
@@ -34,9 +35,9 @@ const entity = (n: number): Entity => ({ id: id(n), type: 'function', name: `f${
 const rel = (n: number, from: number, to: number): Relationship => ({ id: id(5_000_000 + n), type: 'calls', source_id: id(from), target_id: id(to), properties: {}, confidence: 1, source: 'test', created_at: NOW, updated_at: NOW });
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-graph-'));
+  dir = await mkdtemp(join(tmpdir(), 'graph-'));
   await cp(FIXTURE, dir, { recursive: true });
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
   const started = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { path: dir } });
@@ -203,7 +204,7 @@ describe('the graph as a file', () => {
     const res = await file('json');
     expect(res.statusCode, res.body.slice(0, 300)).toBe(200);
     expect(res.headers['content-type']).toContain('application/json');
-    expect(res.headers['content-disposition']).toMatch(/^attachment; filename="recurrsive-graph-.+\.json"$/);
+    expect(res.headers['content-disposition']).toMatch(new RegExp(`^attachment; filename="${PRODUCT.id}-graph-.+\\.json"$`));
     const graph = JSON.parse(res.body) as { project: string; entities: Array<{ id: string }>; relationships: Array<{ source_id: string; target_id: string }>; stats: { entity_count: number; relationship_count: number } };
     const s = await stats();
     expect(graph.stats).toMatchObject({ entity_count: s.total_entities, relationship_count: s.total_relationships });
@@ -220,7 +221,7 @@ describe('the graph as a file', () => {
     const res = await file('graphml');
     expect(res.statusCode, res.body.slice(0, 300)).toBe(200);
     expect(res.headers['content-type']).toContain('application/xml');
-    expect(res.headers['content-disposition']).toMatch(/filename="recurrsive-graph-.+\.graphml"$/);
+    expect(res.headers['content-disposition']).toMatch(new RegExp(`filename="${PRODUCT.id}-graph-.+\\.graphml"$`));
     const s = await stats();
     expect(res.body.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<graphml xmlns="http://graphml.graphdrawing.org/xmlns">')).toBe(true);
     expect(res.body.trimEnd().endsWith('</graphml>')).toBe(true);

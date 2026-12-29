@@ -7,10 +7,10 @@
  * that observed them). Nothing is estimated.
  */
 
-import { coverageReport, dimensionScore, HEALTH_DIMENSIONS, sameHealthScale, storedCoverage, type CoverageReport } from '@recurrsive/engine';
-import { outcomeCounts, type Outcome } from '@recurrsive/opportunities';
+import { coverageReport, dimensionScore, HEALTH_DIMENSIONS, sameHealthScale, storedCoverage, type CoverageReport } from '#engine';
+import { outcomeCounts, type Outcome } from '#opportunities';
 import type { AnalysisHistoryEntry, SuccessfulRun } from './state.js';
-import { formatRunTime, inTextOrder, plural } from '@recurrsive/core';
+import { formatRunTime, inTextOrder, plural } from '#core';
 
 export interface RunChanges {
   /** Tracked opportunities whose findings are gone: fixes verified by this run. */

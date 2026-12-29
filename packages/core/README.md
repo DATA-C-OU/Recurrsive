@@ -22,7 +22,7 @@ this repository and is not a stable interface: any release may change it.
 | `ProjectFacts` | The typed facts the engine extracts and every rule reads |
 | `EvolutionSnapshot` | Point-in-time system health snapshot |
 | `MaturityScore` | The score of one dimension of the health index, with what it was computed from |
-| `RecurrsiveConfig` | Full platform configuration schema |
+| `ProjectConfig` | Full platform configuration schema |
 
 ### Schemas (Zod)
 
@@ -37,7 +37,7 @@ this repository and is not a stable interface: any release may change it.
 | `SeveritySchema` | Severity levels (critical, high, medium, low, info) |
 | `AnalyzerMetadataSchema` | Analyzer configuration metadata |
 | `GateRulesSchema` | A project's gate rules: the severities at which an open opportunity fails the gate or warns |
-| `RecurrsiveConfigSchema` | Full platform configuration |
+| `ProjectConfigSchema` | Full platform configuration |
 
 ### Utilities
 
@@ -54,7 +54,7 @@ this repository and is not a stable interface: any release may change it.
 
 | Export | Description |
 |--------|-------------|
-| `RecurrsiveError` | Base error with `code` and `cause` chaining |
+| `ProductError` | Base error with `code` and `cause` chaining |
 | `GraphError` | Knowledge graph operations |
 | `ReasoningError` | Reasoning engine failures |
 | `ConfigError` | Configuration parsing errors |

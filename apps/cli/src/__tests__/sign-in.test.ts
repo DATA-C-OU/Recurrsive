@@ -10,13 +10,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createServer } from '@recurrsive/server';
-import { issueSessionToken } from '@recurrsive/server/dist/middleware/auth.js';
-import { createUser } from '@recurrsive/server/dist/middleware/users.js';
-import { keepLogin, readUserConfig, savedLogin } from '@recurrsive/client';
+import { createServer } from '#server';
+import { issueSessionToken } from '#server/dist/middleware/auth.js';
+import { createUser } from '#server/dist/middleware/users.js';
+import { keepLogin, readUserConfig, savedLogin } from '#client';
 import { apiGet } from '../config.js';
 import { SignInError, signInThroughBrowser } from '../sign-in.js';
 import { runCli } from './helpers/run-cli.js';
+import { PRODUCT } from '#core';
 
 const PASSWORD = 'a long enough password';
 let app: Awaited<ReturnType<typeof createServer>>;
@@ -38,9 +39,9 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), 'recurrsive-home-'));
-  vi.stubEnv('RECURRSIVE_CONFIG_DIR', join(home, '.recurrsive'));
-  for (const name of ['RECURRSIVE_API_URL', 'RECURRSIVE_API_KEY', 'RECURRSIVE_API_TOKEN']) vi.stubEnv(name, undefined);
+  home = await mkdtemp(join(tmpdir(), 'home-'));
+  vi.stubEnv(PRODUCT.setting('CONFIG_DIR'), join(home, PRODUCT.folder));
+  for (const name of [PRODUCT.setting('API_URL'), PRODUCT.setting('API_KEY'), PRODUCT.setting('API_TOKEN')]) vi.stubEnv(name, undefined);
 });
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -64,7 +65,7 @@ describe('signing in through the browser', () => {
     });
     expect(shown).toContain('You are signed in');
     keepLogin(login);
-    expect(await agents()).toMatchObject([{ name: expect.stringMatching(/^Recurrsive command line on /), opens: 'api', role: 'analyst' }]);
+    expect(await agents()).toMatchObject([{ name: expect.stringMatching(new RegExp(`^${PRODUCT.name} command line on `)), opens: 'api', role: 'analyst' }]);
     expect(await apiGet('/api/v1/auth/me', { server })).toMatchObject({ username: 'ada', role: 'analyst' });
 
     // An hour later: what it has is traded for the next, with nobody asked

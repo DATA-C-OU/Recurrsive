@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/middleware/rate-limit
+ * @module server/middleware/rate-limit
  *
  * The API's rate limit, in this process's memory (fixed one-minute windows).
  *
@@ -15,7 +15,7 @@
  * costs a signature check and at most one indexed read.
  */
 
-import { plural } from '@recurrsive/core';
+import { plural } from '#core';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { AuthUser } from './auth.js';
 

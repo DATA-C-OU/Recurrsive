@@ -1,5 +1,5 @@
 /**
- * Unit tests for the `recurrsive opportunities` command.
+ * Unit tests for the `opportunities` command.
  *
  * Tests cover:
  * - Lists opportunities with default settings
@@ -60,8 +60,8 @@ const mockManagerInstance = {
   export: vi.fn().mockReturnValue('exported content'),
 };
 
-vi.mock('@recurrsive/opportunities', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@recurrsive/opportunities')>()),
+vi.mock('#opportunities', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#opportunities')>()),
   OpportunityManager: vi.fn(function () { return mockManagerInstance; }),
 }));
 
@@ -98,6 +98,7 @@ import {
   info,
   table,
 } from '../../output/terminal.js';
+import { PRODUCT } from '#core';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -106,10 +107,10 @@ import {
 /** Default loadConfig mock return value. */
 const defaultConfigResult = {
   config: {
-    output: { directory: '.recurrsive' },
+    output: { directory: PRODUCT.folder },
     graph: { provider: 'sqlite' as const },
   },
-  configPath: '/project/.recurrsive/config.json',
+  configPath: `/project/${PRODUCT.folder}/config.json`,
   projectRoot: '/project',
 };
 
@@ -332,7 +333,7 @@ describe('registerOpportunitiesCommand', () => {
       const { runAction } = createFakeProgram();
       await runAction();
 
-      expect(termError).toHaveBeenCalledWith(expect.stringContaining('recurrsive analyze'));
+      expect(termError).toHaveBeenCalledWith(expect.stringContaining(`${PRODUCT.command} analyze`));
       expect(process.exitCode).toBe(1);
       process.exitCode = 0;
     });

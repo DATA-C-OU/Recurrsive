@@ -3,8 +3,8 @@
  */
 
 import ts from 'typescript';
-import { appendAll, stableId, counted } from '@recurrsive/core';
-import type { KeptStepsFact, PassedFact } from '@recurrsive/core';
+import { appendAll, stableId, counted } from '#core';
+import type { KeptStepsFact, PassedFact } from '#core';
 import { MAX_ROUTES } from '../reading.js';
 import { checkedParameters, checksInput, handsBodyTo } from './ts-input.js';
 import { objectProps, propName } from './ts-options.js';

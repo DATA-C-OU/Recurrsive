@@ -39,6 +39,7 @@ import { flushEventDispatch } from '../deliveries/dispatch.js';
 import { deliverWithRetry } from '../deliveries/webhooks.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 let app: FastifyInstance;
 let dir = '';
@@ -55,9 +56,9 @@ async function analyze(): Promise<void> {
 }
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-events-'));
+  dir = await mkdtemp(join(tmpdir(), 'events-'));
   await cp(FIXTURE, dir, { recursive: true });
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
 });
@@ -71,7 +72,7 @@ describe('outbound events', () => {
   it('delivers analysis, new-opportunity and decision events to a subscribed webhook', async () => {
     const reg = await app.inject({
       method: 'POST', url: '/api/v1/webhooks', headers: auth,
-      payload: { url: 'https://hooks.example.com/recurrsive', events: ['analysis.complete', 'opportunity.created', 'opportunity.updated'], secret: 's3cret-signing-key' },
+      payload: { url: `https://hooks.example.com/${PRODUCT.id}`, events: ['analysis.complete', 'opportunity.created', 'opportunity.updated'], secret: 's3cret-signing-key' },
     });
     expect(reg.statusCode, reg.body).toBe(201);
     const hookId = reg.json().data.id as string;
@@ -84,8 +85,8 @@ describe('outbound events', () => {
     expect(events).toContain('opportunity.created');
     const created = net.calls.find((c) => c.body.event === 'opportunity.created')!;
     expect(created.body.data['count']).toBeGreaterThan(0);
-    expect(created.headers['X-Recurrsive-Signature']).toMatch(/^sha256=[0-9a-f]{64}$/);
-    expect(created.headers['X-Recurrsive-Event']).toBe('opportunity.created');
+    expect(created.headers[`${PRODUCT.header}Signature`]).toMatch(/^sha256=[0-9a-f]{64}$/);
+    expect(created.headers[`${PRODUCT.header}Event`]).toBe('opportunity.created');
 
     // a decision fires opportunity.updated
     const list = (await app.inject({ method: 'GET', url: '/api/v1/opportunities?limit=5', headers: auth })).json();
@@ -113,7 +114,7 @@ describe('outbound events', () => {
     const list = await app.inject({ method: 'GET', url: '/api/v1/webhooks', headers: auth });
     expect(list.statusCode, list.body).toBe(200);
     const hook = (list.json().data as Array<Record<string, unknown>>)[0]!;
-    expect(hook).toMatchObject({ address: 'https://hooks.example.com/recurrsive', signed: true, active: true });
+    expect(hook).toMatchObject({ address: `https://hooks.example.com/${PRODUCT.id}`, signed: true, active: true });
     expect(Object.keys(hook).sort()).toEqual(['active', 'address', 'created_at', 'delivery_count', 'events', 'failure_count', 'format', 'id', 'last_delivery', 'min_severity', 'projects', 'sends', 'signed']);
     expect(list.body).not.toContain('s3cret-signing-key');
     expect(list.body).not.toMatch(/secret/i);
@@ -157,7 +158,7 @@ describe('outbound events', () => {
       { maxRetries: 3, sleep: async (ms) => void sleeps.push(ms) });
     expect(result).toMatchObject({ success: true, attempts: 3 });
     expect(sleeps).toEqual([1000, 4000]);
-    const ids = new Set(net.calls.map((c) => c.headers['X-Recurrsive-Delivery']));
+    const ids = new Set(net.calls.map((c) => c.headers[`${PRODUCT.header}Delivery`]));
     expect(ids.size).toBe(1);
   });
 

@@ -8,7 +8,7 @@
  */
 
 import ts from 'typescript';
-import type { FactLocation, KeptStepsFact, PassedFact, SymbolFact } from '@recurrsive/core';
+import type { FactLocation, KeptStepsFact, PassedFact, SymbolFact } from '#core';
 import { packageNameOf } from './frameworks.js';
 import { calleeRef } from './ts-calls.js';
 import { objectProps } from './ts-options.js';

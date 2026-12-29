@@ -12,13 +12,13 @@ import type {
   Presence,
   ProjectFacts,
   PackageFact,
-} from '@recurrsive/core';
-import { COMPONENT_LANGUAGES, turn, appendAll, counted } from '@recurrsive/core';
+} from '#core';
+import { COMPONENT_LANGUAGES, turn, appendAll, counted } from '#core';
 import { readHistory, type HistoryOptions } from './history.js';
 import { isMaintained } from './repairs.js';
 import { codeLines } from './extract/embedded.js';
 import { gitHead, inventory, LOCKFILE, PARSED_LANGUAGES } from './inventory.js';
-import { frameworkOfPackage } from './extract/frameworks.js';
+import { frameworkOfPackage, isRuntimeModule, packageNameOf } from './extract/frameworks.js';
 import type { InventoryEntry } from './inventory.js';
 import { namedByPath } from './extract/named-paths.js';
 import { noFacts, type FileFacts } from './extract/file-facts.js';
@@ -204,7 +204,7 @@ async function extractCode(codeEntries: readonly InventoryEntry[], cache: FactCa
   return all;
 }
 
-/** Suppressions written in the repository: comments in code and config, and .recurrsiveignore. */
+/** Suppressions written in the repository: comments in code and config, and the ignore file. */
 async function readSuppressions(entries: readonly InventoryEntry[], reading: Reading): Promise<Pick<ProjectFacts, 'suppressions' | 'invalidSuppressions'>> {
   const { extractInlineSuppressions, parseIgnoreFile, IGNORE_FILE, SUPPRESSION_MARKER } = await import('./suppressions.js');
   const suppressions: ProjectFacts['suppressions'] = [];
@@ -293,14 +293,29 @@ function resolveImports(
   const byName = (imp: ImportFact): void => {
     // A name the project defines (`@/lib/x`, `#app/x`, `$lib/x`) names a file of this repository: resolved, it is a relative import
     const specifier = withoutQuery(imp.specifier);
-    const aliased = aliasTarget(couldName(specifier), imp.file, specifier)
+    const { paths, packages } = aliasTarget(couldName(specifier), imp.file, specifier);
+    delete imp.leadsTo;
+    const aliased = paths
       .map((target) => resolveRelative({ ...imp, resolved: target }, filePaths, languageOf(imp.file)))
       .find((r) => r !== undefined);
     if (aliased) {
       imp.kind = 'relative';
       imp.resolved = aliased;
       delete imp.packageName;
-    } else if (imp.packageName && workspaceNames.has(imp.packageName)) {
+      return;
+    }
+    // A name of the project's own for a package (`#db` for `@shop/database`): an import of that package, however it is written
+    const [named] = packages;
+    if (named !== undefined) {
+      imp.leadsTo = named;
+      if (isRuntimeModule(named)) {
+        imp.kind = 'builtin';
+        delete imp.packageName;
+      } else {
+        imp.packageName = packageNameOf(named);
+      }
+    }
+    if (imp.packageName && workspaceNames.has(imp.packageName)) {
       imp.kind = 'workspace';
     }
   };

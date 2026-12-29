@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
 /**
- * @module @recurrsive/server/bin
+ * @module server/bin
  *
- * CLI entry point for the Recurrsive API server.
+ * CLI entry point for the API server.
  *
  * Starts the Fastify server on the configured port (default: 3000).
  * The port can be overridden via the `PORT` environment variable.
@@ -12,6 +12,8 @@
  *
  * @packageDocumentation
  */
+
+import { PRODUCT } from '#core';
 
 const PORT = parseInt(process.env['PORT'] ?? '3000', 10);
 const HOST = process.env['HOST'] ?? '0.0.0.0';
@@ -73,7 +75,7 @@ async function serve(): Promise<void> {
     app.log.info(`
 ┌──────────────────────────────────────────────────────┐
 │                                                      │
-│   🔄 Recurrsive API Server                           │
+│   🔄 ${PRODUCT.name} API Server                           │
 │                                                      │
 │   REST API:    http://${HOST}:${PORT}                 │
 │   WebSocket:   ws://${HOST}:${PORT}/ws                │
@@ -93,6 +95,6 @@ async function serve(): Promise<void> {
 
 (process.argv[2] === 'password-link' ? printPasswordLink(process.argv[3]) : serve()).catch((err: unknown) => {
   const message = err instanceof Error ? err.message : String(err);
-  process.stderr.write(`[recurrsive-server] Fatal error: ${message}\n`);
+  process.stderr.write(`[${PRODUCT.id}-server] Fatal error: ${message}\n`);
   process.exit(1);
 });

@@ -17,7 +17,7 @@ export { AnthropicAdapter, DEFAULT_ANTHROPIC_MODEL } from './anthropic-adapter.j
 export { TokenBudgetAdapter, TokenBudgetSpentError, withTokenBudget } from './budget.js';
 export type { TokenBudget } from './budget.js';
 
-/** The model used for a provider when RECURRSIVE_LLM_MODEL names none. */
+/** The model used for a provider when LLM_MODEL names none. */
 export function defaultLLMModel(provider: string): string {
   return provider === 'anthropic' ? DEFAULT_ANTHROPIC_MODEL : 'gpt-4.1-mini';
 }

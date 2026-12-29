@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/presentation/page
+ * @module presentation/page
  *
  * A page the product writes as one file: a report to share, the API's
  * description a server answers with. It is drawn in the product's own colors,
@@ -9,7 +9,7 @@
  * @packageDocumentation
  */
 
-import { inlinePieces } from '@recurrsive/core';
+import { inlinePieces } from '#core';
 import { REPORT_MARK, REPORT_THEME } from './reports/theme.js';
 
 /** A value as text of a page. */

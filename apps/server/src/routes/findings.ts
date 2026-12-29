@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/findings
+ * @module server/routes/findings
  *
  * Findings query and detail routes.
  *
@@ -10,8 +10,8 @@ import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import * as Q from './query.js';
 import { projectState } from '../project-states.js';
-import { createLogger, placesWithCode, whyNoCode } from '@recurrsive/core';
-import { findingsCounted, findingsWhere, HEALTH_DIMENSIONS, type FindingsFilter } from '@recurrsive/engine';
+import { createLogger, placesWithCode, whyNoCode } from '#core';
+import { findingsCounted, findingsWhere, HEALTH_DIMENSIONS, type FindingsFilter } from '#engine';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendError } from '../middleware/error-handler.js';
 
@@ -117,7 +117,7 @@ export async function registerFindingsRoutes(app: FastifyInstance): Promise<void
    * GET /api/v1/findings/suppressed
    *
    * What the latest analysis took out because the repository says so
-   * (`recurrsive-ignore` comments, `.recurrsiveignore`), with each reason; the
+   * (ignore comments, the ignore file), with each reason; the
    * suppressions that matched nothing (stale); those that cannot apply.
    */
   app.get('/api/v1/findings/suppressed', { preHandler: [authMiddleware] }, async (request, reply) => {

@@ -4,7 +4,7 @@
  * (./ts-sinks.ts is TypeScript's, ./python-sinks.ts Python's).
  */
 
-import type { CarriedValue } from '@recurrsive/core';
+import type { CarriedValue } from '#core';
 import type { GoCarried } from './go-carried.js';
 import type { GoScopes, Variable } from './go-scopes.js';
 import { argumentsOf, calleeOf, lastName, listedIn, literalElement, operandOf, pointedAt, stringValue, unwrapped } from './go-syntax.js';

@@ -1,13 +1,13 @@
 /**
- * @module @recurrsive/opportunities/manager
+ * @module opportunities/manager
  *
  * Opportunity lifecycle manager: create, update, filter and persist
- * opportunities. A report of them is `generateReport` in `@recurrsive/presentation`.
+ * opportunities. A report of them is `generateReport` in `presentation`.
  *
  * @packageDocumentation
  */
 
-import { generateId } from '@recurrsive/core';
+import { generateId } from '#core';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type {
@@ -16,8 +16,8 @@ import type {
   OpportunityStatus,
   Severity,
   Impact,
-} from '@recurrsive/core';
-import { OpportunitySchema } from '@recurrsive/core';
+} from '#core';
+import { OpportunitySchema } from '#core';
 import { rankOpportunities } from './ranking.js';
 import { CLOSED_STATUSES } from './status.js';
 

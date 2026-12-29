@@ -7,8 +7,8 @@
  * the route to it, one way for every language.
  */
 
-import type { EndpointFact, SymbolFact } from '@recurrsive/core';
-import { addUnder } from '@recurrsive/core';
+import type { EndpointFact, SymbolFact } from '#core';
+import { addUnder } from '#core';
 import { Declared, type GivenNames } from './given-names.js';
 
 /** Of the names in what answers a route, how likely each kind is to be what does: a function named, and one whose answer is (`handleUsers()`). */

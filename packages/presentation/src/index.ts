@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/presentation
+ * @module presentation
  *
  * Barrel export for the presentation package.
  *

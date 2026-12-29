@@ -11,8 +11,8 @@
  * a function that reads and one that writes, called by a third.
  */
 
-import type { FactLocation, SavedOverFact } from '@recurrsive/core';
-import { addUnder } from '@recurrsive/core';
+import type { FactLocation, SavedOverFact } from '#core';
+import { addUnder } from '#core';
 
 /** Where something is kept: a file by its path, a store by the object asked and the key. Each as the code writes it. */
 export interface Place {

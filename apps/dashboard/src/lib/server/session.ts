@@ -2,16 +2,17 @@
  * @module Server-side session helpers
  *
  * Used only by route handlers (`app/api/**`) and `proxy.ts`. The session JWT
- * issued by the Recurrsive server lives in an HttpOnly cookie that browser
+ * issued by the server lives in an HttpOnly cookie that browser
  * JavaScript cannot read; route handlers attach it to upstream requests as
  * `Authorization: Bearer`.
  */
 
 import type { NextRequest, NextResponse } from 'next/server';
 import { AWAY_HEADER } from '@/lib/away-header';
+import { PRODUCT } from '@/lib/product';
 
 /** Name of the HttpOnly cookie holding the server-issued session JWT. */
-export const SESSION_COOKIE = 'recurrsive_token';
+export const SESSION_COOKIE = `${PRODUCT.id}_token`;
 
 /** Fallback lifetime when the token carries no `exp` claim (7 days, the server default). */
 const DEFAULT_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
@@ -32,9 +33,9 @@ function causeOf(err: unknown): string {
 /** What the dashboard answers in the API server's place: it was reached and took too long, or it is not there (`AWAY_HEADER`). */
 export function upstreamFailure(err: unknown, timeoutMs: number): { status: 502 | 504; error: string; message: string; headers: Record<string, string> } {
   if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
-    return { status: 504, error: 'Gateway Timeout', message: `The Recurrsive server did not answer within ${Math.round(timeoutMs / 1000)} s.`, headers: {} };
+    return { status: 504, error: 'Gateway Timeout', message: `The ${PRODUCT.name} server did not answer within ${Math.round(timeoutMs / 1000)} s.`, headers: {} };
   }
-  return { status: 502, error: 'Bad Gateway', message: `The Recurrsive server could not be reached (${causeOf(err)}).`, headers: { [AWAY_HEADER]: '1' } };
+  return { status: 502, error: 'Bad Gateway', message: `The ${PRODUCT.name} server could not be reached (${causeOf(err)}).`, headers: { [AWAY_HEADER]: '1' } };
 }
 
 /** Upstream API server URL, resolved at runtime (container-to-container first). */

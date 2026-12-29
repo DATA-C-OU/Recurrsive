@@ -6,6 +6,7 @@
 
 import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { PRODUCT } from '#core';
 
 /** What it was asked: the messages and the tools' names. */
 export interface Asked {
@@ -17,7 +18,7 @@ export interface Asked {
 /** What it says: words, calls, or nothing until the request is ended. */
 export type Says = { text?: string; calls?: Array<{ name: string; args: unknown }>; status?: number } | 'nothing yet';
 
-const VARIABLES = ['RECURRSIVE_LLM_PROVIDER', 'RECURRSIVE_LLM_API_KEY', 'RECURRSIVE_LLM_MODEL', 'RECURRSIVE_LLM_BASE_URL'];
+const VARIABLES = [PRODUCT.setting('LLM_PROVIDER'), PRODUCT.setting('LLM_API_KEY'), PRODUCT.setting('LLM_MODEL'), PRODUCT.setting('LLM_BASE_URL')];
 
 function stream(res: ServerResponse, { text = '', calls = [] }: Exclude<Says, 'nothing yet'>): void {
   res.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -51,7 +52,7 @@ export async function scriptedModel(): Promise<{ asked: Asked[]; says: (...turns
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const before = Object.fromEntries(VARIABLES.map((v) => [v, process.env[v]]));
-  Object.assign(process.env, { RECURRSIVE_LLM_PROVIDER: 'openai', RECURRSIVE_LLM_API_KEY: 'test-key', RECURRSIVE_LLM_MODEL: 'scripted', RECURRSIVE_LLM_BASE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` });
+  Object.assign(process.env, { [PRODUCT.setting('LLM_PROVIDER')]: 'openai', [PRODUCT.setting('LLM_API_KEY')]: 'test-key', [PRODUCT.setting('LLM_MODEL')]: 'scripted', [PRODUCT.setting('LLM_BASE_URL')]: `http://127.0.0.1:${(server.address() as AddressInfo).port}` });
   return {
     asked,
     says: (...next) => {

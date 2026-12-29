@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/operations
+ * @module server/routes/operations
  *
  * Every operation of the API, by what a person comes to do with it, and what
  * it does in a sentence. The OpenAPI document, the page at `/api/docs` and
@@ -10,6 +10,8 @@
  *
  * @packageDocumentation
  */
+
+import { PRODUCT } from '#core';
 
 /** Operations that serve one purpose. */
 export interface Area {
@@ -189,13 +191,13 @@ export const AREAS: readonly Area[] = [
       'GET /api/v1/push-hook/deliveries': 'The latest 50 deliveries from GitHub, newest first, and what was done with each.',
       'POST /api/v1/hooks/github': 'Where GitHub sends its pushes. A delivery is accepted by its signature.',
       'GET /api/v1/connections/github': 'The GitHub hosts with a token, and every project: its repository there, whether its opportunities are worked as issues, and whether a proven fix may be opened as a pull request.',
-      'PUT /api/v1/connections/github/hosts/:host': 'Store the token Recurrsive works with on a GitHub host.',
+      'PUT /api/v1/connections/github/hosts/:host': `Store the token ${PRODUCT.name} works with on a GitHub host.`,
       'DELETE /api/v1/connections/github/hosts/:host': 'Remove that token.',
-      'PUT /api/v1/connections/github/projects/:project': 'Turn on or off what Recurrsive does in a project’s GitHub repository: `issues`, its opportunities worked as issues (one is opened at once for each already accepted, and a verified fix closes it), and `pull_requests`, proven fixes opened by whoever presses for it. Nothing about security or privacy is opened in a public repository.',
+      'PUT /api/v1/connections/github/projects/:project': `Turn on or off what ${PRODUCT.name} does in a project’s GitHub repository: \`issues\`, its opportunities worked as issues (one is opened at once for each already accepted, and a verified fix closes it), and \`pull_requests\`, proven fixes opened by whoever presses for it. Nothing about security or privacy is opened in a public repository.`,
     },
   },
   {
-    id: 'webhooks', name: 'Webhooks', says: 'What the server tells others, and when: a channel in Slack, Microsoft Teams, Google Chat or Discord, or a system of your own. A signed delivery carries `X-Recurrsive-Signature`.',
+    id: 'webhooks', name: 'Webhooks', says: `What the server tells others, and when: a channel in Slack, Microsoft Teams, Google Chat or Discord, or a system of your own. A signed delivery carries \`${PRODUCT.header}Signature\`.`,
     operations: {
       'GET /api/v1/webhooks': 'The webhooks: where each posts, what it is sent, and how its deliveries went.',
       'POST /api/v1/webhooks': 'Post what happens to an address, which is enough: a channel gets messages about what somebody has something to do about, a system every event as JSON, signed when a secret is given. It is sent a test at once, and `last_delivery` says how that went.',

@@ -1,9 +1,9 @@
 /**
- * @module @recurrsive/reasoning
+ * @module reasoning
  *
- * LLM access for Recurrsive, limited to reading what the rules found.
+ * LLM access for the product, limited to reading what the rules found.
  * Findings, ranking, scores, effort and impact come from the deterministic
- * pipeline (`@recurrsive/engine`); models write validated, evidence-grounded
+ * pipeline (`engine`); models write validated, evidence-grounded
  * readings on top: per opportunity (is each checked finding real here, what
  * its priority and effort mean here, a fix plan), per verdict (a debate in
  * rounds that each add evidence from the repository, judged by a rule) and

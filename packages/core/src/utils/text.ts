@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/core/utils/text
+ * @module core/utils/text
  *
  * Words around numbers, said the same way on every surface.
  */

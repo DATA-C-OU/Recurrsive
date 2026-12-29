@@ -15,8 +15,8 @@
  */
 
 import { posix } from 'node:path';
-import { addUnder, appendAll, firstVersionOutside, inVersionRanges, plural, inTextOrder } from '@recurrsive/core';
-import type { AdvisoryFact, BroughtBy, HeldBy, LockedPackageFact, PackageFact, VersionRange, VulnerabilityLookup } from '@recurrsive/core';
+import { addUnder, appendAll, firstVersionOutside, inVersionRanges, plural, inTextOrder } from '#core';
+import type { AdvisoryFact, BroughtBy, HeldBy, LockedPackageFact, PackageFact, VersionRange, VulnerabilityLookup } from '#core';
 import { frameworkOfPackage } from './extract/frameworks.js';
 import { packageManagerOf, whyInstalled, type Declared } from './extract/lockfiles.js';
 import { fitsPattern } from './inventory.js';

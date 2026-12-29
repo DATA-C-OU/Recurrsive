@@ -8,8 +8,8 @@
  * project's never pushes out another's.
  */
 
-import type { Outcome } from '@recurrsive/opportunities';
-import { addUnder, inTextOrder } from '@recurrsive/core';
+import type { Outcome } from '#opportunities';
+import { addUnder, inTextOrder } from '#core';
 import type { AnalysisHistoryEntry, SuccessfulRun } from './state.js';
 import { store } from './store.js';
 

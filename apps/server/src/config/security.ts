@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/config/security
+ * @module server/config/security
  *
  * Startup checks for security-relevant configuration. In production the
  * server refuses to start with default, placeholder or weak secrets. Nothing
@@ -8,14 +8,15 @@
 
 /** Values that have shipped in this repository's examples or code. */
 const KNOWN_DEFAULTS = new Set([
-  'recurrsive-dev-secret',
   'change-me-in-production',
   'your-strong-random-secret-here',
-  'recurrsive-default-encryption-key-32b',
   'secret',
   'changeme',
   'password',
 ]);
+
+/** Words a real secret, drawn at random, does not hold. */
+const IS_PLACEHOLDER = /change[-_ ]?me|placeholder|example|default|\bdev(elopment)?[-_]/i;
 
 const MIN_SECRET_LENGTH = 32;
 
@@ -30,7 +31,7 @@ export class InsecureConfigError extends Error {
 export function weakSecretReason(value: string | undefined): string | null {
   if (!value) return 'is not set';
   const v = value.trim();
-  if (KNOWN_DEFAULTS.has(v.toLowerCase()) || /change[-_ ]?me|placeholder|example/i.test(v)) {
+  if (KNOWN_DEFAULTS.has(v.toLowerCase()) || IS_PLACEHOLDER.test(v)) {
     return 'is a placeholder/default value';
   }
   if (v.length < MIN_SECRET_LENGTH) return `is shorter than ${MIN_SECRET_LENGTH} characters`;
@@ -51,7 +52,7 @@ export function databaseUrlProblem(value: string | undefined): string | null {
   }
   const password = decodeURIComponent(url.password);
   if (!password) return 'has no password';
-  if (KNOWN_DEFAULTS.has(password.toLowerCase()) || password === url.username || /change[-_ ]?me|placeholder|example/i.test(password)) {
+  if (KNOWN_DEFAULTS.has(password.toLowerCase()) || password === url.username || IS_PLACEHOLDER.test(password)) {
     return 'has a default password (use e.g. `openssl rand -hex 24`)';
   }
   return null;

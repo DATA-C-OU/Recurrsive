@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/backup
+ * @module server/backup
  *
  * A copy of what the server keeps on disk, taken while it runs.
  *
@@ -25,8 +25,8 @@
 import { access, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { createLogger, inTextOrder } from '@recurrsive/core';
-import { store } from './store.js';
+import { createLogger, inTextOrder } from '#core';
+import { STORE_FILE, store, storeFile } from './store.js';
 
 const logger = createLogger({ context: { component: 'server:backup' } });
 
@@ -64,10 +64,6 @@ export class BackupInProgressError extends Error {
   constructor() {
     super('A backup is being taken. Wait for it to finish.');
   }
-}
-
-function storeFile(): string {
-  return process.env['DATABASE_PATH'] ?? './data/recurrsive.db';
 }
 
 /** Where backups are kept. */
@@ -143,7 +139,7 @@ export async function listBackups(): Promise<Backup[]> {
   return Promise.all(names.map(async (name): Promise<Backup> => {
     const files = await filesOf(path.join(root, name));
     return {
-      name, taken_at: momentOf(name), store: files.some((f) => f.file === 'recurrsive.db') ? 'sqlite' : 'postgres',
+      name, taken_at: momentOf(name), store: files.some((f) => !f.file.startsWith('graphs/')) ? 'sqlite' : 'postgres',
       files, bytes: files.reduce((sum, f) => sum + f.bytes, 0),
     };
   }));
@@ -165,8 +161,8 @@ export async function takeBackup(now: Date = new Date()): Promise<BackupResult> 
   try {
     if (await exists(directory)) throw new BackupInProgressError(); // two in one second: the first one stands
     await mkdir(path.join(directory, 'graphs'), { recursive: true });
-    const copied = await store.backupTo(path.join(directory, 'recurrsive.db'));
-    if (copied) assertSound(path.join(directory, 'recurrsive.db'));
+    const copied = await store.backupTo(path.join(directory, STORE_FILE));
+    if (copied) assertSound(path.join(directory, STORE_FILE));
 
     const graphs = graphsDirectory();
     if (await exists(graphs)) {

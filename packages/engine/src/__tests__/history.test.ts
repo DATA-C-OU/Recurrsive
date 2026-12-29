@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { HistoryFact } from '@recurrsive/core';
+import type { HistoryFact } from '#core';
 import { historyOf, isAutomated, isFix, readHistory, shownSubject } from '../history.js';
 
 let repo = '';
@@ -33,7 +33,7 @@ function commit(files: Record<string, string>, author: string, at: number, messa
 }
 
 beforeAll(async () => {
-  repo = await mkdtemp(join(tmpdir(), 'recurrsive-history-'));
+  repo = await mkdtemp(join(tmpdir(), 'history-'));
   await mkdir(join(repo, 'src'), { recursive: true });
   execFileSync('git', ['-C', repo, 'init', '-q', '-b', 'main']);
   // Outside the window (more than a year before HEAD): not counted
@@ -120,7 +120,7 @@ describe('history', () => {
   });
 
   it('says a shallow clone cuts the window short', async () => {
-    const shallow = await mkdtemp(join(tmpdir(), 'recurrsive-shallow-'));
+    const shallow = await mkdtemp(join(tmpdir(), 'shallow-'));
     try {
       execFileSync('git', ['clone', '-q', '--depth', '3', `file://${repo}`, shallow]);
       const present = new Set(execFileSync('git', ['-C', shallow, 'ls-files']).toString().split('\n').filter(Boolean));
@@ -143,7 +143,7 @@ describe('history', () => {
   });
 
   it('has nothing to say outside a git repository', async () => {
-    const plain = await mkdtemp(join(tmpdir(), 'recurrsive-plain-'));
+    const plain = await mkdtemp(join(tmpdir(), 'plain-'));
     try {
       expect(await readHistory(plain, new Set())).toBeUndefined();
     } finally {
@@ -277,7 +277,7 @@ describe('what history says about fixes and people', () => {
   });
 
   it('counts fixes per file, people without bots, who works regularly, and when a file\'s main author was last seen', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'recurrsive-people-'));
+    const dir = await mkdtemp(join(tmpdir(), 'people-'));
     const at = (daysBefore: number) => `@${HEAD_TIME - daysBefore * DAY} +0000`;
     const write = (path: string, text: string) => {
       execFileSync('mkdir', ['-p', join(dir, path, '..')]);

@@ -1,27 +1,27 @@
 /**
- * @module @recurrsive/cli/commands/health
+ * @module cli/commands/health
  *
- * `recurrsive health` — what the latest `recurrsive analyze` run found.
+ * `health` — what the latest `analyze` run found.
  *
  * Reads `analysis.json`, `findings.json` and `opportunities.json` from the
  * output directory and shows counts by severity and category, the run's
  * coverage (files, analyzers) and the highest-priority open items.
  *
  * It also shows the health index, the same number the server and dashboard
- * show for these findings (one formula, in @recurrsive/engine). Its weights
+ * show for these findings (one formula, in engine). Its weights
  * are a choice, not a measurement, and the command says so: the index is for
  * comparing a project with itself over time.
  *
  * @packageDocumentation
  */
 
-import { addUnder, effortSaid, OPPORTUNITY_KINDS, plural, counted } from '@recurrsive/core';
+import { PRODUCT, addUnder, effortSaid, OPPORTUNITY_KINDS, plural, counted } from '#core';
 import type { Command } from 'commander';
-import type { Finding, Opportunity, Severity } from '@recurrsive/core';
-import { isClosed, priority, rankOpportunities } from '@recurrsive/opportunities';
-import { COVERAGE_NOT_RECORDED, coverageReport, describeCoverage, describeHealthSize, healthIndex, HEALTH_INDEX_EXPLANATION, sizeFactor, storedCoverage } from '@recurrsive/engine';
+import type { Finding, Opportunity, Severity } from '#core';
+import { isClosed, priority, rankOpportunities } from '#opportunities';
+import { COVERAGE_NOT_RECORDED, coverageReport, describeCoverage, describeHealthSize, healthIndex, HEALTH_INDEX_EXPLANATION, sizeFactor, storedCoverage } from '#engine';
 import { notAskedLines } from '../output/not-asked.js';
-import type { AnalysisCoverage, HealthIndex } from '@recurrsive/engine';
+import type { AnalysisCoverage, HealthIndex } from '#engine';
 import { loadConfig } from '../config/loader.js';
 import {
   OTHER_ENGINE_NOTE,
@@ -195,7 +195,7 @@ export function registerHealthCommand(program: Command): void {
       const findings = await readFindings(outputDir);
       const manager = await loadOpportunityManager(outputDir);
       if (!summary || !findings || !manager) {
-        error(`No analysis results in ${outputDir}. Run \`recurrsive analyze\` first.`);
+        error(`No analysis results in ${outputDir}. Run \`${PRODUCT.command} analyze\` first.`);
         process.exitCode = 1;
         return;
       }
@@ -214,7 +214,7 @@ export function registerHealthCommand(program: Command): void {
       printFindingCounts(view);
       printOpenItems(view);
       console.log(dim(`  ${HEALTH_INDEX_EXPLANATION} ${describeHealthSize(view.summary.coverage?.productLines)}`));
-      console.log(dim(`  Details: ${cyan('recurrsive opportunities')} · history: ${cyan('recurrsive timeline')}`));
+      console.log(dim(`  Details: ${cyan(`${PRODUCT.command} opportunities`)} · history: ${cyan(`${PRODUCT.command} timeline`)}`));
       console.log('');
     });
 }

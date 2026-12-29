@@ -1,5 +1,5 @@
 /**
- * The code of a project as the Recurrsive server knows it: the parts it is
+ * The code of a project as the server knows it: the parts it is
  * made of, and what each file, package and function is connected to.
  *
  * - `map_system` — the parts, what each imports of the others, and the circles
@@ -8,8 +8,8 @@
  */
 
 import { z } from 'zod';
-import { placeName, RelationTypeSchema, type Entity } from '@recurrsive/core';
-import { circleWords, mapWords, type ConnectionGroup, type Dependence, type Part, type SystemMap } from '@recurrsive/graph';
+import { PRODUCT, placeName, RelationTypeSchema, type Entity } from '#core';
+import { circleWords, mapWords, type ConnectionGroup, type Dependence, type Part, type SystemMap } from '#graph';
 import { apiErrorResult, apiGet } from '../api.js';
 import { jsonResult } from './result.js';
 import { defineTool, ofProject, type Toolbox } from './define.js';
@@ -32,7 +32,7 @@ export function registerCodeTools(box: Toolbox): void {
     box,
     'map_system',
     ofProject('viewer'),
-    'Get how a project on the Recurrsive server is made: its parts (its packages, or the folders of a single one) with what ' +
+    `Get how a project on the ${PRODUCT.name} server is made: its parts (its packages, or the folders of a single one) with what ` +
     'imports first, what each imports of the others and in how many files, how many open opportunities each holds, and the ' +
     'circles among them with the imports that close them. Read it before changing code you do not know.',
     { within: z.string().min(1).max(1000).optional().describe('A folder, by its path from the root of the project ("apps/server"): its own parts. Left out, the whole project') },
@@ -57,7 +57,7 @@ export function registerCodeTools(box: Toolbox): void {
     box,
     'get_entity',
     ofProject('viewer'),
-    'Get one entity of a project\'s code on the Recurrsive server (a file, function, class, endpoint, package, model): where it is, ' +
+    `Get one entity of a project's code on the ${PRODUCT.name} server (a file, function, class, endpoint, package, model): where it is, ` +
     'what is known of it, and what it is connected to, a kind at a time ("Imported by", "Contains"), each with how many there are and a page of them.',
     {
       entity: ENTITY.describe(`Which: ${NAMED}`),
@@ -92,7 +92,7 @@ export function registerCodeTools(box: Toolbox): void {
     box,
     'trace_entity',
     ofProject('viewer'),
-    'Follow what depends on an entity of a project\'s code on the Recurrsive server, directly and through others: what a change of it ' +
+    `Follow what depends on an entity of a project's code on the ${PRODUCT.name} server, directly and through others: what a change of it ` +
     'could affect (`direction` "in", the default); or what it depends on ("out"). Says how many, of which kinds, and the nearest. ' +
     'With `to`, whether one leads to the other and by which shortest chain. Imports, package dependencies and model use are followed; ' +
     'calls are not, so a function is answered for its file, and the answer says so.',

@@ -232,7 +232,7 @@ describe('what an account can get in with', () => {
 
 describe('password-link, run where the server runs', () => {
   it('gives the only admin a way back in, which the running server takes, and names the admins to whoever forgot the name too', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'recurrsive-password-link-'));
+    const dir = await mkdtemp(join(tmpdir(), 'password-link-'));
     const dist = (file: string) => fileURLToPath(new URL(`../../dist/${file}`, import.meta.url));
     const env = { PATH: process.env['PATH'], NODE_ENV: 'development', LOG_LEVEL: 'error', DATABASE_PATH: join(dir, 'server.db'), DASHBOARD_URL: 'https://app.example.test' };
     const node = (...args: string[]) => promisify(execFile)(process.execPath, args, { env, cwd: dir })

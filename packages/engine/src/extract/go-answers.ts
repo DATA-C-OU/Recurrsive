@@ -6,7 +6,7 @@
  * one that answers is told by it from the ones that only make what it needs.
  */
 
-import type { SymbolFact } from '@recurrsive/core';
+import type { SymbolFact } from '#core';
 import type { GoScopes } from './go-scopes.js';
 import { parametersOf, resultsOf, typeName } from './go-syntax.js';
 import type { SyntaxNode } from './syntax-tree.js';

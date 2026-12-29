@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/middleware/links
+ * @module server/middleware/links
  *
  * The links by which a person chooses their own password: to join, or to get
  * back into an account that has one. Nobody else ever knows a password: an
@@ -14,7 +14,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto';
-import { generateId } from '@recurrsive/core';
+import { generateId } from '#core';
 import { dashboardLink } from '../dashboard-links.js';
 import { store } from '../store.js';
 import type { Role } from './rbac.js';

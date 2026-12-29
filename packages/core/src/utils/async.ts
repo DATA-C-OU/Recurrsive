@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/core/utils/async
+ * @module core/utils/async
  *
  * Work over a list in batches, and in turns.
  *

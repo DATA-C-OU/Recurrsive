@@ -14,8 +14,8 @@
  */
 
 import ts from 'typescript';
-import { stableId } from '@recurrsive/core';
-import type { EndpointFact, ExportFact, FactLocation, HttpFramework, ImportFact, Presence, SymbolFact } from '@recurrsive/core';
+import { stableId } from '#core';
+import type { EndpointFact, ExportFact, FactLocation, HttpFramework, ImportFact, Presence, SymbolFact } from '#core';
 import { checksInput, checksWhatItReads, handsBodyTo, takesFromBody, type HandedTo } from './ts-input.js';
 import { unwrap } from './ts-syntax.js';
 import { withoutSlashes } from './patterns.js';

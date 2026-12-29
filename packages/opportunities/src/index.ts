@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/opportunities
+ * @module opportunities
  *
  * Barrel export for the opportunities package.
  *

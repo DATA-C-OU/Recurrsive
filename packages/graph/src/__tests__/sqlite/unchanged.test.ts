@@ -9,7 +9,7 @@ import Database from 'better-sqlite3';
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Entity, Relationship } from '@recurrsive/core';
+import type { Entity, Relationship } from '#core';
 import { createSqliteClient, type SqliteGraphClient } from '../../providers/sqlite.js';
 
 const id = (kind: number, n: number): string => `0000000${kind}-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -33,7 +33,7 @@ let beside: Database.Database;
 const version = (): unknown => beside.pragma('data_version', { simple: true });
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-unchanged-'));
+  dir = await mkdtemp(join(tmpdir(), 'unchanged-'));
   graph = await createSqliteClient({ path: join(dir, 'graph.db') }, true);
   const { entities, relationships } = found(MONDAY);
   await graph.syncSnapshot('engine:app', entities, relationships);

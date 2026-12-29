@@ -1,5 +1,5 @@
 /**
- * A loopback HTTP server that stands in for the Recurrsive API in tests.
+ * A loopback HTTP server that stands in for the API in tests.
  * Routes are keyed by "METHOD /path" (query string excluded); every request
  * is recorded so tests can assert on method, path, headers and body.
  */

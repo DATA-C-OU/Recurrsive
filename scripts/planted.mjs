@@ -15,7 +15,7 @@
  * and whether a rule says something of a place that is known to be safe.
  * `--build` measures another checkout of this repository, built, for a
  * comparison. The projects are read and never run. Needs git, the network,
- * and `pnpm --filter @recurrsive/engine... build` first.
+ * and `pnpm --filter engine... build` first.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -27,7 +27,7 @@ import { checkout } from './corpus.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
-const cache = resolve(flag('--cache') ?? join(tmpdir(), 'recurrsive-precision'));
+const cache = resolve(flag('--cache') ?? join(tmpdir(), 'precision'));
 const build = resolve(flag('--build') ?? ROOT);
 const out = flag('--out');
 

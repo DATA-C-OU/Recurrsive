@@ -1,6 +1,6 @@
 /**
  * Secrets in source, for every language. High-precision credential patterns
- * (`SECRET_PATTERNS`, one list in @recurrsive/core: the same patterns redact
+ * (`SECRET_PATTERNS`, one list in core: the same patterns redact
  * what is sent to a model provider) are applied to raw file content, so they
  * work for every language and config format; a literal given to a secret's
  * name, and the password in a connection string, are judged by
@@ -8,8 +8,8 @@
  * preview only.
  */
 
-import type { SecretFact } from '@recurrsive/core';
-import { appendAll, credentialsWritten, isConfiguration, looksLikeRealSecret, namesASecret, SECRET_PATTERNS, secretPreview, type WrittenCredential } from '@recurrsive/core';
+import type { SecretFact } from '#core';
+import { appendAll, credentialsWritten, isConfiguration, looksLikeRealSecret, namesASecret, SECRET_PATTERNS, secretPreview, type WrittenCredential } from '#core';
 
 /**
  * After a PEM header, the key itself: base64 lines (in source, often after a
@@ -118,7 +118,7 @@ export function scanSecrets(path: string, content: string): SecretFact[] {
  * The credentials written out in a text file that no extractor reads as code:
  * what a configuration gives to a secret's name, in any format, and what the
  * code of any other language does between quotes (`credentialsWritten` in
- * @recurrsive/core, which redacts the same ones wherever the file is shown).
+ * core, which redacts the same ones wherever the file is shown).
  */
 export function scanWrittenCredentials(path: string, content: string): SecretFact[] {
   return written(path, content, isConfiguration(path), (found, text) => found.name !== null && !COMMENTED.test(text));

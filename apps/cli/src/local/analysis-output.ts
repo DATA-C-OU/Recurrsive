@@ -1,8 +1,8 @@
 /**
- * @module @recurrsive/cli/local/analysis-output
+ * @module cli/local/analysis-output
  *
- * Readers for the files `recurrsive analyze` writes to the output directory
- * (default `.recurrsive/`):
+ * Readers for the files `analyze` writes to the output directory
+ * (default the project's folder):
  *
  * - `findings.json`      — `Finding[]`
  * - `opportunities.json` — `OpportunityManager.save()` format
@@ -17,17 +17,17 @@
 import { existsSync } from 'node:fs';
 import { readFile, appendFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
-import type { Finding, GateRulesInForce, Opportunity, ProjectBrief, Severity } from '@recurrsive/core';
-import type { ReasoningRecord } from '@recurrsive/reasoning';
-import { OpportunityManager } from '@recurrsive/opportunities';
-import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
-import type { RecurrsiveConfig } from '@recurrsive/core';
-import { engineVersion, readStoredCode, type AnalysisCoverage } from '@recurrsive/engine';
-import type { ReportInput } from '@recurrsive/presentation';
-import { inTextOrder } from '@recurrsive/core';
+import type { Finding, GateRulesInForce, Opportunity, ProjectBrief, Severity } from '#core';
+import type { ReasoningRecord } from '#reasoning';
+import { OpportunityManager } from '#opportunities';
+import { createGraphClient, type ExtendedGraphClient } from '#graph';
+import type { ProjectConfig } from '#core';
+import { engineVersion, readStoredCode, type AnalysisCoverage } from '#engine';
+import type { ReportInput } from '#presentation';
+import { PRODUCT, inTextOrder } from '#core';
 
 /**
- * Keeps what an analysis writes in a project's `.recurrsive/` out of its git
+ * Keeps what an analysis writes in a project's the project's folder out of its git
  * history, and the configuration in it: results, reports, the graph and the
  * run history are this machine's; `config.json` is the project's (the gate's
  * rules among it) and is committed with the code. Written the first time
@@ -37,9 +37,9 @@ import { inTextOrder } from '@recurrsive/core';
  */
 export async function keepResultsOutOfGit(outputDir: string): Promise<string | undefined> {
   const path = join(outputDir, '.gitignore');
-  if (basename(outputDir) !== '.recurrsive' || existsSync(path)) return undefined;
+  if (basename(outputDir) !== PRODUCT.folder || existsSync(path)) return undefined;
   await writeFile(path, [
-    '# Recurrsive writes its results here; the configuration is the project\'s and is committed',
+    `# ${PRODUCT.name} writes its results here; the configuration is the project's and is committed`,
     '*',
     '!.gitignore',
     '!config.json',
@@ -54,7 +54,7 @@ export async function keepResultsOutOfGit(outputDir: string): Promise<string | u
 export const SEVERITY_ORDER: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
 
 /** What a saved analysis made by another version of the engine than the installed one says before it is shown. */
-export const OTHER_ENGINE_NOTE = 'This analysis was made by a different version of Recurrsive: what follows is what that version found. Run `recurrsive analyze` to see what this one finds.';
+export const OTHER_ENGINE_NOTE = `This analysis was made by a different version of ${PRODUCT.name}: what follows is what that version found. Run \`${PRODUCT.command} analyze\` to see what this one finds.`;
 
 /**
  * Whether a saved analysis was made by another version of the engine: its
@@ -125,7 +125,7 @@ export interface RunRecord {
 }
 
 /** Absolute path of the analysis output directory. */
-export function outputDirOf(config: RecurrsiveConfig, projectRoot: string): string {
+export function outputDirOf(config: ProjectConfig, projectRoot: string): string {
   return resolve(projectRoot, config.output.directory);
 }
 
@@ -150,8 +150,8 @@ export function readAnalysisSummary(outputDir: string): Promise<AnalysisSummaryF
 }
 
 /**
- * The input of the one report (`@recurrsive/presentation`) from what
- * `recurrsive analyze` wrote: the summary, the findings and the
+ * The input of the one report (`presentation`) from what
+ * `analyze` wrote: the summary, the findings and the
  * opportunities with their decisions, judged by the gate rules in force now.
  * Null when there is no analysis output.
  */

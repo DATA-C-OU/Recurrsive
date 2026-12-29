@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { GraphError } from '@recurrsive/core';
+import { GraphError } from '#core';
 
 // ── Mock providers ───────────────────────────────────────────────────────────
 

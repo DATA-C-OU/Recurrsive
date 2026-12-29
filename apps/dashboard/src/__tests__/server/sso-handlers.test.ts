@@ -11,6 +11,7 @@ import { NextRequest } from 'next/server';
 import { completeSso, startSso } from '../../lib/server/auth-handlers';
 import { SESSION_COOKIE } from '../../lib/server/session';
 import { fetchMock } from '../fixtures';
+import { PRODUCT } from '@/lib/product';
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const TOKEN = `${b64({ alg: 'HS256' })}.${b64({ sub: 'u1', role: 'viewer', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
@@ -25,7 +26,7 @@ function req(path: string, cookies: Record<string, string> = {}): NextRequest {
 const upstream = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const cookiesSet = (res: Response): Record<string, string> =>
   Object.fromEntries(res.headers.getSetCookie().map((c) => [c.split('=')[0]!, c]));
-const stateOf = (res: Response) => /recurrsive_sso_state=([^;]+)/.exec(res.headers.getSetCookie().join('\n'))![1]!;
+const stateOf = (res: Response) => new RegExp(`${PRODUCT.id}_sso_state=([^;]+)`).exec(res.headers.getSetCookie().join('\n'))![1]!;
 
 beforeEach(() => fetchMock.mockReset());
 
@@ -39,10 +40,10 @@ describe('starting a sign-in', () => {
     const set = cookiesSet(res);
     const state = stateOf(res);
     expect(state).toMatch(/^[A-Za-z0-9_-]{32}$/);
-    expect(set['recurrsive_sso_state']).toMatch(/HttpOnly/i);
-    expect(set['recurrsive_sso_state']).toMatch(/Secure/i);
-    expect(set['recurrsive_sso_state']).toMatch(/SameSite=lax/i);
-    expect(set['recurrsive_sso_redirect']).toContain('recurrsive_sso_redirect=%2Fprojects%2Fweb');
+    expect(set[`${PRODUCT.id}_sso_state`]).toMatch(/HttpOnly/i);
+    expect(set[`${PRODUCT.id}_sso_state`]).toMatch(/Secure/i);
+    expect(set[`${PRODUCT.id}_sso_state`]).toMatch(/SameSite=lax/i);
+    expect(set[`${PRODUCT.id}_sso_redirect`]).toContain(`${PRODUCT.id}_sso_redirect=%2Fprojects%2Fweb`);
     // The same value goes round through the identity provider
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(String(url)).toMatch(new RegExp(`/api/v1/sso/login/okta\\?state=${state}$`));
@@ -52,7 +53,7 @@ describe('starting a sign-in', () => {
   it('never remembers a destination on another site', async () => {
     fetchMock.mockResolvedValueOnce(upstream({ redirectUrl: IDP }));
     const res = await startSso(req('/api/auth/sso/okta/start?redirect=https%3A%2F%2Fevil.example%2F'), 'okta');
-    expect(cookiesSet(res)['recurrsive_sso_redirect']).toContain('recurrsive_sso_redirect=%2F;');
+    expect(cookiesSet(res)[`${PRODUCT.id}_sso_redirect`]).toContain(`${PRODUCT.id}_sso_redirect=%2F;`);
   });
 
   it('goes back to the login page with the reason when it cannot start', async () => {
@@ -72,7 +73,7 @@ describe('starting a sign-in', () => {
 });
 
 describe('completing a sign-in', () => {
-  const started = { recurrsive_sso_state: 'the-state-this-browser-was-given', recurrsive_sso_redirect: '%2Fprojects%2Fweb' };
+  const started = { [`${PRODUCT.id}_sso_state`]: 'the-state-this-browser-was-given', [`${PRODUCT.id}_sso_redirect`]: '%2Fprojects%2Fweb' };
 
   it('for the browser that started: exchanges the code once, keeps the session in the HttpOnly cookie and goes where it was going', async () => {
     fetchMock.mockResolvedValueOnce(upstream({ data: { token: TOKEN, user: { id: 'u1', role: 'viewer' } } }));
@@ -85,8 +86,8 @@ describe('completing a sign-in', () => {
     expect(set[SESSION_COOKIE]).toMatch(/HttpOnly/i);
     expect(set[SESSION_COOKIE]).toMatch(/Secure/i);
     // The state is spent
-    expect(set['recurrsive_sso_state']).toMatch(/Max-Age=0/i);
-    expect(set['recurrsive_sso_redirect']).toMatch(/Max-Age=0/i);
+    expect(set[`${PRODUCT.id}_sso_state`]).toMatch(/Max-Age=0/i);
+    expect(set[`${PRODUCT.id}_sso_redirect`]).toMatch(/Max-Age=0/i);
     // The token is in no address and no body
     expect(res.headers.get('location')).not.toContain(TOKEN);
     expect(await res.text()).not.toContain(TOKEN);
@@ -117,7 +118,7 @@ describe('completing a sign-in', () => {
     const complete = () => completeSso(req(`/api/auth/sso/complete?code=${CODE}&state=the-state-this-browser-was-given`, started));
     fetchMock.mockResolvedValueOnce(upstream({ code: 'SSO_CODE_INVALID' }, 401));
     expect((await complete()).headers.get('location')).toBe('https://app.example.test/login?sso_error=expired');
-    fetchMock.mockResolvedValueOnce(upstream({ message: 'This account is disabled in Recurrsive.' }, 403));
+    fetchMock.mockResolvedValueOnce(upstream({ message: `This account is disabled in ${PRODUCT.name}.` }, 403));
     expect((await complete()).headers.get('location')).toBe('https://app.example.test/login?sso_error=disabled');
     fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
     const down = await complete();

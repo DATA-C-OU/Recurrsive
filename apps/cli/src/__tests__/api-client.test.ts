@@ -1,6 +1,6 @@
 /**
  * What a refusal means to somebody at a terminal (src/config.ts), over a
- * loopback fake API. How a server is asked is tested in `@recurrsive/client`.
+ * loopback fake API. How a server is asked is tested in `client`.
  */
 
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from 'vitest';
@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { apiGet, ApiError, ApiConnectionError, describeApiError } from '../config.js';
 import { startFakeApi, unusedPort, type FakeApi } from './helpers/fake-api.js';
+import { PRODUCT } from '#core';
 
 let api: FakeApi;
 let home: string;
@@ -21,10 +22,10 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), 'recurrsive-home-'));
-  for (const name of ['RECURRSIVE_PROJECT', 'RECURRSIVE_API_KEY', 'RECURRSIVE_API_TOKEN']) vi.stubEnv(name, undefined);
-  vi.stubEnv('RECURRSIVE_CONFIG_DIR', join(home, '.recurrsive'));
-  vi.stubEnv('RECURRSIVE_API_URL', api.url);
+  home = await mkdtemp(join(tmpdir(), 'home-'));
+  for (const name of [PRODUCT.setting('PROJECT'), PRODUCT.setting('API_KEY'), PRODUCT.setting('API_TOKEN')]) vi.stubEnv(name, undefined);
+  vi.stubEnv(PRODUCT.setting('CONFIG_DIR'), join(home, PRODUCT.folder));
+  vi.stubEnv(PRODUCT.setting('API_URL'), api.url);
   api.requests.length = 0;
   api.routes.clear();
 });
@@ -49,15 +50,15 @@ describe('errors', () => {
     const msg = describeApiError(await apiGet('/api/v1/projects').catch((e: unknown) => e));
     expect(msg).toContain('HTTP 401');
     expect(msg).toContain('Valid authentication required');
-    expect(msg).toContain('recurrsive login');
-    expect(msg).toContain('RECURRSIVE_API_KEY');
+    expect(msg).toContain(`${PRODUCT.command} login`);
+    expect(msg).toContain(PRODUCT.setting('API_KEY'));
   });
 
   it('says how to name the project when the server has several', async () => {
     api.on('GET /api/v1/findings', { status: 400, body: { error: 'Bad Request', message: 'This server has 2 projects (api, web): name the one to read with ?project=<slug>.', code: 'PROJECT_REQUIRED' } });
     const err = await apiGet('/api/v1/findings').catch((e: unknown) => e);
     expect((err as ApiError).serverCode).toBe('PROJECT_REQUIRED');
-    expect(describeApiError(err)).toBe('This server has 2 projects (api, web): name the one to read with ?project=<slug>. Name it with --project <slug> or RECURRSIVE_PROJECT (`recurrsive projects list` lists them).');
+    expect(describeApiError(err)).toBe(`This server has 2 projects (api, web): name the one to read with ?project=<slug>. Name it with --project <slug> or ${PRODUCT.setting('PROJECT')} (\`${PRODUCT.command} projects list\` lists them).`);
   });
 
   it('reports 404 for endpoints that do not exist', async () => {
@@ -67,7 +68,7 @@ describe('errors', () => {
 
   it('throws ApiConnectionError naming the server when nothing listens', async () => {
     const nobody = `http://127.0.0.1:${await unusedPort()}`;
-    vi.stubEnv('RECURRSIVE_API_URL', nobody);
+    vi.stubEnv(PRODUCT.setting('API_URL'), nobody);
     const err = await apiGet('/api/v1/projects').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiConnectionError);
     expect(describeApiError(err)).toContain(nobody);
@@ -79,7 +80,7 @@ describe('errors', () => {
     const err = await apiGet('/api/v1/projects', { timeoutMs: 200 }).catch((e: unknown) => e);
     expect(Date.now() - started).toBeLessThan(5_000);
     expect(err).toBeInstanceOf(ApiConnectionError);
-    expect(describeApiError(err)).toBe(`Could not reach the Recurrsive server at ${api.url}: no complete answer within 0.2 seconds. It is reachable but slow, or busy; try again.`);
+    expect(describeApiError(err)).toBe(`Could not reach the ${PRODUCT.name} server at ${api.url}: no complete answer within 0.2 seconds. It is reachable but slow, or busy; try again.`);
   });
 
   it('gives up on a server that sends its headers and then stalls: the wait covers the whole answer', async () => {

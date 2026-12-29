@@ -73,7 +73,7 @@ try {
     for (const [kind, size] of Object.entries(WINDOWS)) {
       const { isMobile = false } = size;
       const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2, isMobile, hasTouch: isMobile });
-      await context.addInitScript((t) => localStorage.setItem('recurrsive-theme', t), theme);
+      await context.addInitScript((t) => localStorage.setItem('theme', t), theme);
       const page = await context.newPage();
       await page.goto(`${stack.urls.dashboard}/login`, { waitUntil: 'networkidle' });
       await page.fill('#login-username', stack.account.username);

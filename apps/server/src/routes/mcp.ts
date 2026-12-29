@@ -1,9 +1,9 @@
 /**
- * @module @recurrsive/server/routes/mcp
+ * @module server/routes/mcp
  *
  * `POST /mcp`: this server as a Model Context Protocol server, for any agent
  * that is given its address and a key: no program to install beside it. The
- * tools, resources and prompts are those of `@recurrsive/tools`, as many as
+ * tools, resources and prompts are those of `tools`, as many as
  * the role of whoever the key is of may use, and each goes through this
  * server's own routes as them. One exchange is one request, as the protocol
  * has it since 2026-07-28; a client of an earlier version is answered the
@@ -12,9 +12,9 @@
 
 import type { FastifyInstance } from 'fastify';
 import { createMcpHandler } from '@modelcontextprotocol/server';
-import { VERSION } from '@recurrsive/core';
-import { through } from '@recurrsive/tools';
-import { createRemoteServer } from '@recurrsive/tools/mcp';
+import { PRODUCT, VERSION } from '#core';
+import { through } from '#tools';
+import { createRemoteServer } from '#tools/mcp';
 import { personOf } from '../as-person.js';
 import { hasMinRole } from '../middleware/rbac.js';
 import { mayComeFrom } from '../origins.js';
@@ -61,7 +61,7 @@ export async function registerMcpRoutes(app: FastifyInstance): Promise<void> {
 
     const agent = typeof request.headers['user-agent'] === 'string' ? ` (${request.headers['user-agent'].slice(0, 100)})` : '';
     const address = addressAsked(request) ?? publicAddress(request);
-    const { role, connection } = personOf(app, request, `recurrsive-mcp/${VERSION}${agent}`, address);
+    const { role, connection } = personOf(app, request, `${PRODUCT.mcpCommand}/${VERSION}${agent}`, address);
     const project = request.projectSelector;
 
     // Every answer is whole when it is given, so what a client says it takes is not what decides whether it is answered
@@ -93,6 +93,6 @@ export async function registerMcpRoutes(app: FastifyInstance): Promise<void> {
   // The other two ways of the transport are of its earlier versions, for sessions and for what a server says unasked: there are none here
   app.route({
     method: ['GET', 'DELETE'], url: '/mcp', config: { access: 'viewer' },
-    handler: async (_request, reply) => reply.status(405).header('Allow', 'POST').send({ error: 'Method Not Allowed', message: 'This is a Model Context Protocol server: an agent posts to this address. How to connect one is on https://recurrsive.com/docs/mcp.' }),
+    handler: async (_request, reply) => reply.status(405).header('Allow', 'POST').send({ error: 'Method Not Allowed', message: `This is a Model Context Protocol server: an agent posts to this address. How to connect one is on ${PRODUCT.site}/docs/mcp.` }),
   });
 }

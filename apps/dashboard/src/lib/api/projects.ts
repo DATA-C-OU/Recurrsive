@@ -61,7 +61,7 @@ export interface Look {
   says: string;
 }
 
-/** Where a project stands, as the server says it on every list of projects (`standingOf` in @recurrsive/engine). */
+/** Where a project stands, as the server says it on every list of projects (`standingOf` in engine). */
 export interface ProjectStanding {
   gate: Inbox['gate'];
   /** What asks something, a section of the inbox at a time, in order. */

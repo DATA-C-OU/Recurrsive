@@ -17,7 +17,7 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { constants, setPriority, totalmem } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { counted, createLogger, durationSaid } from '@recurrsive/core';
+import { counted, createLogger, durationSaid } from '#core';
 import { LIMITS, limit } from './config/limits.js';
 import type { JobEnd, JobStart } from './job.js';
 
@@ -89,8 +89,8 @@ function whyGone(what: string, code: number | null, signal: NodeJS.Signals | nul
  * error, or the process ending without a result, rejects, saying `what`
  * stopped and why.
  *
- * A job has as long as the server gives one (RECURRSIVE_MAX_JOB_MINUTES,
- * default 30) and as much memory (RECURRSIVE_MAX_JOB_MEMORY_MB, default half
+ * A job has as long as the server gives one (MAX_JOB_MINUTES,
+ * default 30) and as much memory (MAX_JOB_MEMORY_MB, default half
  * of the machine's); a caller that knows better says so in `budget`. Past
  * its time it is ended and rejects, saying so. Analyses run one after
  * another, so a job that never ended (a repository made to cost the reader,

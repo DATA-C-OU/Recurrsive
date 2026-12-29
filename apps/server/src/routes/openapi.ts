@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/openapi
+ * @module server/routes/openapi
  *
  * The API's description, for a program and for a person: an OpenAPI 3.1
  * document at `/api/v1/openapi.json` and a page at `/api/docs`. Both are
@@ -14,8 +14,8 @@
 import { createHash } from 'node:crypto';
 import { STATUS_CODES } from 'node:http';
 import type { FastifyInstance } from 'fastify';
-import { VERSION, inTextOrder, type SchemaField } from '@recurrsive/core';
-import { esc, htmlTable, inline, pageStyle, standalonePage } from '@recurrsive/presentation';
+import { PRODUCT, VERSION, inTextOrder, type SchemaField } from '#core';
+import { esc, htmlTable, inline, pageStyle, standalonePage } from '#presentation';
 import { routeCatalog, type CatalogRoute } from '../middleware/access.js';
 import { buildReference, buildShapes, declared, type ApiAnswer, type ApiArea, type ApiOperation, type ApiShape } from '../reference.js';
 import { ANSWERS, SHAPES, type Answer } from './answers.js';
@@ -84,7 +84,7 @@ function buildSpec(): Record<string, unknown> {
   }
   return {
     openapi: '3.1.0',
-    info: { title: 'Recurrsive API', version: VERSION, description: `Printed from the routes registered on this server. ${FOR_ALL}`, license: { name: 'Apache-2.0', identifier: 'Apache-2.0' } },
+    info: { title: `${PRODUCT.name} API`, version: VERSION, description: `Printed from the routes registered on this server. ${FOR_ALL}`, license: { name: 'Apache-2.0', identifier: 'Apache-2.0' } },
     // Without a public address of its own: wherever this document was read from
     servers: [{ url: process.env['PUBLIC_URL'] ?? '/', description: 'This deployment' }],
     tags: AREAS.map(({ name, says }) => ({ name, description: says })),
@@ -162,7 +162,7 @@ const areaHtml = (area: ApiArea): string => `<h2 id="${esc(area.id)}">${esc(area
 /** The description as a page. */
 function buildPage(): string {
   const areas = buildReference();
-  return standalonePage('Recurrsive API', `<h1>Recurrsive API</h1>
+  return standalonePage(`${PRODUCT.name} API`, `<h1>${PRODUCT.name} API</h1>
 <p class="muted">Version ${esc(VERSION)}, printed from the routes registered on this server.</p>
 <p>${inline(FOR_ALL)}</p>
 <pre class="code" tabindex="0" role="region" aria-label="A request">curl -s "$SERVER/api/v1/opportunities?status=open&amp;project=web" -H "x-api-key: $API_KEY"</pre>

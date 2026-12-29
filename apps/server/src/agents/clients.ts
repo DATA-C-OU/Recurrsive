@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/agents/clients
+ * @module server/agents/clients
  *
  * Which program asks to act for a person, and where it is answered. A
  * program says who it is in one of two ways, and neither leaves anything

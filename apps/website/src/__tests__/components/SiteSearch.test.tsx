@@ -8,6 +8,7 @@ import { searchIndex } from '@/lib/twins';
 import { COMMANDS, MCP, OPERATIONS } from '@/lib/references';
 import { PAGES } from '@/lib/pages';
 import { RULES } from '@/lib/results';
+import { PRODUCT } from '@/lib/product';
 
 const push = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
@@ -37,7 +38,7 @@ describe('what the search finds', () => {
     for (const r of RULES) expect(find(r.id).slice(0, 2).map((f) => f.at), r.id).toContain(r.page);
     expect(find('zzqx')).toEqual([]);
     expect(find('  ')).toEqual([]);
-    expect(find('recurrsive').length).toBeLessThanOrEqual(20);
+    expect(find(PRODUCT.id).length).toBeLessThanOrEqual(20);
   });
 
   // What people ask of a product like this one, in their words: the answer is among the first they see
@@ -67,7 +68,7 @@ describe('what the search finds', () => {
     ['report a bug', '/contact#report-a-bug-or-request-a-feature'],
     ['dark mode', '/changelog#light-and-dark'],
     ['sonarqube', '/compare/sonarqube'],
-    ['semgrep vs recurrsive', '/compare/semgrep'],
+    [`semgrep vs ${PRODUCT.id}`, '/compare/semgrep'],
     ['alternatives', '/compare'],
     ['compare', '/compare'],
   ])('answers "%s"', (asked, at) => {

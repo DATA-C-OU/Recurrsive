@@ -17,7 +17,7 @@ const text = (...lines: string[]): string => `${lines.join('\n')}\n`;
 
 /** What the rule says of a service, by the lines it names (`services.py:4`) and its words. */
 async function held(files: Record<string, string>, requirements: string | null = 'fastapi==0.115.0\n'): Promise<{ at: string[]; says: string }> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-event-loop-'));
+  const root = await mkdtemp(join(tmpdir(), 'event-loop-'));
   roots.push(root);
   for (const [path, content] of Object.entries({ ...(requirements === null ? {} : { 'requirements.txt': requirements }), ...files })) {
     await mkdir(dirname(join(root, path)), { recursive: true });

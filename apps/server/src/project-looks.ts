@@ -9,7 +9,7 @@ import { store } from './store.js';
 /** Where it is kept, by the project's id. */
 export const LOOKS = 'project_looks';
 
-/** Why what a project shows is out of date: its code moved, a different version of Recurrsive runs, or what it asked outside is a day old. */
+/** Why what a project shows is out of date: its code moved, a different version of the product runs, or what it asked outside is a day old. */
 export type OutOfDate = 'moved' | 'upgraded' | 'answers';
 
 /** What the server saw when it last looked at a project. */

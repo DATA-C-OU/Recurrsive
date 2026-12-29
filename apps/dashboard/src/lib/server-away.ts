@@ -16,9 +16,10 @@
 
 import { useSyncExternalStore } from 'react';
 import { AWAY_HEADER } from '@/lib/away-header';
+import { PRODUCT } from '@/lib/product';
 
 /** What a person is told of it, wherever a request of theirs got no answer. */
-export const NOT_ANSWERING = 'The Recurrsive server is not answering. It may be restarting.';
+export const NOT_ANSWERING = `The ${PRODUCT.name} server is not answering. It may be restarting.`;
 
 const FIRST_WAIT_MS = 1_000;
 const LONGEST_WAIT_MS = 10_000;

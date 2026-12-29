@@ -11,11 +11,11 @@ import type { FastifyInstance } from 'fastify';
 
 vi.hoisted(() => {
   process.env['OUTBOUND_ALLOW_PRIVATE'] = 'true'; // the test git server listens on 127.0.0.1
-  process.env['PUBLIC_URL'] = 'https://recurrsive.example.com';
+  process.env['PUBLIC_URL'] = 'https://code.example.com';
 });
 
 import { createServer } from '../index.js';
-import { canonicalRepository } from '@recurrsive/core';
+import { canonicalRepository } from '#core';
 import { projects } from '../project-states.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
@@ -76,7 +76,7 @@ describe('re-analysis on push', () => {
   it('is off until an admin generates a secret, which is shown once', async () => {
     expect((await deliver(payload(), { key: 'anything' })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/api/v1/push-hook', headers: admin })).json().data)
-      .toMatchObject({ configured: false, url: 'https://recurrsive.example.com/api/v1/hooks/github' });
+      .toMatchObject({ configured: false, url: `https://code.example.com/api/v1/hooks/github` });
 
     const viewer = { authorization: `Bearer ${(await signIn('viewer', 'hook-viewer')).token}` };
     expect((await app.inject({ method: 'GET', url: '/api/v1/push-hook', headers: viewer })).statusCode).toBe(403);

@@ -3,23 +3,23 @@
  *
  * The server, in priority order:
  * 1. the one named to the program (`--server`)
- * 2. `RECURRSIVE_API_URL`
- * 3. the one `recurrsive login` signed in to
+ * 2. `API_URL`
+ * 3. the one `login` signed in to
  * 4. `http://localhost:3000`
  *
  * As whom, in priority order:
- * 1. `RECURRSIVE_API_KEY` → `X-API-Key` header
- * 2. `RECURRSIVE_API_TOKEN` → `Authorization: Bearer`
- * 3. what `recurrsive login` kept, sent only to the server it was issued by,
+ * 1. `API_KEY` → `X-API-Key` header
+ * 2. `API_TOKEN` → `Authorization: Bearer`
+ * 3. what `login` kept, sent only to the server it was issued by,
  *    so that pointing a program at another never leaks it, and traded for the
  *    next before it ends: a person signs in once
  *
- * The project: the one named (`RECURRSIVE_PROJECT`), else the one of the
+ * The project: the one named (`PROJECT`), else the one of the
  * repository the program runs in where the server has several.
  */
 
-import { canonicalRepository, VERSION } from '@recurrsive/core';
-import { commitsHere, repositoryHere } from '@recurrsive/engine';
+import { PRODUCT, canonicalRepository, VERSION } from '#core';
+import { commitsHere, repositoryHere } from '#engine';
 import { DEFAULT_SERVER_URL, keepLogin, normalizeServerUrl, readUserConfig, savedLogin } from './kept.js';
 import { ApiConnectionError, ApiError, ask, PROJECTS, refusal, REQUEST_TIMEOUT_MS, unanswered, unwrap, type AuthSource, type Connection } from './request.js';
 
@@ -27,20 +27,20 @@ import { ApiConnectionError, ApiError, ask, PROJECTS, refusal, REQUEST_TIMEOUT_M
 const variable = (name: string): string | undefined => process.env[name]?.trim() || undefined;
 
 /** The server's address (see the order above). */
-export const resolveServerUrl = (named?: string): string => normalizeServerUrl(named ?? variable('RECURRSIVE_API_URL') ?? readUserConfig().server ?? DEFAULT_SERVER_URL);
+export const resolveServerUrl = (named?: string): string => normalizeServerUrl(named ?? variable(PRODUCT.setting('API_URL')) ?? readUserConfig().server ?? DEFAULT_SERVER_URL);
 
-/** The project named for everything the program asks (`--project`, `RECURRSIVE_PROJECT`). */
-export const namedProject = (): string | undefined => variable('RECURRSIVE_PROJECT');
+/** The project named for everything the program asks (`--project`, `PROJECT`). */
+export const namedProject = (): string | undefined => variable(PRODUCT.setting('PROJECT'));
 
 /** Whether the program was given credentials of its own, rather than what its person signed in with. */
-export const hasOwnKey = (): boolean => (variable('RECURRSIVE_API_KEY') ?? variable('RECURRSIVE_API_TOKEN')) !== undefined;
+export const hasOwnKey = (): boolean => (variable(PRODUCT.setting('API_KEY')) ?? variable(PRODUCT.setting('API_TOKEN'))) !== undefined;
 
 /** The credentials a request to a server has, and where they are from (see the order above). */
 export function resolveAuth(server: string): { headers: Record<string, string>; source: AuthSource } {
-  const key = variable('RECURRSIVE_API_KEY');
-  if (key) return { headers: { 'X-API-Key': key }, source: 'RECURRSIVE_API_KEY' };
-  const token = variable('RECURRSIVE_API_TOKEN');
-  if (token) return { headers: { Authorization: `Bearer ${token}` }, source: 'RECURRSIVE_API_TOKEN' };
+  const key = variable(PRODUCT.setting('API_KEY'));
+  if (key) return { headers: { 'X-API-Key': key }, source: 'key' };
+  const token = variable(PRODUCT.setting('API_TOKEN'));
+  if (token) return { headers: { Authorization: `Bearer ${token}` }, source: 'token' };
   const login = savedLogin();
   if (login?.server === normalizeServerUrl(server)) return { headers: { Authorization: `Bearer ${login.token}` }, source: 'login' };
   return { headers: {}, source: 'none' };
@@ -51,7 +51,7 @@ const agent = (program: string): Record<string, string> => ({ 'User-Agent': `${p
 
 /** How a program asks: its name, and what a question may say for itself. */
 export interface Asker {
-  /** `recurrsive-cli`, `recurrsive-mcp`. */
+  /** `cli`, `mcp`. */
   program: string;
   /** Another server than the one this computer asks. */
   server?: string;

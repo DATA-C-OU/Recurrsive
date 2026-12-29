@@ -11,6 +11,7 @@ import { buttonClass } from './button-class';
 import { LogoMark } from './logo';
 import { inputClass } from './page';
 import { TabTitle } from './tab-title';
+import { PRODUCT } from '@/lib/product';
 
 /** The one thing to press on a public page, as wide as its fields. */
 export const authButtonClass = `${buttonClass('primary')} w-full`;
@@ -24,7 +25,7 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
         <div className="mb-8 text-center">
           <div className="mb-4 inline-flex items-center gap-3">
             <LogoMark size="lg" />
-            <h1 className="text-2xl font-bold text-ink">Recurrsive</h1>
+            <h1 className="text-2xl font-bold text-ink">{PRODUCT.name}</h1>
           </div>
           <p className="text-sm text-muted">{subtitle}</p>
         </div>

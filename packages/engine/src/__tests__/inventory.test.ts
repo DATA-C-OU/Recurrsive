@@ -49,7 +49,7 @@ describe('symbolic links', () => {
     const { join } = await import('node:path');
     const { execFileSync } = await import('node:child_process');
     const { inventory } = await import('../inventory.js');
-    const base = await mkdtemp(join(tmpdir(), 'recurrsive-symlink-'));
+    const base = await mkdtemp(join(tmpdir(), 'symlink-'));
     try {
       await mkdir(join(base, 'outside'));
       await writeFile(join(base, 'outside', 'secret.ts'), 'export const leaked = "OUTSIDE-THE-CHECKOUT";\n');
@@ -108,7 +108,7 @@ describe('scripts are scripts only at the root of the repository or of a package
   });
 
   it('gives those files of a repository the role of scripts', async () => {
-    const base = await mkdtemp(join(tmpdir(), 'recurrsive-by-hand-'));
+    const base = await mkdtemp(join(tmpdir(), 'by-hand-'));
     try {
       await mkdir(join(base, 'server/scripts'), { recursive: true });
       await writeFile(join(base, 'package.json'), JSON.stringify({ scripts: { start: 'node server/index.js', release: 'node server/scripts/release.js', build: 'node build.js' } }));
@@ -147,7 +147,7 @@ describe('files a package script writes are generated, whatever their name', () 
   });
 
   it('marks the committed outputs of a repository\'s scripts as generated', async () => {
-    const base = await mkdtemp(join(tmpdir(), 'recurrsive-layout-'));
+    const base = await mkdtemp(join(tmpdir(), 'layout-'));
     try {
       await mkdir(join(base, 'supabase'), { recursive: true });
       await mkdir(join(base, 'lib'), { recursive: true });
@@ -211,7 +211,7 @@ describe('files the project\'s own linter is told to skip', () => {
   });
 
   it('makes them vendored, from the configuration\'s own directory down, and leaves tests and everything else as they were', async () => {
-    const base = await mkdtemp(join(tmpdir(), 'recurrsive-notlinted-'));
+    const base = await mkdtemp(join(tmpdir(), 'notlinted-'));
     try {
       for (const dir of ['web/src/components/ui', 'web/src/client', 'web/src/app', 'web/tests', 'api/src/components/ui']) await mkdir(join(base, dir), { recursive: true });
       await writeFile(join(base, 'web/biome.json'), JSON.stringify({ files: { includes: ['**', '!**/src/components/ui/**/*', '!src/client', '!tests'] } }));
@@ -275,7 +275,7 @@ describe('a file is read by what it is, not only by its size', () => {
   });
 
   it('reads the project\'s own code past a megabyte, measures what it does not read, and does not read a bundle', async () => {
-    const base = await mkdtemp(join(tmpdir(), 'recurrsive-large-'));
+    const base = await mkdtemp(join(tmpdir(), 'large-'));
     try {
       const line = 'value = compute(first_argument, second_argument)\n';
       const written = line.repeat(Math.ceil(1_200_000 / line.length));
@@ -315,7 +315,7 @@ describe('a file is read by what it is, not only by its size', () => {
 describe('a Python package of the product called test', () => {
   // A project about testing names a package after its subject: an application's "Test" object, with its models, views and URLs
   it('is the product\'s when it holds no file a test runner collects, and a directory of tests stays one', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'recurrsive-named-test-'));
+    const root = await mkdtemp(join(tmpdir(), 'named-test-'));
     const files = [
       'app/__init__.py', 'app/models.py',
       // the product's package for its "Test" object
@@ -346,7 +346,7 @@ describe('a Python package of the product called test', () => {
 
 describe('the Python files a test runner collects', () => {
   it('are those the project tells its runner to collect, beside the names every runner knows', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'recurrsive-collected-'));
+    const root = await mkdtemp(join(tmpdir(), 'collected-'));
     const files: Record<string, string> = {
       // pytest is told which files are tests: none of these is named `test_*.py`
       'pyproject.toml': '[tool.pytest.ini_options]\npython_files = ["*_tests.py", "check_*.py"]\n',
@@ -420,7 +420,7 @@ describe('a test is known by what it is written with, wherever it is and whateve
   });
 
   it('and not where the package is made with it: it asks for it to run, or is a plugin of it', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'recurrsive-made-with-'));
+    const root = await mkdtemp(join(tmpdir(), 'made-with-'));
     try {
       const write = async (path: string, text: string) => { await mkdir(join(root, path, '..'), { recursive: true }); await writeFile(join(root, path), text); };
       await write('package.json', JSON.stringify({ name: 'shop', devDependencies: { vitest: '1' } }));

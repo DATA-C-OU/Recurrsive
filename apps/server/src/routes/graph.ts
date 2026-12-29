@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/graph
+ * @module server/routes/graph
  *
  * Knowledge graph routes: entity listing, detail, connections, neighborhood traversal,
  * search, and the whole graph as one file.
@@ -9,8 +9,8 @@
 
 import { Readable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
-import { type Entity, EntityTypeSchema, RelationTypeSchema, type RelationType, counted } from '@recurrsive/core';
-import { dependence, DEPENDENCE_SHOWN, type ExtendedGraphClient, partAt, type Part, type SystemMap, CONNECTIONS_SHOWN, type ConnectionDirection, unnamedWords, graphExportFormatOf, GRAPH_EXPORT_FILE_TYPES, GRAPH_EXPORT_FORMATS } from '@recurrsive/graph';
+import { PRODUCT, type Entity, EntityTypeSchema, RelationTypeSchema, type RelationType, counted } from '#core';
+import { dependence, DEPENDENCE_SHOWN, type ExtendedGraphClient, partAt, type Part, type SystemMap, CONNECTIONS_SHOWN, type ConnectionDirection, unnamedWords, graphExportFormatOf, GRAPH_EXPORT_FILE_TYPES, GRAPH_EXPORT_FORMATS } from '#graph';
 import { sendNoAnalysis } from './errors.js';
 import * as Q from './query.js';
 import { projectState } from '../project-states.js';
@@ -340,7 +340,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
    * The whole knowledge graph as one file to take away: `json` (every
    * entity and relationship as the graph holds them) or `graphml` (for the
    * tools that draw and query graphs). The one graph export
-   * (`@recurrsive/graph`): the CLI's `graph --export` writes the same file.
+   * (`graph`): the CLI's `graph --export` writes the same file.
    * It is sent as it is read, a piece at a time, whatever its size.
    */
   app.get<{ Params: { format: string } }>(
@@ -364,7 +364,7 @@ export async function registerGraphRoutes(app: FastifyInstance): Promise<void> {
         const info = state.getProjectInfo();
         const file = GRAPH_EXPORT_FILE_TYPES[format];
         // A file name from the project's name: runs of other characters become one hyphen, none at either end
-        const name = `recurrsive-graph-${info.name.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'project'}.${file.extension}`;
+        const name = `${PRODUCT.id}-graph-${info.name.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'project'}.${file.extension}`;
         return reply
           .header('Content-Type', file.contentType)
           .header('Content-Disposition', `attachment; filename="${name}"`)

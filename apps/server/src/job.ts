@@ -5,6 +5,8 @@
  * works for is gone, it ends: nobody waits for what it would say.
  */
 
+import { PRODUCT } from '#core';
+
 /** What a job's process is told first. */
 export interface JobStart<Data> { type: 'start'; data: Data }
 
@@ -20,7 +22,7 @@ export interface JobPort<Message, Answer> {
 
 /** Do the work this process was started for, once: `work` is given its data, and what it returns is the result. */
 export function doJob<Data, Result, Message = never, Answer = never>(work: (data: Data, port: JobPort<Message, Answer>) => Promise<Result>): void {
-  if (!process.connected) throw new Error('This module is a job of the Recurrsive server, which starts it (jobs.ts).');
+  if (!process.connected) throw new Error(`This module is a job of the ${PRODUCT.name} server, which starts it (jobs.ts).`);
   const say = (message: Message | JobEnd<Result>, then?: () => void): void => { process.send?.(message, undefined, undefined, then); };
   const listeners: Array<(answer: Answer) => void> = [];
   process.once('disconnect', () => process.exit(1));

@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/rules
+ * @module server/routes/rules
  *
  * The rule catalog (what the analysis checks, how precise each rule is and
  * why), per-deployment rule configuration, and the outcome log produced by
@@ -13,11 +13,11 @@
 
 import { projectState } from '../project-states.js';
 import type { FastifyInstance } from 'fastify';
-import { ANALYZER_DEFINITIONS, examplesOf, isOptIn, languagesRead } from '@recurrsive/analyzers';
+import { ANALYZER_DEFINITIONS, examplesOf, isOptIn, languagesRead } from '#analyzers';
 import { store } from '../store.js';
-import { outcomeCounts } from '@recurrsive/opportunities';
+import { outcomeCounts } from '#opportunities';
 import { outcomesOf } from '../run-history.js';
-import { knownName, type RuleExample } from '@recurrsive/core';
+import { knownName, type RuleExample } from '#core';
 import * as Q from './query.js';
 import { foundHere, type FoundInProject } from '../standings.js';
 import { getRuleConfig, RULE_CONFIG_ID as CONFIG_ID, RULE_CONFIG_TABLE as CONFIG_TABLE, type RuleConfig } from '../rule-config.js';

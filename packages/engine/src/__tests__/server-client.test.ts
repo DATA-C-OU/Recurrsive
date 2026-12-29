@@ -7,12 +7,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { wayShown, type Finding } from '@recurrsive/core';
+import { wayShown, type Finding } from '#core';
 import { analyzeProject } from '../index.js';
 
 const RULE = 'reliability.client-function-called-on-server';
 let root: string;
-beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'recurrsive-boundary-')); });
+beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'boundary-')); });
 afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 
 async function found(files: Record<string, string>): Promise<Finding[]> {

@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import type { Opportunity } from '@recurrsive/core';
+import type { Opportunity } from '#core';
 import { rankOpportunities, priority, priorityBreakdown, priorityFormula, rankingOf, severityTotal } from '../ranking.js';
 
 // ---------------------------------------------------------------------------

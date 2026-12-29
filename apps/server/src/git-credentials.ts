@@ -10,7 +10,7 @@
 
 import { store } from './store.js';
 import { decryptSecret, encryptSecret } from './secret-box.js';
-import { inTextOrder } from '@recurrsive/core';
+import { inTextOrder } from '#core';
 
 const TABLE = 'git_credentials';
 

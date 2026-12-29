@@ -1,9 +1,11 @@
 /**
- * Everything Recurrsive sends out of the machine it runs on, and everything
+ * Everything the product sends out of the machine it runs on, and everything
  * its server keeps. One table for every page that says so: the page about
  * data shows it, and a test (data-handling.test.ts) holds it to the code, so
  * a new connection or a new stored table cannot ship without its row here.
  */
+
+import { PRODUCT } from '@/lib/product';
 
 /** One kind of request that leaves the machine. */
 export interface Sent {
@@ -56,7 +58,7 @@ export const SENT: readonly Sent[] = [
     to: 'The same model provider, when somebody has a fix written',
     name: 'Your model provider',
     what: 'What is wrong in one case and what its rule advises, and the files the case is in: six at most, whole up to 600 lines, longer ones in part; and lines elsewhere in the project that show how it does the same thing: those chosen by rule, and those the model asks to see. Credentials are redacted first. Nothing about a project whose settings say that no model may read it.',
-    when: 'A model key is set, and somebody presses “Write a fix”, runs `recurrsive fix` or has an agent ask for one',
+    when: `A model key is set, and somebody presses “Write a fix”, runs \`${PRODUCT.command} fix\` or has an agent ask for one`,
     code: ['packages/reasoning/src/llm/anthropic-adapter.ts', 'packages/reasoning/src/llm/openai-adapter.ts'],
   },
   {
@@ -102,7 +104,7 @@ export const SENT: readonly Sent[] = [
     code: ['apps/server/src/deliveries/webhooks.ts'],
   },
   {
-    to: 'Your own Recurrsive server',
+    to: `Your own ${PRODUCT.name} server`,
     name: 'Your own server',
     what: 'What the command or the tool asks for, with your session or API key.',
     when: 'You signed in to a server on your computer, or named one, and ask the command line or the MCP tools something of it',

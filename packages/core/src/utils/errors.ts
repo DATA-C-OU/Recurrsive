@@ -1,7 +1,7 @@
 /**
- * Custom error hierarchy for the Recurrsive runtime.
+ * Custom error hierarchy for the runtime.
  *
- * All errors extend {@link RecurrsiveError} so that callers can
+ * All errors extend {@link ProductError} so that callers can
  * catch at any granularity — from a specific domain error up to the
  * root class.
  *
@@ -9,20 +9,20 @@
  */
 
 /**
- * Base error class for all Recurrsive-specific errors.
+ * Base error class for all the product-specific errors.
  *
  * @example
  * ```ts
  * try {
- *   throw new RecurrsiveError('Something failed', 'UNKNOWN');
+ *   throw new ProductError('Something failed', 'UNKNOWN');
  * } catch (err) {
- *   if (err instanceof RecurrsiveError) {
+ *   if (err instanceof ProductError) {
  *     console.error(err.code, err.message);
  *   }
  * }
  * ```
  */
-export class RecurrsiveError extends Error {
+export class ProductError extends Error {
   /** Machine-readable error code. */
   public readonly code: string;
 
@@ -33,7 +33,7 @@ export class RecurrsiveError extends Error {
    */
   constructor(message: string, code: string, cause?: unknown) {
     super(message, { cause });
-    this.name = 'RecurrsiveError';
+    this.name = 'ProductError';
     this.code = code;
     // Maintain proper prototype chain for instanceof checks
     Object.setPrototypeOf(this, new.target.prototype);
@@ -65,7 +65,7 @@ export class RecurrsiveError extends Error {
  * throw new ReasoningError('LLM context window exceeded', 'CONTEXT_OVERFLOW');
  * ```
  */
-export class ReasoningError extends RecurrsiveError {
+export class ReasoningError extends ProductError {
   /**
    * @param message - Human-readable error message.
    * @param code - Machine-readable error code.
@@ -85,7 +85,7 @@ export class ReasoningError extends RecurrsiveError {
  * throw new GraphError('Connection to PostgreSQL lost', 'CONNECTION_LOST');
  * ```
  */
-export class GraphError extends RecurrsiveError {
+export class GraphError extends ProductError {
   /**
    * @param message - Human-readable error message.
    * @param code - Machine-readable error code.
@@ -105,7 +105,7 @@ export class GraphError extends RecurrsiveError {
  * throw new ConfigError('Missing required field: project.name', 'MISSING_FIELD');
  * ```
  */
-export class ConfigError extends RecurrsiveError {
+export class ConfigError extends ProductError {
   /**
    * @param message - Human-readable error message.
    * @param code - Machine-readable error code.

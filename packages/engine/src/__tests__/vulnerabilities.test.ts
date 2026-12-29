@@ -9,14 +9,15 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { casesOf } from '@recurrsive/opportunities';
-import type { AdvisoryFact, LockedPackageFact } from '@recurrsive/core';
-import { allRules, isOptIn } from '@recurrsive/analyzers';
+import { casesOf } from '#opportunities';
+import type { AdvisoryFact, LockedPackageFact } from '#core';
+import { allRules, isOptIn } from '#analyzers';
 import {
   analyzeProject, coverageReport, describeCoverage, describeNotAsked, evaluateGate, fullCoverage, isConclusive, lookupVulnerabilities, osvSource, privateModules, privateScopes, withoutDuplicates,
 } from '../index.js';
 import type { AdvisorySource } from '../index.js';
 import { asksForVulnerabilities, decideVulnerabilityLookup, vulnerabilityChoice } from '../project-config.js';
+import { PRODUCT } from '#core';
 
 const locked = (name: string, version: string, ecosystem: 'npm' | 'pypi' = 'npm', line?: number): LockedPackageFact =>
   ({ ecosystem, name, version, lockfile: ecosystem === 'npm' ? 'package-lock.json' : 'poetry.lock', ...(line ? { line } : {}) });
@@ -259,7 +260,7 @@ describe('in an analysis', () => {
   const every = allRules().length;
 
   beforeAll(async () => {
-    root = await mkdtemp(join(tmpdir(), 'recurrsive-vulns-'));
+    root = await mkdtemp(join(tmpdir(), 'vulns-'));
     await mkdir(join(root, 'src'));
     await writeFile(join(root, 'package.json'), JSON.stringify({
       name: 'shop', version: '1.0.0', private: true,
@@ -383,18 +384,18 @@ describe('in an analysis', () => {
 
   it('is asked for by the project itself, in its configuration', async () => {
     expect(await asksForVulnerabilities(root)).toBe(false);
-    const configured = await mkdtemp(join(tmpdir(), 'recurrsive-vulns-config-'));
+    const configured = await mkdtemp(join(tmpdir(), 'vulns-config-'));
     try {
-      await mkdir(join(configured, '.recurrsive'));
-      await writeFile(join(configured, '.recurrsive', 'config.yaml'), 'vulnerabilities:\n  lookup: true\n');
+      await mkdir(join(configured, PRODUCT.folder));
+      await writeFile(join(configured, PRODUCT.folder, 'config.yaml'), 'vulnerabilities:\n  lookup: true\n');
       expect(await asksForVulnerabilities(configured)).toBe(true);
-      await writeFile(join(configured, '.recurrsive', 'config.yaml'), 'vulnerabilities:\n  lookup: "yes please"\n');
+      await writeFile(join(configured, PRODUCT.folder, 'config.yaml'), 'vulnerabilities:\n  lookup: "yes please"\n');
       expect(await asksForVulnerabilities(configured)).toBe(false);
       // What the repository says, as a choice: true, false, or nothing said
       expect(await vulnerabilityChoice(root)).toBeUndefined();
-      await writeFile(join(configured, '.recurrsive', 'config.yaml'), 'vulnerabilities:\n  lookup: false\n');
+      await writeFile(join(configured, PRODUCT.folder, 'config.yaml'), 'vulnerabilities:\n  lookup: false\n');
       expect(await vulnerabilityChoice(configured)).toBe(false);
-      await writeFile(join(configured, '.recurrsive', 'config.yaml'), 'version: "1"\n');
+      await writeFile(join(configured, PRODUCT.folder, 'config.yaml'), 'version: "1"\n');
       expect(await vulnerabilityChoice(configured)).toBeUndefined();
     } finally {
       await rm(configured, { recursive: true, force: true });
@@ -413,10 +414,10 @@ describe('in an analysis', () => {
   });
 
   it('is not asked when the repository says no, whatever the workspace\'s default', async () => {
-    const declined = await mkdtemp(join(tmpdir(), 'recurrsive-vulns-declined-'));
+    const declined = await mkdtemp(join(tmpdir(), 'vulns-declined-'));
     try {
-      await mkdir(join(declined, '.recurrsive'));
-      await writeFile(join(declined, '.recurrsive', 'config.yaml'), 'vulnerabilities:\n  lookup: false\n');
+      await mkdir(join(declined, PRODUCT.folder));
+      await writeFile(join(declined, PRODUCT.folder, 'config.yaml'), 'vulnerabilities:\n  lookup: false\n');
       await writeFile(join(declined, 'package.json'), JSON.stringify({ name: 'declined', version: '1.0.0', dependencies: { 'left-pad': '1.3.0' } }));
       const run = await analyzeProject(declined, { vulnerabilitiesByDefault: true });
       expect(run.coverage.asked ?? []).toEqual([]);

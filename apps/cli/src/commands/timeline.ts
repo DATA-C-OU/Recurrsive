@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/cli/commands/timeline
+ * @module cli/commands/timeline
  *
- * `recurrsive timeline` — how findings changed across `recurrsive analyze` runs.
+ * `timeline` — how findings changed across `analyze` runs.
  *
  * Every analyze run appends one record to `<output dir>/history.jsonl`
  * (counts by severity and by rule). Projects analyzed before history was
@@ -11,7 +11,7 @@
  * @packageDocumentation
  */
 
-import { plural } from '@recurrsive/core';
+import { PRODUCT, plural } from '#core';
 import type { Command } from 'commander';
 import { loadConfig } from '../config/loader.js';
 import {
@@ -57,7 +57,7 @@ export function registerTimelineCommand(program: Command): void {
         }
       }
       if (runs.length === 0) {
-        error(`No analysis results in ${outputDir}. Run \`recurrsive analyze\` first.`);
+        error(`No analysis results in ${outputDir}. Run \`${PRODUCT.command} analyze\` first.`);
         process.exitCode = 1;
         return;
       }
@@ -131,9 +131,9 @@ export function registerTimelineCommand(program: Command): void {
       ));
       console.log('');
       if (!fromHistory) {
-        info('Only the latest run is available: run history is recorded from the next `recurrsive analyze` on.');
+        info(`Only the latest run is available: run history is recorded from the next \`${PRODUCT.command} analyze\` on.`);
       } else {
-        info(dim(`${plural(runs.length, 'run')} recorded · per-rule changes: ${cyan(`recurrsive timeline --compare 1,${runs.length}`)}`));
+        info(dim(`${plural(runs.length, 'run')} recorded · per-rule changes: ${cyan(`${PRODUCT.command} timeline --compare 1,${runs.length}`)}`));
       }
     });
 }

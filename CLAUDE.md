@@ -94,6 +94,11 @@ afterwards. Credentials are read from the environment and never printed.
 - One pipeline: every surface calls `analyzeProject()` (packages/engine).
 - Deterministic: the same input gives the same IDs, ranking and output.
 - Tests exercise real behaviour. Replace only the network boundary.
+- The product's name is never written in code: read it, and everything it goes
+  by, from `PRODUCT` (packages/core/src/product.ts); a comment says "the
+  product", and a package is imported as its manifest's `imports` names it
+  (`#core`). What is stored never carries it. Another name is one command
+  (docs/BRAND.md, "Another name").
 - Run `pnpm turbo run build typecheck lint test` before every commit.
 - Dogfood: `node apps/cli/dist/bin.js analyze .` and act on the findings.
 - docs/ROADMAP.md is the record: tick only what was verified, with evidence.

@@ -4,6 +4,7 @@
 
 import { vi } from 'vitest';
 import { createProgram } from '../../index.js';
+import { PRODUCT } from '#core';
 
 class ExitError extends Error {
   constructor(readonly code: number | undefined) {
@@ -18,7 +19,7 @@ export interface CliResult {
 }
 
 /**
- * Run `recurrsive <args>` with `process.cwd()` reporting `cwd`.
+ * Run `<args>` with `process.cwd()` reporting `cwd`.
  * `process.exit` is intercepted; `process.exitCode` is captured and reset.
  */
 export async function runCli(cwd: string, ...args: string[]): Promise<CliResult> {
@@ -39,7 +40,7 @@ export async function runCli(cwd: string, ...args: string[]): Promise<CliResult>
   process.exitCode = 0;
   let exitCode = 0;
   try {
-    await createProgram().exitOverride().parseAsync(['node', 'recurrsive', ...args]);
+    await createProgram().exitOverride().parseAsync(['node', PRODUCT.id, ...args]);
     exitCode = Number(process.exitCode ?? 0);
   } catch (e) {
     if (e instanceof ExitError) exitCode = e.code ?? 0;

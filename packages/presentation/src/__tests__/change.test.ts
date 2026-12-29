@@ -1,7 +1,7 @@
 /** What a change does, as Markdown: what it introduces is said in full where it is read, the rest a line each. */
 import { describe, expect, it } from 'vitest';
-import { knownName } from '@recurrsive/core';
-import type { ChangeReport, FindingChange } from '@recurrsive/engine';
+import { knownName } from '#core';
+import type { ChangeReport, FindingChange } from '#engine';
 import { changeMarkdown } from '../change.js';
 
 const one = (over: Partial<FindingChange> = {}): FindingChange => ({

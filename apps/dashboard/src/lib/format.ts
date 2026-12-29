@@ -7,6 +7,7 @@
  */
 
 import { agoSaid, durationSaid, hoursSaid, plural } from '../../../../packages/core/src/words';
+import { PRODUCT } from '@/lib/product';
 
 export const DASH = '—';
 
@@ -139,7 +140,7 @@ export function formatMinutes(minutes: number): string {
 
 /**
  * A person-readable name for the client of a session ("Chrome 142 on macOS",
- * "Recurrsive CLI", "curl 8.5"). The full user-agent string stays available
+ * "The CLI", "curl 8.5"). The full user-agent string stays available
  * to show on hover; anything unrecognised is returned as it is.
  */
 export function describeClient(userAgent: string | null | undefined): string {
@@ -147,8 +148,8 @@ export function describeClient(userAgent: string | null | undefined): string {
   const ua = userAgent;
   const version = (re: RegExp) => ua.match(re)?.[1]?.split('.')[0];
   const tool: Array<[RegExp, string]> = [
-    [/recurrsive-cli\/([\d.]+)/i, 'Recurrsive CLI'],
-    [/recurrsive-mcp\/([\d.]+)/i, 'Recurrsive MCP'],
+    [new RegExp(`${PRODUCT.id}-cli/([\\d.]+)`, 'i'), `${PRODUCT.name} CLI`],
+    [new RegExp(`${PRODUCT.id}-mcp/([\\d.]+)`, 'i'), `${PRODUCT.name} MCP`],
     [/^curl\/([\d.]+)/i, 'curl'],
     [/^node(?:-fetch)?\b|undici/i, 'Node.js script'],
     [/^python-requests\/([\d.]+)/i, 'Python requests'],

@@ -2,25 +2,26 @@
  * Which directories the API may analyze.
  *
  * - Local paths are allowed only under the roots listed in
- *   RECURRSIVE_ALLOWED_PATHS (comma-separated). Unset means none: an API
+ *   ALLOWED_PATHS (comma-separated). Unset means none: an API
  *   caller can never point the server at its own installation or data.
  *   Symlinks are resolved first and matching is per path segment, so
  *   `/srv/repos` does not admit `/srv/repos-private` or a link out of it.
  * - Git URLs are cloned by the server into its clone directory
- *   (RECURRSIVE_CLONE_DIR, default `<tmp>/recurrsive-repos`), which is
+ *   (CLONE_DIR, default `<tmp>/<product>-repos`), which is
  *   trusted because the server chose the path.
  */
 
 import { realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
+import { PRODUCT } from '#core';
 
 export function cloneRoot(): string {
-  return path.resolve(process.env['RECURRSIVE_CLONE_DIR'] || path.join(tmpdir(), 'recurrsive-repos'));
+  return path.resolve(process.env[PRODUCT.setting('CLONE_DIR')] || path.join(tmpdir(), `${PRODUCT.id}-repos`));
 }
 
 export function allowedRoots(): string[] {
-  return (process.env['RECURRSIVE_ALLOWED_PATHS'] ?? '')
+  return (process.env[PRODUCT.setting('ALLOWED_PATHS')] ?? '')
     .split(',')
     .map((p) => p.trim())
     .filter(Boolean)
@@ -39,7 +40,7 @@ export type LocalPathCheck = { ok: true; path: string } | { ok: false; reason: s
 export async function checkLocalPath(input: string): Promise<LocalPathCheck> {
   const roots = allowedRoots();
   if (roots.length === 0) {
-    return { ok: false, reason: 'Analyzing local paths is disabled on this server (set RECURRSIVE_ALLOWED_PATHS). Use a git URL instead.' };
+    return { ok: false, reason: `Analyzing local paths is disabled on this server (set ${PRODUCT.setting('ALLOWED_PATHS')}). Use a git URL instead.` };
   }
   if (!path.isAbsolute(input)) return { ok: false, reason: `"${input}" is not an absolute path.` };
   let real: string;

@@ -15,6 +15,7 @@ import {
   ApiConnectionError, ApiError, apiOver, connectionFrom, DEFAULT_SERVER_URL, keepLogin, plainRequest, projectHere, readUserConfig,
   REQUEST_TIMEOUT_MS, resolveAuth, resolveServerUrl, savedLogin, streamFrom, userConfigPath, writeUserConfig, type Asker,
 } from '../index.js';
+import { PRODUCT } from '#core';
 
 interface Heard { method: string; path: string; query: string; headers: IncomingHttpHeaders; body: string }
 type Answer = { status?: number; body?: unknown; text?: string; stall?: boolean };
@@ -43,10 +44,10 @@ beforeEach(async () => {
   });
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  home = await mkdtemp(join(tmpdir(), 'recurrsive-client-'));
-  for (const name of ['RECURRSIVE_PROJECT', 'RECURRSIVE_API_KEY', 'RECURRSIVE_API_TOKEN']) vi.stubEnv(name, undefined);
-  vi.stubEnv('RECURRSIVE_CONFIG_DIR', join(home, '.recurrsive'));
-  vi.stubEnv('RECURRSIVE_API_URL', url);
+  home = await mkdtemp(join(tmpdir(), 'client-'));
+  for (const name of [PRODUCT.setting('PROJECT'), PRODUCT.setting('API_KEY'), PRODUCT.setting('API_TOKEN')]) vi.stubEnv(name, undefined);
+  vi.stubEnv(PRODUCT.setting('CONFIG_DIR'), join(home, PRODUCT.folder));
+  vi.stubEnv(PRODUCT.setting('API_URL'), url);
   heard = [];
   answers = {};
 });
@@ -114,22 +115,22 @@ describe('as whom', () => {
   it('is the key of the environment, then its token, then the sign-in kept here', async () => {
     writeUserConfig({ server: `${url}/`, token: 'kept' });
     expect(await sent()).toEqual([undefined, 'Bearer kept']);
-    vi.stubEnv('RECURRSIVE_API_TOKEN', 'env-token');
+    vi.stubEnv(PRODUCT.setting('API_TOKEN'), 'env-token');
     expect(await sent()).toEqual([undefined, 'Bearer env-token']);
-    vi.stubEnv('RECURRSIVE_API_KEY', 'rk_test');
+    vi.stubEnv(PRODUCT.setting('API_KEY'), 'rk_test');
     expect(await sent()).toEqual(['rk_test', undefined]);
     expect(await sent({ token: 'its own' })).toEqual([undefined, 'Bearer its own']);
     expect(await sent({ token: null })).toEqual([undefined, undefined]);
   });
 
   it('never sends the sign-in to a server that did not give it', async () => {
-    writeUserConfig({ server: 'https://recurrsive.internal', token: 'kept' });
+    writeUserConfig({ server: `https://${PRODUCT.id}.internal`, token: 'kept' });
     expect(resolveAuth(url)).toEqual({ headers: {}, source: 'none' });
     expect(await sent()).toEqual([undefined, undefined]);
   });
 
   it('trades the sign-in before it ends, once for several questions at a time, and with no project or credentials', async () => {
-    vi.stubEnv('RECURRSIVE_PROJECT', 'web');
+    vi.stubEnv(PRODUCT.setting('PROJECT'), 'web');
     answers['POST /oauth/token'] = { body: { access_token: 'next', refresh_token: 'r2', expires_in: 3600 } };
     keepLogin({ server: url, token: 'old', refresh: 'r1', clientId: 'c', until: Date.now() + 1000 });
     await Promise.all([1, 2, 3].map(() => apiGet('/api/v1/auth/me')));
@@ -148,11 +149,11 @@ describe('as whom', () => {
 });
 
 describe('where', () => {
-  it('is the server named, then RECURRSIVE_API_URL, then the one signed in to, then this computer', () => {
+  it('is the server named, then API_URL, then the one signed in to, then this computer', () => {
     writeUserConfig({ server: 'http://saved:1/' });
     expect(resolveServerUrl('http://flag:2/')).toBe('http://flag:2');
     expect(resolveServerUrl()).toBe(url);
-    vi.stubEnv('RECURRSIVE_API_URL', undefined);
+    vi.stubEnv(PRODUCT.setting('API_URL'), undefined);
     expect(resolveServerUrl()).toBe('http://saved:1');
     writeUserConfig({});
     expect(resolveServerUrl()).toBe(DEFAULT_SERVER_URL);
@@ -167,7 +168,7 @@ describe('where', () => {
   });
 
   it('is kept for its person alone, also in a file that was there already', () => {
-    mkdirSync(join(home, '.recurrsive'), { recursive: true });
+    mkdirSync(join(home, PRODUCT.folder), { recursive: true });
     writeFileSync(userConfigPath(), '{}', { mode: 0o644 });
     writeUserConfig({ token: 'secret' });
     expect(statSync(userConfigPath()).mode & 0o777).toBe(0o600);
@@ -199,7 +200,7 @@ describe('about which project', () => {
   });
 
   it('is the one named', async () => {
-    vi.stubEnv('RECURRSIVE_PROJECT', 'web app');
+    vi.stubEnv(PRODUCT.setting('PROJECT'), 'web app');
     answers['GET /api/v1/findings'] = (r) => ({ body: { data: r.query } });
     expect(await apiGet('/api/v1/findings?limit=5')).toBe('limit=5&project=web%20app');
     expect(await apiGet('/api/v1/findings?project=api')).toBe('project=api');
@@ -248,8 +249,8 @@ describe('about which project', () => {
 
 describe('an address the server gave', () => {
   it('is asked with nothing of ours', async () => {
-    vi.stubEnv('RECURRSIVE_API_KEY', 'rk_test');
-    vi.stubEnv('RECURRSIVE_PROJECT', 'web');
+    vi.stubEnv(PRODUCT.setting('API_KEY'), 'rk_test');
+    vi.stubEnv(PRODUCT.setting('PROJECT'), 'web');
     answers['GET /.well-known/x'] = { body: { issuer: 'me' } };
     expect(await plainRequest(program, `${url}/.well-known/x?a=1`)).toEqual({ issuer: 'me' });
     expect([heard[0]!.query, heard[0]!.headers['x-api-key'], heard[0]!.headers.authorization]).toEqual(['a=1', undefined, undefined]);

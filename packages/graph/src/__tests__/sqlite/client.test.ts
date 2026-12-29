@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { SqliteGraphClient} from '../../providers/sqlite.js';
 import { createSqliteClient } from '../../providers/sqlite.js';
-import type { Entity, Relationship, EntityType } from '@recurrsive/core';
+import type { Entity, Relationship, EntityType } from '#core';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 

@@ -10,9 +10,9 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEFAULT_GATE_RULES, GateRulesSchema, RecurrsiveConfigSchema, type Opportunity, type Severity } from '@recurrsive/core';
-import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
-import { ruleOf } from '@recurrsive/opportunities';
+import { PRODUCT, DEFAULT_GATE_RULES, GateRulesSchema, ProjectConfigSchema, type Opportunity, type Severity } from '#core';
+import { ANALYZER_DEFINITIONS } from '#analyzers';
+import { ruleOf } from '#opportunities';
 import { analyzeProject, coverageOf, describeGateRules, evaluateGate, fullCoverage, gateRulesOf, withFailOn } from '../index.js';
 import type { AnalysisRun } from '../index.js';
 
@@ -27,9 +27,9 @@ let run: AnalysisRun;
 
 /** The project with this configuration file (and no other), analyzed. */
 async function analysedWith(file: string, content: string): Promise<AnalysisRun> {
-  await rm(join(dir, '.recurrsive'), { recursive: true, force: true });
-  await rm(join(dir, 'recurrsive.config.json'), { force: true });
-  await mkdir(join(dir, '.recurrsive'), { recursive: true });
+  await rm(join(dir, PRODUCT.folder), { recursive: true, force: true });
+  await rm(join(dir, `${PRODUCT.id}.config.json`), { force: true });
+  await mkdir(join(dir, PRODUCT.folder), { recursive: true });
   await writeFile(join(dir, file), content);
   return analyzeProject(dir, { gitHistory: false });
 }
@@ -38,7 +38,7 @@ const ids = (opportunities: readonly Opportunity[], severities: readonly Severit
   opportunities.filter((o) => severities.includes(o.severity)).map((o) => o.id);
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-gate-'));
+  dir = await mkdtemp(join(tmpdir(), 'gate-'));
   await cp(FIXTURE, dir, { recursive: true });
   run = await analyzeProject(dir, { gitHistory: false });
 }, 60_000);
@@ -136,8 +136,8 @@ describe('the gate, with the default rules', () => {
     expect(describeGateRules(withFailOn(run.gate, 'low'))).toBe('Fails on an open opportunity at "low" or above, warns at "medium" or above (this run\'s threshold).');
     expect(describeGateRules({
       rules: GateRulesSchema.parse({ fail_on: 'critical', warn_on: 'none', categories: { security: { fail_on: 'medium' } }, rules: { 'security.sql-injection': { fail_on: 'low' } } }),
-      source: 'repository', file: '.recurrsive/config.json',
-    })).toBe('Fails on an open opportunity at "critical" or above, warns at nothing; security, security.sql-injection have their own thresholds (the rules in .recurrsive/config.json).');
+      source: 'repository', file: `${PRODUCT.folder}/config.json`,
+    })).toBe(`Fails on an open opportunity at "critical" or above, warns at nothing; security, security.sql-injection have their own thresholds (the rules in ${PRODUCT.folder}/config.json).`);
   });
 });
 
@@ -150,8 +150,8 @@ describe('the gate, with the project\'s own rules', () => {
       categories: { security: { fail_on: 'medium' }, documentation: { fail_on: 'none', warn_on: 'none' } },
       rules: { [ruleOf(spared)]: { fail_on: 'none' } },
     };
-    const own = await analysedWith('.recurrsive/config.json', JSON.stringify({ version: '1', project: { name: 'sample' }, gate: rules }));
-    expect(own.gate).toEqual({ rules, source: 'repository', file: '.recurrsive/config.json' });
+    const own = await analysedWith(`${PRODUCT.folder}/config.json`, JSON.stringify({ version: '1', project: { name: 'sample' }, gate: rules }));
+    expect(own.gate).toEqual({ rules, source: 'repository', file: `${PRODUCT.folder}/config.json` });
     // The same findings: the rules judge, they do not change what is found
     expect(own.opportunities.map((o) => o.id)).toEqual(run.opportunities.map((o) => o.id));
 
@@ -177,8 +177,8 @@ describe('the gate, with the project\'s own rules', () => {
   });
 
   it('reads YAML as it reads JSON', async () => {
-    const own = await analysedWith('.recurrsive/config.yaml', 'version: "1"\nproject:\n  name: sample\ngate:\n  fail_on: none\n  warn_on: critical\n');
-    expect(own.gate).toEqual({ rules: { fail_on: 'none', warn_on: 'critical', categories: {}, rules: {} }, source: 'repository', file: '.recurrsive/config.yaml' });
+    const own = await analysedWith(`${PRODUCT.folder}/config.yaml`, 'version: "1"\nproject:\n  name: sample\ngate:\n  fail_on: none\n  warn_on: critical\n');
+    expect(own.gate).toEqual({ rules: { fail_on: 'none', warn_on: 'critical', categories: {}, rules: {} }, source: 'repository', file: `${PRODUCT.folder}/config.yaml` });
     const verdict = evaluateGate({ opportunities: own.opportunities, coverage: own.coverage, inForce: own.gate });
     // Nothing fails a gate that fails on nothing
     expect(verdict).toMatchObject({ verdict: 'pass', failing: [] });
@@ -186,38 +186,38 @@ describe('the gate, with the project\'s own rules', () => {
   });
 
   it('a file may state its gate rules and nothing else', async () => {
-    const own = await analysedWith('.recurrsive/config.json', JSON.stringify({ gate: { fail_on: 'critical' } }));
-    expect(own.gate).toEqual({ rules: { ...DEFAULT_GATE_RULES, fail_on: 'critical' }, source: 'repository', file: '.recurrsive/config.json' });
+    const own = await analysedWith(`${PRODUCT.folder}/config.json`, JSON.stringify({ gate: { fail_on: 'critical' } }));
+    expect(own.gate).toEqual({ rules: { ...DEFAULT_GATE_RULES, fail_on: 'critical' }, source: 'repository', file: `${PRODUCT.folder}/config.json` });
     expect(own.facts.name).toBe(run.facts.name);
   });
 
   it('a configuration without a gate section leaves the defaults in force', async () => {
-    const own = await analysedWith('recurrsive.config.json', JSON.stringify({ version: '1', project: { name: 'sample' } }));
+    const own = await analysedWith(`${PRODUCT.id}.config.json`, JSON.stringify({ version: '1', project: { name: 'sample' } }));
     expect(own.gate).toEqual({ rules: DEFAULT_GATE_RULES, source: 'default' });
   });
 
   it('a misspelled key is an error, never dropped: the gate fails and says what is wrong', async () => {
-    const own = await analysedWith('.recurrsive/config.json', JSON.stringify({ version: '1', project: { name: 'sample' }, gate: { failOn: 'critical' } }));
+    const own = await analysedWith(`${PRODUCT.folder}/config.json`, JSON.stringify({ version: '1', project: { name: 'sample' }, gate: { failOn: 'critical' } }));
     expect(own.gate.source).toBe('repository');
-    expect(own.gate.problem).toMatch(/^\.recurrsive\/config\.json is not valid: gate: .*failOn/);
+    expect(own.gate.problem).toMatch(new RegExp(`^\\.${PRODUCT.id}/config\\.json is not valid: gate: .*failOn`));
     const verdict = evaluateGate({ opportunities: [], coverage: own.coverage, inForce: own.gate });
     expect(verdict.verdict).toBe('fail');
     expect(verdict.reasons).toEqual([`The project's gate rules could not be read (${own.gate.problem}), so it cannot be said to pass.`]);
     // A value outside the vocabulary likewise
-    expect(RecurrsiveConfigSchema.safeParse({ project: { name: 'x' }, gate: { fail_on: 'severe' } }).success).toBe(false);
-    expect(RecurrsiveConfigSchema.safeParse({ project: { name: 'x' }, gate: { categories: { style: { fail_on: 'low' } } } }).success).toBe(false);
-    expect(RecurrsiveConfigSchema.safeParse({ project: { name: 'x' }, gate: { rules: { 'a.b': { block: true } } } }).success).toBe(false);
+    expect(ProjectConfigSchema.safeParse({ project: { name: 'x' }, gate: { fail_on: 'severe' } }).success).toBe(false);
+    expect(ProjectConfigSchema.safeParse({ project: { name: 'x' }, gate: { categories: { style: { fail_on: 'low' } } } }).success).toBe(false);
+    expect(ProjectConfigSchema.safeParse({ project: { name: 'x' }, gate: { rules: { 'a.b': { block: true } } } }).success).toBe(false);
   });
 
   it('a file that is not JSON fails it the same way', async () => {
-    const own = await analysedWith('.recurrsive/config.json', '{ "gate": ');
-    expect(own.gate.problem).toMatch(/^\.recurrsive\/config\.json could not be read: /);
+    const own = await analysedWith(`${PRODUCT.folder}/config.json`, '{ "gate": ');
+    expect(own.gate.problem).toMatch(new RegExp(`^\\.${PRODUCT.id}/config\\.json could not be read: `));
     expect(evaluateGate({ opportunities: [], coverage: own.coverage, inForce: own.gate }).verdict).toBe('fail');
     expect(await gateRulesOf(dir)).toEqual(own.gate);
   });
 
   it('a rule the analysis does not have is said, and gates nothing', async () => {
-    const own = await analysedWith('.recurrsive/config.json', JSON.stringify({
+    const own = await analysedWith(`${PRODUCT.folder}/config.json`, JSON.stringify({
       version: '1', project: { name: 'sample' }, gate: { fail_on: 'none', warn_on: 'none', rules: { 'security.no-such-rule': { fail_on: 'low' } } },
     }));
     const verdict = evaluateGate({ opportunities: own.opportunities, coverage: own.coverage, inForce: own.gate });
@@ -227,7 +227,7 @@ describe('the gate, with the project\'s own rules', () => {
   });
 
   it('a rule that is gone is said with the one that took its place', async () => {
-    const own = await analysedWith('.recurrsive/config.json', JSON.stringify({
+    const own = await analysedWith(`${PRODUCT.folder}/config.json`, JSON.stringify({
       version: '1', project: { name: 'sample' }, gate: { fail_on: 'none', warn_on: 'none', rules: { 'performance.blocking-io-in-async': { fail_on: 'low' } } },
     }));
     expect(evaluateGate({ opportunities: own.opportunities, coverage: own.coverage, inForce: own.gate }).notes[0])

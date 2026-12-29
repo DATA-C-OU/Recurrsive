@@ -15,7 +15,7 @@
  * Deterministic: the same files and imports give the same map.
  */
 
-import { addUnder, counted, inTextOrder, languageName, plural } from '@recurrsive/core';
+import { addUnder, counted, inTextOrder, languageName, plural } from '#core';
 
 /** What a map is drawn from. */
 export interface PartsInput {

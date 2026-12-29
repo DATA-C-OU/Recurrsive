@@ -1,18 +1,18 @@
 /**
- * @module @recurrsive/tools/mcp/resources/projects
+ * @module tools/mcp/resources/projects
  *
- * Project data from the Recurrsive server, as Markdown. A read that
+ * Project data from the server, as Markdown. A read that
  * fails says why.
  *
- * - `recurrsive://projects/list`: every project with where it stands, first the one that needs someone most
- * - `recurrsive://projects/comparison`: projects ranked by health
- * - `recurrsive://projects/{project}/timeline`: the recorded runs of one project, and its newest events
+ * - `projects/list`: every project with where it stands, first the one that needs someone most
+ * - `projects/comparison`: projects ranked by health
+ * - `projects/{project}/timeline`: the recorded runs of one project, and its newest events
  *
  * @packageDocumentation
  */
 
 import type { McpServer } from '@modelcontextprotocol/server';
-import { counted } from '@recurrsive/core';
+import { PRODUCT, counted } from '#core';
 import { apiGet, apiGetEnvelope, apiGetList, apiResourceError } from '../../api.js';
 import type { ProjectHealthRow, ProjectRecord, Timeline } from '../../server-types.js';
 import { cell, markdownContents as markdown } from './markdown.js';
@@ -30,9 +30,9 @@ function health(score: number | null): string {
 export function registerProjectResources(server: McpServer): void {
   server.registerResource(
     'projects-list',
-    'recurrsive://projects/list',
+    `${PRODUCT.scheme}projects/list`,
     {
-      description: 'The projects registered on the Recurrsive server, first the one that needs someone most: whether ' +
+      description: `The projects registered on the ${PRODUCT.name} server, first the one that needs someone most: whether ` +
         'each passes its gate, what it asks and what to do next, with its repository, language, latest health score and last analysis time.',
       mimeType: 'text/markdown',
     },
@@ -53,7 +53,7 @@ export function registerProjectResources(server: McpServer): void {
         '| --- | --- | --- | --- | --- | --- | --- |',
       );
       for (const p of projects) {
-        lines.push(`| ${cell(p.name)} | ${cell(p.standing?.summary)} | ${cell(p.standing?.next?.title)} | ${cell(p.repository)} | ${cell(p.language)} | ${health(p.healthScore)} | ${cell(p.lastAnalysis, 'never')}${p.engineChanged ? ' (by a different version of Recurrsive: analyze again)' : ''}${p.lastFailure ? ` (the one after it failed: ${cell(p.lastFailure.error)})` : ''} |`);
+        lines.push(`| ${cell(p.name)} | ${cell(p.standing?.summary)} | ${cell(p.standing?.next?.title)} | ${cell(p.repository)} | ${cell(p.language)} | ${health(p.healthScore)} | ${cell(p.lastAnalysis, 'never')}${p.engineChanged ? ` (by a different version of ${PRODUCT.name}: analyze again)` : ''}${p.lastFailure ? ` (the one after it failed: ${cell(p.lastFailure.error)})` : ''} |`);
       }
       return markdown(uri, lines);
     },
@@ -61,9 +61,9 @@ export function registerProjectResources(server: McpServer): void {
 
   server.registerResource(
     'projects-comparison',
-    'recurrsive://projects/comparison',
+    `${PRODUCT.scheme}projects/comparison`,
     {
-      description: 'The projects on the Recurrsive server ranked by the health score of their latest analysis, ' +
+      description: `The projects on the ${PRODUCT.name} server ranked by the health score of their latest analysis, ` +
         'with the average over the analyzed ones.',
       mimeType: 'text/markdown',
     },

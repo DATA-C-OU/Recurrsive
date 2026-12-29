@@ -11,8 +11,8 @@ import { registerErrorHandler } from '../middleware/error-handler.js';
 
 // Suppress Fastify logs during tests
 // The real module, with the logger silenced (and the clock and IDs fixed where the test pins them)
-vi.mock('@recurrsive/core', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@recurrsive/core')>()),
+vi.mock('#core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#core')>()),
   createLogger: () => ({
     info: vi.fn(),
     warn: vi.fn(),

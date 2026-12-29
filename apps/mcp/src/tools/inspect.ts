@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/mcp/tools/inspect
+ * @module mcp/tools/inspect
  *
  * MCP tool definitions for entity inspection and impact analysis. Local: they
  * read the analysis run in this process by `analyze_here`.
@@ -15,12 +15,12 @@
  */
 
 import { z } from 'zod';
-import type { Entity, Finding } from '@recurrsive/core';
-import { OpportunityCategorySchema, RelationTypeSchema, SeveritySchema, placeName, plural, counted, ruleOfFinding } from '@recurrsive/core';
-import { findingsWhere, HEALTH_DIMENSIONS, placesIn } from '@recurrsive/engine';
-import { circleWords, dependence, type ExtendedGraphClient, mapWords, unnamedWords } from '@recurrsive/graph';
+import type { Entity, Finding } from '#core';
+import { PRODUCT, OpportunityCategorySchema, RelationTypeSchema, SeveritySchema, placeName, plural, counted, ruleOfFinding } from '#core';
+import { findingsWhere, HEALTH_DIMENSIONS, placesIn } from '#engine';
+import { circleWords, dependence, type ExtendedGraphClient, mapWords, unnamedWords } from '#graph';
 import { state } from '../state.js';
-import { defineTool, errorResult, onThisMachine, type ErrorResult, textResult, type Toolbox } from '@recurrsive/tools';
+import { defineTool, errorResult, onThisMachine, type ErrorResult, textResult, type Toolbox } from '#tools';
 import { fromAnalysis } from './result.js';
 import { dependenceReport } from './impact.js';
 import { connectionSections } from './connections.js';
@@ -265,7 +265,7 @@ export function registerInspectTools(box: Toolbox): void {
     'Use the LLM to explain what an entity does based on its knowledge ' +
     'graph context: its properties and its own relationships, the first ' +
     `${EXPLAINED_CONNECTIONS} of each kind. ` +
-    'NOTE: Requires RECURRSIVE_LLM_API_KEY environment variable to be set.',
+    `NOTE: Requires ${PRODUCT.setting('LLM_API_KEY')} environment variable to be set.`,
     {
       entity: z.string().describe(`The entity to explain: ${ENTITY}`),
     },
@@ -276,7 +276,7 @@ export function registerInspectTools(box: Toolbox): void {
         if ('isError' in entity) return entity;
 
         const connections = await graph.connections(entity.id, { limit: EXPLAINED_CONNECTIONS });
-        const apiKey = process.env['RECURRSIVE_LLM_API_KEY'];
+        const apiKey = process.env[PRODUCT.setting('LLM_API_KEY')];
         const text = apiKey
           ? await modelExplanation(entity, connections, apiKey).catch((err: unknown) =>
               structuredExplanation(entity, connections, `the model gave none that holds (${err instanceof Error ? err.message : String(err)})`))

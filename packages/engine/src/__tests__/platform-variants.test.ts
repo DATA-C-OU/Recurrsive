@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { extractFacts } from '../facts.js';
 
-const dir = mkdtempSync(join(tmpdir(), 'recurrsive-platforms-'));
+const dir = mkdtempSync(join(tmpdir(), 'platforms-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('an import of a module written per platform', () => {

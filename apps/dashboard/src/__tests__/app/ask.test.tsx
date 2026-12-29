@@ -216,7 +216,7 @@ describe('asking from another page', () => {
     expect(screen.queryByRole('complementary', { name: 'Assistant' }) !== null).toBe(stays);
     // And when they come to a page by its address, having left it open
     cleanup();
-    localStorage.setItem('recurrsive-ask', 'open');
+    localStorage.setItem('kept-ask', 'open');
     everywhere(<Header title="One" />);
     await screen.findAllByRole('button', { name: 'Ask' });
     expect(screen.queryByRole('complementary', { name: 'Assistant' }) !== null).toBe(stays);

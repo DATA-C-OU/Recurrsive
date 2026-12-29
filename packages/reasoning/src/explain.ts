@@ -13,9 +13,9 @@
 
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import type { Opportunity, OpportunityExplanation } from '@recurrsive/core';
-import { commitLine, FindingVerdictSchema, historyEvidenceOf, nowISO, plural, wayShown } from '@recurrsive/core';
-import { priorityBreakdown, priorityFormula, SEVERITY_WEIGHTS_TEXT } from '@recurrsive/opportunities';
+import type { Opportunity, OpportunityExplanation } from '#core';
+import { PRODUCT, commitLine, FindingVerdictSchema, historyEvidenceOf, nowISO, plural, wayShown } from '#core';
+import { priorityBreakdown, priorityFormula, SEVERITY_WEIGHTS_TEXT } from '#opportunities';
 import type { LLMAdapter } from './llm/adapter.js';
 import { ask, readAnswer, RejectedAnswer, upTo } from './ask.js';
 
@@ -89,7 +89,7 @@ const SYSTEM_PROMPT = [
   '"priority": what its priority is made of, from the numbers given, and whether this project\'s context (where the locations are, what the code does) makes it more or less urgent than its rank suggests, and why. Never give another number or rank.',
   '"effort": what the work consists of here, and whether the rule\'s estimate looks low or high for this code, and why. Never give another number of hours.',
   '"steps": an ordered fix plan referring to the given locations.',
-  'A location that is a false positive or accepted on purpose can be suppressed with a comment `recurrsive-ignore <rule-id> -- <reason>` on its line or the line above (or a `.recurrsiveignore` line `<rule-id> <path pattern> -- <reason>`), written with the rule id given; a whole opportunity can be rejected with a reason, which lowers the rule\'s confidence.',
+  `A location that is a false positive or accepted on purpose can be suppressed with a comment \`${PRODUCT.ignoreMarker} <rule-id> -- <reason>\` on its line or the line above (or a \`${PRODUCT.ignoreFile}\` line \`<rule-id> <path pattern> -- <reason>\`), written with the rule id given; a whole opportunity can be rejected with a reason, which lowers the rule's confidence.`,
 ].join('\n');
 
 /** Figures that must be grounded in the input: 2+ digit numbers, percentages, currency. */

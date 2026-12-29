@@ -6,9 +6,9 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, X } from 'lucide-react';
 import { pageAt } from '@/lib/pages';
-import { REPOSITORY } from '@/lib/site';
 import { MARK } from '../../../../packages/brand/mark';
 import { SiteSearch } from './SiteSearch';
+import { PRODUCT } from '@/lib/product';
 
 /** The site's places, one press each: nothing is behind a menu that opens on hover. */
 const PLACES = (['/product', '/example', '/compare', '/docs', '/changelog'] as const).map(pageAt);
@@ -39,7 +39,7 @@ export function Navbar() {
   ));
   const actions = (
     <>
-      <a href={REPOSITORY} className="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer">
+      <a href={PRODUCT.source} className="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer">
         GitHub
       </a>
       <Link href="/docs/getting-started" className="btn btn-primary btn-sm" onClick={() => setOpen(false)}>
@@ -53,7 +53,7 @@ export function Navbar() {
       <nav className="container site-nav" aria-label="Main navigation">
         <Link href="/" className="site-name">
           <Image src={MARK} alt="" width={28} height={28} unoptimized loading="eager" decoding="sync" />
-          <span>Recurrsive</span>
+          <span>{PRODUCT.name}</span>
         </Link>
         <div className="site-nav-places">{places}</div>
         <SiteSearch />

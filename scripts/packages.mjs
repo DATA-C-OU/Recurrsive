@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * What Recurrsive publishes to npm: one rule for every package, checked the
+ * What the product publishes to npm: one rule for every package, checked the
  * way a person who installs it meets it.
  *
  *   node scripts/packages.mjs list                  the published packages, dependencies first
@@ -14,7 +14,7 @@
  * The rule (`check`, and `publish` before it sends anything):
  *
  *   1. One version: every manifest of the workspace and `VERSION` in
- *      @recurrsive/core state the same one.
+ *      core state the same one.
  *   2. Closed: a published package depends on no private one.
  *   3. Each manifest says what the registry and a reader need (license,
  *      repository and directory, engines, public access, a README) and ships
@@ -35,6 +35,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { ROOT, answersAsBuilt, binOf, must, readJson, run, withNode, workspace } from './lib/answers.mjs';
+import { PRODUCT } from './lib/product.mjs';
 
 const VERSION_SOURCE = 'packages/core/src/constants/index.ts';
 const VERSION_LINE = /export const VERSION = '([^']+)';/;
@@ -86,7 +87,7 @@ function manifestProblems(packages) {
     for (const name of workspaceDependencies(m)) {
       if (!byName.get(name)?.published) say(`depends on ${name}, which is not published`);
     }
-    if (!m.name?.startsWith('@recurrsive/')) say(`name "${m.name}" is outside the @recurrsive scope`);
+    if (!m.name?.startsWith(`${PRODUCT.scope}/`)) say(`name "${m.name}" is outside the ${PRODUCT.scope} scope`);
     if (!m.description) say('no description');
     if (m.license !== root.license) say(`license "${m.license}", the repository's is "${root.license}"`);
     if (m.type !== 'module') say('"type" is not "module"');
@@ -189,7 +190,7 @@ function packed(work) {
 }
 
 function withWork(body) {
-  const work = mkdtempSync(join(tmpdir(), 'recurrsive-packages-'));
+  const work = mkdtempSync(join(tmpdir(), 'packages-'));
   return Promise.resolve(body(work)).finally(() => rmSync(work, { recursive: true, force: true }));
 }
 

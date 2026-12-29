@@ -6,8 +6,8 @@
  * is asked or not; what still stands is kept and never asked for again.
  */
 
-import type { DebateOutcome, Opportunity, ProjectBrief, ProjectFacts } from '@recurrsive/core';
-import { isClosed } from '@recurrsive/opportunities';
+import type { DebateOutcome, Opportunity, ProjectBrief, ProjectFacts } from '#core';
+import { isClosed } from '#opportunities';
 import type { LLMAdapter } from './llm/adapter.js';
 import type { Converser } from './llm/conversation.js';
 import { createLLMAdapter, defaultLLMModel } from './llm/index.js';
@@ -15,8 +15,9 @@ import { TokenBudgetAdapter } from './llm/budget.js';
 import { excerptedFiles, explainOpportunities, withoutStaleExplanations } from './explain.js';
 import { debateVerdicts, withoutStaleDebates, type DebateResult } from './debate.js';
 import { codeContext, lookupFilesOf } from './context.js';
-import { Checkout, sourceExcerpt } from '@recurrsive/engine';
+import { Checkout, sourceExcerpt } from '#engine';
 import { briefProject, briefStillStands, type BriefSource } from './brief.js';
+import { PRODUCT } from '#core';
 
 /** What the reasoning step of a run did. */
 export interface ReasoningRecord {
@@ -65,17 +66,17 @@ export interface ReasoningRecord {
   brief?: { status: 'written' | 'reused' | 'failed' | 'none'; error?: string };
 }
 
-/** The model configured in the environment (RECURRSIVE_LLM_*), or null without a key. */
+/** The model configured in the environment (LLM_*), or null without a key. */
 export function llmFromEnvironment(env: NodeJS.ProcessEnv = process.env): { adapter: LLMAdapter & Converser; model: string } | null {
-  const apiKey = env['RECURRSIVE_LLM_API_KEY'];
+  const apiKey = env[PRODUCT.setting('LLM_API_KEY')];
   if (!apiKey) return null;
-  const provider = env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic';
-  const model = env['RECURRSIVE_LLM_MODEL'] || defaultLLMModel(provider);
+  const provider = env[PRODUCT.setting('LLM_PROVIDER')] ?? 'anthropic';
+  const model = env[PRODUCT.setting('LLM_MODEL')] || defaultLLMModel(provider);
   const adapter = createLLMAdapter({
     llm_provider: provider,
     llm_model: model,
     llm_api_key: apiKey,
-    ...(env['RECURRSIVE_LLM_BASE_URL'] ? { llm_base_url: env['RECURRSIVE_LLM_BASE_URL'] } : {}),
+    ...(env[PRODUCT.setting('LLM_BASE_URL')] ? { llm_base_url: env[PRODUCT.setting('LLM_BASE_URL')] } : {}),
     temperature: 0.2, // OpenAI-compatible providers only; Claude takes no sampling parameters
   });
   return { adapter, model };
@@ -157,7 +158,7 @@ export async function reasonOverAnalysis(input: ReasoningInput, options: Reasoni
     budget: options.llm?.adapter instanceof TokenBudgetAdapter ? options.llm.adapter : null,
   };
   // A spending limit already reached: the model is not asked at all
-  const unavailable = !options.llm ? 'RECURRSIVE_LLM_API_KEY is not set' : prep.budget?.spent ? prep.budget.reason : null;
+  const unavailable = !options.llm ? `${PRODUCT.setting('LLM_API_KEY')} is not set` : prep.budget?.spent ? prep.budget.reason : null;
   if (!options.requested || !options.llm || unavailable) return notAsked(input, options, prep, unavailable);
 
   const { adapter, model } = options.llm;
@@ -186,7 +187,7 @@ function notAsked(input: ReasoningInput, options: ReasoningOptions, prep: Prepar
     ...(options.requested && unavailable ? { error: unavailable } : {}),
     ...(dropped > 0 || debatesIn(opportunities) > 0 ? { debate: debateRecordOf(prep, opportunities) } : {}),
   };
-  if (options.requested) options.log?.warn(options.llm ? `The model was not asked: ${unavailable}` : 'The model was asked for but RECURRSIVE_LLM_API_KEY is not set');
+  if (options.requested) options.log?.warn(options.llm ? `The model was not asked: ${unavailable}` : `The model was asked for but ${PRODUCT.setting('LLM_API_KEY')} is not set`);
   const previous = input.previousBrief;
   const kept = previous && briefStillStands(previous, { ...input.brief, opportunities }) ? previous : undefined;
   return { opportunities, ...withBrief(kept), record };

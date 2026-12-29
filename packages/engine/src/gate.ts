@@ -13,11 +13,12 @@
  */
 
 import {
+  PRODUCT,
   DEFAULT_GATE_RULES, SeveritySchema, parsedLanguageNames, plural,
   type GateHit, type GateRuleSource, type GateRules, type GateRulesInForce, type GateThreshold, type GateVerdict, type Opportunity, type Severity,
-} from '@recurrsive/core';
-import { allRules, unknownKinds, unknownRules, unreadByLanguage } from '@recurrsive/analyzers';
-import { isClosed, ruleOf } from '@recurrsive/opportunities';
+} from '#core';
+import { allRules, unknownKinds, unknownRules, unreadByLanguage } from '#analyzers';
+import { isClosed, ruleOf } from '#opportunities';
 import { evidenceGaps, namedRules, partialGaps, they, unreadCode, type AnalysisCoverage } from './coverage.js';
 
 /** Most severe first: the order core's schema gives the words. */
@@ -100,12 +101,12 @@ export function notJudged(input: GateInput): string[] {
   // Source that is there and of which nothing was read: the gate judged none of the project's code
   const code = input.coverage.code;
   if (code && code.files > 0 && code.read === 0) {
-    reasons.push(`None of the project's ${plural(code.files, 'source file')} was read (${unreadByLanguage(code.unread)}; Recurrsive reads ${parsedLanguageNames()}), so it cannot be said to pass.`);
+    reasons.push(`None of the project's ${plural(code.files, 'source file')} was read (${unreadByLanguage(code.unread)}; ${PRODUCT.name} reads ${parsedLanguageNames()}), so it cannot be said to pass.`);
   }
   // No code it knows, and files nobody lists: they may be all the project's code, in a language younger than any table
   const kinds = unknownKinds(code);
   if (kinds) {
-    reasons.push(`No code Recurrsive knows was found, and ${kinds}: nothing was judged, so it cannot be said to pass.`);
+    reasons.push(`No code ${PRODUCT.name} knows was found, and ${kinds}: nothing was judged, so it cannot be said to pass.`);
   }
   if (inForce.problem) {
     reasons.push(`The project's gate rules could not be read (${inForce.problem}), so it cannot be said to pass.`);

@@ -5,10 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CopyCode } from '@/components/CopyCode';
 import { Code } from '@/components/DocPage';
 import { toMarkdown } from '@/lib/markdown';
+import { PRODUCT } from '@/lib/product';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const page = () => render(<><Code label="Install">{'pnpm install\npnpm build'}</Code><Code label="Next">{'recurrsive next'}</Code><Code>{'recurrsive analyze [path]'}</Code><CopyCode /></>);
+const page = () => render(<><Code label="Install">{'pnpm install\npnpm build'}</Code><Code label="Next">{`${PRODUCT.command} next`}</Code><Code>{`${PRODUCT.command} analyze [path]`}</Code><CopyCode /></>);
 
 describe('the Copy button of a code block', () => {
   it('copies that block, whole, and says so to whoever cannot see it', async () => {
@@ -21,7 +22,7 @@ describe('the Copy button of a code block', () => {
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Copied'));
     expect(writeText.mock.calls).toEqual([['pnpm install\npnpm build']]);
     fireEvent.click(screen.getByRole('button', { name: 'Copy: Next' }));
-    await waitFor(() => expect(writeText.mock.calls.at(-1)).toEqual(['recurrsive next']));
+    await waitFor(() => expect(writeText.mock.calls.at(-1)).toEqual([`${PRODUCT.command} next`]));
   });
 
   it('selects the code where the browser gives no clipboard, and says that', async () => {

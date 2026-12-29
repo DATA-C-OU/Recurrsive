@@ -1,15 +1,15 @@
 /**
- * @module @recurrsive/cli/output/terminal
+ * @module cli/output/terminal
  *
  * ANSI color helpers, progress spinners, box drawing, and table
- * formatting for the Recurrsive CLI. Uses raw ANSI escape codes so
+ * formatting for the CLI. Uses raw ANSI escape codes so
  * there are zero runtime dependencies.
  *
  * @packageDocumentation
  */
 
-import type { Severity } from '@recurrsive/core';
-import { inlinePieces, largest } from '@recurrsive/core';
+import type { Severity } from '#core';
+import { PRODUCT, inlinePieces, largest } from '#core';
 
 // ---------------------------------------------------------------------------
 // ANSI Escape Helpers
@@ -367,11 +367,11 @@ export function progressBar(value: number, max: number, width = 30): string {
 // ─── Banner ──────────────────────────────────────────────────────────────────
 
 /**
- * Print the Recurrsive banner.
+ * Print the banner.
  */
 export function banner(): void {
   // The box is measured from what it holds, so its right edge lines up whatever the words
-  const lines = [`${magenta('◈')}  ${bold('RECURRSIVE')}`, dim('What to fix first, with the evidence,'), dim('and a check that the fix landed.')];
+  const lines = [`${magenta('◈')}  ${bold(PRODUCT.name.toUpperCase())}`, dim('What to fix first, with the evidence,'), dim('and a check that the fix landed.')];
   const width = largest(lines.map((l) => visibleLength(l))) + 4;
   const row = (content = ''): string => cyan('  │') + '  ' + content + ' '.repeat(width - 2 - visibleLength(content)) + cyan('│');
   console.log('');

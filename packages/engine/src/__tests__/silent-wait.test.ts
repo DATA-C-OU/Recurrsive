@@ -2,7 +2,7 @@
  * "Waits and retries that give up without saying so": a loop bounded by a
  * count of tries, that sleeps and can stop early, after which nothing says
  * that it ran out. Each case below is one met when the rule was judged on
- * real code (Recurrsive's own tests before #116, and two other codebases).
+ * real code (the product's own tests before #116, and two other codebases).
  * Real extraction on real files.
  */
 
@@ -78,7 +78,7 @@ const SOURCE = [
 ];
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-silent-wait-'));
+  dir = await mkdtemp(join(tmpdir(), 'silent-wait-'));
   await mkdir(join(dir, 'src'), { recursive: true });
   await mkdir(join(dir, 'test'), { recursive: true });
   await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'waits' }));

@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/tools
+ * @module tools
  *
- * What can be asked of a Recurrsive server, as tools: what is open and why,
+ * What can be asked of a server, as tools: what is open and why,
  * where it is in the code, how a project moved, and the team's decisions. One
  * definition of each, for the agents that come through the Model Context
  * Protocol and for the assistant a person asks.

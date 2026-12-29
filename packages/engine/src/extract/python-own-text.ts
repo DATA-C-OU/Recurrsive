@@ -6,7 +6,7 @@
  * whatever touches a value handed in is taken to hold it.
  */
 
-import type { SymbolFact } from '@recurrsive/core';
+import type { SymbolFact } from '#core';
 import { ANSWERS, ASKS, ESCAPES, GIVES_NAMED, NUMBER_FORMAT } from './python-names.js';
 import { functionAround, lastName, namesOf, positional, strValue, unwrapped } from './python-syntax.js';
 import type { SyntaxNode } from './syntax-tree.js';

@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PRODUCT } from './product.mjs';
 
 export const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
@@ -30,7 +31,7 @@ const secret = () => randomBytes(32).toString('hex');
  * @returns Its addresses, the admin made for this run, `call` for the API as that admin, what each process logged as an error, `restartServer`, and `stop`.
  */
 export async function startStack({ first = 3810, prepare, fresh, website = true, settings = {} }) {
-  const work = mkdtempSync(join(tmpdir(), 'recurrsive-stack-'));
+  const work = mkdtempSync(join(tmpdir(), 'stack-'));
   const started = [];
   const at = (port) => `http://127.0.0.1:${port}`;
   const urls = { server: at(first), dashboard: at(first + 1), website: at(first + 2) };
@@ -115,10 +116,10 @@ export async function startStack({ first = 3810, prepare, fresh, website = true,
         PATH: process.env.PATH, HOME: process.env.HOME,
         ...Object.fromEntries(['HTTPS_PROXY', 'NO_PROXY', 'NODE_EXTRA_CA_CERTS', 'GIT_SSL_CAINFO'].flatMap((n) => (process.env[n] ? [[n, process.env[n]]] : []))),
         NODE_ENV: 'production', PORT: String(first), HOST: '127.0.0.1',
-        DATABASE_PATH: join(work, 'data/recurrsive.db'),
+        DATABASE_PATH: join(work, 'data/server.db'),
         JWT_SECRET: secret(), SECRETS_ENCRYPTION_KEY: secret(), SETUP_TOKEN: setupToken,
         CORS_ORIGIN: urls.dashboard, DASHBOARD_URL: urls.dashboard,
-        RECURRSIVE_ALLOWED_PATHS: work, RECURRSIVE_CLONE_DIR: join(work, 'clones'),
+        [PRODUCT.setting('ALLOWED_PATHS')]: work, [PRODUCT.setting('CLONE_DIR')]: join(work, 'clones'),
         ...settings,
       },
     });
@@ -132,7 +133,7 @@ export async function startStack({ first = 3810, prepare, fresh, website = true,
       cwd: join(ROOT, 'apps', dir),
       env: { ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', ...env },
     });
-    next('dashboard', first + 1, { INTERNAL_API_URL: urls.server, RECURRSIVE_WS_URL: `ws://127.0.0.1:${first}/ws` });
+    next('dashboard', first + 1, { INTERNAL_API_URL: urls.server, [PRODUCT.setting('WS_URL')]: `ws://127.0.0.1:${first}/ws` });
     if (website) next('website', first + 2, {});
     await answering('dashboard', `${urls.dashboard}/login`);
     if (website) await answering('website', `${urls.website}/`);

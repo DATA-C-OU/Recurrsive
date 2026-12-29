@@ -2,7 +2,7 @@
  * A server told to stop exits, whatever became of its log. The built server
  * is started as an operator starts it, its log piped to a reader; the reader
  * goes away at the moment the server is told to stop, as a formatter it is
- * piped to does on the same Ctrl-C (`recurrsive-server | pino-pretty`). The
+ * piped to does on the same Ctrl-C (`server | pino-pretty`). The
  * logger's own flush at exit retries a write it cannot make for ever: found
  * on 2026-12-22, when a server that had closed everything stayed running
  * until it was killed.
@@ -17,6 +17,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { eventually } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 const BIN = resolve(__dirname, '../../dist/bin.js');
 const secret = (): string => randomBytes(32).toString('hex');
@@ -39,7 +40,7 @@ async function freePort(): Promise<number> {
 
 /** The built server, running and answering, its log piped to this process. */
 async function serverAsAnOperatorStartsIt(): Promise<ChildProcess> {
-  const work = await mkdtemp(join(tmpdir(), 'recurrsive-stops-'));
+  const work = await mkdtemp(join(tmpdir(), 'stops-'));
   dirs.push(work);
   const port = await freePort();
   const child = spawn(process.execPath, [BIN], {
@@ -47,8 +48,8 @@ async function serverAsAnOperatorStartsIt(): Promise<ChildProcess> {
     stdio: ['ignore', 'pipe', 'pipe'],
     env: {
       PATH: process.env['PATH'], HOME: process.env['HOME'], NODE_ENV: 'production', PORT: String(port), HOST: '127.0.0.1',
-      DATABASE_PATH: join(work, 'recurrsive.db'), JWT_SECRET: secret(), SECRETS_ENCRYPTION_KEY: secret(), SETUP_TOKEN: secret(),
-      CORS_ORIGIN: 'http://127.0.0.1:1', DASHBOARD_URL: 'http://127.0.0.1:1', RECURRSIVE_CLONE_DIR: join(work, 'clones'),
+      DATABASE_PATH: join(work, 'server.db'), JWT_SECRET: secret(), SECRETS_ENCRYPTION_KEY: secret(), SETUP_TOKEN: secret(),
+      CORS_ORIGIN: 'http://127.0.0.1:1', DASHBOARD_URL: 'http://127.0.0.1:1', [PRODUCT.setting('CLONE_DIR')]: join(work, 'clones'),
     },
   });
   started.push(child);

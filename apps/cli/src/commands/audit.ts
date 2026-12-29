@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/cli/commands/audit
+ * @module cli/commands/audit
  *
- * `recurrsive audit` — the server's HTTP audit trail (admin role).
+ * `audit` — the server's HTTP audit trail (admin role).
  *
  * Server endpoint: `GET /api/v1/audit` with optional filters `action`
  * (read|write|delete|auth|admin), `userId`, `method`, `status` (2xx…5xx),
@@ -10,7 +10,7 @@
  * @packageDocumentation
  */
 
-import { plural, counted } from '@recurrsive/core';
+import { plural, counted } from '#core';
 import type { Command } from 'commander';
 import { apiGetEnvelope } from '../config.js';
 import { reportApiError } from '../api-errors.js';

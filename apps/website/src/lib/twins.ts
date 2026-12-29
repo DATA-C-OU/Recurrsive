@@ -9,7 +9,6 @@ import { createElement, type ReactNode } from 'react';
 import { passagesOf, toMarkdown } from './markdown';
 import type { Entry } from './search';
 import { DOC_GROUPS, DOCS, listedOn, markdownPath, nameInFull, PAGES, WRITTEN, type Page, type PagePath } from './pages';
-import { SITE_URL } from './site';
 import { AlternativePage } from '@/components/AlternativePage';
 import { RulePage } from '@/components/RulePage';
 import Home from '@/app/page';
@@ -29,6 +28,7 @@ import Rules from '@/app/docs/rules/page';
 import YourData from '@/app/docs/your-data/page';
 import Example from '@/app/example/page';
 import Product from '@/app/product/page';
+import { PRODUCT } from '@/lib/product';
 
 /** What draws each page that is written. */
 const PAGE: Readonly<Record<PagePath, () => ReactNode>> = {
@@ -63,16 +63,16 @@ export function twin(address: string): string | undefined {
   if (page === undefined) return undefined;
   const { path, says } = page;
   const quoted = (words: string): string => JSON.stringify(words);
-  return `---\ntitle: ${quoted(nameInFull(page))}\ndescription: ${quoted(says)}\nurl: ${SITE_URL}${path === '/' ? '' : path}\n---\n\n${toMarkdown(drawnPage(page))}`;
+  return `---\ntitle: ${quoted(nameInFull(page))}\ndescription: ${quoted(says)}\nurl: ${PRODUCT.site}${path === '/' ? '' : path}\n---\n\n${toMarkdown(drawnPage(page))}`;
 }
 
-const listed = (pages: readonly Page[]): string => pages.map((p) => `- [${nameInFull(p)}](${SITE_URL}${markdownPath(p.path)}): ${p.says}`).join('\n');
+const listed = (pages: readonly Page[]): string => pages.map((p) => `- [${nameInFull(p)}](${PRODUCT.site}${markdownPath(p.path)}): ${p.says}`).join('\n');
 
 /** The list of the site's pages, as https://llmstxt.org writes it. */
 export function llmsTxt(): string {
-  return `# Recurrsive
+  return `# ${PRODUCT.name}
 
-> What to fix first in your code, and a check that the fix landed. Recurrsive reads a TypeScript, JavaScript, Python or Go repository and answers with a short ranked list: each entry shows the code, says why it comes first and how to fix it, and the next analysis says whether the rule still finds it.
+> What to fix first in your code, and a check that the fix landed. ${PRODUCT.name} reads a TypeScript, JavaScript, Python or Go repository and answers with a short ranked list: each entry shows the code, says why it comes first and how to fix it, and the next analysis says whether the rule still finds it.
 
 It is free and open source under Apache-2.0. It runs on your machine as a command line and an MCP server, in CI, or on a server of your own with a dashboard and an API. No language model is needed.
 
@@ -90,8 +90,8 @@ ${DOC_GROUPS.map((group) => `## Documentation: ${group.toLowerCase()}\n\n${liste
 
 ## Optional
 
-- [All of it in one file](${SITE_URL}/llms-full.txt)
-- [Source](https://github.com/DATA-C-OU/Recurrsive)
+- [All of it in one file](${PRODUCT.site}/llms-full.txt)
+- [Source](${PRODUCT.source})
 
 ### Each rule, with an example of what it finds and what it advises
 

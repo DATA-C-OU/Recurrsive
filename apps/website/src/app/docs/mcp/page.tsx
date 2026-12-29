@@ -3,6 +3,7 @@ import { Fields } from '@/components/Reference';
 import { Inline } from '@/components/Result';
 import { pageAt, pageMetadata } from '@/lib/pages';
 import { MCP, type Tool } from '@/lib/references';
+import { PRODUCT } from '@/lib/product';
 
 export const metadata = pageMetadata('/docs/mcp');
 
@@ -29,7 +30,7 @@ export default function McpPage() {
       page={pageAt('/docs/mcp')}
       intro={
         <p>
-          Give your coding agent the analysis. Recurrsive speaks the Model Context Protocol, in its newest version and the ones before. Your server does it itself: an
+          Give your coding agent the analysis. {PRODUCT.name} speaks the Model Context Protocol, in its newest version and the ones before. Your server does it itself: an
           agent needs its address, and asks you. A program beside your agent does it for the directories of your machine. Between them
           they have {MCP.tools.length} tools, {MCP.resources.length} resources and {MCP.prompts.length} prompts, all printed below
           from what they tell a client.
@@ -41,24 +42,24 @@ export default function McpPage() {
           Nothing to install and no key to copy. <em>Agents</em>, in your dashboard, has the line for your agent with your own address in it: the address of
           the dashboard with <code>/mcp</code> after it. For Cursor and VS Code it has a button that opens the editor with the server filled in.
         </p>
-        <Code label="Claude Code">{`claude mcp add --transport http recurrsive https://recurrsive.example.com/mcp`}</Code>
+        <Code label="Claude Code">{`claude mcp add --transport http ${PRODUCT.id} https://${PRODUCT.id}.example.com/mcp`}</Code>
         <p>
-          Then type <code>/mcp</code> in Claude Code, choose recurrsive and sign in. Your dashboard opens and asks what the agent may do: read; read and
+          Then type <code>/mcp</code> in Claude Code, choose {PRODUCT.id} and sign in. Your dashboard opens and asks what the agent may do: read; read and
           decide; or, for an admin, administer as well. It acts as you, up to that and never above your current role; it is only shown the tools it may use,
           and what it does is in the audit trail under your name and its own. You see your agents under <em>Agents</em>, and end one with a press.
         </p>
         <Code label="VS Code: .mcp.json">{`{
   "mcpServers": {
-    "recurrsive": { "type": "http", "url": "https://recurrsive.example.com/mcp" }
+    "${PRODUCT.id}": { "type": "http", "url": "https://${PRODUCT.id}.example.com/mcp" }
   }
 }`}</Code>
         <Code label="Cursor (Grok Build): .cursor/mcp.json">{`{
   "mcpServers": {
-    "recurrsive": { "url": "https://recurrsive.example.com/mcp" }
+    "${PRODUCT.id}": { "url": "https://${PRODUCT.id}.example.com/mcp" }
   }
 }`}</Code>
-        <Code label="Codex: .codex/config.toml, then codex mcp login recurrsive">{`[mcp_servers.recurrsive]
-url = "https://recurrsive.example.com/mcp"`}</Code>
+        <Code label={`Codex: .codex/config.toml, then codex mcp login ${PRODUCT.id}`}>{`[mcp_servers.${PRODUCT.id}]
+url = "https://${PRODUCT.id}.example.com/mcp"`}</Code>
         <p>
           These files hold no secret, so a team can commit them. On a server with several projects, <code>?project=</code> and
           a project&apos;s slug after the address says which one is meant when nobody names one.
@@ -70,7 +71,7 @@ url = "https://recurrsive.example.com/mcp"`}</Code>
           A pipeline, or a client that does not know how to ask, takes an API key from <em>Your account → API keys</em>, in <code>X-API-Key</code> or as a
           bearer token. The key acts as you, never above your current role.
         </p>
-        <Code label="Claude Code, with a key">{`claude mcp add --transport http recurrsive https://recurrsive.example.com/mcp \\
+        <Code label="Claude Code, with a key">{`claude mcp add --transport http ${PRODUCT.id} https://${PRODUCT.id}.example.com/mcp \\
   --header "X-API-Key: <api key>"`}</Code>
       </Section>
 
@@ -79,24 +80,24 @@ url = "https://recurrsive.example.com/mcp"`}</Code>
           To analyze code that is not pushed yet, and to ask whether an edit helped, the agent runs a program beside it, over standard
           input and output. Build it as the command line is built, then name it to your agent. It needs no server.
         </p>
-        <Code label="Claude Code">{`claude mcp add recurrsive -- node /path/to/Recurrsive/apps/mcp/dist/bin.js`}</Code>
+        <Code label="Claude Code">{`claude mcp add ${PRODUCT.id} -- node /path/to/${PRODUCT.checkout}/apps/mcp/dist/bin.js`}</Code>
         <Code label="The configuration of other clients">{`{
   "mcpServers": {
-    "recurrsive": { "command": "node", "args": ["/path/to/Recurrsive/apps/mcp/dist/bin.js"] }
+    "${PRODUCT.id}": { "command": "node", "args": ["/path/to/${PRODUCT.checkout}/apps/mcp/dist/bin.js"] }
   }
 }`}</Code>
         <p>
-          Where you signed in with <code>recurrsive login</code>, it asks your server too, as you: nothing to add to the lines above, and one of the two
+          Where you signed in with <code>{PRODUCT.command} login</code>, it asks your server too, as you: nothing to add to the lines above, and one of the two
           connections is enough. Without being told, it means the project of the repository it runs in, also when that was renamed or moved since you cloned it. It reads and decides; what administers a
           server is left out unless you give it a key made for that.
         </p>
         <Table
           head={['Variable', 'What it is for']}
           rows={[
-            [<code key="v">RECURRSIVE_API_URL</code>, 'The Recurrsive server the tools of the second list ask, when it is not the one you signed in to.'],
-            [<code key="v">RECURRSIVE_API_KEY</code>, 'An API key on it, in place of your sign-in: where nobody can sign in, or for the tools of an admin.'],
-            [<code key="v">RECURRSIVE_PROJECT</code>, 'The project they are about when a call does not name one with project, by id or slug, when it is not the one of the repository.'],
-            [<code key="v">RECURRSIVE_LLM_API_KEY</code>, 'A language model’s key, for the two tools that can ask one: analyze_here with include_reasoning, and explain_entity_here.'],
+            [<code key="v">{PRODUCT.setting('API_URL')}</code>, `The ${PRODUCT.name} server the tools of the second list ask, when it is not the one you signed in to.`],
+            [<code key="v">{PRODUCT.setting('API_KEY')}</code>, 'An API key on it, in place of your sign-in: where nobody can sign in, or for the tools of an admin.'],
+            [<code key="v">{PRODUCT.setting('PROJECT')}</code>, 'The project they are about when a call does not name one with project, by id or slug, when it is not the one of the repository.'],
+            [<code key="v">{PRODUCT.setting('LLM_API_KEY')}</code>, 'A language model’s key, for the two tools that can ask one: analyze_here with include_reasoning, and explain_entity_here.'],
           ]}
         />
       </Section>
@@ -128,7 +129,7 @@ url = "https://recurrsive.example.com/mcp"`}</Code>
         {HERE.map((t) => <ToolEntry key={t.name} tool={t} />)}
       </Section>
 
-      <Section title="Tools on your Recurrsive server">
+      <Section title={`Tools on your ${PRODUCT.name} server`}>
         <p>Both ways have these. When the server cannot be reached, refuses the key or has not analyzed anything yet, the tool says so and what to do.</p>
         {ON_SERVER.map((t) => <ToolEntry key={t.name} tool={t} />)}
       </Section>

@@ -21,6 +21,17 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings 0 src/"
   },
+  "imports": {
+    "#analyzers": "@recurrsive/analyzers",
+    "#core": "@recurrsive/core",
+    "#engine": "@recurrsive/engine",
+    "#graph": "@recurrsive/graph",
+    "#opportunities": "@recurrsive/opportunities",
+    "#presentation": "@recurrsive/presentation",
+    "#reasoning": "@recurrsive/reasoning",
+    "#tools": "@recurrsive/tools",
+    "#tools/*": "@recurrsive/tools/*"
+  },
   "dependencies": {
     "@fastify/compress": "^9.4.2",
     "@fastify/cors": "^10.1.0",

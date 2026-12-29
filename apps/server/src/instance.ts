@@ -8,7 +8,7 @@
  * process's lease has lapsed (boot-recovery.ts).
  */
 
-import { createLogger, generateId, nowISO } from '@recurrsive/core';
+import { createLogger, generateId, nowISO } from '#core';
 import { store } from './store.js';
 
 const logger = createLogger({ context: { component: 'server:instance' } });

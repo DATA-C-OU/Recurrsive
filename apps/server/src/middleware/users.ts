@@ -1,18 +1,18 @@
 /**
- * @module @recurrsive/server/middleware/users
+ * @module server/middleware/users
  *
- * User management module for the Recurrsive API server.
+ * User management module for the API server.
  *
  * Provides CRUD operations for users stored in the SQLite-backed
  * key-value store. Passwords are hashed using the companion
- * {@link @recurrsive/server/middleware/passwords} module. All
+ * {@link server/middleware/passwords} module. All
  * public-facing functions return {@link PublicUser} objects with
  * password fields stripped.
  *
  * @packageDocumentation
  */
 
-import { generateId, nowISO } from '@recurrsive/core';
+import { generateId, nowISO } from '#core';
 import { store } from '../store.js';
 import { hashPassword, verifyPassword } from './passwords.js';
 import { forgetSessionsOf, revokeUserSessions } from './sessions.js';

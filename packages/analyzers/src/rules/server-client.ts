@@ -4,8 +4,8 @@
  * exports. It may render or pass one, and throws when it calls one.
  */
 
-import type { CallFact, ImportFact, ProjectFacts, WayStep } from '@recurrsive/core';
-import { addUnder, plural, stepAt } from '@recurrsive/core';
+import type { CallFact, ImportFact, ProjectFacts, WayStep } from '#core';
+import { addUnder, plural, stepAt } from '#core';
 import type { FactIndex, Rule } from './framework.js';
 import { perFile } from './framework.js';
 

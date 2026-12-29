@@ -8,8 +8,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { judgedPrecision } from '@recurrsive/core';
-import { frameworksWithRoutesRead, WEB_FRAMEWORKS } from '@recurrsive/core';
+import { PRODUCT, judgedPrecision } from '#core';
+import { frameworksWithRoutesRead, WEB_FRAMEWORKS } from '#core';
 import { allRules, ANALYZER_DEFINITIONS } from '../index.js';
 import { JUDGED } from '../rules/judged.js';
 
@@ -19,7 +19,7 @@ const ANALYZERS = ANALYZER_DEFINITIONS.length;
 
 /** Dated records of what was true when each was written, which stay as they are. */
 const RECORDS = [join('docs', 'ROADMAP.md'), 'CHANGELOG.md', join('docs', 'ASSESSMENT-'), 'evaluation'];
-const NOT_READ = new Set(['node_modules', '__tests__', '.next', 'dist', '.git', '.turbo', '.claude', '.recurrsive', 'coverage']);
+const NOT_READ = new Set(['node_modules', '__tests__', '.next', 'dist', '.git', '.turbo', '.claude', PRODUCT.folder, 'coverage']);
 
 function files(dir: string, kind: RegExp): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -50,7 +50,7 @@ function readable(doc: string): string {
     ...Object.fromEntries(Object.entries(reviewed).map(([what, n]) => [`{REVIEWED.${what}}`, n])), '{REVIEWED.held + REVIEWED.wrong}': reviewed.held + reviewed.wrong,
     '{READ_CODE.length}': readCode.length, '{READ_GO.length}': readCode.filter((rule) => rule.languages!.includes('go')).length,
   };
-  const text = readFileSync(join(ROOT, doc), 'utf8').replace(/\s+/g, ' ').replaceAll('&apos;', '\'');
+  const text = readFileSync(join(ROOT, doc), 'utf8').replace(/\{PRODUCT\.name\}/g, PRODUCT.name).replace(/\s+/g, ' ').replaceAll('&apos;', '\'');
   return Object.entries(taken).reduce((t, [from, to]) => t.replaceAll(from, String(to)), text);
 }
 
@@ -229,12 +229,12 @@ describe('what the product says was measured', () => {
     // said with its reach: for how many of the rules, and how many known misses remain
     expect(text).toContain(`${measured} of the ${RULES} rules`);
     expect(text).toContain(`the other ${RULES - measured} `);
-    // where each known miss is: in the first audit's commits, or in Recurrsive's own history
+    // where each known miss is: in the first audit's commits, or in the product's own history
     const firstCommits = new Set(first.commits.map((c) => `${c.url}@${c.commit}`));
     const inFirst = labels.false_negatives.filter((m) => firstCommits.has(`${m.url}@${m.commit}`)).length;
-    const own = labels.false_negatives.filter((m) => !firstCommits.has(`${m.url}@${m.commit}`) && m.url.endsWith('/Recurrsive')).length;
-    expect(inFirst + own, 'every known miss is in the first corpus or in Recurrsive\'s own history').toBe(results.false_negatives.total);
-    const where = own > 0 ? ` (${inFirst} in the first corpus, ${own} that Recurrsive had in itself),` : ' in the first corpus,';
+    const own = labels.false_negatives.filter((m) => !firstCommits.has(`${m.url}@${m.commit}`) && m.url.endsWith(`/${PRODUCT.checkout}`)).length;
+    expect(inFirst + own, `every known miss is in the first corpus or in ${PRODUCT.name}'s own history`).toBe(results.false_negatives.total);
+    const where = own > 0 ? ` (${inFirst} in the first corpus, ${own} that ${PRODUCT.name} had in itself),` : ' in the first corpus,';
     expect(text).toContain(`of ${results.false_negatives.total} known misses${where} ${results.false_negatives.total - results.false_negatives.caught} are still missed`);
   });
 

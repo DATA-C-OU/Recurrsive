@@ -14,6 +14,7 @@ vi.mock('next/link', () => ({
 }));
 
 import { Navbar } from '@/components/Navbar';
+import { PRODUCT } from '@/lib/product';
 
 describe('Navbar', () => {
   it('renders without crashing', () => {
@@ -25,7 +26,7 @@ describe('Navbar', () => {
     const { container } = render(<Navbar />);
     const logoLink = container.querySelector('a[href="/"]');
     expect(logoLink).not.toBeNull();
-    expect(logoLink!.textContent).toContain('Recurrsive');
+    expect(logoLink!.textContent).toContain(PRODUCT.name);
   });
 
   it('renders all main navigation links', () => {

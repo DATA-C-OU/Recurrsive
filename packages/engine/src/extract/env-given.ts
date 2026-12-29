@@ -5,7 +5,7 @@
  * program still provides it. One reading for every language.
  */
 
-import type { EnvVarFact } from '@recurrsive/core';
+import type { EnvVarFact } from '#core';
 
 /**
  * The variables of a file without those it writes back.

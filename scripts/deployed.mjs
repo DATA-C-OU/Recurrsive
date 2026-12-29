@@ -6,7 +6,7 @@
  *   node scripts/deployed.mjs --server <url> --dashboard <url> --website <url> [--ref origin/main] [--wait <seconds>]
  *
  * The server says it at /health (`commit`); the dashboard and the website in
- * the `x-recurrsive-commit` header of their pages. Each is the image's
+ * the `x-<product>-commit` header of their pages. Each is the image's
  * `GIT_SHA` build argument. A service that does not say (built without the
  * argument, or by a build older than this check) is "not reported".
  *
@@ -22,6 +22,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PRODUCT } from './lib/product.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -35,8 +36,8 @@ const SHARED = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.docke
 /** What each service's image is built from (docker/Dockerfile*): a change anywhere else does not change the image. */
 const BUILT_FROM = {
   server: [...SHARED, 'apps/server', 'packages', 'turbo.json', 'tsconfig.base.json', 'docker/Dockerfile'],
-  dashboard: [...SHARED, 'apps/dashboard', 'packages/brand', 'packages/pages', 'packages/core/src/words.ts', 'docker/Dockerfile.dashboard'],
-  website: [...SHARED, 'apps/website', 'packages/brand', 'packages/pages', 'docker/Dockerfile.website'],
+  dashboard: [...SHARED, 'apps/dashboard', 'packages/brand', 'packages/pages', 'packages/core/src/product.ts', 'packages/core/src/words.ts', 'docker/Dockerfile.dashboard'],
+  website: [...SHARED, 'apps/website', 'packages/brand', 'packages/pages', 'packages/core/src/product.ts', 'docker/Dockerfile.website'],
 };
 /**
  * What .dockerignore keeps out of every image (tests, documents), as git names paths to leave out. A line that brings
@@ -46,8 +47,8 @@ const ignored = readFileSync(resolve(ROOT, '.dockerignore'), 'utf8').split('\n')
 const NOT_BUILT_FROM = ignored.some((l) => l.startsWith('!')) ? [] : ignored.map((l) => l.replace(/\/$/, '')).flatMap((l) => [`:(exclude,glob)${l}`, `:(exclude,glob)${l}/**`]);
 const services = [
   ['server', flag('--server'), async (url) => (await (await fetch(new URL('/health', url), { signal: AbortSignal.timeout(15_000) })).json()).commit ?? null],
-  ['dashboard', flag('--dashboard'), async (url) => (await fetch(new URL('/login', url), { redirect: 'manual', signal: AbortSignal.timeout(15_000) })).headers.get('x-recurrsive-commit')],
-  ['website', flag('--website'), async (url) => (await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15_000) })).headers.get('x-recurrsive-commit')],
+  ['dashboard', flag('--dashboard'), async (url) => (await fetch(new URL('/login', url), { redirect: 'manual', signal: AbortSignal.timeout(15_000) })).headers.get(`x-${PRODUCT.id}-commit`)],
+  ['website', flag('--website'), async (url) => (await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15_000) })).headers.get(`x-${PRODUCT.id}-commit`)],
 ].filter(([, url]) => url);
 if (services.length === 0) {
   console.error('Give at least one of --server, --dashboard, --website with its address.');

@@ -8976,7 +8976,7 @@
      "name": "code",
      "takes": "object",
      "required": false,
-     "says": "The project's source files (product code in a programming language), how many of them the rules that read code read, and those they did not by language; where there is no code Recurrsive knows, the files of kinds nobody lists (`unknown`, by extension). Absent in coverage recorded before it was."
+     "says": "The project's source files (product code in a programming language), how many of them the rules that read code read, and those they did not by language; where there is no code the product knows, the files of kinds nobody lists (`unknown`, by extension). Absent in coverage recorded before it was."
     },
     {
      "name": "code.files",
@@ -9002,7 +9002,7 @@
      "name": "unreadable",
      "takes": "object",
      "required": false,
-     "says": "The files that could not be read though Recurrsive reads their kind (a parser failed on one, or it held the reader longer than a file is given), whatever their role: how many, and the first `UNREADABLE_KEPT` of them by name, each with why. Absent when every file was read, and in coverage recorded before it was."
+     "says": "The files that could not be read though the product reads their kind (a parser failed on one, or it held the reader longer than a file is given), whatever their role: how many, and the first `UNREADABLE_KEPT` of them by name, each with why. Absent when every file was read, and in coverage recorded before it was."
     },
     {
      "name": "unreadable.count",
@@ -9036,7 +9036,7 @@
      "name": "enable_reasoning",
      "takes": "true or false",
      "required": false,
-     "says": "Generate LLM explanations by default (requires RECURRSIVE_LLM_API_KEY)."
+     "says": "Generate LLM explanations by default (requires LLM_API_KEY)."
     },
     {
      "name": "lookup_vulnerabilities",
@@ -12111,7 +12111,7 @@
      "name": "resolution",
      "takes": "verified, no_longer_detected or suppressed",
      "required": false,
-     "says": "How a closed opportunity was closed by re-analysis: `verified` (its rule stopped reporting it after it was accepted, or after the code it was found in changed) or `no_longer_detected` (it stopped being reported with no change to the code it was found in and without having been accepted, or its rule changed between the two analyses) or `suppressed` (every location is suppressed in the repository with a `recurrsive-ignore` comment or `.recurrsiveignore`). Absent when a person closed it."
+     "says": "How a closed opportunity was closed by re-analysis: `verified` (its rule stopped reporting it after it was accepted, or after the code it was found in changed) or `no_longer_detected` (it stopped being reported with no change to the code it was found in and without having been accepted, or its rule changed between the two analyses) or `suppressed` (every location is suppressed in the repository with a ignore comment or the ignore file). Absent when a person closed it."
     },
     {
      "name": "came_back_at",

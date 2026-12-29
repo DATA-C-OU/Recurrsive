@@ -1,9 +1,9 @@
 /**
- * @module @recurrsive/server/staying-current
+ * @module server/staying-current
  *
  * A project stays current by itself. What its pages show is what its latest
  * analysis found, and that is out of date once its code has moved, once
- * another version of Recurrsive runs here, or once a day has passed over an
+ * another version of the product runs here, or once a day has passed over an
  * answer that changes without the code (known vulnerabilities). The server
  * looks at each project every quarter of an hour, at any git host and with
  * nothing to set up there, and analyzes again what is out of date.
@@ -21,8 +21,8 @@
  * GitHub announces (push-hook.ts) is analyzed at once, as before.
  */
 
-import { createLogger, nowISO, plural } from '@recurrsive/core';
-import { engineVersion } from '@recurrsive/engine';
+import { PRODUCT, createLogger, nowISO, plural } from '#core';
+import { engineVersion } from '#engine';
 import { getAnalysisSettings } from './analysis-settings.js';
 import { inBackground } from './background.js';
 import { STOPPED } from './boot-recovery.js';
@@ -47,7 +47,7 @@ const REST_TIMES = 19;
 
 const WHY: Readonly<Record<OutOfDate, string>> = {
   moved: 'its code had moved',
-  upgraded: 'a different version of Recurrsive had analyzed it',
+  upgraded: `a different version of ${PRODUCT.name} had analyzed it`,
   answers: 'what it asks about known vulnerabilities was a day old',
 };
 

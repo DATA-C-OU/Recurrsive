@@ -18,6 +18,7 @@ import { store } from '../store.js';
 import { checkListeners, listenerCount } from '../ws/events.js';
 import { SOCKET_TICKET_TTL_SECONDS, clearSocketTickets, issueSocketTicket, redeemSocketTicket } from '../ws/tickets.js';
 import { eventually } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 const PASSWORD = 'correct horse battery staple 42';
@@ -67,9 +68,9 @@ async function ticketFor(headers: Record<string, string>): Promise<string> {
 }
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-ws-'));
+  dir = await mkdtemp(join(tmpdir(), 'ws-'));
   await cp(FIXTURE, dir, { recursive: true });
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
 });
@@ -141,9 +142,9 @@ describe('opening the stream', () => {
     expect(issueSocketTicket({ userId: viewer.id }, at + SOCKET_TICKET_TTL_SECONDS * 1000)).not.toBeNull();
   });
 
-  it('holds at most RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT streams for one account and RECURRSIVE_MAX_SOCKETS on the server; one more is closed saying which', async () => {
-    process.env['RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT'] = '2';
-    process.env['RECURRSIVE_MAX_SOCKETS'] = '3';
+  it('holds at most MAX_SOCKETS_PER_ACCOUNT streams for one account and MAX_SOCKETS on the server; one more is closed saying which', async () => {
+    process.env[PRODUCT.setting('MAX_SOCKETS_PER_ACCOUNT')] = '2';
+    process.env[PRODUCT.setting('MAX_SOCKETS')] = '3';
     try {
       const one = await person('ws-cap-one', 'viewer');
       const other = await person('ws-cap-other', 'viewer');
@@ -156,18 +157,18 @@ describe('opening the stream', () => {
       await open(one.headers);
       await open(one.headers);
       const overAccount = await open(one.headers);
-      expect(await overAccount.closed).toEqual({ code: 4029, reason: 'This account has 2 event streams open, its limit (RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT); close one first' });
+      expect(await overAccount.closed).toEqual({ code: 4029, reason: `This account has 2 event streams open, its limit (${PRODUCT.setting('MAX_SOCKETS_PER_ACCOUNT')}); close one first` });
       expect(overAccount.messages).toEqual([]);
       expect(listenerCount()).toBe(2);
       // another account still gets one, up to the server's limit
       const second = await open(other.headers);
       expect(second.messages[0]).toMatchObject({ type: 'connected' });
       const overServer = await open(third.headers);
-      expect(await overServer.closed).toEqual({ code: 4029, reason: 'The server has 3 event streams open, its limit (RECURRSIVE_MAX_SOCKETS); try again later' });
+      expect(await overServer.closed).toEqual({ code: 4029, reason: `The server has 3 event streams open, its limit (${PRODUCT.setting('MAX_SOCKETS')}); try again later` });
       expect(listenerCount()).toBe(3);
     } finally {
-      delete process.env['RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT'];
-      delete process.env['RECURRSIVE_MAX_SOCKETS'];
+      delete process.env[PRODUCT.setting('MAX_SOCKETS_PER_ACCOUNT')];
+      delete process.env[PRODUCT.setting('MAX_SOCKETS')];
     }
   });
 

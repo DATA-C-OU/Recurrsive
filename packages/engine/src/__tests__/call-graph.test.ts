@@ -10,7 +10,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { FactIndex, allRules } from '@recurrsive/analyzers';
+import { FactIndex, allRules } from '#analyzers';
 import { extractFacts } from '../facts.js';
 import { extractTypeScript } from '../extract/typescript.js';
 
@@ -21,7 +21,7 @@ afterEach(async () => {
 
 /** A repository of the given files (a fastify server unless a manifest says otherwise). */
 async function repo(files: Record<string, string>): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-calls-'));
+  const root = await mkdtemp(join(tmpdir(), 'calls-'));
   roots.push(root);
   const all = { 'package.json': JSON.stringify({ name: 'server', private: true, dependencies: { fastify: '^5' } }), ...files };
   for (const [path, content] of Object.entries(all)) {

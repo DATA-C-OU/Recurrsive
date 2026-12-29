@@ -10,6 +10,7 @@ import type { Metadata } from 'next';
 import { ALTERNATIVES, type Alternative } from './alternatives';
 import { RULES, type Rule } from './results';
 import { PROMISE } from './site';
+import { PRODUCT } from '@/lib/product';
 
 /** The parts of the documentation, in the order they are read. */
 export const DOC_GROUPS = ['Start', 'Reference', 'Your own server'] as const;
@@ -35,10 +36,10 @@ interface SitePage {
 }
 
 const LIST = [
-  { path: '/', title: 'Recurrsive', says: 'What it does, on a real project: a short ranked list, the code, the fix, and the check that it landed.', priority: 1, often: true },
+  { path: '/', title: PRODUCT.name, says: 'What it does, on a real project: a short ranked list, the code, the fix, and the check that it landed.', priority: 1, often: true },
   { path: '/product', title: 'Product', says: 'What an opportunity holds, how a decision becomes a verified fix, and every way in.', priority: 0.9, often: true },
   { path: '/example', title: 'Example', says: 'Everything one analysis found in a public project, with the code of each place, and a fix followed to its check.', priority: 0.9, often: true },
-  { path: '/compare', title: 'Compare', shows: 'Recurrsive compared with its alternatives', says: 'What Recurrsive, SonarQube, Semgrep, Snyk Code, GitHub Code Security, CodeRabbit and CodeScene each find, cost and check, from their makers’ own pages, and when to choose which.', priority: 0.8 },
+  { path: '/compare', title: 'Compare', shows: `${PRODUCT.name} compared with its alternatives`, says: `What ${PRODUCT.name}, SonarQube, Semgrep, Snyk Code, GitHub Code Security, CodeRabbit and CodeScene each find, cost and check, from their makers’ own pages, and when to choose which.`, priority: 0.8 },
   { path: '/docs', title: 'Docs', shows: 'Documentation', says: 'Every page of the documentation.', priority: 0.9, often: true },
   { path: '/docs/getting-started', title: 'Getting started', says: 'Your first analysis, decisions, CI gating with SARIF, the server and dashboard, and MCP.', priority: 0.8, often: true, group: 'Start' },
   { path: '/docs/architecture', title: 'How it works', says: 'The pipeline from files to verified outcomes, and how confidence and ranking are computed.', priority: 0.6, group: 'Start' },
@@ -64,7 +65,7 @@ export type ListedPage = SitePage & { readonly path: PagePath };
 interface MadePage extends SitePage { readonly of: PagePath }
 /** A rule's own page. */
 export interface RulePage extends MadePage { readonly of: '/docs/rules'; readonly rule: Rule }
-/** Recurrsive beside one other tool. */
+/** The product beside one other tool. */
 export interface AlternativePage extends MadePage { readonly of: '/compare'; readonly tool: Alternative }
 /** Any page of the site. */
 export type Page = ListedPage | RulePage | AlternativePage;
@@ -75,7 +76,7 @@ const firstSentence = (words: string): string => (/^[^]+?[.!?](?=\s|$)/.exec(wor
 const RULE_PAGES: readonly RulePage[] = RULES.map((rule) => ({ path: rule.page, title: rule.title, says: firstSentence(rule.why), priority: 0.5, often: true, of: '/docs/rules', rule }));
 
 const ALTERNATIVE_PAGES: readonly AlternativePage[] = ALTERNATIVES.map((tool) => ({
-  path: `/compare/${tool.id}`, title: `Recurrsive vs ${tool.name}`, says: `What Recurrsive and ${tool.name} each find, cost and check before and after a fix, with the source of every answer, and when ${tool.name} is the better choice.`,
+  path: `/compare/${tool.id}`, title: `${PRODUCT.name} vs ${tool.name}`, says: `What ${PRODUCT.name} and ${tool.name} each find, cost and check before and after a fix, with the source of every answer, and when ${tool.name} is the better choice.`,
   priority: 0.7, of: '/compare', tool,
 }));
 
@@ -136,7 +137,7 @@ export function pageMetadata(at: PagePath | Page, more: Metadata = {}): Metadata
     title: 'rule' in page ? `${page.title} · Rules` : page.group ? `${page.title} · Docs` : nameInFull(page),
     description: page.says,
     alternates: { canonical: page.path, types: { 'text/markdown': markdownPath(page.path) } },
-    openGraph: { ...shown, type: 'website', locale: 'en_US', siteName: 'Recurrsive', url: page.path },
+    openGraph: { ...shown, type: 'website', locale: 'en_US', siteName: PRODUCT.name, url: page.path },
     twitter: { ...shown, card: 'summary_large_image' },
     ...more,
   };

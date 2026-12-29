@@ -2,15 +2,15 @@
  * What a project's directory keeps of its latest analysis, for the next one
  * to compare with: the opportunities with the decisions made on them, the
  * locations each rule had suppressed, and the engine that made it. The CLI
- * writes it (`recurrsive analyze`), with the code its results point at; the CLI and the local MCP tools both
+ * writes it (`analyze`), with the code its results point at; the CLI and the local MCP tools both
  * read it here, so a decision recorded in a directory is the directory's,
  * whichever of them analyzes it next.
  */
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { DEFAULT_OUTPUT_DIRECTORY, KeptCodeSchema, type KeptCode, type Opportunity } from '@recurrsive/core';
-import { OpportunityManager } from '@recurrsive/opportunities';
+import { DEFAULT_OUTPUT_DIRECTORY, KeptCodeSchema, type KeptCode, type Opportunity } from '#core';
+import { OpportunityManager } from '#opportunities';
 import { projectConfigOf } from './project-config.js';
 
 export interface StoredAnalysis {
@@ -24,7 +24,7 @@ export interface StoredAnalysis {
 
 /**
  * The directory an analysis of the project at `root` keeps its results in:
- * what its configuration says (`output.directory`), `.recurrsive` when it
+ * what its configuration says (`output.directory`), the folder when it
  * says nothing, has no configuration, or has one that cannot be read.
  */
 export async function outputDirectoryOf(root: string): Promise<string> {

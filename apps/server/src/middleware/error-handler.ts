@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/server/middleware/error-handler
+ * @module server/middleware/error-handler
  *
- * Global error handler for the Recurrsive API server.
+ * Global error handler for the API server.
  *
  * Provides consistent JSON error responses, request ID tracking,
  * and safe error serialization (no internal details leaked in production).
@@ -11,7 +11,7 @@
 
 import { STATUS_CODES } from 'node:http';
 import type { FastifyInstance, FastifyError, FastifyRequest, FastifyReply } from 'fastify';
-import { createLogger } from '@recurrsive/core';
+import { createLogger } from '#core';
 import { HttpError } from '../http-error.js';
 import { redactRequestUrl } from './audit.js';
 

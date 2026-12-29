@@ -1,5 +1,5 @@
 /**
- * `recurrsive analyze --vulnerabilities`: the lookup of known vulnerabilities
+ * `analyze --vulnerabilities`: the lookup of known vulnerabilities
  * from the CLI, on a small project with a lockfile. Everything is real (the
  * lockfile reader, the rule, the report, the gate) except the advisory
  * database: `fetch` answers as osv.dev's API documents, the network boundary.
@@ -10,8 +10,9 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Finding, Opportunity } from '@recurrsive/core';
+import type { Finding, Opportunity } from '#core';
 import { runCli } from '../helpers/run-cli.js';
+import { PRODUCT } from '#core';
 
 let dir = '';
 /** What the database was asked, and whether it answers. */
@@ -38,11 +39,11 @@ const osv = (async (input: string | URL | Request, init?: RequestInit) => {
   return Response.json(ADVISORY);
 }) as typeof fetch;
 
-const findings = async (): Promise<Finding[]> => JSON.parse(await readFile(join(dir, '.recurrsive', 'findings.json'), 'utf8')) as Finding[];
+const findings = async (): Promise<Finding[]> => JSON.parse(await readFile(join(dir, PRODUCT.folder, 'findings.json'), 'utf8')) as Finding[];
 const known = (all: Finding[]): Finding[] => all.filter((f) => f.metadata?.['rule_id'] === 'dependency.known-vulnerability');
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-cli-vulns-'));
+  dir = await mkdtemp(join(tmpdir(), 'cli-vulns-'));
   await mkdir(join(dir, 'src'));
   await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'shop', version: '1.0.0', private: true, dependencies: { lodash: '^4.17.20', '@acme/billing': '^2.0.0' } }, null, 2));
   await writeFile(join(dir, 'package-lock.json'), JSON.stringify({
@@ -51,7 +52,7 @@ beforeAll(async () => {
   }, null, 2));
   await writeFile(join(dir, '.npmrc'), '@acme:registry=https://npm.acme.example/\n');
   await writeFile(join(dir, 'src', 'index.ts'), "import { template } from 'lodash';\nexport const page = (name: string): string => template('<%= name %>')({ name });\n");
-  await writeFile(join(dir, '.gitignore'), '.recurrsive/\n');
+  await writeFile(join(dir, '.gitignore'), `${PRODUCT.folder}/\n`);
   const env = { ...process.env, GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com' };
   execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: dir });
   execFileSync('git', ['add', '--all'], { cwd: dir });
@@ -67,7 +68,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe('recurrsive analyze --vulnerabilities', () => {
+describe('analyze --vulnerabilities', () => {
   it('asks nothing unless asked to', async () => {
     const run = await runCli(dir, 'analyze', dir);
     expect(run.exitCode, run.output.slice(-400)).toBe(0);
@@ -88,12 +89,12 @@ describe('recurrsive analyze --vulnerabilities', () => {
     expect(found).toMatchObject({ severity: 'high', locations: [{ file: 'package.json', start_line: 6 }] });
     expect(found!.description).toContain('`lodash` 4.17.20 has 1 known vulnerability: GHSA-35jh-r3h4-6jhm (high): Command Injection in lodash. Version 4.17.21 is the first that fixes it. Here, the product imports it in 1 file.');
     // the report of the analysis says what was asked, with what ran
-    const report = await readFile(join(dir, '.recurrsive', 'reports', 'analysis-report.md'), 'utf8');
+    const report = await readFile(join(dir, PRODUCT.folder, 'reports', 'analysis-report.md'), 'utf8');
     expect(report).toMatch(/All \d+ rules ran\. osv\.dev was asked about 2 installed package versions/);
     expect(report).toContain('Installed packages with known vulnerabilities');
     // the fix is within what the manifest asks for: the command that takes it, whole and on a line of its own, wherever the opportunity is read
     expect(report).toContain('npm update lodash');
-    const opportunities = JSON.parse(await readFile(join(dir, '.recurrsive', 'opportunities.json'), 'utf8')) as Opportunity[];
+    const opportunities = JSON.parse(await readFile(join(dir, PRODUCT.folder, 'opportunities.json'), 'utf8')) as Opportunity[];
     const { id } = opportunities.find((o) => o.title.startsWith('Installed packages with known vulnerabilities'))!;
     const shown = await runCli(dir, 'opportunities', id.slice(0, 8));
     expect(shown.output).toMatch(/Start Here[^]*Take each to its fixed version or a later one: what needs them allows it already\.\n +npm update lodash\n[^]*What Is Wrong/);
@@ -101,15 +102,15 @@ describe('recurrsive analyze --vulnerabilities', () => {
   });
 
   it('asks in every run when the project\'s configuration says so', async () => {
-    await mkdir(join(dir, '.recurrsive'), { recursive: true });
-    await writeFile(join(dir, '.recurrsive', 'config.json'), JSON.stringify({ version: '1', project: { name: 'shop' }, vulnerabilities: { lookup: true } }));
+    await mkdir(join(dir, PRODUCT.folder), { recursive: true });
+    await writeFile(join(dir, PRODUCT.folder, 'config.json'), JSON.stringify({ version: '1', project: { name: 'shop' }, vulnerabilities: { lookup: true } }));
     try {
       const run = await runCli(dir, 'analyze', dir);
       expect(run.exitCode, run.output.slice(-400)).toBe(0);
       expect(asked.map((a) => a.name)).toEqual(['lodash', 'ms', 'lodash']);
       expect(run.output).toMatch(/Asked: +osv\.dev was asked about 2 installed package versions/);
     } finally {
-      await rm(join(dir, '.recurrsive', 'config.json'));
+      await rm(join(dir, PRODUCT.folder, 'config.json'));
     }
   });
 

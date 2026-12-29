@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/cli/commands/rules
+ * @module cli/commands/rules
  *
- * `recurrsive rules`: what an analysis asks of code. The rules by analyzer,
+ * `rules`: what an analysis asks of code. The rules by analyzer,
  * or one in full: why it matters, how it is fixed, how sure it is and from
  * what, and an example of what it finds with the same code done as it
  * advises. Read from the rules themselves: no analysis is needed, and
@@ -11,8 +11,8 @@
  */
 
 import type { Command } from 'commander';
-import { ANALYZER_DEFINITIONS, examplesOf, languagesRead } from '@recurrsive/analyzers';
-import { changedLines, CHECK_YOURSELF, knownName, OpportunityCategorySchema, plural, rulePage, type RuleExample } from '@recurrsive/core';
+import { ANALYZER_DEFINITIONS, examplesOf, languagesRead } from '#analyzers';
+import { PRODUCT, changedLines, CHECK_YOURSELF, knownName, OpportunityCategorySchema, plural, rulePage, type RuleExample } from '#core';
 import { bold, cyan, dim, error, green, header, red, severityBadge, severityColor, withCode } from '../output/terminal.js';
 
 /** A rule and the analyzer that asks it. */
@@ -66,7 +66,7 @@ function printExample(id: string, language: string | undefined): void {
   printHistory('Its history, when it is found:', shown.history);
   printHistory('Its history, once it is settled:', shown.later);
   const others = examples.filter((e) => e !== shown).map((e) => e.language);
-  if (others.length > 0) console.log(`\n  Also in ${others.join(' and ')}: ${cyan(`recurrsive rules ${id} --language ${others[0]!.toLowerCase()}`)}`);
+  if (others.length > 0) console.log(`\n  Also in ${others.join(' and ')}: ${cyan(`${PRODUCT.command} rules ${id} --language ${others[0]!.toLowerCase()}`)}`);
 }
 
 function printRule({ rule: r, languages }: Listed, language: string | undefined): void {
@@ -80,7 +80,7 @@ function printRule({ rule: r, languages }: Listed, language: string | undefined)
   header('How It Knows');
   console.log(`  ${withCode(r.basis)}`);
   console.log(`\n  ${percent(r.precision)} of its findings are expected to be right, ${r.judged ? 'from what reviewers judged of them' : 'by its author\'s estimate'}.`);
-  console.log(`\n  Leave one place out, with a comment on its line: ${cyan(`recurrsive-ignore ${r.id} -- <reason>`)}`);
+  console.log(`\n  Leave one place out, with a comment on its line: ${cyan(`${PRODUCT.ignoreMarker} ${r.id} -- <reason>`)}`);
   console.log(`  On the web: ${cyan(rulePage(r.id))}`);
 }
 
@@ -92,7 +92,7 @@ function printList(rules: readonly Listed[]): void {
       console.log(`     ${severityColor(r.severity)}${dim(` · ${r.id} · ${reads(languages)}`)}`);
     }
   }
-  console.log(`\n  ${plural(rules.length, 'rule')}. One in full, with an example: ${cyan('recurrsive rules <id>')}`);
+  console.log(`\n  ${plural(rules.length, 'rule')}. One in full, with an example: ${cyan(`${PRODUCT.command} rules <id>`)}`);
 }
 
 interface RulesOptions { language?: string; category?: string; json?: boolean }
@@ -104,7 +104,7 @@ function answer(words: string[], { language, category, json }: RulesOptions): vo
   const found = asked.trim() ? meant(asked, among) : among;
   const [only] = found;
   if (!only) {
-    error(`No rule is called ${asked ? `"${asked}"` : 'so'}${language || category ? ` among those ${[language && `that read ${language}`, category && `about ${category}`].filter(Boolean).join(' and ')}` : ''}. \`recurrsive rules\` lists them all.`);
+    error(`No rule is called ${asked ? `"${asked}"` : 'so'}${language || category ? ` among those ${[language && `that read ${language}`, category && `about ${category}`].filter(Boolean).join(' and ')}` : ''}. \`${PRODUCT.command} rules\` lists them all.`);
     process.exitCode = 1;
     return;
   }

@@ -14,8 +14,8 @@ import nextConfig from '../../../next.config';
 import { contentsOf, textAddress, toMarkdown } from '@/lib/markdown';
 import { generateStaticParams as pictures } from '@/app/preview/[...path]/route';
 import { DOCS, markdownPath, PAGES, pageMetadata, previewPath, rulePageOf, shownTitle, WRITTEN } from '@/lib/pages';
-import { SITE_URL } from '@/lib/site';
 import { drawnPage, llmsFullTxt, llmsTxt, twin } from '@/lib/twins';
+import { PRODUCT } from '@/lib/product';
 
 const plain = (words: string): string => words.replace(/\s+/g, ' ').trim();
 /** Markdown's words without what it writes around them. */
@@ -53,8 +53,8 @@ describe('a page as Markdown', () => {
   });
 
   it('names itself and the page a person reads', () => {
-    expect(twin('/docs/limits')).toMatch(new RegExp(`^---\\ntitle: "Limits"\\ndescription: ".+"\\nurl: ${SITE_URL}/docs/limits\\n---\\n\\n# Limits\\n`));
-    expect(twin('/')).toContain(`url: ${SITE_URL}\n`);
+    expect(twin('/docs/limits')).toMatch(new RegExp(`^---\\ntitle: "Limits"\\ndescription: ".+"\\nurl: ${PRODUCT.site}/docs/limits\\n---\\n\\n# Limits\\n`));
+    expect(twin('/')).toContain(`url: ${PRODUCT.site}\n`);
     expect(twin('/docs/nothing')).toBeUndefined();
   });
 
@@ -82,7 +82,7 @@ describe('a page as Markdown', () => {
     expect(toMarkdown(<p>in<b>separable</b></p>)).toBe('in**separable**\n');
     // A paragraph that opens as a list or a heading would is still a paragraph
     expect(toMarkdown(<><p>1. one</p><p># two</p><p>- three</p></>)).toBe('1\\. one\n\n\\# two\n\n\\- three\n');
-    expect(toMarkdown(<><nav>Elsewhere</nav><Link href="/docs/rules#ai"><h3>Rules</h3></Link><img src="/a.webp" alt="A [picture]" /><img src="/b.webp" alt="" /></>)).toBe(`### Rules\n\n<${SITE_URL}/docs/rules.md#ai>\n\n![A \\[picture\\]](${SITE_URL}/a.webp)\n`);
+    expect(toMarkdown(<><nav>Elsewhere</nav><Link href="/docs/rules#ai"><h3>Rules</h3></Link><img src="/a.webp" alt="A [picture]" /><img src="/b.webp" alt="" /></>)).toBe(`### Rules\n\n<${PRODUCT.site}/docs/rules.md#ai>\n\n![A \\[picture\\]](${PRODUCT.site}/a.webp)\n`);
   });
 });
 
@@ -90,10 +90,10 @@ describe('what an assistant finds first', () => {
   it('lists every page of the site with its Markdown, and nothing that is not there', () => {
     const listed = [...llmsTxt().matchAll(/^- \[.+\]\((.+?)\)/gm)].map((m) => m[1]!).filter((url) => url.endsWith('.md'));
     // The documentation's index is what this list is
-    expect(listed.sort()).toEqual(PAGES.filter((p) => p.path !== '/docs').map((p) => `${SITE_URL}${markdownPath(p.path)}`).sort());
-    expect(llmsTxt()).toMatch(/^# Recurrsive\n\n> /);
+    expect(listed.sort()).toEqual(PAGES.filter((p) => p.path !== '/docs').map((p) => `${PRODUCT.site}${markdownPath(p.path)}`).sort());
+    expect(llmsTxt()).toMatch(new RegExp(`^# ${PRODUCT.name}\\n\\n> `));
     const all = llmsFullTxt();
-    for (const p of PAGES) expect(all).toContain(`url: ${SITE_URL}${p.path === '/' ? '' : p.path}\n`);
+    for (const p of PAGES) expect(all).toContain(`url: ${PRODUCT.site}${p.path === '/' ? '' : p.path}\n`);
   });
 
   it('is told of the Markdown by the page itself, and answered with it at its address or for asking', async () => {
@@ -129,17 +129,17 @@ describe('what a page says of itself where it is found or sent', () => {
 
   it.each(drawn)('$path tells a search engine and an assistant what it is, and where it stands', (page) => {
     const things = said(page.dom);
-    const url = `${SITE_URL}${page.path === '/' ? '' : page.path}`;
+    const url = `${PRODUCT.site}${page.path === '/' ? '' : page.path}`;
     const about = things.get('TechArticle') ?? things.get('WebPage')!;
     expect(about).toMatchObject({ url, headline: shownTitle(page), description: page.says });
-    expect(things.get('SoftwareApplication')).toMatchObject({ name: 'Recurrsive', isAccessibleForFree: true, offers: { price: 0 } });
+    expect(things.get('SoftwareApplication')).toMatchObject({ name: PRODUCT.name, isAccessibleForFree: true, offers: { price: 0 } });
     const trail = things.get('BreadcrumbList') as { itemListElement: Array<{ position: number; item: string }> } | undefined;
     const steps = trail?.itemListElement.map((step) => step.item) ?? [];
     // Each step of the way is a page of the site, and the last is this one
-    expect(steps.filter((step) => !PAGES.some((p) => `${SITE_URL}${p.path === '/' ? '' : p.path}` === step))).toEqual([]);
+    expect(steps.filter((step) => !PAGES.some((p) => `${PRODUCT.site}${p.path === '/' ? '' : p.path}` === step))).toEqual([]);
     expect(steps.at(-1)).toBe(page.path === '/' ? undefined : url);
     // An article of the documentation is one that stands in it
-    expect(things.has('TechArticle')).toBe(page.path !== '/docs' && steps.includes(`${SITE_URL}/docs`));
+    expect(things.has('TechArticle')).toBe(page.path !== '/docs' && steps.includes(`${PRODUCT.site}/docs`));
     // Whatever a page is called, nothing in it ends the element early
     expect(page.dom.querySelector('script[type="application/ld+json"]')!.innerHTML).not.toContain('<');
   });

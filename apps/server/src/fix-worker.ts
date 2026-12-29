@@ -6,8 +6,8 @@
  * goes when it ends, so nothing of it is held while the model writes.
  */
 
-import { isFoundAt, proveFix, sidesKeptIn, type LineEdit, type Proof } from '@recurrsive/engine';
-import { lookInto, type Looked, type LooksFor } from '@recurrsive/reasoning';
+import { isFoundAt, proveFix, sidesKeptIn, type LineEdit, type Proof } from '#engine';
+import { lookInto, type Looked, type LooksFor } from '#reasoning';
 import { doJob } from './job.js';
 
 /** One finding of a project's files at a commit: only data, as a job receives it. */

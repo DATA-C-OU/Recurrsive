@@ -9,10 +9,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { allRules } from '@recurrsive/analyzers';
-import { reconcileOpportunities, ruleOf } from '@recurrsive/opportunities';
+import { allRules } from '#analyzers';
+import { reconcileOpportunities, ruleOf } from '#opportunities';
 import { analyzeProject, reconcileScopeOf } from '../index.js';
 import type { AnalysisRun } from '../index.js';
+import { PRODUCT } from '#core';
 
 const UNSAFE = "import express from 'express';\nimport { exec } from 'node:child_process';\n\nconst app = express();\napp.post('/run', (req, res) => {\n  exec('ls ' + req.query.dir, () => res.send('ok'));\n});\napp.listen(3000);\n";
 const SAFE = "import express from 'express';\n\nconst app = express();\napp.post('/run', (_req, res) => {\n  res.send('ok');\n});\napp.listen(3000);\n";
@@ -23,7 +24,7 @@ describe('fixing what an analysis showed, and analyzing again', () => {
   let first: AnalysisRun;
 
   beforeAll(async () => {
-    root = await mkdtemp(join(tmpdir(), 'recurrsive-fix-'));
+    root = await mkdtemp(join(tmpdir(), 'fix-'));
     await mkdir(join(root, 'src'));
     await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'loop', version: '1.0.0', private: true, dependencies: { express: '^4.19.0' } }));
     await writeFile(join(root, 'src', 'server.ts'), UNSAFE);
@@ -57,7 +58,7 @@ describe('fixing what an analysis showed, and analyzing again', () => {
     for (const madeBefore of ['an-earlier-engine', null]) {
       const other = reconcileOpportunities(first.opportunities, second.opportunities, '2026-12-22T00:00:00.000Z', reconcileScopeOf(second, undefined, madeBefore).scope).opportunities.find((o) => ruleOf(o) === RULE)!;
       expect(other).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
-      expect(other.decision_reason).toBe('No longer detected on 2026-12-22 (1 → 0 occurrences): another version of Recurrsive made the analysis before, so this does not show a fix. Not counted as a fix.');
+      expect(other.decision_reason).toBe(`No longer detected on 2026-12-22 (1 → 0 occurrences): another version of ${PRODUCT.name} made the analysis before, so this does not show a fix. Not counted as a fix.`);
     }
     await writeFile(join(root, 'src', 'server.ts'), UNSAFE);
   });
@@ -68,7 +69,7 @@ describe('fixing what an analysis showed, and analyzing again', () => {
     const { opportunities } = reconcileOpportunities([...first.opportunities, gone], first.opportunities, '2026-12-22T00:00:00.000Z', reconcileScopeOf(first, undefined, first.engineVersion).scope);
     expect(opportunities.find((o) => o.id === 'gone')).toMatchObject({
       status: 'archived',
-      decision_reason: 'Closed on 2026-12-22: this version of Recurrsive no longer has the rule that found it (performance.blocking-io-in-async), so no analysis checks it. "Work that holds the server\'s thread" looks for this now. Not counted as a fix.',
+      decision_reason: `Closed on 2026-12-22: this version of ${PRODUCT.name} no longer has the rule that found it (performance.blocking-io-in-async), so no analysis checks it. "Work that holds the server's thread" looks for this now. Not counted as a fix.`,
     });
   });
 

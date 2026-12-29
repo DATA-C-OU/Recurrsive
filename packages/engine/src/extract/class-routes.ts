@@ -5,8 +5,8 @@
  * `as_view` and aiohttp's views are registered as classes.
  */
 
-import type { EndpointFact, SymbolFact } from '@recurrsive/core';
-import { addUnder, stableId } from '@recurrsive/core';
+import type { EndpointFact, SymbolFact } from '#core';
+import { addUnder, stableId } from '#core';
 import { Declared, type GivenNames } from './given-names.js';
 import { methodAnswered } from './python-route-tables.js';
 

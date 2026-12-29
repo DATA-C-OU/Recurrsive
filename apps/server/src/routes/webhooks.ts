@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/webhooks
+ * @module server/routes/webhooks
  *
  * The webhooks of the server: where it sends what happens, which of it, and
  * in which form (a system's JSON, or a message in a team's channel). An
@@ -12,7 +12,7 @@
 
 import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import { nowISO, SeveritySchema, type Severity } from '@recurrsive/core';
+import { nowISO, SeveritySchema, type Severity } from '#core';
 import { askedByDefault, askedInWords, EVENT_KINDS, WEBHOOK_EVENTS, type WebhookEvent } from '../deliveries/events.js';
 import { CHAT_SERVICES, formatFor, nameOf, readByPeople, WEBHOOK_FORMATS, type WebhookFormat } from '../deliveries/formats.js';
 import { keptAddress, testWebhook, type DeliveryLogEntry, type DeliveryResult, type WebhookRegistration } from '../deliveries/webhooks.js';

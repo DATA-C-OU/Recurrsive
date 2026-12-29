@@ -2,10 +2,11 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
+import { PRODUCT } from '@/lib/product';
 
 export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
-    console.error('[Recurrsive] Unhandled error:', error);
+    console.error(`[${PRODUCT.name}] Unhandled error:`, error);
   }, [error]);
 
   return (

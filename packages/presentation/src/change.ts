@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/presentation/change
+ * @module presentation/change
  *
  * What a change does, in Markdown: for a pull request, a job's summary or an
  * agent. What it introduces is said where it is read, with its code and its
@@ -8,8 +8,8 @@
  * @packageDocumentation
  */
 
-import { appendAll, CHECK_YOURSELF, namesOf } from '@recurrsive/core';
-import { changeLine, headDescription, leadsNowhereLine, movedText, notJudgedLine, toCheckYourself, type ChangeReport, type FindingChange } from '@recurrsive/engine';
+import { appendAll, CHECK_YOURSELF, namesOf } from '#core';
+import { changeLine, headDescription, leadsNowhereLine, movedText, notJudgedLine, toCheckYourself, type ChangeReport, type FindingChange } from '#engine';
 import { caseBody } from './cases.js';
 
 const GATE_MARK = { fail: '**fails the gate** · ', warn: 'warns · ' } as const;

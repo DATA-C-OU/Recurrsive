@@ -2,9 +2,9 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { extractFacts } from '@recurrsive/engine';
+import { extractFacts } from '#engine';
 import { codeContext, importedNames, ShownLines, type CodeContext, lookupFilesOf } from '../context.js';
-import { Checkout } from '@recurrsive/engine';
+import { Checkout } from '#engine';
 
 let repo = '';
 let context: CodeContext;

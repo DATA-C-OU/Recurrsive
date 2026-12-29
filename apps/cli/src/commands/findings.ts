@@ -1,21 +1,21 @@
 /**
- * @module @recurrsive/cli/commands/findings
+ * @module cli/commands/findings
  *
- * `recurrsive findings` — what the rules found in the latest analysis, asked
+ * `findings` — what the rules found in the latest analysis, asked
  * by how severe, category, health dimension, rule or where.
  *
  * The same listing the dashboard's Findings page and MCP's `list_findings_here`
  * give, by the one filter and in the one order every surface lists findings
- * (`findingsWhere` in @recurrsive/engine). A rule's findings stand under its
+ * (`findingsWhere` in engine). A rule's findings stand under its
  * name once, each with its places; asked where, with its places there.
  *
  * @packageDocumentation
  */
 
 import type { Command } from 'commander';
-import { OpportunityCategorySchema, SeveritySchema, counted, placeNames, plural, ruleOfFinding, type Finding } from '@recurrsive/core';
-import { findingsWhere, HEALTH_DIMENSIONS, placesIn, type FindingsFilter } from '@recurrsive/engine';
-import { ruleOf } from '@recurrsive/opportunities';
+import { PRODUCT, OpportunityCategorySchema, SeveritySchema, counted, placeNames, plural, ruleOfFinding, type Finding } from '#core';
+import { findingsWhere, HEALTH_DIMENSIONS, placesIn, type FindingsFilter } from '#engine';
+import { ruleOf } from '#opportunities';
 import { loadConfig } from '../config/loader.js';
 import { wholeNumber } from '../options.js';
 import { OTHER_ENGINE_NOTE, loadOpportunityManager, madeByAnotherEngine, outputDirOf, readAnalysisSummary, readFindings } from '../local/analysis-output.js';
@@ -67,7 +67,7 @@ function printListing(shown: readonly Finding[], path: string | undefined, oppor
       heading = under;
       const opportunity = opportunityOf.get(rule);
       console.log(`\n  ${severityBadge(finding.severity)} ${bold(finding.title)}`);
-      console.log(dim(`     ${rule} · ${finding.category}${opportunity ? ` · its opportunity: ${cyan(`recurrsive opportunities ${opportunity.slice(0, 8)}`)}` : ''}`));
+      console.log(dim(`     ${rule} · ${finding.category}${opportunity ? ` · its opportunity: ${cyan(`${PRODUCT.command} opportunities ${opportunity.slice(0, 8)}`)}` : ''}`));
     }
     console.log(`     ${placeLine(finding, path)}`);
   }
@@ -98,7 +98,7 @@ export function registerFindingsCommand(program: Command): void {
       const outputDir = outputDirOf(config, projectRoot);
       const [summary, findings, manager] = [await readAnalysisSummary(outputDir), await readFindings(outputDir), await loadOpportunityManager(outputDir)];
       if (!summary || !findings) {
-        error(`No analysis results in ${outputDir}. Run \`recurrsive analyze\` first.`);
+        error(`No analysis results in ${outputDir}. Run \`${PRODUCT.command} analyze\` first.`);
         process.exitCode = 1;
         return;
       }

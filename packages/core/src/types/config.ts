@@ -1,16 +1,17 @@
 import { z } from 'zod';
 import { GateRulesSchema } from './gate.js';
+import { PRODUCT } from '../product.js';
 
 /**
- * A project's Recurrsive configuration: what `recurrsive analyze` reads, and
- * nothing else. Kept at `.recurrsive/config.json` (written by `recurrsive
- * init`), `.recurrsive/config.yaml` / `.yml`, or `recurrsive.config.json` at
+ * A project's the product configuration: what `analyze` reads, and
+ * nothing else. Kept at `<folder>/config.json` (written by `<product>
+ * init`), `<folder>/config.yaml` / `.yml`, or `<product>.config.json` at
  * the project root. The knowledge graph is `graph.db` in the output
  * directory. Every part has a default: a file states only what it changes
  * (its gate rules alone, say). Keys this schema does not name at the top
  * are dropped when it is read; inside `gate` they are errors.
  */
-export const RecurrsiveConfigSchema = z.object({
+export const ProjectConfigSchema = z.object({
   /** Config schema version. */
   version: z.string().default('1'),
 
@@ -35,10 +36,10 @@ export const RecurrsiveConfigSchema = z.object({
   /** What `analyze` writes, and where. */
   output: z
     .object({
-      /** Format of the report analyze writes (`--format` overrides): the one report, as `recurrsive report` prints it. */
+      /** Format of the report analyze writes (`--format` overrides): the one report, as `report` prints it. */
       format: z.enum(['markdown', 'html', 'json', 'sarif']).default('markdown'),
       /** Output directory, relative to the project root: results, reports and graph.db. */
-      directory: z.string().default('.recurrsive'),
+      directory: z.string().default(PRODUCT.folder),
       /**
        * Whether an analysis keeps the lines of code its results point at,
        * credentials redacted, so that whoever reads a result sees the code:
@@ -63,5 +64,5 @@ export const RecurrsiveConfigSchema = z.object({
   vulnerabilities: z.strictObject({ lookup: z.boolean().default(false) }).optional(),
 });
 
-/** Inferred TypeScript type for {@link RecurrsiveConfigSchema}. */
-export type RecurrsiveConfig = z.infer<typeof RecurrsiveConfigSchema>;
+/** Inferred TypeScript type for {@link ProjectConfigSchema}. */
+export type ProjectConfig = z.infer<typeof ProjectConfigSchema>;

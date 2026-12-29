@@ -8,7 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { OpenAIAdapter } from '../../llm/openai-adapter.js';
-import { ReasoningError } from '@recurrsive/core';
+import { ReasoningError } from '#core';
 
 // ---------------------------------------------------------------------------
 // Helpers

@@ -3,6 +3,7 @@ import { DocPage, Section } from '@/components/DocPage';
 import { Precision } from '@/components/Figures';
 import { JUDGED, REVIEWED, RULES } from '@/lib/results';
 import { pageAt, pageMetadata } from '@/lib/pages';
+import { PRODUCT } from '@/lib/product';
 
 export const metadata = pageMetadata('/docs/limits');
 
@@ -31,7 +32,7 @@ export default function LimitsPage() {
           For {JUDGED} of the {RULES.length} rules the precision a finding shows is its author&apos;s estimate brought to what reviewers judged of the rule&apos;s
           findings; for the other {RULES.length - JUDGED} it is the author&apos;s estimate alone. <Link href="/docs/rules">Each rule says which.</Link>
         </p>
-        <p>What it misses is not measured. Not measured, but known: of 10 known misses (8 in the first corpus, 2 that Recurrsive had in itself), 3 are still missed.</p>
+        <p>What it misses is not measured. Not measured, but known: of 10 known misses (8 in the first corpus, 2 that {PRODUCT.name} had in itself), 3 are still missed.</p>
       </Section>
       <Section title="Effort is an estimate nobody has checked">
         <p>
@@ -70,8 +71,8 @@ export default function LimitsPage() {
         <p>
           What it answers rests on what the analysis kept: findings with a few lines of code around each, how files are connected, history and
           decisions. It cannot open another file, run anything, or tell whether a rule missed something. A link in an answer leads to something
-          it read; its words are a language model&apos;s, and can be wrong. On 25 December 2026 it was asked twelve questions about
-          Recurrsive&apos;s own project whose answers are known, and each answer was right when we read it. Twelve questions are a check, not a rate.
+          it read; its words are a language model&apos;s, and can be wrong. On 25 December 2026 it was asked twelve questions about{' '}
+          {PRODUCT.name}&apos;s own project whose answers are known, and each answer was right when we read it. Twelve questions are a check, not a rate.
         </p>
       </Section>
       <Section title="A written fix is proven by the rules, not by your tests">

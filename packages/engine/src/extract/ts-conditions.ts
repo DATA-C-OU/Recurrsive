@@ -1,8 +1,8 @@
 /** What the conditions of a TypeScript or JavaScript file say of its values, for ./conditions.ts: the checks that are known, and how they are written. */
 
 import ts from 'typescript';
-import { ANY_ITEM } from '@recurrsive/core';
-import type { CarriedValue } from '@recurrsive/core';
+import { ANY_ITEM } from '#core';
+import type { CarriedValue } from '#core';
 import { WHOLE_HOST, isFree, isFromElsewhere, letsAnyThrough } from './carried-values.js';
 import { Said } from './conditions.js';
 import type { Check, Conditions } from './conditions.js';

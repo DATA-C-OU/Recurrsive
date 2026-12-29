@@ -5,10 +5,13 @@
  */
 
 import { randomBytes } from 'node:crypto';
+import { PRODUCT } from '#core';
 
 const MARK = randomBytes(32).toString('hex');
 
-/** The header a request from within carries. */
-export const FROM_WITHIN = { 'x-recurrsive-within': MARK } as const;
+const HEADER = `x-${PRODUCT.id}-within`;
 
-export const isFromWithin = (headers: Readonly<Record<string, string | string[] | undefined>>): boolean => headers['x-recurrsive-within'] === MARK;
+/** The header a request from within carries. */
+export const FROM_WITHIN = { [HEADER]: MARK } as const;
+
+export const isFromWithin = (headers: Readonly<Record<string, string | string[] | undefined>>): boolean => headers[HEADER] === MARK;

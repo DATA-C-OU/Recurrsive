@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/presentation/reports/model
+ * @module presentation/reports/model
  *
  * What a report of an analysis says, once: every surface (the CLI's
  * `analyze` and `report`, the server's reports, exports and schedules, MCP)
@@ -16,9 +16,9 @@
  * @packageDocumentation
  */
 
-import { CHECK_YOURSELF, evidenceLines, SeveritySchema, type CodeSource, type Finding, type GateRulesInForce, type GateVerdict, type KeptCode, type MaturityDimension, type Opportunity, type OpportunityExplanation, type ProjectBrief, type Severity, inTextOrder } from '@recurrsive/core';
-import { coverageReport, describeHealthSize, evaluateGate, healthIndex, HEALTH_INDEX_EXPLANATION, sizeFactor, storedCoverage, type AnalysisCoverage, type CoverageReport } from '@recurrsive/engine';
-import { casesOf, CLOSED_STATUSES, rankingOf, rankOpportunities, type CasesSize, type OpportunityCases, type Ranking } from '@recurrsive/opportunities';
+import { PRODUCT, CHECK_YOURSELF, evidenceLines, SeveritySchema, type CodeSource, type Finding, type GateRulesInForce, type GateVerdict, type KeptCode, type MaturityDimension, type Opportunity, type OpportunityExplanation, type ProjectBrief, type Severity, inTextOrder } from '#core';
+import { coverageReport, describeHealthSize, evaluateGate, healthIndex, HEALTH_INDEX_EXPLANATION, sizeFactor, storedCoverage, type AnalysisCoverage, type CoverageReport } from '#engine';
+import { casesOf, CLOSED_STATUSES, rankingOf, rankOpportunities, type CasesSize, type OpportunityCases, type Ranking } from '#opportunities';
 
 /** What a surface knows about an analysis, from which the report is built. */
 export interface ReportInput {
@@ -36,7 +36,7 @@ export interface ReportInput {
   brief?: ProjectBrief | null;
   /** The gate rules in force for the project; the defaults when it states none (or was analyzed before it could). */
   gate?: GateRulesInForce | null;
-  /** Default: "Recurrsive report: <project>". */
+  /** Default: "the product report: <project>". */
   title?: string;
 }
 
@@ -66,7 +66,7 @@ export interface ReportOpportunity extends OpportunityCases {
 
 /** A report of one analysis. Its JSON rendering is this object. */
 export interface AnalysisReport {
-  report: 'recurrsive-analysis';
+  report: 'analysis';
   version: 1;
   title: string;
   project: { name: string; repository: string | null; branch: string | null; commit: string | null };
@@ -157,9 +157,9 @@ export function buildReport(input: ReportInput): AnalysisReport {
   for (const f of input.findings) byCategory[f.category] = (byCategory[f.category] ?? 0) + 1;
 
   return {
-    report: 'recurrsive-analysis',
+    report: 'analysis',
     version: 1,
-    title: input.title ?? `Recurrsive report: ${input.project.name}`,
+    title: input.title ?? `${PRODUCT.name} report: ${input.project.name}`,
     project: {
       name: input.project.name,
       repository: input.project.repository ?? null,

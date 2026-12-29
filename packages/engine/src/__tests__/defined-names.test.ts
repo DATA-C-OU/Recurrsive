@@ -24,7 +24,7 @@ const roots: string[] = [];
 afterAll(async () => { await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true }))); });
 
 async function analyzed(files: Record<string, string>): Promise<AnalysisRun> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-defined-names-'));
+  const root = await mkdtemp(join(tmpdir(), 'defined-names-'));
   roots.push(root);
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });
@@ -52,10 +52,12 @@ describe('a name a package.json defines for its own code', () => {
         '#lib/*': './dist/lib/*.js',
         // by where the code runs: the file of this package is the one read
         '#crypto': { node: 'node:crypto', default: './app/polyfills/crypto.ts' },
-        // another package under a name of the project's own: no file of this one
+        // another package under a name of the project's own: that package, with the path in it
         '#fetch': 'undici',
+        '#db/*': '@shop/database/*',
+        '#files': 'node:fs/promises',
       },
-      dependencies: { express: '^5.0.0' },
+      dependencies: { express: '^5.0.0', '@shop/database': '^1.0.0', 'left-over': '^1.0.0' },
     }),
     'server.ts': lines(
       "import express from 'express';",
@@ -65,10 +67,12 @@ describe('a name a package.json defines for its own code', () => {
       "import { parse } from '#lib/dates';",
       "import { digest } from '#crypto';",
       "import { fetch } from '#fetch';",
+      "import { users } from '#db/users';",
+      "import { readFile } from '#files';",
       "import register from 'virtual:pwa-register';",
       '',
       'export const app = express();',
-      'app.get("/total", (_req, res) => { res.json({ total: format(total([])), at: parse(""), by: digest(""), audit, fetch, register }); });',
+      'app.get("/total", (_req, res) => { res.json({ total: format(total([])), at: parse(""), by: digest(""), audit, fetch, register, users, readFile }); });',
     ),
     'app/cart.ts': lines('export const total = (items: number[]): number => items.length;', 'export const discount = (n: number): number => n;'),
     'app/money.ts': lines('export const format = (n: number): string => String(n);'),
@@ -86,8 +90,11 @@ describe('a name a package.json defines for its own code', () => {
       '#internal/audit.js': 'src/internal/audit.ts',
       '#lib/dates': 'src/lib/dates.ts',
       '#crypto': 'app/polyfills/crypto.ts',
-      // names no file of the repository, and no package either: a name is not a dependency
-      '#fetch': 'package',
+      // a name for a package is an import of that package; for a module of the runtime, of that module
+      '#fetch': 'package undici',
+      '#db/users': 'package @shop/database',
+      '#files': 'builtin',
+      // what no manifest defines names no file and no package
       'virtual:pwa-register': 'package',
     });
   });
@@ -96,7 +103,11 @@ describe('a name a package.json defines for its own code', () => {
     const run = await analyzed(SHOP);
     // `total` is used through `#app/cart.ts`; `discount`, beside it, by nothing
     expect(findings(run, 'architecture.unused-export')).toEqual(['`discount` is exported from app/cart.ts, and no product code uses it.']);
-    expect(findings(run, 'dependency.undeclared-import')).toEqual([]);
+    // the package a name stands for is held to the manifest as any other: `undici` is imported as `#fetch` and declared nowhere,
+    // `@shop/database` is used through `#db/users`, and nothing uses `left-over`
+    expect(findings(run, 'dependency.undeclared-import')).toEqual(['package.json does not declare `undici`, imported by 1 file.']);
+    expect(findings(run, 'dependency.unused-runtime-dependency').join(' ')).toMatch(/`left-over`/);
+    expect(findings(run, 'dependency.unused-runtime-dependency').join(' ')).not.toMatch(/shop\/database/);
   });
 
   it('is read from the manifest nearest the file that defines a matching name, whatever a tsconfig beside it defines', async () => {

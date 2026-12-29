@@ -61,7 +61,7 @@ const VIEWS = (process.env.SWEEP_VIEWS ?? '1440,390,1440-dark').split(',').map((
   return { name: m[0], width: Number(m[1]), theme: m[2] ? 'dark' : 'light' };
 });
 const ONLY = process.env.SWEEP_PROJECTS?.split(',').map((s) => s.trim()).filter(Boolean);
-const OUT = process.env.SWEEP_OUT ?? mkdtempSync(join(tmpdir(), 'recurrsive-sweep-'));
+const OUT = process.env.SWEEP_OUT ?? mkdtempSync(join(tmpdir(), 'sweep-'));
 
 /** The paths of the pages a site's sitemap lists, on this address (the sitemap names them on the site's own). */
 async function sitemapPages() {
@@ -324,7 +324,7 @@ try {
   for (const view of process.env.SWEEP_FAILS ? [...VIEWS, FAILING] : VIEWS) {
     const context = await browser.newContext({ viewport: { width: view.width, height: view.width >= 1024 ? 900 : 844 }, deviceScaleFactor: 1, colorScheme: view.theme });
     // As a person's own choice in the page is kept (packages/brand/theme.ts)
-    if (view.theme !== 'light') await context.addInitScript((theme) => localStorage.setItem('recurrsive-theme', theme), view.theme);
+    if (view.theme !== 'light') await context.addInitScript((theme) => localStorage.setItem('theme', theme), view.theme);
     const page = await context.newPage();
     weighed(page);
     const errors = [];

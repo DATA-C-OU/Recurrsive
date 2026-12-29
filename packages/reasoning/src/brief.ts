@@ -12,9 +12,9 @@
 
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import type { Finding, Opportunity, ProjectBrief } from '@recurrsive/core';
-import { nowISO, plural } from '@recurrsive/core';
-import { CLOSED_STATUSES, rankingOf } from '@recurrsive/opportunities';
+import type { Finding, Opportunity, ProjectBrief } from '#core';
+import { nowISO, plural } from '#core';
+import { CLOSED_STATUSES, rankingOf } from '#opportunities';
 import type { LLMAdapter } from './llm/adapter.js';
 import { ask, readAnswer, RejectedAnswer, upTo } from './ask.js';
 import { ungroundedFigures } from './explain.js';

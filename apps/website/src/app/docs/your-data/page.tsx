@@ -3,6 +3,7 @@ import { DocPage, Section, Table } from '@/components/DocPage';
 import { Art } from '@/components/Picture';
 import { KEPT, RECEIVERS, SENT } from '@/lib/data-handling';
 import { pageAt, pageMetadata } from '@/lib/pages';
+import { PRODUCT } from '@/lib/product';
 
 export const metadata = pageMetadata('/docs/your-data');
 
@@ -12,7 +13,7 @@ export default function DataPage() {
       page={pageAt('/docs/your-data')}
       intro={
         <p>
-          What it sends, and what it keeps. Recurrsive runs on your own machine or server. An analysis reads the code there and runs nothing in it. This page lists every
+          What it sends, and what it keeps. {PRODUCT.name} runs on your own machine or server. An analysis reads the code there and runs nothing in it. This page lists every
           request that can leave that machine and everything the server stores. A test reads the source for both, and fails when either has
           no line here.
         </p>
@@ -34,7 +35,7 @@ export default function DataPage() {
         <p>
           None of these happens by itself: each is turned on by somebody. There is no telemetry, no usage tracking and no check for updates.
         </p>
-        <Table label="What Recurrsive sends" head={['To', 'What', 'When']} rows={SENT.map((s) => [<strong key="to">{s.to}</strong>, s.what, s.when])} />
+        <Table label={`What ${PRODUCT.name} sends`} head={['To', 'What', 'When']} rows={SENT.map((s) => [<strong key="to">{s.to}</strong>, s.what, s.when])} />
         <p>
           With single sign-on, a person&apos;s own browser goes to the identity provider and back; the server makes no request to it. The
           server connects to public addresses only, unless its operator allows an internal one (<code>OUTBOUND_ALLOWED_HOSTS</code>).
@@ -47,7 +48,7 @@ export default function DataPage() {
           few lines around each place a result points at and each step that leads there, so that whoever reads the result sees what it is about; what is recognized in
           them as a credential is redacted. An admin turns that off for the server under Settings, which deletes the lines kept until
           then, and a repository says no for itself with <code>output.code: false</code> in its configuration. The command line
-          keeps its results in <code>.recurrsive/</code> inside the project, those lines among them, and what it read of each file in your user cache directory so
+          keeps its results in <code>{PRODUCT.folder}/</code> inside the project, those lines among them, and what it read of each file in your user cache directory so
           that the next analysis is faster. The MCP tools keep that same cache and nothing else.
         </p>
         <Table label="What the server keeps" head={['What', 'What is in it', 'Until']} rows={KEPT.map((k) => [<strong key="what">{k.what}</strong>, k.holds, k.until])} />
@@ -62,7 +63,7 @@ export default function DataPage() {
         <p>
           It says what the software does. It is not a privacy policy or a processing agreement: whoever runs a server decides who may use it
           and on what terms. How secrets, sessions and roles are protected is in the{' '}
-          <a href="https://github.com/DATA-C-OU/Recurrsive/blob/main/SECURITY.md" style={{ textDecoration: 'underline' }}>security policy</a>;
+          <a href={`${PRODUCT.source}/blob/main/SECURITY.md`} style={{ textDecoration: 'underline' }}>security policy</a>;
           the settings named here are in <Link href="/docs/deployment" style={{ textDecoration: 'underline' }}>Deployment</Link>.
         </p>
       </Section>

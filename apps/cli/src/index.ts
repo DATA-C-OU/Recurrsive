@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/cli
+ * @module cli
  *
  * The program: its commands, each registered in the group its help lists it
  * under ({@link GROUPS}).
@@ -8,7 +8,7 @@
  */
 
 import { Command } from 'commander';
-import { VERSION } from '@recurrsive/core';
+import { PRODUCT, VERSION } from '#core';
 import * as commands from './commands/index.js';
 import { registerAs, type CommandGroup } from './scope.js';
 
@@ -27,13 +27,13 @@ const GROUPS: readonly CommandGroup[] = [
 ];
 
 /**
- * Create the Recurrsive CLI program with all commands registered.
+ * Create the CLI program with all commands registered.
  *
  * @returns A configured Commander.js {@link Command} instance.
  *
  * @example
  * ```ts
- * import { createProgram } from '@recurrsive/cli';
+ * import { createProgram } from '#cli';
  *
  * const program = createProgram();
  * await program.parseAsync(process.argv);
@@ -43,13 +43,13 @@ export function createProgram(): Command {
   const program = new Command();
 
   program
-    .name('recurrsive')
+    .name(PRODUCT.id)
     .description('Engineering intelligence for your codebase: analyze a repository, rank opportunities, and track what later analyses detect')
     .version(VERSION)
-    .option('--project <id-or-slug>', 'server commands: the project to read, by id or slug (default: the only one, or that of the repository you are in; or set RECURRSIVE_PROJECT)')
+    .option('--project <id-or-slug>', `server commands: the project to read, by id or slug (default: the only one, or that of the repository you are in; or set ${PRODUCT.setting('PROJECT')})`)
     .hook('preAction', (command) => {
       const project = command.opts<{ project?: string }>().project;
-      if (project) process.env['RECURRSIVE_PROJECT'] = project;
+      if (project) process.env[PRODUCT.setting('PROJECT')] = project;
     });
 
   for (const group of GROUPS) registerAs(program, group);

@@ -1,7 +1,7 @@
 /**
  * The gate through the real CLI on real files (no mocks): the engine's
  * sample app is copied to a temp dir and analyzed; `analyze` says the
- * verdict and exits by it only when asked, `recurrsive gate` judges the
+ * verdict and exits by it only when asked, `gate` judges the
  * latest analysis with the decisions recorded since, a project's own rules
  * are read from its configuration, and the one report says the same.
  */
@@ -11,26 +11,27 @@ import { execFileSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import type { GateVerdict, Opportunity } from '@recurrsive/core';
-import { evaluateGate, fullCoverage } from '@recurrsive/engine';
+import type { GateVerdict, Opportunity } from '#core';
+import { evaluateGate, fullCoverage } from '#engine';
 import { runCli as run } from '../helpers/run-cli.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../../packages/engine/src/__tests__/fixtures/sample-app');
 let root: string;
 let dir: string;
 
-const stored = async (): Promise<Opportunity[]> => JSON.parse(await readFile(join(dir, '.recurrsive', 'opportunities.json'), 'utf-8')) as Opportunity[];
+const stored = async (): Promise<Opportunity[]> => JSON.parse(await readFile(join(dir, PRODUCT.folder, 'opportunities.json'), 'utf-8')) as Opportunity[];
 const verdictOf = async (...args: string[]): Promise<GateVerdict> => JSON.parse((await run(dir, 'gate', '--json', ...args)).output) as GateVerdict;
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'recurrsive-gate-cli-'));
+  root = await mkdtemp(join(tmpdir(), 'gate-cli-'));
   dir = join(root, 'sample-app');
   await cp(FIXTURE, dir, { recursive: true });
   const gitEnv = {
     ...process.env,
-    GIT_AUTHOR_NAME: 'Recurrsive Fixture',
+    GIT_AUTHOR_NAME: `${PRODUCT.name} Fixture`,
     GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
-    GIT_COMMITTER_NAME: 'Recurrsive Fixture',
+    GIT_COMMITTER_NAME: `${PRODUCT.name} Fixture`,
     GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
     GIT_AUTHOR_DATE: '2026-12-08T00:00:00.000Z',
     GIT_COMMITTER_DATE: '2026-12-08T00:00:00.000Z',
@@ -48,7 +49,7 @@ describe('the gate, from the command line', () => {
   it('there is nothing to judge before an analysis', async () => {
     const { exitCode, output } = await run(dir, 'gate');
     expect(exitCode).toBe(1);
-    expect(output).toContain('No analysis to judge. Run `recurrsive analyze` first.');
+    expect(output).toContain(`No analysis to judge. Run \`${PRODUCT.command} analyze\` first.`);
   });
 
   it('analyze says the verdict and the rules in force, and exits 0 unless asked to gate', async () => {
@@ -78,7 +79,7 @@ describe('the gate, from the command line', () => {
     expect((await run(dir, 'gate', '--fail-on', 'urgent')).exitCode).toBe(1);
   });
 
-  it('recurrsive gate gives the same verdict, as text and as JSON, and exits by it', async () => {
+  it('gate gives the same verdict, as text and as JSON, and exits by it', async () => {
     const expected = evaluateGate({ opportunities: await stored(), coverage: fullCoverage() });
     const text = await run(dir, 'gate');
     expect(text.exitCode).toBe(2);
@@ -108,24 +109,24 @@ describe('the gate, from the command line', () => {
   });
 
   it('a project\'s own rules, kept in its configuration, judge it wherever it is run', async () => {
-    await mkdir(join(dir, '.recurrsive'), { recursive: true });
+    await mkdir(join(dir, PRODUCT.folder), { recursive: true });
     const config = { version: '1', project: { name: 'sample-app' }, gate: { fail_on: 'none', warn_on: 'none', categories: { accessibility: { fail_on: 'medium' } } } };
-    await writeFile(join(dir, '.recurrsive', 'config.json'), JSON.stringify(config));
+    await writeFile(join(dir, PRODUCT.folder, 'config.json'), JSON.stringify(config));
     const verdict = await verdictOf();
-    expect(verdict.in_force).toEqual({ rules: { ...config.gate, rules: {} }, source: 'repository', file: '.recurrsive/config.json' });
+    expect(verdict.in_force).toEqual({ rules: { ...config.gate, rules: {} }, source: 'repository', file: `${PRODUCT.folder}/config.json` });
     expect(verdict.verdict).toBe('fail');
     expect(verdict.failing.length).toBeGreaterThan(0);
     expect(verdict.failing.every((h) => h.category === 'accessibility' && h.stated_by === 'category')).toBe(true);
     expect(verdict.warnings).toEqual([]);
     const text = (await run(dir, 'gate')).output;
-    expect(text).toContain('accessibility has its own thresholds (the rules in .recurrsive/config.json).');
+    expect(text).toContain(`accessibility has its own thresholds (the rules in ${PRODUCT.folder}/config.json).`);
     expect(text).toContain('(at "medium", the threshold of accessibility)');
     // analyze reads the same file
     expect((await run(dir, 'analyze', dir, '--gate')).exitCode).toBe(2);
   });
 
   it('a misspelled key in the rules is refused, naming it, and nothing is judged by rules that were not meant', async () => {
-    await writeFile(join(dir, '.recurrsive', 'config.json'), JSON.stringify({ version: '1', project: { name: 'sample-app' }, gate: { failOn: 'critical' } }));
+    await writeFile(join(dir, PRODUCT.folder, 'config.json'), JSON.stringify({ version: '1', project: { name: 'sample-app' }, gate: { failOn: 'critical' } }));
     const { exitCode, output } = await run(dir, 'gate').catch((err: unknown) => ({ exitCode: 1, output: String(err instanceof Error ? err.message : err) }));
     expect(exitCode).not.toBe(0);
     expect(output).toMatch(/Invalid configuration in .*config\.json:\n\s+gate: .*failOn/);

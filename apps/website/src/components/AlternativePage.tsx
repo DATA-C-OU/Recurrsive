@@ -1,5 +1,5 @@
 /**
- * Recurrsive beside one other tool: when to choose which, ten questions
+ * The product beside one other tool: when to choose which, ten questions
  * answered for both, and where each answer about the other was read. Drawn
  * from src/data/alternatives.json, so every tool is asked the same.
  */
@@ -12,7 +12,7 @@ import { Table } from '@/components/DocPage';
 import { amongst, pageAt, type AlternativePage as Page } from '@/lib/pages';
 import { CHOOSE_THIS, QUESTIONS, READ_ON, type Answer } from '@/lib/alternatives';
 import { dated } from '@/lib/results';
-import { REPOSITORY } from '@/lib/site';
+import { PRODUCT } from '@/lib/product';
 
 /** Where a page of a maker is, as a reader would call it: its host without `www.`. */
 const hostOf = (url: string): string => new URL(url).host.replace(/^www\./, '');
@@ -31,9 +31,9 @@ function Sources({ of }: { of: Answer['from'] }) {
 export function HowItWasRead() {
   return (
     <p className="prose" style={{ maxWidth: 720 }}>
-      Read on {dated(READ_ON)}, on each maker’s own public pages, by the makers of Recurrsive: we have a side in this. Every answer links to
+      Read on {dated(READ_ON)}, on each maker’s own public pages, by the makers of {PRODUCT.name}: we have a side in this. Every answer links to
       the page it was read on. &ldquo;Not stated&rdquo; means that we did not find it there, not that the tool cannot do it. Nothing here was measured by
-      running the other tools. <a href={`${REPOSITORY}/issues/new/choose`} target="_blank" rel="noopener noreferrer">Tell us what is wrong or out of date</a>, and
+      running the other tools. <a href={`${PRODUCT.source}/issues/new/choose`} target="_blank" rel="noopener noreferrer">Tell us what is wrong or out of date</a>, and
       we will correct it. The names belong to their owners.
     </p>
   );
@@ -48,7 +48,7 @@ export function AlternativePage({ page }: { page: Page }) {
         <header className="band-head page-head">
           <nav aria-label="Where this page is listed"><Link href={page.of}>{pageAt(page.of).title}</Link></nav>
           <h1>{page.title}</h1>
-          <p style={{ fontSize: '1.125rem' }}>{tool.name} is {tool.is}. Recurrsive is an open source tool that says what to fix first in a repository, and checks that the fix landed.</p>
+          <p style={{ fontSize: '1.125rem' }}>{tool.name} is {tool.is}. {PRODUCT.name} is an open source tool that says what to fix first in a repository, and checks that the fix landed.</p>
         </header>
         <div className="columns choices">
           <div>
@@ -59,7 +59,7 @@ export function AlternativePage({ page }: { page: Page }) {
             </ul>
           </div>
           <div>
-            <h2>Choose Recurrsive when</h2>
+            <h2>Choose {PRODUCT.name} when</h2>
             <p>{CHOOSE_THIS}</p>
             <ul>{tool.ours.map((o) => <li key={o}>{o}</li>)}</ul>
           </div>
@@ -69,7 +69,7 @@ export function AlternativePage({ page }: { page: Page }) {
       <Band title="Side by side" says="The same ten questions of both." isQuiet>
         <div className="compared"><Table
           label={page.title}
-          head={['Question', tool.name, 'Recurrsive']}
+          head={['Question', tool.name, PRODUCT.name]}
           rows={QUESTIONS.map((q) => {
             const theirs = tool.answers[q.id];
             return [

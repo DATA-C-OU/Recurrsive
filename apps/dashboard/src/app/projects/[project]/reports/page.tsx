@@ -9,6 +9,7 @@ import { useLiveApi } from "@/hooks/useApi";
 import { getAnalysisHistory, REPORT_FORMATS, reportUrl } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { FailedRunBanner, latestRuns } from "@/components/failed-run";
+import { PRODUCT } from '@/lib/product';
 
 const FORMAT_LABELS: Record<(typeof REPORT_FORMATS)[number], string> = {
   markdown: "Markdown",
@@ -43,7 +44,7 @@ export default function ReportsPage() {
             <p className="mb-3 text-sm text-muted">
               Each format is the same report: the health index, what the analysis checked, the findings, and the open
               opportunities in rank order with what their priority is made of. Closed ones are counted, not listed. SARIF lists the open
-              opportunities for code scanning. <code>recurrsive report</code> and MCP give the same report.
+              opportunities for code scanning. <code>{PRODUCT.command} report</code> and MCP give the same report.
             </p>
             <ul className="flex flex-wrap gap-3">
               {REPORT_FORMATS.map((f) => (

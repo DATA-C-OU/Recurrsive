@@ -23,6 +23,7 @@ import { startGitHubApi, type GitHubApi } from './helpers/github-api.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { scriptedModel } from './helpers/scripted-model.js';
 import { signIn } from './helpers/sign-in.js';
+import { PRODUCT } from '#core';
 
 const SOURCE = [
   "import express from 'express';",
@@ -119,7 +120,7 @@ describe('a proven fix opened as a pull request', () => {
     const { pull_request: opened, fix } = one!.json().data;
     expect(two!.json().data.pull_request).toEqual(opened);
     expect(opened).toMatchObject({ url: `https://tracker.example.test/org/shop/pull/${opened.number}`, into: 'main', opened_by: 'pull-analyst' });
-    expect(opened.branch).toMatch(/^recurrsive\/sql-built-from-input-[\w-]{8}$/);
+    expect(opened.branch).toMatch(new RegExp(`^${PRODUCT.id}/sql-built-from-input-[\\w-]{8}$`));
     expect(writes()).toEqual(['POST /git/blobs', 'POST /git/trees', 'POST /git/commits', 'POST /git/refs', 'POST /pulls']);
 
     expect(inRepository('rev-parse', `${opened.branch}^`).trim()).toBe(main);

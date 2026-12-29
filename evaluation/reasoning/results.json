@@ -1,6 +1,6 @@
 {
   "measured_at": "2026-12-08",
-  "recurrsive_commit": "4ca9083c327bfb2d1a737b4208fbdb803b05e0cf",
+  "product_commit": "4ca9083c327bfb2d1a737b4208fbdb803b05e0cf",
   "model": "claude-opus-5-5",
   "cases": 88,
   "first_reading": {

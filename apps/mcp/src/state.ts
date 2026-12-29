@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/mcp/state
+ * @module mcp/state
  *
  * Shared server state manager for the MCP server.
  *
@@ -12,11 +12,11 @@
 
 import { existsSync } from 'node:fs';
 import * as path from 'node:path';
-import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
-import { OpportunityManager, rankOpportunities, reconcileOpportunities, type Outcome } from '@recurrsive/opportunities';
-import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
-import type { ReasoningRecord } from '@recurrsive/reasoning';
-import { analyzeProject, outputDirectoryOf, readStoredAnalysis, reconcileScopeOf, userFactCacheFile, describeCoverage, evaluateGate, healthIndex, healthOfWeight, productionEstimators, projectInbox, readProductionMetrics, scoreFindings, sizeFactor, SEVERITY_WEIGHT, type AnalysisCoverage, type ProductionSignals, type ProjectInbox } from '@recurrsive/engine';
+import { createGraphClient, type ExtendedGraphClient } from '#graph';
+import { OpportunityManager, rankOpportunities, reconcileOpportunities, type Outcome } from '#opportunities';
+import { llmFromEnvironment, reasonOverAnalysis } from '#reasoning';
+import type { ReasoningRecord } from '#reasoning';
+import { analyzeProject, outputDirectoryOf, readStoredAnalysis, reconcileScopeOf, userFactCacheFile, describeCoverage, evaluateGate, healthIndex, healthOfWeight, productionEstimators, projectInbox, readProductionMetrics, scoreFindings, sizeFactor, SEVERITY_WEIGHT, type AnalysisCoverage, type ProductionSignals, type ProjectInbox } from '#engine';
 import type {
   Finding,
   GateRulesInForce,
@@ -24,9 +24,9 @@ import type {
   Opportunity,
   ProjectBrief,
   ProjectInfo,
-} from '@recurrsive/core';
-import { createLogger, nowISO, type KeptCode } from '@recurrsive/core';
-import type { ReportInput } from '@recurrsive/presentation';
+} from '#core';
+import { PRODUCT, createLogger, nowISO, type KeptCode } from '#core';
+import type { ReportInput } from '#presentation';
 
 const logger = createLogger({ context: { component: 'mcp:state' } });
 
@@ -42,7 +42,7 @@ export interface AnalysisCache {
   opportunities: Opportunity[];
   /**
    * What this analysis shows against the one before: what was fixed, what came back, what is new. With where the
-   * one before was read: the record `recurrsive analyze` keeps in the project's directory, or this session's own
+   * one before was read: the record `analyze` keeps in the project's directory, or this session's own
    * previous analysis. Absent when there was none to compare with.
    */
   since?: { outcomes: Outcome[]; before: 'directory' | 'session' };
@@ -61,7 +61,7 @@ export interface AnalysisCache {
   startedAt: string;
   /** Duration of the analysis in milliseconds. */
   durationMs: number;
-  /** Locations suppressed in the repository (recurrsive-ignore, .recurrsiveignore), and suppressions to fix. */
+  /** Locations suppressed in the repository (the ignore marker, the ignore file), and suppressions to fix. */
   suppressions?: { applied: number; unused: string[]; invalid: string[] };
   /** The production metrics read for this run (metrics_url), when asked. */
   production?: ProductionSignals;
@@ -87,7 +87,7 @@ export interface AnalysisAsked {
   analyzers?: string[];
   /** Whether a model explains the opportunities and writes the brief. */
   reasoning?: boolean;
-  /** The deployment's Prometheus metrics, read first (token from RECURRSIVE_METRICS_TOKEN). */
+  /** The deployment's Prometheus metrics, read first (token from METRICS_TOKEN). */
   metricsUrl?: string;
   /** Ask osv.dev about what the lockfiles install; left out, the project's configuration decides. */
   lookupVulnerabilities?: boolean;
@@ -198,7 +198,7 @@ export class ServerState {
    *
    * @param analyzerIds - Optional list of analyzer IDs to run (defaults to all).
    * @param includeReasoning - Whether to run the reasoning engine after analysis.
-   * @param metricsUrl - The deployment's Prometheus metrics, read first (token from RECURRSIVE_METRICS_TOKEN).
+   * @param metricsUrl - The deployment's Prometheus metrics, read first (token from METRICS_TOKEN).
    * @param lookupVulnerabilities - Ask osv.dev about what the lockfiles install; left out, the project's configuration decides.
    * @returns The analysis cache with findings and opportunities.
    * @throws {Error} If the server is not initialized.
@@ -215,7 +215,7 @@ export class ServerState {
     logger.info('Starting analysis pipeline');
 
     const production = metricsUrl
-      ? await readProductionMetrics(metricsUrl, { token: process.env['RECURRSIVE_METRICS_TOKEN'] || null })
+      ? await readProductionMetrics(metricsUrl, { token: process.env[PRODUCT.setting('METRICS_TOKEN')] || null })
       : undefined;
     const run = await analyzeProject(this.projectPath!, {
       ...(analyzerIds && analyzerIds.length > 0 ? { analyzerIds } : {}),
@@ -241,7 +241,7 @@ export class ServerState {
     const index = healthIndex(run.findings, run.coverage);
     const llm = includeReasoning ? llmFromEnvironment() : null;
     if (includeReasoning && !llm) {
-      throw new Error('include_reasoning requires RECURRSIVE_LLM_API_KEY (explanations are written by an LLM)');
+      throw new Error(`include_reasoning requires ${PRODUCT.setting('LLM_API_KEY')} (explanations are written by an LLM)`);
     }
     const reasoned = await reasonOverAnalysis(
       {
@@ -349,7 +349,7 @@ export class ServerState {
    *
    * @returns The analysis cache or null if no analysis has been run.
    */
-  /** The input of the one report (`@recurrsive/presentation`) of the latest analysis, or null before one. */
+  /** The input of the one report (`presentation`) of the latest analysis, or null before one. */
   reportInput(): ReportInput | null {
     const cache = this.analysisCache;
     if (!cache || !this.isInitialized()) return null;

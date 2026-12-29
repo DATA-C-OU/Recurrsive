@@ -1,16 +1,16 @@
 /**
- * @module @recurrsive/engine/inbox
+ * @module engine/inbox
  *
  * What to do now in a project as it stands: its opportunities in the inbox's
- * sections (`@recurrsive/opportunities`), with those its gate fails on told
+ * sections (`opportunities`), with those its gate fails on told
  * by the gate, and the gate's own verdict beside them. And where that leaves
  * the project among others: its standing, which a list of projects shows and
  * is ordered by; and what each rule found in it and came to, which the list
  * of rules shows.
  */
 
-import { inTextOrder, type Opportunity, type OpportunityStatus } from '@recurrsive/core';
-import { inboxOf, ruleOf, SEVERITY_WEIGHT, type Inbox, type InboxInput, type InboxItem, type InboxSectionKey } from '@recurrsive/opportunities';
+import { inTextOrder, type Opportunity, type OpportunityStatus } from '#core';
+import { inboxOf, ruleOf, SEVERITY_WEIGHT, type Inbox, type InboxInput, type InboxItem, type InboxSectionKey } from '#opportunities';
 import { describeGateVerdict, evaluateGate, notJudged, type GateInput } from './gate.js';
 
 export interface ProjectInbox extends Inbox {

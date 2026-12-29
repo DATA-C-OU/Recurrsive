@@ -9,6 +9,7 @@ import OpportunityDetail, { impactLabel, splitAssumptions } from '../../componen
 import { fetchMock, jsonResponse, makeOpportunity } from '../fixtures';
 import type { Role } from '../../lib/auth-context';
 import type { OpportunityStatus, OpportunityStep } from '../../lib/api';
+import { PRODUCT } from '@/lib/product';
 
 const authState: { user: { userId: string; username: string; role: Role }; loading: boolean } = {
   user: { userId: 'u1', username: 'ana', role: 'analyst' },
@@ -69,10 +70,10 @@ describe('OpportunityDetail', () => {
   it('shows names in backticks as code wherever the engine or the model wrote them, and reads no other markup', () => {
     render(<OpportunityDetail opportunity={makeOpportunity({
       problem: 'A backtick alone (`) stays as written.',
-      recommendation: 'Delete it, or suppress it with `recurrsive-ignore <rule-id> -- <reason>`. **Not bold**, <b>not a tag</b>.',
+      recommendation: `Delete it, or suppress it with \`${PRODUCT.ignoreMarker} <rule-id> -- <reason>\`. **Not bold**, <b>not a tag</b>.`,
     })} />);
     const recommendation = screen.getByRole('heading', { name: 'How to fix it' }).closest('section')!;
-    expect(recommendation.querySelector('code')?.textContent).toBe('recurrsive-ignore <rule-id> -- <reason>');
+    expect(recommendation.querySelector('code')?.textContent).toBe(`${PRODUCT.ignoreMarker} <rule-id> -- <reason>`);
     expect(recommendation.textContent).toContain('**Not bold**, <b>not a tag</b>.');
     expect(recommendation.querySelector('b')).toBeNull();
     expect(screen.getByText('A backtick alone (`) stays as written.').querySelector('code')).toBeNull();
@@ -377,7 +378,7 @@ describe('OpportunityDetail', () => {
       <OpportunityDetail opportunity={makeOpportunity({ status: 'accepted', issue: { number: 12, url: 'https://github.com/org/app/issues/12', state: 'open', updated_at: '2026-12-12T10:00:00Z' } })} onChanged={vi.fn()} />,
     );
     const line = screen.getByTestId('issue-link');
-    expect(line).toHaveTextContent("Tracked as issue #12 (open) in the repository's tracker. Recurrsive keeps it to the decision and to what the next analysis verifies.");
+    expect(line).toHaveTextContent(`Tracked as issue #12 (open) in the repository's tracker. ${PRODUCT.name} keeps it to the decision and to what the next analysis verifies.`);
     expect(within(line).getByRole('link', { name: 'issue #12' })).toHaveAttribute('href', 'https://github.com/org/app/issues/12');
     unmount();
     render(<OpportunityDetail opportunity={makeOpportunity({ status: 'accepted' })} onChanged={vi.fn()} />);
@@ -517,9 +518,9 @@ describe('helpers', () => {
     });
 
     it('no model configured: says what the run recorded', async () => {
-      serveRun({ requested: true, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0, error: 'RECURRSIVE_LLM_API_KEY is not set' });
+      serveRun({ requested: true, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0, error: `${PRODUCT.setting('LLM_API_KEY')} is not set` });
       render(<OpportunityDetail opportunity={makeOpportunity()} />);
-      expect(await screen.findByTestId('explanation-missing')).toHaveTextContent('Explanations were not written in the latest analysis: RECURRSIVE_LLM_API_KEY is not set.');
+      expect(await screen.findByTestId('explanation-missing')).toHaveTextContent(`Explanations were not written in the latest analysis: ${PRODUCT.setting('LLM_API_KEY')} is not set.`);
     });
 
     it('a decided opportunity asks nothing', () => {

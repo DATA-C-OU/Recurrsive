@@ -3,8 +3,8 @@
  */
 
 import { posix } from 'node:path';
-import { stableId, appendAll } from '@recurrsive/core';
-import type { CarriedValue, DangerousCallFact, EnvVarFact, FactLocation, LlmProvider, Presence, SymbolFact } from '@recurrsive/core';
+import { stableId, appendAll } from '#core';
+import type { CarriedValue, DangerousCallFact, EnvVarFact, FactLocation, LlmProvider, Presence, SymbolFact } from '#core';
 import { noFacts, type FileFacts } from './file-facts.js';
 import { assignsSecret, redact } from './secrets.js';
 import { awaitsParallelWork } from './python-loops.js';

@@ -6979,7 +6979,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "read",
      "unread"
     ],
-    "description": "The project's source files (product code in a programming language), how many of them the rules that read code read, and those they did not by language; where there is no code Recurrsive knows, the files of kinds nobody lists (`unknown`, by extension). Absent in coverage recorded before it was."
+    "description": "The project's source files (product code in a programming language), how many of them the rules that read code read, and those they did not by language; where there is no code the product knows, the files of kinds nobody lists (`unknown`, by extension). Absent in coverage recorded before it was."
    },
    "unreadable": {
     "type": "object",
@@ -6998,7 +6998,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "count",
      "files"
     ],
-    "description": "The files that could not be read though Recurrsive reads their kind (a parser failed on one, or it held the reader longer than a file is given), whatever their role: how many, and the first `UNREADABLE_KEPT` of them by name, each with why. Absent when every file was read, and in coverage recorded before it was."
+    "description": "The files that could not be read though the product reads their kind (a parser failed on one, or it held the reader longer than a file is given), whatever their role: how many, and the first `UNREADABLE_KEPT` of them by name, each with why. Absent when every file was read, and in coverage recorded before it was."
    },
    "productLines": {
     "type": "number",
@@ -7026,7 +7026,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    },
    "enable_reasoning": {
     "type": "boolean",
-    "description": "Generate LLM explanations by default (requires RECURRSIVE_LLM_API_KEY)."
+    "description": "Generate LLM explanations by default (requires LLM_API_KEY)."
    },
    "lookup_vulnerabilities": {
     "type": "boolean",
@@ -10571,7 +10571,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "no_longer_detected",
      "suppressed"
     ],
-    "description": "How a closed opportunity was closed by re-analysis: `verified` (its rule stopped reporting it after it was accepted, or after the code it was found in changed) or `no_longer_detected` (it stopped being reported with no change to the code it was found in and without having been accepted, or its rule changed between the two analyses) or `suppressed` (every location is suppressed in the repository with a `recurrsive-ignore` comment or `.recurrsiveignore`). Absent when a person closed it."
+    "description": "How a closed opportunity was closed by re-analysis: `verified` (its rule stopped reporting it after it was accepted, or after the code it was found in changed) or `no_longer_detected` (it stopped being reported with no change to the code it was found in and without having been accepted, or its rule changed between the two analyses) or `suppressed` (every location is suppressed in the repository with a ignore comment or the ignore file). Absent when a person closed it."
    },
    "came_back_at": {
     "type": "string",

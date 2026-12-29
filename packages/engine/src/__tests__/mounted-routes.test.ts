@@ -16,7 +16,7 @@ const lines = (...l: string[]): string => `${l.join('\n')}\n`;
 
 /** Every route of a project, by its name; one answering at several addresses, by each. */
 async function routes(files: Record<string, string>): Promise<string[]> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-mounted-'));
+  const root = await mkdtemp(join(tmpdir(), 'mounted-'));
   roots.push(root);
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });

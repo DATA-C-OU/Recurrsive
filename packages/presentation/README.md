@@ -43,7 +43,7 @@ const report = buildReport(input); // the object JSON renders
 |--------|-------------|
 | `markdown` | For a pull request, an issue or a file in the repository |
 | `html` | One self-contained page: embedded CSS, nothing loaded from elsewhere, every value escaped |
-| `json` | The report object (`report: "recurrsive-analysis"`, `version: 1`) |
+| `json` | The report object (`report: "analysis"`, `version: 1`) |
 | `sarif` | SARIF 2.1.0: the open opportunities, for code scanning |
 
 ## Development

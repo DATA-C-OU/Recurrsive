@@ -9,7 +9,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { priorityBreakdown, SEVERITY_WEIGHT } from '@recurrsive/opportunities';
+import { priorityBreakdown, SEVERITY_WEIGHT } from '#opportunities';
 import { analyzeProject, type AnalysisRun } from '../index.js';
 
 let repo = '';

@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/mcp/tools/impact
+ * @module mcp/tools/impact
  *
  * How `trace_entity_here` says what depends on an entity, or what an entity
  * depends on, as the graph answers both (`dependence`).
@@ -7,8 +7,8 @@
  * @packageDocumentation
  */
 
-import { counted, plural, type Entity } from '@recurrsive/core';
-import { isRecorded, type Dependence } from '@recurrsive/graph';
+import { counted, plural, type Entity } from '#core';
+import { isRecorded, type Dependence } from '#graph';
 
 /** What is followed, and how each direction is said. */
 const SAID = {

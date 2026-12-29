@@ -33,7 +33,7 @@ import type { FastifyInstance } from 'fastify';
 // ---------------------------------------------------------------------------
 
 // the graph client is replaced; what the package computes without one is the real thing
-vi.mock('@recurrsive/graph', async (importOriginal) => ({
+vi.mock('#graph', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createGraphClient: vi.fn().mockResolvedValue({
     getStats: vi.fn().mockResolvedValue({
@@ -65,7 +65,7 @@ vi.mock('@recurrsive/graph', async (importOriginal) => ({
 }));
 
 // the ranking is the real one; only the manager's store is replaced
-vi.mock('@recurrsive/opportunities', async (importOriginal) => {
+vi.mock('#opportunities', async (importOriginal) => {
   const { opportunityOf } = await import('./helpers/opportunity.js');
   return {
     ...(await importOriginal<object>()),
@@ -86,18 +86,18 @@ vi.mock('@recurrsive/opportunities', async (importOriginal) => {
   };
 });
 
-vi.mock('@recurrsive/analyzers', async (importOriginal) => ({
+vi.mock('#analyzers', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createDefaultAnalyzers: vi.fn().mockReturnValue([]),
 }));
 
-vi.mock('@recurrsive/reasoning', () => ({
+vi.mock('#reasoning', () => ({
   ReasoningEngine: vi.fn(function () { return {
     analyze: vi.fn().mockResolvedValue({ hypotheses: [], consensus: null }),
   }; }),
 }));
 
-vi.mock('@recurrsive/core', async (importOriginal) => ({
+vi.mock('#core', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createLogger: vi.fn().mockReturnValue({
     info: vi.fn(),
@@ -112,6 +112,7 @@ vi.mock('@recurrsive/core', async (importOriginal) => ({
 
 import { createServer } from '../index.js';
 import { signIn } from './helpers/sign-in.js';
+import { PRODUCT } from '#core';
 
 // ---------------------------------------------------------------------------
 // Test setup
@@ -147,15 +148,15 @@ describe ('Flow: Analysis → Findings → Opportunities → Health → Reports'
     });
     expect(badRes.statusCode).toBe(400);
 
-    // Local paths are refused unless RECURRSIVE_ALLOWED_PATHS names a root
+    // Local paths are refused unless ALLOWED_PATHS names a root
     const res = await app.inject({
       headers: authHeaders,
       method: 'POST',
       url: '/api/v1/analyze',
-      payload: { path: '/tmp/recurrsive-repos/integration-test' },
+      payload: { path: `/tmp/${PRODUCT.id}-repos/integration-test` },
     });
     expect(res.statusCode).toBe(403);
-    expect(res.json().message).toMatch(/RECURRSIVE_ALLOWED_PATHS|not under an allowed directory/);
+    expect(res.json().message).toMatch(new RegExp(`${PRODUCT.setting('ALLOWED_PATHS')}|not under an allowed directory`));
   });
 
   it ('2. GET /api/v1/analysis/status returns status shape', async () => {

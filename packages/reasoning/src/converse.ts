@@ -7,7 +7,7 @@
  * @module
  */
 
-import { counted, ReasoningError, redactSecretLines } from '@recurrsive/core';
+import { counted, ReasoningError, redactSecretLines } from '#core';
 import type { Converser, ModelTool, ModelTurn, ToolAnswer, ToolCall, Turn } from './llm/conversation.js';
 import type { TokenBudget } from './llm/budget.js';
 

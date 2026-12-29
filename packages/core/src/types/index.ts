@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/core/types
+ * @module core/types
  *
- * Barrel export for all Recurrsive type definitions and Zod schemas.
+ * Barrel export for all type definitions and Zod schemas.
  *
  * @packageDocumentation
  */
@@ -144,6 +144,6 @@ export {
 } from './gate.js';
 
 // Config
-export { RecurrsiveConfigSchema, type RecurrsiveConfig } from './config.js';
+export { ProjectConfigSchema, type ProjectConfig } from './config.js';
 
 export type * from './facts.js';

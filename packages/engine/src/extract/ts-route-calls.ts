@@ -8,8 +8,8 @@
  */
 
 import ts from 'typescript';
-import { stableId } from '@recurrsive/core';
-import type { EndpointFact, FactLocation, HttpFramework, PassedFact, Presence } from '@recurrsive/core';
+import { stableId } from '#core';
+import type { EndpointFact, FactLocation, HttpFramework, PassedFact, Presence } from '#core';
 import { checksInput, checksWhatItReads, handsBodyTo, takesFromBody } from './ts-input.js';
 import { objectProps } from './ts-options.js';
 import { isConditional, mayHandOn, stepsOf, type StepReader } from './ts-passed.js';

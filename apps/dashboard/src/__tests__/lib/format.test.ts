@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { describeClient, engineTime, formatHours, repositoryName } from '@/lib/format';
+import { PRODUCT } from '@/lib/product';
 
 describe('engineTime', () => {
   it('is a run without what the model took of it, so runs that asked it and runs that did not compare', () => {
@@ -37,7 +38,7 @@ describe('describeClient', () => {
     ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', 'Safari 18 on iOS'],
     ['Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.36 Safari/537.36', 'Headless Chrome 158 on Linux'],
     ['curl/8.5.0', 'curl 8.5.0'],
-    ['recurrsive-cli/0.5.7', 'Recurrsive CLI 0.5.7'],
+    [`${PRODUCT.id}-cli/0.5.7`, `${PRODUCT.name} CLI 0.5.7`],
     ['something-else/1.0', 'something-else/1.0'],
   ])('%s → %s', (ua, expected) => {
     expect(describeClient(ua)).toBe(expected);

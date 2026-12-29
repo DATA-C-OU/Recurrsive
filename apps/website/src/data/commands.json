@@ -445,7 +445,7 @@
    "usage": "login [options] [address]",
    "group": "Work with your server",
    "scope": "server",
-   "description": "Sign in to a Recurrsive server: in the browser, or with a name and a password",
+   "description": "Sign in to your Recurrsive server: in the browser, or with a name and a password",
    "options": [
     [
      "-u, --username <username>",

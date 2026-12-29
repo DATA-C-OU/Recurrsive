@@ -9,7 +9,7 @@
 
 import ts from 'typescript';
 import { posix } from 'node:path';
-import { addUnder, appendAll, isComplexFunction, stableId } from '@recurrsive/core';
+import { addUnder, appendAll, isComplexFunction, stableId } from '#core';
 import type {
   CarriedValue,
   DangerousCallFact,
@@ -23,7 +23,7 @@ import type {
   OutboundCallFact,
   Presence,
   SymbolFact,
-} from '@recurrsive/core';
+} from '#core';
 import { defaultHandlerOf, routeConfigOf, routeModuleOf } from './placed-routes.js';
 import { asksForUnchecked, MOST_BEFORE, offersUnchecked } from './tls-choice.js';
 import { noFacts, type FileFacts } from './file-facts.js';

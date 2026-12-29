@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Worker } from 'node:worker_threads';
 import Database from 'better-sqlite3';
-import { GraphError, type Entity, type Relationship } from '@recurrsive/core';
+import { GraphError, type Entity, type Relationship } from '#core';
 import { createGraphClient } from '../../client.js';
 import { createSqliteClient } from '../../providers/sqlite.js';
 import type { ExtendedGraphClient } from '../../providers/types.js';
@@ -39,7 +39,7 @@ const graph = async (path: string): Promise<ExtendedGraphClient> => {
 };
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'recurrsive-threaded-'));
+  dir = mkdtempSync(join(tmpdir(), 'threaded-'));
   open = [];
 });
 afterEach(async () => {

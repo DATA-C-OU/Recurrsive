@@ -7,8 +7,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import type { FastifyInstance } from 'fastify';
-import { VERSION } from '@recurrsive/core';
-import { serverTools } from '@recurrsive/tools';
+import { PRODUCT, VERSION } from '#core';
+import { serverTools } from '#tools';
 import { createServer } from '../index.js';
 import { generateApiKey } from '../middleware/api-keys.js';
 import { signIn } from './helpers/sign-in.js';
@@ -48,21 +48,21 @@ describe('an agent given this server\'s address and a key', () => {
   it.each(Object.entries(VERSIONS))('%s is told what the server is and how to work with it, and reads with the rights of the key\'s owner', async (_name, mode) => {
     await connected({ 'x-api-key': keys.viewer }, async (client) => {
       expect(client.getNegotiatedProtocolVersion()).toBe(typeof mode === 'string' ? '2025-11-25' : mode.pin);
-      expect(client.getServerVersion()).toMatchObject({ name: 'recurrsive', version: VERSION });
+      expect(client.getServerVersion()).toMatchObject({ name: PRODUCT.id, version: VERSION });
       expect(client.getInstructions()).toContain('what_next says what to do next');
       const { tools } = await client.listTools();
       expect(tools.map((t) => t.name).sort()).toEqual(serverTools().filter((t) => t.nature.role === 'viewer').map((t) => t.name).sort());
       expect(JSON.parse((await said(client, 'list_projects')).text).projects.map((p: { name: string }) => p.name).sort()).toEqual(['One', 'Two']);
       const { resources } = await client.listResources();
-      expect(resources.map((r) => r.uri)).toContain('recurrsive://projects/list');
-      expect(resources.map((r) => r.uri)).not.toContain('recurrsive://webhooks/status');
-      const { contents } = await client.readResource({ uri: 'recurrsive://platform/status' });
+      expect(resources.map((r) => r.uri)).toContain(`${PRODUCT.scheme}projects/list`);
+      expect(resources.map((r) => r.uri)).not.toContain(`${PRODUCT.scheme}webhooks/status`);
+      const { contents } = await client.readResource({ uri: `${PRODUCT.scheme}platform/status` });
       expect((contents[0] as { text: string }).text).toContain(`**Server:** ${address}`);
       // A server of several projects offers the pages of each by its name, and nobody has to say first which one is meant
-      expect(resources.filter((r) => r.uri.endsWith('/timeline')).map((r) => [r.uri, r.title]).sort()).toEqual([['recurrsive://projects/one/timeline', 'One: timeline'], ['recurrsive://projects/two/timeline', 'Two: timeline']]);
-      await expect(client.readResource({ uri: 'recurrsive://projects/two/timeline' })).rejects.toThrow(/has no analysis of "two" yet/);
-      await expect(client.readResource({ uri: 'recurrsive://projects/three/timeline' })).rejects.toThrow(/has no project "three"/);
-      const { completion } = await client.complete({ ref: { type: 'ref/resource', uri: 'recurrsive://projects/{project}/summary' }, argument: { name: 'project', value: 't' } });
+      expect(resources.filter((r) => r.uri.endsWith('/timeline')).map((r) => [r.uri, r.title]).sort()).toEqual([[`${PRODUCT.scheme}projects/one/timeline`, 'One: timeline'], [`${PRODUCT.scheme}projects/two/timeline`, 'Two: timeline']]);
+      await expect(client.readResource({ uri: `${PRODUCT.scheme}projects/two/timeline` })).rejects.toThrow(/has no analysis of "two" yet/);
+      await expect(client.readResource({ uri: `${PRODUCT.scheme}projects/three/timeline` })).rejects.toThrow(/has no project "three"/);
+      const { completion } = await client.complete({ ref: { type: 'ref/resource', uri: `${PRODUCT.scheme}projects/{project}/summary` }, argument: { name: 'project', value: 't' } });
       expect(completion.values).toEqual(['two']);
     }, '', mode);
   });
@@ -82,13 +82,13 @@ describe('an agent given this server\'s address and a key', () => {
     expect(named).toMatchObject({ isError: true, text: expect.stringContaining('has no analysis of "one" yet') });
     expect(unnamed).toMatchObject({ isError: true, text: expect.stringContaining('several projects and none is named. Pass `project`') });
     // Nor is it told to set the variables of a process it does not have
-    for (const { text } of [named, unnamed]) expect(text).not.toMatch(/RECURRSIVE_|MCP server's environment/);
+    for (const { text } of [named, unnamed]) expect(text).not.toMatch(new RegExp(`${PRODUCT.settings}|MCP server's environment`));
   });
 
   it('leaves its reads in the audit trail as its owner\'s, by its own name', async () => {
     await connected({ 'x-api-key': keys.viewer }, (client) => said(client, 'compare_projects'));
     const trail = (await app.inject({ method: 'GET', url: '/api/v1/audit?action=read&limit=50', headers: admin.headers })).json().data as Array<{ url: string; userId: string; userAgent: string }>;
-    expect(trail.find((e) => e.url.startsWith('/api/v1/projects/compare/health'))).toMatchObject({ userId: viewer.id, userAgent: `recurrsive-mcp/${VERSION} (an-agent/1.0)` });
+    expect(trail.find((e) => e.url.startsWith('/api/v1/projects/compare/health'))).toMatchObject({ userId: viewer.id, userAgent: `${PRODUCT.mcpCommand}/${VERSION} (an-agent/1.0)` });
   });
 
   it('offers a person jobs to start by name, which ask of a role only what it may use', async () => {

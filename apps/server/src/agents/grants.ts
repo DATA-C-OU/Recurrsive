@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/agents/grants
+ * @module server/agents/grants
  *
  * The agents people have let act for them. A person signed in to the
  * dashboard says yes to a program, for a role that is never above their own;
@@ -14,7 +14,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto';
-import { createLogger, generateId, inTextOrder } from '@recurrsive/core';
+import { createLogger, generateId, inTextOrder } from '#core';
 import { store } from '../store.js';
 import type { Role } from '../middleware/rbac.js';
 import type { Client } from './clients.js';

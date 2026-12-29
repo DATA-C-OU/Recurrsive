@@ -9,9 +9,9 @@
  * known vulnerabilities) it asks the server for, which does all such I/O.
  */
 
-import type { AdvisoryFact, LockedPackageFact, ProjectFacts } from '@recurrsive/core';
-import { analyzeProject, productionEstimators, type AdvisorySource, type AnalysisRun } from '@recurrsive/engine';
-import { createGraphClient } from '@recurrsive/graph';
+import type { AdvisoryFact, LockedPackageFact, ProjectFacts } from '#core';
+import { analyzeProject, productionEstimators, type AdvisorySource, type AnalysisRun } from '#engine';
+import { createGraphClient } from '#graph';
 import type { AnalysisRequest, AnalysisResult, RunGraph, ServedRun, ServerMessage, WorkerMessage } from './analysis-messages.js';
 import { doJob, type JobPort } from './job.js';
 

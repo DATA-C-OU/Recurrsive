@@ -1,11 +1,11 @@
 /**
- * @module @recurrsive/cli/config/loader
+ * @module cli/config/loader
  *
- * Configuration loading and validation for the Recurrsive CLI.
+ * Configuration loading and validation for the CLI.
  *
  * Searches for configuration files in standard locations, merges with
  * sensible defaults, validates against the Zod schema from
- * `@recurrsive/core`, and resolves relative paths.
+ * `core`, and resolves relative paths.
  *
  * @packageDocumentation
  */
@@ -13,9 +13,9 @@
 import yaml from 'js-yaml';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, resolve, dirname, join, relative } from 'node:path';
-import { RecurrsiveConfigSchema, type GateRulesInForce, type RecurrsiveConfig } from '@recurrsive/core';
-import { ConfigError } from '@recurrsive/core';
-import { DEFAULT_GATE, PROJECT_CONFIG_FILES, configProblems, readProjectConfigData } from '@recurrsive/engine';
+import { PRODUCT, ProjectConfigSchema, type GateRulesInForce, type ProjectConfig } from '#core';
+import { ConfigError } from '#core';
+import { DEFAULT_GATE, PROJECT_CONFIG_FILES, configProblems, readProjectConfigData } from '#engine';
 
 // ---------------------------------------------------------------------------
 // Default Config
@@ -25,10 +25,10 @@ import { DEFAULT_GATE, PROJECT_CONFIG_FILES, configProblems, readProjectConfigDa
  * Minimal default configuration used when no config file is found.
  *
  * @param projectName - Fallback project name.
- * @returns A valid {@link RecurrsiveConfig} with sensible defaults.
+ * @returns A valid {@link ProjectConfig} with sensible defaults.
  */
 function createDefaultConfig(projectName: string): LoadedConfig {
-  return { ...RecurrsiveConfigSchema.parse({ version: '1' }), project: { name: projectName } };
+  return { ...ProjectConfigSchema.parse({ version: '1' }), project: { name: projectName } };
 }
 
 // ---------------------------------------------------------------------------
@@ -80,7 +80,7 @@ export interface LoadConfigOptions {
  * Result of loading configuration.
  */
 /** A configuration as the commands read it: every part present, the project named. */
-export type LoadedConfig = RecurrsiveConfig & { project: { name: string } };
+export type LoadedConfig = ProjectConfig & { project: { name: string } };
 
 export interface LoadConfigResult {
   /** The validated and merged configuration. */
@@ -92,7 +92,7 @@ export interface LoadConfigResult {
 }
 
 /**
- * Load, validate, and resolve the Recurrsive project configuration.
+ * Load, validate, and resolve the project configuration.
  *
  * Search order:
  * 1. Explicit `configPath` option.
@@ -121,9 +121,8 @@ export async function loadConfig(options?: LoadConfigOptions): Promise<LoadConfi
   }
 
   // Determine project root
-  const projectRoot = configFilePath
-    ? dirname(configFilePath).replace(/[/\\]\.recurrsive$/, '')
-    : cwd;
+  const holds = configFilePath ? dirname(configFilePath) : cwd;
+  const projectRoot = configFilePath && basename(holds) === PRODUCT.folder ? dirname(holds) : holds;
 
   // Load or create defaults
   let rawConfig: unknown;
@@ -140,7 +139,7 @@ export async function loadConfig(options?: LoadConfigOptions): Promise<LoadConfi
   }
 
   // Validate with Zod
-  const result = RecurrsiveConfigSchema.safeParse(rawConfig);
+  const result = ProjectConfigSchema.safeParse(rawConfig);
   if (!result.success) {
     throw new ConfigError(
       `Invalid configuration in ${configFilePath}:\n${configProblems(rawConfig).map((p) => `  ${p}`).join('\n')}`,
@@ -159,7 +158,7 @@ export async function loadConfig(options?: LoadConfigOptions): Promise<LoadConfi
 
 /** Where `init` writes the config, and where it is written when none exists yet. */
 export function defaultConfigPath(projectRoot: string): string {
-  return join(projectRoot, '.recurrsive', 'config.json');
+  return join(projectRoot, PRODUCT.folder, 'config.json');
 }
 
 /**
@@ -169,7 +168,7 @@ export function defaultConfigPath(projectRoot: string): string {
  * @param config - The configuration object to save.
  * @param configPath - Absolute path to write the config file.
  */
-export async function saveConfig(config: RecurrsiveConfig, configPath: string): Promise<void> {
+export async function saveConfig(config: ProjectConfig, configPath: string): Promise<void> {
   const { mkdir, writeFile } = await import('node:fs/promises');
   await mkdir(dirname(configPath), { recursive: true });
   const text = /\.ya?ml$/.test(configPath) ? yaml.dump(config, { schema: yaml.CORE_SCHEMA }) : `${JSON.stringify(config, null, 2)}\n`;
@@ -180,9 +179,9 @@ export async function saveConfig(config: RecurrsiveConfig, configPath: string): 
  * Create and return a default configuration.
  *
  * @param projectName - Optional fallback project name.
- * @returns A valid default {@link RecurrsiveConfig}.
+ * @returns A valid default {@link ProjectConfig}.
  */
-export function getDefaultConfig(projectName?: string): RecurrsiveConfig {
+export function getDefaultConfig(projectName?: string): ProjectConfig {
   return createDefaultConfig(projectName ?? 'my-project');
 }
 

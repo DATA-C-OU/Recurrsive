@@ -18,7 +18,7 @@ import { signIn } from './helpers/sign-in.js';
 
 let app: FastifyInstance;
 const savedEnv = { ...process.env };
-const dir = mkdtempSync(join(tmpdir(), 'recurrsive-backup-'));
+const dir = mkdtempSync(join(tmpdir(), 'backup-'));
 const admin = { authorization: `Bearer ${(await signIn('admin', 'b-admin')).token}` };
 const viewer = { authorization: `Bearer ${(await signIn('viewer', 'b-viewer')).token}` };
 
@@ -51,14 +51,14 @@ describe('a backup', () => {
     const backup = res.json().data as { name: string; directory: string; store: string; files: Array<{ file: string; bytes: number }>; bytes: number; removed: string[] };
     expect(backup.name).toMatch(/^\d{8}T\d{6}Z$/);
     expect(backup.store).toBe('sqlite');
-    expect(backup.files.map((f) => f.file)).toEqual(['graphs/abc123.db', 'recurrsive.db']);
+    expect(backup.files.map((f) => f.file)).toEqual(['graphs/abc123.db', 'server.db']);
     expect(backup.files.every((f) => f.bytes > 0)).toBe(true);
 
     // What was written after the backup is not in it; what was written before is
     await store.set('backup_probe', 'two', { said: 'later' });
     graph.exec("insert into entities values ('e3')");
     graph.close();
-    const copy = new Database(join(backup.directory, 'recurrsive.db'), { readonly: true });
+    const copy = new Database(join(backup.directory, 'server.db'), { readonly: true });
     const rows = copy.prepare("select id from kv_store where table_name = 'backup_probe' order by id").all() as Array<{ id: string }>;
     expect(copy.pragma('integrity_check', { simple: true })).toBe('ok');
     copy.close();

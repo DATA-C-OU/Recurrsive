@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/password-link
+ * @module server/password-link
  *
  * `node dist/bin.js password-link <username or email>`, run where the server
  * runs and with its settings: a link to a new password for whoever can sign

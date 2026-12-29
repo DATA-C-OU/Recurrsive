@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { GateHit, Opportunity, OpportunityStatus, Severity } from '@recurrsive/core';
+import type { GateHit, Opportunity, OpportunityStatus, Severity } from '#core';
 import { inboxOf, INBOX_SECTIONS } from '../inbox.js';
 import { OpportunityManager } from '../manager.js';
 import { reconcileOpportunities } from '../outcomes.js';

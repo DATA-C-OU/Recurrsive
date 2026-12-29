@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * GitHub (admin): what Recurrsive does in each project's repository on GitHub
+ * GitHub (admin): what the product does in each project's repository on GitHub
  * or GitHub Enterprise. One token per host, sent once and never shown again;
  * for each project, a switch for its opportunities worked as issues and one
  * for proven fixes opened as pull requests. Turning issues on brings the
@@ -21,6 +21,7 @@ import { useLiveApi } from '@/hooks/useApi';
 import { deleteGitHubToken, getGitHub, setGitHubToken, turnOnGitHub, type GitHubConnection, type GitHubProject } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { formatDateTime, plural } from '@/lib/format';
+import { PRODUCT } from '@/lib/product';
 
 type Result = { ok: boolean; message: string } | null;
 
@@ -234,7 +235,7 @@ function ProjectsSection({ data, onChanged }: { data: GitHubConnection; onChange
       {data.projects.length === 0 ? (
         <EmptyState
           title="No projects yet"
-          description="Analyze a repository first; what Recurrsive does in it is turned on here."
+          description={`Analyze a repository first; what ${PRODUCT.name} does in it is turned on here.`}
           action={
             <Link href="/" className={buttonClass('primary', 'sm')}>
               Go to projects

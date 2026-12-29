@@ -5,7 +5,7 @@
  * so this is what every surface shows first.
  */
 
-import { addUnder, counted, listed, plural, placesWithCode, whyNoCode, type CodeSource, type Evidence, type Finding, type FixStep, type Opportunity, type PlaceWithCode, type Severity } from '@recurrsive/core';
+import { addUnder, counted, listed, plural, placesWithCode, whyNoCode, type CodeSource, type Evidence, type Finding, type FixStep, type Opportunity, type PlaceWithCode, type Severity } from '#core';
 import { findingsOfRule, statementOf, stepsIn } from './builder.js';
 import { ruleOf } from './outcomes.js';
 import { SEVERITY_WEIGHT } from './ranking.js';

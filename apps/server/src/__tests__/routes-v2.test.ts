@@ -1,5 +1,5 @@
 /**
- * Comprehensive route tests for all v2 Recurrsive server route modules.
+ * Comprehensive route tests for all v2 server route modules.
  *
  * Covers:
  * - Projects (10 tests)
@@ -34,7 +34,7 @@ import type { FastifyInstance } from 'fastify';
 // ---------------------------------------------------------------------------
 
 // the graph client is replaced; what the package computes without one is the real thing
-vi.mock('@recurrsive/graph', async (importOriginal) => ({
+vi.mock('#graph', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createGraphClient: vi.fn().mockResolvedValue({
     getStats: vi.fn().mockResolvedValue({
@@ -65,7 +65,7 @@ vi.mock('@recurrsive/graph', async (importOriginal) => ({
   }),
 }));
 
-vi.mock('@recurrsive/opportunities', () => ({
+vi.mock('#opportunities', () => ({
   OpportunityManager: vi.fn(function () { return {
     list: vi.fn().mockReturnValue([]),
     getTopN: vi.fn().mockReturnValue([]),
@@ -79,18 +79,18 @@ vi.mock('@recurrsive/opportunities', () => ({
   }; }),
 }));
 
-vi.mock('@recurrsive/analyzers', async (importOriginal) => ({
+vi.mock('#analyzers', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createDefaultAnalyzers: vi.fn().mockReturnValue([]),
 }));
 
-vi.mock('@recurrsive/reasoning', () => ({
+vi.mock('#reasoning', () => ({
   ReasoningEngine: vi.fn(function () { return {
     analyze: vi.fn().mockResolvedValue({ hypotheses: [], consensus: null }),
   }; }),
 }));
 
-vi.mock('@recurrsive/core', async (importOriginal) => ({
+vi.mock('#core', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createLogger: vi.fn().mockReturnValue({
     info: vi.fn(),
@@ -106,6 +106,7 @@ vi.mock('@recurrsive/core', async (importOriginal) => ({
 import { createServer } from '../index.js';
 import { createUser } from '../middleware/users.js';
 import { signIn } from './helpers/sign-in.js';
+import { PRODUCT } from '#core';
 
 // ---------------------------------------------------------------------------
 // Test setup
@@ -119,7 +120,7 @@ const authHeaders = { authorization: `Bearer ${adminToken}` };
 
 beforeAll(async () => {
   // Use a unique mock return for generateId to support multiple calls
-  const { generateId } = await import('@recurrsive/core');
+  const { generateId } = await import('#core');
   let counter = 0;
   (generateId as ReturnType<typeof vi.fn>).mockImplementation(() => `test-id-${++counter}`);
 
@@ -311,8 +312,8 @@ describe ('SSO endpoints', () => {
       url: '/api/v1/sso/providers/okta',
       payload: {
         displayName: 'Test Okta',
-        entityId: 'https://test.okta.com/app/recurrsive',
-        ssoUrl: 'https://test.okta.com/app/recurrsive/sso/saml',
+        entityId: `https://test.okta.com/app/${PRODUCT.id}`,
+        ssoUrl: `https://test.okta.com/app/${PRODUCT.id}/sso/saml`,
         certificate: 'test-cert',
         autoProvision: true,
         defaultRole: 'analyst',
@@ -357,8 +358,8 @@ describe ('SSO endpoints', () => {
       url: '/api/v1/sso/providers/okta',
       payload: {
         displayName: 'Test Okta',
-        entityId: 'https://test.okta.com/app/recurrsive',
-        ssoUrl: 'https://test.okta.com/app/recurrsive/sso/saml',
+        entityId: `https://test.okta.com/app/${PRODUCT.id}`,
+        ssoUrl: `https://test.okta.com/app/${PRODUCT.id}/sso/saml`,
         certificate: 'test-cert',
         autoProvision: true,
         defaultRole: 'analyst',
@@ -374,7 +375,7 @@ describe ('SSO endpoints', () => {
     expect(unconfigured.statusCode).toBe(503);
     expect(unconfigured.json().message).toContain('PUBLIC_URL');
 
-    process.env['PUBLIC_URL'] = 'https://recurrsive.example.test';
+    process.env['PUBLIC_URL'] = `https://${PRODUCT.id}.example.test`;
     // Public: an unauthenticated browser starts the login.
     const res = await app.inject({ method: 'GET', url: '/api/v1/sso/login/okta?state=a-state-of-sixteen-chars' });
     for (const [name, value] of [['PUBLIC_URL', saved.url], ['DASHBOARD_URL', saved.dashboard]] as const) {
@@ -486,7 +487,7 @@ describe ('OpenAPI Routes', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.openapi).toBe('3.1.0');
-    expect(body.info.title).toBe('Recurrsive API');
+    expect(body.info.title).toBe(`${PRODUCT.name} API`);
     expect(body).toHaveProperty('paths');
     expect(body).toHaveProperty('components');
     expect(body).toHaveProperty('tags');
@@ -764,7 +765,7 @@ describe ('Password change endpoint', () => {
     // Create a user to test password change on
     const created = await createUser({
         username: 'pwd-change-user',
-        email: 'pwdchange@recurrsive.dev',
+        email: 'pwdchange@example.com',
         password: 'old-password-123',
         role: 'viewer',
       });

@@ -17,7 +17,7 @@ const RULE = 'reliability.fix-missed-copy';
 let work = '';
 let repo = '';
 beforeEach(() => {
-  work = mkdtempSync(join(tmpdir(), 'recurrsive-missed-'));
+  work = mkdtempSync(join(tmpdir(), 'missed-'));
   repo = join(work, 'shop');
   mkdirSync(repo);
   git('init', '-q', '-b', 'main');

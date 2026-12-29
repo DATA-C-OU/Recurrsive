@@ -25,6 +25,7 @@ import { writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
+import { PRODUCT } from '../../../packages/core/src/product.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PACKAGES = join(ROOT, '../../packages');
@@ -35,7 +36,7 @@ const METHODS = new Set(['get', 'post', 'put', 'patch', 'delete']);
 function serverProgram() {
   const config = ts.readConfigFile(join(ROOT, 'tsconfig.json'), ts.sys.readFile);
   const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, ROOT);
-  const paths = { '@recurrsive/*': [join(PACKAGES, '*/src/index.ts')] };
+  const paths = { '#*': [join(PACKAGES, '*/src/index.ts')] };
   return ts.createProgram(parsed.fileNames, { ...parsed.options, noEmit: true, incremental: false, composite: false, rootDir: undefined, paths });
 }
 

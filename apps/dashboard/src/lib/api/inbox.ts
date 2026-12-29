@@ -2,7 +2,7 @@
  * @module Inbox API
  *
  * What to do now in a project, as the server says it on every surface
- * (`projectInbox` in @recurrsive/engine).
+ * (`projectInbox` in engine).
  */
 
 import { apiFetch } from './client';

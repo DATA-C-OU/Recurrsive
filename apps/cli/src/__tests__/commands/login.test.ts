@@ -1,5 +1,5 @@
 /**
- * `recurrsive login` / `logout` / `whoami` against a loopback fake API that
+ * `login` / `logout` / `whoami` against a loopback fake API that
  * returns the real server's shapes ({ data: { token, user } }, 204 logout…).
  */
 
@@ -8,11 +8,12 @@ import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readUserConfig, writeUserConfig, userConfigPath } from '@recurrsive/client';
+import { readUserConfig, writeUserConfig, userConfigPath } from '#client';
 import { startFakeApi, unusedPort, type FakeApi } from '../helpers/fake-api.js';
 import { runCli } from '../helpers/run-cli.js';
+import { PRODUCT } from '#core';
 
-const ENV_KEYS = ['RECURRSIVE_API_URL', 'RECURRSIVE_API_KEY', 'RECURRSIVE_API_TOKEN', 'RECURRSIVE_CONFIG_DIR'];
+const ENV_KEYS = [PRODUCT.setting('API_URL'), PRODUCT.setting('API_KEY'), PRODUCT.setting('API_TOKEN'), PRODUCT.setting('CONFIG_DIR')];
 let saved: Record<string, string | undefined>;
 let api: FakeApi;
 let home: string;
@@ -31,8 +32,8 @@ afterAll(async () => {
 beforeEach(async () => {
   saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
   for (const k of ENV_KEYS) delete process.env[k];
-  home = await mkdtemp(join(tmpdir(), 'recurrsive-home-'));
-  process.env['RECURRSIVE_CONFIG_DIR'] = join(home, '.recurrsive');
+  home = await mkdtemp(join(tmpdir(), 'home-'));
+  process.env[PRODUCT.setting('CONFIG_DIR')] = join(home, PRODUCT.folder);
   api.requests.length = 0;
   api.routes.clear();
   api.on('POST /api/v1/auth/login', (req) => {
@@ -52,7 +53,7 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-describe('recurrsive login', () => {
+describe('login', () => {
   it('on a server that has no dashboard, takes a password and says that it works an hour', async () => {
     api.on('GET /.well-known/oauth-authorization-server', { status: 404, body: { error: 'Not Found', message: 'Nobody can be asked here' } });
     api.on('GET /api/v1/auth/me', { body: { data: { id: 'user-admin', username: 'admin', role: 'admin' } } });
@@ -81,18 +82,18 @@ describe('recurrsive login', () => {
     const server = `http://127.0.0.1:${await unusedPort()}`;
     const { output, exitCode } = await runCli(home, 'login', server);
     expect(exitCode).toBe(1);
-    expect(output).toContain(`Could not reach the Recurrsive server at ${server}`);
+    expect(output).toContain(`Could not reach the ${PRODUCT.name} server at ${server}`);
   });
 
   it('is not sent elsewhere by a server that answers for another address', async () => {
     api.on('GET /.well-known/oauth-authorization-server', { body: { issuer: 'https://other.example.test' } });
     const { output, exitCode } = await runCli(home, 'login', api.url);
     expect(exitCode).toBe(1);
-    expect(output).toContain('recurrsive login https://other.example.test');
+    expect(output).toContain(`${PRODUCT.command} login https://other.example.test`);
   });
 });
 
-describe('recurrsive whoami', () => {
+describe('whoami', () => {
   it('shows the user from GET /api/v1/auth/me using the saved token', async () => {
     writeUserConfig({ server: api.url, token: 'tok-123' });
     api.on('GET /api/v1/auth/me', { body: { data: { id: 'user-admin', username: 'admin', role: 'admin', authMethod: 'jwt' } } });
@@ -105,15 +106,15 @@ describe('recurrsive whoami', () => {
     expect(output).toContain('Role:        admin');
   });
 
-  it('uses RECURRSIVE_API_KEY and RECURRSIVE_API_URL when set', async () => {
-    process.env['RECURRSIVE_API_URL'] = api.url;
-    process.env['RECURRSIVE_API_KEY'] = 'rk_abc';
+  it('uses API_KEY and API_URL when set', async () => {
+    process.env[PRODUCT.setting('API_URL')] = api.url;
+    process.env[PRODUCT.setting('API_KEY')] = 'rk_abc';
     api.on('GET /api/v1/auth/me', { body: { data: { id: 'user-admin', username: 'admin', role: 'admin', authMethod: 'api-key' } } });
 
     const { output } = await runCli(home, 'whoami', '--json');
 
     expect(api.requests[0]!.headers['x-api-key']).toBe('rk_abc');
-    expect(JSON.parse(output)).toMatchObject({ username: 'admin', credentials: 'RECURRSIVE_API_KEY', server: api.url });
+    expect(JSON.parse(output)).toMatchObject({ username: 'admin', credentials: PRODUCT.setting('API_KEY'), server: api.url });
   });
 
   it('says the token is invalid when the server answers 401', async () => {
@@ -127,7 +128,7 @@ describe('recurrsive whoami', () => {
   });
 });
 
-describe('recurrsive logout', () => {
+describe('logout', () => {
   it('revokes the session with POST /api/v1/auth/logout before deleting the token', async () => {
     writeUserConfig({ server: api.url, token: 'tok-123', username: 'admin' });
     let tokenOnDiskDuringRevoke: unknown;

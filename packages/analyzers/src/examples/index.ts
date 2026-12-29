@@ -4,7 +4,7 @@
  * and decide nothing; the rules decide whether they are right.
  */
 
-import type { RuleExample } from '@recurrsive/core';
+import type { RuleExample } from '#core';
 import { languageOfPath } from './languages.js';
 import { EXAMPLES } from './written.js';
 

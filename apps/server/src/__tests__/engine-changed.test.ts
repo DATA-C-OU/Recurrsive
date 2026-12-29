@@ -9,12 +9,13 @@ import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { engineVersion } from '@recurrsive/engine';
+import { engineVersion } from '#engine';
 import { createServer } from '../index.js';
 import { store } from '../store.js';
 import { newProjectRecord, type ProjectRecord } from '../project-records.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 let app: FastifyInstance;
@@ -37,10 +38,10 @@ const listed = async (id: string) => ((await app.inject({ method: 'GET', url: '/
 const one = async (id: string) => (await app.inject({ method: 'GET', url: `/api/v1/projects/${id}`, headers: admin })).json().data as ProjectRecord & { engineChanged: boolean };
 
 beforeAll(async () => {
-  base = await mkdtemp(join(tmpdir(), 'recurrsive-server-rules-'));
+  base = await mkdtemp(join(tmpdir(), 'server-rules-'));
   dir = join(base, 'app');
   await cp(FIXTURE, dir, { recursive: true });
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
 });

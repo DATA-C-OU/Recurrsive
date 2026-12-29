@@ -13,8 +13,8 @@
  */
 
 import ts from 'typescript';
-import { ANY_ITEM, appendAll } from '@recurrsive/core';
-import type { CarriedValue } from '@recurrsive/core';
+import { ANY_ITEM, appendAll } from '#core';
+import type { CarriedValue } from '#core';
 import { LOOKS_UP, MOST_CALLS, NONE, asText, inside, isFree, limitedAt, made, moved, propertyOf, put, together, without, writtenInOrder } from './carried-values.js';
 import type { Limit } from './carried-values.js';
 import { ASSERTS, Said } from './conditions.js';

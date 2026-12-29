@@ -7,7 +7,7 @@
  */
 
 import ts from 'typescript';
-import type { Presence } from '@recurrsive/core';
+import type { Presence } from '#core';
 import { unwrap } from './ts-syntax.js';
 
 /** The name a property is written under, when it is written as one (not computed). */

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Check every Recurrsive API call the dashboard makes against the server's
+ * Check every API call the dashboard makes against the server's
  * OpenAPI document (generated from its registered routes).
  *
  *   node scripts/check-api-contract.mjs [openapi-url-or-file]
- *   (default http://localhost:3000/api/v1/openapi.json, or $RECURRSIVE_OPENAPI)
+ *   (default http://localhost:3000/api/v1/openapi.json, or $OPENAPI)
  *
  * It finds every string or template literal starting with `/api/v1/` in
  * src/ (tests and the generic proxy route excluded), works out the HTTP
@@ -17,11 +17,12 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PRODUCT } from '../../../packages/core/src/product.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = join(ROOT, 'src');
 const SKIP = [/__tests__/, /app\/api\/v1\/\[\.\.\.path\]/];
-const source = process.argv[2] ?? process.env.RECURRSIVE_OPENAPI ?? 'http://localhost:3000/api/v1/openapi.json';
+const source = process.argv[2] ?? process.env[PRODUCT.setting('OPENAPI')] ?? 'http://localhost:3000/api/v1/openapi.json';
 
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {

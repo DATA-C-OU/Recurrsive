@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * All entity types representable in the Recurrsive knowledge graph.
+ * All entity types representable in the knowledge graph.
  *
  * Entities are the nodes of the graph. Each entity type maps to a
  * distinct concept across code, AI, data, infrastructure, and
@@ -74,7 +74,7 @@ export const SourceLocationRefSchema = z.object({
 export type SourceLocationRef = z.infer<typeof SourceLocationRefSchema>;
 
 /**
- * A single node in the Recurrsive knowledge graph.
+ * A single node in the knowledge graph.
  *
  * Every entity carries a UUID, a type discriminator, human-readable
  * names, provenance information (which collector produced it), and

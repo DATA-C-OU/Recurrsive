@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/cli/options
+ * @module cli/options
  *
  * How an option that takes a number reads it. What is not a whole number
  * within its bounds is refused, naming the option and what it takes: read as

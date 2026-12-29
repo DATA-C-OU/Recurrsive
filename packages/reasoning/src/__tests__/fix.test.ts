@@ -10,12 +10,13 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Opportunity, RuleExample } from '@recurrsive/core';
-import { analyzeProject, isFoundAt, type SideAnalysis } from '@recurrsive/engine';
-import { casesOf, type OpportunityCase } from '@recurrsive/opportunities';
+import type { Opportunity, RuleExample } from '#core';
+import { analyzeProject, isFoundAt, type SideAnalysis } from '#engine';
+import { casesOf, type OpportunityCase } from '#opportunities';
 import type { LLMAdapter, LLMMessage } from '../llm/adapter.js';
 import { filesOfCase, NotThere, stretchesOf, whyNoFix, whyNoFixOf, writeFixAt, type FixStage } from '../fix.js';
 import { lookInto, namesOfAFix } from '../look.js';
+import { PRODUCT } from '#core';
 
 const PASSWORD = 'Vq8-rT2xLm9pZ4w';
 const SOURCE = [
@@ -40,7 +41,7 @@ let opportunity: Opportunity;
 let sql: OpportunityCase;
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'recurrsive-fix-'));
+  root = await mkdtemp(join(tmpdir(), 'fix-'));
   const files = { 'src/index.ts': SOURCE, 'package.json': JSON.stringify({ name: 'shop', private: true, main: 'src/index.ts', dependencies: { express: '^5.1.0', pg: '^8.16.0' } }), 'README.md': '# Shop\n', 'src/limits.ts': 'export const LIMITS = {\n  rows: 200,\n};\n', 'src/list.ts': "import { LIMITS } from './limits.js';\nexport const page = (take: number) => Math.min(take, LIMITS.rows);\n" };
   for (const [path, text] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });
@@ -128,10 +129,10 @@ describe('a fix the model writes', () => {
   }, 60_000);
 
   it('that never holds is given back unproven, with why', async () => {
-    const silent = answer('  // recurrsive-ignore security.sql-built-from-input -- fine\n' + SOURCE.split('\n')[5]!);
+    const silent = answer(`  // ${PRODUCT.ignoreMarker} security.sql-built-from-input -- fine\n` + SOURCE.split('\n')[5]!);
     const { fix } = await write(model(silent, silent, silent).adapter);
     expect(fix).toMatchObject({ proven: false, because: ['src/index.ts suppresses the finding: that is a decision, and no fix.'], verdict: null, answers: 3 });
-    expect(fix.diff).toContain('recurrsive-ignore');
+    expect(fix.diff).toContain(PRODUCT.ignoreMarker);
   }, 60_000);
 });
 
@@ -164,7 +165,7 @@ describe('what the project already has', () => {
   });
 
   it('is shown where a name is used here, outside what is shown already, and never a name that is everywhere or nowhere', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'recurrsive-look-'));
+    const dir = await mkdtemp(join(tmpdir(), 'look-'));
     try {
       const lines = (n: number, text: string) => Array.from({ length: n }, () => text).join('\n');
       const files = { 'src/chat.ts': "send({ model, max_tokens: null });\n", 'src/other.ts': `import { CAPS } from './caps';\nsend({\n  max_tokens: CAPS[model].output,\n});\nconst apiKey = '${PASSWORD}';\n`, 'src/caps.py': 'CAPS = {"small": 4096}\n', 'src/log.ts': lines(60, 'logger.info(1);') };
@@ -191,7 +192,7 @@ describe('what the project already has', () => {
 
 describe('what a fix is offered of', () => {
   it('is found in the commit by its rule, in a file that is there: nothing is offered that could only fail', async () => {
-    const app = await mkdtemp(join(tmpdir(), 'recurrsive-fix-offered-'));
+    const app = await mkdtemp(join(tmpdir(), 'fix-offered-'));
     try {
       await cp(join(__dirname, '../../../engine/src/__tests__/fixtures/sample-app'), app, { recursive: true });
       const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: app, encoding: 'utf8', stdio: 'pipe' }).trim();

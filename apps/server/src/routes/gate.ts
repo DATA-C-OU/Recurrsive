@@ -1,19 +1,19 @@
 /**
- * @module @recurrsive/server/routes/gate
+ * @module server/routes/gate
  *
  * `GET /api/v1/gate`: whether the project passes its gate as it stands.
  *
- * The one gate (`evaluateGate` in `@recurrsive/engine`) over the project's
+ * The one gate (`evaluateGate` in `engine`) over the project's
  * opportunities as they are now, decisions included, by the rules in force
  * at its latest analysis: its own, read from the analyzed commit (`gate` in
- * the repository's Recurrsive configuration), or the defaults. The CLI's
+ * the repository's the product configuration), or the defaults. The CLI's
  * exit code, MCP and the project's Overview give the same answer.
  *
  * @packageDocumentation
  */
 
 import type { FastifyInstance } from 'fastify';
-import { describeGateRules, describeGateVerdict, evaluateGate, storedCoverage } from '@recurrsive/engine';
+import { describeGateRules, describeGateVerdict, evaluateGate, storedCoverage } from '#engine';
 import { sendNoAnalysis } from './errors.js';
 import { projectState } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';

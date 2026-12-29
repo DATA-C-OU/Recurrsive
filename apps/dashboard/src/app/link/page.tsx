@@ -23,6 +23,7 @@ import { DataView, LoadingState } from '@/components/data-state';
 import { formatDateTime } from '@/lib/format';
 import { aRole } from '@/lib/navigation';
 import { PASSWORD_MAX, PASSWORD_MIN, USERNAME_HTML_PATTERN, USERNAME_MAX, USERNAME_MIN, validatePassword, validateUsername } from '@/lib/validation';
+import { PRODUCT } from '@/lib/product';
 
 function onHash(changed: () => void): () => void {
   window.addEventListener('hashchange', changed);
@@ -110,7 +111,7 @@ export default function LinkPage() {
   const [isIn, setIsIn] = useState(false);
 
   return (
-    <AuthCard title={link.data?.kind === 'password' ? 'Choose a new password' : 'Join Recurrsive'} subtitle="What to fix first, with the evidence.">
+    <AuthCard title={link.data?.kind === 'password' ? 'Choose a new password' : `Join ${PRODUCT.name}`} subtitle="What to fix first, with the evidence.">
       {token === undefined ? <LoadingState label="Reading the link…" /> : token === '' ? (
         <Callout tone="warning" role="alert" title="This link is not whole">Open all of the link you were given, with what follows the # at its end.</Callout>
       ) : link.error instanceof ApiError && link.error.code ? (

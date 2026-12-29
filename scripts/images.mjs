@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Recurrsive as images, for a person who has Docker and no checkout: one rule
+ * The product as images, for a person who has Docker and no checkout: one rule
  * for every image, checked the way a person who runs it meets it.
  *
  *   node scripts/images.mjs list                               the images, and the package each one holds
@@ -13,7 +13,7 @@
  * people install: docs/RELEASING.md), built by docker/Dockerfile.package and
  * named after the executable. Nothing else decides it: there is no list to
  * keep beside the manifests. Here an image is tagged with its architecture
- * (`recurrsive:amd64`); a registry gets one tag that holds every architecture.
+ * (`<product>:amd64`); a registry gets one tag that holds every architecture.
  *
  * The rule (`check`, on a repository mounted at /repo):
  *
@@ -42,6 +42,7 @@ import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, CLI, answersAsBuilt, must, readJson, run, said, workspace, writeFixture } from './lib/answers.mjs';
+import { PRODUCT } from './lib/product.mjs';
 
 const DOCKERFILE = 'docker/Dockerfile.package';
 /** What a published tag holds: the machines people run containers on. */
@@ -105,7 +106,7 @@ function refusalProblems(cli, stranger, work) {
   if (!printed.includes('Permission denied: /repo') || !printed.includes('--user')) problems.push('it does not say that the repository may not be written, and as whom to run');
   if (/^\s+at .+:\d+:\d+\)?$/m.test(printed)) problems.push('it answers a directory it may not write with a trace');
   if (printed.includes('Analyzed')) problems.push('it reads the whole repository before it finds that it may not keep the analysis');
-  if (existsSync(join(project, '.recurrsive'))) problems.push('it leaves a .recurrsive directory behind');
+  if (existsSync(join(project, PRODUCT.folder))) problems.push(`it leaves a ${PRODUCT.folder} directory behind`);
   return problems;
 }
 
@@ -122,11 +123,11 @@ function gitProblems(cli, stranger, work) {
 function homeProblems(cli, owner, work) {
   const project = join(work, 'project-copy', 'fixture');
   const volume = must('docker', ['volume', 'create']).trim();
-  const inIt = (...after) => must('docker', ['run', '--rm', '--user', owner, '--volume', `${project}:/repo`, '--volume', `${volume}:/home/recurrsive`, ...after]);
+  const inIt = (...after) => must('docker', ['run', '--rm', '--user', owner, '--volume', `${project}:/repo`, '--volume', `${volume}:/home/${PRODUCT.id}`, ...after]);
   try {
     inIt(cli, 'analyze');
-    const kept = inIt('--entrypoint', 'find', cli, '/home/recurrsive', '-type', 'f').trim().split('\n').filter(Boolean);
-    return kept.some((file) => file.includes('/recurrsive/facts/')) ? [] : ['a volume mounted at the home does not keep the facts of an analysis for the next container'];
+    const kept = inIt('--entrypoint', 'find', cli, `/home/${PRODUCT.id}`, '-type', 'f').trim().split('\n').filter(Boolean);
+    return kept.some((file) => file.includes(`/${PRODUCT.id}/facts/`)) ? [] : ['a volume mounted at the home does not keep the facts of an analysis for the next container'];
   } finally {
     run('docker', ['volume', 'rm', '--force', volume]);
   }
@@ -135,7 +136,7 @@ function homeProblems(cli, owner, work) {
 /** Rule 5: a container waiting at a prompt stops when it is interrupted. */
 async function interruptProblems(cli) {
   const asking = 'Password';
-  const name = `recurrsive-interrupt-${process.pid}`;
+  const name = `${PRODUCT.id}-interrupt-${process.pid}`;
   // Read as it is printed: `docker logs` keeps a line back until it ends, and a prompt does not end
   const waiting = spawn('docker', ['run', '--rm', '--interactive', '--name', name, cli, 'login', '--username', 'someone']);
   const ended = once(waiting, 'close');
@@ -167,14 +168,14 @@ async function check() {
   const owner = `${process.getuid()}:${process.getgid()}`;
   // Anyone but the owner, and not root, whom no file refuses: the user "nobody", or its neighbor when that is the owner
   const stranger = process.getuid() === 65534 ? '65533:65533' : '65534:65534';
-  const work = mkdtempSync(join(tmpdir(), 'recurrsive-images-'));
+  const work = mkdtempSync(join(tmpdir(), 'images-'));
   try {
     const byPackage = new Map(all.map((image) => [image.pkg.name, local(image, architecture)]));
     const outcome = await answersAsBuilt(workspace(), (pkg) => container(byPackage.get(pkg.name), owner), work);
     report(outcome.problems);
     console.log(`  ✓ run as the owner of the mounted repository: ${outcome.summary}`);
 
-    const kept = statSync(join(work, 'project-copy', 'fixture', '.recurrsive', 'analysis.json'));
+    const kept = statSync(join(work, 'project-copy', 'fixture', PRODUCT.folder, 'analysis.json'));
     report(`${kept.uid}:${kept.gid}` === owner ? [] : [`what the analysis kept belongs to ${kept.uid}:${kept.gid}, not to the owner ${owner} it ran as`]);
     console.log('  ✓ what the analysis kept belongs to that owner');
 

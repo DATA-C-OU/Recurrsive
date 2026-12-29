@@ -1,15 +1,15 @@
 /**
- * @module @recurrsive/mcp/tools/opportunity-detail
+ * @module mcp/tools/opportunity-detail
  *
  * The full detail of one opportunity as `get_opportunity_here` gives it:
  * one function for each section, each saying only what the opportunity
  * carries. The tool's handler finds the opportunity and joins the sections.
  */
 
-import type { Opportunity } from '@recurrsive/core';
-import { CHECK_YOURSELF, effortSaid, evidenceLines, placeName, plural, counted } from '@recurrsive/core';
-import { caseLines, debateLine, debateRoundLines, problemStatements, readingLine, stepLines } from '@recurrsive/presentation';
-import { priorityFormula, rankingOf, type OpportunityCases } from '@recurrsive/opportunities';
+import type { Opportunity } from '#core';
+import { CHECK_YOURSELF, effortSaid, evidenceLines, placeName, plural, counted } from '#core';
+import { caseLines, debateLine, debateRoundLines, problemStatements, readingLine, stepLines } from '#presentation';
+import { priorityFormula, rankingOf, type OpportunityCases } from '#opportunities';
 
 /** A titled list, or nothing when the list is empty. */
 const listed = (title: string, items: readonly string[], mark: (item: string, n: number) => string = (item) => `- ${item}`): string[] =>

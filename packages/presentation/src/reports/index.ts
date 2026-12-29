@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/presentation/reports
+ * @module presentation/reports
  *
  * One report of an analysis, in the format asked for. Every surface calls
  * {@link generateReport} with what it knows of the analysis
@@ -10,8 +10,8 @@
  * @packageDocumentation
  */
 
-import { exampleFor } from '@recurrsive/analyzers';
-import { exportToSarif } from '@recurrsive/opportunities';
+import { exampleFor } from '#analyzers';
+import { exportToSarif } from '#opportunities';
 import { buildReport, codeSourceOf, type AnalysisReport, type ReportInput } from './model.js';
 import { renderMarkdown } from './markdown.js';
 import { renderHtml } from './html.js';

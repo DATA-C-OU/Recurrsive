@@ -8,6 +8,7 @@ import { AskPanel } from "@/components/ask/panel";
 import Sidebar from "@/components/sidebar";
 import { Providers } from "@/components/providers";
 import { THEME_SCRIPT } from "../../../../packages/brand/theme";
+import { PRODUCT } from '@/lib/product';
 
 const inter = Inter({
   subsets: ["latin"],
@@ -20,11 +21,11 @@ export const metadata: Metadata = {
   description:
     "What to fix first in your code, with the evidence, and a check that the fix landed.",
   openGraph: {
-    title: "Recurrsive Dashboard",
+    title: `${PRODUCT.name} Dashboard`,
     description:
       "Ranked opportunities, source evidence and tracked outcomes for your codebase.",
     type: "website",
-    siteName: "Recurrsive",
+    siteName: PRODUCT.name,
   },
 };
 

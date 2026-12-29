@@ -28,8 +28,8 @@
 
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import type { Citation, DebateOutcome, DebateRound, FindingDebate, FindingReading, FindingVerdict, Lookup, Opportunity } from '@recurrsive/core';
-import { FindingVerdictSchema, appendAll, nowISO, renderExcerpt } from '@recurrsive/core';
+import type { Citation, DebateOutcome, DebateRound, FindingDebate, FindingReading, FindingVerdict, Lookup, Opportunity } from '#core';
+import { FindingVerdictSchema, appendAll, nowISO, renderExcerpt } from '#core';
 import type { LLMAdapter } from './llm/adapter.js';
 import { ask, readAnswer, RejectedAnswer, upTo } from './ask.js';
 import { excerptsOf, explanationInputHash, inputWithExcerpts, ungroundedFigures, VERDICT_MEANINGS, type ShownCode } from './explain.js';

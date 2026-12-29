@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/cli/commands/gate
+ * @module cli/commands/gate
  *
- * `recurrsive gate`: whether the project passes its gate as it stands.
+ * `gate`: whether the project passes its gate as it stands.
  *
  * It reads the latest analysis and the decisions recorded since, by the
  * rules in force now (`gate` in the project's configuration, or the
@@ -13,8 +13,8 @@
  */
 
 import type { Command } from 'commander';
-import { SeveritySchema, plural, type Severity } from '@recurrsive/core';
-import { describeGateRules, describeGateVerdict, evaluateGate, storedCoverage, withFailOn } from '@recurrsive/engine';
+import { PRODUCT, SeveritySchema, plural, type Severity } from '#core';
+import { describeGateRules, describeGateVerdict, evaluateGate, storedCoverage, withFailOn } from '#engine';
 import { gateOf, loadConfig } from '../config/loader.js';
 import { OTHER_ENGINE_NOTE, loadOpportunityManager, madeByAnotherEngine, outputDirOf, readAnalysisSummary } from '../local/analysis-output.js';
 import { gateFailureLines, gateHitLine } from '../local/gate-output.js';
@@ -45,7 +45,7 @@ export function registerGateCommand(program: Command): void {
       const manager = await loadOpportunityManager(outputDir);
       const summary = await readAnalysisSummary(outputDir);
       if (!manager || !summary) {
-        error('No analysis to judge. Run `recurrsive analyze` first.');
+        error(`No analysis to judge. Run \`${PRODUCT.command} analyze\` first.`);
         process.exitCode = 1;
         return;
       }

@@ -2,16 +2,17 @@
  * What a copy of the two things people install answers, however the copy was
  * made: this checkout's builds, the npm tarballs installed outside the
  * workspace, an image. One fixture and one comparison, used by the rule of
- * each way Recurrsive is handed out (scripts/packages.mjs, scripts/images.mjs).
+ * each way the product is handed out (scripts/packages.mjs, scripts/images.mjs).
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PRODUCT } from './product.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const CLI = '@recurrsive/cli';
-export const MCP = '@recurrsive/mcp';
+export const CLI = `${PRODUCT.scope}/cli`;
+export const MCP = `${PRODUCT.scope}/mcp`;
 
 export const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
@@ -94,9 +95,9 @@ export function writeFixture(dir) {
   must('git', ['add', '--all'], { cwd: dir });
   const gitEnv = {
     ...process.env,
-    GIT_AUTHOR_NAME: 'Recurrsive Fixture',
+    GIT_AUTHOR_NAME: `${PRODUCT.name} Fixture`,
     GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
-    GIT_COMMITTER_NAME: 'Recurrsive Fixture',
+    GIT_COMMITTER_NAME: `${PRODUCT.name} Fixture`,
     GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
     GIT_AUTHOR_DATE: '2026-12-08T00:00:00.000Z',
     GIT_COMMITTER_DATE: '2026-12-08T00:00:00.000Z',
@@ -119,7 +120,7 @@ export function analysisOf(start, work, label) {
   const project = join(work, `project-${label}`, 'fixture');
   writeFixture(project);
   said(start, project, ['analyze', '.', '--format', 'json']);
-  const report = readJson(join(project, '.recurrsive', 'reports', 'analysis-report.json'));
+  const report = readJson(join(project, PRODUCT.folder, 'reports', 'analysis-report.json'));
   delete report.analyzed_at;
   return { report, graph: said(start, project, ['graph']) };
 }

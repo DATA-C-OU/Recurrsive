@@ -217,6 +217,7 @@ A surface may adapt its layout, but it may not create a different Recurrsive ide
 
 ## 11. Governance
 
+- The name is written once, in packages/core/src/product.ts, and read from there by every surface, message, setting and test ("Another name", below).
 - packages/brand/tokens.css is the canonical interface token source.
 - packages/brand/mark.svg is the canonical symbol source.
 - Dashboard and website app icons must match the canonical mark asset exactly.
@@ -224,3 +225,47 @@ A surface may adapt its layout, but it may not create a different Recurrsive ide
 - A visual change is not complete until the relevant component states, mobile behavior, keyboard access and contrast are checked.
 - Marketing screenshots and claims must come from a verified product build.
 - The brand guide changes when the system changes; do not let the guide and implementation drift.
+
+## 12. Another name
+
+The name may change. It is said once, with the company, the domain and the
+repository (packages/core/src/product.ts), and the rest follows from it: the
+command, the folder in a project, the ignore file and its comment, the
+packages, the start of every setting and header, the addresses an agent
+reads. Code reads it from there, and a test refuses it written anywhere else.
+A package of the workspace is imported by a neutral name (`#core`), and the
+manifest's `imports` says once which package that is. What cannot read the
+name (documents, manifests, workflows, compose files) is rewritten by one
+command:
+
+```bash
+node scripts/rename.mjs --name "Another Name" --domain another.com --repository owner/another
+pnpm install && pnpm turbo run build typecheck lint test
+```
+
+`--company` and `--id` (the one word it goes by; the name in small letters
+unless said) are optional, `--dry` only counts, and what is not said stays as
+it is. For a name that is a word of the language (Compass), say an `--id` that
+is not (`compasshq`): the word stands in other sentences too. The changelog, the roadmap and dated reviews keep the name they were
+written with.
+
+What a command in the repository cannot do, in this order:
+
+1. **The mark**: it says what the name says (section 1). Decide whether it
+   still does; `packages/brand/mark.svg` is the one source.
+2. **Outside**: the domain and its DNS, the GitHub repository, the npm
+   organization and the image registry, the project on EasyPanel, the
+   trademark check. An address people have should lead to the new one.
+3. **Settings of a server that runs**: those that start with the name have
+   the new start. Give the server both before the new image, and take the old
+   ones away after it.
+4. **What a server keeps** is never named after the product, so its database,
+   graphs and backups are read as they are. With compose.yaml, the project's
+   name is part of the volumes': go on with
+   `docker compose --project-name <the name it had>`.
+5. **What people keep**: the folder in their repositories, its ignore file
+   and comments, and the sign-in at home have the new name. While nobody
+   outside uses the product, nothing reads the old one; from the first user
+   on, a rename needs both read for a time, built first.
+6. **Pictures** that show the product: `node apps/website/scripts/screens.mjs`,
+   after the dashboard has the name.

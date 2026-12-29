@@ -5,7 +5,7 @@
  * rule's stated precision is brought to these counts (rules/index.ts).
  */
 
-import type { Judged } from '@recurrsive/core';
+import type { Judged } from '#core';
 
 export const JUDGED: Readonly<Record<string, Judged>> = {
   'ai.llm-call-unhandled': { true_positive: 0, false_positive: 0, debatable: 1 },

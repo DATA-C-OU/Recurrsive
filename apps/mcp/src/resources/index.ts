@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/mcp/resources
+ * @module mcp/resources
  *
  * Barrel export for MCP resource registrations.
  *
@@ -8,14 +8,14 @@
 
 import type { McpServer } from '@modelcontextprotocol/server';
 import { registerReportResources } from './reports.js';
-import type { ToolRole } from '@recurrsive/tools';
-import { registerServerResources } from '@recurrsive/tools/mcp';
+import type { ToolRole } from '#tools';
+import { registerServerResources } from '#tools/mcp';
 
 /**
  * Register all MCP resources with the server.
  *
  * @param server - The MCP server instance to register resources on.
- * @param may - Which roles' resources of the Recurrsive server are offered.
+ * @param may - Which roles' resources of the server are offered.
  */
 export function registerResources(server: McpServer, may: (role: ToolRole) => boolean): void {
   registerReportResources(server);

@@ -1,5 +1,5 @@
 /**
- * `recurrsive ask`, and the project a command is about when nobody names one.
+ * `ask`, and the project a command is about when nobody names one.
  * The API's answers are those of the real server's shapes; the repository is
  * a real one.
  */
@@ -12,6 +12,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { inTerminal } from '../../commands/ask.js';
 import { startFakeApi, type FakeApi } from '../helpers/fake-api.js';
 import { runCli } from '../helpers/run-cli.js';
+import { PRODUCT } from '#core';
 
 let api: FakeApi;
 let here = '';
@@ -26,11 +27,11 @@ const events = (message: object): string => [
 beforeAll(async () => { api = await startFakeApi(); });
 afterAll(() => api.close());
 beforeEach(async () => {
-  here = await mkdtemp(join(tmpdir(), 'recurrsive-here-'));
-  vi.stubEnv('RECURRSIVE_CONFIG_DIR', join(here, '.config'));
-  vi.stubEnv('RECURRSIVE_API_URL', api.url);
-  vi.stubEnv('RECURRSIVE_API_KEY', 'rk_x');
-  vi.stubEnv('RECURRSIVE_PROJECT', undefined);
+  here = await mkdtemp(join(tmpdir(), 'here-'));
+  vi.stubEnv(PRODUCT.setting('CONFIG_DIR'), join(here, '.config'));
+  vi.stubEnv(PRODUCT.setting('API_URL'), api.url);
+  vi.stubEnv(PRODUCT.setting('API_KEY'), 'rk_x');
+  vi.stubEnv(PRODUCT.setting('PROJECT'), undefined);
   told = '';
   vi.spyOn(process.stderr, 'write').mockImplementation((text) => { told += String(text); return true; });
   api.requests.length = 0;
@@ -45,7 +46,7 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
-  delete process.env['RECURRSIVE_PROJECT'];
+  delete process.env[PRODUCT.setting('PROJECT')];
   await rm(here, { recursive: true, force: true });
 });
 
@@ -55,7 +56,7 @@ const repository = (origin: string, branch = 'main'): void => {
 };
 const asked = () => api.requests.find((r) => r.path === '/api/v1/ask')?.body;
 
-describe('recurrsive ask', () => {
+describe('ask', () => {
   it('asks about the repository it is run in, says what is looked up, and shows the answer with where its links lead', async () => {
     repository('git@github.com:Acme/Web.git');
     api.on('POST /api/v1/ask', { contentType: 'text/event-stream', body: events({}) });

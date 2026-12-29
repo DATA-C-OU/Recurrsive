@@ -1,13 +1,19 @@
 /**
- * Asking a Recurrsive server, whatever carries the request: over the network
+ * Asking a server, whatever carries the request: over the network
  * from a person's computer (`machine.ts`), or inside the server itself, for
  * what acts for a person there. Every answer is a `{ data: … }` envelope,
  * lists with their `total`; a refusal is an {@link ApiError} with the
  * server's own words, no answer an {@link ApiConnectionError}.
  */
 
-/** Which credentials a request has: a variable of the environment, what `recurrsive login` kept, or none. */
-export type AuthSource = 'RECURRSIVE_API_KEY' | 'RECURRSIVE_API_TOKEN' | 'login' | 'none';
+import { PRODUCT } from '#core';
+
+/** Which credentials a request has: a variable of the environment, what `login` kept, or none. */
+export type AuthSource = 'key' | 'token' | 'login' | 'none';
+
+/** Where credentials came from, as a message names it: a variable by its whole name. */
+export const sourceSaid = (source: AuthSource): string =>
+  (source === 'key' ? PRODUCT.setting('API_KEY') : source === 'token' ? PRODUCT.setting('API_TOKEN') : source);
 
 /** One request to the server, its path with the project it is about. */
 export interface ServerRequest {
@@ -70,7 +76,7 @@ export class ApiConnectionError extends Error {
     /** It was reached, and said nothing for too long. */
     public readonly slow: boolean,
   ) {
-    super(`Could not reach the Recurrsive server at ${address}: ${reason}`);
+    super(`Could not reach the ${PRODUCT.name} server at ${address}: ${reason}`);
     this.name = 'ApiConnectionError';
   }
 }

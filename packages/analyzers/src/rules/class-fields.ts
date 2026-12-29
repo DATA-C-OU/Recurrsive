@@ -8,8 +8,8 @@
  * costs no more than the names that are read.
  */
 
-import { ANY_NAME, isItem } from '@recurrsive/core';
-import type { SymbolFact } from '@recurrsive/core';
+import { ANY_NAME, isItem } from '#core';
+import type { SymbolFact } from '#core';
 import type { GraphNode } from './call-graph.js';
 import type { FactIndex } from './framework.js';
 

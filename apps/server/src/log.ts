@@ -1,11 +1,11 @@
 /**
- * @module @recurrsive/server/log
+ * @module server/log
  *
  * The server's log, and its end. Lines are written to standard output
  * without holding a request for them; so that the last ones are not lost,
  * the logger writes what is left when the process exits, and there it
  * retries a write it cannot make for ever: a server whose log is piped to a
- * reader that has gone (`recurrsive-server | pino-pretty`, and one Ctrl-C
+ * reader that has gone (`server | pino-pretty`, and one Ctrl-C
  * for both) closed everything and then never exited. The server ends its log
  * itself, through the event loop and within a bound, before it exits: what
  * can be written is, and what cannot does not hold the process.

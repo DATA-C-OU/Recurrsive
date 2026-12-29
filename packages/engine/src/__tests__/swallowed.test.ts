@@ -15,7 +15,7 @@ let dir = '';
 let lines: number[] = [];
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-swallowed-'));
+  dir = await mkdtemp(join(tmpdir(), 'swallowed-'));
   await mkdir(join(dir, 'src'), { recursive: true });
   await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'swallowed' }));
   await writeFile(join(dir, 'src/db.ts'), [

@@ -10,6 +10,7 @@ import SystemMapPage from '../../app/projects/[project]/system-map/page';
 import { answerProjects, renderProjectPage } from '../project-page';
 import { fetchMock, jsonResponse } from '../fixtures';
 import type { SystemMap } from '@/lib/api';
+import { PRODUCT } from '@/lib/product';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ana', role: 'analyst' }, loading: false }) }));
 
@@ -80,6 +81,6 @@ describe('the map of a project', () => {
     expect(await screen.findByText('No map of this project')).toBeInTheDocument();
     serve({ ...MAP, unread: 40 });
     renderProjectPage(<SystemMapPage />, '/system-map');
-    expect(await screen.findByText('40 source files in languages whose imports Recurrsive does not read are not on the map.')).toBeInTheDocument();
+    expect(await screen.findByText(`40 source files in languages whose imports ${PRODUCT.name} does not read are not on the map.`)).toBeInTheDocument();
   });
 });

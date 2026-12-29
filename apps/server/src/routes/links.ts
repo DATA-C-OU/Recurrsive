@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/links
+ * @module server/routes/links
  *
  * The one way in for people (`middleware/links.ts`): an admin invites an
  * address, or makes a link to a new password for an account; whoever holds
@@ -7,7 +7,7 @@
  */
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { createLogger } from '@recurrsive/core';
+import { createLogger } from '#core';
 import { authMiddleware, issueSessionToken, type AuthUser } from '../middleware/auth.js';
 import { hasExpired, inviteToJoin, linkAddress, LinkError, linkToNewPassword, listInvitations, openLink, useLink, withdrawInvitation, type JoinLink } from '../middleware/links.js';
 import { clearFailures } from '../middleware/login-throttle.js';

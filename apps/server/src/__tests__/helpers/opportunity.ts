@@ -1,6 +1,6 @@
 /** An opportunity as the product keeps one, whole: a test says only what it is about. */
 
-import { OpportunitySchema, type Opportunity } from '@recurrsive/core';
+import { OpportunitySchema, type Opportunity } from '#core';
 
 export function opportunityOf(said: Partial<Opportunity> = {}): Opportunity {
   return OpportunitySchema.parse({

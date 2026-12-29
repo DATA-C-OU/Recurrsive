@@ -20,7 +20,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // We retrieve the mock graph client via the createGraphClient mock's return value.
 
 // the graph client is replaced; what the package computes without one is the real thing
-vi.mock('@recurrsive/graph', async (importOriginal) => ({
+vi.mock('#graph', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createGraphClient: vi.fn().mockResolvedValue({
     dispose: vi.fn().mockResolvedValue(undefined),
@@ -39,7 +39,7 @@ vi.mock('@recurrsive/graph', async (importOriginal) => ({
   }),
 }));
 
-vi.mock('@recurrsive/opportunities', () => ({
+vi.mock('#opportunities', () => ({
   OpportunityManager: vi.fn(function () { return {
     list: vi.fn().mockReturnValue([]),
     get: vi.fn(),
@@ -47,18 +47,18 @@ vi.mock('@recurrsive/opportunities', () => ({
   }; }),
 }));
 
-vi.mock('@recurrsive/analyzers', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@recurrsive/analyzers')>()),
+vi.mock('#analyzers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#analyzers')>()),
   createDefaultAnalyzers: vi.fn().mockReturnValue([]),
 }));
 
-vi.mock('@recurrsive/reasoning', () => ({
+vi.mock('#reasoning', () => ({
   ReasoningEngine: vi.fn(),
 }));
 
 // The real module, with the logger silenced and the clock and IDs fixed
-vi.mock('@recurrsive/core', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@recurrsive/core')>()),
+vi.mock('#core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#core')>()),
   createLogger: vi.fn(() => ({
     info: vi.fn(),
     warn: vi.fn(),
@@ -139,7 +139,7 @@ describe('ServerState', () => {
     });
 
     it('creates graph client during initialization', async () => {
-      const { createGraphClient } = await import('@recurrsive/graph');
+      const { createGraphClient } = await import('#graph');
       await serverState.initialize('/tmp/test-project');
       expect(createGraphClient).toHaveBeenCalledWith(
         expect.objectContaining({

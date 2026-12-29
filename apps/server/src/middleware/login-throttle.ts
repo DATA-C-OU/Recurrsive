@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/middleware/login-throttle
+ * @module server/middleware/login-throttle
  *
  * Limits password guessing: at `POST /api/v1/auth/login`, and for the
  * current password `PUT /api/v1/auth/change-password` asks for. Failed

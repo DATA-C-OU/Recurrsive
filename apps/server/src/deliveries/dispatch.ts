@@ -17,8 +17,8 @@
  * delivery is logged.
  */
 
-import { createLogger, type Opportunity } from '@recurrsive/core';
-import { isOutcomeKind, isRecountCause, type Outcome } from '@recurrsive/opportunities';
+import { createLogger, type Opportunity } from '#core';
+import { isOutcomeKind, isRecountCause, type Outcome } from '#opportunities';
 import { onServerEvent, type WSEvent } from '../events/bus.js';
 import { projects } from '../project-states.js';
 import { findProject } from '../project-records.js';

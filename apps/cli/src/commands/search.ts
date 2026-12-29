@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/cli/commands/search
+ * @module cli/commands/search
  *
- * `recurrsive search <query>` — Search the knowledge graph.
+ * `search <query>` — Search the knowledge graph.
  *
  * The graph's own search: entities whose name, qualified name or
  * description contains a term of the query, the closest first.
@@ -10,7 +10,7 @@
  */
 
 import type { Command } from 'commander';
-import type { ExtendedGraphClient } from '@recurrsive/graph';
+import type { ExtendedGraphClient } from '#graph';
 import { loadConfig } from '../config/loader.js';
 import { openProjectGraph, outputDirOf } from '../local/analysis-output.js';
 import {
@@ -23,6 +23,7 @@ import {
   table,
 } from '../output/terminal.js';
 import { wholeNumber } from '../options.js';
+import { PRODUCT } from '#core';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -87,7 +88,7 @@ export function registerSearchCommand(program: Command): void {
           const result = await getGraphClient();
           client = result.client;
           if (!client) {
-            error('No knowledge graph found. Run `recurrsive analyze` first.');
+            error(`No knowledge graph found. Run \`${PRODUCT.command} analyze\` first.`);
             process.exitCode = 1;
             return;
           }

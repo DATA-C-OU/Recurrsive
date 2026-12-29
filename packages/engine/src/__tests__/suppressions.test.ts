@@ -1,6 +1,6 @@
 /**
- * Suppressions written in the repository: inline `recurrsive-ignore` comments
- * and `.recurrsiveignore`, parsed and applied by the real pipeline on a real
+ * Suppressions written in the repository: inline ignore comments
+ * and the ignore file, parsed and applied by the real pipeline on a real
  * project directory.
  */
 
@@ -9,18 +9,19 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { analyzeProject, extractInlineSuppressions, parseIgnoreFile } from '../index.js';
+import { PRODUCT } from '#core';
 
 describe('extractInlineSuppressions', () => {
   it('after code covers its own line; alone, the next line of code', () => {
     const src = [
-      'const a = Math.random(); // recurrsive-ignore security.insecure-random-token -- display jitter, not a secret',
-      '// recurrsive-ignore security.insecure-random-token, reliability.swallowed-error -- shuffle for a demo',
+      `const a = Math.random(); // ${PRODUCT.ignoreMarker} security.insecure-random-token -- display jitter, not a secret`,
+      `// ${PRODUCT.ignoreMarker} security.insecure-random-token, reliability.swallowed-error -- shuffle for a demo`,
       '',
       '/**',
       ' * comment lines are skipped',
       ' */',
       'const b = Math.random();',
-      'x = 1  # recurrsive-ignore * -- generated fixture',
+      `x = 1  # ${PRODUCT.ignoreMarker} * -- generated fixture`,
     ].join('\n');
     const { suppressions, invalid } = extractInlineSuppressions('src/a.ts', src);
     expect(invalid).toEqual([]);
@@ -33,12 +34,12 @@ describe('extractInlineSuppressions', () => {
 
   it('a marker inside a string, template or JSX text is text, not a suppression', () => {
     const src = [
-      "const example = 'f(); // recurrsive-ignore security.insecure-random-token -- in a string';",
+      `const example = 'f(); // ${PRODUCT.ignoreMarker} security.insecure-random-token -- in a string';`,
       'const lines = `',
-      '// recurrsive-ignore -- inside a template literal',
+      `// ${PRODUCT.ignoreMarker} -- inside a template literal`,
       '`;',
-      'const el = <p>see # recurrsive-ignore docs</p>;',
-      'const real = Math.random(); // recurrsive-ignore security.insecure-random-token -- display jitter',
+      `const el = <p>see # ${PRODUCT.ignoreMarker} docs</p>;`,
+      `const real = Math.random(); // ${PRODUCT.ignoreMarker} security.insecure-random-token -- display jitter`,
     ].join('\n');
     const { suppressions, invalid } = extractInlineSuppressions('src/fixtures.tsx', src);
     expect(invalid).toEqual([]);
@@ -46,7 +47,7 @@ describe('extractInlineSuppressions', () => {
   });
 
   it('a suppression without a reason or a rule is reported, not applied', () => {
-    const { suppressions, invalid } = extractInlineSuppressions('src/b.ts', 'f(); // recurrsive-ignore security.x\ng(); // recurrsive-ignore -- why\n// recurrsive-ignore a.b -- at the end');
+    const { suppressions, invalid } = extractInlineSuppressions('src/b.ts', `f(); // ${PRODUCT.ignoreMarker} security.x\ng(); // ${PRODUCT.ignoreMarker} -- why\n// ${PRODUCT.ignoreMarker} a.b -- at the end`);
     expect(suppressions).toEqual([]);
     expect(invalid.map((i) => i.problem)).toEqual([
       expect.stringMatching(/Give the reason/),
@@ -56,7 +57,7 @@ describe('extractInlineSuppressions', () => {
   });
 
   it('a mention in a string, a regular expression or prose is not a suppression', () => {
-    const src = "const MARKER = /(\\/\\/+)[ \\t]*recurrsive-ignore\\b/;\nconst doc = 'write `recurrsive-ignore <rule> -- why`';";
+    const src = `const MARKER = /(\\/\\/+)[ \\t]*${PRODUCT.ignoreMarker}\\b/;\nconst doc = 'write \`${PRODUCT.ignoreMarker} <rule> -- why\`';`;
     expect(extractInlineSuppressions('src/c.ts', src)).toEqual({ suppressions: [], invalid: [] });
   });
 });
@@ -64,7 +65,7 @@ describe('extractInlineSuppressions', () => {
 describe('parseIgnoreFile', () => {
   it('reads rules, a path pattern and a reason per line', () => {
     const { suppressions, invalid } = parseIgnoreFile('# comment\n\ndependency.version-drift apps/legacy/** -- frozen, replaced next quarter\nux.x examples/\n');
-    expect(suppressions).toEqual([{ rules: ['dependency.version-drift'], reason: 'frozen, replaced next quarter', loc: { file: '.recurrsiveignore', line: 3, column: 1 }, scope: { kind: 'path', pattern: 'apps/legacy/**' } }]);
+    expect(suppressions).toEqual([{ rules: ['dependency.version-drift'], reason: 'frozen, replaced next quarter', loc: { file: PRODUCT.ignoreFile, line: 3, column: 1 }, scope: { kind: 'path', pattern: 'apps/legacy/**' } }]);
     expect(invalid[0]).toMatchObject({ loc: { line: 4 }, problem: expect.stringMatching(/Give the reason/) });
   });
 });
@@ -72,21 +73,21 @@ describe('parseIgnoreFile', () => {
 describe('suppressions in an analysis', () => {
   let dir = '';
   beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'recurrsive-suppress-'));
+    dir = await mkdtemp(join(tmpdir(), 'suppress-'));
     await mkdir(join(dir, 'src'), { recursive: true });
     await mkdir(join(dir, 'legacy'), { recursive: true });
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'suppressed-app', private: true }));
     await writeFile(join(dir, 'src', 'tokens.ts'), [
       'export const sessionToken = Math.random().toString(36);',
-      '// recurrsive-ignore security.insecure-random-token -- cache-busting suffix, not a credential',
+      `// ${PRODUCT.ignoreMarker} security.insecure-random-token -- cache-busting suffix, not a credential`,
       'export const bustToken = Math.random().toString(36);',
-      '// recurrsive-ignore security.insecure-random-token -- stale: nothing here any more',
+      `// ${PRODUCT.ignoreMarker} security.insecure-random-token -- stale: nothing here any more`,
       'export const nothing = 1;',
-      '// recurrsive-ignore no.such-rule -- typo in the rule id',
+      `// ${PRODUCT.ignoreMarker} no.such-rule -- typo in the rule id`,
       'export const other = 2;',
     ].join('\n'));
     await writeFile(join(dir, 'legacy', 'token.ts'), 'export const demoToken = Math.random().toString(36);\n');
-    await writeFile(join(dir, '.recurrsiveignore'), 'security.insecure-random-token legacy/ -- frozen module, removed next release\n');
+    await writeFile(join(dir, PRODUCT.ignoreFile), 'security.insecure-random-token legacy/ -- frozen module, removed next release\n');
   });
   afterAll(() => rm(dir, { recursive: true, force: true }));
 
@@ -95,7 +96,7 @@ describe('suppressions in an analysis', () => {
     const tokens = run.findings.filter((f) => f.metadata?.['rule_id'] === 'security.insecure-random-token');
     expect(tokens.flatMap((f) => f.locations.map((l) => `${l.file}:${l.start_line}`))).toEqual(['src/tokens.ts:1']);
     expect(run.suppressions.applied.map((a) => [a.file, a.line, a.by, a.reason]).sort()).toEqual([
-      ['legacy/token.ts', 1, '.recurrsiveignore:1', 'frozen module, removed next release'],
+      ['legacy/token.ts', 1, `${PRODUCT.ignoreFile}:1`, 'frozen module, removed next release'],
       ['src/tokens.ts', 3, 'src/tokens.ts:2', 'cache-busting suffix, not a credential'],
     ]);
     expect(run.suppressions.unused.map((u) => u.loc.line)).toEqual([4]);

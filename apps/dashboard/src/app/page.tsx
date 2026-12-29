@@ -25,6 +25,7 @@ import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { formatCount, plural } from '@/lib/format';
+import { PRODUCT } from '@/lib/product';
 
 /** How many projects need someone, before the list says which and why. */
 function InAll({ list }: { list: readonly Project[] }) {
@@ -49,7 +50,7 @@ function BeforeTheFirst({ isAdmin }: { isAdmin: boolean }) {
 }
 
 /**
- * Projects another version of Recurrsive analyzed show what that version
+ * Projects another version of the product analyzed show what that version
  * found, and nobody analyzes them again unless a person does: one press asks
  * for all of them, or, for an admin whose workspace leaves it to people,
  * hands it to the server for good. Those that stay current are no news.
@@ -103,7 +104,7 @@ function OutOfDate({ list, waits, isAdmin, onAsked }: { list: readonly Project[]
       }
     >
       <p>
-        A different version of Recurrsive analyzed {changed.length === 1 ? 'it' : 'them'}.{' '}
+        A different version of {PRODUCT.name} analyzed {changed.length === 1 ? 'it' : 'them'}.{' '}
         {canHandOver && `Kept current, the server analyzes again by itself what is out of date: it looks every ${plural(kept.looks_every_minutes, 'minute')}.`}
       </p>
       {error && <p role="alert" className="mt-1 text-danger">{error}</p>}
@@ -135,7 +136,7 @@ function FirstAnalysis({ onAsked }: { onAsked: () => void }) {
       description={
         hasRole(user?.role, 'analyst') ? (
           <div className="space-y-3 text-left">
-            <p>Paste a repository&apos;s git URL: Recurrsive clones it, analyzes it (usually under a minute) and opens it.</p>
+            <p>Paste a repository&apos;s git URL: {PRODUCT.name} clones it, analyzes it (usually under a minute) and opens it.</p>
             <AnalyzeRepositories
               disabled={status.busy}
               onAsked={(asked, refused) => {

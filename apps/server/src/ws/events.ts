@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/ws/events
+ * @module server/ws/events
  *
  * The event stream's listeners. Every event a project emits (an analysis
  * starting, progressing, finishing or failing; a decision on an opportunity)
@@ -12,14 +12,14 @@
  * signing out, a revoked session or a disabled account ends the stream too.
  *
  * Each open socket holds memory and is written to on every event, so their
- * number is bounded: RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT per account (default
- * 20: a person's tabs, a script or two) and RECURRSIVE_MAX_SOCKETS on the
+ * number is bounded: MAX_SOCKETS_PER_ACCOUNT per account (default
+ * 20: a person's tabs, a script or two) and MAX_SOCKETS on the
  * server (default 1000). One more is closed at once with code 4029 and a
  * reason saying which limit; the others are untouched.
  */
 
 import type { WebSocket } from '@fastify/websocket';
-import { createLogger, nowISO } from '@recurrsive/core';
+import { PRODUCT, createLogger, nowISO } from '#core';
 import type { WSEvent } from '../events/bus.js';
 import { principalIsCurrent, type SocketPrincipal } from './tickets.js';
 import { limit } from '../config/limits.js';
@@ -64,11 +64,11 @@ export function setHeartbeatMs(ms: number): void {
  */
 export function admissionRefusal(principal: SocketPrincipal): string | null {
   const max = limit('maxSockets');
-  if (listeners.size >= max) return `The server has ${max} event stream${max === 1 ? '' : 's'} open, its limit (RECURRSIVE_MAX_SOCKETS); try again later`;
+  if (listeners.size >= max) return `The server has ${max} event stream${max === 1 ? '' : 's'} open, its limit (${PRODUCT.setting('MAX_SOCKETS')}); try again later`;
   const perAccount = limit('maxSocketsPerAccount');
   let mine = 0;
   for (const l of listeners.values()) if (l.principal.userId === principal.userId) mine++;
-  if (mine >= perAccount) return `This account has ${perAccount} event stream${perAccount === 1 ? '' : 's'} open, its limit (RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT); close one first`;
+  if (mine >= perAccount) return `This account has ${perAccount} event stream${perAccount === 1 ? '' : 's'} open, its limit (${PRODUCT.setting('MAX_SOCKETS_PER_ACCOUNT')}); close one first`;
   return null;
 }
 

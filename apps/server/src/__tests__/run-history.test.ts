@@ -1,7 +1,7 @@
 /** What is kept of a project's past (run-history.ts): its runs thinned with age, and a ledger of what was verified that is its own. */
 
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Outcome } from '@recurrsive/opportunities';
+import type { Outcome } from '#opportunities';
 import { addToLedger, keptRuns, ledgerPerProject, MAX_OUTCOMES, outcomesOf, RECENT_RUNS, WEEKS_KEPT } from '../run-history.js';
 import type { AnalysisHistoryEntry } from '../state.js';
 import { store } from '../store.js';

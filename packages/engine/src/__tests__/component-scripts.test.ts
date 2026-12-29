@@ -7,11 +7,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { parsedLanguageNames } from '@recurrsive/core';
+import { parsedLanguageNames } from '#core';
 import { analyzeProject, describeCoverage } from '../index.js';
 
 let root: string;
-beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'recurrsive-components-')); });
+beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'components-')); });
 afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 
 async function analyzed(files: Record<string, string>) {

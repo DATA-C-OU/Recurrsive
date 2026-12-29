@@ -33,7 +33,7 @@
  * when no rule is about it); a finding of any other rule at the same place
  * says something else and does not count. Needs git and the network to fetch
  * (each repository's history without file contents, then the commit's files);
- * run `pnpm --filter @recurrsive/engine build` first. Deterministic: the
+ * run `pnpm --filter engine build` first. Deterministic: the
  * same rules and the same commits give the same numbers (history is read
  * up to each commit, never up to today).
  */
@@ -49,7 +49,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 const out = flag('--out');
-const cache = resolve(flag('--cache') ?? join(tmpdir(), 'recurrsive-precision'));
+const cache = resolve(flag('--cache') ?? join(tmpdir(), 'precision'));
 
 const { analyzeProject } = await import(join(ROOT, 'packages/engine/dist/index.js'));
 const { allRules } = await import(join(ROOT, 'packages/analyzers/dist/index.js'));
@@ -186,7 +186,7 @@ const overall = { true_positive: sum('true_positive', 'flagged'), false_positive
 const addedLater = { true_positive: added.true_positive.flagged, false_positive: added.false_positive.flagged, debatable: added.debatable.flagged, true_positives_missed: added.true_positive.missed };
 const result = {
   measured_at: new Date().toISOString().slice(0, 10),
-  recurrsive_commit: execFileSync('git', ['-C', ROOT, 'rev-parse', 'HEAD']).toString().trim(),
+  product_commit: execFileSync('git', ['-C', ROOT, 'rev-parse', 'HEAD']).toString().trim(),
   overall: { ...overall, precision: overall.true_positive / Math.max(1, overall.true_positive + overall.false_positive), rules_measured: judgedNow.size, true_positives_missed: sum('true_positive', 'missed'), false_positives_removed: sum('false_positive', 'missed') },
   audits: byAudit,
   labelled_by_others_than_the_audit: addedLater,
@@ -226,7 +226,8 @@ if (out) {
  * rule's stated precision is brought to these counts (rules/index.ts).
  */
 
-import type { Judged } from '@recurrsive/core';
+import type { Judged } from '#core';
+import { PRODUCT } from './lib/product.mjs';
 
 export const JUDGED: Readonly<Record<string, Judged>> = {
 ${rows.join('\n')}

@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 import { extractFacts } from '../facts.js';
 
 let root: string;
-beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'recurrsive-api-')); });
+beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'api-')); });
 afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 
 async function factsOf(files: Record<string, string>) {

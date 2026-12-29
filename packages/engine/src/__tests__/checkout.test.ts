@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MAX_EXCERPT_LINES } from '@recurrsive/core';
+import { MAX_EXCERPT_LINES } from '#core';
 import { Checkout, sourceExcerpt } from '../checkout.js';
 
 /** One place's excerpt, as the reasoning step reads it. */

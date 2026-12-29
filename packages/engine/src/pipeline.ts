@@ -21,19 +21,19 @@ import type {
   Relationship,
   RuleFeedback,
   RuleExecutionResult,
-} from '@recurrsive/core';
-import { addUnder, keepCode, nowISO, plural, type CodePlace, type GateRulesInForce, type KeptCode, appendAll, placesShownWith } from '@recurrsive/core';
+} from '#core';
+import { addUnder, keepCode, nowISO, plural, type CodePlace, type GateRulesInForce, type KeptCode, appendAll, placesShownWith } from '#core';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { allRules, ANALYZER_DEFINITIONS, codeRead, createDefaultAnalyzers, notAskedFor, partialEvidence, viewsOf } from '@recurrsive/analyzers';
+import { allRules, ANALYZER_DEFINITIONS, codeRead, createDefaultAnalyzers, notAskedFor, partialEvidence, viewsOf } from '#analyzers';
 import { readCheckoutLines } from './checkout.js';
 import { applySuppressions, type SuppressionResult } from './suppressions.js';
 import { coverageOf, type AnalysisCoverage } from './coverage.js';
 import { FileFactCache } from './fact-cache.js';
 import { decideVulnerabilityLookup, gateRulesOf, projectConfigOf, vulnerabilityChoice } from './project-config.js';
 import { describeLookup, lookupVulnerabilities, osvSource, privateModules, privateScopes, whyThere, type AdvisorySource } from './vulnerabilities.js';
-import { buildOpportunities, rankOpportunities } from '@recurrsive/opportunities';
-import type { ImpactEstimator, ReconcileScope } from '@recurrsive/opportunities';
+import { buildOpportunities, rankOpportunities } from '#opportunities';
+import type { ImpactEstimator, ReconcileScope } from '#opportunities';
 import { extractFacts } from './facts.js';
 import type { ExtractOptions } from './facts.js';
 import { factsToGraph } from './graph.js';
@@ -292,7 +292,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     }
   }
 
-  // Locations the team accepted on purpose (recurrsive-ignore comments, .recurrsiveignore)
+  // Locations the team accepted on purpose (ignore comments, the ignore file)
   const suppressed = applySuppressions(findings, facts.suppressions, facts.invalidSuppressions, new Set(allRules().map((r) => r.id)));
   findings.length = 0;
   appendAll(findings, suppressed.findings);

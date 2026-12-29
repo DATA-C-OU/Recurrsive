@@ -16,12 +16,13 @@ vi.hoisted(() => {
   process.env['OUTBOUND_ALLOW_PRIVATE'] = 'true'; // the git server listens on 127.0.0.1
 });
 
-import type { FindingReading } from '@recurrsive/core';
+import type { FindingReading } from '#core';
 import { createServer } from '../index.js';
 import { projects } from '../project-states.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 let app: FastifyInstance;
 let git: GitServer;
@@ -117,9 +118,9 @@ beforeAll(async () => {
     });
   });
   await new Promise<void>((r) => model.listen(0, '127.0.0.1', r));
-  process.env['RECURRSIVE_LLM_PROVIDER'] = 'anthropic';
-  process.env['RECURRSIVE_LLM_BASE_URL'] = `http://127.0.0.1:${(model.address() as AddressInfo).port}`;
-  process.env['RECURRSIVE_LLM_API_KEY'] = 'test-key';
+  process.env[PRODUCT.setting('LLM_PROVIDER')] = 'anthropic';
+  process.env[PRODUCT.setting('LLM_BASE_URL')] = `http://127.0.0.1:${(model.address() as AddressInfo).port}`;
+  process.env[PRODUCT.setting('LLM_API_KEY')] = 'test-key';
 
   git = await startGitServer({
     'src/token.ts': 'export const token = Math.random().toString(36);\n',
@@ -139,9 +140,9 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  delete process.env['RECURRSIVE_LLM_API_KEY'];
-  delete process.env['RECURRSIVE_LLM_BASE_URL'];
-  delete process.env['RECURRSIVE_LLM_PROVIDER'];
+  delete process.env[PRODUCT.setting('LLM_API_KEY')];
+  delete process.env[PRODUCT.setting('LLM_BASE_URL')];
+  delete process.env[PRODUCT.setting('LLM_PROVIDER')];
   await app.close();
   await git.close();
   model.closeAllConnections();
@@ -272,13 +273,13 @@ describe('the explanation step of an analysis', () => {
   });
 
   it('without a key the run records why nothing was explained', async () => {
-    const key = process.env['RECURRSIVE_LLM_API_KEY'];
-    delete process.env['RECURRSIVE_LLM_API_KEY'];
+    const key = process.env[PRODUCT.setting('LLM_API_KEY')];
+    delete process.env[PRODUCT.setting('LLM_API_KEY')];
     try {
       const none = await analyze(true);
-      expect(none.run).toMatchObject({ status: 'success', explanations: { requested: true, explained: 0, error: 'RECURRSIVE_LLM_API_KEY is not set' } });
+      expect(none.run).toMatchObject({ status: 'success', explanations: { requested: true, explained: 0, error: `${PRODUCT.setting('LLM_API_KEY')} is not set` } });
     } finally {
-      process.env['RECURRSIVE_LLM_API_KEY'] = key;
+      process.env[PRODUCT.setting('LLM_API_KEY')] = key;
     }
   });
 

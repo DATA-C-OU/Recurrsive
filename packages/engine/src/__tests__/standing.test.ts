@@ -1,9 +1,9 @@
 /** Where a project stands, from its inbox, and the order that puts first the one that needs someone most. */
 
 import { describe, expect, it } from 'vitest';
-import type { InboxItem, InboxSectionKey } from '@recurrsive/opportunities';
-import { INBOX_SECTIONS } from '@recurrsive/opportunities';
-import type { Opportunity } from '@recurrsive/core';
+import type { InboxItem, InboxSectionKey } from '#opportunities';
+import { INBOX_SECTIONS } from '#opportunities';
+import type { Opportunity } from '#core';
 import { byNeed, foundByRule, standingOf, type ProjectInbox } from '../inbox.js';
 
 const item = (id: string, action: InboxItem['action']): InboxItem => ({

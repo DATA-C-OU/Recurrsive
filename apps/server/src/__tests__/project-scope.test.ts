@@ -21,6 +21,7 @@ import { onServerEvent, type WSEvent } from '../events/bus.js';
 import { projects } from '../project-states.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually, waitWhile } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 let app: FastifyInstance;
 let dirA = '';
@@ -53,14 +54,14 @@ async function opportunityIds(project?: string): Promise<string[]> {
 }
 
 beforeAll(async () => {
-  dirA = await mkdtemp(join(tmpdir(), 'recurrsive-scope-a-'));
-  dirB = await mkdtemp(join(tmpdir(), 'recurrsive-scope-b-'));
+  dirA = await mkdtemp(join(tmpdir(), 'scope-a-'));
+  dirB = await mkdtemp(join(tmpdir(), 'scope-b-'));
   await cp(FIXTURE, dirA, { recursive: true });
   await cp(FIXTURE, dirB, { recursive: true });
   // B differs from A: its token generation is already fixed
   const file = join(dirB, 'src/server.ts');
   await writeFile(file, (await readFile(file, 'utf8')).replace('Math.random().toString(36)', 'crypto.randomUUID()'));
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
   stopListening = onServerEvent((e) => events.push(e));
@@ -194,7 +195,7 @@ describe('several projects on one server', () => {
   });
 
   it('several are analyzed by asking for each: each says where it stands in line, and a failure is on its project until one completes', async () => {
-    const gone = await mkdtemp(join(tmpdir(), 'recurrsive-scope-gone-'));
+    const gone = await mkdtemp(join(tmpdir(), 'scope-gone-'));
     await writeFile(join(gone, 'a.ts'), 'export const a = 1;\n');
     const C = (await app.inject({ method: 'POST', url: '/api/v1/projects', headers: auth, payload: { name: 'gone', repository: gone } })).json().data as Project;
     const ask = async (project: string) => (await app.inject({ method: 'POST', url: `/api/v1/analyze?project=${project}`, headers: auth })).json() as { project: { id: string }; status: { waiting: { ahead: number } | null } };

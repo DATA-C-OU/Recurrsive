@@ -1,13 +1,13 @@
 /**
- * @module @recurrsive/server/report
+ * @module server/report
  *
  * What the server knows of a project's latest analysis, as the input of the
- * one report (`generateReport` in `@recurrsive/presentation`). Every route
+ * one report (`generateReport` in `presentation`). Every route
  * that renders a report or an export of an analysis (reports, exports,
  * schedules) builds it here, so they all say the same things.
  */
 
-import type { ReportInput } from '@recurrsive/presentation';
+import type { ReportInput } from '#presentation';
 import { findProject } from './project-records.js';
 import type { ServerState } from './state.js';
 

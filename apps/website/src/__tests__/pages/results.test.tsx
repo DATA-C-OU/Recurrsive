@@ -6,7 +6,7 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ANALYZER_DEFINITIONS, examplesOf as shownOf, languagesRead } from '@recurrsive/analyzers';
+import { ANALYZER_DEFINITIONS, examplesOf as shownOf, languagesRead } from '#analyzers';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -19,6 +19,7 @@ import { RulePage } from '@/components/RulePage';
 import { PAGES, rulePageOf } from '@/lib/pages';
 import { ANALYZERS, EXAMPLE, examplesOf, PROJECTS, REVIEWED, RULES } from '@/lib/results';
 import { drawnPage } from '@/lib/twins';
+import { PRODUCT } from '@/lib/product';
 
 const AGAIN = 'run `pnpm build`, then apps/website/scripts/references.mjs and results.mjs';
 const PUBLIC = join(__dirname, '../../../public');
@@ -53,7 +54,7 @@ describe('what the site shows of the product', () => {
   });
 
   it('names no project but training ones and its own: a finding about anybody else\'s code is not ours to publish', () => {
-    expect(PROJECTS.map((p) => p.name).sort()).toEqual(['Go Test Bench', 'OWASP Juice Shop', 'OWASP NodeGoat', 'PyGoat', 'Recurrsive']);
+    expect(new Set(PROJECTS.map((p) => p.name))).toEqual(new Set(['Go Test Bench', 'OWASP Juice Shop', 'OWASP NodeGoat', 'PyGoat', PRODUCT.name]));
   });
 
   it('has the files its pages lead to', () => {
@@ -124,7 +125,7 @@ describe('what the site shows of the product', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(page.rule.title);
     expect(screen.getAllByRole('region', { name: /^The change to / }).length).toBeGreaterThan(0);
     expect(screen.getByRole('region', { name: 'Its history, when it is found' })).toHaveTextContent('commits');
-    expect(document.body).toHaveTextContent('recurrsive-ignore architecture.hotspot -- the reason');
+    expect(document.body).toHaveTextContent(`${PRODUCT.ignoreMarker} architecture.hotspot -- the reason`);
     expect(screen.getAllByRole('link', { name: 'Rules' }).map((a) => a.getAttribute('href'))).toContain('/docs/rules');
   });
 

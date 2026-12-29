@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/cli/commands/fix
+ * @module cli/commands/fix
  *
- * `recurrsive fix`: a fix of one case of an opportunity, written by the
+ * `fix`: a fix of one case of an opportunity, written by the
  * language model you configured and proven by the rules. The model is shown
  * the files of the case and how the rest of the project does the same thing;
  * what it writes is made on a copy of the commit
@@ -18,11 +18,11 @@
 
 import { join } from 'node:path';
 import type { Command } from 'commander';
-import { exampleFor } from '@recurrsive/analyzers';
-import { CHECK_YOURSELF, placeName, plural, type Opportunity } from '@recurrsive/core';
-import { git, gitLine, readStoredCode, sidesKeptIn, userFactCacheFile } from '@recurrsive/engine';
-import { casesOf, ruleOf, type OpportunityCase } from '@recurrsive/opportunities';
-import { llmFromEnvironment, whyNoFix, whyNoFixOf, writeFixAt, type FixStage, type LLMAdapter, type WrittenFix } from '@recurrsive/reasoning';
+import { exampleFor } from '#analyzers';
+import { PRODUCT, CHECK_YOURSELF, placeName, plural, type Opportunity } from '#core';
+import { git, gitLine, readStoredCode, sidesKeptIn, userFactCacheFile } from '#engine';
+import { casesOf, ruleOf, type OpportunityCase } from '#opportunities';
+import { llmFromEnvironment, whyNoFix, whyNoFixOf, writeFixAt, type FixStage, type LLMAdapter, type WrittenFix } from '#reasoning';
 import { loadConfig } from '../config/loader.js';
 import { loadOpportunityManager, outputDirOf, readAnalysisSummary, readFindings } from '../local/analysis-output.js';
 import { wholeNumber } from '../options.js';
@@ -68,7 +68,7 @@ function printFix(fix: WrittenFix, o: Opportunity, { asked, applied }: { asked: 
     if (!fix.applies) console.log(dim('  A credential in these lines is redacted, so what is printed is no patch.'));
   }
   console.log('');
-  if (applied) success('Made in your working tree. Run the project\'s tests, then `recurrsive analyze` after you commit: it records the fix as verified.');
+  if (applied) success(`Made in your working tree. Run the project's tests, then \`${PRODUCT.command} analyze\` after you commit: it records the fix as verified.`);
   else if (asked && !fix.proven) warning('It was not made: only a change the rules proved is.');
 }
 
@@ -88,14 +88,14 @@ async function whatToFix(ref: string, asked: number | undefined): Promise<ToFix 
   const { config, projectRoot: root } = await loadConfig();
   const outputDir = outputDirOf(config, root);
   const [manager, summary] = [await loadOpportunityManager(outputDir), await readAnalysisSummary(outputDir)];
-  if (!manager || !summary) return 'There is no analysis to fix anything of. Run `recurrsive analyze` first.';
+  if (!manager || !summary) return `There is no analysis to fix anything of. Run \`${PRODUCT.command} analyze\` first.`;
   const found = idOf(manager, ref);
   if ('problem' in found) return found.problem;
   const opportunity = manager.get(found.id)!;
   const { steps, cases } = casesOf(opportunity, (await readFindings(outputDir)) ?? [], { kept: await readStoredCode(outputDir), commit: summary.commit });
   const its = whyNoFix(opportunity, steps) ?? chosenCase(cases, asked);
   if (typeof its === 'string') return its;
-  if (!summary.commit) return 'It was analyzed without a commit, and a fix is proven on the files of one: commit, and run `recurrsive analyze` again.';
+  if (!summary.commit) return `It was analyzed without a commit, and a fix is proven on the files of one: commit, and run \`${PRODUCT.command} analyze\` again.`;
   const { ids: analyzerIds } = selectAnalyzers(undefined, config.analyzers.enabled, config.analyzers.disabled);
   return { root, commit: summary.commit, opportunity, its, analyze: { factCacheFile: userFactCacheFile(root), ...(analyzerIds ? { analyzerIds } : {}) }, sides: join(outputDir, 'commits') };
 }
@@ -107,7 +107,7 @@ async function makeIt({ root, commit }: ToFix, patch: string): Promise<boolean> 
     return true;
   } catch {
     const moved = (await gitLine(root, ['rev-parse', 'HEAD']).catch(() => commit)) !== commit;
-    warning(`The working tree is not as it was at ${commit.slice(0, 10)} where the change goes, so it was not made.${moved ? ' The branch has moved since the analysis: run `recurrsive analyze` again.' : ''}`);
+    warning(`The working tree is not as it was at ${commit.slice(0, 10)} where the change goes, so it was not made.${moved ? ` The branch has moved since the analysis: run \`${PRODUCT.command} analyze\` again.` : ''}`);
     return false;
   }
 }
@@ -126,9 +126,9 @@ async function writeIt(toFix: ToFix, adapter: LLMAdapter, { apply, quiet }: { ap
 export function registerFixCommand(program: Command): void {
   program
     .command('fix')
-    .description('Have the language model you configured write a fix of an opportunity, and the rules prove it on a copy of the commit (RECURRSIVE_LLM_API_KEY; it costs tokens)')
+    .description(`Have the language model you configured write a fix of an opportunity, and the rules prove it on a copy of the commit (${PRODUCT.setting('LLM_API_KEY')}; it costs tokens)`)
     .argument('<id>', 'The opportunity: its id, or the first characters of it that the list shows')
-    .option('--case <n>', 'Which of its cases, by its number in `recurrsive opportunities <id>` (default: the first a fix can be written of)', wholeNumber())
+    .option('--case <n>', `Which of its cases, by its number in \`${PRODUCT.command} opportunities <id>\` (default: the first a fix can be written of)`, wholeNumber())
     .option('--apply', 'Make the change in the working tree, when the rules proved it')
     .option('--json', 'Output the fix as JSON, with its diff')
     .action(async (ref: string, { case: asked, apply = false, json = false }: FixFlags) => {
@@ -136,7 +136,7 @@ export function registerFixCommand(program: Command): void {
       const toFix = await whatToFix(ref, asked);
       const llm = llmFromEnvironment();
       if (typeof toFix === 'string' || !llm) {
-        error(typeof toFix === 'string' ? toFix : 'A fix is written by a language model, and none is configured: set RECURRSIVE_LLM_API_KEY (RECURRSIVE_LLM_PROVIDER and RECURRSIVE_LLM_MODEL choose which one; Claude by default).');
+        error(typeof toFix === 'string' ? toFix : `A fix is written by a language model, and none is configured: set ${PRODUCT.setting('LLM_API_KEY')} (${PRODUCT.setting('LLM_PROVIDER')} and ${PRODUCT.setting('LLM_MODEL')} choose which one; Claude by default).`);
         process.exitCode = 1;
         return;
       }

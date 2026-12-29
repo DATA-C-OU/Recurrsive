@@ -14,6 +14,7 @@ vi.mock('next/link', () => ({
 }));
 
 import { Footer } from '@/components/Footer';
+import { PRODUCT } from '@/lib/product';
 
 describe('Footer', () => {
   it('renders without crashing', () => {
@@ -23,7 +24,7 @@ describe('Footer', () => {
 
   it('renders the brand name', () => {
     render(<Footer />);
-    const matches = screen.getAllByText('Recurrsive');
+    const matches = screen.getAllByText(PRODUCT.name);
     expect(matches.length).toBeGreaterThanOrEqual(1);
   });
 
@@ -75,7 +76,7 @@ describe('Footer', () => {
   it('renders copyright text with current year', () => {
     const { container } = render(<Footer />);
     const year = new Date().getFullYear();
-    expect(container.textContent).toContain(`© ${year} DATA C. Recurrsive is open source under the Apache License 2.0.`);
+    expect(container.textContent).toContain(`© ${year} ${PRODUCT.company}. ${PRODUCT.name} is open source under the Apache License 2.0.`);
   });
 
   it('draws the site in the theme chosen there, light until one is', () => {
@@ -84,7 +85,7 @@ describe('Footer', () => {
     expect(themes.getByRole('radio', { name: 'Light' })).toBeChecked();
     fireEvent.click(themes.getByRole('radio', { name: 'Dark' }));
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
-    expect(localStorage.getItem('recurrsive-theme')).toBe('dark');
+    expect(localStorage.getItem('theme')).toBe('dark');
     fireEvent.click(themes.getByRole('radio', { name: 'Light' }));
     expect(document.documentElement).not.toHaveAttribute('data-theme');
   });
@@ -99,7 +100,7 @@ describe('Footer', () => {
   it('renders GitHub social link with correct href', () => {
     const { container } = render(<Footer />);
     const footer = container.querySelector('footer')!;
-    const githubLink = footer.querySelector('a[href="https://github.com/DATA-C-OU/Recurrsive"]');
+    const githubLink = footer.querySelector(`a[href="${PRODUCT.source}"]`);
     expect(githubLink).not.toBeNull();
   });
 });

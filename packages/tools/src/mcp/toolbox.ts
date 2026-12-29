@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/tools/mcp/toolbox
+ * @module tools/mcp/toolbox
  *
  * The box an MCP server puts tools in: each is registered with what the
  * protocol lets a client be told of it. Its schema says that no other
@@ -12,10 +12,11 @@
 
 import type { McpServer } from '@modelcontextprotocol/server';
 import type { Tool, Toolbox } from '../tools/define.js';
+import { PRODUCT } from '#core';
 
 /** The keys under which a tool's place and role stand in what a client is shown. */
-export const WHERE = 'com.recurrsive/where';
-export const ROLE = 'com.recurrsive/role';
+export const WHERE = `${PRODUCT.vendor}/where`;
+export const ROLE = `${PRODUCT.vendor}/role`;
 
 /** Where a server's tools are put. */
 export const toolboxOf = (server: McpServer): Toolbox => ({

@@ -4,8 +4,8 @@
  * that does not fit, so a parameter or a field typed as a number is one.
  */
 
-import { addUnder } from '@recurrsive/core';
-import type { SymbolFact } from '@recurrsive/core';
+import { addUnder } from '#core';
+import type { SymbolFact } from '#core';
 import { isPlainPattern } from './carried-values.js';
 import type { SyntaxNode } from './syntax-tree.js';
 import { keywordArguments, positional, strValue } from './python-syntax.js';

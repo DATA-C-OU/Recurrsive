@@ -37,6 +37,11 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings 0 src/"
   },
+  "imports": {
+    "#core": "@recurrsive/core",
+    "#engine": "@recurrsive/engine",
+    "#opportunities": "@recurrsive/opportunities"
+  },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
     "@recurrsive/core": "workspace:*",

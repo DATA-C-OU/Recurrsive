@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { Finding } from '@recurrsive/core';
+import type { Finding } from '#core';
 import { FINDINGS_FILTERS, findingsCounted, findingsWhere, placesIn, rulesFound } from '../findings.js';
 
 const finding = (id: string, rule: string, severity: Finding['severity'], files: string[], category: Finding['category'] = 'architecture'): Finding => ({

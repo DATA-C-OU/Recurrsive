@@ -50,7 +50,7 @@ const MAX_RETRY_MS = 30_000;
 /** Failures in a row after which the header says "Offline" (the connection is still retried). */
 const OFFLINE_AFTER = 3;
 
-/** ws(s)://<api host>/ws derived from NEXT_PUBLIC_API_URL, for a deployment that sets no RECURRSIVE_WS_URL. */
+/** ws(s)://<api host>/ws derived from NEXT_PUBLIC_API_URL, for a deployment that sets no WS_URL. */
 function defaultSocketUrl(): string {
   const api = process.env.NEXT_PUBLIC_API_URL;
   return api ? `${api.replace(/^http/, 'ws').replace(/\/$/, '')}/ws` : 'ws://localhost:3000/ws';

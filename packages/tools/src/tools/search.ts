@@ -1,5 +1,5 @@
 /**
- * Search and audit trail on the Recurrsive server.
+ * Search and audit trail on the server.
  *
  * - `search` — keyword search over a project's latest analysis on the server
  * - `list_audit_events` — the server's audit log (admin)
@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { apiGetEnvelope, apiErrorResult } from '../api.js';
 import { jsonResult } from './result.js';
 import { defineTool, ofProject, onServer, type Toolbox } from './define.js';
+import { PRODUCT } from '#core';
 
 /** A search hit (apps/server/src/routes/search.ts). */
 interface SearchHit {
@@ -33,7 +34,7 @@ export function registerSearchTools(box: Toolbox): void {
     box,
     'search',
     ofProject('viewer'),
-    'Search a project\'s latest analysis on the Recurrsive server: opportunities and findings by title, text, file or id (the whole ' +
+    `Search a project's latest analysis on the ${PRODUCT.name} server: opportunities and findings by title, text, file or id (the whole ` +
     'id or its first part), and files, functions and other entities by name or path. Each comes with its place, and its ' +
     'severity, decision or kind. A name or a path that is the query comes first, then names that hold it, then what ' +
     'only a text or a file mentions. A project not analyzed ' +
@@ -68,7 +69,7 @@ export function registerSearchTools(box: Toolbox): void {
     box,
     'list_audit_events',
     onServer('admin'),
-    'Read the Recurrsive server\'s audit log, newest first: one event per API request with its time, user, role, ' +
+    `Read the ${PRODUCT.name} server's audit log, newest first: one event per API request with its time, user, role, ` +
     'method, path, status code, action class and client.',
     {
       action: z

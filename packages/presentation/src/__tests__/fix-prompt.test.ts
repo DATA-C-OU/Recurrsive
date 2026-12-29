@@ -4,9 +4,10 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import type { Opportunity } from '@recurrsive/core';
-import type { OpportunityCase, OpportunityCases, OpportunityStep } from '@recurrsive/opportunities';
+import type { Opportunity } from '#core';
+import type { OpportunityCase, OpportunityCases, OpportunityStep } from '#opportunities';
 import { FIX_CONDUCT, fixPrompt } from '../fix-prompt.js';
+import { PRODUCT } from '#core';
 
 const opportunity = (over: Partial<Opportunity> = {}): Opportunity => ({
   id: '0a1b2c3d-0000-5000-8000-000000000000', title: 'SQL built from request input (2 in 2 files)', type: 'risk', category: 'security', severity: 'high',
@@ -33,7 +34,7 @@ describe('fixPrompt', () => {
       'Fix this in the repository you are in, and check the fix before you stop.',
       '',
       '# SQL built from request input (2 in 2 files)',
-      'Found by Recurrsive (rule security.sql-built-from-input, severity high, 60% confidence) at commit 2ce4a9b3f6. Opportunity 0a1b2c3d-0000-5000-8000-000000000000.',
+      `Found by ${PRODUCT.name} (rule security.sql-built-from-input, severity high, 60% confidence) at commit 2ce4a9b3f6. Opportunity 0a1b2c3d-0000-5000-8000-000000000000.`,
       'Request data in SQL lets a caller read what is not theirs.',
       '',
       '## Where',
@@ -48,7 +49,7 @@ describe('fixPrompt', () => {
       `1. Read the code around each place first; it may have changed since. ${FIX_CONDUCT.wrong}`,
       `2. ${FIX_CONDUCT.smallest} ${FIX_CONDUCT.suppression}`,
       `3. ${FIX_CONDUCT.tests}`,
-      '4. Where Recurrsive is at hand (its MCP tool `check_change_here`, or `recurrsive change` in the repository), ask it what the change does: these findings have to be fixed, and nothing it introduces may fail the gate.',
+      `4. Where ${PRODUCT.name} is at hand (its MCP tool \`check_change_here\`, or \`${PRODUCT.command} change\` in the repository), ask it what the change does: these findings have to be fixed, and nothing it introduces may fail the gate.`,
       '5. Say what you changed, what you ran, and what is left. The next analysis verifies the fix.',
     ].join('\n'));
   });

@@ -2,8 +2,8 @@
  * Security rules over code, configuration, CI and container facts.
  */
 
-import { inCode, listed, plural } from '@recurrsive/core';
-import type { DangerousCallFact, SecretFact, SecretKind } from '@recurrsive/core';
+import { inCode, listed, plural } from '#core';
+import type { DangerousCallFact, SecretFact, SecretKind } from '#core';
 import type { Rule, RuleHit } from './framework.js';
 import { perFile } from './framework.js';
 import { saysHow, saysWhich } from './request-data.js';

@@ -1,5 +1,5 @@
 /**
- * `recurrsive analyze --explain`: the model's reading from the CLI, on a copy
+ * `analyze --explain`: the model's reading from the CLI, on a copy
  * of the engine's fixture project. Everything is real (extraction, rules,
  * the reasoning step, the files written, the commands that read them) except
  * the model provider, which is a loopback server speaking its API: the
@@ -14,12 +14,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { Opportunity } from '@recurrsive/core';
+import type { Opportunity } from '#core';
 import type { AnalysisSummaryFile } from '../../local/analysis-output.js';
 import { runCli } from '../helpers/run-cli.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../../packages/engine/src/__tests__/fixtures/sample-app');
-const ENV = ['RECURRSIVE_LLM_API_KEY', 'RECURRSIVE_LLM_PROVIDER', 'RECURRSIVE_LLM_MODEL', 'RECURRSIVE_LLM_BASE_URL'];
+const ENV = [PRODUCT.setting('LLM_API_KEY'), PRODUCT.setting('LLM_PROVIDER'), PRODUCT.setting('LLM_MODEL'), PRODUCT.setting('LLM_BASE_URL')];
 let dir = '';
 let api: Server;
 /** Done once, when the model is next asked something: what happens elsewhere while it reads. */
@@ -45,11 +46,11 @@ const brief = (input: string) => ({
   health: 'The findings of the first opportunity carry the most health weight here.',
 });
 
-const read = async <T>(file: string): Promise<T> => JSON.parse(await readFile(join(dir, '.recurrsive', file), 'utf8')) as T;
+const read = async <T>(file: string): Promise<T> => JSON.parse(await readFile(join(dir, PRODUCT.folder, file), 'utf8')) as T;
 const calls = () => asked.explanations.length + asked.challenges.length + asked.briefs.length;
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-cli-explain-'));
+  dir = await mkdtemp(join(tmpdir(), 'cli-explain-'));
   await cp(FIXTURE, dir, { recursive: true });
   api = createServer((req, res) => {
     let raw = '';
@@ -80,18 +81,18 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-describe('recurrsive analyze --explain', () => {
+describe('analyze --explain', () => {
   it('says what to set, before doing any work, when no model is configured', async () => {
     for (const k of ENV) delete process.env[k];
     const { output, exitCode } = await runCli(dir, 'analyze', dir, '--explain');
     expect(exitCode).toBe(1);
-    expect(output).toContain('--explain asks a language model, and none is configured: set RECURRSIVE_LLM_API_KEY');
-    expect(existsSync(join(dir, '.recurrsive', 'analysis.json'))).toBe(false);
+    expect(output).toContain(`--explain asks a language model, and none is configured: set ${PRODUCT.setting('LLM_API_KEY')}`);
+    expect(existsSync(join(dir, PRODUCT.folder, 'analysis.json'))).toBe(false);
     expect(calls()).toBe(0);
   });
 
   it('has the model read every open opportunity, keeps what it wrote with the results, and every command that reads them shows it', async () => {
-    Object.assign(process.env, { RECURRSIVE_LLM_API_KEY: 'test-key', RECURRSIVE_LLM_PROVIDER: 'anthropic', RECURRSIVE_LLM_BASE_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}` });
+    Object.assign(process.env, { [PRODUCT.setting('LLM_API_KEY')]: 'test-key', [PRODUCT.setting('LLM_PROVIDER')]: 'anthropic', [PRODUCT.setting('LLM_BASE_URL')]: `http://127.0.0.1:${(api.address() as AddressInfo).port}` });
     // An analysis without --explain asks the model nothing, key or no key
     expect((await runCli(dir, 'analyze', dir)).exitCode).toBe(0);
     expect(calls()).toBe(0);
@@ -105,7 +106,7 @@ describe('recurrsive analyze --explain', () => {
     expect(asked.briefs).toHaveLength(1);
     expect(first.output).toContain(`${n} written by claude-opus-5-5, 0 reused (unchanged since they were written), 0 failed, of ${n} open opportunities.`);
     expect(first.output).toContain(`The model read ${calls() * 10} tokens and wrote ${calls() * 10}.`);
-    expect(first.output).toContain(`${n} of ${n} open opportunities have the model's reading: recurrsive opportunities <id>`);
+    expect(first.output).toContain(`${n} of ${n} open opportunities have the model's reading: ${PRODUCT.command} opportunities <id>`);
     // The model was shown the code, read from the analyzed path
     expect(asked.explanations.some((input) => input.includes('Code at src/server.ts:'))).toBe(true);
     expect(opportunities.every((o) => o.explanation?.model === 'claude-opus-5-5')).toBe(true);
@@ -117,7 +118,7 @@ describe('recurrsive analyze --explain', () => {
     const summary = await read<AnalysisSummaryFile>('analysis.json');
     expect(summary.brief?.start_with).toEqual([{ opportunity_id: top.id, why: 'Ranked first and confirmed where its code was read.' }]);
     expect(summary.explanations).toMatchObject({ requested: true, considered: n, explained: n, reused: 0, failed: 0, model: 'claude-opus-5-5', brief: { status: 'written' } });
-    expect(await readFile(join(dir, '.recurrsive', 'reports', 'analysis-report.md'), 'utf8')).toContain('## Brief');
+    expect(await readFile(join(dir, PRODUCT.folder, 'reports', 'analysis-report.md'), 'utf8')).toContain('## Brief');
     const report = await runCli(dir, 'report');
     expect(report.output).toContain('## Brief');
     expect(report.output).toContain('The flagged code does what the rule describes, which matters for this project.');

@@ -3,6 +3,7 @@ import { OperationEntry } from '@/components/Reference';
 import { Inline } from '@/components/Result';
 import { pageAt, pageMetadata } from '@/lib/pages';
 import { API, DELIVERIES, OPERATIONS } from '@/lib/references';
+import { PRODUCT } from '@/lib/product';
 
 export const metadata = pageMetadata('/docs/api-reference');
 
@@ -20,7 +21,7 @@ const DELIVERY = `{
   "event": "outcome.regressed",
   "timestamp": "2026-12-25T11:19:42.000Z",
   "project": { "id": "18fba484-…", "name": "storefront", "slug": "storefront" },
-  "url": "https://recurrsive.example.com/projects/storefront/opportunities/fe395f56-…",   // the dashboard's page about it
+  "url": "https://${PRODUCT.id}.example.com/projects/storefront/opportunities/fe395f56-…",   // the dashboard's page about it
   "data": { "ruleId": "security.hardcoded-credential", "before": 0, "after": 1, "title": "…", "severity": "critical", … }
 }`;
 
@@ -85,7 +86,7 @@ curl -s -X POST "$SERVER/api/v1/analyze?project=nodegoat" -H "x-api-key: $API_KE
 
       <Section title="Webhook deliveries">
         <p>
-          A webhook posts what happens to an address, and an address is enough to add one, on the dashboard, with <code>recurrsive webhooks add</code> or
+          A webhook posts what happens to an address, and an address is enough to add one, on the dashboard, with <code>{PRODUCT.command} webhooks add</code> or
           with <code>POST /api/v1/webhooks</code>. What it is sent follows from who reads it, and can be chosen: the events, the projects, and
           from which severity up.
         </p>
@@ -93,10 +94,10 @@ curl -s -X POST "$SERVER/api/v1/analyze?project=nodegoat" -H "x-api-key: $API_KE
         <Table head={['Event', 'When']} rows={DELIVERIES.events.map((e) => [<code key="e">{e.event}</code>, e.says])} />
         <Code label="A delivery, as JSON">{DELIVERY}</Code>
         <p>
-          Deliveries are POSTs with <code>X-Recurrsive-Event</code> and a delivery ID in <code>X-Recurrsive-Delivery</code> that stays the
+          Deliveries are POSTs with <code>{PRODUCT.header}Event</code> and a delivery ID in <code>{PRODUCT.header}Delivery</code> that stays the
           same across retries (network errors, timeouts, 408, 429 and 5xx are retried with backoff). A webhook is sent the event <code>test</code> when
           it is added, and whenever somebody asks. With a signing secret, the raw body of a JSON delivery is
-          signed: <code>X-Recurrsive-Signature: sha256=&lt;hex&gt;</code>. Verify it before trusting the payload:
+          signed: <code>{PRODUCT.header}Signature: sha256=&lt;hex&gt;</code>. Verify it before trusting the payload:
         </p>
         <Code label="Verify a webhook signature (Node.js)">{VERIFY}</Code>
       </Section>

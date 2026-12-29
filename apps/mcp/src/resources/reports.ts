@@ -1,24 +1,25 @@
 /**
- * @module @recurrsive/mcp/resources/reports
+ * @module mcp/resources/reports
  *
- * MCP resource definitions for Recurrsive read-only data.
+ * MCP resource definitions for the product read-only data.
  *
  * Resources are identified by URIs and provide structured data that
  * AI assistants can read without side effects:
  *
- * - `recurrsive://health/latest`: the health part of the latest report
- * - `recurrsive://opportunities/top`: its open opportunities, the first 10 in detail
- * - `recurrsive://gate/verdict`: whether the project passes its gate as it stands
- * - `recurrsive://report/latest`: the whole report
- * - `recurrsive://graph/summary`: knowledge graph statistics
+ * - `health/latest`: the health part of the latest report
+ * - `opportunities/top`: its open opportunities, the first 10 in detail
+ * - `gate/verdict`: whether the project passes its gate as it stands
+ * - `report/latest`: the whole report
+ * - `graph/summary`: knowledge graph statistics
  *
  * @packageDocumentation
  */
 
 import type { McpServer, ReadResourceResult } from '@modelcontextprotocol/server';
-import { generateReport, type ReportOptions } from '@recurrsive/presentation';
+import { generateReport, type ReportOptions } from '#presentation';
 import { state } from '../state.js';
 import { notAnalyzed } from '../tools/result.js';
+import { PRODUCT } from '#core';
 
 /** A page of this session's analysis, made now where there is none, as the tools have it; or why there is none to read. */
 async function page(uri: URL, text: () => Promise<string>): Promise<ReadResourceResult> {
@@ -46,30 +47,30 @@ export function registerReportResources(server: McpServer): void {
       page(u, async () => generateReport(state.reportInput()!, 'markdown', options)));
   };
 
-  // ── recurrsive://health/latest, opportunities/top, gate/verdict, report/latest ──
-  // Parts of the one report (`@recurrsive/presentation`), as every surface renders it
+  // ── health/latest, opportunities/top, gate/verdict, report/latest ──
+  // Parts of the one report (`presentation`), as every surface renders it
 
-  reportResource('health-latest', 'recurrsive://health/latest',
+  reportResource('health-latest', `${PRODUCT.scheme}health/latest`,
     'The health index of the latest analysis (its formula and each dimension, "not measured" where none of its rules ran), what the analysis checked, and its findings by severity and category.',
     { sections: ['health', 'findings'] });
 
-  reportResource('opportunities-top', 'recurrsive://opportunities/top',
+  reportResource('opportunities-top', `${PRODUCT.scheme}opportunities/top`,
     'The open opportunities of the latest analysis in rank order (closed ones counted apart), the first 10 in detail: priority and what it is made of, locations, impact, effort, evidence, and the model\'s explanation when there is one.',
     { sections: ['opportunities'], limit: 10 });
 
-  reportResource('gate-verdict', 'recurrsive://gate/verdict',
-    'Whether the analyzed project passes its gate as it stands: the verdict, the rules in force and where they come from, and the open opportunities that fail it or warn. The same verdict as the check_gate_here tool and `recurrsive analyze --gate`.',
+  reportResource('gate-verdict', `${PRODUCT.scheme}gate/verdict`,
+    `Whether the analyzed project passes its gate as it stands: the verdict, the rules in force and where they come from, and the open opportunities that fail it or warn. The same verdict as the check_gate_here tool and \`${PRODUCT.command} analyze --gate\`.`,
     { sections: ['gate'] });
 
-  reportResource('report-latest', 'recurrsive://report/latest',
-    'The report of the latest analysis: health, the gate, findings and every open opportunity in detail. The same report as `recurrsive report` and the server\'s reports.',
+  reportResource('report-latest', `${PRODUCT.scheme}report/latest`,
+    `The report of the latest analysis: health, the gate, findings and every open opportunity in detail. The same report as \`${PRODUCT.command} report\` and the server's reports.`,
     {});
 
-  // ── recurrsive://graph/summary ─────────────────────────────────────────
+  // ── graph/summary ─────────────────────────────────────────
 
   server.registerResource(
     'graph-summary',
-    'recurrsive://graph/summary',
+    `${PRODUCT.scheme}graph/summary`,
     {
       description: 'Knowledge graph statistics: entity and relationship counts by type.',
       mimeType: 'text/markdown',

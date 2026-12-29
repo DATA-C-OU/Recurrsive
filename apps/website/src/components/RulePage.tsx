@@ -11,6 +11,7 @@ import { Code, DocPage, Section } from '@/components/DocPage';
 import { Change, Inline, Severity } from '@/components/Result';
 import type { RulePage as Page } from '@/lib/pages';
 import { examplesOf, percent, type Rule, type RuleExample } from '@/lib/results';
+import { PRODUCT } from '@/lib/product';
 
 /** Severity, how sure it is, what it reads and its id: what stands under a rule's name wherever it is listed. */
 export function RuleFacts({ rule: r }: { rule: Rule }) {
@@ -54,7 +55,7 @@ export function RulePage({ page }: { page: Page }) {
   return (
     <DocPage page={page} intro={<><p><Inline text={r.why} /></p><RuleFacts rule={r} /></>}>
       <Section title="What it finds, and what it advises">
-        <p>A minus marks what the rule finds, a plus what it advises. Each time Recurrsive is built the rule reads both sides: it has to find the first, and nothing in the second.</p>
+        <p>A minus marks what the rule finds, a plus what it advises. Each time {PRODUCT.name} is built the rule reads both sides: it has to find the first, and nothing in the second.</p>
         <Examples examples={examplesOf(r)} />
       </Section>
       <Section title="How to fix it">
@@ -77,7 +78,7 @@ export function RulePage({ page }: { page: Page }) {
           Accept one place on purpose with a comment on its line, or the line above, that says why. The analysis goes on
           counting it as accepted, and says so when nothing is found there any more.
         </p>
-        <Code label="Accept one place">{`recurrsive-ignore ${r.id} -- the reason`}</Code>
+        <Code label="Accept one place">{`${PRODUCT.ignoreMarker} ${r.id} -- the reason`}</Code>
         <p>
           Reject an opportunity as a false positive to say so of all its places, or switch the rule off for every project
           on the dashboard’s <em>Rules</em> page. <Link href="/docs/getting-started#suppress-a-finding">All the ways to leave something out</Link>

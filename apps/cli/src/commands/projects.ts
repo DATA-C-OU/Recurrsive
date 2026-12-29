@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/cli/commands/projects
+ * @module cli/commands/projects
  *
- * `recurrsive projects` — projects registered on the server.
+ * `projects` — projects registered on the server.
  *
  * Server endpoints:
  * - `GET /api/v1/projects`                — list
@@ -20,9 +20,9 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { plural } from '@recurrsive/core';
-import type { ProjectStanding } from '@recurrsive/engine';
-import { REPORT_FORMATS } from '@recurrsive/presentation';
+import { PRODUCT, plural } from '#core';
+import type { ProjectStanding } from '#engine';
+import { REPORT_FORMATS } from '#presentation';
 import type { Command } from 'commander';
 import { ApiError, apiGet, apiGetEnvelope, apiGetText, apiPost } from '../config.js';
 import { reportApiError } from '../api-errors.js';
@@ -221,7 +221,7 @@ function concluded({ status, run }: { status: AnalysisStatus; run?: RecordedRun 
     ? `: ${plural(run.findingCount, 'finding')}, ${plural(run.opportunityCount, 'open opportunity', 'open opportunities')}${run.healthScore === undefined ? '' : `, health ${run.healthScore}`}${run.commit ? ` (commit ${run.commit.slice(0, 7)})` : ''}`
     : '';
   success(`${of}Analysis complete${found}`);
-  if (!of) info(`${dim('Read it with')} ${cyan(`recurrsive projects show ${project ?? '<id>'}`)} ${dim('or')} ${cyan(`recurrsive projects report ${project ?? '<id>'}`)}`);
+  if (!of) info(`${dim('Read it with')} ${cyan(`${PRODUCT.command} projects show ${project ?? '<id>'}`)} ${dim('or')} ${cyan(`${PRODUCT.command} projects report ${project ?? '<id>'}`)}`);
 }
 
 /** One of the analyses a command asked for: the word that named it, and what the server answered. */
@@ -236,7 +236,7 @@ interface AskedOne {
 async function wordsOf(words: string[], all: boolean): Promise<string[] | undefined> {
   const here = words.filter((w) => targetOf(w) === null);
   if (here.length > 0) {
-    error(`Directories are read on the server: give a project's slug, a git URL, or an absolute path under the server's RECURRSIVE_ALLOWED_PATHS (not: ${here.join(', ')}).`);
+    error(`Directories are read on the server: give a project's slug, a git URL, or an absolute path under the server's ${PRODUCT.setting('ALLOWED_PATHS')} (not: ${here.join(', ')}).`);
     process.exitCode = 1;
     return undefined;
   }
@@ -266,7 +266,7 @@ function health(p: { healthScore: number | null }, width = 15): string {
 export function registerProjectsCommand(program: Command): void {
   const projects = program
     .command('projects')
-    .description('Projects registered on the Recurrsive server');
+    .description(`Projects registered on the ${PRODUCT.name} server`);
 
   // ── projects list ────────────────────────────────────────────────────
   projects
@@ -292,7 +292,7 @@ export function registerProjectsCommand(program: Command): void {
       }
       // In the server's order: first the one that needs someone most
       for (const p of data) {
-        const analyzed = p.lastAnalysis ? `analyzed ${p.lastAnalysis.slice(0, 16).replace('T', ' ')}${p.engineChanged ? ' by a different version of Recurrsive' : ''}` : '';
+        const analyzed = p.lastAnalysis ? `analyzed ${p.lastAnalysis.slice(0, 16).replace('T', ' ')}${p.engineChanged ? ` by a different version of ${PRODUCT.name}` : ''}` : '';
         console.log(`  ${bold(p.name)}  ${cyan(p.slug)}  ${dim([p.healthScore === null ? '' : `health ${p.healthScore}`, analyzed].filter(Boolean).join(' · '))}`);
         console.log(`     ${standingLine(p)}`);
         if (p.lastFailure) console.log(`     ${red(`The latest analysis failed (${p.lastFailure.at.slice(0, 16).replace('T', ' ')}): ${p.lastFailure.error}`)}`);
@@ -330,7 +330,7 @@ export function registerProjectsCommand(program: Command): void {
       info(`${bold('Health:')}      ${health(p, 20)}`);
       info(`${bold('Last analysis:')} ${p.lastAnalysis ?? 'never'}`);
       if (p.lastFailure) warning(`The latest analysis failed (${p.lastFailure.at}): ${p.lastFailure.error}`);
-      if (p.engineChanged) warning(`This project was analyzed by a different version of Recurrsive: what it shows is what that version found. ${p.staysCurrent ? 'The server analyzes it again by itself, when it has nothing else to do.' : 'Analyze it again to see what this one finds.'}`);
+      if (p.engineChanged) warning(`This project was analyzed by a different version of ${PRODUCT.name}: what it shows is what that version found. ${p.staysCurrent ? 'The server analyzes it again by itself, when it has nothing else to do.' : 'Analyze it again to see what this one finds.'}`);
       const said = keptCurrent(p);
       if (said) info(`${bold('Stays current:')} ${said}`);
     });
@@ -354,7 +354,7 @@ export function registerProjectsCommand(program: Command): void {
       if (!named) return;
       const several = named.length > 1;
       const asked = await askedForEach(named, (target) => askedToAnalyze(target, opts.explain, opts.wait === true, say));
-      const again = `recurrsive projects analyze${opts.all ? ' --all' : named.map((w) => ` ${w}`).join('')} --wait`;
+      const again = `${PRODUCT.command} projects analyze${opts.all ? ' --all' : named.map((w) => ` ${w}`).join('')} --wait`;
       const results: Array<{ project?: Asked['project']; status: AnalysisStatus; run?: RecordedRun }> = [];
       for (const { word, target, answer } of asked) {
         const { project } = answer;
@@ -371,7 +371,7 @@ export function registerProjectsCommand(program: Command): void {
     });
 
   // ── projects report ──────────────────────────────────────────────────
-  // The server's one report, as `recurrsive report` gives the local one: to standard output, or to a file
+  // The server's one report, as `report` gives the local one: to standard output, or to a file
   projects
     .command('report <id>')
     .description('Print or save the report of a project\'s latest analysis on the server')

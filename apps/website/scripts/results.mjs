@@ -2,7 +2,7 @@
 /**
  * What the site shows of the product, made by the product: the analysis of a
  * public training project with the code of every place it found, a fix made
- * there and what `recurrsive change` says of it, and how long the analysis of
+ * there and what `change` says of it, and how long the analysis of
  * projects of several sizes takes and how short their lists are. The rules
  * and the other references are printed by references.mjs.
  *
@@ -12,7 +12,7 @@
  * here), and what the last audit of precision gave (evaluation/precision).
  * Writes src/data/results.json and public/example/report.html; a test
  * holds the rules in them to the analyzers, so a rule that changes asks for
- * this to be run again. The projects are training material, deliberately vulnerable, and Recurrsive
+ * this to be run again. The projects are training material, deliberately vulnerable, and the product
  * itself: a finding about anybody else's code is not ours to publish.
  */
 
@@ -25,11 +25,12 @@ import { ANALYZER_DEFINITIONS } from '../../../packages/analyzers/dist/index.js'
 import { placeShown } from '../../../packages/core/dist/index.js';
 import { codeLanguageOf } from '../../dashboard/src/lib/code-language.ts';
 import { highlightLines } from '../../dashboard/src/lib/highlight.ts';
+import { PRODUCT } from '../../../packages/core/src/product.ts';
 
 const SITE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = resolve(SITE, '../..');
 const CLI = join(ROOT, 'apps/cli/dist/bin.js');
-const WORK = mkdtempSync(join(tmpdir(), 'recurrsive-results-'));
+const WORK = mkdtempSync(join(tmpdir(), 'results-'));
 
 const EXAMPLE = { name: 'OWASP NodeGoat', what: 'a web application made to teach security', language: 'JavaScript', repository: 'https://github.com/OWASP/NodeGoat', commit: 'c5cb68a7084e4ae7dcc60e6a98768720a81841e8' };
 const PROJECTS = [
@@ -37,12 +38,12 @@ const PROJECTS = [
   { name: 'OWASP Juice Shop', what: 'the largest of these training projects', language: 'TypeScript', repository: 'https://github.com/juice-shop/juice-shop', commit: '2ce4a9b3f6ea' },
   { name: 'PyGoat', what: 'the same for Django', language: 'Python', repository: 'https://github.com/adeyosemanputra/pygoat', commit: 'ade9cd1f918e' },
   { name: 'Go Test Bench', what: 'planted flaws in five Go web frameworks', language: 'Go', repository: 'https://github.com/Contrast-Security-OSS/go-test-bench', commit: '924457008232' },
-  { name: 'Recurrsive', what: 'this product, by itself', language: 'TypeScript', repository: 'https://github.com/DATA-C-OU/Recurrsive', commit: execFileSync('git', ['rev-parse', 'origin/main'], { cwd: ROOT, encoding: 'utf8' }).trim() },
+  { name: PRODUCT.name, what: 'this product, by itself', language: 'TypeScript', repository: PRODUCT.source, commit: execFileSync('git', ['rev-parse', 'origin/main'], { cwd: ROOT, encoding: 'utf8' }).trim() },
 ];
 
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 /** The CLI as a person runs it, without colors; an exit code that says "the gate fails" is an answer, not a fault. */
-function recurrsive(cwd, ...args) {
+function cli(cwd, ...args) {
   try {
     return execFileSync(process.execPath, [CLI, ...args], { cwd, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 28 });
   } catch (err) {
@@ -53,8 +54,8 @@ function recurrsive(cwd, ...args) {
 
 function checkout(project) {
   const dir = join(WORK, project.repository.split('/').at(-1).toLowerCase());
-  // With its history: rules read it. Recurrsive's own is taken from here, where its latest commit is
-  git(WORK, 'clone', '--quiet', project.name === 'Recurrsive' ? ROOT : project.repository, dir);
+  // With its history: rules read it. The product's own is taken from here, where its latest commit is
+  git(WORK, 'clone', '--quiet', project.name === PRODUCT.name ? ROOT : project.repository, dir);
   git(dir, 'checkout', '--quiet', project.commit);
   return dir;
 }
@@ -80,9 +81,9 @@ function drawn(place, address) {
 function analyzed(project) {
   const dir = checkout(project);
   const started = process.hrtime.bigint();
-  recurrsive(dir, 'analyze', '.', ...(project === EXAMPLE ? ['--format', 'html'] : []));
+  cli(dir, 'analyze', '.', ...(project === EXAMPLE ? ['--format', 'html'] : []));
   const seconds = Number(process.hrtime.bigint() - started) / 1e9;
-  const report = JSON.parse(recurrsive(dir, 'report', '--format', 'json'));
+  const report = JSON.parse(cli(dir, 'report', '--format', 'json'));
   const { name, what, language, repository, commit } = project;
   // What each thing to do is made of, in their order: the picture of a list is drawn from it
   const holds = report.opportunities.open.map((o) => ({ title: o.title, severity: o.severity, findings: o.case_count }));
@@ -109,7 +110,7 @@ function fixed(dir) {
   const changed = from.flatMap((l, i) => (l === to[i] ? [] : [i]));
   if (changed.length !== 3) throw new Error(`The fix changes ${changed.length} lines of ${file}, not the 3 it is meant to`);
   const draw = (lines, at, kind) => { const p = highlightLines(at.map((i) => lines[i]), 'javascript'); return at.map((i, k) => ({ n: i + 1, is: kind, pieces: p[k] })); };
-  const said = recurrsive(dir, 'change');
+  const said = cli(dir, 'change');
   // From the first thing it found of the change: before it stand the banner and what was compared
   const text = said.slice(said.indexOf('── Fixed')).trim();
   if (!/introduces no finding and fixes 1 finding/.test(text)) throw new Error(`The fix is not seen as one:\n${said}`);
@@ -132,9 +133,9 @@ try {
       cases: o.cases.map((c) => ({ statement: c.statement, places: c.locations.map((l) => drawn(l, address)) })),
     };
   });
-  const next = recurrsive(dir, 'next');
+  const next = cli(dir, 'next');
   mkdirSync(join(SITE, 'public/example'), { recursive: true });
-  writeFileSync(join(SITE, 'public/example/report.html'), readFileSync(join(dir, '.recurrsive/reports/analysis-report.html')));
+  writeFileSync(join(SITE, 'public/example/report.html'), readFileSync(join(dir, `${PRODUCT.folder}/reports/analysis-report.html`)));
   const example = {
     project: EXAMPLE, analyzed_at: report.analyzed_at, findings: report.findings.total, rules: report.coverage.rules.run,
     left_out: [...report.coverage.not_run, ...report.coverage.not_asked].map(({ rule_id, reason }) => ({ rule: rule_id, reason })),

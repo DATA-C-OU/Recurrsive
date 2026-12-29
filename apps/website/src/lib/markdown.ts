@@ -12,7 +12,7 @@
 import { Fragment, isValidElement, type ReactNode } from 'react';
 import Link from 'next/link';
 import { markdownPath, PAGES } from './pages';
-import { SITE_URL } from './site';
+import { PRODUCT } from '@/lib/product';
 
 /** What a part of a page becomes: words that run on in a line, or a block that stands apart. */
 type Part = { readonly inline: string } | { readonly block: string };
@@ -44,7 +44,7 @@ export function textAddress(href: string): string {
   if (!href.startsWith('/')) return href;
   const [path = '', hash] = href.split('#');
   const page = PAGES.some((p) => p.path === path);
-  return `${SITE_URL}${page ? markdownPath(path) : path}${hash ? `#${hash}` : ''}`;
+  return `${PRODUCT.site}${page ? markdownPath(path) : path}${hash ? `#${hash}` : ''}`;
 }
 
 /** What an element draws once its components have answered; null for what shows nothing. */
@@ -147,7 +147,7 @@ function element(tag: string, props: Props): Part[] {
     case 'em': case 'i': return within('_');
     case 'br': return [{ inline: '\n' }];
     case 'hr': return [{ block: '---' }];
-    case 'img': return text(props['alt']) ? [{ block: `![${escaped(text(props['alt']))}](${SITE_URL}${text(props['src'])})` }] : [];
+    case 'img': return text(props['alt']) ? [{ block: `![${escaped(text(props['alt']))}](${PRODUCT.site}${text(props['src'])})` }] : [];
     case 'ul': return [{ block: list(props, false) }];
     case 'ol': return [{ block: list(props, true) }];
     case 'table': return [{ block: table(props) }];

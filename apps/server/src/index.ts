@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/server
+ * @module server
  *
- * Server factory for the Recurrsive REST + WebSocket API.
+ * Server factory for the REST + WebSocket API.
  *
  * Creates a configured Fastify instance with CORS, all REST routes,
  * and WebSocket support for real-time analysis streaming.
@@ -9,7 +9,7 @@
  * @packageDocumentation
  */
 
-import { logLevel, plural } from '@recurrsive/core';
+import { logLevel, plural } from '#core';
 import { stopAnswers } from './ask/answering.js';
 import { stopFixes } from './fixes.js';
 import { projects } from './project-states.js';
@@ -60,7 +60,7 @@ export const CLOSE_WAIT_MS = 5_000;
 // Server options
 // ---------------------------------------------------------------------------
 
-/** Configuration options for the Recurrsive API server. */
+/** Configuration options for the API server. */
 export interface ServerOptions {
   /** Port to listen on (default: 3000). */
   port?: number;
@@ -87,7 +87,7 @@ export interface ServerOptions {
  *
  * @example
  * ```ts
- * import { createServer } from '@recurrsive/server';
+ * import { createServer } from '#server';
  *
  * const app = await createServer({ port: 3000 });
  * await app.listen({ port: 3000, host: '0.0.0.0' });
@@ -298,7 +298,6 @@ export async function createServer(options?: ServerOptions): Promise<FastifyInst
 }
 
 // Re-export types for consumers
-export type { ServerOptions as RecurrsiveServerOptions };
 export { projects } from './project-states.js';
 export type {
   AnalysisPhase,

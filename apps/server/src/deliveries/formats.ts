@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/deliveries/formats
+ * @module server/deliveries/formats
  *
  * What a webhook is sent, by who reads it: a system reads the event itself,
  * as JSON; people read a message, in the body the chat service their channel
@@ -12,6 +12,8 @@
  *
  * @packageDocumentation
  */
+
+import { PRODUCT } from '#core';
 
 /** What a person is told: what happened, a few lines about it, and where to read more. */
 export interface Message {
@@ -72,7 +74,7 @@ export const CHAT_SERVICES: Record<Exclude<WebhookFormat, 'json'>, ChatService> 
             { type: 'RichTextBlock', inlines: [{ type: 'TextRun', text: cut(title, LINE), weight: 'Bolder', size: 'Medium' }] },
             ...lines.map((line) => ({ type: 'RichTextBlock', spacing: 'Small', inlines: [{ type: 'TextRun', text: cut(line, LINE) }] })),
           ],
-          ...(url ? { actions: [{ type: 'Action.OpenUrl', title: 'Open in Recurrsive', url }] } : {}),
+          ...(url ? { actions: [{ type: 'Action.OpenUrl', title: `Open in ${PRODUCT.name}`, url }] } : {}),
         },
       }],
     }),

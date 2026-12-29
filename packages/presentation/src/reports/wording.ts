@@ -1,13 +1,13 @@
 /**
- * @module @recurrsive/presentation/reports/wording
+ * @module presentation/reports/wording
  *
  * The sentences a report says, once, for every format that shows text
  * (Markdown, HTML): the same analysis reads the same in both.
  */
 
-import { effortSaid, plural, counted } from '@recurrsive/core';
-import { priorityFormula } from '@recurrsive/opportunities';
-import type { FindingDebate, FindingReading, FindingVerdict, GateHit } from '@recurrsive/core';
+import { effortSaid, plural, counted } from '#core';
+import { priorityFormula } from '#opportunities';
+import type { FindingDebate, FindingReading, FindingVerdict, GateHit } from '#core';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 
 /**

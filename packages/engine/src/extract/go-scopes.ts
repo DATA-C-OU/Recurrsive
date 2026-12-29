@@ -8,7 +8,7 @@
  * files to look up.
  */
 
-import { addUnder } from '@recurrsive/core';
+import { addUnder } from '#core';
 import { argumentsOf, calleeOf, functionAround, isFunction, itemType, lastName, listedIn, literalElement, operandOf, parametersOf, pointedAt, receiverOf, resultsOf, typeName, unwrapped } from './go-syntax.js';
 import type { SyntaxNode } from './syntax-tree.js';
 

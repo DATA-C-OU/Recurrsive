@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Mock all external dependencies
 // the graph client is replaced; what the package computes without one is the real thing
-vi.mock('@recurrsive/graph', async (importOriginal) => ({
+vi.mock('#graph', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createGraphClient: vi.fn().mockResolvedValue({
     getStats: vi.fn().mockResolvedValue({ entityCount: 0, relationshipCount: 0, entityTypes: {}, relationshipTypes: {} }),
@@ -23,7 +23,7 @@ vi.mock('@recurrsive/graph', async (importOriginal) => ({
   }),
 }));
 
-vi.mock('@recurrsive/opportunities', () => ({
+vi.mock('#opportunities', () => ({
   OpportunityManager: vi.fn(function () { return {
     list: vi.fn().mockReturnValue([]),
     getTopN: vi.fn().mockReturnValue([]),
@@ -31,20 +31,20 @@ vi.mock('@recurrsive/opportunities', () => ({
   }; }),
 }));
 
-vi.mock('@recurrsive/analyzers', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@recurrsive/analyzers')>()),
+vi.mock('#analyzers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#analyzers')>()),
   createDefaultAnalyzers: vi.fn().mockReturnValue([]),
 }));
 
-vi.mock('@recurrsive/reasoning', () => ({
+vi.mock('#reasoning', () => ({
   ReasoningEngine: vi.fn(function () { return {
     analyze: vi.fn().mockResolvedValue({ hypotheses: [], consensus: null }),
   }; }),
 }));
 
 // The real module, with the logger silenced (and the clock and IDs fixed where the test pins them)
-vi.mock('@recurrsive/core', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@recurrsive/core')>()),
+vi.mock('#core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#core')>()),
   createLogger: vi.fn().mockReturnValue({
     info: vi.fn(),
     warn: vi.fn(),

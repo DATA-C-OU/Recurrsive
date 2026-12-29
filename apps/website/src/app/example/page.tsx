@@ -5,12 +5,13 @@ import { Band } from '@/components/Band';
 import { Code } from '@/components/DocPage';
 import { dated, EXAMPLE, MADE, RULES, type ShownOpportunity } from '@/lib/results';
 import { pageAt, pageMetadata, ruleAddress } from '@/lib/pages';
+import { PRODUCT } from '@/lib/product';
 
 const { project, opportunities, fixed } = EXAMPLE;
 
 export const metadata = pageMetadata('/example', {
   title: `A real result: ${project.name}`,
-  description: `Everything Recurrsive found in ${project.name}, a public project: ${opportunities.length} opportunities with the code of each place, how to fix it and why it ranks where it does, and a fix followed to its check.`,
+  description: `Everything ${PRODUCT.name} found in ${project.name}, a public project: ${opportunities.length} opportunities with the code of each place, how to fix it and why it ranks where it does, and a fix followed to its check.`,
 });
 
 /** Places shown with their code before the others are one press away. */
@@ -57,7 +58,7 @@ export default function ExamplePage() {
       <AboutPage page={pageAt('/example')} />
       <div className="container">
         <header className="band-head page-head">
-          <h1>What Recurrsive says of {project.name}</h1>
+          <h1>What {PRODUCT.name} says of {project.name}</h1>
           <p>
             <a href={project.repository} target="_blank" rel="noopener noreferrer">{project.name}</a> is {project.what}, so its flaws are there on purpose and nobody is told on.
             This is all of one analysis, on {dated(MADE.on)}, at commit <code className="inline-code">{project.commit.slice(0, 10)}</code>: {EXAMPLE.findings} findings, {opportunities.length} things to do, the most risk removed for an hour of work first. No language model took part.
@@ -77,7 +78,7 @@ export default function ExamplePage() {
       >
         <div className="opportunity">
           <Change file={fixed.file} lines={fixed.diff} />
-          <Printed command="recurrsive change">{fixed.says}</Printed>
+          <Printed command={`${PRODUCT.command} change`}>{fixed.says}</Printed>
         </div>
       </Band>
 
@@ -88,8 +89,8 @@ export default function ExamplePage() {
       >
         <Code label="Run the same analysis">{`git clone ${project.repository} && cd ${project.repository.split('/').at(-1)}
 git checkout ${project.commit}
-recurrsive analyze .
-recurrsive next`}</Code>
+${PRODUCT.command} analyze .
+${PRODUCT.command} next`}</Code>
       </Band>
     </div>
   );

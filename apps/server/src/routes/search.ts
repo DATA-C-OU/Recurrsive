@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/search
+ * @module server/routes/search
  *
  * One search over the latest analysis: opportunities, findings and entities.
  *
@@ -7,9 +7,9 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
-import { placeLine, placeName, type OpportunityStatus, type Severity, type SourceLocation } from '@recurrsive/core';
-import { CLOSED_STATUSES } from '@recurrsive/opportunities';
+import { ANALYZER_DEFINITIONS } from '#analyzers';
+import { placeLine, placeName, type OpportunityStatus, type Severity, type SourceLocation } from '#core';
+import { CLOSED_STATUSES } from '#opportunities';
 import { projectState } from '../project-states.js';
 import type { ServerState } from '../state.js';
 import { authMiddleware } from '../middleware/auth.js';

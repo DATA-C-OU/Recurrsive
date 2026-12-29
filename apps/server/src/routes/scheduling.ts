@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/scheduling
+ * @module server/routes/scheduling
  *
  * Scheduled reports: a cron expression (UTC) generates the latest analysis
  * as one or more report files, which are stored and downloadable, and
@@ -15,8 +15,8 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { generateId, nowISO, createLogger, plural, inTextOrder } from '@recurrsive/core';
-import { buildReport, generateReport, REPORT_FILE_TYPES, REPORT_FORMATS, type ReportFormat } from '@recurrsive/presentation';
+import { PRODUCT, generateId, nowISO, createLogger, plural, inTextOrder } from '#core';
+import { buildReport, generateReport, REPORT_FILE_TYPES, REPORT_FORMATS, type ReportFormat } from '#presentation';
 import { reportInputOf } from '../report.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
@@ -274,7 +274,7 @@ export async function registerSchedulingRoutes(app: FastifyInstance): Promise<vo
     const { contentType, extension } = REPORT_FILE_TYPES[known];
     return reply
       .header('Content-Type', contentType)
-      .header('Content-Disposition', `attachment; filename="recurrsive-report-${runId.slice(0, 8)}.${extension}"`)
+      .header('Content-Disposition', `attachment; filename="${PRODUCT.id}-report-${runId.slice(0, 8)}.${extension}"`)
       .header('X-Content-Type-Options', 'nosniff')
       .send(file.content);
   });

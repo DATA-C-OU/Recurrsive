@@ -6,8 +6,8 @@
  */
 
 import { posix } from 'node:path';
-import { inTextOrder } from '@recurrsive/core';
-import type { BroughtBy, FixStep, HeldBy, PackageFact, PackageManager } from '@recurrsive/core';
+import { inTextOrder } from '#core';
+import type { BroughtBy, FixStep, HeldBy, PackageFact, PackageManager } from '#core';
 import { refreshes, takes } from './package-managers.js';
 
 /** An installed package version, and the version that fixes it. */

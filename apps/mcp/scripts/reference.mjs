@@ -7,14 +7,15 @@
  */
 
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
-import { schemaFields } from '@recurrsive/core';
-import { ROLE, WHERE } from '@recurrsive/tools/mcp';
+import { schemaFields } from '#core';
+import { ROLE, WHERE } from '#tools/mcp';
 import { createServer } from '../dist/server.js';
+import { PRODUCT } from '../../../packages/core/src/product.ts';
 
 /** Everything the server offers, asked of it over the protocol. */
 export async function buildReference() {
   const [toServer, toClient] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: 'recurrsive-reference', version: '1.0.0' });
+  const client = new Client({ name: `${PRODUCT.id}-reference`, version: '1.0.0' });
   await Promise.all([createServer(() => true).connect(toServer), client.connect(toClient)]);
   try {
     const { tools } = await client.listTools();
@@ -25,7 +26,7 @@ export async function buildReference() {
       tools: tools.map((t) => ({
         name: t.name,
         says: t.description ?? '',
-        /** `this machine` (the engine in the MCP process) or `server` (the Recurrsive server's API). */
+        /** `this machine` (the engine in the MCP process) or `server` (the server's API). */
         where: String(t._meta?.[WHERE] ?? ''),
         /** The role its caller needs on the server. */
         ...(t._meta?.[ROLE] ? { role: String(t._meta[ROLE]) } : {}),

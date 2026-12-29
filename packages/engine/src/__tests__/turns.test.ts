@@ -20,7 +20,7 @@ afterAll(async () => { await Promise.all(roots.map((root) => rm(root, { recursiv
 
 /** Turns of the event loop the runtime had between the first and the last file of an extraction, by how many files it read. */
 async function turnsWhileReading(files: Record<string, string>): Promise<{ read: number; turns: number }> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-turns-'));
+  const root = await mkdtemp(join(tmpdir(), 'turns-'));
   roots.push(root);
   for (const [path, content] of Object.entries(files)) {
     await mkdir(join(root, path, '..'), { recursive: true });

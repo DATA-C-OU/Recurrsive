@@ -51,6 +51,7 @@ import { SeverityBadge } from './category-badge';
 import { Inline } from './inline';
 import { buttonClass } from '@/components/button-class';
 import { useProjectHref } from '@/lib/projects-context';
+import { PRODUCT } from '@/lib/product';
 
 /** Split the engine's assumptions into the effort one, the confidence one, and the rest. */
 export function splitAssumptions(assumptions: readonly string[] | undefined): {
@@ -257,7 +258,7 @@ function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onC
           <a href={opportunity.issue.url} target="_blank" rel="noopener noreferrer" className="text-link">
             issue #{opportunity.issue.number}
           </a>{' '}
-          ({opportunity.issue.state}) in the repository&apos;s tracker. Recurrsive keeps it to the decision and to what the next analysis verifies.
+          ({opportunity.issue.state}) in the repository&apos;s tracker. {PRODUCT.name} keeps it to the decision and to what the next analysis verifies.
         </p>
       )}
       {canDecide && (offered.length > 0 || before) && (
@@ -285,7 +286,7 @@ function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onC
       {canDecide && rejecting && (
         <RejectForm saving={saving === 'rejected'} onCancel={() => setRejecting(false)} onReject={(falsePositive, reason) => void move('rejected', { falsePositive, reason })}>
           <p className="text-xs text-muted">
-            To accept one location on purpose instead, put <code>recurrsive-ignore &lt;rule&gt; -- &lt;reason&gt;</code> on its line.
+            To accept one location on purpose instead, put <code>{PRODUCT.ignoreMarker} &lt;rule&gt; -- &lt;reason&gt;</code> on its line.
           </p>
         </RejectForm>
       )}

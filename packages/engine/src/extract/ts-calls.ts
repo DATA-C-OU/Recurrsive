@@ -12,8 +12,8 @@
  */
 
 import ts from 'typescript';
-import { COMMON_METHODS } from '@recurrsive/core';
-import type { CallFact, CarriedValue, FactLocation, HandedOnFact, ImportFact, PassedFact, PerformanceFact, RequestHookFact, SymbolFact } from '@recurrsive/core';
+import { COMMON_METHODS } from '#core';
+import type { CallFact, CarriedValue, FactLocation, HandedOnFact, ImportFact, PassedFact, PerformanceFact, RequestHookFact, SymbolFact } from '#core';
 import { declarationOf, isCallback, unwrap } from './ts-syntax.js';
 
 /** Fastify's hooks that run on every request (the others run at startup, on close or as routes are added). */

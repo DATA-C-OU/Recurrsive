@@ -166,7 +166,7 @@ export const OPPORTUNITY_STATUSES: readonly OpportunityStatus[] = [
 
 /**
  * The moves a person can make from each status, as the server allows them
- * (`STATUS_TRANSITIONS` in @recurrsive/opportunities; a test holds the two
+ * (`STATUS_TRANSITIONS` in opportunities; a test holds the two
  * equal). "Validated" is never one: only a re-analysis in which the rule no
  * longer fires validates.
  */

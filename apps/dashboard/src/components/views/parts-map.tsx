@@ -22,6 +22,7 @@ import { getSystemMap, type PartUse, type SystemMap, type SystemPart } from '@/l
 import { formatCount, plural } from '@/lib/format';
 import { across, layoutOf, partName, PER_ROW } from '@/lib/map-layout';
 import { useProjectHref } from '@/lib/projects-context';
+import { PRODUCT } from '@/lib/product';
 
 /** A drawn part's height, and what stands between two rows, in pixels. */
 const BOX = 66;
@@ -240,7 +241,7 @@ function MapOf({ map }: { map: SystemMap }) {
             );
           })}
         </Rows>
-        {map.unread > 0 && <p className="mt-3 text-xs text-muted">{plural(map.unread, 'source file')} in languages whose imports Recurrsive does not read {map.unread === 1 ? 'is' : 'are'} not on the map.</p>}
+        {map.unread > 0 && <p className="mt-3 text-xs text-muted">{plural(map.unread, 'source file')} in languages whose imports {PRODUCT.name} does not read {map.unread === 1 ? 'is' : 'are'} not on the map.</p>}
       </Section>
     </>
   );
@@ -256,7 +257,7 @@ export default function PartsMapView() {
         state={map}
         loadingLabel="Loading the map…"
         isEmpty={(m) => m.parts.length === 0}
-        empty={<EmptyState title={within === null ? 'No map of this project' : 'Nothing to map here'} description={within === null ? 'Its source files are in languages whose imports Recurrsive does not read, or it has none. Everything the analysis did read is under List.' : `The latest analysis found no source file in ${within}.`} />}
+        empty={<EmptyState title={within === null ? 'No map of this project' : 'Nothing to map here'} description={within === null ? `Its source files are in languages whose imports ${PRODUCT.name} does not read, or it has none. Everything the analysis did read is under List.` : `The latest analysis found no source file in ${within}.`} />}
       >
         {/* A map of its own for each folder: what was chosen on one is not on the next */}
         {(m) => <MapOf key={m.within ?? ''} map={m} />}

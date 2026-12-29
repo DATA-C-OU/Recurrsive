@@ -35,6 +35,20 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings 0 src/"
   },
+  "imports": {
+    "#analyzers": "@recurrsive/analyzers",
+    "#client": "@recurrsive/client",
+    "#core": "@recurrsive/core",
+    "#engine": "@recurrsive/engine",
+    "#graph": "@recurrsive/graph",
+    "#opportunities": "@recurrsive/opportunities",
+    "#presentation": "@recurrsive/presentation",
+    "#reasoning": "@recurrsive/reasoning",
+    "#server": "@recurrsive/server",
+    "#server/*": "@recurrsive/server/*",
+    "#tools": "@recurrsive/tools",
+    "#tools/*": "@recurrsive/tools/*"
+  },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.6.0",
     "@recurrsive/analyzers": "workspace:*",

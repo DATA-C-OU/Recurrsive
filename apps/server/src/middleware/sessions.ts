@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/middleware/sessions
+ * @module server/middleware/sessions
  *
  * Server-side sessions behind the JWTs. Every token issued to a person
  * carries a session id (`sid`); a request is authenticated only while that
@@ -12,7 +12,7 @@
  */
 
 import type { FastifyRequest } from 'fastify';
-import { generateId, nowISO, inTextOrder } from '@recurrsive/core';
+import { generateId, nowISO, inTextOrder } from '#core';
 import { store } from '../store.js';
 import type { Role } from './rbac.js';
 

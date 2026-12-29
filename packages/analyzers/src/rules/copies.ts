@@ -6,8 +6,8 @@
  */
 
 import { posix } from 'node:path';
-import { addUnder, inTextOrder } from '@recurrsive/core';
-import type { FactLocation, SymbolFact } from '@recurrsive/core';
+import { addUnder, inTextOrder } from '#core';
+import type { FactLocation, SymbolFact } from '#core';
 
 /** The names, values and signs a function has at least, and the lines, for its copies to be worth a word: a short one written twice says nothing. */
 const TOKENS_AT_LEAST = 50;

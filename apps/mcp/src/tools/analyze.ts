@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/mcp/tools/analyze
+ * @module mcp/tools/analyze
  *
- * MCP tool definitions for Recurrsive analysis operations.
+ * MCP tool definitions for the analysis.
  *
  * Provides five tools:
  * - `analyze_here` — Run the full analysis pipeline on a project
@@ -19,16 +19,16 @@ import type {
   ProjectBrief,
   Entity,
   Finding,
-} from '@recurrsive/core';
-import { OpportunityCategorySchema, SeveritySchema, OpportunityStatusSchema, EntityTypeSchema, appendAll, OPPORTUNITY_KINDS, formatRunTime, placeName, plural, counted } from '@recurrsive/core';
+} from '#core';
+import { PRODUCT, OpportunityCategorySchema, SeveritySchema, OpportunityStatusSchema, EntityTypeSchema, appendAll, OPPORTUNITY_KINDS, formatRunTime, placeName, plural, counted } from '#core';
 import { state, type AnalysisCache } from '../state.js';
 import { computeHealthIndex, HEALTH_INDEX_EXPLANATION } from '../health.js';
-import { buildReport, labelledStatements, reasoningLines } from '@recurrsive/presentation';
-import { CATEGORY_DIMENSION, describeCoverage, describeHealthSize, evidenceGaps, namedRules, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
-import { casesOf, CLOSED_STATUSES, describeOutcomes, outcomeLines, type CasesSize } from '@recurrsive/opportunities';
-import { defineTool, errorResult, narrowed, onThisMachine, textResult, type Toolbox } from '@recurrsive/tools';
+import { buildReport, labelledStatements, reasoningLines } from '#presentation';
+import { CATEGORY_DIMENSION, describeCoverage, describeHealthSize, evidenceGaps, namedRules, type AnalysisCoverage, type ProductionSignals } from '#engine';
+import { casesOf, CLOSED_STATUSES, describeOutcomes, outcomeLines, type CasesSize } from '#opportunities';
+import { defineTool, errorResult, narrowed, onThisMachine, textResult, type Toolbox } from '#tools';
 import { fromAnalysis } from './result.js';
-import type { ConnectionGroup } from '@recurrsive/graph';
+import type { ConnectionGroup } from '#graph';
 import { connectionCounts } from './connections.js';
 import { opportunityDetail } from './opportunity-detail.js';
 
@@ -191,7 +191,7 @@ function analysisSummary(path: string, cache: AnalysisCache): string {
     `**Analyzed at:** ${cache.analyzedAt}`,
     // What this analysis shows against the one before, and which one that was: the decisions kept in the directory are the directory's
     ...(cache.since ? [
-      `**Since ${cache.since.before === 'directory' ? 'the analysis recorded in the project\'s directory (`recurrsive analyze`)' : 'this session\'s analysis before'}:** ${describeOutcomes(cache.since.outcomes)}`,
+      `**Since ${cache.since.before === 'directory' ? `the analysis recorded in the project's directory (\`${PRODUCT.command} analyze\`)` : 'this session\'s analysis before'}:** ${describeOutcomes(cache.since.outcomes)}`,
       // Which opportunity each is about: a count alone does not say what was fixed, what grew or what is new
       ...outcomeLines(cache.since.outcomes, (id) => cache.opportunities.find((o) => o.id === id)?.title).map((line) => `- ${line}`),
     ] : []),
@@ -200,7 +200,7 @@ function analysisSummary(path: string, cache: AnalysisCache): string {
     ...(cache.brief ? ['', ...briefLines(cache.brief, cache.opportunities)] : []),
     ...(cache.suppressions && (cache.suppressions.applied + cache.suppressions.unused.length + cache.suppressions.invalid.length) > 0
       ? ['', '## Suppressions', '',
-        `${plural(cache.suppressions.applied, 'location')} suppressed in the repository (recurrsive-ignore comments, .recurrsiveignore).`,
+        `${plural(cache.suppressions.applied, 'location')} suppressed in the repository (${PRODUCT.ignoreMarker} comments, ${PRODUCT.ignoreFile}).`,
         ...cache.suppressions.invalid.map((i) => `- Not applied: ${i}`),
         ...(cache.suppressions.unused.length > 0 ? [`- Matching nothing any more (remove them): ${cache.suppressions.unused.join(', ')}`] : [])]
       : []),
@@ -224,7 +224,7 @@ function analysisSummary(path: string, cache: AnalysisCache): string {
     for (const opp of report.opportunities.open.slice(0, 5)) {
       summary.push(`${opp.ranking.rank}. [${opp.severity.toUpperCase()}] ${opp.title} (${opp.category})`);
     }
-    summary.push('', 'Every one, in detail: the `recurrsive://report/latest` resource.');
+    summary.push('', `Every one, in detail: the \`${PRODUCT.scheme}report/latest\` resource.`);
   }
 
   // Compute health score
@@ -250,7 +250,7 @@ export function registerAnalyzeTools(box: Toolbox): void {
     box,
     'analyze_here',
     onThisMachine('reads', 'reaches out'),
-    'Run the Recurrsive analysis pipeline in this MCP process on a project directory of this machine: ' +
+    `Run the ${PRODUCT.name} analysis pipeline in this MCP process on a project directory of this machine: ` +
     'extracts code facts, builds the knowledge graph, runs the analyzers and ranks the opportunities. ' +
     'The other local tools read this run, and make it themselves when none was made: ask for it after the code changed, for another directory, ' +
     'or with an option below. Nothing leaves this machine unless include_reasoning sends the open ' +
@@ -268,7 +268,7 @@ export function registerAnalyzeTools(box: Toolbox): void {
         .describe(
           'Whether to add LLM-written explanations to every open opportunity (the findings and ranking ' +
           'do not change; an explanation whose evidence is unchanged since the previous run is reused). ' +
-          'Requires the RECURRSIVE_LLM_API_KEY env var. Defaults to false.',
+          `Requires the ${PRODUCT.setting('LLM_API_KEY')} env var. Defaults to false.`,
         ),
       metrics_url: z
         .string()
@@ -277,7 +277,7 @@ export function registerAnalyzeTools(box: Toolbox): void {
         .describe(
           "URL of the deployment's Prometheus metrics (often /metrics), read before the analysis as runtime evidence: " +
           'firing alerts and the measured AI spend are reported, and the impact a measured series bounds is quantified. ' +
-          'A token, if needed, comes from the RECURRSIVE_METRICS_TOKEN env var.',
+          `A token, if needed, comes from the ${PRODUCT.setting('METRICS_TOKEN')} env var.`,
         ),
       lookup_vulnerabilities: z
         .boolean()

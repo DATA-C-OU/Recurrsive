@@ -9,8 +9,8 @@
  */
 
 import ts from 'typescript';
-import { addUnder } from '@recurrsive/core';
-import type { HttpFramework, KeptStepsFact, PassedFact, RouterFact, RouterMountFact, RunsFirstFact } from '@recurrsive/core';
+import { addUnder } from '#core';
+import type { HttpFramework, KeptStepsFact, PassedFact, RouterFact, RouterMountFact, RunsFirstFact } from '#core';
 import { calleeRef } from './ts-calls.js';
 import { isConditional, setUpBy, stepsOf, type StepReader } from './ts-passed.js';
 import { ROUTE_HOOKS, ROUTER_RECEIVER, hookSteps, type RouteFile } from './ts-route-calls.js';

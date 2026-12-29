@@ -1,5 +1,5 @@
 /**
- * Unit tests for the `recurrsive search` command.
+ * Unit tests for the `search` command.
  *
  * Tests cover:
  * - Command registration with correct name and options
@@ -29,7 +29,7 @@ vi.mock('../../config/loader.js', () => ({
   loadConfig: vi.fn(),
 }));
 
-vi.mock('@recurrsive/graph', () => ({
+vi.mock('#graph', () => ({
   createGraphClient: vi.fn().mockResolvedValue({
     searchEntities: mockSearchEntities,
     dispose: mockDispose,
@@ -41,10 +41,10 @@ vi.mock('@recurrsive/graph', () => ({
 // (the real helper first checks that the SQLite file exists).
 vi.mock('../../local/analysis-output.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../local/analysis-output.js')>();
-  const graph = await import('@recurrsive/graph');
+  const graph = await import('#graph');
   return {
     ...actual,
-    openProjectGraph: vi.fn(() => graph.createGraphClient({ provider: 'sqlite', sqlitePath: '/project/.recurrsive/graph.db' })),
+    openProjectGraph: vi.fn(() => graph.createGraphClient({ provider: 'sqlite', sqlitePath: `/project/${PRODUCT.folder}/graph.db` })),
   };
 });
 
@@ -60,7 +60,7 @@ vi.mock('../../output/terminal.js', () => ({
 }));
 
 import { loadConfig } from '../../config/loader.js';
-import { createGraphClient } from '@recurrsive/graph';
+import { createGraphClient } from '#graph';
 import { registerSearchCommand } from '../../commands/search.js';
 import {
   banner,
@@ -69,6 +69,7 @@ import {
   info,
   table,
 } from '../../output/terminal.js';
+import { PRODUCT } from '#core';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -77,10 +78,10 @@ import {
 /** Default loadConfig mock return value. */
 const defaultConfigResult = {
   config: {
-    output: { directory: '.recurrsive' },
+    output: { directory: PRODUCT.folder },
     graph: { provider: 'sqlite' as const },
   },
-  configPath: '/project/.recurrsive/config.json',
+  configPath: `/project/${PRODUCT.folder}/config.json`,
   projectRoot: '/project',
 };
 
@@ -340,7 +341,7 @@ describe('registerSearchCommand', () => {
       const { runAction } = createFakeProgram();
       await runAction('auth');
 
-      expect(termError).toHaveBeenCalledWith(expect.stringContaining('recurrsive analyze'));
+      expect(termError).toHaveBeenCalledWith(expect.stringContaining(`${PRODUCT.command} analyze`));
       expect(mockSearchEntities).not.toHaveBeenCalled();
       process.exitCode = 0;
     });

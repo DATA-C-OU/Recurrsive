@@ -164,7 +164,8 @@ describe('every count a person reads', () => {
     const offending: string[] = [];
     for (const file of roots.flatMap(sources)) {
       const rel = relative(ROOT, file);
-      const lines = readFileSync(file, 'utf8').split('\n');
+      // What the product goes by is no count: `${PRODUCT.command} opportunities`
+      const lines = readFileSync(file, 'utf8').replace(/\$\{PRODUCT\.[^{}]*\}/g, 'it').split('\n');
       lines.forEach((line, i) => {
         if (/^\s*(\/\/|\*|\/\*)/.test(line) || !(COUNT_BEFORE_NOUN.test(line) || HEDGED_PLURAL.test(stringText(line)))) return;
         if (LOG.test(lines.slice(Math.max(0, i - 2), i + 1).join('\n'))) return;

@@ -7,7 +7,7 @@
 import type {
   AccessibilityFact, AddressTextFact, CallFact, DangerousCallFact, EndpointFact, EnvVarFact, ErrorHandlingFact, ExportFact, HandedOnFact, ImportFact, KeptStepsFact, LlmCallFact, LlmClientFact,
   ModuleObjectFact, ObjectReconstructionFact, OutboundCallFact, PackageNamedFact, PerformanceFact, RequestHookFact, RouterFact, RouterMountFact, RunsFirstFact, SavedOverFact, SecretFact, SymbolFact,
-} from '@recurrsive/core';
+} from '#core';
 import type { SameAsFact } from './given-names.js';
 import type { GoFileFact } from './go-packages.js';
 import type { RouteConfigFact, RouteModuleFact } from './placed-routes.js';

@@ -43,6 +43,7 @@ import { More } from '@/components/opens';
 import { PushDeliveries } from '@/components/push-deliveries';
 import { DASH, formatBytes, formatDateTime, formatMinutes, formatDuration, plural } from '@/lib/format';
 import { providerName } from '@/lib/model-provider';
+import { PRODUCT } from '@/lib/product';
 
 function RepositoryAccessPanel() {
   const creds = useApi(() => getGitCredentials(), []);
@@ -311,7 +312,7 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
           onChange={(keep_current) => choose({ keep_current })}
           disabled={!canEdit}
         >
-          A project is out of date once its code has moved, once a different version of Recurrsive runs here, and once what it asked about known
+          A project is out of date once its code has moved, once a different version of {PRODUCT.name} runs here, and once what it asked about known
           vulnerabilities is a day old. Nothing is set up at the repository&apos;s host: it is asked for the id of one commit. The server starts such an
           analysis only when nobody&apos;s runs or waits, and a project then rests, the longer the more it took. A project can choose for itself, in its
           settings.
@@ -338,7 +339,7 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
         >
           {config.reasoning.configured
             ? `The server asks a model of ${providerName(config.reasoning.provider)}.`
-            : 'No model is configured on the server (RECURRSIVE_LLM_API_KEY is not set), so no explanations are written even when this is on.'}{' '}
+            : `No model is configured on the server (${PRODUCT.setting('LLM_API_KEY')} is not set), so no explanations are written even when this is on.`}{' '}
           Each opportunity&apos;s evidence and the code at its first locations are sent to the provider, and for a debated
           verdict the lines its lookups find in the repository; what was written for code that has not changed is reused without
           asking again. The model never changes scores, impact or effort.
@@ -353,7 +354,7 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
         >
           {config.reasoning.configured
             ? `Questions are answered by a model of ${providerName(config.reasoning.provider)}, and go there with what is looked up for them:`
-            : 'No model is configured on the server (RECURRSIVE_LLM_API_KEY is not set), so nothing answers even when this is on. With one, a question goes there with what is looked up for it:'}{' '}
+            : `No model is configured on the server (${PRODUCT.setting('LLM_API_KEY')} is not set), so nothing answers even when this is on. With one, a question goes there with what is looked up for it:`}{' '}
           findings and the code kept with them, how files are connected, history and decisions, never more than the person who asks may read,
           with credentials redacted. It changes nothing by itself. Questions, and the fixes people ask for, use half of the day&apos;s model budget at most. A project is
           kept from every model in its own settings.

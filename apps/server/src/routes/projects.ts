@@ -1,10 +1,10 @@
 /**
- * @module @recurrsive/server/routes/projects
+ * @module server/routes/projects
  *
  * Multi-project support routes.
  *
  * Provides CRUD operations for managing multiple projects within
- * a single Recurrsive instance. Each project has its own analysis
+ * a single the product instance. Each project has its own analysis
  * context, findings, and opportunities.
  *
  * @packageDocumentation
@@ -12,8 +12,8 @@
 
 import type { FastifyInstance } from 'fastify';
 import { findProject, hasEmbeddedCredentials, isGitUrl, isProjectOf, shown, isValidBranch, newProjectRecord, repositoryProblem, slugify, uniqueSlug, type ProjectRecord, type ShownProject } from '../project-records.js';
-import { nowISO } from '@recurrsive/core';
-import { byNeed } from '@recurrsive/engine';
+import { nowISO } from '#core';
+import { byNeed } from '#engine';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { allStandings, standingOfProject } from '../standings.js';

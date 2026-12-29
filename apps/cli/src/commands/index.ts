@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/cli/commands
+ * @module cli/commands
  *
  * Barrel export for all CLI command registration functions.
  *

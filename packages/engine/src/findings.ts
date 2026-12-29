@@ -11,7 +11,7 @@
  * Windows way or from `./` is read as the repository writes it.
  */
 
-import { inListingOrder, ruleOfFinding, type Finding, type SourceLocation } from '@recurrsive/core';
+import { inListingOrder, ruleOfFinding, type Finding, type SourceLocation } from '#core';
 import { CATEGORY_DIMENSION } from './health.js';
 
 /**

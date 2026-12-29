@@ -25,7 +25,7 @@ const roots: string[] = [];
 afterAll(async () => { await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true }))); });
 
 async function analyzed(files: Record<string, string>): Promise<AnalysisRun> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-reading-ends-'));
+  const root = await mkdtemp(join(tmpdir(), 'reading-ends-'));
   roots.push(root);
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });

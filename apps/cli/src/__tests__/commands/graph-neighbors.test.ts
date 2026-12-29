@@ -1,5 +1,5 @@
 /**
- * `recurrsive graph --neighbors` on a real graph file, through the real
+ * `graph --neighbors` on a real graph file, through the real
  * program: what an entity is connected to a kind at a time, what is within
  * some steps of it, and options that are not numbers refused.
  */
@@ -9,9 +9,10 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CommanderError } from 'commander';
-import type { Entity, EntityType, Relationship, RelationType } from '@recurrsive/core';
-import { createGraphClient } from '@recurrsive/graph';
+import type { Entity, EntityType, Relationship, RelationType } from '#core';
+import { createGraphClient } from '#graph';
 import { createProgram } from '../../index.js';
+import { PRODUCT } from '#core';
 
 const at = '2026-12-23T00:00:00.000Z';
 const uuid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`;
@@ -35,15 +36,15 @@ let written = '';
 /** Run the program as typed, and give what it printed, without colors. */
 async function run(...args: string[]): Promise<string> {
   out = [];
-  await createProgram().parseAsync(['node', 'recurrsive', 'graph', ...args]);
+  await createProgram().parseAsync(['node', PRODUCT.id, 'graph', ...args]);
   return out.join('\n').replace(/\u001b\[[0-9;]*m/g, '');
 }
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-cli-neighbors-'));
-  await mkdir(join(dir, '.recurrsive'));
+  dir = await mkdtemp(join(tmpdir(), 'cli-neighbors-'));
+  await mkdir(join(dir, PRODUCT.folder));
   await writeFile(join(dir, 'package.json'), '{"name":"app"}');
-  const graph = await createGraphClient({ provider: 'sqlite', sqlitePath: join(dir, '.recurrsive', 'graph.db') });
+  const graph = await createGraphClient({ provider: 'sqlite', sqlitePath: join(dir, PRODUCT.folder, 'graph.db') });
   await graph.upsertMany([db, pg, ...users, alone], [rel('imports', db, pg), ...users.map((u) => rel('imports', u, db)), rel('imports', users[0]!, users[1]!)]);
   await graph.dispose();
   cwd = process.cwd();
@@ -112,7 +113,7 @@ describe('graph --neighbors', () => {
       const program = createProgram();
       program.commands.forEach((c) => c.exitOverride());
       written = '';
-      const refused = await program.parseAsync(['node', 'recurrsive', 'graph', '--neighbors', db.id, option, value]).then(() => null, (err: CommanderError) => err);
+      const refused = await program.parseAsync(['node', PRODUCT.id, 'graph', '--neighbors', db.id, option, value]).then(() => null, (err: CommanderError) => err);
       expect(refused?.code, `${option} ${value}`).toBe('commander.invalidArgument');
       expect(written).toContain(`argument '${value}' is invalid. It takes a whole number of at least 1.`);
     }

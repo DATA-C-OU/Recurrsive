@@ -4,8 +4,8 @@
  */
 
 import { posix } from 'node:path';
-import { addUnder, appendAll, inVersionRanges, isProgrammingLanguage, largest, packageIsDirectory, plural, routeName, versionBefore, inTextOrder, counted, listed } from '@recurrsive/core';
-import type { AdvisoryFact, BroughtBy, EndpointFact, EnvVarFact, FactLocation, FileFact, FixStep, PackageFact, ProjectFacts, Severity, UnreadSettingFact } from '@recurrsive/core';
+import { PRODUCT, addUnder, appendAll, inVersionRanges, isProgrammingLanguage, largest, packageIsDirectory, plural, routeName, versionBefore, inTextOrder, counted, listed } from '#core';
+import type { AdvisoryFact, BroughtBy, EndpointFact, EnvVarFact, FactLocation, FileFact, FixStep, PackageFact, ProjectFacts, Severity, UnreadSettingFact } from '#core';
 import type { FactIndex, NotAssessed, RepositoryFacts, Rule, RuleHit } from './framework.js';
 import { answers, byLanguage, dependencyLoc, fileLoc, IMPORTING_LANGUAGES, perFile, SERVER_FRAMEWORKS, unreadFiles, wholeFile } from './framework.js';
 import { declares, removes } from './package-managers.js';
@@ -214,7 +214,7 @@ function reachOf(facts: RepositoryFacts, ix: FactIndex, advisories: readonly Adv
   });
   const unread = unreadFiles(facts, IMPORTING_LANGUAGES[ecosystem]).filter((f) => f.role === 'source' && governed(packageOf(f.path))).length;
   const productFiles = [...new Set(imports.filter((i) => ix.isProduct(i.file)).map((i) => i.file))].sort();
-  const imported = new Set(imports.filter((i) => ix.isProduct(i.file)).map((i) => i.specifier));
+  const imported = new Set(imports.filter((i) => ix.isProduct(i.file)).map((i) => i.leadsTo ?? i.specifier));
   const elsewhere = productFiles.length === 0 ? [] : advisories.filter((a) => a.parts !== undefined && !a.parts.some((part) => imported.has(part)));
   const met = advisories.filter((a) => !elsewhere.includes(a));
   const indirect = pins.length > 0 && pins.every((p) => p.indirect === true);
@@ -426,8 +426,8 @@ export const dependencyRules: Rule[] = [
       for (const imp of facts.imports) {
         if ((imp.kind !== 'package' && imp.kind !== 'workspace') || imp.typeOnly || !imp.packageName) continue;
         if (!ix.isProduct(imp.file) || ix.files.get(imp.file)?.language === 'python') continue;
-        // An import carries a package's name only when its specifier can be one: `~~/x`, `#app/x`, `$lib/x` and `virtual:x` name no package
-        if (writtenWithDefinedName(imp.specifier)) continue;
+        // An import carries a package's name only when its specifier can be one (`~~/x`, `#app/x`, `$lib/x` and `virtual:x` name no package), or when what defines the name says which package it is
+        if (imp.leadsTo === undefined && writtenWithDefinedName(imp.specifier)) continue;
         const chain = ix.manifestChain(imp.file);
         if (chain.length === 0 || declaredIn(chain, imp.packageName)) continue;
         if (chain[0]!.name === imp.packageName) continue; // self-reference
@@ -1085,7 +1085,7 @@ function writesLeftToCheck(facts: ProjectFacts, ix: FactIndex, checked: Exclude<
 /** The files with writes whose bodies something nobody read may check: nothing is said of them. */
 function writesNotKnown(facts: ProjectFacts, ix: FactIndex): NotAssessed | undefined {
   const files = [...new Set(writesLeftToCheck(facts, ix, 'unknown').map((e) => e.answeredAt.file))].sort();
-  return files.length > 0 ? { files, reason: 'something a request passes before the handler could not be read (a package Recurrsive does not know, a router nothing here mounts, or what is decided when the code runs), so whether it checks the body is not known' } : undefined;
+  return files.length > 0 ? { files, reason: `something a request passes before the handler could not be read (a package ${PRODUCT.name} does not know, a router nothing here mounts, or what is decided when the code runs), so whether it checks the body is not known` } : undefined;
 }
 
 /**

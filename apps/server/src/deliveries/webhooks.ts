@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/deliveries/webhooks
+ * @module server/deliveries/webhooks
  *
  * Sending an event to the webhooks that ask for it, each in its form
  * (`formats.ts`): signed, tried again when that may help, and logged. What is
@@ -10,7 +10,7 @@
  */
 
 import { createHmac, randomBytes } from 'node:crypto';
-import { createLogger, nowISO } from '@recurrsive/core';
+import { PRODUCT, createLogger, nowISO } from '#core';
 import { decryptSecret, encryptSecret } from '../secret-box.js';
 import { safeFetch } from '../security/outbound.js';
 import { store } from '../store.js';
@@ -121,11 +121,11 @@ export interface DeliveryLogEntry {
 // ---------------------------------------------------------------------------
 
 /** Delivery timeout in milliseconds (configurable via env). */
-const rawTimeout = Number(process.env['RECURRSIVE_WEBHOOK_TIMEOUT_MS']);
+const rawTimeout = Number(process.env[PRODUCT.setting('WEBHOOK_TIMEOUT_MS')]);
 const WEBHOOK_TIMEOUT_MS = Number.isNaN(rawTimeout) || rawTimeout <= 0 ? 5000 : rawTimeout;
 
 /** Extra attempts after a retryable failure (network, timeout, 408, 429, 5xx). */
-const rawRetries = Number(process.env['RECURRSIVE_WEBHOOK_MAX_RETRIES'] ?? 2);
+const rawRetries = Number(process.env[PRODUCT.setting('WEBHOOK_MAX_RETRIES')] ?? 2);
 export const WEBHOOK_MAX_RETRIES = Number.isInteger(rawRetries) && rawRetries >= 0 ? Math.min(rawRetries, 10) : 2;
 
 /** What is posted: the body, and what its headers say of it. */
@@ -138,7 +138,7 @@ export interface Posted {
  * Post a delivery.
  *
  * - Signs the body with HMAC-SHA256 when a `secret` is provided,
- *   adding an `X-Recurrsive-Signature` header (`sha256=<hex>`).
+ *   adding an `X-<product>-Signature` header (`sha256=<hex>`).
  * - Enforces a configurable timeout (default 5 000 ms) via
  *   `AbortController`.
  *
@@ -157,15 +157,15 @@ export async function deliverWebhook(
 ): Promise<DeliveryResult> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    'User-Agent': 'Recurrsive-Webhooks/1.0',
-    'X-Recurrsive-Event': event,
-    ...(deliveryId ? { 'X-Recurrsive-Delivery': deliveryId } : {}),
+    'User-Agent': `${PRODUCT.name}-Webhooks/1.0`,
+    [`${PRODUCT.header}Event`]: event,
+    ...(deliveryId ? { [`${PRODUCT.header}Delivery`]: deliveryId } : {}),
   };
 
   // HMAC-SHA256 signature
   if (secret) {
     const signature = createHmac('sha256', secret).update(body).digest('hex');
-    headers['X-Recurrsive-Signature'] = `sha256=${signature}`;
+    headers[`${PRODUCT.header}Signature`] = `sha256=${signature}`;
   }
 
   const controller = new AbortController();

@@ -16,6 +16,7 @@ import { BUILD_COMMIT_HEADER, contentSecurityPolicy, proxy, socketSource } from 
 import { SESSION_COOKIE } from '../../lib/server/session';
 import nextConfig from '../../../next.config';
 import { fetchMock } from '../fixtures';
+import { PRODUCT } from '@/lib/product';
 
 
 function token(exp: number): string {
@@ -134,7 +135,7 @@ describe('API proxy route', () => {
     const res = await GET(req('/api/v1/findings', { cookie: VALID }), params('findings'));
     expect(fetchMock.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal);
     expect(res.status).toBe(504);
-    expect(await res.json()).toMatchObject({ error: 'Gateway Timeout', message: 'The Recurrsive server did not answer within 60 s.' });
+    expect(await res.json()).toMatchObject({ error: 'Gateway Timeout', message: `The ${PRODUCT.name} server did not answer within 60 s.` });
   });
 });
 
@@ -201,19 +202,19 @@ describe('content security policy (proxy.ts)', () => {
 
   it('every page says which commit the dashboard was built from, when the build recorded one', () => {
     const sha = '0a76f77e9fb4f661acd511df4ab7530f3874a97e';
-    const before = process.env['RECURRSIVE_BUILD_COMMIT'];
+    const before = process.env[PRODUCT.setting('BUILD_COMMIT')];
     try {
-      process.env['RECURRSIVE_BUILD_COMMIT'] = sha;
+      process.env[PRODUCT.setting('BUILD_COMMIT')] = sha;
       expect(proxy(req('/login')).headers.get(BUILD_COMMIT_HEADER)).toBe(sha);
       expect(proxy(req('/projects', { cookie: VALID })).headers.get(BUILD_COMMIT_HEADER)).toBe(sha);
       // Nothing recorded, or something that is not a commit: no header
-      delete process.env['RECURRSIVE_BUILD_COMMIT'];
+      delete process.env[PRODUCT.setting('BUILD_COMMIT')];
       expect(proxy(req('/login')).headers.get(BUILD_COMMIT_HEADER)).toBeNull();
-      process.env['RECURRSIVE_BUILD_COMMIT'] = 'main';
+      process.env[PRODUCT.setting('BUILD_COMMIT')] = 'main';
       expect(proxy(req('/login')).headers.get(BUILD_COMMIT_HEADER)).toBeNull();
     } finally {
-      if (before === undefined) delete process.env['RECURRSIVE_BUILD_COMMIT'];
-      else process.env['RECURRSIVE_BUILD_COMMIT'] = before;
+      if (before === undefined) delete process.env[PRODUCT.setting('BUILD_COMMIT')];
+      else process.env[PRODUCT.setting('BUILD_COMMIT')] = before;
     }
   });
 
@@ -243,19 +244,19 @@ describe('content security policy (proxy.ts)', () => {
   });
 
   it('lets the page reach this dashboard and the event stream, and nothing else', () => {
-    const saved = { ws: process.env.RECURRSIVE_WS_URL, api: process.env.NEXT_PUBLIC_API_URL };
+    const saved = { ws: process.env[PRODUCT.setting('WS_URL')], api: process.env.NEXT_PUBLIC_API_URL };
     try {
-      process.env.RECURRSIVE_WS_URL = 'wss://api.example.com/ws';
+      process.env[PRODUCT.setting('WS_URL')] = 'wss://api.example.com/ws';
       expect(directive(policyOf(proxy(req('/', { cookie: VALID })))!, 'connect-src')).toBe("connect-src 'self' wss://api.example.com");
     } finally {
-      if (saved.ws === undefined) delete process.env.RECURRSIVE_WS_URL; else process.env.RECURRSIVE_WS_URL = saved.ws;
+      if (saved.ws === undefined) delete process.env[PRODUCT.setting('WS_URL')]; else process.env[PRODUCT.setting('WS_URL')] = saved.ws;
     }
-    expect(socketSource({ RECURRSIVE_WS_URL: 'wss://api.example.com:8443/ws', NEXT_PUBLIC_API_URL: 'http://server:3000' })).toBe('wss://api.example.com:8443');
+    expect(socketSource({ [PRODUCT.setting('WS_URL')]: 'wss://api.example.com:8443/ws', NEXT_PUBLIC_API_URL: 'http://server:3000' })).toBe('wss://api.example.com:8443');
     expect(socketSource({ NEXT_PUBLIC_API_URL: 'https://api.example.com' })).toBe('wss://api.example.com');
     expect(socketSource({ NEXT_PUBLIC_API_URL: 'http://server:3000' })).toBe('ws://server:3000');
     expect(socketSource({})).toBe('ws://localhost:3000');
-    expect(socketSource({ RECURRSIVE_WS_URL: 'not an address' })).toBeNull();
-    expect(socketSource({ RECURRSIVE_WS_URL: 'javascript:alert(1)' })).toBeNull();
+    expect(socketSource({ [PRODUCT.setting('WS_URL')]: 'not an address' })).toBeNull();
+    expect(socketSource({ [PRODUCT.setting('WS_URL')]: 'javascript:alert(1)' })).toBeNull();
     expect(contentSecurityPolicy('n', { https: true, socket: null })).toContain("connect-src 'self';");
   });
 

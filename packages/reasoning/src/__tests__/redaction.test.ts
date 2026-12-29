@@ -10,9 +10,9 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { extractFacts } from '@recurrsive/engine';
-import { REDACTED_KEY_MATERIAL } from '@recurrsive/core';
-import { Checkout, sourceExcerpt } from '@recurrsive/engine';
+import { extractFacts } from '#engine';
+import { REDACTED_KEY_MATERIAL } from '#core';
+import { Checkout, sourceExcerpt } from '#engine';
 import { codeContext, ShownLines, type CodeContext, lookupFilesOf } from '../context.js';
 
 // An access key ID as AWS issues one (its documented example, ending in EXAMPLE, is no credential) and a private key,

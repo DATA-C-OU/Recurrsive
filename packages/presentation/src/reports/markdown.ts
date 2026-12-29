@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/presentation/reports/markdown
+ * @module presentation/reports/markdown
  *
  * A report of an analysis as Markdown, for a pull request, an issue or a
  * file in the repository. It says what the HTML report says, in the same
@@ -8,8 +8,8 @@
  * @packageDocumentation
  */
 
-import { appendAll, OPPORTUNITY_KINDS, placeCount, placeName, plural, counted } from '@recurrsive/core';
-import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
+import { appendAll, OPPORTUNITY_KINDS, placeCount, placeName, plural, counted } from '#core';
+import { describeGateRules, describeGateVerdict } from '#engine';
 import { caseLines, stepLines } from '../cases.js';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {

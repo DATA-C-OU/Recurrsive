@@ -17,7 +17,7 @@ const nested = (deep: number): string => `export const x = ${'['.repeat(deep)}1$
 let root: string;
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'recurrsive-readers-'));
+  root = await mkdtemp(join(tmpdir(), 'readers-'));
   await cp(SAMPLE, root, { recursive: true });
   await mkdir(join(root, 'svc'), { recursive: true });
   await mkdir(join(root, 'vendor/lib'), { recursive: true });

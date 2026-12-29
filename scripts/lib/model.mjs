@@ -10,6 +10,7 @@
  */
 
 import { createServer } from 'node:http';
+import { PRODUCT } from './product.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -70,7 +71,7 @@ export async function startModel({ pace = 0 } = {}) {
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   return {
-    settings: { RECURRSIVE_LLM_PROVIDER: 'openai', RECURRSIVE_LLM_API_KEY: 'stand-in', RECURRSIVE_LLM_MODEL: 'stand-in', RECURRSIVE_LLM_BASE_URL: `http://127.0.0.1:${server.address().port}` },
+    settings: { [PRODUCT.setting('LLM_PROVIDER')]: 'openai', [PRODUCT.setting('LLM_API_KEY')]: 'stand-in', [PRODUCT.setting('LLM_MODEL')]: 'stand-in', [PRODUCT.setting('LLM_BASE_URL')]: `http://127.0.0.1:${server.address().port}` },
     stop: () => new Promise((r) => { server.closeAllConnections(); server.close(r); }),
   };
 }

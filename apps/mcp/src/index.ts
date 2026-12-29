@@ -1,9 +1,9 @@
 /**
- * @module @recurrsive/mcp
+ * @module mcp
  *
- * MCP (Model Context Protocol) server for Recurrsive.
+ * MCP (Model Context Protocol) server for the product.
  *
- * Exposes Recurrsive's analysis to AI coding assistants through the Model
+ * Exposes the product's analysis to AI coding assistants through the Model
  * Context Protocol, over stdio.
  *
  * ## Quick Start
@@ -12,21 +12,21 @@
  * // In your MCP client configuration (e.g. Claude Desktop), after `pnpm build`:
  * {
  *   "mcpServers": {
- *     "recurrsive": {
+ *     "<product>": {
  *       "command": "node",
- *       "args": ["/path/to/Recurrsive/apps/mcp/dist/bin.js"]
+ *       "args": ["/path/to/the/checkout/apps/mcp/dist/bin.js"]
  *     }
  *   }
  * }
  * ```
  *
- * The server-backed tools ask the server `recurrsive login` signed in to on
+ * The server-backed tools ask the server `login` signed in to on
  * this computer, as whoever did.
  *
  * ## Programmatic Usage
  *
  * ```ts
- * import { createServer, startServer } from '@recurrsive/mcp';
+ * import { createServer, startServer } from '#mcp';
  *
  * // Option 1: Start on stdio (for MCP clients)
  * startServer();

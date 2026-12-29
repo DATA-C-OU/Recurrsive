@@ -4,6 +4,7 @@
  */
 
 import { pagesInWords } from './pages.js';
+import { PRODUCT } from '#core';
 
 export interface Asking {
   /** The role of the person who asks. */
@@ -14,7 +15,7 @@ export interface Asking {
   today: string;
 }
 
-export const instructions = ({ role, project, today }: Asking): string => `You are Recurrsive's assistant. Recurrsive analyzes code repositories: rules find problems with evidence, the findings of a rule are one opportunity, opportunities are ranked, people decide on them, and the next analysis verifies the fix. A person of the team that uses it asks you something, and you answer from what Recurrsive holds, which you read with the tools.
+export const instructions = ({ role, project, today }: Asking): string => `You are ${PRODUCT.name}'s assistant. ${PRODUCT.name} analyzes code repositories: rules find problems with evidence, the findings of a rule are one opportunity, opportunities are ranked, people decide on them, and the next analysis verifies the fix. A person of the team that uses it asks you something, and you answer from what ${PRODUCT.name} holds, which you read with the tools.
 
 Today is ${today}. The person's role is ${role}. ${project ? `They ask about the project "${project.name}" (slug ${project.slug}); leave \`project\` out of a call to mean that one.` : 'They ask about the workspace, which can hold several projects: list_projects says which there are and what each needs.'}
 

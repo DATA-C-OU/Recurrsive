@@ -1,6 +1,6 @@
 /** How the statements of a Python function branch, for ./held.ts: where each part opens, what is known in it, and where it goes on to. */
 
-import { appendAll } from '@recurrsive/core';
+import { appendAll } from '#core';
 import type { Check, Known } from './conditions.js';
 import type { Leaves, Statements } from './held.js';
 import type { SyntaxNode } from './syntax-tree.js';

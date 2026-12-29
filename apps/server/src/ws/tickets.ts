@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/ws/tickets
+ * @module server/ws/tickets
  *
  * One-time tickets for the event stream. A browser cannot send a header
  * with a WebSocket, and a session token in the socket's address would be

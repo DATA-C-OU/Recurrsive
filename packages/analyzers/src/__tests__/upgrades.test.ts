@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { BroughtBy, Ecosystem, HeldBy, PackageFact } from '@recurrsive/core';
+import type { BroughtBy, Ecosystem, HeldBy, PackageFact } from '#core';
 import { takes } from '../rules/package-managers.js';
 import { upgradeSteps } from '../rules/upgrades.js';
 

@@ -1,9 +1,9 @@
 /**
  * A decision recorded in a directory is the directory's. The local MCP tools
- * compare an analysis with the one before: the record `recurrsive analyze`
+ * compare an analysis with the one before: the record `analyze`
  * keeps in the project's directory when there is one (so a rejection made
  * with the CLI is not open again for the agent, and `check_gate_here` answers as
- * `recurrsive gate` does), and this session's own previous analysis when
+ * `gate` does), and this session's own previous analysis when
  * there is none (so an agent that fixes what it was shown, and analyzes
  * again, is told it is fixed). Real directories, the real server over MCP.
  */
@@ -13,11 +13,12 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
-import type { GateVerdict } from '@recurrsive/core';
-import { analyzeProject, evaluateGate, type ProjectInbox } from '@recurrsive/engine';
-import { OpportunityManager, ruleOf } from '@recurrsive/opportunities';
+import type { GateVerdict } from '#core';
+import { analyzeProject, evaluateGate, type ProjectInbox } from '#engine';
+import { OpportunityManager, ruleOf } from '#opportunities';
 import { createServer } from '../server.js';
 import { state } from '../state.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 const RULE = 'security.insecure-random-token';
@@ -41,7 +42,7 @@ async function fix(dir: string): Promise<void> {
 }
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'recurrsive-mcp-record-'));
+  root = await mkdtemp(join(tmpdir(), 'mcp-record-'));
   const server = createServer();
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
@@ -80,7 +81,7 @@ describe('with no record in the directory', () => {
   });
 });
 
-describe('with the record `recurrsive analyze` keeps in the directory', () => {
+describe('with the record `analyze` keeps in the directory', () => {
   it('a rejection made there is not open again, and check_gate_here answers as the record does', async () => {
     const dir = await copy('recorded');
     // The record as the CLI writes it: the opportunities with their decisions, and what made the analysis
@@ -88,12 +89,12 @@ describe('with the record `recurrsive analyze` keeps in the directory', () => {
     const kept = new OpportunityManager(run.opportunities);
     const rejected = run.opportunities.find((o) => evaluateGate({ opportunities: [o], coverage: run.coverage, inForce: run.gate }).failing.length > 0)!;
     kept.updateStatus(rejected.id, 'rejected', 'accepted for this project');
-    await mkdir(join(dir, '.recurrsive'), { recursive: true });
-    await kept.save(join(dir, '.recurrsive', 'opportunities.json'));
-    await writeFile(join(dir, '.recurrsive', 'analysis.json'), JSON.stringify({ engine_version: run.engineVersion, suppressions: { applied: [] } }));
+    await mkdir(join(dir, PRODUCT.folder), { recursive: true });
+    await kept.save(join(dir, PRODUCT.folder, 'opportunities.json'));
+    await writeFile(join(dir, PRODUCT.folder, 'analysis.json'), JSON.stringify({ engine_version: run.engineVersion, suppressions: { applied: [] } }));
 
     const text = await callTool('analyze_here', { path: dir });
-    expect(text).toContain("**Since the analysis recorded in the project's directory (`recurrsive analyze`):** no change");
+    expect(text).toContain(`**Since the analysis recorded in the project's directory (\`${PRODUCT.command} analyze\`):** no change`);
     const mine = state.getAnalysisCache()!.opportunities.find((o) => o.id === rejected.id)!;
     expect(mine).toMatchObject({ status: 'rejected', decision_reason: 'accepted for this project' });
 

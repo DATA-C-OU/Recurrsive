@@ -6,8 +6,8 @@
  * (./ts-carried.ts, ./python-carried.ts).
  */
 
-import { ANY_ITEM, ANY_NAME, isItem, leftAfterReading } from '@recurrsive/core';
-import type { CarriedValue } from '@recurrsive/core';
+import { ANY_ITEM, ANY_NAME, isItem, leftAfterReading } from '#core';
+import type { CarriedValue } from '#core';
 
 /** What is written before a value that still decides a URL's host: nothing, a scheme, the start of the host itself. */
 const BEFORE_HOST = /^\s*(https?:?)?(\/\/[^/?#]*)?$/i;

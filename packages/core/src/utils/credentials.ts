@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/core/utils/credentials
+ * @module core/utils/credentials
  *
  * Credentials by where they are written: the value a text gives to a name
  * that is a secret's, and the password in a connection string. (Those a

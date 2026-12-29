@@ -6,7 +6,7 @@
  */
 
 import { parentPort } from 'node:worker_threads';
-import { GraphError } from '@recurrsive/core';
+import { GraphError } from '#core';
 import { createSqliteClient, type SqliteGraphClient } from './providers/sqlite.js';
 import type { Answer, Ask, Failure } from './providers/threaded.js';
 

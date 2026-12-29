@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/server/middleware/rbac
+ * @module server/middleware/rbac
  *
- * Role-based access control (RBAC) middleware for the Recurrsive API server.
+ * Role-based access control (RBAC) middleware for the API server.
  *
  * Defines a three-tier role hierarchy (`admin > analyst > viewer`) and
  * provides a Fastify preHandler hook factory that gates route access

@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/deliveries/events
+ * @module server/deliveries/events
  *
  * The events the server tells others about, each in the two forms a webhook
  * may ask for: data for a system, a message for people. Both are written
@@ -8,9 +8,9 @@
  * @packageDocumentation
  */
 
-import { CHECK_YOURSELF, counted, listed, plural, type Opportunity, type Severity } from '@recurrsive/core';
-import { reaches } from '@recurrsive/engine';
-import { outcomeCounts, type Outcome } from '@recurrsive/opportunities';
+import { PRODUCT, CHECK_YOURSELF, counted, listed, plural, type Opportunity, type Severity } from '#core';
+import { reaches } from '#engine';
+import { outcomeCounts, type Outcome } from '#opportunities';
 import { dashboardLink, opportunityLink, projectLink } from '../dashboard-links.js';
 import type { ProjectRecord } from '../project-records.js';
 import type { Message, WebhookFormat } from './formats.js';
@@ -188,6 +188,6 @@ export const tested = (sends: string): Happening => ({
   event: 'test',
   project: null,
   url: () => dashboardLink(),
-  data: () => ({ message: 'This is a test delivery from Recurrsive.', sends }),
-  message: () => ({ title: 'Recurrsive posts here', lines: [sends] }),
+  data: () => ({ message: `This is a test delivery from ${PRODUCT.name}.`, sends }),
+  message: () => ({ title: `${PRODUCT.name} posts here`, lines: [sends] }),
 });

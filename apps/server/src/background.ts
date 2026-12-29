@@ -7,7 +7,7 @@
  * say it was: the next boot closes it as interrupted (boot-recovery.ts).
  */
 
-import { createLogger } from '@recurrsive/core';
+import { createLogger } from '#core';
 
 const logger = createLogger({ context: { component: 'server:background' } });
 

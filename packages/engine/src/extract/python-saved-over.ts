@@ -6,8 +6,8 @@
  * under a key.
  */
 
-import type { FactLocation, SavedOverFact } from '@recurrsive/core';
-import { addUnder, appendAll } from '@recurrsive/core';
+import type { FactLocation, SavedOverFact } from '#core';
+import { addUnder, appendAll } from '#core';
 import { PUTS_IN } from './python-names.js';
 import { keywordArguments, lastName, LISTS, parameterNames, positional, strValue, unwrapped } from './python-syntax.js';
 import type { SyntaxNode } from './syntax-tree.js';

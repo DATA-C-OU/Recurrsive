@@ -17,7 +17,7 @@
  * @module
  */
 
-import { ReasoningError } from '@recurrsive/core';
+import { ReasoningError } from '#core';
 import type { LLMAdapter, LLMMessage, LLMOptions, LLMResponse, TokenUsage } from './adapter.js';
 import type { Converser, Exchange, ExchangeOptions, ModelTurn } from './conversation.js';
 import { readTurn, turnRequest } from './openai-turns.js';
@@ -90,7 +90,7 @@ const wasEnded = (err: unknown): boolean => err instanceof Error && (err.name ==
  * @example
  * ```ts
  * const adapter = new OpenAIAdapter({
- *   apiKey: process.env.RECURRSIVE_LLM_API_KEY ?? '',
+ *   apiKey: process.env[PRODUCT.setting('LLM_API_KEY')] ?? '',
  *   model: 'gpt-4.1-mini',
  *   provider: 'openai',
  * });

@@ -32,6 +32,7 @@ import { basename, dirname, join } from 'node:path';
 import { extractorVersion } from './code-version.js';
 import type { FileFacts } from './extract/file-facts.js';
 import { asKept, fromKept, type KeptFacts } from './file-reader.js';
+import { PRODUCT } from '#core';
 
 /** Facts of files by their content, from one analysis to the next. */
 export interface FactCache {
@@ -69,7 +70,7 @@ function clearAbandoned(cache: string): void {
   }
 }
 
-const headOf = (version: string): string => `recurrsive-facts ${version}\n`;
+const headOf = (version: string): string => `facts ${version}\n`;
 
 /** Writes all of `line`: a write may take part of it. */
 function writeWhole(file: number, line: Buffer): void {
@@ -222,5 +223,5 @@ export class FileFactCache implements FactCache {
 /** Where a person's own tools (the CLI, MCP) keep a repository's facts: the user's cache directory, never the repository. */
 export function userFactCacheFile(repository: string): string {
   const base = process.env['XDG_CACHE_HOME'] || join(homedir(), '.cache');
-  return join(base, 'recurrsive', 'facts', `${createHash('sha256').update(repository).digest('hex').slice(0, 16)}.json`);
+  return join(base, PRODUCT.id, 'facts', `${createHash('sha256').update(repository).digest('hex').slice(0, 16)}.json`);
 }

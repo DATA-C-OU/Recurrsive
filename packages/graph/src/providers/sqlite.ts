@@ -14,8 +14,8 @@
 import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { Entity, EntityType, Relationship } from '@recurrsive/core';
-import { GraphError, plural, inTextOrder, PARSED_LANGUAGES, RelationTypeSchema, relationWords } from '@recurrsive/core';
+import type { Entity, EntityType, Relationship } from '#core';
+import { GraphError, plural, inTextOrder, PARSED_LANGUAGES, RelationTypeSchema, relationWords } from '#core';
 // GraphClient interface is implemented via ExtendedGraphClient
 import type {
   ConnectionGroup, ConnectionOptions, ExtendedGraphClient, GraphListOptions, GraphStats, ListedEntity, Named, Neighborhood, NeighborOptions, Reach, ReachOptions,
@@ -45,7 +45,7 @@ export interface SqliteConfig {
 const MAX_SEARCH_TERMS = 8;
 
 /**
- * Convert a raw SQLite row into a Recurrsive Entity.
+ * Convert a raw SQLite row into a Entity.
  *
  * @param row - Raw row from the entities table.
  * @returns Entity object.
@@ -73,7 +73,7 @@ function rowToEntity(row: Record<string, unknown>): Entity {
 }
 
 /**
- * Convert a raw SQLite row into a Recurrsive Relationship.
+ * Convert a raw SQLite row into a Relationship.
  *
  * @param row - Raw row from the relationships table.
  * @returns Relationship object.

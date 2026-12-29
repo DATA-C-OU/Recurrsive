@@ -1,7 +1,7 @@
 /**
  * An opportunity tracked as an issue in its repository's own tracker (GitHub,
  * or GitHub Enterprise), so a team works it where it works everything else
- * while Recurrsive keeps the issue true:
+ * while the product keeps the issue true:
  *
  *   accepted or put in progress → the issue is opened (once)
  *   progress on the next analysis → a comment with the counts
@@ -16,20 +16,20 @@
  * the opportunity is counted as withheld instead (report it privately, as a
  * security advisory).
  *
- * Recurrsive's record stays the truth and the issue mirrors it: an issue
+ * The product's record stays the truth and the issue mirrors it: an issue
  * closed by hand does not change the opportunity. A project is tracked once an
  * admin turns it on, through its host's token (github.ts); a call that fails
  * is kept on the project's record with why, and the work that caused it goes
  * on.
  */
 
-import { CHECK_YOURSELF, createLogger, nowISO, placeName, plural, sourceUrl, type Opportunity } from '@recurrsive/core';
+import { PRODUCT, CHECK_YOURSELF, createLogger, nowISO, placeName, plural, sourceUrl, type Opportunity } from '#core';
 import { store } from '../store.js';
 import { callGitHub, disclosedPrivately, lookAt, repositoryOfProject, told, type GitHubRepository } from './github.js';
 import { opportunityLink } from '../dashboard-links.js';
 import type { ProjectRecord } from '../project-records.js';
 import { emit } from '../events/bus.js';
-import { outcomeCounts, type Outcome } from '@recurrsive/opportunities';
+import { outcomeCounts, type Outcome } from '#opportunities';
 
 const logger = createLogger({ context: { component: 'server:issues' } });
 
@@ -140,10 +140,10 @@ export function issueBody(project: ProjectRecord, repo: GitHubRepository, opport
     `**Recommended fix**: ${opportunity.recommendation}`,
     '',
     ...(opportunity.validation.check_yourself ? [`**${CHECK_YOURSELF}**: ${opportunity.validation.check_yourself}`, ''] : []),
-    `Severity ${opportunity.severity}, ${opportunity.category.replace(/_/g, ' ')}, ${Math.round(opportunity.confidence * 100)}% confidence.${link ? ` [The opportunity in Recurrsive](${link}).` : ''}`,
+    `Severity ${opportunity.severity}, ${opportunity.category.replace(/_/g, ' ')}, ${Math.round(opportunity.confidence * 100)}% confidence.${link ? ` [The opportunity in ${PRODUCT.name}](${link}).` : ''}`,
     '',
     '---',
-    '_Opened by Recurrsive because the opportunity was taken on. It is closed when an analysis verifies the fix (the rule no longer finds it), and reopened if it comes back. Closing it by hand does not change the opportunity._',
+    `_Opened by ${PRODUCT.name} because the opportunity was taken on. It is closed when an analysis verifies the fix (the rule no longer finds it), and reopened if it comes back. Closing it by hand does not change the opportunity._`,
   ].join('\n');
 }
 
@@ -234,10 +234,10 @@ export function issueStep(status: string, link: IssueLink | null): IssueStep | n
 async function takeStep(step: IssueStep, project: ProjectRecord, repo: GitHubRepository, opportunity: Opportunity, link: IssueLink | null, commit: string | undefined): Promise<boolean> {
   if (step === 'open' || !link) return openIssue(project, repo, opportunity, commit);
   const reason = opportunity.decision_reason;
-  const text = step === 'reopen' ? `Taken on again in Recurrsive (${opportunity.status.replace('_', ' ')}).`
-    : step === 'close-undone' ? 'The decision to take it on was undone in Recurrsive.'
-    : step === 'close-not-planned' ? `Set aside in Recurrsive (${opportunity.status})${reason ? `: ${reason}` : ''}.`
-      : `Verified in Recurrsive: an analysis no longer finds it.${toCheck(opportunity)}`;
+  const text = step === 'reopen' ? `Taken on again in ${PRODUCT.name} (${opportunity.status.replace('_', ' ')}).`
+    : step === 'close-undone' ? `The decision to take it on was undone in ${PRODUCT.name}.`
+    : step === 'close-not-planned' ? `Set aside in ${PRODUCT.name} (${opportunity.status})${reason ? `: ${reason}` : ''}.`
+      : `Verified in ${PRODUCT.name}: an analysis no longer finds it.${toCheck(opportunity)}`;
   await comment(repo, link.number, text);
   const next = step === 'reopen' ? await setState(repo, link, 'open', 'reopened') : await setState(repo, link, 'closed', step === 'close-completed' ? 'completed' : 'not_planned');
   await saveLink(project, opportunity.id, next);

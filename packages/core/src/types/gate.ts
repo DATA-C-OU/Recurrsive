@@ -10,7 +10,7 @@ import { OpportunityCategorySchema, SeveritySchema, type OpportunityCategory, ty
  * reason) or a verified fix clears it.
  *
  * A project keeps its own rules in its repository, under `gate` in its
- * Recurrsive configuration; without them the defaults apply.
+ * configuration; without them the defaults apply.
  */
 
 /** A severity at or above which an open opportunity fails the gate or warns; `none`: nothing does. */

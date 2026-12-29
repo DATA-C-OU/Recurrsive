@@ -29,6 +29,7 @@ import { dropRetiredScheduleFields, runDueSchedules } from '../routes/scheduling
 import { store } from '../store.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 let app: FastifyInstance;
 let dir = '';
@@ -56,13 +57,13 @@ async function runNow(scheduleId: string): Promise<{ id: string; status: string;
 }
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-sched-'));
+  dir = await mkdtemp(join(tmpdir(), 'sched-'));
   await cp(FIXTURE, dir, { recursive: true });
   const gitEnv = {
     ...process.env,
-    GIT_AUTHOR_NAME: 'Recurrsive Fixture',
+    GIT_AUTHOR_NAME: `${PRODUCT.name} Fixture`,
     GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
-    GIT_COMMITTER_NAME: 'Recurrsive Fixture',
+    GIT_COMMITTER_NAME: `${PRODUCT.name} Fixture`,
     GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
     GIT_AUTHOR_DATE: '2026-12-08T00:00:00.000Z',
     GIT_COMMITTER_DATE: '2026-12-08T00:00:00.000Z',
@@ -70,7 +71,7 @@ beforeAll(async () => {
   execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: dir });
   execFileSync('git', ['add', '--all'], { cwd: dir });
   execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'test: seed deterministic fixture'], { cwd: dir, env: gitEnv });
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
 });
@@ -145,7 +146,7 @@ describe('scheduled reports', () => {
 
     const json = await app.inject({ method: 'GET', url: run.files[0].downloadUrl, headers: auth });
     const report = JSON.parse(json.body) as { report: string; title: string; coverage: { complete: boolean }; opportunities: { open: Array<{ id: string }> } };
-    expect(report).toMatchObject({ report: 'recurrsive-analysis', title: `Weekly: ${project.name}`, coverage: { complete: true } });
+    expect(report).toMatchObject({ report: 'analysis', title: `Weekly: ${project.name}`, coverage: { complete: true } });
     // The run counts the open opportunities the report lists
     expect(run.opportunityCount).toBe(report.opportunities.open.length);
     expect(run.opportunityCount).toBeGreaterThan(0);
@@ -170,7 +171,7 @@ describe('scheduled reports', () => {
   });
 
   it('is changed through one route: its name, time, formats and re-analysis, paused and resumed, never its project', async () => {
-    const project = (await app.inject({ method: 'POST', url: '/api/v1/projects', headers: auth, payload: { name: 'schedule changes', repository: join(tmpdir(), 'recurrsive-schedule-changes') } })).json().data;
+    const project = (await app.inject({ method: 'POST', url: '/api/v1/projects', headers: auth, payload: { name: 'schedule changes', repository: join(tmpdir(), 'schedule-changes') } })).json().data;
     const made = (await app.inject({ method: 'POST', url: '/api/v1/schedules', headers: auth, payload: { name: 'weekly', schedule: '0 6 * * 1', projectId: project.id } })).json().data;
     expect(made).not.toHaveProperty('description');
     const change = (payload: Record<string, unknown>, id: string = made.id) => app.inject({ method: 'PUT', url: `/api/v1/schedules/${id}`, headers: auth, payload });

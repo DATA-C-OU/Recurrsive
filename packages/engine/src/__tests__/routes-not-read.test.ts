@@ -1,6 +1,6 @@
 /**
  * A rule about routes finds none in a project that answers its requests
- * through a framework whose routes Recurrsive does not read, which is not a
+ * through a framework whose routes the product does not read, which is not a
  * clean result: the rule is said not to have run, with the framework named.
  * (Django was the first such framework found: detected and listed, three
  * rules about its routes "ran" and found nothing. Its routes are read since,
@@ -14,7 +14,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { frameworksWithRoutesRead, WEB_FRAMEWORKS } from '@recurrsive/core';
+import { PRODUCT, frameworksWithRoutesRead, WEB_FRAMEWORKS } from '#core';
 import { analyzeProject, describeCoverage } from '../index.js';
 import type { AnalysisRun } from '../index.js';
 
@@ -22,7 +22,7 @@ const roots: string[] = [];
 afterAll(async () => { await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true }))); });
 
 async function analyzed(files: Record<string, string>): Promise<AnalysisRun> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-routes-'));
+  const root = await mkdtemp(join(tmpdir(), 'routes-'));
   roots.push(root);
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });
@@ -46,7 +46,7 @@ describe('a project that answers requests with a framework whose routes are not 
     const run = await analyzed(PYRAMID);
     expect(run.facts.frameworks).toContain('pyramid');
     expect(run.facts.endpoints).toEqual([]);
-    const reason = 'the project answers requests with Pyramid, whose routes Recurrsive does not read (it reads those of Express, Fastify, Hono, Koa, Next.js, NestJS, Flask, FastAPI, Django, Nuxt, Astro, Remix, React Router, SvelteKit, SolidStart, Starlette, aiohttp, Tornado, Falcon, net/http, Gin, Echo, chi, Fiber, gorilla/mux and HttpRouter)';
+    const reason = `the project answers requests with Pyramid, whose routes ${PRODUCT.name} does not read (it reads those of Express, Fastify, Hono, Koa, Next.js, NestJS, Flask, FastAPI, Django, Nuxt, Astro, Remix, React Router, SvelteKit, SolidStart, Starlette, aiohttp, Tornado, Falcon, net/http, Gin, Echo, chi, Fiber, gorilla/mux and HttpRouter)`;
     expect(forRoutes(run.coverage.evidenceSkipped)).toEqual(ABOUT_ROUTES.map((ruleId) => ({ ruleId, needId: 'code.routes', state: 'unavailable', reason })));
     expect(run.coverage.complete).toBe(false);
     expect(describeCoverage(run.coverage)).toContain(reason);

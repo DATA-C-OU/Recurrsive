@@ -6,8 +6,8 @@
  * calls and the common helpers; stores by what is awaited of them under a key.
  */
 
-import type { FactLocation, SavedOverFact } from '@recurrsive/core';
-import { addUnder, appendAll } from '@recurrsive/core';
+import type { FactLocation, SavedOverFact } from '#core';
+import { addUnder, appendAll } from '#core';
 import ts from 'typescript';
 import { answerOf, beginning, Gives, isBeginning, savedOver, TELLS_APART, type Place, type Said, type Unit } from './saved-over.js';
 import { bindingNames, isAssignment, unwrap } from './ts-syntax.js';

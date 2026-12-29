@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { COMPLEX, SCREEN_LINES, isComplexFunction } from '@recurrsive/core';
+import { COMPLEX, SCREEN_LINES, isComplexFunction } from '#core';
 import { extractTypeScript } from '../extract/typescript.js';
 
 /** A body complex and long enough for the rule: nested branches, well past a screen. */

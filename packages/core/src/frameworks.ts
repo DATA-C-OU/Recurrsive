@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/core/frameworks
+ * @module core/frameworks
  *
  * The web frameworks an analysis names, and what it reads of each: whether
  * the routes registered with it are read. One table, as for the languages

@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export default function setup(): () => void {
-  const dir = mkdtempSync(join(tmpdir(), 'recurrsive-test-cache-'));
+  const dir = mkdtempSync(join(tmpdir(), 'test-cache-'));
   process.env['XDG_CACHE_HOME'] = dir;
   return () => rmSync(dir, { recursive: true, force: true });
 }

@@ -1,7 +1,7 @@
 /**
  * @module Dashboard API — Barrel Export
  *
- * Every call to the Recurrsive API server lives in these modules and goes
+ * Every call to the API server lives in these modules and goes
  * through `apiFetch` (see client.ts). `pnpm check:api` verifies each call
  * against the server's OpenAPI document.
  */

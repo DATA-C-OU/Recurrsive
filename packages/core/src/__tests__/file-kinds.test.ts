@@ -8,7 +8,7 @@ import { CODE_BY_EXTENSION, CODE_OF_SEVERAL, NO_CODE } from '../file-kinds.js';
 import { isProgrammingLanguage, isUnknownKind, languageName, PROGRAMMING_LANGUAGE_BY_EXTENSION, PROGRAMMING_LANGUAGES } from '../index.js';
 
 describe('the kinds of files', () => {
-  it('are told once each, and what Recurrsive names itself goes first', () => {
+  it('are told once each, and what the product names itself goes first', () => {
     const lists = [Object.keys(CODE_BY_EXTENSION), [...CODE_OF_SEVERAL], [...NO_CODE]];
     const all = lists.flat();
     expect(new Set(all).size).toBe(all.length);

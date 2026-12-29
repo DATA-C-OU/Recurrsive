@@ -25,6 +25,7 @@ import { store } from '../store.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
 import { waitWhile } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -81,7 +82,7 @@ describe('a project stays current by itself', () => {
     expect(outcomes).toContainEqual(expect.objectContaining({ ruleId: 'security.insecure-random-token', after: 0 }));
   });
 
-  it('analyzes what a different version of Recurrsive had, and what it asked outside a day ago', async () => {
+  it('analyzes what a different version of the product had, and what it asked outside a day ago', async () => {
     await change({ engineVersion: 'another' });
     expect(await project()).toMatchObject({ engineChanged: true });
     expect(await look(16)).toMatchObject({ found: 'analyzed', why: 'upgraded' });
@@ -185,7 +186,7 @@ describe('a project stays current by itself', () => {
 
   it('says why an analysis failed, and tries the same code again in a day, or once it moves', async () => {
     await git.commit({ 'src/more.ts': 'export const more = 1;\n' }, 'more');
-    process.env['RECURRSIVE_MAX_REPOSITORY_FILES'] = '1';
+    process.env[PRODUCT.setting('MAX_REPOSITORY_FILES')] = '1';
     try {
       expect(await look(16)).toMatchObject({ found: 'failed', why: 'moved', says: expect.stringMatching(/^It was analyzed again, because its code had moved, and that failed: .+\. It is tried again when its code moves, or in a day\.$/) });
       const failed = (await runs()).length;
@@ -195,13 +196,13 @@ describe('a project stays current by itself', () => {
       expect(await look(DAY / MINUTE + 17)).toMatchObject({ found: 'failed' });
       expect(await runs()).toHaveLength(failed + 1);
       await store.set<KeptLook>(LOOKS, id, { look: (await project()).look!, remembered: { failed: { of: 'that code', at: Date.now() + 16 * MINUTE, look: (await project()).look! } } });
-      delete process.env['RECURRSIVE_MAX_REPOSITORY_FILES'];
+      delete process.env[PRODUCT.setting('MAX_REPOSITORY_FILES')];
       // Code that moves on is tried once the project has rested from what failed
       await git.commit({ 'src/more.ts': 'export const more = 2;\n' }, 'more still');
       expect(await look(20)).toMatchObject({ found: 'resting', why: 'moved' });
       expect(await look(40)).toMatchObject({ found: 'analyzed' });
     } finally {
-      delete process.env['RECURRSIVE_MAX_REPOSITORY_FILES'];
+      delete process.env[PRODUCT.setting('MAX_REPOSITORY_FILES')];
     }
   });
 

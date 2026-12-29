@@ -1,7 +1,7 @@
 /**
  * @module Connections API (admin)
  *
- * The services Recurrsive works with on a team's behalf. Today GitHub (or
+ * The services the product works with on a team's behalf. Today GitHub (or
  * GitHub Enterprise): a project's opportunities worked as issues of its own
  * repository, and proven fixes opened as pull requests. A token is sent once
  * and never returned.
@@ -9,7 +9,7 @@
 
 import { apiFetch, apiSend, seg } from './client';
 
-/** A GitHub host Recurrsive holds a token for: the token itself is never returned. */
+/** A GitHub host the product holds a token for: the token itself is never returned. */
 export interface GitHubHost {
   host: string;
   /** The host's REST API (api.github.com, or an Enterprise host's /api/v3 unless set). */

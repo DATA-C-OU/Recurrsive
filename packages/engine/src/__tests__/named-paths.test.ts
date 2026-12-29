@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import type { ImportFact } from '@recurrsive/core';
+import type { ImportFact } from '#core';
 import { namedByPath } from '../extract/named-paths.js';
 import { languageOf, roleOf, type InventoryEntry } from '../inventory.js';
 

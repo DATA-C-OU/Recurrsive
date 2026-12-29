@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/cli/commands/next
+ * @module cli/commands/next
  *
- * `recurrsive next`: what to do now, and why. The one thing to do next with
+ * `next`: what to do now, and why. The one thing to do next with
  * its code, then every opportunity of the latest analysis that asks
  * something, once, in the first section it fits; and what that analysis
  * found fixed. The dashboard's Overview and MCP's `what_next_here` say the same.
@@ -10,10 +10,10 @@
  */
 
 import type { Command } from 'commander';
-import type { Opportunity } from '@recurrsive/core';
-import { hoursSaid, placeShown, plural, counted } from '@recurrsive/core';
-import { projectInbox, readStoredCode, storedCoverage, type ProjectInbox } from '@recurrsive/engine';
-import { casesOf, isClosed, type InboxItem, type OpportunityCases } from '@recurrsive/opportunities';
+import type { Opportunity } from '#core';
+import { PRODUCT, hoursSaid, placeShown, plural, counted } from '#core';
+import { projectInbox, readStoredCode, storedCoverage, type ProjectInbox } from '#engine';
+import { casesOf, isClosed, type InboxItem, type OpportunityCases } from '#opportunities';
 import { gateOf, loadConfig } from '../config/loader.js';
 import { OTHER_ENGINE_NOTE, loadOpportunityManager, madeByAnotherEngine, outputDirOf, readAnalysisSummary, readFindings } from '../local/analysis-output.js';
 import { printCode, printSteps } from '../output/cases.js';
@@ -25,8 +25,8 @@ const ITEMS_SHOWN = 10;
 /** The commands that do what an item asks, where a command does. */
 function commandsFor(item: InboxItem): string[] {
   const id = item.id.slice(0, 8);
-  if (item.action === 'decide') return [`recurrsive opportunities --accept ${id}`, `recurrsive opportunities --reject ${id} --reason "<why>"`];
-  return item.action === 'analyze' ? ['recurrsive analyze'] : [`recurrsive opportunities ${id}`, `recurrsive opportunities --prompt ${id}   # for your coding agent`];
+  if (item.action === 'decide') return [`${PRODUCT.command} opportunities --accept ${id}`, `${PRODUCT.command} opportunities --reject ${id} --reason "<why>"`];
+  return item.action === 'analyze' ? [`${PRODUCT.command} analyze`] : [`${PRODUCT.command} opportunities ${id}`, `${PRODUCT.command} opportunities --prompt ${id}   # for your coding agent`];
 }
 
 /** The one thing to do next: what is wrong, with the code of its first place, why it comes first, and what to run. */
@@ -66,7 +66,7 @@ function printInbox(inbox: ProjectInbox, all: boolean): void {
       // Of one the analysis closed, what became of it, and what it could not see; of one that waits for time, when it can be known
       if (isClosed(item) || (item.action === null && item.next !== '')) console.log(`     ${dim(item.why)}${item.next === '' ? '' : ` ${withCode(item.next)}`}`);
     }
-    if (!all && rest.length > ITEMS_SHOWN) console.log(dim(`  and ${plural(rest.length - ITEMS_SHOWN, 'more', 'more')}: recurrsive next --all`));
+    if (!all && rest.length > ITEMS_SHOWN) console.log(dim(`  and ${plural(rest.length - ITEMS_SHOWN, 'more', 'more')}: ${PRODUCT.command} next --all`));
   }
   console.log('');
   info(inbox.gate.summary);
@@ -89,7 +89,7 @@ export function registerNextCommand(program: Command): void {
       const manager = await loadOpportunityManager(outputDir);
       const summary = await readAnalysisSummary(outputDir);
       if (!manager || !summary) {
-        error('Nothing to say yet. Run `recurrsive analyze` first.');
+        error(`Nothing to say yet. Run \`${PRODUCT.command} analyze\` first.`);
         process.exitCode = 1;
         return;
       }

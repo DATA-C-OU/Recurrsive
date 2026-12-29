@@ -1,5 +1,5 @@
 /**
- * What Recurrsive does in a repository on GitHub (or GitHub Enterprise) on a
+ * What the product does in a repository on GitHub (or GitHub Enterprise) on a
  * team's behalf goes through here: the token of each host, the repository a
  * project's address names, and one call at a time to the host's REST API.
  * What is done with it is elsewhere: opportunities worked as issues
@@ -11,7 +11,7 @@
  * addresses only, no redirects followed).
  */
 
-import { hostedRepository, inTextOrder, nowISO } from '@recurrsive/core';
+import { PRODUCT, hostedRepository, inTextOrder, nowISO } from '#core';
 import { normalizeHost } from '../git-credentials.js';
 import { HttpError } from '../http-error.js';
 import type { ProjectRecord } from '../project-records.js';
@@ -70,7 +70,7 @@ const NEEDS = {
   'pull requests': 'Contents and Pull requests: read and write',
 } as const;
 
-/** What Recurrsive can be turned on to do in a project's repository. */
+/** What the product can be turned on to do in a project's repository. */
 export type GitHubUse = keyof typeof NEEDS;
 
 /**
@@ -161,7 +161,7 @@ export async function callGitHub(repo: GitHubRepository, use: GitHubUse, method:
       Authorization: `Bearer ${access.token}`,
       Accept: 'application/vnd.github+json',
       'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': 'recurrsive-server',
+      'User-Agent': `${PRODUCT.id}-server`,
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),

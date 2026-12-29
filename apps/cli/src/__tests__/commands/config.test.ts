@@ -1,5 +1,5 @@
 /**
- * Unit tests for the `recurrsive config` command.
+ * Unit tests for the `config` command.
  *
  * Tests cover:
  * - `config view` shows configuration when config file exists
@@ -25,12 +25,13 @@ vi.mock('../../config/loader.js', () => ({
   loadConfig: vi.fn(),
   saveConfig: vi.fn().mockResolvedValue(undefined),
   getDefaultConfig: vi.fn(),
-  defaultConfigPath: vi.fn((root: string) => `${root}/.recurrsive/config.json`),
+  defaultConfigPath: vi.fn((root: string) => `${root}/${PRODUCT.folder}/config.json`),
 }));
 
-vi.mock('@recurrsive/core', () => {
+vi.mock('#core', async (original) => {
   const actual = {
-    RecurrsiveConfigSchema: {
+    ...await original<typeof import('#core')>(),
+    ProjectConfigSchema: {
       safeParse: vi.fn(),
     },
     ConfigError: class ConfigError extends Error {
@@ -61,7 +62,7 @@ vi.mock('../../output/terminal.js', () => ({
 }));
 
 import { loadConfig, saveConfig, getDefaultConfig } from '../../config/loader.js';
-import { RecurrsiveConfigSchema, ConfigError } from '@recurrsive/core';
+import { PRODUCT, ProjectConfigSchema, ConfigError } from '#core';
 import { registerConfigCommand } from '../../commands/config.js';
 import {
   banner,
@@ -81,13 +82,13 @@ const validConfig = {
   version: '1',
   project: { name: 'test-project' },
   analyzers: { enabled: ['*'], disabled: [] },
-  output: { format: 'markdown', directory: '.recurrsive' },
+  output: { format: 'markdown', directory: PRODUCT.folder },
 };
 
 /** Default loadConfig mock return value with config file present. */
 const withConfigFile = {
   config: validConfig,
-  configPath: '/project/.recurrsive/config.json',
+  configPath: `/project/${PRODUCT.folder}/config.json`,
   projectRoot: '/project',
 };
 
@@ -200,7 +201,7 @@ describe('registerConfigCommand', () => {
       expect(banner).toHaveBeenCalled();
       expect(header).toHaveBeenCalledWith('Resolved Configuration');
       expect(info).toHaveBeenCalledWith(
-        expect.stringContaining('/project/.recurrsive/config.json'),
+        expect.stringContaining(`/project/${PRODUCT.folder}/config.json`),
       );
     });
 
@@ -240,7 +241,7 @@ describe('registerConfigCommand', () => {
 
   describe('config validate', () => {
     it('succeeds with valid config', async () => {
-      (RecurrsiveConfigSchema.safeParse as Mock).mockReturnValue({
+      (ProjectConfigSchema.safeParse as Mock).mockReturnValue({
         success: true,
         data: validConfig,
       });
@@ -256,7 +257,7 @@ describe('registerConfigCommand', () => {
     });
 
     it('shows summary details after successful validation', async () => {
-      (RecurrsiveConfigSchema.safeParse as Mock).mockReturnValue({
+      (ProjectConfigSchema.safeParse as Mock).mockReturnValue({
         success: true,
         data: validConfig,
       });
@@ -274,7 +275,7 @@ describe('registerConfigCommand', () => {
     });
 
     it('reports errors with invalid config', async () => {
-      (RecurrsiveConfigSchema.safeParse as Mock).mockReturnValue({
+      (ProjectConfigSchema.safeParse as Mock).mockReturnValue({
         success: false,
         error: {
           issues: [
@@ -345,7 +346,7 @@ describe('registerConfigCommand', () => {
       await runPath();
 
       expect(consoleSpy).toHaveBeenCalledWith(
-        '/project/.recurrsive/config.json',
+        `/project/${PRODUCT.folder}/config.json`,
       );
     });
 
@@ -422,33 +423,33 @@ describe('registerConfigCommand', () => {
   describe('config set', () => {
     it('updates the value in the file the config was read from', async () => {
       const saved = { ...validConfig, output: { ...validConfig.output, format: 'json' } };
-      (RecurrsiveConfigSchema.safeParse as Mock).mockReturnValue({ success: true, data: saved });
+      (ProjectConfigSchema.safeParse as Mock).mockReturnValue({ success: true, data: saved });
       const { runSet } = createFakeProgram();
       await runSet('output.format', 'json');
 
-      expect(saveConfig).toHaveBeenCalledWith(saved, '/project/.recurrsive/config.json');
+      expect(saveConfig).toHaveBeenCalledWith(saved, `/project/${PRODUCT.folder}/config.json`);
       expect(success).toHaveBeenCalledWith(expect.stringContaining('output.format'));
       expect(success).toHaveBeenCalledWith(expect.stringContaining('json'));
     });
 
     it('keeps a YAML config YAML: writes the file it read', async () => {
-      (loadConfig as Mock).mockResolvedValue({ ...withConfigFile, config: structuredClone(validConfig), configPath: '/project/.recurrsive/config.yaml' });
-      (RecurrsiveConfigSchema.safeParse as Mock).mockReturnValue({ success: true, data: validConfig });
+      (loadConfig as Mock).mockResolvedValue({ ...withConfigFile, config: structuredClone(validConfig), configPath: `/project/${PRODUCT.folder}/config.yaml` });
+      (ProjectConfigSchema.safeParse as Mock).mockReturnValue({ success: true, data: validConfig });
       const { runSet } = createFakeProgram();
       await runSet('output.directory', 'out');
-      expect(saveConfig).toHaveBeenCalledWith(validConfig, '/project/.recurrsive/config.yaml');
+      expect(saveConfig).toHaveBeenCalledWith(validConfig, `/project/${PRODUCT.folder}/config.yaml`);
     });
 
-    it('writes .recurrsive/config.json when there is no config yet', async () => {
+    it('writes <folder>/config.json when there is no config yet', async () => {
       (loadConfig as Mock).mockResolvedValue({ ...withoutConfigFile, config: structuredClone(validConfig) });
-      (RecurrsiveConfigSchema.safeParse as Mock).mockReturnValue({ success: true, data: validConfig });
+      (ProjectConfigSchema.safeParse as Mock).mockReturnValue({ success: true, data: validConfig });
       const { runSet } = createFakeProgram();
       await runSet('project.name', 'web');
-      expect(saveConfig).toHaveBeenCalledWith(validConfig, '/project/.recurrsive/config.json');
+      expect(saveConfig).toHaveBeenCalledWith(validConfig, `/project/${PRODUCT.folder}/config.json`);
     });
 
     it('refuses a value analyze could not read, and saves nothing', async () => {
-      (RecurrsiveConfigSchema.safeParse as Mock).mockReturnValue({ success: false, error: { issues: [{ path: ['output', 'format'], message: 'Invalid enum value' }] } });
+      (ProjectConfigSchema.safeParse as Mock).mockReturnValue({ success: false, error: { issues: [{ path: ['output', 'format'], message: 'Invalid enum value' }] } });
       const { runSet } = createFakeProgram();
       await runSet('output.format', 'pdf');
       expect(termError).toHaveBeenCalledWith(expect.stringContaining('Not set: output.format: Invalid enum value'));
@@ -479,7 +480,7 @@ describe('registerConfigCommand', () => {
       await runReset();
 
       expect(getDefaultConfig).toHaveBeenCalledWith('test-project'); // the project keeps its name
-      expect(saveConfig).toHaveBeenCalledWith(defaultCfg, '/project/.recurrsive/config.json');
+      expect(saveConfig).toHaveBeenCalledWith(defaultCfg, `/project/${PRODUCT.folder}/config.json`);
       expect(success).toHaveBeenCalledWith(
         expect.stringContaining('reset to defaults'),
       );
@@ -493,7 +494,7 @@ describe('registerConfigCommand', () => {
       await runReset();
 
       expect(info).toHaveBeenCalledWith(
-        expect.stringContaining('.recurrsive/config.json'),
+        expect.stringContaining(`${PRODUCT.folder}/config.json`),
       );
     });
   });

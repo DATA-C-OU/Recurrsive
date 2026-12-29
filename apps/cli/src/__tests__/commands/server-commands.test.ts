@@ -10,8 +10,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startFakeApi, type FakeApi } from '../helpers/fake-api.js';
 import { runCli } from '../helpers/run-cli.js';
+import { PRODUCT } from '#core';
 
-const ENV_KEYS = ['RECURRSIVE_API_URL', 'RECURRSIVE_API_KEY', 'RECURRSIVE_API_TOKEN', 'RECURRSIVE_CONFIG_DIR', 'RECURRSIVE_PROJECT'];
+const ENV_KEYS = [PRODUCT.setting('API_URL'), PRODUCT.setting('API_KEY'), PRODUCT.setting('API_TOKEN'), PRODUCT.setting('CONFIG_DIR'), PRODUCT.setting('PROJECT')];
 let saved: Record<string, string | undefined>;
 let api: FakeApi;
 let home: string;
@@ -29,10 +30,10 @@ afterAll(async () => {
 beforeEach(async () => {
   saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
   for (const k of ENV_KEYS) delete process.env[k];
-  home = await mkdtemp(join(tmpdir(), 'recurrsive-home-'));
-  process.env['RECURRSIVE_CONFIG_DIR'] = join(home, '.recurrsive');
-  process.env['RECURRSIVE_API_URL'] = api.url;
-  process.env['RECURRSIVE_API_KEY'] = 'rk_test';
+  home = await mkdtemp(join(tmpdir(), 'home-'));
+  process.env[PRODUCT.setting('CONFIG_DIR')] = join(home, PRODUCT.folder);
+  process.env[PRODUCT.setting('API_URL')] = api.url;
+  process.env[PRODUCT.setting('API_KEY')] = 'rk_test';
   api.requests.length = 0;
   api.routes.clear();
 });
@@ -143,7 +144,7 @@ describe('projects', () => {
     expect(exitCode).toBe(0);
     expect(last()).toMatchObject({ method: 'POST', path: '/api/v1/analyze', query: 'project=sample', body: {} });
     expect(output).toContain('sample: analysis started');
-    expect(output).toContain('recurrsive projects analyze sample --wait');
+    expect(output).toContain(`${PRODUCT.command} projects analyze sample --wait`);
   });
 
   it('analyze says whether the model is asked only when the command says it: otherwise the server\'s setting decides', async () => {
@@ -181,7 +182,7 @@ describe('projects', () => {
     expect(output).toContain('waits its turn (1 analysis runs before it)');
     expect(output.match(/collecting: Fetching the repository… \(0%\)/g)).toHaveLength(1);
     expect(output).toContain('Analysis complete: 34 findings, 12 open opportunities, health 62 (commit 0123456)');
-    expect(output).toContain('recurrsive projects report sample');
+    expect(output).toContain(`${PRODUCT.command} projects report sample`);
   }, 20_000);
 
   it('analyze --wait waits for the analysis already running, and exits 1 when it fails', async () => {
@@ -234,20 +235,20 @@ describe('audit', () => {
 
 describe('projects report', () => {
   it('gets the server\'s one report of the project, and writes it to --output', async () => {
-    api.on('GET /api/v1/reports/markdown', { body: '# Recurrsive report: api\n\nAll 3 open opportunities.\n', contentType: 'text/markdown' });
+    api.on('GET /api/v1/reports/markdown', { body: `# ${PRODUCT.name} report: api\n\nAll 3 open opportunities.\n`, contentType: 'text/markdown' });
     const out = join(home, 'reports', 'api.md');
     const { exitCode } = await run('projects', 'report', 'api', '--output', out);
     expect(exitCode).toBe(0);
     expect(api.requests).toHaveLength(1);
     expect(api.requests[0]).toMatchObject({ method: 'GET', path: '/api/v1/reports/markdown' });
-    expect(await readFile(out, 'utf-8')).toBe('# Recurrsive report: api\n\nAll 3 open opportunities.\n');
+    expect(await readFile(out, 'utf-8')).toBe(`# ${PRODUCT.name} report: api\n\nAll 3 open opportunities.\n`);
   });
 
   it('prints it, and nothing else, without --output; `md` is Markdown', async () => {
-    api.on('GET /api/v1/reports/markdown', { body: '# Recurrsive report: api\n', contentType: 'text/markdown' });
+    api.on('GET /api/v1/reports/markdown', { body: `# ${PRODUCT.name} report: api\n`, contentType: 'text/markdown' });
     const { output, exitCode } = await run('projects', 'report', 'api', '--format', 'md');
     expect(exitCode).toBe(0);
-    expect(output).toBe('# Recurrsive report: api\n');
+    expect(output).toBe(`# ${PRODUCT.name} report: api\n`);
   });
 
   it('rejects a format the report does not have before asking the server', async () => {

@@ -16,8 +16,8 @@
 
 import type {
   AddressTextFact, EndpointFact, ExportFact, FactLocation, ImportFact, KeptStepsFact, PassedFact, RouterFact, RouterMountFact, RunsFirstFact, SymbolFact,
-} from '@recurrsive/core';
-import { addUnder, appendAll } from '@recurrsive/core';
+} from '#core';
+import { addUnder, appendAll } from '#core';
 import { Declared, GivenNames } from './given-names.js';
 import { AddressTexts, Routers, mountsByRouter, type Placed, type RouterId } from './mounted-routes.js';
 

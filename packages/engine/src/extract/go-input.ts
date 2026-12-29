@@ -4,7 +4,7 @@
  * writes types down, so a request is known by its type and not by its name.
  */
 
-import type { CarriedValue } from '@recurrsive/core';
+import type { CarriedValue } from '#core';
 import type { GoScopes } from './go-scopes.js';
 import { argumentsOf, calleeOf, itemType, lastName, operandOf, stringValue, unwrapped } from './go-syntax.js';
 import type { SyntaxNode } from './syntax-tree.js';

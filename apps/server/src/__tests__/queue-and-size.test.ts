@@ -1,8 +1,8 @@
 /**
  * Bounds on analyses, on the real server, store, file system and a real git
  * server, with small limits set here: the queue of analyses waiting their
- * turn (RECURRSIVE_MAX_QUEUED_ANALYSES) refuses one more with 429, and a clone larger than
- * RECURRSIVE_MAX_REPOSITORY_FILES files or RECURRSIVE_MAX_REPOSITORY_MB
+ * turn (MAX_QUEUED_ANALYSES) refuses one more with 429, and a clone larger than
+ * MAX_REPOSITORY_FILES files or MAX_REPOSITORY_MB
  * megabytes is removed and refused, naming the limit.
  */
 
@@ -26,6 +26,7 @@ import { store } from '../store.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
 import { waitWhile } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 const admin = { authorization: `Bearer ${(await signIn('admin', 'queue-admin')).token}` };
@@ -40,17 +41,17 @@ async function idle(): Promise<void> {
 }
 
 beforeAll(async () => {
-  base = await mkdtemp(join(tmpdir(), 'recurrsive-queue-'));
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  base = await mkdtemp(join(tmpdir(), 'queue-'));
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   git = await startGitServer({ 'README.md': '# big\n', 'src/a.ts': 'export const a = 1;\n', 'src/b.ts': 'export const b = 2;\n' });
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
 });
 
 afterEach(async () => {
-  delete process.env['RECURRSIVE_MAX_QUEUED_ANALYSES'];
-  delete process.env['RECURRSIVE_MAX_REPOSITORY_FILES'];
-  delete process.env['RECURRSIVE_MAX_REPOSITORY_MB'];
+  delete process.env[PRODUCT.setting('MAX_QUEUED_ANALYSES')];
+  delete process.env[PRODUCT.setting('MAX_REPOSITORY_FILES')];
+  delete process.env[PRODUCT.setting('MAX_REPOSITORY_MB')];
   await idle();
 });
 
@@ -61,8 +62,8 @@ afterAll(async () => {
 });
 
 describe('the analysis queue', () => {
-  it('refuses one more analysis than RECURRSIVE_MAX_QUEUED_ANALYSES with 429, whoever asks', async () => {
-    process.env['RECURRSIVE_MAX_QUEUED_ANALYSES'] = '1';
+  it('refuses one more analysis than MAX_QUEUED_ANALYSES with 429, whoever asks', async () => {
+    process.env[PRODUCT.setting('MAX_QUEUED_ANALYSES')] = '1';
     // The analysis running holds its turn while its clone hangs (a git host that never answers, until it is closed),
     // and one more waits behind it: the queue is full for as long as the test needs
     const sockets = new Set<Socket>();
@@ -85,7 +86,7 @@ describe('the analysis queue', () => {
     const refused = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { path: third } });
     expect(refused.statusCode).toBe(429);
     expect(refused.json()).toMatchObject({ code: 'QUEUE_FULL' });
-    expect(refused.json().message).toBe('The analysis queue is full: 1 analysis waits for a turn, the most this server queues (RECURRSIVE_MAX_QUEUED_ANALYSES=1). Try again when some have run.');
+    expect(refused.json().message).toBe(`The analysis queue is full: 1 analysis waits for a turn, the most this server queues (${PRODUCT.setting('MAX_QUEUED_ANALYSES')}=1). Try again when some have run.`);
 
     // So is a push or a schedule queued directly
     await expect(projects.start({ path: other, trigger: 'push' })).rejects.toMatchObject({ statusCode: 429, code: 'QUEUE_FULL' });
@@ -184,7 +185,7 @@ describe('a person\'s request while another analysis runs', () => {
     expect(queued.statusCode, queued.body).toBe(202);
     expect(queued.json()).toMatchObject({ project: { name: 'app' }, status: { waiting: { ahead: 1 } } });
     // While it waits, the server is told to analyze nothing this large: its clone is refused when its turn comes
-    process.env['RECURRSIVE_MAX_REPOSITORY_FILES'] = '2';
+    process.env[PRODUCT.setting('MAX_REPOSITORY_FILES')] = '2';
     turn.let();
     await expect(turn.running).rejects.toMatchObject({ statusCode: 422 });
     await idle();
@@ -230,24 +231,24 @@ describe('a person\'s request while another analysis runs', () => {
 });
 
 describe('the size of a cloned repository', () => {
-  it('beyond RECURRSIVE_MAX_REPOSITORY_FILES, is refused naming the limit, and its clone removed', async () => {
-    process.env['RECURRSIVE_MAX_REPOSITORY_FILES'] = '2';
+  it('beyond MAX_REPOSITORY_FILES, is refused naming the limit, and its clone removed', async () => {
+    process.env[PRODUCT.setting('MAX_REPOSITORY_FILES')] = '2';
     const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url } });
     expect(res.statusCode).toBe(422);
     expect(res.json()).toMatchObject({ code: 'REPOSITORY_TOO_LARGE' });
-    expect(res.json().message).toBe('The repository has more than 2 files (without .git), the most this server analyzes (RECURRSIVE_MAX_REPOSITORY_FILES). Its clone was removed; an operator can raise the limit.');
+    expect(res.json().message).toBe(`The repository has more than 2 files (without .git), the most this server analyzes (${PRODUCT.setting('MAX_REPOSITORY_FILES')}). Its clone was removed; an operator can raise the limit.`);
     expect(await exists(analysedPathOf(git.url))).toBe(false);
   });
 
-  it('beyond RECURRSIVE_MAX_REPOSITORY_MB, likewise; within both limits it is analyzed', async () => {
+  it('beyond MAX_REPOSITORY_MB, likewise; within both limits it is analyzed', async () => {
     await git.commit({ 'data/blob.txt': 'x'.repeat(1_200_000) }, 'a large file');
-    process.env['RECURRSIVE_MAX_REPOSITORY_MB'] = '1';
+    process.env[PRODUCT.setting('MAX_REPOSITORY_MB')] = '1';
     const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url } });
     expect(res.statusCode).toBe(422);
-    expect(res.json().message).toContain('more than 1 MB of files (without .git), the most this server analyzes (RECURRSIVE_MAX_REPOSITORY_MB)');
+    expect(res.json().message).toContain(`more than 1 MB of files (without .git), the most this server analyzes (${PRODUCT.setting('MAX_REPOSITORY_MB')})`);
     expect(await exists(analysedPathOf(git.url))).toBe(false);
 
-    process.env['RECURRSIVE_MAX_REPOSITORY_MB'] = '2';
+    process.env[PRODUCT.setting('MAX_REPOSITORY_MB')] = '2';
     const ok = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url } });
     expect(ok.statusCode, ok.body).toBe(202);
   });

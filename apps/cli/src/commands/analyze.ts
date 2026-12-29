@@ -1,12 +1,12 @@
 /**
- * @module @recurrsive/cli/commands/analyze
+ * @module cli/commands/analyze
  *
- * `recurrsive analyze [path]` — run the shared analysis pipeline
- * (`@recurrsive/engine`): AST fact extraction → knowledge graph → rule-based
+ * `analyze [path]` — run the shared analysis pipeline
+ * (`engine`): AST fact extraction → knowledge graph → rule-based
  * analyzers → ranked opportunities. Deterministic and offline.
  *
  * `--explain` then has the language model you configured read them
- * (RECURRSIVE_LLM_API_KEY; it costs tokens): the one reasoning step every
+ * (LLM_API_KEY; it costs tokens): the one reasoning step every
  * surface runs (`reasonOverAnalysis`), which explains each open opportunity,
  * debates its verdicts against more of the code and briefs the analysis. It
  * changes no finding, rank or number. What it wrote is kept with the
@@ -14,7 +14,7 @@
  * asked or not, what it wrote about code that changed is dropped.
  *
  * Results are written to the project's output directory (default
- * `.recurrsive/`): `findings.json`, `opportunities.json`, `analysis.json`,
+ * the project's folder): `findings.json`, `opportunities.json`, `analysis.json`,
  * the knowledge graph, and a report in the requested format.
  *
  * `--fail-on <severity>` exits with code 2 when any finding is at or above
@@ -22,7 +22,7 @@
  * failed: an analysis that did not finish cannot be said to pass.
  *
  * `--metrics-url <url>` reads the deployment's Prometheus metrics first
- * (runtime evidence; the token comes from RECURRSIVE_METRICS_TOKEN, never an
+ * (runtime evidence; the token comes from METRICS_TOKEN, never an
  * argument): firing alerts and the measured AI spend are reported, and the
  * impact a measured series bounds is quantified.
  */
@@ -31,22 +31,22 @@ import { projectDirProblem, writable } from '../local/project-dir.js';
 import { writeFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, resolve, join } from 'node:path';
 import type { Command } from 'commander';
-import type { Finding, ProjectBrief, Severity } from '@recurrsive/core';
-import { durationSaid, effortSaid, SeveritySchema, plural, counted } from '@recurrsive/core';
+import type { Finding, ProjectBrief, Severity } from '#core';
+import { PRODUCT, durationSaid, effortSaid, SeveritySchema, plural, counted } from '#core';
 import {
   analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, describeUnreadable, evaluateGate, healthIndex, healthOfWeight, productionEstimators,
   readProductionMetrics, readStoredAnalysis, reconcileScopeOf, scoreFindings, sizeFactor, SEVERITY_WEIGHT, userFactCacheFile, withFailOn,
   writeStoredCode,
-} from '@recurrsive/engine';
+} from '#engine';
 import { notAskedLines } from '../output/not-asked.js';
-import { llmFromEnvironment, reasonOverAnalysis } from '@recurrsive/reasoning';
-import type { PipelineStage, ProductionSignals } from '@recurrsive/engine';
-import { CLOSED_STATUSES, OpportunityManager, describeOutcomes, judgeRun, outcomeLines, priority, ruleFeedback, settleRun, type Judgment } from '@recurrsive/opportunities';
-import type { Opportunity } from '@recurrsive/core';
-import { BRIEF_ATTRIBUTION, generateReport, reasoningLines, REPORT_FILE_TYPES, REPORT_FORMATS } from '@recurrsive/presentation';
+import { llmFromEnvironment, reasonOverAnalysis } from '#reasoning';
+import type { PipelineStage, ProductionSignals } from '#engine';
+import { CLOSED_STATUSES, OpportunityManager, describeOutcomes, judgeRun, outcomeLines, priority, ruleFeedback, settleRun, type Judgment } from '#opportunities';
+import type { Opportunity } from '#core';
+import { BRIEF_ATTRIBUTION, generateReport, reasoningLines, REPORT_FILE_TYPES, REPORT_FORMATS } from '#presentation';
 import { gateOf, loadConfig } from '../config/loader.js';
 import { gateFailureLines } from '../local/gate-output.js';
-import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
+import { ANALYZER_DEFINITIONS } from '#analyzers';
 import { appendRunHistory, buildRunRecord, createProjectGraph, keepResultsOutOfGit, type AnalysisSummaryFile } from '../local/analysis-output.js';
 import {
   banner, Spinner, success, error, warning, info, header, bold, cyan, dim, green, red, yellow, table, severityColor, severityBadge,
@@ -71,9 +71,9 @@ export function registerAnalyzeCommand(program: Command): void {
     .option('--gate', 'Exit with code 2 when the gate fails: an open opportunity at or above the project\'s threshold (gate in the config; "high" by default), or an analyzer that failed')
     .option('--fail-on <severity>', 'As --gate, with this severity as the failing threshold for this run')
     .option('--no-graph', 'Do not persist the knowledge graph')
-    .option('--metrics-url <url>', "Read the deployment's Prometheus metrics first (token from RECURRSIVE_METRICS_TOKEN)")
+    .option('--metrics-url <url>', `Read the deployment's Prometheus metrics first (token from ${PRODUCT.setting('METRICS_TOKEN')})`)
     .option('--vulnerabilities', 'Ask an advisory database (osv.dev) which installed package versions have known vulnerabilities. It sends the names and versions in your lockfiles, never those under a scope your .npmrc keeps on another registry (vulnerabilities.lookup in the config asks in every run)')
-    .option('--explain', 'Have the language model you configured read the open opportunities: an explanation of each, a debate on its verdicts, a brief of the analysis (RECURRSIVE_LLM_API_KEY; it costs tokens)')
+    .option('--explain', `Have the language model you configured read the open opportunities: an explanation of each, a debate on its verdicts, a brief of the analysis (${PRODUCT.setting('LLM_API_KEY')}; it costs tokens)`)
     .option('--verbose', 'Show parse errors and every opportunity')
     .action(async (pathArg: string, opts: AnalyzeFlags) => {
       // Each phase reads what the ones before it produced; nothing is written until the analysis and its reading are whole
@@ -153,7 +153,7 @@ async function requestOf(pathArg: string, opts: AnalyzeFlags): Promise<Request> 
   if (selection.ids?.length === 0) refuse('No analyzer is left to run: check analyzers.enabled and analyzers.disabled in the config, or --analyzers.');
   if (opts.failOn && !SEVERITIES.includes(opts.failOn as Severity)) refuse(`--fail-on must be one of ${SEVERITIES.join(', ')}`);
   const llm = opts.explain ? llmFromEnvironment() : null;
-  if (opts.explain && !llm) refuse('--explain asks a language model, and none is configured: set RECURRSIVE_LLM_API_KEY (RECURRSIVE_LLM_PROVIDER and RECURRSIVE_LLM_MODEL choose which one; Claude by default).');
+  if (opts.explain && !llm) refuse(`--explain asks a language model, and none is configured: set ${PRODUCT.setting('LLM_API_KEY')} (${PRODUCT.setting('LLM_PROVIDER')} and ${PRODUCT.setting('LLM_MODEL')} choose which one; Claude by default).`);
   if (opts.metricsUrl && !/^https?:\/\//i.test(opts.metricsUrl)) refuse('--metrics-url must be an http(s) URL, e.g. https://app.example.com/metrics');
   const outputDir = resolve(projectRoot, config.output.directory);
   // Where the analysis is kept must take it, and that is found out before the reading, not after it
@@ -165,7 +165,7 @@ async function requestOf(pathArg: string, opts: AnalyzeFlags): Promise<Request> 
 async function productionOf(url: string | undefined): Promise<ProductionSignals | null> {
   if (!url) return null;
   const reading = new Spinner('Reading production metrics...').start();
-  const production = await readProductionMetrics(url, { token: process.env['RECURRSIVE_METRICS_TOKEN'] || null });
+  const production = await readProductionMetrics(url, { token: process.env[PRODUCT.setting('METRICS_TOKEN')] || null });
   if (production.ok) reading.succeed(`Read ${production.series_count} series from ${production.source}`);
   else reading.fail(`Production metrics not read: ${production.error} The analysis continues without them.`);
   return production;
@@ -324,10 +324,10 @@ async function persist(request: Request, opts: AnalyzeFlags, result: Result): Pr
   await writeStoredCode(outputDir, run.code);
   const summary = summaryOf(result, Boolean(opts.explain));
   await writeFile(join(outputDir, 'analysis.json'), JSON.stringify(summary, null, 2), 'utf-8');
-  // One line per run, read by `recurrsive timeline`.
+  // One line per run, read by `timeline`.
   await appendRunHistory(outputDir, buildRunRecord(summary, findings, open));
 
-  // The one report of this analysis, as `recurrsive report` and the server render it
+  // The one report of this analysis, as `report` and the server render it
   const reportPath = opts.output ? resolve(opts.output) : join(outputDir, 'reports', `analysis-report.${REPORT_FILE_TYPES[format].extension}`);
   await mkdir(dirname(reportPath), { recursive: true });
   await writeFile(reportPath, generateReport({
@@ -407,7 +407,7 @@ function printSummary(result: Result, gate: Gate, hadPreviousRun: boolean, verbo
     for (const line of outcomeLines(outcomes, (id) => titles.get(id))) console.log(dim(`                  ${line}`));
   }
   if (run.suppressions.applied.length > 0) {
-    console.log(`  ${bold('Suppressed:')}     ${plural(run.suppressions.applied.length, 'location')}, by recurrsive-ignore comments or .recurrsiveignore ${dim('(listed in analysis.json)')}`);
+    console.log(`  ${bold('Suppressed:')}     ${plural(run.suppressions.applied.length, 'location')}, by ${PRODUCT.ignoreMarker} comments or ${PRODUCT.ignoreFile} ${dim('(listed in analysis.json)')}`);
     if (verbose) for (const a of run.suppressions.applied) console.log(dim(`    ${a.rule_id} at ${a.file}${a.line ? `:${a.line}` : ''}: ${a.reason}`));
   }
   printProduction(production);
@@ -451,10 +451,10 @@ function printOpportunities({ run, open, reasoned }: Result, outputDir: string, 
   header('Top Opportunities');
   for (const o of open.slice(0, verbose ? open.length : 10)) printOpportunity(o);
   console.log('');
-  info(`What to do now, with the code: ${cyan('recurrsive next')}  ·  every one of them: ${cyan('recurrsive opportunities')}`);
+  info(`What to do now, with the code: ${cyan(`${PRODUCT.command} next`)}  ·  every one of them: ${cyan(`${PRODUCT.command} opportunities`)}`);
   info(`Details: ${dim(join(outputDir, 'opportunities.json'))}`);
   const explained = open.filter((o) => o.explanation).length;
-  if (explained > 0) info(`${counted(explained)} of ${counted(open.length)} open ${open.length === 1 ? 'opportunity has' : 'opportunities have'} the model's reading: ${cyan('recurrsive opportunities <id>')}`);
+  if (explained > 0) info(`${counted(explained)} of ${counted(open.length)} open ${open.length === 1 ? 'opportunity has' : 'opportunities have'} the model's reading: ${cyan(`${PRODUCT.command} opportunities <id>`)}`);
 }
 
 /** The model's brief of the analysis: where to start, what looks like noise here, what drives the health index. */
