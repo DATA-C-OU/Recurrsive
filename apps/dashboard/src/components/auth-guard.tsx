@@ -17,10 +17,13 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { isPublicPage } from '@/lib/public-pages';
 import { safeRedirectPath } from '@/lib/redirect';
+import { useServerAway } from '@/lib/server-away';
+import { AuthCard } from '@/components/auth-card';
 import { LoadingState } from '@/components/data-state';
 
 export function AuthGuard({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
+  const away = useServerAway();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -41,6 +44,15 @@ export function AuthGuard({ children }: { children: ReactNode }) {
       router.replace(redirectTarget);
     }
   }, [user, loading, isPublic, leavesWhenSignedIn, router, pathname, searchParams, redirectTarget]);
+
+  if (loading && away) {
+    return (
+      <AuthCard title="Not answering" subtitle="What to fix first, with the evidence.">
+        <h2 className="text-lg font-semibold text-ink">The server is not answering</h2>
+        <p role="status" className="mt-2 text-sm text-muted">It may be restarting, or this device may have no network. It is asked again every few seconds, and this page opens by itself when it answers.</p>
+      </AuthCard>
+    );
+  }
 
   if (loading) {
     return (

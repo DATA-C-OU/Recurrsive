@@ -752,6 +752,22 @@ describe('SqliteGraphClient', () => {
       expect((await client.searchEntities('graph', { limit: 2 })).map((e) => e.name)).toEqual(['Graph', 'graph']);
     });
 
+    it('names the product\'s code before its tests, fixtures and examples where they match equally, however short the term', async () => {
+      const add = (name: string, qualified_name: string, role?: string) => client.upsertMany([makeEntity({ name, qualified_name, description: 'x', properties: role ? { role } : {} })], []);
+      await add('gate', 'a/gate.test.ts#gate', 'test');
+      await add('gate', 'b/fixtures/gate.ts#gate', 'fixture');
+      await add('gate', 'z/report.ts#gate', 'source');
+      await add('gated', 'a/example.ts#gated', 'example');
+      await add('openGate', 'z/open.ts#openGate', 'source');
+      await add('runGate', 'z/run.ts#runGate'); // stored before what is found in a file had its role
+      const names = async (q: string) => (await client.searchEntities(q)).map((e) => e.qualified_name);
+      expect(await names('gate')).toEqual(['z/report.ts#gate', 'a/gate.test.ts#gate', 'b/fixtures/gate.ts#gate', 'z/run.ts#runGate', 'z/open.ts#openGate', 'a/example.ts#gated']);
+      expect((await names('ga')).slice(0, 3)).toEqual(['z/report.ts#gate', 'z/run.ts#runGate', 'z/open.ts#openGate']);
+      // The next analysis finds it in a test: it moves
+      await client.upsertMany([{ ...(await client.searchEntities('gate', { limit: 1 }))[0]!, properties: { role: 'test' } }], []);
+      expect((await names('gate'))[0]).toBe('a/gate.test.ts#gate');
+    });
+
     it('reads the query as text, never as search syntax', async () => {
       await client.upsertMany([makeEntity({ name: 'say "hello"', qualified_name: 'src/a.ts:say', description: '100% done' })], []);
       await client.upsertMany([makeEntity({ name: 'NOT_FOUND', qualified_name: 'src/b.ts:NOT_FOUND', description: 'x' })], []);

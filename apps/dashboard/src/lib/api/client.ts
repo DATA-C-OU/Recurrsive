@@ -16,6 +16,7 @@
 
 import { withProject } from '../project-selection';
 import { isPublicPage } from '../public-pages';
+import { gotNoAnswer, noAnswer, NOT_ANSWERING } from '@/lib/server-away';
 
 /** Error raised for any failed API call. `message` is the server's message when it sent one. */
 export class ApiError extends Error {
@@ -28,6 +29,18 @@ export class ApiError extends Error {
     super(message);
     this.name = 'ApiError';
   }
+}
+
+/** The `code` of an error that is no answer of the server's: it is away, or the network is (`lib/server-away.ts`). */
+const NO_ANSWER = 'NO_ANSWER';
+
+/** Whether a request failed because nobody answered it: it is read again by itself once somebody does. */
+export const isNoAnswer = (err: unknown): boolean => err instanceof ApiError && err.code === NO_ANSWER;
+
+/** Nobody answered: the page is told once, and the caller gets what a person can read. */
+function unanswered(status: number, path: string): ApiError {
+  noAnswer();
+  return new ApiError(status, NOT_ANSWERING, path, NO_ANSWER);
 }
 
 /** Human-readable message for any thrown value (used by error states). */
@@ -107,10 +120,11 @@ async function answered(path: string, { method = 'GET', body, signal, signOutOn4
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err;
-    throw new ApiError(0, `Network error: ${errorMessage(err)}`, path);
+    throw unanswered(0, path);
   }
 
   if (!res.ok) {
+    if (gotNoAnswer(res)) throw unanswered(res.status, path);
     const error = await parseError(res, path);
     if (res.status === 401 && signOutOn401) void handleUnauthorized();
     throw error;

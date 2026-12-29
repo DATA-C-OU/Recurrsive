@@ -15,6 +15,8 @@
  *   views do not flash; it is `undefined` until the first success and after
  *   a failure.
  * - Results of superseded calls are discarded.
+ * - A call nobody answered (the server restarts, the network is gone) is made
+ *   again by itself once the server answers.
  *
  * State only changes inside the promise callbacks, so the hook does not set
  * state synchronously inside an effect.
@@ -23,7 +25,9 @@
 'use client';
 
 import { useCallback, useEffect, useState, type DependencyList } from 'react';
+import { isNoAnswer } from '@/lib/api/client';
 import { onDataChanged } from '@/lib/data-changed';
+import { onServerBack } from '@/lib/server-away';
 
 export interface ApiState<T> {
   data: T | undefined;
@@ -102,6 +106,9 @@ export function useApi<T>(
   useEffect(() => (live ? onDataChanged(reload) : undefined), [live, reload]);
 
   const current = settled !== null && sameKey(settled.key, key);
+  // Nobody answered this one: it is asked again when somebody does
+  const unanswered = current && isNoAnswer(settled.error);
+  useEffect(() => (unanswered ? onServerBack(reload) : undefined), [unanswered, reload]);
   return {
     data: settled?.data,
     error: current ? settled.error : null,

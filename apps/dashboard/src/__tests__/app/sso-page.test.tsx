@@ -34,7 +34,7 @@ describe('Single sign-on page', () => {
     });
     goTo('/sso');
     render(<SsoPage />, { wrapper: ProjectsProvider });
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Add provider' }))[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add provider' }));
     expect(screen.getByText('Type the provider id above: the addresses are made from it.')).toBeInTheDocument();
 
     // an id the server would refuse is not asked about

@@ -5,24 +5,27 @@
  *
  * Draws what the product says it did (`say`): read out by a screen reader,
  * gone after a while unless somebody is at it, and undone from here or with
- * `u`. What can be undone can be undone where it was decided too, so nothing
+ * `u`. While the server is away it says that, for as long as it is
+ * (`lib/server-away.ts`). What can be undone can be undone where it was decided too, so nothing
  * is lost when this goes.
  */
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { X } from 'lucide-react';
+import { Loader2, X } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { buttonClass } from '@/components/button-class';
 import { errorMessage } from '@/lib/api/client';
 import { projectRefOf } from '@/lib/project-selection';
 import { useActions } from '@/hooks/useActions';
 import { onSaid, say, whatWasSaid } from '@/lib/said';
+import { NOT_ANSWERING, onServerBack, useServerAway } from '@/lib/server-away';
 
 /** How long it stays when nobody is at it. */
 const STAYS_MS = 10_000;
 
 export function SaidBar() {
   const said = useSyncExternalStore(onSaid, whatWasSaid, () => null);
+  const away = useServerAway();
   const bar = useRef<HTMLDivElement>(null);
   const [held, setHeld] = useState(false);
   const [undoing, setUndoing] = useState(false);
@@ -36,6 +39,8 @@ export function SaidBar() {
   // It is about the project it was done in: another project's page neither shows it nor undoes it
   const project = projectRefOf(usePathname());
   useEffect(() => () => say(null), [project]);
+
+  useEffect(() => onServerBack(() => { if (!whatWasSaid()) say({ text: 'The server answers again.' }); }), []);
 
   // Somebody is at it, by pointer or by keyboard: it waits
   useEffect(() => {
@@ -69,7 +74,13 @@ export function SaidBar() {
 
   return (
     // The region is there before it says anything: a screen reader reads what changes in it
-    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-5 z-[65] flex justify-center px-4">
+    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-5 z-[65] flex flex-col items-center gap-2 px-4">
+      {away && (
+        <div className="pointer-events-auto flex max-w-xl items-center gap-3 rounded-xl border border-edge bg-overlay px-4 py-3 text-sm text-ink shadow-lg" data-testid="away">
+          <Loader2 className="h-4 w-4 shrink-0 text-warning motion-safe:animate-spin" aria-hidden="true" />
+          <span className="min-w-0 break-words">{NOT_ANSWERING} This page goes on by itself when it is back.</span>
+        </div>
+      )}
       {said && (
         <div
           ref={bar}

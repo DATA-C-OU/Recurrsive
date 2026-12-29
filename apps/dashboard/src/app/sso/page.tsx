@@ -161,18 +161,19 @@ export default function SsoPage() {
     }
   }
 
+  const add = adding ? undefined : (
+    <button type="button" onClick={() => setAdding(true)} className={buttonClass("primary", "sm")}>
+      <Plus className="h-4 w-4" aria-hidden="true" />
+      Add provider
+    </button>
+  );
+
   return (
     <Page
       title="Single sign-on"
       subtitle="Sign in with your organization's identity provider (SAML 2.0). People start from this dashboard's login page."
-      actions={
-        !adding ? (
-          <button type="button" onClick={() => setAdding(true)} className={buttonClass("primary", "sm")}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add provider
-          </button>
-        ) : undefined
-      }
+      // With none, the empty page has the button
+      actions={providers.data?.length ? add : undefined}
     >
       {error && (
         <Callout tone="danger" role="alert">
@@ -193,16 +194,9 @@ export default function SsoPage() {
         />
       )}
       <DataView state={providers} loadingLabel="Loading providers…" isEmpty={isEmptyList} empty={<EmptyState
-            title="No SAML providers configured"
+            title="No identity provider"
             description="Add your organization's identity provider, and people sign in through it from the login page."
-            action={
-              !adding ? (
-                <button type="button" onClick={() => setAdding(true)} className={buttonClass("primary", "sm")}>
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  Add provider
-                </button>
-              ) : undefined
-            }
+            action={add}
           />}>
         {(list) => (
           <ul className="space-y-3">

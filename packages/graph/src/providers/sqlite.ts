@@ -23,6 +23,7 @@ import type {
 import { mapOf, type PartsInput, type SystemMap } from '../parts.js';
 import { graphFile, type GraphExportFormat } from '../snapshot.js';
 import { migrate } from '../migrations/index.js';
+import { BESIDE_THE_PRODUCT } from '../migrations/008_code_of_the_product.js';
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -651,11 +652,12 @@ export class SqliteGraphClient implements ExtendedGraphClient {
   /** Upsert every entity, then every relationship (call inside a transaction). */
   private writeAll(db: Database.Database, entities: readonly Entity[], relationships: readonly Relationship[]): void {
     const upsertE = db.prepare(`
-      INSERT INTO entities (id, type, name, qualified_name, description, source, source_location, properties, tags, created_at, updated_at, last_seen_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO entities (id, type, name, qualified_name, description, source, source_location, properties, tags, created_at, updated_at, last_seen_at, beside_product)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET type = excluded.type, name = excluded.name, qualified_name = excluded.qualified_name,
         description = excluded.description, source = excluded.source, source_location = excluded.source_location,
-        properties = excluded.properties, tags = excluded.tags, updated_at = excluded.updated_at, last_seen_at = excluded.last_seen_at`);
+        properties = excluded.properties, tags = excluded.tags, updated_at = excluded.updated_at, last_seen_at = excluded.last_seen_at,
+        beside_product = excluded.beside_product`);
     const upsertR = db.prepare(`
       INSERT INTO relationships (id, type, source_id, target_id, properties, confidence, source, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -664,7 +666,7 @@ export class SqliteGraphClient implements ExtendedGraphClient {
     for (const e of entities) {
       upsertE.run(e.id, e.type, e.name, e.qualified_name, e.description ?? null, e.source,
         e.source_location != null ? JSON.stringify(e.source_location) : null, JSON.stringify(e.properties),
-        JSON.stringify(e.tags), e.created_at, e.updated_at, e.last_seen_at);
+        JSON.stringify(e.tags), e.created_at, e.updated_at, e.last_seen_at, BESIDE_THE_PRODUCT.has(e.properties['role']) ? 1 : 0);
     }
     for (const r of relationships) {
       upsertR.run(r.id, r.type, r.source_id, r.target_id, JSON.stringify(r.properties), r.confidence, r.source, r.created_at, r.updated_at);
@@ -732,9 +734,10 @@ export class SqliteGraphClient implements ExtendedGraphClient {
    * them is found.
    *
    * Ranked the same way on every run: a name or a qualified name (a file's
-   * path) that is the query first, then a path that ends with it, then the
-   * entities with more of the terms in their name, a name that begins with
-   * the first term, the shorter name, and last the qualified name and the id.
+   * path) that is the query first (of equals, the product's), then a path that ends with it, then the
+   * entities with more of the terms in their name, the product's code before
+   * its tests, fixtures and examples, a name that begins with the first term,
+   * the shorter name, and last the qualified name and the id.
    * Any other match in the path or the description alone comes after every
    * match in a name.
    *
@@ -786,6 +789,7 @@ export class SqliteGraphClient implements ExtendedGraphClient {
           (lower(e.name) = @q OR lower(e.qualified_name) = @q) DESC,
           (substr(lower(e.qualified_name), -length(@q) - 1) = '/' || @q) DESC,
           (${terms.map((_, i) => `(${contains('e.name', i)})`).join(' + ')}) DESC,
+          e.beside_product,
           (instr(lower(e.name), @t0) = 1) DESC,
           length(e.name),
           e.qualified_name,

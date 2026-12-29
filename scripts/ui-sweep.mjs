@@ -9,7 +9,7 @@
  * WCAG 2.1 A and AA violations axe finds, whether the page scrolls sideways
  * (in the first view, at every width from 320 to 1920 pixels too: a layout
  * breaks between the widths somebody looks at),
- * console errors, requests the page made that failed, and a screenshot; and
+ * what under a page's title starts further out than it, the one thing to do offered twice, console errors, requests the page made that failed, and a screenshot; and
  * it reports a page with no title and two pages that share one (a tab, the
  * history and a screen reader tell pages apart by it; a page is where a visit
  * ended, so an address that redirects is the page it leads to). The pages a person sees before signing in
@@ -18,6 +18,8 @@
  * pages for each project (SWEEP_PROJECTS: slugs, comma-separated; default all),
  * with the first opportunity, finding and system-map entity each lists links to.
  * Every tab a page has is visited as well.
+ * With SWEEP_FAILS, every page is also visited on a phone while the server
+ * fails each of its readings: it has to say so, and stand (FAILING below).
  * What opens over a page (the palette, the account's menu, a decision's form,
  * the website's search) is read open as well (`OPENED`, `OPENED_ON_THE_SITE`).
  *
@@ -226,6 +228,21 @@ async function tooWide(page) {
   return runs;
 }
 
+/**
+ * A page while the server fails what it reads: the projects and who is signed in are known, and everything else is
+ * answered as the server answers for its own fault. A page that hides it shows nothing as if there were nothing.
+ */
+const FAILING = { name: '390-failing', width: 390, theme: 'light' };
+const STILL_ANSWERED = /^\/api\/v1\/(?:projects|auth\/.*|setup.*)$/;
+/** What the frame around every page reads (whether there is a model to ask, what runs): the page of an address that is not there reads nothing else. */
+const readByTheFrame = new Set();
+/** Read to decide whether to offer an admin something: when it cannot be, nothing is offered, and nothing shown is wrong. */
+const ONLY_OFFERS = new Set(['500 GET /api/v1/config on /', '500 GET /api/v1/config on /projects']);
+async function failReadings(context) {
+  await context.route((url) => url.pathname.startsWith('/api/v1/') && !STILL_ANSWERED.test(url.pathname), (route) =>
+    (route.request().method() === 'GET' ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Internal Server Error', message: 'An unexpected error occurred.' }) }) : route.continue()));
+}
+
 /** What one page says and how it behaves in one view, as it is or with something opened on it. */
 async function visit(page, path, view, errors, failed, opened) {
   errors.length = 0;
@@ -250,6 +267,19 @@ async function visit(page, path, view, errors, failed, opened) {
     const shown = new Set([...document.images].map((i) => i.currentSrc));
     return performance.getEntriesByType('resource').filter((r) => r.initiatorType === 'link' && /\.(?:webp|png|jpe?g|avif|gif)$/.test(new URL(r.name).pathname) && !shown.has(r.name)).map((r) => new URL(r.name).pathname);
   });
+  // What stands under a page's title starts where it does: a box drawn further out is out of line with all there is
+  const outOfLine = opened ? [] : await page.evaluate(() => {
+    const top = document.querySelector('header[aria-label="Page header"]');
+    const from = top?.querySelector('h1')?.getBoundingClientRect().left;
+    if (from === undefined) return [];
+    const drawn = (e) => { const s = getComputedStyle(e); return e.getClientRects().length > 0 && (!/^(?:transparent|rgba\(.*, 0\))$/.test(s.backgroundColor) || (parseFloat(s.borderLeftWidth) > 0 && !/^(?:transparent|rgba\(.*, 0\))$/.test(s.borderLeftColor))); };
+    return [...top.querySelectorAll('*')].filter((e) => drawn(e) && e.getBoundingClientRect().left < from - 1).map((e) => `${(e.textContent.trim() || e.tagName).slice(0, 40)}, by ${Math.round(from - e.getBoundingClientRect().left)}px`);
+  });
+  // One thing to do is offered once: twice, a person wonders what the other does
+  const offeredTwice = await page.evaluate(() => {
+    const said = [...document.querySelectorAll('main .bg-brand:is(a, button)')].filter((e) => e.getClientRects().length > 0).map((e) => e.textContent.trim());
+    return [...new Set(said.filter((what, i) => said.indexOf(what) !== i))];
+  });
   const title = await page.title();
   // Where it ended: a redirect, or what was opened, can lead to another page
   const at = new URL(page.url()).pathname;
@@ -264,17 +294,24 @@ async function visit(page, path, view, errors, failed, opened) {
   const theme = await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
   // A page with no choice of its own (a report, the API's) is drawn in both, as the device asks
   if (theme !== view.theme && theme !== 'light dark') errors.push(`drawn in ${theme} where ${view.theme} was chosen`);
+  // What was refused on purpose is told to whoever reads the page
+  const refused = view === FAILING ? [...new Set(failed.filter((f) => f.startsWith('500 ')))] : [];
+  if (path === NOT_THERE) refused.forEach((f) => readByTheFrame.add(f));
+  const its = refused.filter((f) => !readByTheFrame.has(f) && !ONLY_OFFERS.has(`${f} on ${path}`));
+  const told = its.length === 0 || (await page.evaluate(() => [...document.querySelectorAll('[role=alert]')].some((e) => e.textContent.trim() !== '' && e.getBoundingClientRect().height > 0)));
+  const silent = told ? [] : its;
+  const expected = view === FAILING ? [...EXPECTED, /^500 GET \/api\/v1\//] : EXPECTED;
   const shot = shotName(opened ? `${path} ${opened.what}` : path, view.name);
   // What is open stands in the window, not on the length of the page
   await page.screenshot({ path: join(OUT, 'shots', shot), fullPage: !opened });
   // Asked last: the page is drawn anew at each width
   const wide = view === VIEWS[0] && !opened ? await tooWide(page) : [];
   return {
-    path, ...(opened ? { opened: opened.what } : {}), ...(at !== path ? { at } : {}), view: view.name, status: response?.status() ?? null, title, h1, overflow, wide, axe, late, unseen,
+    path, silent, ...(opened ? { opened: opened.what } : {}), ...(at !== path ? { at } : {}), view: view.name, status: response?.status() ?? null, title, h1, overflow, outOfLine, offeredTwice, wide, axe, late, unseen,
     caching, mayBeRewritten: !caching.split(',').some((directive) => directive.trim().toLowerCase() === 'no-transform'),
     // A console error that only reports a refused request the page expects says nothing more than the request
-    consoleErrors: errors.filter((e) => !(EXPECTED.length && failed.some((f) => EXPECTED.some((x) => x.test(f))) && /status of 4\d\d/.test(e))),
-    failedRequests: failed.filter((f) => !EXPECTED.some((x) => x.test(f))),
+    consoleErrors: errors.filter((e) => !(failed.some((f) => expected.some((x) => x.test(f))) && /status of [45]\d\d/.test(e))),
+    failedRequests: failed.filter((f) => !expected.some((x) => x.test(f))),
     uncompressed: [...new Set((await Promise.all(unpacked.get(page))).flat())],
     screenshot: join('shots', shot),
   };
@@ -284,7 +321,7 @@ const browser = await chromium.launch(process.env.SWEEP_EXECUTABLE ? { executabl
 const pages = [];
 let exit = 0;
 try {
-  for (const view of VIEWS) {
+  for (const view of process.env.SWEEP_FAILS ? [...VIEWS, FAILING] : VIEWS) {
     const context = await browser.newContext({ viewport: { width: view.width, height: view.width >= 1024 ? 900 : 844 }, deviceScaleFactor: 1, colorScheme: view.theme });
     // As a person's own choice in the page is kept (packages/brand/theme.ts)
     if (view.theme !== 'light') await context.addInitScript((theme) => localStorage.setItem('recurrsive-theme', theme), view.theme);
@@ -292,6 +329,7 @@ try {
     weighed(page);
     const errors = [];
     const failed = [];
+    page.on('pageerror', (e) => errors.push(`uncaught: ${e.message.slice(0, 200)}`));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 240)); });
     page.on('response', (r) => { if (r.status() >= 400) failed.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`); });
     // A request the browser called off itself (a link's prefetch still in flight when the sweep moves on) failed
@@ -306,16 +344,17 @@ try {
       await context.close();
       continue;
     }
-    for (const path of SIGNED_OUT) pages.push(await visit(page, path, view, errors, failed));
+    if (view !== FAILING) for (const path of SIGNED_OUT) pages.push(await visit(page, path, view, errors, failed));
     await signIn(page);
+    if (view === FAILING) await failReadings(context);
     const visitWithTabs = async (path) => {
       pages.push(await visit(page, path, view, errors, failed));
       for (const tab of await tabsOf(page)) pages.push(await visit(page, tab, view, errors, failed));
     };
-    for (const path of WORKSPACE) await visitWithTabs(path);
+    for (const path of view === FAILING ? [NOT_THERE, ...WORKSPACE.filter((p) => p !== NOT_THERE)] : WORKSPACE) await visitWithTabs(path);
     await page.goto(`${BASE}/projects`, { waitUntil: 'networkidle' });
     const projects = (await linksMatching(page, /^\/projects\/[^/]+$/)).filter((p) => !ONLY || ONLY.includes(p.split('/')[2]));
-    for (const project of projects) {
+    for (const project of view === FAILING ? projects.slice(0, 1) : projects) {
       for (const sub of PROJECT) await visitWithTabs(`${project}${sub}`);
       for (const [list, pattern] of DETAILS) {
         await page.goto(`${BASE}${project}${list}`, { waitUntil: 'networkidle' });
@@ -323,7 +362,7 @@ try {
         if (first) pages.push(await visit(page, first, view, errors, failed));
       }
     }
-    if (projects[0]) for (const opened of OPENED) pages.push(await visit(page, `${projects[0]}${opened.on}`, view, errors, failed, opened));
+    if (projects[0] && view !== FAILING) for (const opened of OPENED) pages.push(await visit(page, `${projects[0]}${opened.on}`, view, errors, failed, opened));
     // Leave no session behind: the dashboard's own sign-out revokes it on the server
     await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST' }));
     await context.close();
@@ -346,13 +385,16 @@ for (const p of pages) {
   // A tab with no name shows an address
   p.untitled = !/\S/.test(p.title);
 }
-const problems = pages.filter((p) => p.axe.length > 0 || p.overflow > 0 || p.wide.length > 0 || p.consoleErrors.length > 0 || p.failedRequests.length > 0 || p.sharesTitleWith.length > 0 || p.untitled || p.mayBeRewritten || p.late.length > 0 || p.uncompressed.length > 0 || p.unseen.length > 0);
+const problems = pages.filter((p) => p.axe.length > 0 || p.overflow > 0 || p.outOfLine.length > 0 || p.offeredTwice.length > 0 || p.wide.length > 0 || p.consoleErrors.length > 0 || p.failedRequests.length > 0 || p.sharesTitleWith.length > 0 || p.untitled || p.mayBeRewritten || p.silent.length > 0 || p.late.length > 0 || p.uncompressed.length > 0 || p.unseen.length > 0);
 writeFileSync(join(OUT, 'report.json'), `${JSON.stringify({ url: BASE, views: VIEWS.map((v) => v.name), pages }, null, 1)}\n`);
 for (const p of problems) {
   const said = [
     ...p.axe.map((v) => `axe ${v.impact} ${v.id} (${v.nodes}): ${v.help}`),
     ...(p.overflow > 0 ? [`scrolls sideways by ${p.overflow}px`] : []),
+    ...p.offeredTwice.map((what) => `offers the same thing twice: ${what}`),
+    ...p.outOfLine.map((what) => `starts left of the page's title: ${what}`),
     ...p.wide.map(({ from, to, by }) => `scrolls sideways ${from === to ? `at ${from}px` : `from ${from}px to ${to}px`}, by up to ${by}px`),
+    ...p.silent.map((r) => `the server failed what it reads, and it does not say so: ${r}`),
     ...(p.untitled ? ['the page has no title: its tab shows an address'] : []),
     ...(p.mayBeRewritten ? [`may be rewritten on its way: its Cache-Control ("${p.caching}") does not say no-transform`] : []),
     ...(p.sharesTitleWith.length > 0 ? [`title "${p.title}" is also the title of ${p.sharesTitleWith.slice(0, 3).join(', ')}${p.sharesTitleWith.length > 3 ? ', …' : ''}`] : []),

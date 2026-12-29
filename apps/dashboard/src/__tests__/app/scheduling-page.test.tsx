@@ -64,7 +64,7 @@ describe('a new schedule', () => {
     serve([PROJECT]);
     show();
     // the page's button, or the empty list's: both open the one form
-    fireEvent.click((await screen.findAllByRole('button', { name: 'New schedule' }))[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: 'New schedule' }));
     const when = await screen.findByLabelText('When');
     expect(when).toHaveValue('0 6 * * 1-5');
     expect(screen.queryByLabelText(/^Cron expression/)).not.toBeInTheDocument();
@@ -73,7 +73,7 @@ describe('a new schedule', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create schedule' }));
     await waitFor(() => expect(posted).toMatchObject({ name: 'Nightly', schedule: '0 6 * * *' }));
     // another time: the expression is typed (the form closed on creating the first)
-    fireEvent.click((await screen.findAllByRole('button', { name: 'New schedule' }))[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: 'New schedule' }));
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Mornings' } });
     fireEvent.change(screen.getByLabelText('When'), { target: { value: 'custom' } });
     fireEvent.change(screen.getByLabelText(/^Cron expression/), { target: { value: '30 7 * * 1-5' } });
@@ -84,7 +84,7 @@ describe('a new schedule', () => {
   it('asks which project when there are several, and offers no "whichever" choice', async () => {
     serve([PROJECT, OTHER]);
     show();
-    fireEvent.click((await screen.findAllByRole('button', { name: 'New schedule' }))[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: 'New schedule' }));
     const select = await screen.findByLabelText('Project');
     await screen.findByRole('option', { name: OTHER.name });
     expect(select).toHaveValue('');
@@ -96,17 +96,15 @@ describe('a new schedule', () => {
   it('picks the only project of a one-project workspace', async () => {
     serve([PROJECT]);
     show();
-    fireEvent.click((await screen.findAllByRole('button', { name: 'New schedule' }))[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: 'New schedule' }));
     await waitFor(() => expect(screen.getByLabelText('Project')).toHaveValue(PROJECT.id));
   });
 
   it('says to add a project first when there is none', async () => {
     serve([]);
     show();
-    fireEvent.click((await screen.findAllByRole('button', { name: 'New schedule' }))[0]!);
-    expect(await screen.findByText(/A schedule reports on a project/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Add a project' })).toHaveAttribute('href', '/');
-    expect(screen.queryByRole('button', { name: 'Create schedule' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Add a project first' })).toHaveAttribute('href', '/');
+    expect(screen.queryByRole('button', { name: 'New schedule' })).not.toBeInTheDocument();
   });
 });
 
@@ -167,7 +165,7 @@ describe('a schedule that exists', () => {
   it('opens an edit beside a new schedule without the two forms sharing an id', async () => {
     serve([PROJECT, OTHER], [WEEKLY]);
     show();
-    fireEvent.click((await screen.findAllByRole('button', { name: 'New schedule' }))[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: 'New schedule' }));
     fireEvent.change(await screen.findByLabelText('When'), { target: { value: 'custom' } });
     fireEvent.click(screen.getByRole('button', { name: 'Edit schedule Weekly' }));
     await waitFor(() => expect(screen.getAllByLabelText(/Cron expression/)).toHaveLength(2));

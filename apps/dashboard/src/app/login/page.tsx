@@ -15,7 +15,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
-import { getSetupStatus, getSsoSignInProviders, type SsoSignInProvider } from '@/lib/api';
+import { useApi } from '@/hooks/useApi';
+import { getSetupStatus, getSsoSignInProviders } from '@/lib/api';
+import { errorMessage, isNoAnswer } from '@/lib/api/client';
 import { AuthCard, AuthField, authButtonClass } from '@/components/auth-card';
 import { Callout } from '@/components/callout';
 import { safeRedirectPath } from '@/lib/redirect';
@@ -50,38 +52,18 @@ export default function LoginPage() {
   const logoutError = params.get('logout_error');
   const ssoError = params.get('sso_error');
   const redirect = safeRedirectPath(params.get('redirect'));
-  const [providers, setProviders] = useState<SsoSignInProvider[]>([]);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [setupCheckError, setSetupCheckError] = useState<string | null>(null);
 
   // Fresh install: send the visitor to first-run setup instead of a login that cannot succeed.
+  const setup = useApi(getSetupStatus);
+  const setupRequired = setup.data?.setupRequired === true;
   useEffect(() => {
-    let canceled = false;
-    getSetupStatus().then(
-      (status) => {
-        if (!canceled && status.setupRequired) router.replace('/setup');
-      },
-      (err: unknown) => {
-        if (!canceled) setSetupCheckError(err instanceof Error ? err.message : String(err));
-      },
-    );
-    return () => {
-      canceled = true;
-    };
-  }, [router]);
+    if (setupRequired) router.replace('/setup');
+  }, [setupRequired, router]);
 
   // Identity providers the server has, if any. None, or a server that cannot say: the password form alone.
-  useEffect(() => {
-    let canceled = false;
-    getSsoSignInProviders().then(
-      (list) => { if (!canceled) setProviders(list); },
-      () => undefined,
-    );
-    return () => {
-      canceled = true;
-    };
-  }, []);
+  const providers = useApi(getSsoSignInProviders).data ?? [];
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -124,9 +106,9 @@ export default function LoginPage() {
             You are signed out in this browser, but the server could not confirm the session was revoked: {logoutError}
           </Callout>
         )}
-        {setupCheckError && !error && (
+        {setup.error && !isNoAnswer(setup.error) && !error && (
           <Callout tone="warning" role="status">
-            Could not reach the API server to check setup status: {setupCheckError}
+            Whether this server is set up could not be checked: {errorMessage(setup.error)}
           </Callout>
         )}
         <button type="submit" disabled={submitting} className={authButtonClass}>

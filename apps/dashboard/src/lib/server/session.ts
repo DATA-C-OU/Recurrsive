@@ -8,6 +8,7 @@
  */
 
 import type { NextRequest, NextResponse } from 'next/server';
+import { AWAY_HEADER } from '@/lib/away-header';
 
 /** Name of the HttpOnly cookie holding the server-issued session JWT. */
 export const SESSION_COOKIE = 'recurrsive_token';
@@ -21,12 +22,19 @@ export const UPSTREAM_TIMEOUT_MS = 30_000;
 /** How long a proxied API request may take (reports and exports are generated on request). */
 export const PROXY_TIMEOUT_MS = 60_000;
 
-/** "did not answer within 30 s" for a timeout, else the error's message. */
-export function upstreamFailure(err: unknown, timeoutMs: number): { status: 502 | 504; message: string } {
+/** Why a connection failed, as the system names it ("ECONNREFUSED"): `fetch` itself says only that it did. */
+function causeOf(err: unknown): string {
+  const cause = err instanceof Error ? err.cause : undefined;
+  if (cause instanceof Error) return 'code' in cause && typeof cause.code === 'string' ? cause.code : cause.message;
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** What the dashboard answers in the API server's place: it was reached and took too long, or it is not there (`AWAY_HEADER`). */
+export function upstreamFailure(err: unknown, timeoutMs: number): { status: 502 | 504; error: string; message: string; headers: Record<string, string> } {
   if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
-    return { status: 504, message: `The Recurrsive API server did not answer within ${Math.round(timeoutMs / 1000)} s.` };
+    return { status: 504, error: 'Gateway Timeout', message: `The Recurrsive server did not answer within ${Math.round(timeoutMs / 1000)} s.`, headers: {} };
   }
-  return { status: 502, message: `The Recurrsive API server could not be reached (${err instanceof Error ? err.message : String(err)}).` };
+  return { status: 502, error: 'Bad Gateway', message: `The Recurrsive server could not be reached (${causeOf(err)}).`, headers: { [AWAY_HEADER]: '1' } };
 }
 
 /** Upstream API server URL, resolved at runtime (container-to-container first). */

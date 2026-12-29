@@ -12,7 +12,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { Inbox, Loader2, RefreshCw } from 'lucide-react';
 import type { ApiState } from '@/hooks/useApi';
-import { ApiError, errorMessage } from '@/lib/api/client';
+import { ApiError, errorMessage, isNoAnswer } from '@/lib/api/client';
 import { AnalyzeButton, useProjectAnalysis } from '@/components/analysis-control';
 import { buttonClass } from '@/components/button-class';
 import { Callout } from '@/components/callout';
@@ -46,7 +46,7 @@ export function failureOf(error: unknown): { title: string; hint?: string; retry
   if (status === 404) return { title: 'This no longer exists', hint: 'It may have been removed, or the address is out of date.', retry: false };
   if (status === 429) return { title: 'Too many requests just now', hint: 'Wait a moment, then try again.', retry: true };
   if (status >= 400 && status < 500) return { title: 'The server did not accept this', retry: false };
-  return { title: 'Could not load this data', hint: status === 0 ? 'The server could not be reached.' : undefined, retry: true };
+  return { title: 'Could not load this', hint: 'Something failed on the server, not in what you did. Try again; if it stays, the server’s log says what.', retry: true };
 }
 
 export function ErrorState({
@@ -58,6 +58,8 @@ export function ErrorState({
   onRetry?: () => void;
   title?: string;
 }) {
+  // Nothing failed that a person can do something about: it waits, and the page says once for what (components/said.tsx)
+  if (isNoAnswer(error)) return <LoadingState label="Waiting for the server…" />;
   const failure = failureOf(error);
   const status = error instanceof ApiError && error.status > 0 ? error.status : undefined;
   return (

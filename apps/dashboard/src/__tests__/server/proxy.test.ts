@@ -134,7 +134,7 @@ describe('API proxy route', () => {
     const res = await GET(req('/api/v1/findings', { cookie: VALID }), params('findings'));
     expect(fetchMock.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal);
     expect(res.status).toBe(504);
-    expect(await res.json()).toMatchObject({ error: 'Gateway Timeout', message: 'The Recurrsive API server did not answer within 60 s.' });
+    expect(await res.json()).toMatchObject({ error: 'Gateway Timeout', message: 'The Recurrsive server did not answer within 60 s.' });
   });
 });
 
