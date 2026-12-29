@@ -1771,6 +1771,92 @@
     },
     {
      "method": "POST",
+     "path": "/api/v1/opportunities/:id/fix/pull-request",
+     "role": "analyst",
+     "says": "Open the proven fix of a case as a pull request in the project’s GitHub repository, where an admin turned that on: on a branch of its own that starts from the commit it was proven on. Nothing is merged. Answered with 200 when it was opened before. An opportunity nobody had decided on is accepted by it.",
+     "query": [],
+     "body": [
+      {
+       "name": "finding_id",
+       "takes": "text, at most 64 characters",
+       "required": true,
+       "says": "The case whose fix it is, by its finding"
+      }
+     ],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "data",
+         "takes": "FixAsked",
+         "required": true
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 201,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "data",
+         "takes": "FixAsked",
+         "required": true
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 400,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "PROJECT_REQUIRED"
+       ]
+      },
+      {
+       "status": 404,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "NO_ANALYSIS",
+        "UNKNOWN_FIX",
+        "UNKNOWN_PROJECT"
+       ]
+      },
+      {
+       "status": 409,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "CLOSED",
+        "NOT_ON_GITHUB",
+        "NOT_PROVEN",
+        "NO_TOKEN",
+        "PUBLIC_REPOSITORY",
+        "PULL_REQUESTS_OFF",
+        "REDACTED",
+        "TOKEN_UNREADABLE"
+       ]
+      },
+      {
+       "status": 422,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "GITHUB_REFUSED"
+       ]
+      }
+     ]
+    },
+    {
+     "method": "POST",
      "path": "/api/v1/opportunities/decisions",
      "role": "analyst",
      "says": "Record one decision on up to 200 opportunities. Those it cannot change are named with why, and the others are changed.",
@@ -5891,7 +5977,7 @@
   },
   {
    "id": "connections",
-   "name": "Repositories, pushes and issues",
+   "name": "Repositories, pushes and GitHub",
    "says": "What the server may reach on your git host. A token is stored encrypted and never returned.",
    "operations": [
     {
@@ -6251,9 +6337,9 @@
     },
     {
      "method": "GET",
-     "path": "/api/v1/connections/issues",
+     "path": "/api/v1/connections/github",
      "role": "admin",
-     "says": "The hosts with a token, and every project: whether its opportunities are worked as issues, where, and what is open.",
+     "says": "The GitHub hosts with a token, and every project: its repository there, whether its opportunities are worked as issues, and whether a proven fix may be opened as a pull request.",
      "query": [],
      "body": [],
      "answers": [
@@ -6270,97 +6356,12 @@
         },
         {
          "name": "data.hosts",
-         "takes": "list of IssueHostView",
+         "takes": "list of GitHubHost",
          "required": true
         },
         {
          "name": "data.projects",
-         "takes": "list of objects",
-         "required": true
-        },
-        {
-         "name": "data.projects[].project_id",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data.projects[].project",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data.projects[].slug",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data.projects[].repository",
-         "takes": "text or null",
-         "required": true
-        },
-        {
-         "name": "data.projects[].host",
-         "takes": "text or null",
-         "required": true
-        },
-        {
-         "name": "data.projects[].tracked",
-         "takes": "true or false",
-         "required": true
-        },
-        {
-         "name": "data.projects[].enabled_at",
-         "takes": "text or null",
-         "required": true
-        },
-        {
-         "name": "data.projects[].enabled_by",
-         "takes": "text or null",
-         "required": true
-        },
-        {
-         "name": "data.projects[].last_error",
-         "takes": "object or null",
-         "required": true
-        },
-        {
-         "name": "data.projects[].last_error.at",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data.projects[].last_error.message",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data.projects[].to_open",
-         "takes": "number",
-         "required": true
-        },
-        {
-         "name": "data.projects[].to_close",
-         "takes": "number",
-         "required": true
-        },
-        {
-         "name": "data.projects[].public",
-         "takes": "true or false or null",
-         "required": true
-        },
-        {
-         "name": "data.projects[].withheld",
-         "takes": "number",
-         "required": true
-        },
-        {
-         "name": "data.projects[].open_issues",
-         "takes": "number",
-         "required": true
-        },
-        {
-         "name": "data.projects[].closed_issues",
-         "takes": "number",
+         "takes": "list of ProjectOnGitHub",
          "required": true
         }
        ],
@@ -6370,16 +6371,16 @@
     },
     {
      "method": "PUT",
-     "path": "/api/v1/connections/issues/hosts/:host",
+     "path": "/api/v1/connections/github/hosts/:host",
      "role": "admin",
-     "says": "Store the token that opens and closes issues on a host.",
+     "says": "Store the token Recurrsive works with on a GitHub host.",
      "query": [],
      "body": [
       {
        "name": "token",
        "takes": "text, 8 to 4096 characters",
        "required": true,
-       "says": "One that can read and write issues"
+       "says": "Issues: read and write, to work opportunities as issues; Contents and Pull requests: read and write, to open fixes"
       },
       {
        "name": "api_url",
@@ -6397,7 +6398,7 @@
        "fields": [
         {
          "name": "data",
-         "takes": "IssueHostView",
+         "takes": "GitHubHost",
          "required": true
         }
        ],
@@ -6413,7 +6414,7 @@
     },
     {
      "method": "DELETE",
-     "path": "/api/v1/connections/issues/hosts/:host",
+     "path": "/api/v1/connections/github/hosts/:host",
      "role": "admin",
      "says": "Remove that token.",
      "query": [],
@@ -6435,15 +6436,22 @@
     },
     {
      "method": "PUT",
-     "path": "/api/v1/connections/issues/projects/:project",
+     "path": "/api/v1/connections/github/projects/:project",
      "role": "admin",
-     "says": "Work a project’s opportunities as issues in its GitHub repository, or stop. Turning it on opens one at once for each already accepted. A verified fix closes it. Security and privacy ones are never opened in a public repository.",
+     "says": "Turn on or off what Recurrsive does in a project’s GitHub repository: `issues`, its opportunities worked as issues (one is opened at once for each already accepted, and a verified fix closes it), and `pull_requests`, proven fixes opened by whoever presses for it. Nothing about security or privacy is opened in a public repository.",
      "query": [],
      "body": [
       {
-       "name": "enabled",
+       "name": "issues",
        "takes": "true or false",
-       "required": true
+       "required": false,
+       "says": "Work its opportunities as issues"
+      },
+      {
+       "name": "pull_requests",
+       "takes": "true or false",
+       "required": false,
+       "says": "Let analysts open a fix the rules proved as a pull request"
       }
      ],
      "answers": [
@@ -6455,7 +6463,7 @@
        "fields": [
         {
          "name": "data",
-         "takes": "object with project_id, enabled or object with project_id, enabled, repository, host, changed, error",
+         "takes": "TurnedOnGitHub",
          "required": true
         }
        ],
@@ -6491,7 +6499,7 @@
        "media": [],
        "fields": [],
        "codes": [
-        "TRACKER_REFUSED"
+        "GITHUB_REFUSED"
        ]
       }
      ]
@@ -10864,6 +10872,12 @@
      "takes": "list of FixMet",
      "required": true,
      "says": "Other proven fixes kept for this project that are written against the same lines: once one is made, the others no longer go in."
+    },
+    {
+     "name": "pull_request",
+     "takes": "PullRequest or null",
+     "required": true,
+     "says": "The pull request it was opened as; null when it was not."
     }
    ]
   },
@@ -11176,6 +11190,33 @@
    ]
   },
   {
+   "name": "GitHubHost",
+   "says": "A host with a token, as it is listed: whose it is and since when, never the token.",
+   "of": [],
+   "fields": [
+    {
+     "name": "host",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "api_url",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "created_at",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "created_by",
+     "takes": "text",
+     "required": true
+    }
+   ]
+  },
+  {
    "name": "Impact",
    "of": [],
    "fields": [
@@ -11357,28 +11398,73 @@
    ]
   },
   {
-   "name": "IssueHostView",
-   "says": "A host's token as it is listed: whose it is and since when, never the token.",
+   "name": "IssuesOnGitHub",
+   "says": "A project's opportunities worked as issues.",
    "of": [],
    "fields": [
     {
-     "name": "host",
+     "name": "last_error",
+     "takes": "object or null",
+     "required": true,
+     "says": "The last call that failed; null once one works."
+    },
+    {
+     "name": "last_error.at",
      "takes": "text",
      "required": true
     },
     {
-     "name": "api_url",
+     "name": "last_error.message",
      "takes": "text",
      "required": true
     },
     {
-     "name": "created_at",
-     "takes": "text",
+     "name": "to_open",
+     "takes": "number",
+     "required": true,
+     "says": "What the issues do not say yet: those that turning this on opens or reopens."
+    },
+    {
+     "name": "to_close",
+     "takes": "number",
+     "required": true,
+     "says": "And those it closes."
+    },
+    {
+     "name": "public",
+     "takes": "true or false or null",
+     "required": true,
+     "says": "Whether anyone can read the repository, as last read; null before it was."
+    },
+    {
+     "name": "withheld",
+     "takes": "number",
+     "required": true,
+     "says": "Security and privacy opportunities taken on that are not opened as issues: the repository is public, or that was not read yet."
+    },
+    {
+     "name": "open",
+     "takes": "number",
      "required": true
     },
     {
-     "name": "created_by",
-     "takes": "text",
+     "name": "closed",
+     "takes": "number",
+     "required": true
+    },
+    {
+     "name": "on",
+     "takes": "true or false",
+     "required": true
+    },
+    {
+     "name": "since",
+     "takes": "text or null",
+     "required": true
+    },
+    {
+     "name": "by",
+     "takes": "text or null",
      "required": true
     }
    ]
@@ -11738,6 +11824,28 @@
     {
      "name": "error_description",
      "takes": "text",
+     "required": true
+    }
+   ]
+  },
+  {
+   "name": "OnGitHub",
+   "says": "Whether something is turned on for a project, since when and by whom.",
+   "of": [],
+   "fields": [
+    {
+     "name": "on",
+     "takes": "true or false",
+     "required": true
+    },
+    {
+     "name": "since",
+     "takes": "text or null",
+     "required": true
+    },
+    {
+     "name": "by",
+     "takes": "text or null",
      "required": true
     }
    ]
@@ -12168,6 +12276,12 @@
      "takes": "list of FixAsked",
      "required": true,
      "says": "Those asked for: the last of each finding, the most severe case's first."
+    },
+    {
+     "name": "pull_requests",
+     "takes": "PullRequestsHere or null",
+     "required": true,
+     "says": "Whether a proven one can be opened as a pull request; null where the project's repository is not on GitHub."
     }
    ]
   },
@@ -12845,6 +12959,50 @@
    ]
   },
   {
+   "name": "ProjectOnGitHub",
+   "says": "A project, its repository on GitHub, and what is turned on for it there.",
+   "of": [],
+   "fields": [
+    {
+     "name": "project_id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "project",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "slug",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "repository",
+     "takes": "text or null",
+     "required": true,
+     "says": "`owner/name`; null for a repository that is not on a GitHub host."
+    },
+    {
+     "name": "host",
+     "takes": "text or null",
+     "required": true
+    },
+    {
+     "name": "issues",
+     "takes": "IssuesOnGitHub",
+     "required": true
+    },
+    {
+     "name": "pull_requests",
+     "takes": "OnGitHub",
+     "required": true,
+     "says": "Whether analysts can open a proven fix as a pull request."
+    }
+   ]
+  },
+  {
    "name": "ProjectStanding",
    "says": "Where a project stands: its gate's verdict and what its inbox asks, counted.",
    "of": [],
@@ -13093,6 +13251,69 @@
      "takes": "text",
      "required": true,
      "says": "What it is sent, in a sentence."
+    }
+   ]
+  },
+  {
+   "name": "PullRequest",
+   "says": "A pull request that was opened, as it is kept and read.",
+   "of": [],
+   "fields": [
+    {
+     "name": "number",
+     "takes": "number",
+     "required": true
+    },
+    {
+     "name": "url",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "branch",
+     "takes": "text",
+     "required": true,
+     "says": "The branch it is on, and the one it asks to go into."
+    },
+    {
+     "name": "into",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "opened_by",
+     "takes": "text or null",
+     "required": true
+    },
+    {
+     "name": "opened_at",
+     "takes": "text",
+     "required": true
+    }
+   ]
+  },
+  {
+   "name": "PullRequestsHere",
+   "says": "Whether a proven fix of an opportunity can be opened as a pull request, and where.",
+   "of": [],
+   "fields": [
+    {
+     "name": "repository",
+     "takes": "text",
+     "required": true,
+     "says": "`owner/name`."
+    },
+    {
+     "name": "refused",
+     "takes": "text or null",
+     "required": true,
+     "says": "Why not; null when it can."
+    },
+    {
+     "name": "code",
+     "takes": "PULL_REQUESTS_OFF, CLOSED or null",
+     "required": true,
+     "says": "`PULL_REQUESTS_OFF` where an admin has not allowed it, `CLOSED` for a closed opportunity."
     }
    ]
   },
@@ -14889,6 +15110,62 @@
      "name": "data_points[].same_scale",
      "takes": "true or false",
      "required": true
+    }
+   ]
+  },
+  {
+   "name": "TurnedOnGitHub",
+   "says": "A project as it is once something was turned on or off for it.",
+   "of": [],
+   "fields": [
+    {
+     "name": "changed",
+     "takes": "number",
+     "required": true,
+     "says": "Issues brought up to date by it."
+    },
+    {
+     "name": "error",
+     "takes": "text or null",
+     "required": true,
+     "says": "What stopped that; null when nothing did."
+    },
+    {
+     "name": "project_id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "project",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "slug",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "repository",
+     "takes": "text or null",
+     "required": true,
+     "says": "`owner/name`; null for a repository that is not on a GitHub host."
+    },
+    {
+     "name": "host",
+     "takes": "text or null",
+     "required": true
+    },
+    {
+     "name": "issues",
+     "takes": "IssuesOnGitHub",
+     "required": true
+    },
+    {
+     "name": "pull_requests",
+     "takes": "OnGitHub",
+     "required": true,
+     "says": "Whether analysts can open a proven fix as a pull request."
     }
    ]
   },

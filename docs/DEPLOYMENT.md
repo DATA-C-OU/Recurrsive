@@ -450,10 +450,13 @@ What holds state, and what a restore needs:
   admin turns it off under Settings ("Staying current"), for one project under
   its settings. A repository that does not answer is said on its pages and in
   the log.
-- Issue tracking: an admin stores a token per GitHub host
-  (Integrations → Issue tracking) with Issues: read and write on the tracked
-  repositories; it is a different token from the read-only clone token, and
-  issues and comments appear as its owner. It is encrypted with
+- GitHub: an admin stores a token per GitHub host (Integrations → GitHub) and
+  turns on, for each project, what Recurrsive does in its repository. The
+  token needs only what is turned on: Issues (read and write) to work
+  opportunities as issues, Contents and Pull requests (read and write) to open
+  proven fixes. Limit it to those repositories: a token that may write contents
+  is worth protecting as one. It is a different token from the read-only clone
+  token, and what it does appears as its owner's. It is encrypted with
   `SECRETS_ENCRYPTION_KEY` like the clone tokens, sent only to that host's API
   through the outbound guard (public addresses only, no redirects), and never
   returned or logged. An issue links to its opportunity in the dashboard

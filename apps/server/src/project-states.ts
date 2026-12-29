@@ -30,7 +30,8 @@ import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject
 import { checkLocalPath } from './security/paths.js';
 import { limit } from './config/limits.js';
 import { getAnalysisSettings, isExplained } from './analysis-settings.js';
-import { forgetProject } from './connections/issues.js';
+import { forgetIssuesOf } from './connections/issues.js';
+import { stopPullRequests } from './connections/pull-requests.js';
 import { inBackground } from './background.js';
 import { forgetFixesOf } from './fixes.js';
 import { STANDINGS } from './standings.js';
@@ -581,7 +582,8 @@ export class ProjectStates {
     if (facts) await rm(facts, { force: true });
     await store.delete(LOOKS, record.id);
     await deleteProductionSource(record.id);
-    await forgetProject(record.id);
+    await forgetIssuesOf(record.id);
+    await stopPullRequests(record.id);
     await forgetConversationsAbout(record.id);
     await forgetFixesOf(record.id);
     // A schedule belongs to its project: it goes with it, with every report it wrote

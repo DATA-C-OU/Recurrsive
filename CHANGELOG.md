@@ -18,6 +18,12 @@ they remain in the git history.
   and output.
 - 56 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
+- A proven fix is opened as a pull request in the project's repository on GitHub
+  when a person presses for it (`POST /api/v1/opportunities/:id/fix/pull-request`),
+  where an admin turned that on. *Issue tracking* is now *GitHub*: one token for
+  each host, and issues and pull requests turned on apart
+  (`/api/v1/connections/github`, which takes the place of
+  `/api/v1/connections/issues`).
 - A written fix is the project's own: the model is shown where the rest of the
   code uses what the rule's advice and example name, and may ask to see a
   definition or every use of a name before it writes (`seen` on a fix: the

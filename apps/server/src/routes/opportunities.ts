@@ -20,7 +20,7 @@ import * as Q from './query.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { sendError } from '../middleware/error-handler.js';
 import { issueJson, linkOf } from '../connections/issues.js';
-import { askForFix, fixesOf, type OpportunityFixes } from '../fixes.js';
+import { askForFix, fixesOf, openFix, type FixRequest, type OpportunityFixes } from '../fixes.js';
 import type { AuthUser } from '../middleware/auth.js';
 import { findProject } from '../project-records.js';
 
@@ -234,6 +234,18 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
     },
   );
 
+  /** What a fix is asked of: the opportunity as its project's latest analysis left it, and who asks. Null where there is no such opportunity. */
+  async function fixRequest(request: FastifyRequest<{ Params: OpportunityParams }>): Promise<Omit<FixRequest, 'finding'> | 'no analysis' | null> {
+    const state = await projectState(request);
+    if (!state.isInitialized()) return 'no analysis';
+    const opportunity = state.getOpportunities().get(request.params.id);
+    if (!opportunity) return null;
+    const projectId = state.getProjectId();
+    const its = casesOf(opportunity, state.getAnalysisCache()?.findings ?? [], await state.codeSource());
+    const { user } = request as typeof request & { user: AuthUser };
+    return { project: projectId ? await findProject(projectId) : null, state, opportunity, its, person: user };
+  }
+
   /**
    * POST /api/v1/opportunities/:id/fix
    *
@@ -244,14 +256,28 @@ export async function registerOpportunityRoutes(app: FastifyInstance): Promise<v
     '/api/v1/opportunities/:id/fix',
     { preHandler: [authMiddleware], schema: { body: { type: ['object', 'null'], additionalProperties: false, properties: { finding_id: { type: 'string', minLength: 1, maxLength: 64, description: 'The case to fix, by its finding; left out, the most severe one a fix can be written of' } } } } },
     async (request, reply) => {
-      const state = await projectState(request);
-      if (!state.isInitialized()) return sendNoAnalysis(reply);
-      const opportunity = state.getOpportunities().get(request.params.id);
-      if (!opportunity) return reply.status(404).send({ error: 'Not Found', message: `Opportunity ${request.params.id} not found` });
-      const projectId = state.getProjectId();
-      const its = casesOf(opportunity, state.getAnalysisCache()?.findings ?? [], await state.codeSource());
-      const { user } = request as typeof request & { user: AuthUser };
-      return reply.status(202).send({ data: await askForFix({ project: projectId ? await findProject(projectId) : null, state, opportunity, its, finding: request.body?.finding_id, person: user }) });
+      const its = await fixRequest(request);
+      if (its === 'no analysis') return sendNoAnalysis(reply);
+      if (its === null) return reply.status(404).send({ error: 'Not Found', message: `Opportunity ${request.params.id} not found` });
+      return reply.status(202).send({ data: await askForFix({ ...its, finding: request.body?.finding_id }) });
+    },
+  );
+
+  /**
+   * POST /api/v1/opportunities/:id/fix/pull-request
+   *
+   * Open the proven fix of a case as a pull request in the project's own
+   * repository on GitHub, where an admin allowed it.
+   */
+  app.post<{ Params: OpportunityParams; Body: { finding_id: string } }>(
+    '/api/v1/opportunities/:id/fix/pull-request',
+    { preHandler: [authMiddleware], schema: { body: { type: 'object', required: ['finding_id'], additionalProperties: false, properties: { finding_id: { type: 'string', minLength: 1, maxLength: 64, description: 'The case whose fix it is, by its finding' } } } } },
+    async (request, reply) => {
+      const its = await fixRequest(request);
+      if (its === 'no analysis') return sendNoAnalysis(reply);
+      if (its === null) return reply.status(404).send({ error: 'Not Found', message: `Opportunity ${request.params.id} not found` });
+      const { asked, isNew } = await openFix({ ...its, finding: request.body.finding_id });
+      return reply.status(isNew ? 201 : 200).send({ data: asked });
     },
   );
 

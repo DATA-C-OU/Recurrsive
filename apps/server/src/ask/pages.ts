@@ -27,7 +27,7 @@ export const PAGES: readonly Page[] = [
   { path: '/rules', holds: 'every rule' },
   { path: '/scheduling', holds: 'scheduled reports' },
   { path: '/settings', holds: 'the workspace\'s settings' },
-  { path: '/issue-tracking', holds: 'which projects are tracked in GitHub issues (admins)' },
+  { path: '/github', holds: 'which projects are worked in GitHub issues, and whose proven fixes may be opened as pull requests (admins)' },
   { path: '/webhooks', holds: 'where the server posts what happens (admins)' },
   { path: '/people', holds: 'accounts, roles and invitations (admins)' },
   { path: '/sso', holds: 'single sign-on (admins)' },

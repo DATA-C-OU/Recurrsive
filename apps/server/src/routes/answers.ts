@@ -63,7 +63,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
   "204": {},
   "404": {}
  },
- "DELETE /api/v1/connections/issues/hosts/:host": {
+ "DELETE /api/v1/connections/github/hosts/:host": {
   "204": {},
   "404": {}
  },
@@ -1320,7 +1320,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    }
   }
  },
- "GET /api/v1/connections/issues": {
+ "GET /api/v1/connections/github": {
   "200": {
    "media": [
     "application/json"
@@ -1334,107 +1334,13 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
        "hosts": {
         "type": "array",
         "items": {
-         "$ref": "#/components/schemas/IssueHostView"
+         "$ref": "#/components/schemas/GitHubHost"
         }
        },
        "projects": {
         "type": "array",
         "items": {
-         "type": "object",
-         "properties": {
-          "project_id": {
-           "type": "string"
-          },
-          "project": {
-           "type": "string"
-          },
-          "slug": {
-           "type": "string"
-          },
-          "repository": {
-           "type": [
-            "string",
-            "null"
-           ]
-          },
-          "host": {
-           "type": [
-            "string",
-            "null"
-           ]
-          },
-          "tracked": {
-           "type": "boolean"
-          },
-          "enabled_at": {
-           "type": [
-            "string",
-            "null"
-           ]
-          },
-          "enabled_by": {
-           "type": [
-            "string",
-            "null"
-           ]
-          },
-          "last_error": {
-           "type": [
-            "object",
-            "null"
-           ],
-           "properties": {
-            "at": {
-             "type": "string"
-            },
-            "message": {
-             "type": "string"
-            }
-           },
-           "required": [
-            "at",
-            "message"
-           ]
-          },
-          "to_open": {
-           "type": "number"
-          },
-          "to_close": {
-           "type": "number"
-          },
-          "public": {
-           "type": [
-            "boolean",
-            "null"
-           ]
-          },
-          "withheld": {
-           "type": "number"
-          },
-          "open_issues": {
-           "type": "number"
-          },
-          "closed_issues": {
-           "type": "number"
-          }
-         },
-         "required": [
-          "project_id",
-          "project",
-          "slug",
-          "repository",
-          "host",
-          "tracked",
-          "enabled_at",
-          "enabled_by",
-          "last_error",
-          "to_open",
-          "to_close",
-          "public",
-          "withheld",
-          "open_issues",
-          "closed_issues"
-         ]
+         "$ref": "#/components/schemas/ProjectOnGitHub"
         }
        }
       },
@@ -5568,6 +5474,69 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    ]
   }
  },
+ "POST /api/v1/opportunities/:id/fix/pull-request": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/FixAsked"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "201": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/FixAsked"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "PROJECT_REQUIRED"
+   ]
+  },
+  "404": {
+   "codes": [
+    "NO_ANALYSIS",
+    "UNKNOWN_FIX",
+    "UNKNOWN_PROJECT"
+   ]
+  },
+  "409": {
+   "codes": [
+    "CLOSED",
+    "NOT_ON_GITHUB",
+    "NOT_PROVEN",
+    "NO_TOKEN",
+    "PUBLIC_REPOSITORY",
+    "PULL_REQUESTS_OFF",
+    "REDACTED",
+    "TOKEN_UNREADABLE"
+   ]
+  },
+  "422": {
+   "codes": [
+    "GITHUB_REFUSED"
+   ]
+  }
+ },
  "POST /api/v1/opportunities/decisions": {
   "200": {
    "media": [
@@ -6367,7 +6336,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    ]
   }
  },
- "PUT /api/v1/connections/issues/hosts/:host": {
+ "PUT /api/v1/connections/github/hosts/:host": {
   "200": {
    "media": [
     "application/json"
@@ -6376,7 +6345,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     "type": "object",
     "properties": {
      "data": {
-      "$ref": "#/components/schemas/IssueHostView"
+      "$ref": "#/components/schemas/GitHubHost"
      }
     },
     "required": [
@@ -6386,7 +6355,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
   },
   "400": {}
  },
- "PUT /api/v1/connections/issues/projects/:project": {
+ "PUT /api/v1/connections/github/projects/:project": {
   "200": {
    "media": [
     "application/json"
@@ -6395,57 +6364,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     "type": "object",
     "properties": {
      "data": {
-      "anyOf": [
-       {
-        "type": "object",
-        "properties": {
-         "project_id": {
-          "type": "string"
-         },
-         "enabled": {
-          "type": "boolean"
-         }
-        },
-        "required": [
-         "project_id",
-         "enabled"
-        ]
-       },
-       {
-        "type": "object",
-        "properties": {
-         "project_id": {
-          "type": "string"
-         },
-         "enabled": {
-          "type": "boolean"
-         },
-         "repository": {
-          "type": "string"
-         },
-         "host": {
-          "type": "string"
-         },
-         "changed": {
-          "type": "number"
-         },
-         "error": {
-          "type": [
-           "string",
-           "null"
-          ]
-         }
-        },
-        "required": [
-         "project_id",
-         "enabled",
-         "repository",
-         "host",
-         "changed",
-         "error"
-        ]
-       }
-      ]
+      "$ref": "#/components/schemas/TurnedOnGitHub"
      }
     },
     "required": [
@@ -6471,7 +6390,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
   },
   "422": {
    "codes": [
-    "TRACKER_REFUSED"
+    "GITHUB_REFUSED"
    ]
   }
  },
@@ -9225,6 +9144,17 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "$ref": "#/components/schemas/FixMet"
     },
     "description": "Other proven fixes kept for this project that are written against the same lines: once one is made, the others no longer go in."
+   },
+   "pull_request": {
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/PullRequest"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "description": "The pull request it was opened as; null when it was not."
    }
   },
   "required": [
@@ -9236,7 +9166,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "why",
    "fix",
    "outdated",
-   "meets"
+   "meets",
+   "pull_request"
   ]
  },
  "FixMet": {
@@ -9586,6 +9517,30 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "lastUsedAt"
   ]
  },
+ "GitHubHost": {
+  "description": "A host with a token, as it is listed: whose it is and since when, never the token.",
+  "type": "object",
+  "properties": {
+   "host": {
+    "type": "string"
+   },
+   "api_url": {
+    "type": "string"
+   },
+   "created_at": {
+    "type": "string"
+   },
+   "created_by": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "host",
+   "api_url",
+   "created_at",
+   "created_by"
+  ]
+ },
  "Impact": {
   "type": "object",
   "properties": {
@@ -9847,28 +9802,81 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "items"
   ]
  },
- "IssueHostView": {
-  "description": "A host's token as it is listed: whose it is and since when, never the token.",
+ "IssuesOnGitHub": {
+  "description": "A project's opportunities worked as issues.",
   "type": "object",
   "properties": {
-   "host": {
-    "type": "string"
+   "last_error": {
+    "type": [
+     "object",
+     "null"
+    ],
+    "properties": {
+     "at": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "at",
+     "message"
+    ],
+    "description": "The last call that failed; null once one works."
    },
-   "api_url": {
-    "type": "string"
+   "to_open": {
+    "type": "number",
+    "description": "What the issues do not say yet: those that turning this on opens or reopens."
    },
-   "created_at": {
-    "type": "string"
+   "to_close": {
+    "type": "number",
+    "description": "And those it closes."
    },
-   "created_by": {
-    "type": "string"
+   "public": {
+    "type": [
+     "boolean",
+     "null"
+    ],
+    "description": "Whether anyone can read the repository, as last read; null before it was."
+   },
+   "withheld": {
+    "type": "number",
+    "description": "Security and privacy opportunities taken on that are not opened as issues: the repository is public, or that was not read yet."
+   },
+   "open": {
+    "type": "number"
+   },
+   "closed": {
+    "type": "number"
+   },
+   "on": {
+    "type": "boolean"
+   },
+   "since": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "by": {
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
   "required": [
-   "host",
-   "api_url",
-   "created_at",
-   "created_by"
+   "last_error",
+   "to_open",
+   "to_close",
+   "public",
+   "withheld",
+   "open",
+   "closed",
+   "on",
+   "since",
+   "by"
   ]
  },
  "Judged": {
@@ -10275,6 +10283,32 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   "required": [
    "error",
    "error_description"
+  ]
+ },
+ "OnGitHub": {
+  "description": "Whether something is turned on for a project, since when and by whom.",
+  "type": "object",
+  "properties": {
+   "on": {
+    "type": "boolean"
+   },
+   "since": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "by": {
+    "type": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "required": [
+   "on",
+   "since",
+   "by"
   ]
  },
  "OpenSession": {
@@ -10734,12 +10768,24 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "$ref": "#/components/schemas/FixAsked"
     },
     "description": "Those asked for: the last of each finding, the most severe case's first."
+   },
+   "pull_requests": {
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/PullRequestsHere"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "description": "Whether a proven one can be opened as a pull request; null where the project's repository is not on GitHub."
    }
   },
   "required": [
    "refused",
    "refused_of",
-   "asked"
+   "asked",
+   "pull_requests"
   ]
  },
  "OpportunityPage": {
@@ -11526,6 +11572,50 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "error"
   ]
  },
+ "ProjectOnGitHub": {
+  "description": "A project, its repository on GitHub, and what is turned on for it there.",
+  "type": "object",
+  "properties": {
+   "project_id": {
+    "type": "string"
+   },
+   "project": {
+    "type": "string"
+   },
+   "slug": {
+    "type": "string"
+   },
+   "repository": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "`owner/name`; null for a repository that is not on a GitHub host."
+   },
+   "host": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "issues": {
+    "$ref": "#/components/schemas/IssuesOnGitHub"
+   },
+   "pull_requests": {
+    "$ref": "#/components/schemas/OnGitHub",
+    "description": "Whether analysts can open a proven fix as a pull request."
+   }
+  },
+  "required": [
+   "project_id",
+   "project",
+   "slug",
+   "repository",
+   "host",
+   "issues",
+   "pull_requests"
+  ]
+ },
  "ProjectStanding": {
   "description": "Where a project stands: its gate's verdict and what its inbox asks, counted.",
   "type": "object",
@@ -11854,6 +11944,76 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "signed",
    "projects",
    "sends"
+  ]
+ },
+ "PullRequest": {
+  "description": "A pull request that was opened, as it is kept and read.",
+  "type": "object",
+  "properties": {
+   "number": {
+    "type": "number"
+   },
+   "url": {
+    "type": "string"
+   },
+   "branch": {
+    "type": "string",
+    "description": "The branch it is on, and the one it asks to go into."
+   },
+   "into": {
+    "type": "string"
+   },
+   "opened_by": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "opened_at": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "number",
+   "url",
+   "branch",
+   "into",
+   "opened_by",
+   "opened_at"
+  ]
+ },
+ "PullRequestsHere": {
+  "description": "Whether a proven fix of an opportunity can be opened as a pull request, and where.",
+  "type": "object",
+  "properties": {
+   "repository": {
+    "type": "string",
+    "description": "`owner/name`."
+   },
+   "refused": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "Why not; null when it can."
+   },
+   "code": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "enum": [
+     "PULL_REQUESTS_OFF",
+     "CLOSED",
+     null
+    ],
+    "description": "`PULL_REQUESTS_OFF` where an admin has not allowed it, `CLOSED` for a closed opportunity."
+   }
+  },
+  "required": [
+   "repository",
+   "refused",
+   "code"
   ]
  },
  "PushDelivery": {
@@ -13788,6 +13948,63 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   "required": [
    "dimension",
    "data_points"
+  ]
+ },
+ "TurnedOnGitHub": {
+  "description": "A project as it is once something was turned on or off for it.",
+  "type": "object",
+  "properties": {
+   "changed": {
+    "type": "number",
+    "description": "Issues brought up to date by it."
+   },
+   "error": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "What stopped that; null when nothing did."
+   },
+   "project_id": {
+    "type": "string"
+   },
+   "project": {
+    "type": "string"
+   },
+   "slug": {
+    "type": "string"
+   },
+   "repository": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "`owner/name`; null for a repository that is not on a GitHub host."
+   },
+   "host": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "issues": {
+    "$ref": "#/components/schemas/IssuesOnGitHub"
+   },
+   "pull_requests": {
+    "$ref": "#/components/schemas/OnGitHub",
+    "description": "Whether analysts can open a proven fix as a pull request."
+   }
+  },
+  "required": [
+   "changed",
+   "error",
+   "project_id",
+   "project",
+   "slug",
+   "repository",
+   "host",
+   "issues",
+   "pull_requests"
   ]
  },
  "UnreadableFile": {

@@ -263,8 +263,9 @@ anything new, every file still parses and every import still leads to a file.
 The model is shown how the rest of the project does the same thing, and can ask
 to see more, so that the fix is your project's own. It prints the change and
 what is left to you; `--apply` makes it in your working tree, when it was proven. An
-opportunity's page has the same as *Write a fix*. Nothing of your project is
-run by it, so its tests are yours to run.
+opportunity's page has the same as *Write a fix*, and there a proven one can be
+opened as a pull request on GitHub, once an admin turns that on. Nothing of your
+project is run by it, so its tests are yours to run.
 
 `recurrsive rules` lists what an analysis asks of code, and `recurrsive rules
 <id>` (or `rules sql injection`, `rules CWE-89`) shows one in full, with an
@@ -370,10 +371,12 @@ paths or git URLs, keeps decisions and outcomes, and tells a channel in Slack,
 Microsoft Teams, Google Chat or Discord what needs somebody, or a system of
 yours everything that happens. With a language model of yours, people ask in
 their own words: it looks things up with the rights of whoever asks, links to
-what it read, and proposes changes that happen only when they are pressed. A project can be worked in its repository's own GitHub issues:
-an accepted opportunity opens an issue, the analysis that verifies the fix
-closes it with the evidence, a regression reopens it, and a rejection closes it
-as not planned. Access is deny-by-default with roles (admin, analyst, viewer),
+what it read, and proposes changes that happen only when they are pressed. On
+GitHub, a project is worked where its team already works: an accepted
+opportunity opens an issue, the analysis that verifies the fix closes it with
+the evidence, a regression reopens it, and a rejection closes it as not
+planned; and a fix the rules proved is opened as a pull request by whoever
+presses for it. An admin turns each on for a project. Access is deny-by-default with roles (admin, analyst, viewer),
 sessions you can revoke, API keys, SAML SSO and an audit log. The OpenAPI
 description at `/api/v1/openapi.json` is generated from the registered routes
 and the code that answers them, down to each field of an answer.

@@ -21,11 +21,11 @@ const DIFF = [
   '@@ -40,2 +41,2 @@ async function find(name) {', '-  return db.query(`SELECT ${name}`);', "+  return db.query('SELECT $1', [name]);", ' }', '',
 ].join('\n');
 const written = (over: Partial<NonNullable<FixAsked['fix']>> = {}): FixAsked => ({
-  finding_id: 'finding-1', state: 'written', stage: null, asked_by: 'ana', asked_at: '2026-12-26T04:00:00.000Z', why: null, outdated: false, meets: [],
+  finding_id: 'finding-1', state: 'written', stage: null, asked_by: 'ana', asked_at: '2026-12-26T04:00:00.000Z', why: null, outdated: false, meets: [], pull_request: null,
   fix: { proven: true, because: [], says: 'Binds `name`.', leaves: ['Try it with a quote.'], diff: DIFF, applies: true, commit: 'abcdef0123456789', model: 'claude-test', seen: [], written_at: '2026-12-26T04:01:00.000Z', ...over },
 });
 const show = (asked: FixAsked[] = [], over: Partial<OpportunityFixes> = {}, onAsked = vi.fn(async () => undefined)) => {
-  const drawn = render(<WithActions><WrittenFix opportunity="o1" finding="finding-1" fixes={{ refused: null, refused_of: {}, asked, ...over }} onAsked={onAsked} first /></WithActions>);
+  const drawn = render(<WithActions><WrittenFix opportunity="o1" finding="finding-1" fixes={{ refused: null, refused_of: {}, asked, pull_requests: null, ...over }} onAsked={onAsked} first /></WithActions>);
   return { ...drawn, onAsked };
 };
 
@@ -64,6 +64,53 @@ describe('a fix of a case', () => {
     show([at({ is: 'writing', answer: 2 })]);
     expect(screen.getByRole('status')).toHaveTextContent('The rules refused that change. The model writes another…');
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  describe('opened as a pull request', () => {
+    const here = { repository: 'org/app', refused: null, code: null };
+    const off = { repository: 'org/app', refused: 'Pull requests are not turned on for app: an admin does it under Integrations, GitHub.', code: 'PULL_REQUESTS_OFF' as const };
+
+    it('is a press of whoever may decide, says where it goes, and comes before the patch', async () => {
+      fetchMock.mockResolvedValue(jsonResponse({ data: {} }, 201));
+      const { onAsked } = show([written()], { pull_requests: here });
+      expect(screen.getByText('The pull request is opened on org/app, on a branch of its own. Nothing is merged.')).toBeInTheDocument();
+      const [open, copy] = screen.getAllByRole('button');
+      expect(open).toHaveTextContent('Open a pull request');
+      expect(copy).toHaveTextContent('Copy the patch');
+      fireEvent.click(open!);
+      await waitFor(() => expect(onAsked).toHaveBeenCalledOnce());
+      const [url, init] = fetchMock.mock.calls[0]!;
+      expect(url).toContain('/api/v1/opportunities/o1/fix/pull-request');
+      expect(JSON.parse(init.body)).toEqual({ finding_id: 'finding-1' });
+    });
+
+    it('is linked once it is, and says what tells whether it landed', () => {
+      show([{ ...written(), pull_request: { number: 12, url: 'https://github.com/org/app/pull/12', branch: 'recurrsive/x', into: 'main', opened_by: 'ana', opened_at: '2026-12-29T01:00:00.000Z' } }], { pull_requests: here });
+      expect(screen.getByRole('link', { name: 'Pull request #12' })).toHaveAttribute('href', 'https://github.com/org/app/pull/12');
+      expect(screen.getByTestId('fix-opened')).toHaveTextContent(/on org\/app, into main, by ana .+ Once it is merged, the next analysis says whether the fix landed\./);
+      expect(screen.queryByRole('button', { name: 'Open a pull request' })).toBeNull();
+    });
+
+    it('is refused in the words of the server, where it was asked', async () => {
+      fetchMock.mockResolvedValue(jsonResponse({ error: 'Conflict', message: 'org/app is public, and a pull request would show everyone this weakness.', code: 'PUBLIC_REPOSITORY' }, 409));
+      show([written()], { pull_requests: here });
+      fireEvent.click(screen.getByRole('button', { name: 'Open a pull request' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('org/app is public');
+    });
+
+    it('waits for an admin, who is led to where it is turned on; nothing is said of it where the repository is elsewhere', () => {
+      auth.role = 'admin';
+      const asAdmin = show([written()], { pull_requests: off });
+      expect(within(screen.getByTestId('pull-requests-off')).getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', '/github');
+      asAdmin.unmount();
+      auth.role = 'analyst';
+      const asAnalyst = show([written()], { pull_requests: off });
+      expect(screen.getByTestId('pull-requests-off')).toHaveTextContent(off.refused);
+      expect(screen.queryByRole('button', { name: 'Open a pull request' })).toBeNull();
+      asAnalyst.unmount();
+      show([written()]);
+      expect(screen.queryByTestId('pull-requests-off')).toBeNull();
+    });
   });
 
   it('says which other fixes change the same lines, and what of the project it was written after', () => {

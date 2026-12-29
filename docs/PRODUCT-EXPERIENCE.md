@@ -109,7 +109,7 @@ Preserve the proven two-level structure: **workspace** and **project**. Scope is
 - **Schedules:** recurring analyses and reports.
 - **Rules:** analyzers, rule catalog, detection basis and configuration.
 - **Settings:** workspace-level analysis and repository configuration.
-- **Integrations:** issue tracking and webhooks (a channel in Slack, Microsoft Teams, Google Chat or Discord, or a system).
+- **Integrations:** GitHub (issues, pull requests) and webhooks (a channel in Slack, Microsoft Teams, Google Chat or Discord, or a system).
 - **People:** users, roles, invitations, SSO and audit trail.
 
 ### Project

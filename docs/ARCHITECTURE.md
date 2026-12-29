@@ -1292,6 +1292,19 @@ takes what an analysis takes, while the model's writing holds nothing up. The
 tokens count toward the half of the day's budget that people's own requests
 have.
 
+**A proven fix opened as a pull request (`openFix` in `fixes.ts`;
+`connections/pull-requests.ts`).** Everything Recurrsive does on GitHub goes
+through `connections/github.ts`: the host's token, one call at a time, and a
+refusal that names what the token lacks for the use it is asked for. The kept
+patch is made in the index of a fresh checkout of the commit it was proven on;
+each changed file is sent as a blob and the tree is asked for, and the hashes
+GitHub answers with have to be those git gives here, so what is opened is what
+was proven, to the byte. The commit's only parent is that commit, its branch is
+new, and when the pull request is refused the branch is deleted. The model's
+words are kept as text (`asText`): no name in them is called and no issue is
+closed by them. What it opened is kept with the fix; its state on GitHub is not
+followed, for the next analysis is what says that a fix landed.
+
 **Debate on verdicts (`debate.ts`, `context.ts`).** A verdict is the
 reading most worth checking when a wrong one costs the most: a dismissal
 (a real problem ignored), an "unclear" (the first reading could not tell) and

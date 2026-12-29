@@ -16,6 +16,8 @@ export interface GitServer {
   host: string;
   /** https://host:port/app.git (or the path asked for, `org/app.git`) */
   url: string;
+  /** Where the served repository is: a bare one. */
+  repository: string;
   /** Commit new content to a branch of the served repository (main by default; a new branch starts from main). */
   commit(files: Record<string, string>, message: string, branch?: string): Promise<void>;
   close(): Promise<void>;
@@ -84,6 +86,7 @@ export async function startGitServer(files: Record<string, string>, auth?: { use
   return {
     host,
     url: `https://${host}/${path}`,
+    repository: join(dir, 'repos', path),
     async commit(content, message, branch = 'main') {
       if (branch !== 'main') git(['checkout', '-q', '-B', branch, 'main'], work);
       await write(content);

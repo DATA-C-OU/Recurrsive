@@ -34,7 +34,7 @@ What makes it different, each part true today:
 | Ranked, not listed | One opportunity per rule, ranked by the risk a fix removes per hour of work (the severity weights of its locations × confidence ÷ effort hours), with the formula and its numbers shown | every surface (`ranking`) |
 | Verified outcomes | A fix counts when its rule stops reporting it after the code it was found in changed, or after it was accepted; regressions reopen; what merely disappears is not counted | the outcome loop |
 | Impact from evidence only | Quantified from production metrics when they exist; otherwise "not quantified", naming the data that would quantify it | production metrics |
-| A fix that is proven before it is read (not ours alone: SonarQube's agent and Snyk check theirs too) | A model can write the fix of a case; whether it is one is for the rules to say, on a copy: the finding is gone, nothing new is found, every file still parses, every import still leads somewhere. It is written after how the project already does it. What they refuse is shown as refused | `recurrsive fix`, the dashboard, API and MCP |
+| A fix that is proven before it is read (not ours alone: SonarQube's agent and Snyk check theirs too) | A model can write the fix of a case; whether it is one is for the rules to say, on a copy: the finding is gone, nothing new is found, every file still parses, every import still leads somewhere. On GitHub it is opened as a pull request when a person presses. It is written after how the project already does it. What they refuse is shown as refused | `recurrsive fix`, the dashboard, API and MCP |
 | A model that reads, never invents | It checks each finding against the code, says what each priority and effort mean in this project, and briefs the analysis; it sets no number, and an answer with a figure that is not in its evidence is rejected | reasoning |
 | Yours to run | Apache-2.0, self-hosted; code leaves your server only when you configure a model provider, and the names and versions of installed packages only when you ask for the lookup of known vulnerabilities | the whole repository |
 | One pipeline everywhere | The CLI and CI (SARIF, `--fail-on`), the dashboard and API, and MCP for coding agents give the same findings and ranks | `analyzeProject()` |
@@ -62,11 +62,11 @@ from their page). What it means for Recurrsive:
   GitHub's agent runs CodeQL again on its pull request); a problem that is
   closed by the next scan and reopened when it returns (SonarQube, GitHub).
   Said as true of Recurrsive, never as what only Recurrsive does.
-- **Where they are ahead**: languages and rules, by far; opening the pull
-  request with the fix, which SonarQube, Semgrep, Snyk, GitHub and CodeRabbit
-  do and Recurrsive does not yet (the next thing built, docs/ROADMAP.md);
-  running the project's own tests on a fix (Snyk's agent); reports against
-  named standards; certifications of the company.
+- **Where they are ahead**: languages and rules, by far; running the project's
+  own tests on a fix (Snyk's agent); reports against named standards;
+  certifications of the company. Five of the six also opened the pull request
+  with the fix, which Recurrsive did not: it does since the day after
+  (docs/ROADMAP.md, item 124), pressed by a person, on GitHub alone.
 - **What none of the six states on the pages read**: one order over security,
   upkeep and calls to language models together that counts the hours a fix
   takes, with its formula shown; all of it, tracing between files included,

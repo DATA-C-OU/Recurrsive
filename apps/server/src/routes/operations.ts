@@ -71,6 +71,7 @@ export const AREAS: readonly Area[] = [
       'GET /api/v1/opportunities/:id': 'One opportunity: each case with its code, the fix, its rank and the formula behind it, and what was decided.',
       'PATCH /api/v1/opportunities/:id': 'Record a decision on one opportunity. A rejection can give its reason and say whether the finding was wrong here.',
       'POST /api/v1/opportunities/:id/fix': 'Have the model write a fix of one case, which the rules prove on a copy of the project. The answer is at once; what came of it is on the opportunity, under `fixes`. Nothing changes in the repository.',
+      'POST /api/v1/opportunities/:id/fix/pull-request': 'Open the proven fix of a case as a pull request in the project’s GitHub repository, where an admin turned that on: on a branch of its own that starts from the commit it was proven on. Nothing is merged. Answered with 200 when it was opened before. An opportunity nobody had decided on is accepted by it.',
       'POST /api/v1/opportunities/decisions': 'Record one decision on up to 200 opportunities. Those it cannot change are named with why, and the others are changed.',
       'POST /api/v1/opportunities/decisions/undo': 'Take back the latest decision on each of up to 200: it stands again as it did before. One decided before the latest analysis cannot be taken back, and is named with why.',
       'GET /api/v1/gate': 'Whether the project passes its gate as it stands, what fails it, and the rules in force.',
@@ -177,7 +178,7 @@ export const AREAS: readonly Area[] = [
     },
   },
   {
-    id: 'connections', name: 'Repositories, pushes and issues', says: 'What the server may reach on your git host. A token is stored encrypted and never returned.',
+    id: 'connections', name: 'Repositories, pushes and GitHub', says: 'What the server may reach on your git host. A token is stored encrypted and never returned.',
     operations: {
       'GET /api/v1/git-credentials': 'The hosts the server holds a token for, never the tokens.',
       'PUT /api/v1/git-credentials/:host': 'Store a read-only token for cloning private repositories of a host.',
@@ -187,10 +188,10 @@ export const AREAS: readonly Area[] = [
       'DELETE /api/v1/push-hook': 'Turn it off, and delete the record of its deliveries.',
       'GET /api/v1/push-hook/deliveries': 'The latest 50 deliveries from GitHub, newest first, and what was done with each.',
       'POST /api/v1/hooks/github': 'Where GitHub sends its pushes. A delivery is accepted by its signature.',
-      'GET /api/v1/connections/issues': 'The hosts with a token, and every project: whether its opportunities are worked as issues, where, and what is open.',
-      'PUT /api/v1/connections/issues/hosts/:host': 'Store the token that opens and closes issues on a host.',
-      'DELETE /api/v1/connections/issues/hosts/:host': 'Remove that token.',
-      'PUT /api/v1/connections/issues/projects/:project': 'Work a project’s opportunities as issues in its GitHub repository, or stop. Turning it on opens one at once for each already accepted. A verified fix closes it. Security and privacy ones are never opened in a public repository.',
+      'GET /api/v1/connections/github': 'The GitHub hosts with a token, and every project: its repository there, whether its opportunities are worked as issues, and whether a proven fix may be opened as a pull request.',
+      'PUT /api/v1/connections/github/hosts/:host': 'Store the token Recurrsive works with on a GitHub host.',
+      'DELETE /api/v1/connections/github/hosts/:host': 'Remove that token.',
+      'PUT /api/v1/connections/github/projects/:project': 'Turn on or off what Recurrsive does in a project’s GitHub repository: `issues`, its opportunities worked as issues (one is opened at once for each already accepted, and a verified fix closes it), and `pull_requests`, proven fixes opened by whoever presses for it. Nothing about security or privacy is opened in a public repository.',
     },
   },
   {

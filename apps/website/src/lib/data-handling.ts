@@ -77,8 +77,15 @@ export const SENT: readonly Sent[] = [
     to: 'The repository’s issues on GitHub',
     name: 'GitHub issues',
     what: 'An opportunity’s problem, files and lines, recommended fix and severity, a comment as its fix progresses, and the reason written with a decision. One about security or privacy is never opened on a public repository.',
-    when: 'An admin turns issue tracking on for a project, and somebody accepts an opportunity',
-    code: ['apps/server/src/connections/issues.ts'],
+    when: 'An admin turns issues on for a project, and somebody accepts an opportunity',
+    code: ['apps/server/src/connections/github.ts'],
+  },
+  {
+    to: 'The repository itself, on GitHub',
+    name: 'GitHub pull requests',
+    what: 'The files a proven fix changes, as it leaves them, on a branch of its own, and what the pull request says: what was wrong and where, what was checked, what is left to you, and the model that wrote it. One about security or privacy is never opened on a public repository.',
+    when: 'An admin turns pull requests on for a project, and somebody presses to open a fix',
+    code: ['apps/server/src/connections/github.ts'],
   },
   {
     to: 'The site a coding agent says describes it',
@@ -141,7 +148,7 @@ export const KEPT: readonly Kept[] = [
     what: 'A project’s analyses',
     holds: 'Findings and the opportunities they make, with a few lines of code around each place they point at (at most 2 million characters of the latest analysis), the decisions on them, what the model wrote (its explanations, and the last fix asked for of each finding), the last 100 runs and before them one a week for 10 years, the last 5,000 verified outcomes, the knowledge graph (the names of files, functions, routes and packages, and how they connect), and what was read of each file, so that the next analysis reads only what changed. Of the git history, counts and dates; never who the authors are.',
     until: 'An admin deletes the project',
-    tables: ['projects', 'analysis_cache', 'analysis_code', 'analysis_history', 'outcomes', 'standings', 'running_analyses', 'waiting_analyses', 'production_signals', 'project_looks', 'issue_tracking', 'issue_links', 'fixes'],
+    tables: ['projects', 'analysis_cache', 'analysis_code', 'analysis_history', 'outcomes', 'standings', 'running_analyses', 'waiting_analyses', 'production_signals', 'project_looks', 'issue_tracking', 'issue_links', 'pull_request_projects', 'fixes'],
   },
   {
     what: 'Questions asked in words',
@@ -177,4 +184,4 @@ export const KEPT: readonly Kept[] = [
 
 /** What leaves the machine, in one sentence, for the pages that do not show the table. */
 export const LEAVES_ONLY_WHEN_TURNED_ON =
-  'Self-hosted: your code and results stay on your infrastructure. What leaves it goes where you point it, and only if you turn it on: the model provider, the vulnerability lookup, GitHub issues, webhooks';
+  'Self-hosted: your code and results stay on your infrastructure. What leaves it goes where you point it, and only if you turn it on: the model provider, the vulnerability lookup, GitHub issues and pull requests, webhooks';
