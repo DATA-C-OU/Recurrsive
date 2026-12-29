@@ -346,7 +346,11 @@ try {
     }
     if (view !== FAILING) for (const path of SIGNED_OUT) pages.push(await visit(page, path, view, errors, failed));
     await signIn(page);
-    if (view === FAILING) await failReadings(context);
+    if (view === FAILING) {
+      // What the page signing in led to still reads is not the next page's
+      await page.goto('about:blank');
+      await failReadings(context);
+    }
     const visitWithTabs = async (path) => {
       pages.push(await visit(page, path, view, errors, failed));
       for (const tab of await tabsOf(page)) pages.push(await visit(page, tab, view, errors, failed));
