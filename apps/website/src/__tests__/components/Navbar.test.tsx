@@ -34,8 +34,8 @@ describe('Navbar', () => {
     const hrefs = Array.from(links).map((l) => l.getAttribute('href'));
     expect(hrefs).toContain('/product');
     expect(hrefs).toContain('/docs');
+    expect(hrefs).toContain('/compare');
     expect(hrefs).toContain('/changelog');
-    expect(hrefs).toContain('/contact');
   });
 
   it('renders Product link pointing to /product', () => {

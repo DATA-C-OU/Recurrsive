@@ -1,0 +1,1167 @@
+{
+  "read_on": "2026-12-28",
+  "tools": [
+    {
+      "id": "sonarqube",
+      "name": "SonarQube",
+      "is": "a platform for code quality and security, hosted by Sonar or run by yourself",
+      "site": "https://www.sonarsource.com/products/sonarqube/",
+      "choose": "You need many languages held to one standard, across many teams, with reports an auditor accepts.",
+      "answers": {
+        "finds": {
+          "says": "Security, reliability and maintainability problems, and secrets, across more than 45 languages, frameworks and infrastructure formats. Vulnerable dependencies need a separate subscription.",
+          "short": "45+ languages, frameworks and formats",
+          "from": [
+            {
+              "url": "https://www.sonarsource.com/products/sonarqube/",
+              "quote": "SonarQube supports more than 45 languages, frameworks, and Infrastructure-as-Code platforms."
+            },
+            {
+              "url": "https://www.sonarsource.com/plans-and-pricing/sonarqube/",
+              "quote": "Detect security, reliability, and maintainability issues"
+            },
+            {
+              "url": "https://www.sonarsource.com/plans-and-pricing/sonarqube/",
+              "quote": "Detects 400+ secrets patterns with 340+ rules, including coverage of 248 public, private, commercial, and enterprise cloud services."
+            },
+            {
+              "url": "https://www.sonarsource.com/plans-and-pricing/",
+              "quote": "SCA is available with the Advanced Security subscription, on SonarQube Cloud (Team plan and Enterprise) and SonarQube Server Enterprise."
+            }
+          ]
+        },
+        "runs": {
+          "says": "Yes, with the free Community Build, for fewer languages and with little security analysis. Its own code is open source; since November 2024 the analyzers that come with it are under a license of Sonar’s. The other editions you can host are paid.",
+          "short": "Community Build, free; more is paid",
+          "from": [
+            {
+              "url": "https://www.sonarsource.com/license/",
+              "quote": "The source code for SonarQube Community Build and SonarQube for IDE without the analyzers will continue to be released under the LGPLv3."
+            },
+            {
+              "url": "https://www.sonarsource.com/license/",
+              "quote": "Starting 29 November 2024, the binaries for SonarQube Community Build and SonarQube for IDE will continue to be released under the LGPLv3 license"
+            },
+            {
+              "url": "https://www.sonarsource.com/license/",
+              "quote": "the bundled analyzers will be subject to a new Sonar Source-Available License Version 1.0 (SSALv1)"
+            },
+            {
+              "url": "https://docs.sonarsource.com/sonarqube-community-build",
+              "quote": "SonarQube Community Build is a free, self-managed code analysis tool that detects coding issues in the supported languages."
+            }
+          ]
+        },
+        "costs": {
+          "says": "SonarQube Cloud’s Team plan starts at $34 a month for up to 100,000 lines of code. Private projects up to 50,000 lines are free. The editions you host yourself are priced by lines of code.",
+          "short": "From $34 a month, by lines of code",
+          "from": [
+            {
+              "url": "https://www.sonarsource.com/plans-and-pricing/",
+              "quote": "SonarQube plan pricing starts at $34 monthly for analysis of up to 100k LOC."
+            },
+            {
+              "url": "https://www.sonarsource.com/plans-and-pricing/",
+              "quote": "We also offer a free tier that allows you to explore SonarQube using your private projects up to a maximum of 50k LoC."
+            },
+            {
+              "url": "https://www.sonarsource.com/plans-and-pricing/",
+              "quote": "each priced per instance, per year, based on your lines of code (LOC)"
+            }
+          ]
+        },
+        "follows": {
+          "says": "Yes, across functions and files, on every Cloud plan, the free one too, and from the Developer edition of the one you host. The Community Build does not.",
+          "from": [
+            {
+              "url": "https://www.sonarsource.com/blog/how-sonarqube-traces-a-sql-injection-your-ai-coding-agent-produced/",
+              "quote": "SonarQube Community Build does not support taint analysis and has very limited security coverage."
+            },
+            {
+              "url": "https://www.sonarsource.com/blog/how-sonarqube-traces-a-sql-injection-your-ai-coding-agent-produced/",
+              "quote": "SonarQube Cloud account (any plan, including Free) or SonarQube Server Developer Edition or higher."
+            },
+            {
+              "url": "https://www.sonarsource.com/plans-and-pricing/sonarqube/",
+              "quote": "Taint analysis with cross-function and cross-file tracking"
+            }
+          ]
+        },
+        "orders": {
+          "says": "Security and reliability first, by severity, then maintainability by severity. Each issue shows an estimate of the time to fix it; the order is not said to use it.",
+          "from": [
+            {
+              "url": "https://docs.sonarsource.com/sonarqube-server/user-guide/issues/retrieving",
+              "quote": "Security and Reliability issues, from highest to lowest severity. At the same severity, Security issues come before Reliability issues."
+            },
+            {
+              "url": "https://docs.sonarsource.com/sonarqube-server/user-guide/issues/retrieving",
+              "quote": "Issues with the same priority are ordered by file and line number."
+            },
+            {
+              "url": "https://docs.sonarsource.com/sonarqube-server/user-guide/issues/retrieving",
+              "quote": "line number, estimated amount of time to fix the issue, the amount of time that has passed since the introduction of the code."
+            }
+          ]
+        },
+        "fixes": {
+          "says": "Yes. The Remediation Agent, a separate subscription, runs Sonar’s analysis again on each fix and shows only those that pass. For AI CodeFix, which suggests one fix at a time, a check is not stated.",
+          "short": "Its agent runs the analysis again; only fixes that pass are shown",
+          "from": [
+            {
+              "url": "https://docs.sonarsource.com/agent-centric-development-cycle/in-your-long-living-branches-the-code-maintenance-loop/remediation-agent",
+              "quote": "The agent generates a candidate fix, then re-runs Sonar's analysis engine against the modified code."
+            },
+            {
+              "url": "https://docs.sonarsource.com/agent-centric-development-cycle/in-your-long-living-branches-the-code-maintenance-loop/remediation-agent",
+              "quote": "Only fixes confirmed to resolve the original issue without introducing new ones are surfaced as pull requests."
+            },
+            {
+              "url": "https://docs.sonarsource.com/agent-centric-development-cycle/in-your-long-living-branches-the-code-maintenance-loop/remediation-agent",
+              "quote": "requires a separate Remediation Agent subscription to your Team (annual) or Enterprise plan."
+            }
+          ]
+        },
+        "opens": {
+          "says": "Yes, the Remediation Agent does.",
+          "from": [
+            {
+              "url": "https://docs.sonarsource.com/sonarqube-server/user-guide/issues/fixing",
+              "quote": "The agent opens pull requests with its proposed changes for you to review."
+            },
+            {
+              "url": "https://docs.sonarsource.com/sonarqube-community-build/feature-comparison-table",
+              "quote": "Fixes backlog and pull request issues by opening pull requests (on Cloud: GitHub, GitLab, and Azure DevOps)"
+            }
+          ]
+        },
+        "after": {
+          "says": "Yes. An issue is fixed when a later analysis no longer detects it, and is reopened if one detects it again.",
+          "short": "Fixed, and reopened if it returns",
+          "from": [
+            {
+              "url": "https://docs.sonarsource.com/sonarqube-server/discovering/analysis-overview/process-steps",
+              "quote": "If a later analysis detects a Fixed issue again, SonarQube Server reopens it with the status it had before."
+            },
+            {
+              "url": "https://docs.sonarsource.com/sonarqube-server/discovering/analysis-overview/process-steps",
+              "quote": "You cannot select Fixed in the SonarQube Server UI."
+            }
+          ]
+        },
+        "agents": {
+          "says": "Yes, over an MCP server that works with all its editions, and by a command line and plugins.",
+          "from": [
+            {
+              "url": "https://docs.sonarsource.com/sonarqube-mcp-server/about-the-mcp-server",
+              "quote": "The SonarQube MCP Server gives your AI coding agent access to SonarQube's code quality and security data."
+            },
+            {
+              "url": "https://docs.sonarsource.com/sonarqube-mcp-server/setup/prerequisites",
+              "quote": "SonarQube Community Build 25.1 or newer."
+            },
+            {
+              "url": "https://www.sonarsource.com/plans-and-pricing/sonarqube/",
+              "quote": "SonarQube Claude Code Plugin"
+            }
+          ]
+        },
+        "history": {
+          "says": "It uses it to date each issue and assign it to whoever changed the line last. Files that change often or together, and who knows which code, are not stated.",
+          "from": [
+            {
+              "url": "https://docs.sonarsource.com/sonarqube-server/discovering/analysis-overview/process-steps",
+              "quote": "SonarQube automatically assigns an issue during analysis to the last committer on the issue line"
+            },
+            {
+              "url": "https://docs.sonarsource.com/sonarqube-community-build/analyzing-source-code/scm-integration",
+              "quote": "Code annotation (blame data) in the Code Viewer"
+            }
+          ]
+        }
+      },
+      "better": [
+        {
+          "says": "Languages: 48 with frameworks in its Enterprise edition, COBOL, ABAP and Apex among them.",
+          "url": "https://www.sonarsource.com/plans-and-pricing/sonarqube/",
+          "quote": "48 total languages & frameworks"
+        },
+        {
+          "says": "Compliance reports against named standards such as PCI DSS, OWASP and MISRA, from the Enterprise edition.",
+          "url": "https://docs.sonarsource.com/sonarqube-server/user-guide/viewing-reports/compliance-reports",
+          "quote": "compliance reports show how your projects, applications, and portfolios measure up against security-focused, regulatory, and accessibility standards."
+        },
+        {
+          "says": "ISO 27001 certification and a SOC 2 Type II report for the company.",
+          "url": "https://www.sonarsource.com/trust-center/",
+          "quote": "At the company level, Sonar maintains both ISO 27001:2022 certification and SOC 2 Type II attestation for all products and services."
+        }
+      ],
+      "ours": [
+        "All of it is open source and free on your own machines, following untrusted input across files included.",
+        "One formula puts everything in one order, and counts the work a fix takes.",
+        "The git history is read for code that changes often and is complex, files that change together, and files that keep needing fixes."
+      ],
+      "together": "SonarQube holds every line to a standard; Recurrsive says which few things to do first. A team that has SonarQube can run Recurrsive beside it for the order, the history and the calls to language models, and leave breadth to SonarQube."
+    },
+    {
+      "id": "semgrep",
+      "name": "Semgrep",
+      "is": "a security scanner whose rules look like the code they search, with an open source engine and a paid platform",
+      "site": "https://semgrep.dev",
+      "choose": "Security is what you are after, in many languages, and you want to write rules of your own.",
+      "answers": {
+        "finds": {
+          "says": "Security, correctness and maintainability problems in more than 35 languages. Vulnerable dependencies and leaked secrets are products of their own.",
+          "short": "35+ languages",
+          "from": [
+            {
+              "url": "https://docs.semgrep.dev/semgrep-code/findings",
+              "quote": "Filter by the type of security issue or vulnerability the rule detects, such as security, correctness, and maintainability."
+            },
+            {
+              "url": "https://docs.semgrep.dev/supported-languages",
+              "quote": "Supports 35+ languages"
+            },
+            {
+              "url": "https://docs.semgrep.dev/semgrep-supply-chain/overview",
+              "quote": "Semgrep Supply Chain is a software composition analysis (SCA) tool that detects security vulnerabilities in your codebase introduced by open source dependencies."
+            },
+            {
+              "url": "https://docs.semgrep.dev/semgrep-pro-vs-oss",
+              "quote": "A secrets scanner that, in addition to detecting secrets, validates these leaked secrets on a variety of services to help you prioritize active secrets."
+            }
+          ]
+        },
+        "runs": {
+          "says": "Yes. The Community Edition’s engine is open source under LGPL 2.1 and scans on your machine without uploading code. Semgrep’s own rules have a license of their own, and the platform is proprietary.",
+          "short": "Community Edition, open source engine",
+          "from": [
+            {
+              "url": "https://raw.githubusercontent.com/semgrep/semgrep/develop/README.md",
+              "quote": "Semgrep analyzes code locally on your computer or in your build environment: by default, code is never uploaded."
+            },
+            {
+              "url": "https://docs.semgrep.dev/licensing",
+              "quote": "The Semgrep CE engine is an open source project licensed under LGPL 2.1."
+            },
+            {
+              "url": "https://docs.semgrep.dev/licensing",
+              "quote": "They are available only for internal business use. Vendors cannot use Semgrep-maintained rules in competing products or SaaS offerings."
+            }
+          ]
+        },
+        "costs": {
+          "says": "$30 a month per contributor for code, the same again for dependencies and $15 for secrets. Free for up to 10 contributors and 10 repositories.",
+          "short": "$30 per contributor a month; free up to 10",
+          "from": [
+            {
+              "url": "https://semgrep.dev/pricing/",
+              "quote": "Code ($30/month/contributor)"
+            },
+            {
+              "url": "https://semgrep.dev/pricing/",
+              "quote": "Supply Chain ($30/month/contributor)"
+            },
+            {
+              "url": "https://semgrep.dev/pricing/",
+              "quote": "Secrets ($15/month/contributor)"
+            },
+            {
+              "url": "https://semgrep.dev/pricing/",
+              "quote": "Maximum 10 contributors"
+            }
+          ]
+        },
+        "follows": {
+          "says": "Within one function in the Community Edition. Across functions and files on the platform, for some of the languages, and not in scans of a pull request.",
+          "from": [
+            {
+              "url": "https://docs.semgrep.dev/semgrep-code/semgrep-pro-engine-intro",
+              "quote": "By design, Semgrep open source software, Semgrep Community Edition (CE), can only analyze interactions within a single function"
+            },
+            {
+              "url": "https://semgrep.dev/pricing/",
+              "quote": "Cross-file analysis with Pro rules"
+            },
+            {
+              "url": "https://docs.semgrep.dev/semgrep-code/semgrep-pro-engine-intro",
+              "quote": "Note that cross-file analysis does not currently run on diff-aware (pull request or merge request) scans."
+            },
+            {
+              "url": "https://docs.semgrep.dev/writing-rules/data-flow/taint-mode/overview",
+              "quote": "Inter-file analysis is only supported for a subset of languages."
+            }
+          ]
+        },
+        "orders": {
+          "says": "Findings of critical or high severity that are likely right come first, sorted by severity. An estimate of the work is not stated.",
+          "from": [
+            {
+              "url": "https://docs.semgrep.dev/semgrep-code/findings",
+              "quote": "Your findings are shown sorted by severity, but you can opt to sort by number of findings for a given rule."
+            },
+            {
+              "url": "https://docs.semgrep.dev/semgrep-code/findings",
+              "quote": "Are flagged with a severity level of critical or high"
+            },
+            {
+              "url": "https://docs.semgrep.dev/semgrep-code/findings",
+              "quote": "Are flagged with a confidence level of high"
+            }
+          ]
+        },
+        "fixes": {
+          "says": "Yes, with a model and paid in credits. Today’s documentation does not state a check before you see a fix; an article of 2024 says fixes were run through its engine again.",
+          "short": "Not stated in today’s documentation",
+          "from": [
+            {
+              "url": "https://docs.semgrep.dev/semgrep-code/triage-remediation/autofix",
+              "quote": "Semgrep's Autofix feature uses AI to generate proposed code changes for Semgrep Code findings and open a draft pull or merge request."
+            },
+            {
+              "url": "https://docs.semgrep.dev/usage-and-billing/overview",
+              "quote": "20 credits per finding"
+            },
+            {
+              "url": "https://semgrep.dev/blog/2024/the-tech-behind-semgrep-assistant/",
+              "quote": "evaluates its own result by running the generated code through the Semgrep engine to check if the finding has been resolved."
+            }
+          ]
+        },
+        "opens": {
+          "says": "Yes. Autofix opens a draft pull request when you ask for it.",
+          "from": [
+            {
+              "url": "https://docs.semgrep.dev/semgrep-code/triage-remediation/autofix",
+              "quote": "Autofix creates a branch, applies the changes, and opens a draft pull request (PR) or merge request (MR)."
+            }
+          ]
+        },
+        "after": {
+          "says": "It marks a finding as fixed when later scans no longer detect it. Whether one that returns is reopened is not stated.",
+          "short": "Marked as fixed; reopening is not stated",
+          "from": [
+            {
+              "url": "https://docs.semgrep.dev/semgrep-code/finding-details",
+              "quote": "Semgrep automatically marks findings as fixed when they're no longer detected in subsequent scans."
+            },
+            {
+              "url": "https://docs.semgrep.dev/semgrep-code/triage-remediation",
+              "quote": "Fixed findings were detected in a previous scan but are no longer detected in the most recent scan of that same branch"
+            }
+          ]
+        },
+        "agents": {
+          "says": "Yes, over a hosted MCP server (in beta, on paid plans), one you start yourself, and a plugin that scans what an agent writes.",
+          "from": [
+            {
+              "url": "https://docs.semgrep.dev/mcp/overview",
+              "quote": "An AppSec Platform account in an organization on a Teams or Enterprise plan, including trials."
+            },
+            {
+              "url": "https://docs.semgrep.dev/mcp/overview",
+              "quote": "Connect your AI agent to the hosted MCP server to search and triage findings, generate fixes, debug scans, and manage policies"
+            },
+            {
+              "url": "https://docs.semgrep.dev/semgrep-guardian/overview",
+              "quote": "Semgrep Guardian integrates with AI coding agents to catch security issues in generated code before it ships."
+            },
+            {
+              "url": "https://raw.githubusercontent.com/semgrep/semgrep/develop/README.md",
+              "quote": "Run semgrep mcp to start it locally."
+            }
+          ]
+        },
+        "history": {
+          "says": "For secrets that were committed and still work (in beta), and to count contributors. Files that change often or together, and who knows which code, are not stated.",
+          "from": [
+            {
+              "url": "https://docs.semgrep.dev/semgrep-secrets/historical-scanning",
+              "quote": "Historical scans allow you to detect valid, leaked secrets in your Git history, helping you reduce your repository's attack surface."
+            },
+            {
+              "url": "https://docs.semgrep.dev/usage-and-billing/overview",
+              "quote": "Semgrep calculates contributor counts using information from the git log over a rolling 90-day period."
+            }
+          ]
+        }
+      },
+      "better": [
+        {
+          "says": "Its rules: more than 20,000 of its own on the platform, beside those of the community.",
+          "url": "https://raw.githubusercontent.com/semgrep/semgrep/develop/README.md",
+          "quote": "The Semgrep AppSec Platform works out-of-the-box with 20000+ proprietary rules across SAST, SCA, and secrets."
+        },
+        {
+          "says": "Rules you write yourself, in a syntax that reads like the code they look for.",
+          "url": "https://raw.githubusercontent.com/semgrep/semgrep/develop/README.md",
+          "quote": "Semgrep rules look like the code you already write; no abstract syntax trees, regex wrestling, or painful DSLs."
+        },
+        {
+          "says": "Depth in dependencies: malicious packages, license policy and a bill of materials.",
+          "url": "https://docs.semgrep.dev/semgrep-supply-chain/overview",
+          "quote": "Detect malicious dependencies associated with Supply Chain attacks"
+        }
+      ],
+      "ours": [
+        "Untrusted input is followed across files on your own machine, at no cost and for any number of people.",
+        "The list holds more than security, in one order that counts the work a fix takes.",
+        "A finding that returns after its fix is reopened, and what disappears without a change is not counted as fixed."
+      ],
+      "together": "They go together well: Semgrep for the many patterns a security team wants to forbid, Recurrsive for what the repository needs first and whether the fix landed."
+    },
+    {
+      "id": "snyk-code",
+      "name": "Snyk Code",
+      "is": "the source code scanner of Snyk’s hosted security platform",
+      "site": "https://snyk.io/product/snyk-code/",
+      "choose": "You want one hosted account for the security of code, dependencies, containers and infrastructure.",
+      "answers": {
+        "finds": {
+          "says": "Security vulnerabilities, some coding issues such as dead code, and hard-coded secrets, in more than 19 languages. Vulnerable dependencies are a product of their own.",
+          "short": "19+ languages",
+          "from": [
+            {
+              "url": "https://snyk.io/platform/deepcode-ai/",
+              "quote": "With 25M+ data flow cases, 19+ supported languages, and multiple AI models"
+            },
+            {
+              "url": "https://docs.snyk.io/scan-fix-and-prevent/scan-with-snyk/snyk-code",
+              "quote": "Finds problems such as dead code, branches that are predefined, and branches having the same code on each side."
+            },
+            {
+              "url": "https://docs.snyk.io/scan-fix-and-prevent/scan-with-snyk/snyk-code",
+              "quote": "Hardcoded secrets detection rules are invoked during SAST scans but do not act as a standalone secrets scanning tool."
+            },
+            {
+              "url": "https://docs.snyk.io/scan-fix-and-prevent/fix/remediation-agent",
+              "quote": "Finds vulnerabilities in open-source dependencies through software composition analysis (SCA)."
+            }
+          ]
+        },
+        "runs": {
+          "says": "No. Its command line is open source, but the code is cloned or uploaded to be scanned, and Snyk says it is removed afterwards. The engine that ran on your side is closed to new customers.",
+          "short": "No, the code is sent to Snyk",
+          "from": [
+            {
+              "url": "https://docs.snyk.io/scan-fix-and-prevent/scan-with-snyk/snyk-code/snyk-code-local-engine",
+              "quote": "Snyk is not onboarding new Local Engine deployments."
+            },
+            {
+              "url": "https://docs.snyk.io/agent-security/agentic-security-with-snyk-studio/quickstart-guides/antigravity-guide",
+              "quote": "It temporarily clones the repository or uploads code and caches it according to the Snyk data retention policy."
+            },
+            {
+              "url": "https://docs.snyk.io/snyk-data-and-governance/how-snyk-handles-your-data",
+              "quote": "Your code is removed and is not stored in the Snyk network or logs."
+            }
+          ]
+        },
+        "costs": {
+          "says": "Teams from $25 a month with 1,000 code tests; Enterprise by credits. Free for 100 code tests a month.",
+          "short": "From $25 a month; free for 100 tests",
+          "from": [
+            {
+              "url": "https://snyk.io/plans/",
+              "quote": "Starting at $25 / month"
+            },
+            {
+              "url": "https://snyk.io/plans/",
+              "quote": "1,000 tests / month"
+            },
+            {
+              "url": "https://snyk.io/plans/",
+              "quote": "the limits are: Open Source, 200 tests; Code, 100 tests; IaC, 300 tests; Container, 100 tests."
+            }
+          ]
+        },
+        "follows": {
+          "says": "Yes, across files in every language it supports except COBOL.",
+          "from": [
+            {
+              "url": "https://docs.snyk.io/supported-languages/supported-languages-package-managers-and-frameworks",
+              "quote": "Interfile analysis in Snyk Code is available for all supported languages except COBOL."
+            },
+            {
+              "url": "https://docs.snyk.io/scan-fix-and-prevent/scan-with-snyk/snyk-code/manage-code-vulnerabilities/breakdown-of-code-analysis",
+              "quote": "It shows the taint flow of the issue in the code, with a step-by-step visualization from the source to the sink"
+            }
+          ]
+        },
+        "orders": {
+          "says": "A priority score up to 1,000, made of severity and other factors. One page names ease of fix among them; an estimate of the time is not stated.",
+          "from": [
+            {
+              "url": "https://docs.snyk.io/scan-fix-and-prevent/scan-with-snyk/snyk-code/manage-code-vulnerabilities/breakdown-of-code-analysis",
+              "quote": "A Priority Score for each issue can be between 0 and 1,000, which changes automatically if one of its factors changes."
+            },
+            {
+              "url": "https://docs.snyk.io/scan-fix-and-prevent/fix/prioritize-issues-for-fixing/priority-score",
+              "quote": "Priority Scores are visible for each Issue card, with all issues sorted by score to show you the most pressing issues first."
+            },
+            {
+              "url": "https://docs.snyk.io/scan-fix-and-prevent/scan-with-snyk/snyk-code",
+              "quote": "incorporating factors such as issue prevalence, ease of fix, and risk factor into a single risk score."
+            }
+          ]
+        },
+        "fixes": {
+          "says": "Yes. It scans each fix again to see that the vulnerability is gone and no new one came, and tries again if not. It does not fix what spans several files. Its Remediation Agent also runs the tests the project has.",
+          "short": "Scanned again; only fixes that pass are shown",
+          "from": [
+            {
+              "url": "https://docs.snyk.io/scan-fix-and-prevent/scan-with-snyk/snyk-code/manage-code-vulnerabilities/fix-code-vulnerabilities-automatically",
+              "quote": "Checks each candidate to ensure the vulnerability is gone and no new ones have been introduced."
+            },
+            {
+              "url": "https://docs.snyk.io/scan-fix-and-prevent/scan-with-snyk/snyk-code/manage-code-vulnerabilities/fix-code-vulnerabilities-automatically",
+              "quote": "If a generated fix fails a Snyk Code scan, the system analyzes the error, feeds it back into the model, and generates a corrected version."
+            },
+            {
+              "url": "https://docs.snyk.io/scan-fix-and-prevent/scan-with-snyk/snyk-code/manage-code-vulnerabilities/fix-code-vulnerabilities-automatically",
+              "quote": "Snyk does not show a suggestion if the agentic loop cannot produce a fix that meets security and functional benchmarks."
+            },
+            {
+              "url": "https://docs.snyk.io/scan-fix-and-prevent/scan-with-snyk/snyk-code/manage-code-vulnerabilities/fix-code-vulnerabilities-automatically",
+              "quote": "It does not automatically fix vulnerabilities that span multiple files."
+            },
+            {
+              "url": "https://docs.snyk.io/scan-fix-and-prevent/fix/remediation-agent",
+              "quote": "The agent rescans to confirm the vulnerability is resolved, and runs the tests that exist in the application, such as unit tests."
+            }
+          ]
+        },
+        "opens": {
+          "says": "Yes. Its Remediation Agent opens them. On a pull request you already have, it commits the fix you chose there.",
+          "from": [
+            {
+              "url": "https://docs.snyk.io/whats-new",
+              "quote": "The agent opens autonomous pull requests that fix SCA and SAST vulnerabilities"
+            },
+            {
+              "url": "https://docs.snyk.io/scan-fix-and-prevent/prevent/pull-request-checks/pull-request-experience",
+              "quote": "A commit is created by Snyk on the PR branch, containing the selected fix."
+            }
+          ]
+        },
+        "after": {
+          "says": "It counts an issue as resolved when the latest scan no longer finds it, and records when one was introduced again. That the same issue is reopened is not stated.",
+          "short": "Resolved; a return is recorded",
+          "from": [
+            {
+              "url": "https://docs.snyk.io/scan-fix-and-prevent/fix/snyk-pull-or-merge-requests/enable-automatic-fix-prs",
+              "quote": "Snyk considers an issue resolved when it no longer appears in the latest Project scan."
+            },
+            {
+              "url": "https://docs.snyk.io/scan-fix-and-prevent/prevent/analytics/reports-tab/reporting-and-bi-integrations-snowflake-data-share/data-share-data-dictionary",
+              "quote": "The most recent instance of an issue having been introduced (or reintroduced)."
+            }
+          ]
+        },
+        "agents": {
+          "says": "Yes, over an MCP server in its command line, with hooks and skills for coding assistants.",
+          "from": [
+            {
+              "url": "https://docs.snyk.io/agent-security/agentic-security-with-snyk-studio/agentic-security-with-snyk-studio",
+              "quote": "The local Model Context Protocol (MCP) server provides another way for the assistant to invoke Snyk tools."
+            },
+            {
+              "url": "https://docs.snyk.io/agent-security/agentic-security-with-snyk-studio/agentic-security-with-snyk-studio",
+              "quote": "These include code, dependency, container, infrastructure as code, and software bill of materials scanning, package-health checks, and authentication and folder-trust tools."
+            }
+          ]
+        },
+        "history": {
+          "says": "To count contributors, over 90 days. Files that change often or together, and who knows which code, are not stated.",
+          "from": [
+            {
+              "url": "https://docs.snyk.io/snyk-data-and-governance/how-snyk-handles-your-data",
+              "quote": "For purposes of accurate contributor counting, Snyk accesses commits from the last 90 days for repositories monitored."
+            }
+          ]
+        }
+      },
+      "better": [
+        {
+          "says": "One account for code, dependencies, infrastructure as code and containers, from the free plan on.",
+          "url": "https://snyk.io/plans/",
+          "quote": "Access to SCA, SAST, IaC & Container"
+        },
+        {
+          "says": "ISO 27001 certification, which a purchasing department asks for.",
+          "url": "https://docs.snyk.io/snyk-data-and-governance/how-snyk-handles-your-data",
+          "quote": "Snyk is certified to ISO 27001:2022 with the additional objective controls of ISO 27017:2015."
+        },
+        {
+          "says": "More than 35,000 fixes written by experts behind the ones it proposes.",
+          "url": "https://docs.snyk.io/scan-fix-and-prevent/scan-with-snyk/snyk-code/manage-code-vulnerabilities/fix-code-vulnerabilities-automatically",
+          "quote": "the architecture uses the Snyk database of more than 35,000 expert-written fixes to provide real-world context to the LLM during inference."
+        }
+      ],
+      "ours": [
+        "Your code never has to leave your machines.",
+        "There is no limit on analyses, and nothing to pay for private code.",
+        "The list holds more than security: files that keep needing fixes, calls to language models without limits, drift from the API’s description."
+      ],
+      "together": "Snyk covers dependencies, containers and infrastructure far beyond what Recurrsive reads. Recurrsive adds the order to work in across the repository, the git history, and a run on your own machine."
+    },
+    {
+      "id": "github-code-security",
+      "name": "GitHub Code Security",
+      "is": "GitHub’s own code scanning, with the CodeQL engine and Copilot’s fixes",
+      "site": "https://github.com/security/advanced-security/code-security",
+      "choose": "Your code is on GitHub, security is what you are after, and you want the checks, the fixes and the pull requests where you already work.",
+      "answers": {
+        "finds": {
+          "says": "Security vulnerabilities and coding errors in C, C++, C#, Go, Java, Kotlin, JavaScript, TypeScript, Python, Ruby, Rust and Swift, and in GitHub Actions workflows; vulnerable dependencies too. Finding secrets and judging maintainability are separate products.",
+          "short": "C/C++, C#, Go, Java, JavaScript, Python, Ruby, Rust, Swift",
+          "from": [
+            {
+              "url": "https://docs.github.com/en/code-security/concepts/code-scanning/codeql/codeql-code-scanning",
+              "quote": "C/C++ C# Go Java/Kotlin JavaScript/TypeScript Python Ruby Rust Swift GitHub Actions workflows"
+            },
+            {
+              "url": "https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security",
+              "quote": "Dependency review: Show the full impact of changes to dependencies and see details of any vulnerable versions before you merge a pull request."
+            },
+            {
+              "url": "https://docs.github.com/en/billing/concepts/product-billing/github-advanced-security",
+              "quote": "GitHub Secret Protection, which includes features that help you detect and prevent secret leaks, such as secret scanning and push protection."
+            },
+            {
+              "url": "https://docs.github.com/en/billing/concepts/product-billing/github-code-quality",
+              "quote": "Code Quality is a standalone product with its own license, and does not consume GitHub Advanced Security or any other product's licenses."
+            }
+          ]
+        },
+        "runs": {
+          "says": "The CodeQL command line runs on your own machine, free for open source code and academic research. On private code it needs a paid license. The queries are open source, the engine is not.",
+          "short": "CodeQL runs locally; private code needs a license",
+          "from": [
+            {
+              "url": "https://codeql.github.com/",
+              "quote": "GitHub CodeQL can only be used on codebases that are released under an OSI-approved open source license, or to perform academic research"
+            },
+            {
+              "url": "https://docs.github.com/en/code-security/concepts/code-scanning/codeql/codeql-cli",
+              "quote": "You can use the CodeQL CLI to run CodeQL processes locally on software projects or to generate code scanning results for upload to GitHub."
+            }
+          ]
+        },
+        "costs": {
+          "says": "$30 per active committer a month, on top of a GitHub Team or Enterprise plan. Public repositories are free.",
+          "short": "$30 per committer a month, on Team or Enterprise",
+          "from": [
+            {
+              "url": "https://github.com/security/plans",
+              "quote": "$30USD per active committer/month"
+            },
+            {
+              "url": "https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security",
+              "quote": "You must be on a GitHub Team or GitHub Enterprise plan in order to purchase GitHub Code Security or GitHub Secret Protection."
+            },
+            {
+              "url": "https://docs.github.com/en/billing/concepts/product-billing/github-advanced-security",
+              "quote": "All public repositories have access to code scanning, secret scanning, and dependency review."
+            }
+          ]
+        },
+        "follows": {
+          "says": "Yes, between functions through the whole program, wherever code scanning runs.",
+          "from": [
+            {
+              "url": "https://codeql.github.com/docs/writing-codeql-queries/about-data-flow-analysis/",
+              "quote": "Global data flow, effectively considers the data flow within an entire program, by calculating data flow between functions and through object properties."
+            }
+          ]
+        },
+        "orders": {
+          "says": "A severity from critical to low, based on CVSS. Alerts can be narrowed to what is deployed or reachable from the internet. Whether the work a fix takes is part of the order is not stated.",
+          "from": [
+            {
+              "url": "https://docs.github.com/en/code-security/concepts/code-scanning/code-scanning-alerts",
+              "quote": "Each security alert found using CodeQL also has a security severity level of Critical, High, Medium, or Low."
+            },
+            {
+              "url": "https://docs.github.com/en/code-security/concepts/code-scanning/code-scanning-alerts",
+              "quote": "Security severity levels follow the industry-standard Common Vulnerability Scoring System (CVSS)"
+            },
+            {
+              "url": "https://docs.github.com/en/code-security/tutorials/secure-your-organization/prioritize-alerts-in-production-code",
+              "quote": "To focus on alerts in deployed code that is exposed to the internet, you would use:"
+            }
+          ]
+        },
+        "fixes": {
+          "says": "Yes, in two ways. Copilot Autofix suggests a change and leaves out those that fail GitHub’s “internal testing”. Its agent runs CodeQL again on the pull request it opened, and says so where it cannot confirm the fix; this uses paid AI credits.",
+          "short": "CodeQL runs again on the agent’s pull request",
+          "from": [
+            {
+              "url": "https://docs.github.com/en/code-security/tutorials/manage-security-alerts/reviewing-agentic-autofix-pull-requests",
+              "quote": "To validate its fix, Copilot runs CodeQL against the pull request with the code-scanning query suite."
+            },
+            {
+              "url": "https://docs.github.com/en/code-security/tutorials/manage-security-alerts/reviewing-agentic-autofix-pull-requests",
+              "quote": "If it can't validate a fix, or thinks the alert might be a false positive, it says so in the pull request description."
+            },
+            {
+              "url": "https://docs.github.com/en/code-security/responsible-use/security-and-quality-ai-features",
+              "quote": "Suggestions that fail internal testing are not displayed to users."
+            },
+            {
+              "url": "https://docs.github.com/en/code-security/concepts/code-scanning/autofix-for-code-scanning",
+              "quote": "Each agentic autofix agent session consumes AI credits and GitHub Actions minutes, while Copilot Autofix suggested fixes don't consume AI credits."
+            }
+          ]
+        },
+        "opens": {
+          "says": "Yes. Assign an alert to Copilot and it opens one with the fix, or press the button beside a suggestion.",
+          "from": [
+            {
+              "url": "https://docs.github.com/en/code-security/how-tos/manage-security-alerts/manage-code-scanning-alerts/resolve-alerts",
+              "quote": "Assigning the alert starts an agent session that explores your codebase, generates and validates a fix, and opens a pull request."
+            },
+            {
+              "url": "https://docs.github.com/en/code-security/how-tos/manage-security-alerts/manage-code-scanning-alerts/resolve-alerts",
+              "quote": "you can click Create PR with fix to automatically generate a pull request with the suggested fix."
+            }
+          ]
+        },
+        "after": {
+          "says": "Yes. It scans again after the merge, closes the alert once the problem is gone, and reports one that reappears.",
+          "short": "Closed, and reported if it reappears",
+          "from": [
+            {
+              "url": "https://docs.github.com/en/code-security/tutorials/manage-security-alerts/reviewing-agentic-autofix-pull-requests",
+              "quote": "It closes the alert automatically once it confirms the vulnerability is gone."
+            },
+            {
+              "url": "https://docs.github.com/en/code-security/tutorials/manage-security-alerts/reviewing-agentic-autofix-pull-requests",
+              "quote": "After you merge a fix, code scanning re-scans the repository."
+            },
+            {
+              "url": "https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-security-settings-for-your-organization/audit-log-events-for-your-organization",
+              "quote": "Code scanning alerts that were previously fixed reappeared."
+            }
+          ]
+        },
+        "agents": {
+          "says": "Yes. GitHub’s MCP server has tools for code scanning alerts; they are off until you turn them on.",
+          "from": [
+            {
+              "url": "https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/customize-copilot/extend-copilot-with-tools-and-context/configure-toolsets",
+              "quote": "Enabling individual toolsets such as actions, code_security, or secret_protection."
+            }
+          ]
+        },
+        "history": {
+          "says": "Not stated for code: no page we read speaks of files that change often or together, or of who knows which code. Its secret scanning does read the whole history.",
+          "from": [
+            {
+              "url": "https://docs.github.com/en/code-security/concepts/secret-security/secret-scanning",
+              "quote": "Secret scanning scans your entire Git history on all branches of your repository for hardcoded credentials"
+            }
+          ]
+        }
+      },
+      "better": [
+        {
+          "says": "Queries that GitHub’s experts, outside researchers and the community write and maintain, and that you can add to.",
+          "url": "https://docs.github.com/en/code-security/concepts/code-scanning/codeql/codeql-code-scanning",
+          "quote": "GitHub experts, security researchers, and community contributors write and maintain the default CodeQL queries used for code scanning."
+        },
+        {
+          "says": "One list for many scanners: whatever writes SARIF appears beside CodeQL’s alerts.",
+          "url": "https://docs.github.com/en/code-security/concepts/code-scanning/code-scanning",
+          "quote": "Code scanning is interoperable with third-party code scanning tools that output Static Analysis Results Interchange Format (SARIF) data."
+        },
+        {
+          "says": "Ranking by what really runs in production, read from your deployment systems.",
+          "url": "https://docs.github.com/en/code-security/tutorials/secure-your-organization/prioritize-alerts-in-production-code",
+          "quote": "using metadata from external systems and integrations like Dynatrace, JFrog Artifactory, Microsoft Defender for Cloud, or your own CI/CD workflows."
+        }
+      ],
+      "ours": [
+        "Private code is analyzed in full with no license to buy, and on any host, not only GitHub.",
+        "The list holds more than security: files that keep needing fixes, calls to language models without limits, missing tests, drift from the API’s description.",
+        "The order counts the work a fix takes, and shows the formula."
+      ],
+      "together": "They go together well. Recurrsive writes SARIF, so its findings can stand in GitHub’s code scanning beside CodeQL’s: CodeQL for depth in security, Recurrsive for what to do first across the whole repository."
+    },
+    {
+      "id": "coderabbit",
+      "name": "CodeRabbit",
+      "is": "a hosted service that reviews pull requests with language models and existing linters",
+      "site": "https://www.coderabbit.ai",
+      "choose": "You want every pull request read and commented on, in any language, before a person looks at it.",
+      "answers": {
+        "finds": {
+          "says": "Errors, security, data integrity, performance, stability and maintainability in pull requests; vulnerabilities, leaked secrets and vulnerable dependencies in whole repositories. It says it works with every language, better with some than with others.",
+          "short": "Every language, with varying proficiency",
+          "from": [
+            {
+              "url": "https://docs.coderabbit.ai/",
+              "quote": "Scan repositories for code vulnerabilities, leaked secrets, and vulnerable dependencies, with continuous security posture, recurring scans, and repository-level findings."
+            },
+            {
+              "url": "https://docs.coderabbit.ai/explain/findings",
+              "quote": "Six areas: functional correctness, security and privacy, data integrity and integration, performance and scalability, stability and availability, and maintainability and code quality."
+            },
+            {
+              "url": "https://docs.coderabbit.ai/faq",
+              "quote": "CodeRabbit works with all programming languages, with varying proficiency based on:"
+            }
+          ]
+        },
+        "runs": {
+          "says": "No. It is a hosted service; its editor extension sends the reviewed files to CodeRabbit. Hosting it yourself is for Enterprise customers with 500 seats or more, and code still goes to the model provider you choose.",
+          "short": "Only with 500 seats or more",
+          "from": [
+            {
+              "url": "https://docs.coderabbit.ai/self-hosted/overview",
+              "quote": "The self-hosted option is available for CodeRabbit Enterprise customers with 500 or more user seats."
+            },
+            {
+              "url": "https://docs.coderabbit.ai/self-hosted/overview",
+              "quote": "code and prompt data leave it only to reach the LLM provider."
+            },
+            {
+              "url": "https://docs.coderabbit.ai/ide/privacy",
+              "quote": "For each file in the review, the extension sends: the file path the full current content of the file the diff"
+            }
+          ]
+        },
+        "costs": {
+          "says": "$1 for a review of up to 25 files, or $3 for one of up to 50 with more features. Looking again after new commits counts as another review, up to a limit for each pull request. Public repositories are free.",
+          "short": "$1 or $3 per review",
+          "from": [
+            {
+              "url": "https://www.coderabbit.ai/pricing",
+              "quote": "With usage-based pricing, you pay per review in Carrots. One Carrot is $1."
+            },
+            {
+              "url": "https://www.coderabbit.ai/pricing",
+              "quote": "Essentials counts up to 25 files as one review, Advanced up to 50, and Enterprise up to 100"
+            },
+            {
+              "url": "https://www.coderabbit.ai/pricing",
+              "quote": "Advanced 3 Carrots / review"
+            },
+            {
+              "url": "https://www.coderabbit.ai/pricing",
+              "quote": "install it on a public repository, and receive free reviews for public repositories."
+            }
+          ]
+        },
+        "follows": {
+          "says": "Yes, in Deep Scan, which is charged by use on top of any plan.",
+          "from": [
+            {
+              "url": "https://docs.coderabbit.ai/security/deep-scan",
+              "quote": "Follows repository relationships from high-risk points to callers and supporting files, traces untrusted input to security-sensitive operations"
+            },
+            {
+              "url": "https://docs.coderabbit.ai/security/deep-scan",
+              "quote": "Deep Scan is usage-based and is not included with Advanced or Enterprise."
+            }
+          ]
+        },
+        "orders": {
+          "says": "Deep Scan sorts by the kind of vulnerability, then by severity, which is lowered where code is hard to reach. Review comments carry a label for effort; whether it moves the order is not stated.",
+          "from": [
+            {
+              "url": "https://docs.coderabbit.ai/security/deep-scan",
+              "quote": "Sorts findings by type first, starting with code execution and injection, and then by severity."
+            },
+            {
+              "url": "https://docs.coderabbit.ai/security/deep-scan",
+              "quote": "These signals can adjust a finding's severity:"
+            },
+            {
+              "url": "https://docs.coderabbit.ai/explain/findings",
+              "quote": "It pairs the work a fix takes against the benefit it returns"
+            }
+          ]
+        },
+        "fixes": {
+          "says": "Yes. Its agent writes the change and then builds the repository. The change is delivered even when the build fails. Whether your tests run, or the scan runs again, before you see it is not stated.",
+          "short": "A build; delivered even if it fails",
+          "from": [
+            {
+              "url": "https://docs.coderabbit.ai/finishing-touches/autofix",
+              "quote": "The coding agent applies fixes, then runs a repository setup + build verification step."
+            },
+            {
+              "url": "https://docs.coderabbit.ai/finishing-touches/autofix",
+              "quote": "Even if verification fails, the generated changes are still delivered so you can continue iterating."
+            }
+          ]
+        },
+        "opens": {
+          "says": "Yes, for the Deep Scan findings it supports, and for review comments as a pull request on top of yours.",
+          "from": [
+            {
+              "url": "https://docs.coderabbit.ai/security/deep-scan",
+              "quote": "Fix with CodeRabbit creates a pull request or merge request for supported Deep Scan findings; CodeRabbit does not merge it automatically."
+            },
+            {
+              "url": "https://docs.coderabbit.ai/finishing-touches/autofix",
+              "quote": "CodeRabbit pushes a commit to the current branch, or opens a stacked PR when you use @coderabbitai fix comments stacked pr."
+            }
+          ]
+        },
+        "after": {
+          "says": "Yes. It says it verifies a merged fix and resolves the finding, and a later scan can reopen one.",
+          "short": "Verified, and can be reopened",
+          "from": [
+            {
+              "url": "https://www.coderabbit.ai/blog/coderabbit-secure-cross-repository-security",
+              "quote": "when a fix merges, CodeRabbit now verifies it and resolves the finding automatically, so fixed findings don't linger."
+            },
+            {
+              "url": "https://docs.coderabbit.ai/security/runtime-verification",
+              "quote": "CodeRabbit looks at the open findings that the scan newly detected or reopened:"
+            }
+          ]
+        },
+        "agents": {
+          "says": "Yes, over a hosted MCP server that comes with every plan, for organizations on hosted Git, and by a command line.",
+          "from": [
+            {
+              "url": "https://docs.coderabbit.ai/api/mcp",
+              "quote": "The hosted CodeRabbit MCP server gives your AI agent tools for pull requests, Coding Agent, Triage, Security, usage, and more."
+            },
+            {
+              "url": "https://www.coderabbit.ai/pricing",
+              "quote": "The CodeRabbit API and MCP server are included with every plan, and each call works with the features in your plan."
+            },
+            {
+              "url": "https://www.coderabbit.ai/pricing",
+              "quote": "Organizations on a self-hosted Git provider, such as GitHub Enterprise Server, can't connect to the MCP server."
+            }
+          ]
+        },
+        "history": {
+          "says": "In part. It suggests reviewers from the history and from code ownership, and says it looks at files that change together while reviewing. A ranking of the files that change most is not stated.",
+          "from": [
+            {
+              "url": "https://docs.coderabbit.ai/pr-reviews/walkthroughs",
+              "quote": "Reviewers are suggested based on git history and code ownership."
+            },
+            {
+              "url": "https://www.coderabbit.ai/blog/how-coderabbit-delivers-accurate-ai-code-reviews-on-massive-codebases",
+              "quote": "scans commit history for files that frequently change together throughout your massive codebase."
+            }
+          ]
+        }
+      },
+      "better": [
+        {
+          "says": "Breadth: 59 linters and scanners run in one review.",
+          "url": "https://docs.coderabbit.ai/tools/reference",
+          "quote": "CodeRabbit supports integration with 59 static analysis tools, linters, and security scanners."
+        },
+        {
+          "says": "It can try to reproduce a vulnerability in a separate environment and keep the evidence (in beta, paid by use).",
+          "url": "https://docs.coderabbit.ai/security/runtime-verification",
+          "quote": "CodeRabbit runs the guide in an isolated test environment that it prepares for the scanned commit, then keeps the result"
+        },
+        {
+          "says": "A SOC 2 Type II report, which a purchasing department asks for.",
+          "url": "https://www.coderabbit.ai/faq",
+          "quote": "CodeRabbit is SOC 2 Type II certified and GDPR compliant"
+        }
+      ],
+      "ours": [
+        "Your code stays on your own machines, whatever the size of your team.",
+        "The same code always gives the same list: rules decide what is found and in which order, not a model.",
+        "Everything found in the repository stands in one order that counts the work a fix takes, with its formula."
+      ],
+      "together": "They answer different questions. CodeRabbit reads what a pull request changes; Recurrsive says what the repository needs first. Recurrsive can also judge a pull request, and then names only what that change brings in."
+    },
+    {
+      "id": "codescene",
+      "name": "CodeScene",
+      "is": "a service that finds hard-to-maintain code by reading how a team changes it",
+      "site": "https://codescene.com",
+      "choose": "What holds you back is code that is hard to change, and you want to follow it, and the knowledge in your team, over time.",
+      "answers": {
+        "finds": {
+          "says": "Code that is hard to maintain, such as complex functions, low cohesion and duplication, summed up in one Code Health score, in more than 30 languages. It says itself that it is not a security tool.",
+          "short": "30+ languages, for maintainability",
+          "from": [
+            {
+              "url": "https://codescene.io/docs/guides/technical/code-health.html",
+              "quote": "Code Health is an aggregated metric based on 25+ factors scanned from the source code."
+            },
+            {
+              "url": "https://codescene.io/docs/guides/technical/prioritize-technical-debt.html",
+              "quote": "Even though CodeScene's metrics correlate with security vulnerabilities and risks, we aren't a security tool."
+            },
+            {
+              "url": "https://codescene.com/pricing",
+              "quote": "30+ programming languages"
+            }
+          ]
+        },
+        "runs": {
+          "says": "An on-premises version keeps the code on your server, with a paid license. The free edition is hosted, for public repositories only.",
+          "short": "On-premises, with a license",
+          "from": [
+            {
+              "url": "https://codescene.com/resources/faq",
+              "quote": "With the On-prem version, your code and analysis results stay on your server."
+            },
+            {
+              "url": "https://codescene.com/resources/faq",
+              "quote": "However, with the Community Edition plan you can only analyze public organizational repositories."
+            }
+          ]
+        },
+        "costs": {
+          "says": "€18 per active author a month, or €27 with more features, billed yearly. Open source projects are free.",
+          "short": "€18 or €27 per author a month",
+          "from": [
+            {
+              "url": "https://codescene.com/pricing",
+              "quote": "€18 active author/month"
+            },
+            {
+              "url": "https://codescene.com/pricing",
+              "quote": "€27 active author/month"
+            },
+            {
+              "url": "https://codescene.com/pricing",
+              "quote": "CodeScene is free for open-source projects."
+            }
+          ]
+        },
+        "follows": {
+          "says": "Not stated. Its documentation advises using a security scanner beside it.",
+          "from": [
+            {
+              "url": "https://codescene.io/docs/guides/technical/prioritize-technical-debt.html",
+              "quote": "Use security scanners to detect vulnerabilities."
+            }
+          ]
+        },
+        "orders": {
+          "says": "Files that change often and have low Code Health come first. Whether the work a fix takes is part of the order is not stated.",
+          "from": [
+            {
+              "url": "https://codescene.io/docs/guides/technical/hotspots.html",
+              "quote": "CodeScene starts by identifying files with high change frequency and low Code Health."
+            },
+            {
+              "url": "https://codescene.io/docs/guides/technical/hotspots.html",
+              "quote": "This algorithm allows CodeScene to rank and prioritize the hotspots in your codebase"
+            }
+          ]
+        },
+        "fixes": {
+          "says": "Yes, for maintainability, with your own model account. The agent is guided by Code Health, “validates the result” without saying how, and tells you to run your tests.",
+          "short": "“Validates the result”; how is not stated",
+          "from": [
+            {
+              "url": "https://codescene.io/docs/developer-tools/pr-refactoring-agent.html",
+              "quote": "The agent applies the generated changes locally, validates the result, and commits the improvements back to the same pull request branch."
+            },
+            {
+              "url": "https://codescene.io/docs/developer-tools/pr-refactoring-agent.html",
+              "quote": "The selected LLM performs the refactoring tasks, guided by deterministic feedback from the local CodeHealth MCP."
+            },
+            {
+              "url": "https://codescene.io/docs/developer-tools/pr-refactoring-agent.html",
+              "quote": "Run the relevant automated tests (unit, integration, and any required CI checks)."
+            }
+          ]
+        },
+        "opens": {
+          "says": "It commits to the branch of a pull request you already have. Opening a new one is not stated.",
+          "from": [
+            {
+              "url": "https://codescene.io/docs/developer-tools/pr-refactoring-agent.html",
+              "quote": "Push changes back to the pull request branch so the result still goes through normal review and approval."
+            }
+          ]
+        },
+        "after": {
+          "says": "It measures every file again and says when a goal you set was met or a watched file got worse. Marking a single finding as fixed is not stated.",
+          "short": "Goals per file, met or declined",
+          "from": [
+            {
+              "url": "https://codescene.io/docs/guides/technical/augmented-analysis.html",
+              "quote": "Once a goal has been added, CodeScene will start to track it in every sub-sequent analysis."
+            },
+            {
+              "url": "https://codescene.io/docs/guides/technical/augmented-analysis.html",
+              "quote": "Code Improves: This gives you a thumbs-up as the goal was met and the code is now in measureably better state."
+            },
+            {
+              "url": "https://codescene.io/docs/guides/technical/augmented-analysis.html",
+              "quote": "If it declines in code health, the goal will fail and you get an alert."
+            }
+          ]
+        },
+        "agents": {
+          "says": "Yes, over an MCP server that runs locally, a hosted one, and a command line.",
+          "from": [
+            {
+              "url": "https://codescene.io/docs/developer-tools/mcp/codescene-mcp-server.html",
+              "quote": "The CodeHealth MCP Server runs locally and lets AI assistants like GitHub Copilot, Grok Build (Cursor) and Claude Code check Code Health"
+            },
+            {
+              "url": "https://codescene.io/docs/ai-assistant/connect.html",
+              "quote": "The assistant can read the analysis of the projects you can open in CodeScene."
+            },
+            {
+              "url": "https://codescene.io/docs/cli/index.html",
+              "quote": "The CodeScene CLI helps you run CodeScene analyses where developers work: locally, in pre-commit/push hooks, and in CI."
+            }
+          ]
+        },
+        "history": {
+          "says": "Yes, this is what it is built on: files that change most, files that change together, and who knows which code.",
+          "from": [
+            {
+              "url": "https://codescene.com/product/behavioral-code-analysis",
+              "quote": "Priorities in CodeScene are driven by Hotspots analysis, identifying modules where you spend most of your development time, calculated by Git activity."
+            },
+            {
+              "url": "https://codescene.io/docs/guides/technical/change-coupling.html",
+              "quote": "Change Coupling means that two (or more) modules change together over time."
+            },
+            {
+              "url": "https://codescene.io/docs/guides/social/knowledge-distribution.html",
+              "quote": "CodeScene looks at the deep history of each file to calculate contributions."
+            }
+          ]
+        }
+      },
+      "better": [
+        {
+          "says": "Languages: Erlang, Elixir, Clojure and Perl among many others.",
+          "url": "https://codescene.io/docs/usage/language-support.html",
+          "quote": "CodeScene has dedicated language support for the following programming languages:"
+        },
+        {
+          "says": "The people side of a codebase: who knows what, and what would be lost if someone left.",
+          "url": "https://codescene.com/pricing",
+          "quote": "This simulator highlights offboarding risks and guides on-boarding efforts."
+        },
+        {
+          "says": "Connections to Jira, Azure DevOps and other planning tools.",
+          "url": "https://codescene.com/resources/faq",
+          "quote": "CodeScene integrates with Jira, Trello, Azure DevOps, GitHub Issues, GitLab PM and YouTrack."
+        }
+      ],
+      "ours": [
+        "Security, calls to language models and dependencies stand in the same list as code that is hard to change.",
+        "It runs on your own machines at no cost, for private code too.",
+        "A fix belongs to the finding it was made for, and the rule that found it verifies it."
+      ],
+      "together": "CodeScene goes much deeper into the history and the team. Recurrsive reads a year of history for five of its rules and puts them in one order with security and reliability. A team that lives by Code Health can add Recurrsive for what CodeScene leaves to other tools."
+    }
+  ]
+}

@@ -1085,6 +1085,14 @@ The owner asked for the entire product to be understood, not only the code (ever
     - The advice of the rule for model calls without an output limit names the parameter now: a person looks for it by that name too, and so does the lookup.
     - *Not measured*: whether more fixes can be taken as they are. That takes ten more with a real model, on a project the owner allows.
 
+123. **Compared with the alternatives, by their own words** (2026-12-29, branch `claude/compare`). Whoever weighs a tool searches for it beside the one they know, and asks an assistant the same; the site had one sentence on it. Now it has a page that says when to choose which, and one for each of six tools.
+
+    - **One mechanism**: ten questions asked of every tool, Recurrsive among them (`lib/alternatives.ts`), and a file with what each maker says (`data/alternatives.json`), each answer with the page and the words it rests on. A tool more is an entry in that file: its page, its place in the lists, its Markdown, its link picture and its structured data follow. The rules' pages and these are now two families of one kind of page (`listedOn`).
+    - **Held to its sources**: a test asks that each tool answers every question, that each source is its maker's own, and that no figure is in an answer that is not in the words quoted for it (it found three of mine when it was written). `scripts/alternatives.mjs` reads the pages again: 177 of 178 quotes found on 2026-12-29; the last one's page (GitHub's prices) answers no script and was read apart.
+    - **Fair**: when the other tool is the better choice comes first on each page; "not stated" is never written as a no; the page says that we have a side in it, and that nothing was measured by running the others.
+    - **What it said about the product** is in docs/STRATEGY.md, "Where it fits next to other tools": a fix proven by the engine that found the problem is no longer ours alone, and five of the six open the pull request.
+    - The site's search indexes, of pages alike, what each does not share with all the others, and lets at most two of them stand first: "what does it cost" had been answered by six comparisons before the price.
+
 ## Phase 0 — Stop the bleeding (now)
 
 - [x] CI workflow: install, build, typecheck, lint, hermetic tests on every PR

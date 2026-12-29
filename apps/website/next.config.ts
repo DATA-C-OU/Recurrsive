@@ -43,6 +43,8 @@ export const HTML_FILES = '/(.*)\\.html';
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  /** AGENTS.md at the root is where an agent reads how this repository works: the development server writes none beside it. */
+  agentRules: false,
   poweredByHeader: false,
   experimental: {
     optimizePackageImports: ['lucide-react'],

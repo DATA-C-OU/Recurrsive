@@ -66,8 +66,19 @@ describe('what the search finds', () => {
     ['vulnerabilty', '/contact#report-a-security-vulnerability'],
     ['report a bug', '/contact#report-a-bug-or-request-a-feature'],
     ['dark mode', '/changelog#light-and-dark'],
+    ['sonarqube', '/compare/sonarqube'],
+    ['semgrep vs recurrsive', '/compare/semgrep'],
+    ['alternatives', '/compare'],
+    ['compare', '/compare'],
   ])('answers "%s"', (asked, at) => {
     expect(find(asked).slice(0, 5).map((f) => f.at)).toContain(at);
+  });
+
+  it('lets no pages that are alike fill the first places, and leaves the parts of one page as they are', () => {
+    const on = (page: string, n: number, part = '/') => ({ at: `/${page}${part}${n}`, page, title: `${page} ${n}`, words: page === 'many' ? 'needle needle needle' : 'a needle in a good many other words' });
+    const found = searchOf([on('many', 1), on('many', 2), on('many', 3), on('one', 1)])('needle').map((f) => f.page);
+    expect(found).toEqual(['many', 'many', 'one', 'many']);
+    expect(searchOf([on('many', 1, '#'), on('many', 2, '#'), on('many', 3, '#'), on('one', 1)])('needle').map((f) => f.page)).toEqual(['many', 'many', 'many', 'one']);
   });
 
   it('shows the words around what was asked for', () => {

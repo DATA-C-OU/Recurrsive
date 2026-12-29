@@ -1183,6 +1183,46 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
   line-height: 1.7;
 }
 
+/* One tool beside another: when to choose which, and an answer with the page it was read on under it */
+.choices,
+.choices-list {
+  margin-bottom: var(--rc-space-16);
+}
+.choices h2 {
+  margin-bottom: var(--rc-space-2);
+  font-size: 1.35rem;
+}
+.choices ul {
+  display: grid;
+  gap: var(--rc-space-3);
+  margin-top: var(--rc-space-4);
+  padding-left: 1.1rem;
+  color: var(--rc-text-secondary);
+}
+.choices a,
+.answer-from {
+  font-size: 0.85rem;
+}
+.answer-from {
+  margin-top: var(--rc-space-1);
+  color: var(--rc-text-tertiary);
+}
+@media (min-width: 641px) {
+  .compared td:first-child {
+    width: 22%;
+  }
+}
+.beside {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rc-space-2) var(--rc-space-6);
+  margin-top: var(--rc-space-8);
+}
+.beside a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* Steps one under another, each what is said beside what is shown */
 .steps {
   display: grid;

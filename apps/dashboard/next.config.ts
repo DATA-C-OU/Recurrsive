@@ -4,6 +4,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
 
+  /** AGENTS.md at the root is where an agent reads how this repository works: the development server writes none beside it. */
+  agentRules: false,
+
   /** Disable the X-Powered-By header for security. */
   poweredByHeader: false,
 

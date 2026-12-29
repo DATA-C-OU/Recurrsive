@@ -44,6 +44,21 @@ const amongParts = (parts: number): number => 1 / (1 + Math.log10(parts));
 /** What an entry that has the very text asked for counts for, against one that has its words apart: an option, an address or an id is looked for whole. */
 const WHOLE = 4;
 
+/** Of the pages listed on one page, which are alike, so many stand first; the others come after what else was found. */
+const ALIKE_FIRST = 2;
+
+/** What was found with no such pages filling the first places alone, each otherwise in its order. The parts of one page are not alike: they stand as they are. */
+function spread(found: readonly Found[]): Found[] {
+  const before = new Map<string, number>();
+  const isFirst = found.map(({ at, page }) => {
+    if (at.includes('#')) return true;
+    const nth = (before.get(page) ?? 0) + 1;
+    before.set(page, nth);
+    return nth <= ALIKE_FIRST;
+  });
+  return [...found.filter((_, i) => isFirst[i]), ...found.filter((_, i) => !isFirst[i])];
+}
+
 /** The words of an entry around the first of those that were found in it; its opening words when it is only called so. */
 function around(entry: Entry, found: readonly string[]): string {
   const text = entry.words.toLowerCase();
@@ -79,9 +94,9 @@ export function searchOf(entries: readonly Entry[]): Search {
       return entry ? entry.weight * (entry.text.includes(whole) ? WHOLE : 1) : 1;
     };
     const all = index.search(asked, { combineWith: 'AND', boostDocument });
-    return (all.length > 0 ? all : index.search(asked, { boostDocument })).slice(0, MOST_FOUND).flatMap((hit) => {
+    return spread((all.length > 0 ? all : index.search(asked, { boostDocument })).slice(0, MOST_FOUND).flatMap((hit) => {
       const found = byAddress.get(String(hit.id));
       return found ? [{ ...found.entry, around: around(found.entry, hit.terms), met: hit.terms }] : [];
-    });
+    }));
   };
 }
