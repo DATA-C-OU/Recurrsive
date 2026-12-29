@@ -487,17 +487,21 @@ Private repositories: `PUT /api/v1/git-credentials/:host` with
 cloning `https://<host>/…`; `GET /api/v1/git-credentials` lists hosts, user
 names and dates, never tokens; `DELETE` removes one.
 
-Issue tracking (admins): a project's opportunities worked in its
-repository's own issues, on GitHub or GitHub Enterprise.
-`PUT /api/v1/connections/issues/hosts/:host` with `{ token, api_url? }` stores
-an encrypted token for that host (Issues: read and write on the tracked
-repositories; `api_url` only for an Enterprise API not at
+GitHub (admins): what Recurrsive does in a project's own repository, on GitHub
+or GitHub Enterprise. `PUT /api/v1/connections/github/hosts/:host` with
+`{ token, api_url? }` stores an encrypted token for that host, which needs what
+is turned on: Issues (read and write) for issues, Contents and Pull requests
+(read and write) for pull requests (`api_url` only for an Enterprise API not at
 `https://<host>/api/v3`); `DELETE` removes it.
-`PUT /api/v1/connections/issues/projects/:project` with `{ enabled }` turns a
-project on or off. Turning it on first reads the repository (its visibility)
+`PUT /api/v1/connections/github/projects/:project` with `{ issues?,
+pull_requests? }` turns either on or off, and answers the project as it is
+then.
+
+`issues`: its opportunities are worked in the repository's issues. Turning
+them on first reads the repository (its visibility)
 and its issues with the token: what the tracker refuses is a `422`
-`TRACKER_REFUSED` naming what the token lacks, a tracker that cannot be
-reached a `422` `TRACKER_UNREACHABLE`, no token a `409` `NO_TOKEN`,
+`GITHUB_REFUSED` naming what the token lacks, a host that cannot be
+reached a `422` `GITHUB_UNREACHABLE`, no token a `409` `NO_TOKEN`,
 then brings the tracker to the record and answers how many issues it
 `changed`, or the `error` that stopped it. From then on one rule keeps each
 issue to its opportunity: accepted or in progress, the issue is opened (once)
@@ -511,13 +515,28 @@ could read it before the fix: the visibility is read again at the moment such
 an issue would be opened, and the opportunity is counted as `withheld`. A call
 that fails is kept on
 the project (`last_error`) until one works, and never blocks the decision or
-the analysis behind it. `GET /api/v1/connections/issues` lists the hosts
-(never a token) and every project: its `repository` (`owner/name`, or `null`
-when it is not on a GitHub host), whether it is `tracked`, `public` (as last
-read; `null` before tracking was ever turned on), `last_error`, `to_open` and
-`to_close` (what turning it on would do now), `withheld`, and its open and
-closed issues. `GET /api/v1/opportunities/:id` gives the opportunity's
-`issue` (`number`, `url`, `state`, `updated_at`), and the event
+the analysis behind it.
+
+`pull_requests`: whoever may ask for a fix can have a proven one opened.
+`POST /api/v1/opportunities/:id/fix/pull-request` with `{ finding_id }` makes
+the change on the files of the commit it was proven on, on a branch of its own
+(`recurrsive/<rule>-<finding>`) that starts from that commit, and opens it into
+the branch the project is analyzed on. GitHub has to name the same tree as this
+server's git, or nothing is opened; a pull request that is refused leaves no
+branch behind. It answers `201` with the fix, whose `pull_request` says the
+`number`, the `url` and who opened it, and `200` with the same when it was
+opened before. An opportunity nobody had decided on is accepted by it. Refused
+with a `409`: `PULL_REQUESTS_OFF`, `NOT_PROVEN`, `REDACTED` (a credential
+stands in its lines), `CLOSED`, and `PUBLIC_REPOSITORY` for a security or
+privacy fix, which everyone could read before it is out.
+
+`GET /api/v1/connections/github` lists the hosts (never a token) and every
+project: its `repository` (`owner/name`, or `null` when it is not on a GitHub
+host), `issues` (whether they are `on`, since when and by whom, `public` as last
+read, `last_error`, `to_open` and `to_close`, which is what turning them on
+would do now, `withheld`, and how many are `open` and `closed`) and
+`pull_requests` (`on`, `since`, `by`). `GET /api/v1/opportunities/:id` gives the
+opportunity's `issue` (`number`, `url`, `state`, `updated_at`), and the event
 `opportunity:issue` tells open pages it changed.
 
 Production metrics (runtime evidence), per `?project=`:

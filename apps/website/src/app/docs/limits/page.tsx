@@ -77,8 +77,9 @@ export default function LimitsPage() {
       <Section title="A written fix is proven by the rules, not by your tests">
         <p>
           “Proven” says five things: the rule no longer finds the case, no rule finds anything new, nothing was suppressed, every file still
-          parses, and every import still leads to a file. It does not say that the change does what the code did before: nothing of your project is run. And it ends at a patch: Recurrsive
-          opens no pull request.
+          parses, and every import still leads to a file. It does not say that the change does what the code did before: nothing of your project is run. Opened
+          as a pull request, it meets your own checks; read what they say before you merge. No pull request has been opened on GitHub itself yet: the calls were
+          held to GitHub&apos;s published reference and to a stand-in that makes real branches.
         </p>
         <p>
           Measured once, on 27 December 2026, with Claude Opus 5.5: of 10 fixes asked for on one public project, chosen before any was seen, 1 was

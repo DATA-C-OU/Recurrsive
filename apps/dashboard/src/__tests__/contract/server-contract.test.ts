@@ -26,6 +26,7 @@ import { createServer } from '@recurrsive/server';
 import { issueSessionToken } from '@recurrsive/server/dist/middleware/auth.js';
 import { generateApiKey } from '@recurrsive/server/dist/middleware/api-keys.js';
 import { createUser as createAccount } from '@recurrsive/server/dist/middleware/users.js';
+import { store } from '@recurrsive/server/dist/store.js';
 import * as api from '@/lib/api';
 import { setProjectScope } from '@/lib/project-selection';
 import { scriptedModel } from '../../../../server/src/__tests__/helpers/scripted-model';
@@ -319,10 +320,10 @@ describe('the dashboard\'s API client against the real server', () => {
     await call('setGitCredential', 'git.example.test', 'a-read-only-token', 'x-access-token');
     await call('getGitCredentials');
     await call('deleteGitCredential', 'git.example.test');
-    await call('setIssueToken', 'github.example.test', 'an-issues-token', `${receiverUrl}/api/v3`);
-    await call('setIssueTracking', project.id, false);
-    await call('getIssueConnections');
-    await call('deleteIssueToken', 'github.example.test');
+    await call('setGitHubToken', 'github.example.test', 'a-github-token', `${receiverUrl}/api/v3`);
+    await call('turnOnGitHub', project.id, { issues: false, pull_requests: false });
+    await call('getGitHub');
+    await call('deleteGitHubToken', 'github.example.test');
 
     const push = await call('rotatePushSecret');
     const delivery = JSON.stringify({ ref: 'refs/heads/main', repository: { clone_url: 'https://github.com/someone/elsewhere.git', html_url: 'https://github.com/someone/elsewhere' } });
@@ -363,6 +364,10 @@ describe('the dashboard\'s API client against the real server', () => {
     await call('askForFix', sql.id, fault.finding_id);
     for (let i = 0; (await call('getOpportunity', sql.id)).fixes?.asked[0]?.state === 'writing' && i < 200; i++) await new Promise((r) => setTimeout(r, 100));
     expect((await api.getOpportunity(sql.id)).fixes?.asked[0]).toMatchObject({ finding_id: fault.finding_id, state: 'written', fix: { proven: true } });
+    // Opened before, it is what the button's request answers; opening one is the server's own test (fix-pull-request.test.ts)
+    const [[fixKey, kept]] = await store.entries<object>('fixes') as [[string, object]];
+    await store.set('fixes', fixKey, { ...kept, pullRequest: { number: 7, url: 'https://github.com/org/app/pull/7', branch: 'recurrsive/x', into: 'main', opened_by: 'ana', opened_at: new Date().toISOString() } });
+    expect((await call('openPullRequest', sql.id, fault.finding_id)).pull_request).toMatchObject({ number: 7, into: 'main' });
     setProjectScope(null);
 
     await call('takeBackup');

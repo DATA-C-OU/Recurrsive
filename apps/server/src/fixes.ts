@@ -7,8 +7,9 @@
  * asked, on a copy, whether what it wrote settles the case. The rules take
  * what an analysis takes, so they are asked between two analyses; the model's
  * writing holds nothing up. What came of it is kept with the finding, until
- * another is asked for or the finding is gone, and nothing is changed in the
- * repository: the change is a person's to make.
+ * another is asked for or the finding is gone. Nothing is changed in the
+ * repository by it: the change is a person's to make, or to have opened as a
+ * pull request where an admin allowed that for the project.
  */
 
 import { copyFile, mkdir } from 'node:fs/promises';
@@ -20,7 +21,11 @@ import { isClosed, ruleOf, type OpportunityCase, type OpportunityCases } from '@
 import { llmFromEnvironment, TokenBudgetSpentError, whyNoFix, whyNoFixOf, withTokenBudget, writeFix, type FixStage, type LLMAdapter, type Looked, type WrittenFix } from '@recurrsive/reasoning';
 import { inBackground } from './background.js';
 import { filesAt, removeClone } from './checkout.js';
+import { disclosedPrivately, gitHubRepositoryOf, lookAt } from './connections/github.js';
+import { linkOf } from './connections/issues.js';
+import { isAllowed, nameOf, openPullRequest, type PullRequest } from './connections/pull-requests.js';
 import { emit } from './events/bus.js';
+import { pullRequestOf } from './fix-pull-request.js';
 import type { RulesAsked } from './fix-worker.js';
 import { HttpError } from './http-error.js';
 import { INSTANCE } from './instance.js';
@@ -52,6 +57,8 @@ interface KeptFix {
   /** Why it could not be written. */
   why: string | null;
   fix: WrittenFix | null;
+  /** The pull request it was opened as; absent until it was. */
+  pullRequest?: PullRequest;
   /** The server process that writes it (instance.ts). */
   instance: string;
 }
@@ -72,6 +79,8 @@ export interface FixAsked {
   outdated: boolean;
   /** Other proven fixes kept for this project that are written against the same lines: once one is made, the others no longer go in. */
   meets: FixMet[];
+  /** The pull request it was opened as; null when it was not. */
+  pull_request: PullRequest | null;
 }
 
 /** Another fix written against lines this one is written against. */
@@ -90,6 +99,18 @@ export interface OpportunityFixes {
   refused_of: Record<string, string>;
   /** Those asked for: the last of each finding, the most severe case's first. */
   asked: FixAsked[];
+  /** Whether a proven one can be opened as a pull request; null where the project's repository is not on GitHub. */
+  pull_requests: PullRequestsHere | null;
+}
+
+/** Whether a proven fix of an opportunity can be opened as a pull request, and where. */
+export interface PullRequestsHere {
+  /** `owner/name`. */
+  repository: string;
+  /** Why not; null when it can. */
+  refused: string | null;
+  /** `PULL_REQUESTS_OFF` where an admin has not allowed it, `CLOSED` for a closed opportunity. */
+  code: 'PULL_REQUESTS_OFF' | 'CLOSED' | null;
 }
 
 /** One being written: at what it is, and what ends it. */
@@ -106,7 +127,7 @@ const keyOf = (project: string, finding: string): string => `${project}:${findin
 function asRead(kept: KeptFix, commit: string | null | undefined, meets: FixMet[] = []): FixAsked {
   return {
     finding_id: kept.finding, state: kept.state, stage: underWay.get(keyOf(kept.project, kept.finding))?.stage ?? null,
-    asked_by: kept.askedBy.name, asked_at: kept.askedAt, why: kept.why, fix: kept.fix && { ...kept.fix, seen: kept.fix.seen ?? [] }, outdated: kept.fix !== null && kept.fix.commit !== commit, meets,
+    asked_by: kept.askedBy.name, asked_at: kept.askedAt, why: kept.why, fix: kept.fix && { ...kept.fix, seen: kept.fix.seen ?? [] }, outdated: kept.fix !== null && kept.fix.commit !== commit, meets, pull_request: kept.pullRequest ?? null,
   };
 }
 
@@ -132,6 +153,16 @@ function refusalOf(project: ProjectRecord | null, commit: string | null | undefi
   return null;
 }
 
+/** Whether a proven fix of it can be opened as a pull request, as far as that is known without asking GitHub. */
+async function pullRequestsHere(project: ProjectRecord | null, opportunity: Pick<Opportunity, 'status'>): Promise<PullRequestsHere | null> {
+  const repository = project ? gitHubRepositoryOf(project.repository) : null;
+  if (!project || !repository) return null;
+  const not = !(await isAllowed(project.id)) ? { refused: `Pull requests are not turned on for ${project.name}: an admin does it under Integrations, GitHub.`, code: 'PULL_REQUESTS_OFF' as const }
+    : isClosed(opportunity) ? { refused: 'It is closed: reopen it to open a pull request.', code: 'CLOSED' as const }
+      : { refused: null, code: null };
+  return { repository: nameOf(repository), ...not };
+}
+
 /** What is said of fixes on an opportunity's page. */
 export async function fixesOf(project: ProjectRecord | null, commit: string | null | undefined, opportunity: Opportunity, its: Pick<OpportunityCases, 'steps' | 'cases'>, titleOf: (id: string) => string | undefined): Promise<OpportunityFixes> {
   const refused = refusalOf(project, commit, llmFromEnvironment() !== null, opportunity, its)?.why ?? null;
@@ -141,6 +172,7 @@ export async function fixesOf(project: ProjectRecord | null, commit: string | nu
     refused,
     refused_of: Object.fromEntries(refused === null ? its.cases.flatMap((c) => { const why = whyNoFixOf(c); return why ? [[c.finding_id, why]] : []; }) : []),
     asked: its.cases.flatMap((c) => { const k = byFinding.get(c.finding_id); return k ? [asRead(k, commit, metBy(k, kept, titleOf))] : []; }),
+    pull_requests: await pullRequestsHere(project, opportunity),
   };
 }
 
@@ -244,6 +276,58 @@ async function written({ project, commit, opportunity, case: its }: { project: P
   } finally {
     await removeClone(dir);
   }
+}
+
+/** Pull requests being opened, by the fix each is of: pressed twice, one is opened. */
+const opening = new Map<string, Promise<KeptFix>>();
+
+/**
+ * Open the proven fix of a case as a pull request, where an admin allowed it.
+ * One that was opened already is the answer. It takes the opportunity on:
+ * one nobody had decided on is accepted.
+ *
+ * @throws {HttpError} 404 UNKNOWN_FIX; 409 NOT_PROVEN, REDACTED, PULL_REQUESTS_OFF, CLOSED, NOT_ON_GITHUB or PUBLIC_REPOSITORY; and what GitHub refuses.
+ */
+export async function openFix({ project, state, opportunity, its, finding, person }: FixRequest & { finding: string }): Promise<{ asked: FixAsked; isNew: boolean }> {
+  const theCase = its.cases.find((c) => c.finding_id === finding);
+  const kept = project && theCase ? await store.get<KeptFix>(FIXES, keyOf(project.id, finding)) : undefined;
+  if (!project || !theCase || kept?.opportunity !== opportunity.id) throw new HttpError(404, `No fix was written of finding "${finding}" in this opportunity.`, 'UNKNOWN_FIX');
+  const { commit } = await state.codeSource();
+  if (kept.pullRequest) return { asked: asRead(kept, commit), isNew: false };
+  const { fix } = kept;
+  if (!fix?.proven) throw new HttpError(409, 'Only a fix the rules proved is opened as a pull request.', 'NOT_PROVEN');
+  if (!fix.applies) throw new HttpError(409, 'A credential stands in the lines it changes, and what is kept of them is redacted: make this change by hand, or with `recurrsive fix` in your clone.', 'REDACTED');
+  const here = await pullRequestsHere(project, opportunity);
+  const repository = gitHubRepositoryOf(project.repository);
+  if (!here || !repository) throw new HttpError(409, `${project.name} is not a repository on a GitHub host.`, 'NOT_ON_GITHUB');
+  if (here.refused !== null) throw new HttpError(409, here.refused, here.code ?? undefined);
+
+  const key = keyOf(project.id, finding);
+  const underWay = opening.get(key);
+  const work = underWay ?? (async (): Promise<KeptFix> => {
+    if (disclosedPrivately(opportunity.category) && (await lookAt(repository, 'pull requests')).public) {
+      throw new HttpError(409, `${nameOf(repository)} is public, and a pull request would show everyone this weakness before the fix is out. Take the patch into a private fork of a security advisory instead.`, 'PUBLIC_REPOSITORY');
+    }
+    const title = state.getAnalysisCache()?.findings?.find((f) => f.id === finding)?.title ?? opportunity.title;
+    const text = pullRequestOf({ project, repository, opportunity, title, case: theCase, fix, issue: await linkOf(project.id, opportunity.id) });
+    const dir = path.join(cloneRoot(), `pull-request-${generateId()}`);
+    try {
+      const root = await filesAt(project.repository, fix.commit, dir);
+      const pullRequest = await openPullRequest(repository, { root, commit: fix.commit, patch: fix.diff, into: project.branch ?? null, ...text }, person.username ?? null);
+      const opened: KeptFix = { ...kept, pullRequest };
+      await store.set<KeptFix>(FIXES, key, opened);
+      return opened;
+    } finally {
+      await removeClone(dir);
+    }
+  })();
+  opening.set(key, work);
+  const opened = await work.finally(() => { if (opening.get(key) === work) opening.delete(key); });
+  if (!underWay) {
+    if (state.getOpportunities().get(opportunity.id)?.status === 'proposed') await state.updateOpportunityStatus(opportunity.id, 'accepted');
+    emit({ type: 'opportunity:fix', timestamp: nowISO(), data: { id: opportunity.id, finding_id: finding, stage: null }, project: { id: project.id, name: project.name } });
+  }
+  return { asked: asRead(opened, commit), isNew: !underWay };
 }
 
 /** Ends every fix being written, of one project or of all: each is kept as failed, with why. */

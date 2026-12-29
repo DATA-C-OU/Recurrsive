@@ -391,7 +391,7 @@ export function readAnswers() {
         if (codes.length === 0 && !(type && shapes.names.get(type) === ERROR)) unread.add(`${key}: its status, ${status.getText()}`);
         for (const code of codes) put(code, kinds, holds, sent && code >= 400 ? codesOf(type, sent, checker) : []);
       }
-      for (const { error, status, code } of made) if (error.name.text === THROWN) status.forEach((of) => put(of, [], undefined, code));
+      for (const { error, status, code } of made) if (isThrown(error, checker)) status.forEach((of) => put(of, [], undefined, code));
       operations[key] = Object.fromEntries([...answered].sort(([a], [b]) => a - b).flatMap(([code, { media, shapes: found, codes }]) => {
         const all = [...found.values()].filter((shape) => code < 400 || !isError(shape));
         // Any operation may fail as the server did not expect: the document says so once
@@ -415,6 +415,15 @@ const ERROR = 'ErrorResponse';
 
 /** The error thrown with the status it is answered with, wherever that is known. */
 const THROWN = 'HttpError';
+
+/** Whether a class of error is that one, or made from it. */
+function isThrown(error, checker) {
+  if (error.name?.text === THROWN) return true;
+  const from = error.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword)?.types[0]?.expression;
+  const symbol = from && checker.getSymbolAtLocation(from);
+  const its = symbol && (symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol).valueDeclaration;
+  return its !== undefined && ts.isClassDeclaration(its) && isThrown(its, checker);
+}
 
 /** Whether an error says no more than every error may: then it is not described again. */
 function isError(shape) {

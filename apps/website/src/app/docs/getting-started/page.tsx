@@ -150,7 +150,8 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
           rest of the project does the same thing, and the rules read it on a copy: it is a fix when the finding is gone, no rule finds anything
           new, every file still parses and every import still leads to a file. The model is told what they refuse and tries again, three times in all; what they still refuse is shown with the reason,
           and not called a fix. You get a patch for <code>git apply</code> and what is left to you. Your repository is not touched, and nothing
-          of it is run, so its tests are yours to run. In a terminal it is <code>recurrsive fix &lt;id&gt;</code>, where <code>--apply</code>{' '}
+          of it is run, so its tests are yours to run. On GitHub, an admin can turn on <em>Pull requests</em> for a project (Integrations,{' '}
+          <em>GitHub</em>): a proven fix then has a button that opens it, on a branch of its own that starts from the commit it was proven on. Nothing is merged. In a terminal it is <code>recurrsive fix &lt;id&gt;</code>, where <code>--apply</code>{' '}
           makes a proven change in your working tree. It is not written where a command makes the fix, or for what the git history judges.
         </p>
         <p>

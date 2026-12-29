@@ -96,7 +96,7 @@ afterAll(async () => {
 describe('a fix asked for on the server', () => {
   it('is written after the answer, proven by the rules, and read on the opportunity with its diff', async () => {
     const before = await page();
-    expect(before.fixes).toEqual({ refused: null, refused_of: {}, asked: [] });
+    expect(before.fixes).toEqual({ refused: null, refused_of: {}, asked: [], pull_requests: null });
     model.says(answer('  const found = await db.query(`SELECT * FROM orders WHERE id = ${req.query.id}`);'), answer(BOUND));
     const res = await ask();
     expect(res.statusCode, res.body).toBe(202);

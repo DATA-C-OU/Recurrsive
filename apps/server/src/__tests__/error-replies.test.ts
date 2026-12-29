@@ -223,10 +223,10 @@ describe('statuses a proxy owns', () => {
     expect(found('reply.status(502).send({ message: "x" });')).toBe(1);
     expect(found('reply.code(504).send({});')).toBe(1);
     expect(found('throw new HttpError(502, "the tracker refused");')).toBe(1);
-    expect(found('throw new IssueTrackingError(504, "x", "TRACKER_UNREACHABLE");')).toBe(1);
+    expect(found('throw new GitHubError(504, "x", "GITHUB_UNREACHABLE");')).toBe(1);
     expect(found('return { statusCode: 502, message: "x" };')).toBe(1);
     expect(found('if (res.status === 502 || res.status === 504) retry();')).toBe(0);
     expect(found('const transient = [502, 503, 504].includes(status);')).toBe(0);
-    expect(found('reply.status(422).send({ code: "TRACKER_REFUSED" });')).toBe(0);
+    expect(found('reply.status(422).send({ code: "GITHUB_REFUSED" });')).toBe(0);
   });
 });

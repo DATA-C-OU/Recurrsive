@@ -258,6 +258,8 @@ export interface FixAsked {
   outdated: boolean;
   /** Other proven fixes written against the same lines: once one is made, the others no longer go in. */
   meets: Array<{ opportunity: string; title: string; finding_id: string; files: string[] }>;
+  /** The pull request it was opened as; null when it was not. */
+  pull_request: { number: number; url: string; branch: string; into: string; opened_by: string | null; opened_at: string } | null;
 }
 
 export interface OpportunityFixes {
@@ -266,6 +268,8 @@ export interface OpportunityFixes {
   /** Why none is written of one of its cases, by its finding. */
   refused_of: Record<string, string>;
   asked: FixAsked[];
+  /** Whether a proven one can be opened as a pull request, and why not; null where the project's repository is not on GitHub. */
+  pull_requests: { repository: string; refused: string | null; code: 'PULL_REQUESTS_OFF' | 'CLOSED' | null } | null;
 }
 
 export interface Opportunity {
@@ -354,6 +358,11 @@ export function getOpportunity(id: string): Promise<OpportunityWithCases> {
 /** `POST /api/v1/opportunities/:id/fix`: have the model write a fix of one case, and the rules prove it. */
 export function askForFix(id: string, finding: string): Promise<FixAsked> {
   return apiFetch<FixAsked>(`/api/v1/opportunities/${seg(id)}/fix`, { method: 'POST', body: { finding_id: finding } });
+}
+
+/** `POST /api/v1/opportunities/:id/fix/pull-request`: open the proven fix of a case in the project's repository on GitHub. */
+export function openPullRequest(id: string, finding: string): Promise<FixAsked> {
+  return apiFetch<FixAsked>(`/api/v1/opportunities/${seg(id)}/fix/pull-request`, { method: 'POST', body: { finding_id: finding } });
 }
 
 /**
