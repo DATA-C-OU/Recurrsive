@@ -4,11 +4,11 @@
  * MCP tool definitions for Recurrsive analysis operations.
  *
  * Provides five tools:
- * - `analyze_project` — Run the full analysis pipeline on a project
- * - `get_opportunities` — List prioritized opportunities
- * - `get_opportunity_detail` — Deep dive into a single opportunity
- * - `query_graph` — Query the knowledge graph
- * - `get_health_score` — Get the system health score
+ * - `analyze_here` — Run the full analysis pipeline on a project
+ * - `list_opportunities_here` — List prioritized opportunities
+ * - `get_opportunity_here` — Deep dive into a single opportunity
+ * - `list_entities_here` — The parts of the code by type or by a word, with how many connections each has
+ * - `get_health_here` — Get the system health score
  *
  * @packageDocumentation
  */
@@ -26,8 +26,8 @@ import { computeHealthIndex, HEALTH_INDEX_EXPLANATION } from '../health.js';
 import { buildReport, labelledStatements, reasoningLines } from '@recurrsive/presentation';
 import { CATEGORY_DIMENSION, describeCoverage, describeHealthSize, evidenceGaps, namedRules, type AnalysisCoverage, type ProductionSignals } from '@recurrsive/engine';
 import { casesOf, CLOSED_STATUSES, describeOutcomes, outcomeLines, type CasesSize } from '@recurrsive/opportunities';
-import { defineTool, onThisMachine, type Toolbox } from '@recurrsive/tools';
-import { noAnalysisResult } from './result.js';
+import { defineTool, errorResult, narrowed, onThisMachine, textResult, type Toolbox } from '@recurrsive/tools';
+import { fromAnalysis } from './result.js';
 import type { ConnectionGroup } from '@recurrsive/graph';
 import { connectionCounts } from './connections.js';
 import { opportunityDetail } from './opportunity-detail.js';
@@ -140,7 +140,7 @@ function entityLines(entity: Entity, connections: readonly ConnectionGroup[]): s
 
 /** What the explanation step did. */
 function explanationLines(e: NonNullable<AnalysisCache['explanations']>): string[] {
-  return ['## Explanations', '', ...reasoningLines(e), 'Read one with get_opportunity_detail.'];
+  return ['## Explanations', '', ...reasoningLines(e), 'Read one with get_opportunity_here.'];
 }
 
 /** The model's brief of the analysis: where to start, likely noise, what drives the health index. */
@@ -244,19 +244,20 @@ function analysisSummary(path: string, cache: AnalysisCache): string {
  * @param box - Where they are put.
  */
 export function registerAnalyzeTools(box: Toolbox): void {
-  // ── analyze_project ────────────────────────────────────────────────────
+  // ── analyze_here ────────────────────────────────────────────────────
 
   defineTool(
     box,
-    'analyze_project',
+    'analyze_here',
     onThisMachine('reads', 'reaches out'),
     'Run the Recurrsive analysis pipeline in this MCP process on a project directory of this machine: ' +
     'extracts code facts, builds the knowledge graph, runs the analyzers and ranks the opportunities. ' +
-    'The other local tools read this run. Nothing leaves this machine unless include_reasoning sends the open ' +
+    'The other local tools read this run, and make it themselves when none was made: ask for it after the code changed, for another directory, ' +
+    'or with an option below. Nothing leaves this machine unless include_reasoning sends the open ' +
     'opportunities (their evidence and a few lines of code at their first locations) to an LLM, metrics_url reads the deployment\'s metrics, ' +
     'or lookup_vulnerabilities (or the project\'s own configuration) sends the names and versions in its lockfiles to osv.dev.',
     {
-      path: z.string().describe('Absolute path to the project directory to analyze'),
+      path: z.string().optional().describe('The project directory to analyze (default: the one analyzed before in this session, or the repository you are in)'),
       analyzers: z
         .array(z.string())
         .optional()
@@ -290,17 +291,14 @@ export function registerAnalyzeTools(box: Toolbox): void {
     },
     async ({ path, analyzers, include_reasoning, metrics_url, lookup_vulnerabilities }) => {
       try {
-        // Initialize if needed or if project changed
-        if (!state.isInitialized() || state.getProjectPath() !== path) {
-          await state.dispose();
-          await state.initialize(path);
-        }
-
-        const cache = await state.runAnalysis(analyzers, include_reasoning ?? false, metrics_url, lookup_vulnerabilities);
-
-        return {
-          content: [{ type: 'text' as const, text: analysisSummary(path, cache) }],
-        };
+        const analysis = await state.analyze({
+          ...(path !== undefined ? { path } : {}),
+          ...(analyzers ? { analyzers } : {}),
+          ...(metrics_url !== undefined ? { metricsUrl: metrics_url } : {}),
+          ...(lookup_vulnerabilities !== undefined ? { lookupVulnerabilities: lookup_vulnerabilities } : {}),
+          reasoning: include_reasoning ?? false,
+        });
+        return textResult(analysisSummary(state.getProjectPath(), analysis));
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return {
@@ -311,11 +309,11 @@ export function registerAnalyzeTools(box: Toolbox): void {
     },
   );
 
-  // ── get_opportunities ──────────────────────────────────────────────────
+  // ── list_opportunities_here ──────────────────────────────────────────────────
 
   defineTool(
     box,
-    'get_opportunities',
+    'list_opportunities_here',
     onThisMachine(),
     'Get prioritized improvement opportunities from the most recent analysis. ' +
     'Opportunities are ranked by priority = the severity weights of their locations × confidence ÷ ' +
@@ -323,15 +321,11 @@ export function registerAnalyzeTools(box: Toolbox): void {
     {
       category: OpportunityCategorySchema.optional().describe('Only opportunities of this category'),
       severity: SeveritySchema.optional().describe('Only opportunities of this severity'),
-      top_n: z.number().int().min(1).optional().describe('Maximum number of opportunities to return (default: 10)'),
+      limit: z.number().int().min(1).optional().describe('Maximum number of opportunities to return (default: 10)'),
       status: OpportunityStatusSchema.optional().describe('Only opportunities in this status'),
     },
-    async ({ category, severity, top_n, status }) => {
+    fromAnalysis(async ({ category, severity, limit: most, status }) => {
       try {
-        if (!state.isInitialized()) {
-          return noAnalysisResult();
-        }
-
         const manager = state.getOpportunities();
 
         // A value outside a filter's vocabulary never reaches here: the tool's schema refuses it
@@ -341,7 +335,7 @@ export function registerAnalyzeTools(box: Toolbox): void {
           ...(status !== undefined ? { status } : {}),
         });
 
-        const limit = top_n ?? 10;
+        const limit = most ?? 10;
         const limited = opportunities.slice(0, limit);
 
         if (limited.length === 0) {
@@ -373,26 +367,22 @@ export function registerAnalyzeTools(box: Toolbox): void {
           isError: true,
         };
       }
-    },
+    }),
   );
 
-  // ── get_opportunity_detail ─────────────────────────────────────────────
+  // ── get_opportunity_here ─────────────────────────────────────────────
 
   defineTool(
     box,
-    'get_opportunity_detail',
+    'get_opportunity_here',
     onThisMachine(),
     'Get the full detail of a specific opportunity: what is wrong case by case with the code at each place, ' +
     'impact assessment, validation plan, and rollback plan.',
     {
       id: z.string().describe('UUID of the opportunity to retrieve'),
     },
-    async ({ id }) => {
+    fromAnalysis(async ({ id }, cache) => {
       try {
-        if (!state.isInitialized()) {
-          return noAnalysisResult();
-        }
-
         const opp = state.getOpportunities().get(id);
         if (!opp) {
           return {
@@ -404,9 +394,8 @@ export function registerAnalyzeTools(box: Toolbox): void {
           };
         }
 
-        const cache = state.getAnalysisCache();
-        const failure = cache?.explanations?.failures?.find((f) => f.opportunity_id === opp.id);
-        const cases = casesOf(opp, cache?.findings ?? [], { kept: cache?.code }, CASES_GIVEN);
+        const failure = cache.explanations?.failures?.find((f) => f.opportunity_id === opp.id);
+        const cases = casesOf(opp, cache.findings, { kept: cache.code }, CASES_GIVEN);
         const detail = opportunityDetail(opp, state.getOpportunities().list(), cases, failure?.error);
 
         return {
@@ -419,96 +408,58 @@ export function registerAnalyzeTools(box: Toolbox): void {
           isError: true,
         };
       }
-    },
+    }),
   );
 
-  // ── query_graph ────────────────────────────────────────────────────────
+  // ── list_entities_here ────────────────────────────────────────────────────────
 
   defineTool(
     box,
-    'query_graph',
+    'list_entities_here',
     onThisMachine(),
-    'Query the Recurrsive knowledge graph: an entity type (file, module, function, class, endpoint, model, ' +
-    'dependency, pipeline, infrastructure_resource) lists those entities with how many connections of each kind they have; any other text ' +
-    'is searched for in entity names, qualified names and descriptions (as search_graph does), the closest matches first.',
+    'The entities of the knowledge graph: files, modules, functions, classes, endpoints, models, dependencies, pipelines, infrastructure. ' +
+    'With `query`, those whose name, path or description contains a term of it, wherever in it and whatever its case ("analysis" finds ' +
+    'runAnalysis), the closest first: a name or a path that is the query comes before names that hold it. Without it, what the most ' +
+    'depends on first. Each with its id and how many connections of each kind it has.',
     {
-      query: z
-        .string()
-        .describe(
-          'An entity type name (e.g. "function", "endpoint", "model") or text to find in entity names, ' +
-          'such as "auth" or "server.ts"',
-        ),
-      entity_type: EntityTypeSchema.optional().describe('List the entities of this type, whatever the query says'),
-      limit: z.number().int().min(1).optional().describe('Maximum results to return (default: 20)'),
+      query: z.string().min(1).optional().describe('Terms separated by spaces; an entity containing any of them is found: "auth", "payment handler", "src/server.ts"'),
+      type: EntityTypeSchema.optional().describe('Only entities of this type'),
+      limit: z.number().int().min(1).max(100).optional().describe('At most this many (default 20)'),
     },
-    async ({ query, entity_type, limit }) => {
+    fromAnalysis(async ({ query, type, limit = 20 }) => {
       try {
-        if (!state.isInitialized()) {
-          return noAnalysisResult();
-        }
-
         const graph = state.getGraph();
-        const maxResults = limit ?? 20;
-
-        // Try to interpret query as an entity type
-        const entityTypeParse = EntityTypeSchema.safeParse(
-          entity_type ?? query.toLowerCase().replace(/\s+/g, '_'),
-        );
-
-        // A type lists its entities; anything else is the graph's own search, as `search_graph` and every other surface
-        const listed = entityTypeParse.success ? await graph.listEntities({ type: entityTypeParse.data, limit: maxResults }) : null;
-        const entities: Entity[] = listed?.data ?? await graph.searchEntities(query, { limit: maxResults });
-
-        if (entities.length === 0) {
-          return {
-            content: [{
-              type: 'text' as const,
-              text: `No entities found matching query: "${query}"`,
-            }],
-          };
-        }
-
-        const output = [
-          `# Graph Query Results`,
+        // The graph's own search and its own listing, as every surface has them
+        const listed = query === undefined ? await graph.listEntities({ ...(type ? { type } : {}), limit }) : null;
+        const entities: Entity[] = listed?.data ?? await graph.searchEntities(query!, { ...(type ? { type } : {}), limit });
+        const asked = narrowed('Entities', type, query === undefined ? undefined : `“${query}”`);
+        if (entities.length === 0) return textResult(`${asked}: none.`);
+        return textResult([
+          `# ${asked}`,
           '',
-          `**Query:** ${query}`,
           `**Results:** ${plural(entities.length, 'entity', 'entities')}${
-            listed ? `${listed.total > entities.length ? ` of ${counted(listed.total)}` : ''}, what the most depends on first` : entities.length === maxResults ? ' (the closest; more may match)' : ''}`,
+            listed ? `${listed.total > entities.length ? ` of ${counted(listed.total)}` : ''}, what the most depends on first` : entities.length === limit ? ' (the closest; more may match)' : ', the closest first'}`,
           '',
           ...(await Promise.all(entities.map(async (e) => entityLines(e, await graph.connections(e.id, { limit: 0 }))))).flat(),
-        ];
-
-        return {
-          content: [{ type: 'text' as const, text: output.join('\n') }],
-        };
+        ].join('\n'));
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        return {
-          content: [{ type: 'text' as const, text: `Graph query failed: ${message}` }],
-          isError: true,
-        };
+        return errorResult(`Could not list the entities: ${error instanceof Error ? error.message : String(error)}`);
       }
-    },
+    }),
   );
 
-  // ── get_health_score ───────────────────────────────────────────────────
+  // ── get_health_here ───────────────────────────────────────────────────
 
   defineTool(
     box,
-    'get_health_score',
+    'get_health_here',
     onThisMachine(),
     'Get the overall health index and each dimension\'s score ' +
     'for the analyzed project. Returns a score from 0–100 with dimension ' +
     'breakdowns and top risks.',
     {},
-    async () => {
+    fromAnalysis(async (_, cache) => {
       try {
-        // A number needs an analysis that finished: one that failed after setup left nothing to score
-        const cache = state.isInitialized() ? state.getAnalysisCache() : null;
-        if (!cache) {
-          return noAnalysisResult();
-        }
-
         const opportunities = state.getOpportunities().list();
         const stats = await state.getGraph().getStats();
         const findings = cache.findings;
@@ -578,6 +529,6 @@ export function registerAnalyzeTools(box: Toolbox): void {
           isError: true,
         };
       }
-    },
+    }),
   );
 }

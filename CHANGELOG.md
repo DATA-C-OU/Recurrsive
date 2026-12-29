@@ -18,6 +18,12 @@ they remain in the git history.
   and output.
 - 56 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
+- An agent's tools have one name for one question: the plain name asks a server,
+  and the same name ending in `_here` works on a directory of this machine
+  (`what_next`, `what_next_here`). 41 tools where there were 43, and both
+  kinds take the same arguments. Every agent reads the names when it connects.
+- An agent's first question on this machine is answered at once: the repository it
+  works in is analyzed then, without a path to give or a tool to call before it.
 - One name, one place and one list for each thing. *Analyses* (under History, and
   `recurrsive analyses`) takes the place of *Compare runs*, *Snapshots*, *Runs and
   findings*, `comparisons` and `analytics`; *Outcomes* is the timeline's events;

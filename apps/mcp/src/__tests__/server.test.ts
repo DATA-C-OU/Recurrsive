@@ -23,22 +23,22 @@ import { ROLE, WHERE } from '@recurrsive/tools/mcp';
 
 /** Tools that run the engine in the MCP process. */
 const LOCAL_TOOLS = [
-  'analyze_project', 'get_opportunities', 'get_opportunity_detail', 'query_graph', 'get_health_score',
-  'map_system', 'list_findings', 'get_entity', 'trace_dependency', 'explain_entity', 'analyze_impact', 'search_graph',
-  'what_next', 'check_gate', 'check_change',
+  'analyze_here', 'list_opportunities_here', 'get_opportunity_here', 'list_entities_here', 'get_health_here',
+  'map_system_here', 'list_findings_here', 'get_entity_here', 'trace_entity_here', 'explain_entity_here',
+  'what_next_here', 'check_gate_here', 'check_change_here',
 ];
 
 /** Tools that call the Recurrsive server's API (exercised in server-backed.test.ts). */
 const SERVER_TOOLS = [
-  'list_projects', 'get_project', 'compare_project_health', 'get_analysis_brief', 'get_inbox', 'get_gate',
-  'list_server_opportunities', 'get_server_opportunity', 'write_fix', 'decide_opportunities', 'undo_decisions',
-  'list_server_findings', 'get_server_health', 'list_server_rules', 'get_server_production',
-  'map_server_project', 'get_server_entity', 'trace_server_entity',
-  'get_timeline', 'compare_analysis_runs',
-  'search_codebase', 'get_audit_events',
-  'export_report',
+  'list_projects', 'get_project', 'compare_projects', 'get_brief', 'what_next', 'check_gate',
+  'list_opportunities', 'get_opportunity', 'write_fix', 'decide_opportunities', 'undo_decisions',
+  'list_findings', 'get_health', 'list_rules', 'get_production',
+  'map_system', 'get_entity', 'trace_entity',
+  'get_timeline', 'compare_analyses',
+  'search', 'list_audit_events',
+  'get_report',
   'start_analysis', 'get_analysis_status',
-  'list_webhooks', 'register_webhook', 'manage_webhook',
+  'list_webhooks', 'add_webhook', 'manage_webhook',
 ];
 
 const LOCAL_RESOURCES = [
@@ -82,6 +82,16 @@ describe('MCP server', () => {
     expect(tools.map((t) => t.name).sort()).toEqual([...LOCAL_TOOLS, ...SERVER_TOOLS].sort());
   });
 
+  it('calls one question by one name: what works on a directory here ends in _here, and a server is asked by the same name without it', async () => {
+    const { tools } = await client.listTools();
+    for (const t of tools) expect(t.name.endsWith('_here'), t.name).toBe(t._meta?.[WHERE] === 'this machine');
+    const byName = new Map(tools.map((t) => [t.name, Object.keys(t.inputSchema.properties ?? {})]));
+    const both = tools.flatMap((t) => { const other = byName.get(t.name.replace(/_here$/, '')); return t.name.endsWith('_here') && other ? [{ name: t.name, here: byName.get(t.name)!, there: other }] : []; });
+    expect(both.length).toBeGreaterThan(8);
+    // And takes what it takes there: an argument that is only here has to be one a server has no use for
+    expect(both.flatMap(({ name, here, there }) => here.filter((arg) => !there.includes(arg)).map((arg) => `${name} ${arg}`))).toEqual([]);
+  });
+
   it('describes every tool and its input', async () => {
     const { tools } = await client.listTools();
     for (const tool of tools) {
@@ -113,7 +123,7 @@ describe('MCP server', () => {
       expect(Boolean(tool._meta?.[ROLE]), tool.name).toBe(SERVER_TOOLS.includes(tool.name));
     }
     expect(Object.fromEntries(tools.filter((t) => nature(t) !== 'reads').map((t) => [t.name, nature(t)]))).toEqual({
-      write_fix: 'writes', decide_opportunities: 'writes', undo_decisions: 'writes', start_analysis: 'writes', register_webhook: 'writes', manage_webhook: 'removes',
+      write_fix: 'writes', decide_opportunities: 'writes', undo_decisions: 'writes', start_analysis: 'writes', add_webhook: 'writes', manage_webhook: 'removes',
     });
   });
 
@@ -129,10 +139,10 @@ describe('MCP server', () => {
   });
 
   it('a filter a tool does not have is refused beside arguments it does take (the report is not answered whole as if filtered)', async () => {
-    const result = await client.callTool({ name: 'export_report', arguments: { format: 'markdown', sections: ['gate'] } });
+    const result = await client.callTool({ name: 'get_report', arguments: { format: 'markdown', sections: ['gate'] } });
     expect(result.isError).toBe(true);
     const text = (result.content as Array<{ text: string }>)[0]!.text;
-    expect(text).toContain('export_report');
+    expect(text).toContain('get_report');
     expect(text).toContain('sections');
   });
 
@@ -146,25 +156,8 @@ describe('MCP server', () => {
     }
   });
 
-  it('every local tool that reads an analysis answers, before any, with one error that says what to do', async () => {
-    // The least each tool's schema accepts: what it would be asked before the assistant has analyzed anything
-    const least: Record<string, Record<string, unknown>> = {
-      get_opportunity_detail: { id: 'x' }, query_graph: { query: 'x' }, get_entity: { entity: 'x' },
-      trace_dependency: { entity: 'x' }, explain_entity: { entity: 'x' }, analyze_impact: { entity: 'x' },
-      search_graph: { query: 'x' },
-    };
-    // check_change judges a repository, not an analysis: before any, it asks for the repository's path
-    const change = await client.callTool({ name: 'check_change', arguments: {} });
-    expect((change.content as Array<{ text: string }>)[0]!.text).toBe('Give the path of the repository to judge (no project is analyzed in this session).');
-    for (const name of LOCAL_TOOLS.filter((t) => t !== 'analyze_project' && t !== 'check_change')) {
-      const result = await client.callTool({ name, arguments: least[name] ?? {} });
-      expect(result.isError, name).toBe(true);
-      expect((result.content as Array<{ text: string }>)[0]!.text, name).toBe('No analysis has been run yet. Use the "analyze_project" tool first.');
-    }
-  });
-
-  it('analyze_project of a directory that does not exist is an error that names it', async () => {
-    const result = await client.callTool({ name: 'analyze_project', arguments: { path: '/nowhere/at/all' } });
+  it('analyze_here of a directory that does not exist is an error that names it', async () => {
+    const result = await client.callTool({ name: 'analyze_here', arguments: { path: '/nowhere/at/all' } });
     expect(result.isError).toBe(true);
     expect((result.content as Array<{ text: string }>)[0]!.text).toContain('/nowhere/at/all');
   });
@@ -177,13 +170,6 @@ describe('MCP server', () => {
     for (const r of [...resources, ...resourceTemplates]) {
       expect(r.mimeType, r.name).toBe('text/markdown');
       expect(r.description?.length ?? 0, r.name).toBeGreaterThan(30);
-    }
-  });
-
-  it('answers the local resources before any analysis with what to do', async () => {
-    for (const uri of LOCAL_RESOURCES) {
-      const { contents } = await client.readResource({ uri });
-      expect((contents[0] as { text: string }).text, uri).toBe('No analysis has been run yet. Use the "analyze_project" tool first.');
     }
   });
 
@@ -202,7 +188,7 @@ describe('MCP server', () => {
       expect(namedIn(messages.map((m) => (m.content.type === 'text' ? m.content.text : '')).join('\n')).filter((name) => !tools.has(name)), prompt.name).toEqual([]);
     }
     const told = client.getInstructions() ?? '';
-    expect(told).toContain('analyze_project first');
+    expect(told).toContain('the first question analyzes the repository you are in');
     expect(namedIn(told).filter((name) => !tools.has(name))).toEqual([]);
   });
 });

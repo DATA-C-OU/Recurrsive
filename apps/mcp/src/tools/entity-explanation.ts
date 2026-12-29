@@ -1,7 +1,7 @@
 /**
  * @module @recurrsive/mcp/tools/entity-explanation
  *
- * What `explain_entity` says about an entity of the knowledge graph: its
+ * What `explain_entity_here` says about an entity of the knowledge graph: its
  * context (what it is and what it is connected to: its own relationships, a
  * kind at a time, each with how many there are and the first of them), then
  * either the model's explanation of that context, validated against it, or,

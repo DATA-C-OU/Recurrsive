@@ -20,7 +20,7 @@ function model(...says: Says[]): Converser & { told: Exchange[] } {
   };
 }
 
-const gate: AnsweringTool = { name: 'get_gate', description: '', input: {}, run: (input) => Promise.resolve({ text: `gate of ${JSON.stringify(input)}` }) };
+const gate: AnsweringTool = { name: 'check_gate', description: '', input: {}, run: (input) => Promise.resolve({ text: `gate of ${JSON.stringify(input)}` }) };
 const calls = (...names: string[]) => names.map((name, at) => ({ id: `c${at}`, name, input: { at } }));
 
 async function ask(converser: Converser, options: Partial<AnswerOptions> = {}) {
@@ -36,7 +36,7 @@ async function ask(converser: Converser, options: Partial<AnswerOptions> = {}) {
 
 describe('an answer', () => {
   it('is what the model says after looking things up, each step told as it happens and each call paid for', async () => {
-    const converser = model({ text: 'Let me see.', calls: calls('get_gate', 'get_gate') }, { text: 'It passes.' });
+    const converser = model({ text: 'Let me see.', calls: calls('check_gate', 'check_gate') }, { text: 'It passes.' });
     const { text, unfinished, tokens, recorded, events, model: by } = await ask(converser);
     expect({ text, unfinished, tokens, recorded, by }).toEqual({ text: 'It passes.', unfinished: null, tokens: 200, recorded: [100, 100], by: 'm' });
     expect(events.map((e) => (e.is === 'text' ? e.piece : e.is))).toEqual(['Let me see.', 'aside', 'step', 'step', 'step_done', 'step_done', 'It passes.']);
@@ -51,7 +51,7 @@ describe('an answer', () => {
     expect(whole.events.map((e) => e.is)).toEqual(['text', 'step', 'step_done']);
 
     // Said with a look-up as well, or beside something that could not be put there, it is not the answer yet
-    const looking = await ask(model({ ...said, calls: calls('propose', 'get_gate') }, { text: 'It passes.' }), { tools: [gate, card] });
+    const looking = await ask(model({ ...said, calls: calls('propose', 'check_gate') }, { text: 'It passes.' }), { tools: [gate, card] });
     expect(looking.text).toBe('It passes.');
     const refused = await ask(model(said, { text: 'It is not there.' }), { tools: [{ ...card, run: () => Promise.reject(new Error('No such opportunity')) }] });
     expect(refused.text).toBe('It is not there.');
@@ -77,7 +77,7 @@ describe('an answer', () => {
   it('never hands the model a credential, nor more of an answer than it can use', async () => {
     const key = ['ghp', 'A'.repeat(36)].join('_');
     const tool: AnsweringTool = { ...gate, run: () => Promise.resolve({ text: `token ${key}\n${'x'.repeat(50_000)}` }) };
-    const converser = model({ calls: calls('get_gate') }, { text: 'Done.' });
+    const converser = model({ calls: calls('check_gate') }, { text: 'Done.' });
     await ask(converser, { tools: [tool] });
     const [read] = (converser.told[1]!.turns.at(-1) as { answers: Array<{ text: string }> }).answers;
     expect(read!.text).not.toContain(key);
@@ -88,13 +88,13 @@ describe('an answer', () => {
   it('says why it is not whole: too long, too many steps, the budget, stopped', async () => {
     expect(await ask(model({ text: 'Half', cut: true }))).toMatchObject({ text: 'Half', unfinished: 'too_long' });
 
-    const restless = model({ calls: calls('get_gate') });
+    const restless = model({ calls: calls('check_gate') });
     expect(await ask(restless, { steps: 2 })).toMatchObject({ unfinished: 'too_many_steps', tokens: 300 });
     // It was told, with the last look-up it may make, to answer
     expect(JSON.stringify(restless.told[2]!.turns.at(-1))).toContain('Answer now from what you have read');
     expect(JSON.stringify(restless.told[1]!.turns.at(-1))).not.toContain('Answer now');
 
-    expect(await ask(model({ calls: calls('get_gate') }), { budget: { tokens: 150, reason: 'spent' } })).toMatchObject({ unfinished: 'budget_spent', tokens: 200, text: '' });
+    expect(await ask(model({ calls: calls('check_gate') }), { budget: { tokens: 150, reason: 'spent' } })).toMatchObject({ unfinished: 'budget_spent', tokens: 200, text: '' });
     const none = model({ text: 'x' });
     expect(await ask(none, { budget: { tokens: 0, reason: 'spent' } })).toMatchObject({ unfinished: 'budget_spent', model: null });
     expect(none.told).toHaveLength(0);

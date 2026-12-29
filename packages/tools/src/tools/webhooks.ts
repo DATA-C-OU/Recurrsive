@@ -2,7 +2,7 @@
  * Webhooks on the Recurrsive server; they are its admins'.
  *
  * - `list_webhooks` — registered webhooks with their delivery counts
- * - `register_webhook` — have the server post what happens to a channel or a system
+ * - `add_webhook` — have the server post what happens to a channel or a system
  * - `manage_webhook` — send a test event to, enable, disable or delete a webhook
  */
 
@@ -39,7 +39,7 @@ export function registerWebhookTools(box: Toolbox): void {
 
   defineTool(
     box,
-    'register_webhook',
+    'add_webhook',
     onServer('admin', 'writes', 'reaches out'),
     'Have the Recurrsive server post what happens to an address: an incoming webhook of Slack, Microsoft Teams, Google ' +
     'Chat or Discord, which gets messages about what somebody has something to do about, or a URL of your own, which gets ' +

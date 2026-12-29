@@ -2,11 +2,11 @@
  * @module @recurrsive/mcp/tools/governance
  *
  * MCP tool definitions for the gate. Local: they work on the analysis run
- * in this process by `analyze_project`.
+ * in this process by `analyze_here`.
  *
- * - `what_next`: what to do now, and why
- * - `check_gate`: whether the project passes its gate as it stands
- * - `check_change`: what a change does, against the branch it started from
+ * - `what_next_here`: what to do now, and why
+ * - `check_gate_here`: whether the project passes its gate as it stands
+ * - `check_change_here`: what a change does, against the branch it started from
  *
  * @packageDocumentation
  */
@@ -16,7 +16,7 @@ import { z } from 'zod';
 import { analyzeChange, describeGateRules, describeGateVerdict, userFactCacheFile, type SideAnalysis } from '@recurrsive/engine';
 import { state } from '../state.js';
 import { defineTool, errorResult, jsonResult, onThisMachine, type Toolbox } from '@recurrsive/tools';
-import { noAnalysisResult } from './result.js';
+import { fromAnalysis, notAnalyzed } from './result.js';
 
 // ---------------------------------------------------------------------------
 // Tool Registration
@@ -28,26 +28,26 @@ import { noAnalysisResult } from './result.js';
  * @param box - Where they are put.
  */
 export function registerGovernanceTools(box: Toolbox): void {
-  // ── what_next ──────────────────────────────────────────────────────────
+  // ── what_next_here ──────────────────────────────────────────────────────────
 
   defineTool(
     box,
-    'what_next',
+    'what_next_here',
     onThisMachine(),
     'What to do now in the analyzed project, and why: `next` is the one thing to do next (what a person or an agent should start with), ' +
     'and `sections` holds every opportunity that asks something, each once, in the first section it fits: came back after a verified fix, ' +
     'fails the gate, needs a decision, accepted, waiting for an analysis; then what is for information, what the latest analysis found fixed, and what is gone ' +
     'without anything showing a fix. Each item says why it stands there, what it asks for (`action`: decide, fix or analyze) and the first ' +
-    'place it was found in. Read the code of one with get_opportunity_detail. The same answer as `recurrsive next` and the dashboard\'s Overview.',
+    'place it was found in. Read the code of one with get_opportunity_here. The same answer as `recurrsive next` and the dashboard\'s Overview.',
     {},
-    async () => (state.isInitialized() ? jsonResult(state.inbox()) : noAnalysisResult()),
+    fromAnalysis(() => jsonResult(state.inbox())),
   );
 
-  // ── check_gate ─────────────────────────────────────────────────────────
+  // ── check_gate_here ─────────────────────────────────────────────────────────
 
   defineTool(
     box,
-    'check_gate',
+    'check_gate_here',
     onThisMachine(),
     'Whether the analyzed project passes its gate as it stands: the verdict `recurrsive analyze --gate` exits with. ' +
     'An open opportunity at or above the failing threshold fails it, one at or above the warning threshold warns; ' +
@@ -55,20 +55,19 @@ export function registerGovernanceTools(box: Toolbox): void {
     'Lists what fails it and what warns, each with what judged it. A fix the next analysis checks clears it, or a suppression written in the repository with its reason; ' +
     'a decision `recurrsive opportunities` recorded in the project\'s directory counts here as it does for `recurrsive gate`.',
     {},
-    async () => {
-      if (!state.isInitialized()) return noAnalysisResult();
+    fromAnalysis(() => {
       const verdict = state.gateVerdict();
       return jsonResult({ summary: describeGateVerdict(verdict), rules_summary: describeGateRules(verdict.in_force), ...verdict });
-    },
+    }),
   );
 
-  // ── check_change ───────────────────────────────────────────────────────
+  // ── check_change_here ───────────────────────────────────────────────────────
 
   // A base commit analyzed by the same rules gives the same findings: kept for the session, so asking again after an edit analyzes only the working tree
   const bases = new Map<string, SideAnalysis>();
   defineTool(
     box,
-    'check_change',
+    'check_change_here',
     onThisMachine(),
     'What the working tree\'s change does against its base, before it lands: the findings it introduces (a new one, more places of one, or a place made more severe, such as a new route into an old command; each judged by the project\'s gate: ' +
     'fails or warns, with the code at the places the change wrote or leads a request to, and how to fix it), fixes and suppresses, as `recurrsive change` says it. Ask it after editing code to learn whether the edit fixed ' +
@@ -76,18 +75,20 @@ export function registerGovernanceTools(box: Toolbox): void {
     '(default: where HEAD leaves the default branch); rules that read the git history are not judged on a change. A finding its rule ' +
     'could no longer judge is said apart, never counted as fixed.',
     {
-      path: z.string().optional().describe('A directory in a git repository (default: the analyzed project)'),
+      path: z.string().optional().describe('A directory in a git repository (default: the one analyzed before in this session, or the repository you are in)'),
       base: z.string().optional().describe('Branch, tag or commit to judge the change against'),
     },
     async ({ path: dir, base }) => {
-      const root = dir ?? (state.isInitialized() ? state.getProjectPath() : undefined);
-      if (!root) {
-        return errorResult('Give the path of the repository to judge (no project is analyzed in this session).');
+      let root: string;
+      try {
+        root = dir === undefined ? state.directory() : path.resolve(dir);
+      } catch (error) {
+        return errorResult(notAnalyzed(error));
       }
       try {
-        const report = await analyzeChange(path.resolve(root), {
+        const report = await analyzeChange(root, {
           ...(base ? { base } : {}),
-          analyze: { factCacheFile: userFactCacheFile(path.resolve(root)) },
+          analyze: { factCacheFile: userFactCacheFile(root) },
           cache: { read: async (key) => bases.get(key), write: async (key, value) => void bases.set(key, value) },
         });
         return jsonResult(report);

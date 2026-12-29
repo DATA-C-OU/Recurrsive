@@ -801,7 +801,7 @@ its own advice fails the build. What was checked is written as the change
 from the one to the other (`packages/analyzers/src/examples/written.ts`,
 `RuleExample` in core) and is what every surface draws: a rule's page on the
 website, the dashboard's Rules page and an opportunity's *How to fix it*,
-`recurrsive rules`, `GET /api/v1/rules/:id`, MCP's `list_server_rules`, and
+`recurrsive rules`, `GET /api/v1/rules/:id`, MCP's `list_rules`, and
 the help of the rule in a SARIF file, which code scanning shows beside an
 alert. An example decides nothing, so it is no part of the engine's version.
 
@@ -1070,8 +1070,8 @@ One primitive answers "may this project be said to pass?" on every surface:
   not have gates nothing, and is said in `notes`.
 - Where it is asked: `analyze --gate` and `recurrsive gate` (exit code 2),
   `GET /api/v1/gate` (the stored rules over the opportunities as they are
-  now, so a decision changes the answer at once), MCP's `check_gate` and
-  `get_gate`, the project's Overview (what fails it is the inbox's first section), and the "Gate" part of the one report.
+  now, so a decision changes the answer at once), MCP's `check_gate_here` and
+  `check_gate`, the project's Overview (what fails it is the inbox's first section), and the "Gate" part of the one report.
   Each says the verdict and the rules in the same two sentences
   (`describeGateVerdict`, `describeGateRules`).
 
@@ -1081,8 +1081,8 @@ One primitive answers "may this project be said to pass?" on every surface:
 a pure function of the opportunities, the gate's failing hits, when the latest
 analysis started and the code kept with it. `projectInbox`
 (`engine/src/inbox.ts`) asks the gate and adds its verdict, and the project's
-Overview (`GET /api/v1/inbox`), `recurrsive next` and MCP (`what_next`,
-`get_inbox`) print what it returns.
+Overview (`GET /api/v1/inbox`), `recurrsive next` and MCP (`what_next_here`,
+`what_next`) print what it returns.
 
 - The sections are a list in the order they are worth a person's time
   (`INBOX_SECTIONS`), and an opportunity is in the first that fits it, so it is

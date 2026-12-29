@@ -38,7 +38,7 @@ export type AskEvent =
   | { is: 'done'; message: AnswerMessage };
 
 /** What the assistant is not given: an address that lets anyone post, and a secret, do not go through a conversation. */
-const LEFT_OUT: ReadonlySet<string> = new Set(['register_webhook']);
+const LEFT_OUT: ReadonlySet<string> = new Set(['add_webhook']);
 
 /** Earlier questions and answers the model reads, at most, the latest. */
 const REMEMBERED = 12;

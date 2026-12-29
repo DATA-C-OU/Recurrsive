@@ -97,14 +97,14 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
           written in the repository with its reason (a <code>recurrsive-ignore</code> comment, or a line of{' '}
           <code>.recurrsiveignore</code>). A decision recorded with <code>recurrsive opportunities --reject</code> stays in the checkout
           it was made in, so CI does not have it; a decision made on a server is everyone&apos;s. <code>recurrsive gate</code> gives the verdict for the latest analysis, and the dashboard&apos;s Overview,
-          the API (<code>GET /api/v1/gate</code>) and MCP (<code>check_gate</code>) give the same one.
+          the API (<code>GET /api/v1/gate</code>) and MCP (<code>check_gate_here</code>) give the same one.
         </p>
         <p>
           With <code>base</code>, the job judges what the pull request does rather than the repository as it stands: the base and the
           head are analyzed by the same rules, the job&apos;s summary shows each finding the change introduces with its code and its fix, lists those it fixes and suppresses,
           and <code>gate: true</code> fails it only on a finding the change introduces at or above the failing threshold, so older
           findings do not block it. The same answer comes from <code>recurrsive change</code> before a push and from MCP&apos;s{' '}
-          <code>check_change</code> for a coding agent between two edits.
+          <code>check_change_here</code> for a coding agent between two edits.
         </p>
         <p>
           A repository states its own thresholds under <code>gate</code> in its configuration, committed with the code. The most

@@ -2,10 +2,10 @@
  * What the latest analysis of a project found on the Recurrsive server, the
  * health it leaves, the rules it asked and what production measures.
  *
- * - `list_server_findings` — the findings, by severity, kind, rule or where
- * - `get_server_health` — the health index, each dimension and why
- * - `list_server_rules` — what the analysis checks, and one rule in full
- * - `get_server_production` — the metrics read from production: alerts, AI spend
+ * - `list_findings` — the findings, by severity, kind, rule or where
+ * - `get_health` — the health index, each dimension and why
+ * - `list_rules` — what the analysis checks, and one rule in full
+ * - `get_production` — the metrics read from production: alerts, AI spend
  */
 
 import { z } from 'zod';
@@ -48,7 +48,7 @@ const inShort = ({ id, title, severity, category, languages, enabled, found }: S
 export function registerFindingTools(box: Toolbox): void {
   defineTool(
     box,
-    'list_server_findings',
+    'list_findings',
     ofProject('viewer'),
     'List what the latest analysis of a project on the Recurrsive server found, the most severe first: each finding with its ' +
     'rule, what it says and where. A finding is one rule at one place; the findings of a rule are one opportunity, which is ' +
@@ -58,7 +58,8 @@ export function registerFindingTools(box: Toolbox): void {
       severity: SeveritySchema.optional().describe('Only findings of this severity'),
       category: OpportunityCategorySchema.optional().describe('Only findings of this category'),
       dimension: z.enum(HEALTH_DIMENSIONS).optional().describe('Only the findings a health dimension\'s score is computed from'),
-      rule: z.string().min(1).max(100).optional().describe('Only the findings of this rule, by its id (from list_server_rules, or an opportunity\'s tags)'),
+      analyzer: z.string().min(1).max(100).optional().describe('Only the findings of this analyzer, by its id (from list_rules)'),
+      rule: z.string().min(1).max(100).optional().describe('Only the findings of this rule, by its id (from list_rules, or an opportunity\'s tags)'),
       path: z.string().min(1).max(500).optional().describe('Only findings with a place whose path contains this text: a file ("src/billing/invoice.ts") or a directory ("src/billing")'),
       limit: z.number().int().min(1).max(200).optional().describe('At most this many (default 20)'),
     },
@@ -72,12 +73,12 @@ export function registerFindingTools(box: Toolbox): void {
         return apiErrorResult(error, 'list the server\'s findings');
       }
     },
-    ({ severity, category, dimension, rule, path }) => narrowed('Findings', severity, category, dimension, rule, path),
+    ({ severity, category, dimension, analyzer, rule, path }) => narrowed('Findings', severity, category, dimension, analyzer, rule, path),
   );
 
   defineTool(
     box,
-    'get_server_health',
+    'get_health',
     ofProject('viewer'),
     'Get the health of a project on the Recurrsive server as its latest analysis left it: the index from 0 to 100 and the one ' +
     'formula it is computed by, how it changed since the analysis before, each dimension\'s score (null when none of its rules ' +
@@ -96,7 +97,7 @@ export function registerFindingTools(box: Toolbox): void {
 
   defineTool(
     box,
-    'list_server_rules',
+    'list_rules',
     onServer('viewer'),
     'List the rules the Recurrsive server\'s analyses ask of code: each with what it finds, its severity, the languages it reads, ' +
     'whether it is on, and in which projects it found something. With `rule`, that one in full: how sure it is and from what, ' +
@@ -122,7 +123,7 @@ export function registerFindingTools(box: Toolbox): void {
 
   defineTool(
     box,
-    'get_server_production',
+    'get_production',
     ofProject('viewer'),
     'Get what the Recurrsive server last read from a project\'s production metrics: the alerts and which of them fire, the AI ' +
     'spend its service measured over 24 hours, when that was, and why a read failed. `source` is null for a project connected to no metrics.',

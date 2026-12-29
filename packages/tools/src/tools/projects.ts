@@ -4,10 +4,10 @@
  *
  * - `list_projects` — every project with where it stands, first the one that needs someone most
  * - `get_project` — one project by ID or slug
- * - `compare_project_health` — projects ranked by their latest health score
- * - `get_analysis_brief` — the model's brief of a project's latest analysis
- * - `get_inbox` — what to do now in a project, and why
- * - `get_gate` — whether a project passes its gate as it stands
+ * - `compare_projects` — projects ranked by their latest health score
+ * - `get_brief` — the model's brief of a project's latest analysis
+ * - `what_next` — what to do now in a project, and why
+ * - `check_gate` — whether a project passes its gate as it stands
  */
 
 import { z } from 'zod';
@@ -64,7 +64,7 @@ export function registerProjectTools(box: Toolbox): void {
 
   defineTool(
     box,
-    'compare_project_health',
+    'compare_projects',
     onServer('viewer'),
     'Rank the projects on the Recurrsive server by the health score of their latest analysis (best first; projects ' +
     'not yet analyzed come last with a null score), with the average over the analyzed projects.',
@@ -87,7 +87,7 @@ export function registerProjectTools(box: Toolbox): void {
 
   defineTool(
     box,
-    'get_analysis_brief',
+    'get_brief',
     ofProject('viewer'),
     'Read from the Recurrsive server: the brief of a project\'s latest analysis: where ' +
     'to start and why, which open opportunities look like noise here, and what drives the health index. Written by a ' +
@@ -108,7 +108,7 @@ export function registerProjectTools(box: Toolbox): void {
 
   defineTool(
     box,
-    'get_inbox',
+    'what_next',
     ofProject('viewer'),
     'Read from the Recurrsive server: what to do now in a project, and why. ' +
     '`next` is the one thing to do next; `sections` holds every opportunity that asks something, each once, in the first section it fits ' +
@@ -127,7 +127,7 @@ export function registerProjectTools(box: Toolbox): void {
 
   defineTool(
     box,
-    'get_gate',
+    'check_gate',
     ofProject('viewer'),
     'Read from the Recurrsive server: whether a project passes its gate as it stands. ' +
     'Its open opportunities, with the decisions recorded on the server, are judged by the rules in force at its latest analysis: ' +

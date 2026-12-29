@@ -10,6 +10,7 @@
  * @packageDocumentation
  */
 
+import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '@recurrsive/graph';
 import { OpportunityManager, rankOpportunities, reconcileOpportunities, type Outcome } from '@recurrsive/opportunities';
@@ -72,6 +73,26 @@ export interface AnalysisCache {
   code: KeptCode;
 }
 
+/** Whether a directory is in a git repository: it, or one above it, holds `.git` (a file, in a worktree or a submodule). */
+function inRepository(directory: string): boolean {
+  const above = path.dirname(directory);
+  return existsSync(path.join(directory, '.git')) || (above !== directory && inRepository(above));
+}
+
+/** What an analysis is asked: of which directory, and how. */
+export interface AnalysisAsked {
+  /** The directory; left out, the one these tools work in (`ServerState.directory`). */
+  path?: string;
+  /** The analyzers to run (default: all). */
+  analyzers?: string[];
+  /** Whether a model explains the opportunities and writes the brief. */
+  reasoning?: boolean;
+  /** The deployment's Prometheus metrics, read first (token from RECURRSIVE_METRICS_TOKEN). */
+  metricsUrl?: string;
+  /** Ask osv.dev about what the lockfiles install; left out, the project's configuration decides. */
+  lookupVulnerabilities?: boolean;
+}
+
 // ---------------------------------------------------------------------------
 // ServerState
 // ---------------------------------------------------------------------------
@@ -88,6 +109,52 @@ export class ServerState {
   private projectPath: string | null = null;
   private projectInfo: ProjectInfo | null = null;
   private analysisCache: AnalysisCache | null = null;
+  /** The analysis being made, which every question asked meanwhile waits for. */
+  private underway: Promise<AnalysisCache> | null = null;
+
+  /** @param startedIn - The directory the program was started in: an agent starts it where it works. */
+  constructor(private readonly startedIn: string = process.cwd()) {}
+
+  /**
+   * The directory these tools work in when none is named: the one analyzed in this session, else the one the
+   * program was started in when that is in a git repository. An agent's program can also start in a home directory
+   * or at the root of the disk, which nobody means by "here": then a path is asked for.
+   */
+  directory(): string {
+    if (this.isInitialized()) return this.projectPath!;
+    if (!inRepository(this.startedIn)) throw new Error(`Give the path of the project: this program was started in ${this.startedIn}, which is not in a git repository.`);
+    return this.startedIn;
+  }
+
+  /** Analyze a directory. One analysis is made at a time: what is asked meanwhile waits for it and reads it. */
+  analyze(asked: AnalysisAsked = {}): Promise<AnalysisCache> {
+    const before = this.underway;
+    const run = (async () => {
+      await before?.catch(() => undefined); // its own caller is told how it failed
+      const directory = asked.path === undefined ? this.directory() : path.resolve(asked.path);
+      if (!this.isInitialized() || this.projectPath !== directory) {
+        await this.dispose();
+        await this.initialize(directory);
+      }
+      return this.runAnalysis(asked.analyzers, asked.reasoning, asked.metricsUrl, asked.lookupVulnerabilities);
+    })();
+    this.underway = run;
+    const over = (): void => { if (this.underway === run) this.underway = null; };
+    run.then(over, over);
+    return run;
+  }
+
+  /**
+   * The analysis a question is answered from: the one being made, the latest of this session, or, before any, one
+   * made now of the directory these tools work in. That one was not asked for by name, so it sends nothing out:
+   * the vulnerability lookup a project's configuration turns on waits for `analyze_here`.
+   */
+  async analyzed(): Promise<AnalysisCache> {
+    const underway = this.underway;
+    // One that fails leaves the analysis before it standing
+    if (underway) return underway.catch((error: unknown) => { if (this.isInitialized()) return this.analysisCache!; throw error; });
+    return this.isInitialized() ? this.analysisCache! : this.analyze({ lookupVulnerabilities: false });
+  }
 
   /**
    * Initialize the server state for a given project directory.
@@ -373,7 +440,7 @@ export class ServerState {
   private assertInitialized(): void {
     if (!this.isOpen()) {
       throw new Error(
-        'Server not initialized. Run the "analyze_project" tool first ' +
+        'Server not initialized. Run the "analyze_here" tool first ' +
         'with a project path to initialize the server.',
       );
     }

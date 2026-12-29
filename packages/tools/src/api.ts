@@ -27,7 +27,7 @@ const REMEDY = {
   name: (as: Asker): string => `Pass \`project\`, an id or slug from list_projects${as === 'person' ? '' : ' (or set RECURRSIVE_PROJECT in the MCP server\'s environment to one)'}.`,
   analyze: (as: Asker): string =>
     'Run an analysis on the server first: start_analysis asks for one (or the dashboard\'s Analyze button does), then try ' +
-    `again once get_analysis_status says it is complete.${as === 'person' ? '' : ' The analyze_project tool analyzes in this MCP process only and does not change the server.'}`,
+    `again once get_analysis_status says it is complete.${as === 'person' ? '' : ' The analyze_here tool analyzes in this MCP process only and does not change the server.'}`,
   signIn(as: Asker): string {
     if (as === 'person') return 'The session is over: sign in again.';
     if (as === 'none') {

@@ -163,7 +163,7 @@ when nothing asks for anything; `open` is how many do. `gate` is the verdict
 in a sentence, with `not_judged`: why it fails beyond the opportunities (an
 analyzer that failed, source nothing could read, rules that could not be
 read), which no decision clears. A decision moves an opportunity at once. The
-project's Overview, `recurrsive next` and MCP (`get_inbox`; `what_next` for a
+project's Overview, `recurrsive next` and MCP (`what_next`; `what_next_here` for a
 local analysis) give the same answer.
 
 The gate: `GET /api/v1/gate` answers whether the project passes its gate as it
@@ -211,7 +211,7 @@ scores `null`, "not measured", never 100. A dimension's score is computed from
 the findings in the categories it covers, and `GET /api/v1/findings?dimension=<dimension>`
 lists exactly those (an unknown dimension is a `400` that names the known ones). A listing of findings is
 asked by one filter on every surface (`findingsWhere` in `@recurrsive/engine`; the CLI's `findings` and MCP's
-`list_findings` take the same names): `severity`, `category`, `dimension`, `analyzer`, `rule` (a rule's ID: the
+`list_findings_here` take the same names): `severity`, `category`, `dimension`, `analyzer`, `rule` (a rule's ID: the
 findings its opportunity is made of) and `path` (a text the path of one of a finding's places contains, letter
 case aside: `src/billing` is a directory, `invoice.ts` a file wherever it lies). `GET /api/v1/findings/summary`
 takes the same filter and answers what a listing asked by it counts: `total`, how many it holds, and `by_severity`,
@@ -282,7 +282,7 @@ analysis gives the same text; JSON is the report's object (`report: "recurrsive-
 supported ones, before anything else.
 
 This route is the one way a report leaves the server: the dashboard's downloads, the CLI
-(`recurrsive projects report <project> --format <format>`) and MCP (`export_report`) call it, and a
+(`recurrsive projects report <project> --format <format>`) and MCP (`get_report`) call it, and a
 schedule's files are the same report. A table for a spreadsheet (CSV) is not among its formats.
 
 The knowledge graph: `GET /api/v1/graph/entities` lists a page (`limit`,
@@ -311,7 +311,7 @@ their titles, their texts and the files they are in, or an id, whole or its
 first part. Each result has its `type`, `id`, `name`, `place`, what holds the
 query (`match`), and its `severity`, its `status` (an opportunity's; a closed
 one comes just after its equals) or its `entity_type`. The CLI (`search`, `graph --search`) and MCP
-(`search_graph`, `query_graph`) call the same function on a local graph.
+(`list_entities_here`) calls the same function on a local graph.
 `GET /api/v1/graph/entities/:id/neighbors?depth=1..3` (default 1) gives the
 entities within that many hops, each once with its distance (`hops`), nearest
 first, and the relationships between them: at most 500 entities and 5,000

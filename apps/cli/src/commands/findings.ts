@@ -4,7 +4,7 @@
  * `recurrsive findings` — what the rules found in the latest analysis, asked
  * by how severe, category, health dimension, rule or where.
  *
- * The same listing the dashboard's Findings page and MCP's `list_findings`
+ * The same listing the dashboard's Findings page and MCP's `list_findings_here`
  * give, by the one filter and in the one order every surface lists findings
  * (`findingsWhere` in @recurrsive/engine). A rule's findings stand under its
  * name once, each with its places; asked where, with its places there.

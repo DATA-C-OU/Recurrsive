@@ -210,11 +210,11 @@ describe('before the server has analyzed anything', () => {
     expect(isError).toBe(true);
     expect(text).toContain(`The Recurrsive server at ${apiUrl} has no analysis yet (HTTP 404 NO_ANALYSIS)`);
     expect(text).toContain('Run an analysis on the server first');
-    expect(text).toContain('analyze_project tool analyzes in this MCP process only');
+    expect(text).toContain('analyze_here tool analyzes in this MCP process only');
   });
 
-  it('export_report and compare_analysis_runs say the same', async () => {
-    for (const [name, args] of [['export_report', { format: 'markdown' }], ['compare_analysis_runs', {}]] as const) {
+  it('get_report and compare_analyses say the same', async () => {
+    for (const [name, args] of [['get_report', { format: 'markdown' }], ['compare_analyses', {}]] as const) {
       const { text, isError } = await callTool(name, args);
       expect(isError, name).toBe(true);
       expect(text, name).toContain('NO_ANALYSIS');
@@ -272,7 +272,7 @@ describe('configuration and credential errors', () => {
 
   it('an API key wins over a session token, and a trailing slash in the URL is ignored', async () => {
     const viewer = viewerToken;
-    const result = await withEnv({ RECURRSIVE_API_TOKEN: viewer, RECURRSIVE_API_URL: `${apiUrl}/` }, () => callTool('get_audit_events', { limit: 1 }));
+    const result = await withEnv({ RECURRSIVE_API_TOKEN: viewer, RECURRSIVE_API_URL: `${apiUrl}/` }, () => callTool('list_audit_events', { limit: 1 }));
     expect(result.isError, result.text).toBe(false);
   });
 
@@ -280,7 +280,7 @@ describe('configuration and credential errors', () => {
     const viewer = viewerToken;
     await withEnv({ RECURRSIVE_API_KEY: undefined, RECURRSIVE_API_TOKEN: viewer }, async () => {
       expect(await toolJson('list_projects')).toEqual({ projects: [], total: 0 });
-      const { text, isError } = await callTool('get_audit_events');
+      const { text, isError } = await callTool('list_audit_events');
       expect(isError).toBe(true);
       expect(text).toContain('Permission denied (HTTP 403: This action requires the admin role)');
       expect(text).toContain('The credentials in RECURRSIVE_API_TOKEN belong to a role that may not do this');
@@ -320,8 +320,8 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
       ['asksOutside', 'branch', 'commit', 'commitsUrl', 'createdAt', 'description', 'engineChanged', 'engineVersion', 'frameworks', 'healthScore', 'id', 'language', 'lastAnalysis', 'lastFailure', 'look', 'name', 'repository', 'slug', 'standing', 'staysCurrent', 'updatedAt'],
     );
     // Where it stands is what its own inbox and gate say
-    const inbox = await toolJson('get_inbox');
-    expect(result.projects[0].standing).toMatchObject({ open: inbox.open, next: { id: inbox.next.id }, gate: { verdict: (await toolJson('get_gate')).verdict } });
+    const inbox = await toolJson('what_next');
+    expect(result.projects[0].standing).toMatchObject({ open: inbox.open, next: { id: inbox.next.id }, gate: { verdict: (await toolJson('check_gate')).verdict } });
   });
 
   it('get_project returns one project by its ID or its slug; an unknown one is a clear 404', async () => {
@@ -333,8 +333,8 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(text).toBe('Error: could not get project no-such-project. Not found (HTTP 404: Project not found).');
   });
 
-  it('get_gate gives the server\'s verdict for the project: its open opportunities judged by the rules in force', async () => {
-    const gate = await toolJson('get_gate');
+  it('check_gate gives the server\'s verdict for the project: its open opportunities judged by the rules in force', async () => {
+    const gate = await toolJson('check_gate');
     const direct = await (await fetch(`${apiUrl}/api/v1/gate`, { headers: adminAuth })).json() as { data: unknown };
     expect(gate).toEqual(direct.data);
     expect(gate.verdict).toBe('fail');
@@ -343,8 +343,8 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(gate.failing.length).toBeGreaterThan(0);
   });
 
-  it('get_inbox gives what to do now in the project, as the server says it', async () => {
-    const inbox = await toolJson('get_inbox');
+  it('what_next gives what to do now in the project, as the server says it', async () => {
+    const inbox = await toolJson('what_next');
     const direct = await (await fetch(`${apiUrl}/api/v1/inbox`, { headers: adminAuth })).json() as { data: unknown };
     expect(inbox).toEqual(direct.data);
     expect(inbox.next).toEqual(inbox.sections[0].items[0]);
@@ -353,7 +353,7 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
   });
 
   it('the server\'s opportunities: listed in rank order, read with their decision and issue, and decided as the key\'s owner', async () => {
-    const listed = await toolJson('list_server_opportunities', { status: 'open', limit: 5 });
+    const listed = await toolJson('list_opportunities', { status: 'open', limit: 5 });
     const direct = await (await fetch(`${apiUrl}/api/v1/opportunities?status=open`, { headers: adminAuth })).json() as { data: Array<{ id: string }>; total: number };
     expect(listed.total).toBe(direct.total);
     expect(listed.opportunities.map((o: { id: string }) => o.id)).toEqual(direct.data.slice(0, 5).map((o) => o.id));
@@ -361,20 +361,20 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(Object.keys(listed.opportunities[0]).sort()).toEqual(['category', 'first_place', 'id', 'places', 'rank', 'severity', 'status', 'title']);
 
     // The fix the second analysis verified: closed, with no issue (the project is not tracked)
-    const verified = await toolJson('get_server_opportunity', { id: fixedId });
+    const verified = await toolJson('get_opportunity', { id: fixedId });
     expect(verified).toMatchObject({ id: fixedId, status: 'validated', resolution: 'verified', issue: null });
 
     const target = listed.opportunities[0];
     // One in full: each case with its places and their code as numbered text, said once
-    const inFull = await toolJson('get_server_opportunity', { id: target.id });
+    const inFull = await toolJson('get_opportunity', { id: target.id });
     expect(inFull.cases).toHaveLength(inFull.case_count);
     expect(inFull.cases[0].places[0].at).toMatch(/:\d+/);
     expect(inFull.cases[0].places[0].code).toMatch(/^ +\d+ \| /);
     expect(inFull).not.toHaveProperty('locations');
     expect(inFull).not.toHaveProperty('evidence');
     // How a place is reached, step by step, where a rule followed the calls to it
-    const blocking = (await toolJson('list_server_opportunities', { category: 'performance' })).opportunities.find((o: { title: string }) => o.title.startsWith('Work that holds'));
-    const reached = await toolJson('get_server_opportunity', { id: blocking.id });
+    const blocking = (await toolJson('list_opportunities', { category: 'performance' })).opportunities.find((o: { title: string }) => o.title.startsWith('Work that holds'));
+    const reached = await toolJson('get_opportunity', { id: blocking.id });
     expect(reached.cases[0].places[0].way[0]).toEqual({ says: 'POST /items/:id/archive', at: expect.stringMatching(/^src\/server\.ts:\d+$/), code: expect.stringContaining('/items/:id/archive') });
     // The prompt for another agent repeats all of this
     expect(inFull).not.toHaveProperty('fix');
@@ -393,7 +393,7 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(rejected.decided).toEqual([expect.objectContaining({ status: 'rejected', false_positive: true, decision_reason: 'generated code' })]);
     // A viewer reads, and may neither decide nor undo
     await withEnv({ RECURRSIVE_API_KEY: undefined, RECURRSIVE_API_TOKEN: viewerToken }, async () => {
-      expect((await toolJson('get_server_opportunity', { id: target.id })).status).toBe('rejected');
+      expect((await toolJson('get_opportunity', { id: target.id })).status).toBe('rejected');
       for (const [tool, args] of [['decide_opportunities', { ids: [target.id], status: 'proposed' }], ['undo_decisions', { ids: [target.id] }]] as const) {
         const { text, isError } = await callTool(tool, args);
         expect(isError).toBe(true);
@@ -409,8 +409,8 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     await toolJson('decide_opportunities', { ids: [target.id], status: 'proposed' });
   });
 
-  it('compare_project_health ranks the projects with the average of the analyzed ones', async () => {
-    const result = await toolJson('compare_project_health');
+  it('compare_projects ranks the projects with the average of the analyzed ones', async () => {
+    const result = await toolJson('compare_projects');
     expect(result).toMatchObject({ total: 1, analyzed: 1, average_health_of_analysed: health.overall });
     expect(result.projects[0]).toMatchObject({ healthScore: health.overall, language: 'typescript' });
   });
@@ -437,8 +437,8 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(limited.months).toEqual([]);
   });
 
-  it('compare_analysis_runs compares the latest run with the one before', async () => {
-    const result = await toolJson('compare_analysis_runs');
+  it('compare_analyses compares the latest run with the one before', async () => {
+    const result = await toolJson('compare_analyses');
     expect(result.baseline.run).toBe(1);
     expect(result.target.run).toBe(2);
     expect(result.change.finding_count).toBe(-1);
@@ -450,46 +450,46 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(result.dimensions.reduce((n: number, d: { target_findings: number; baseline_findings: number }) => n + d.target_findings - d.baseline_findings, 0)).toBe(-1);
   });
 
-  it('compare_analysis_runs refuses runs that do not exist', async () => {
+  it('compare_analyses refuses runs that do not exist', async () => {
     for (const args of [{ baseline_run: 2, target_run: 2 }, { target_run: 3 }]) {
-      const { text, isError } = await callTool('compare_analysis_runs', args);
+      const { text, isError } = await callTool('compare_analyses', args);
       expect(isError).toBe(true);
       expect(text).toContain('The server has recorded runs 1 to 2');
     }
   });
 
-  it('search_codebase finds an opportunity of the analysis by its title', async () => {
+  it('search finds an opportunity of the analysis by its title', async () => {
     const opp = (await opportunities()).find((o) => o.id !== fixedId)!;
     const query = opp.title.slice(0, 20);
-    const all = await toolJson('search_codebase', { query });
+    const all = await toolJson('search', { query });
     expect(all.results.find((r: { id: string; type: string }) => r.id === opp.id && r.type === 'opportunity')).toMatchObject({ status: opp.status, severity: opp.severity, place: expect.any(String) });
     // By the id a person was given, or the first part of it
-    expect((await toolJson('search_codebase', { query: opp.id.slice(0, 8), limit: 1 })).results[0]).toMatchObject({ id: opp.id });
-    const scoped = await toolJson('search_codebase', { query, scope: 'findings' });
+    expect((await toolJson('search', { query: opp.id.slice(0, 8), limit: 1 })).results[0]).toMatchObject({ id: opp.id });
+    const scoped = await toolJson('search', { query, scope: 'findings' });
     expect(scoped.results.every((r: { type: string }) => r.type === 'finding')).toBe(true);
   });
 
-  it('export_report returns the server\'s report in each format', async () => {
-    const markdown = await callTool('export_report', { format: 'markdown' });
+  it('get_report returns the server\'s report in each format', async () => {
+    const markdown = await callTool('get_report', { format: 'markdown' });
     expect(markdown.isError).toBe(false);
     // The one report every surface renders: titled for the project, the health index with its coverage
     expect(markdown.text).toMatch(/^# Recurrsive report: /);
     expect(markdown.text).toMatch(/\*\*Health index \d+\/100\.\*\* All \d+ rules ran\./);
-    const sarif = JSON.parse((await callTool('export_report', { format: 'sarif' })).text);
+    const sarif = JSON.parse((await callTool('get_report', { format: 'sarif' })).text);
     expect(sarif.version).toBe('2.1.0');
     expect(sarif.runs[0].results.length).toBeGreaterThan(0);
-    const json = JSON.parse((await callTool('export_report', { format: 'json' })).text);
+    const json = JSON.parse((await callTool('get_report', { format: 'json' })).text);
     expect(json).toMatchObject({ report: 'recurrsive-analysis', version: 1, coverage: { recorded: true, complete: true } });
     // Closed opportunities are counted apart: the fix verified above is one of them
     expect(json.opportunities.closed.validated).toBeGreaterThan(0);
     expect(json.opportunities.open.every((o: { status: string }) => !['validated', 'rejected', 'archived'].includes(o.status))).toBe(true);
   });
 
-  it('get_audit_events reads the audit log, which names the MCP server as the client', async () => {
-    const result = await toolJson('get_audit_events', { limit: 1000 });
+  it('list_audit_events reads the audit log, which names the MCP server as the client', async () => {
+    const result = await toolJson('list_audit_events', { limit: 1000 });
     expect(result.events.length).toBeGreaterThan(0);
     expect(result.events.some((e: { userAgent: string; url: string }) => e.userAgent === `recurrsive-mcp/${VERSION}` && e.url.startsWith('/api/v1/timeline'))).toBe(true);
-    const writes = await toolJson('get_audit_events', { action: 'write', limit: 1000 });
+    const writes = await toolJson('list_audit_events', { action: 'write', limit: 1000 });
     expect(writes.events.length).toBeGreaterThan(0);
     expect(writes.events.every((e: { action: string }) => e.action === 'write')).toBe(true);
   });
@@ -525,7 +525,7 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect([...WEBHOOK_EVENTS]).toEqual(events);
 
     expect(await toolJson('list_webhooks')).toEqual({ webhooks: [], total: 0 });
-    const hook = await toolJson('register_webhook', { url: receiverUrl, events: ['analysis.complete', 'outcome.validated'], secret: 'whsec-test' });
+    const hook = await toolJson('add_webhook', { url: receiverUrl, events: ['analysis.complete', 'outcome.validated'], secret: 'whsec-test' });
     expect(hook).toMatchObject({ address: receiverUrl, format: 'json', events: ['analysis.complete', 'outcome.validated'], active: true, signed: true, last_delivery: { event: 'test', status: 'success' } });
     expect(JSON.stringify(hook)).not.toMatch(/whsec-test|secretEnc|"secret"/);
 
@@ -555,72 +555,72 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(missing.text).toContain(`Not found (HTTP 404: Webhook ${hook.id} not found)`);
   });
 
-  it('register_webhook needs an address alone, and says what it is sent by default', async () => {
+  it('add_webhook needs an address alone, and says what it is sent by default', async () => {
     expect([...WEBHOOK_FORMATS]).toEqual((await api('GET', '/api/v1/webhooks/formats')).data.map((f: { format: string }) => f.format));
-    const hook = await toolJson('register_webhook', { url: receiverUrl });
+    const hook = await toolJson('add_webhook', { url: receiverUrl });
     expect(hook).toMatchObject({ format: 'json', sends: 'Everything that happens, of every project' });
     await toolJson('manage_webhook', { webhook_id: hook.id, action: 'delete' });
   });
 
   it('the findings, by rule and by where, with what each says; and the health with what takes points off it', async () => {
-    const all = await toolJson('list_server_findings', { limit: 200 });
+    const all = await toolJson('list_findings', { limit: 200 });
     const direct = (await app.inject({ method: 'GET', url: '/api/v1/findings?limit=200', headers: adminAuth })).json() as { data: Array<{ id: string }>; total: number };
     expect(all.total).toBe(direct.total);
     expect(all.findings.map((f: { id: string }) => f.id)).toEqual(direct.data.map((f) => f.id));
     const { rule } = all.findings[0];
-    const ofRule = await toolJson('list_server_findings', { rule });
+    const ofRule = await toolJson('list_findings', { rule });
     expect(ofRule.findings.every((f: { rule: string }) => f.rule === rule)).toBe(true);
     expect(ofRule.total).toBe(all.findings.filter((f: { rule: string }) => f.rule === rule).length);
     // Asked where, a finding is given by its places there
-    const there = await toolJson('list_server_findings', { path: 'src/server.ts' });
+    const there = await toolJson('list_findings', { path: 'src/server.ts' });
     expect(there.findings.length).toBeGreaterThan(0);
     for (const f of there.findings) expect(f.at.every((at: string) => at.startsWith('src/server.ts'))).toBe(true);
 
-    const health = await toolJson('get_server_health');
+    const health = await toolJson('get_health');
     expect(health).toMatchObject({ findings: all.total, formula: expect.stringContaining('100') });
     expect(health.dimensions.every((d: { dimension: string; evidence: string[] }) => d.dimension && Array.isArray(d.evidence))).toBe(true);
   });
 
   it('the rules in short, by category and language, and one in full with what it found here', async () => {
-    const all = await toolJson('list_server_rules');
+    const all = await toolJson('list_rules');
     expect(all.total).toBeGreaterThan(50);
     expect(Object.keys(all.rules[0]).sort()).toEqual(['category', 'enabled', 'found', 'id', 'languages', 'severity', 'title']);
-    const go = await toolJson('list_server_rules', { language: 'Go', category: 'security' });
+    const go = await toolJson('list_rules', { language: 'Go', category: 'security' });
     expect(go.total).toBeLessThan(all.total);
     expect(go.rules.every((r: { category: string; languages: string[] | null }) => r.category === 'security' && (r.languages === null || r.languages.includes('go')))).toBe(true);
-    const one = await toolJson('list_server_rules', { rule: 'security.insecure-random-token' });
+    const one = await toolJson('list_rules', { rule: 'security.insecure-random-token' });
     expect(one).toMatchObject({ rationale: expect.any(String), fix: expect.any(String), precision: expect.any(Number) });
     expect(one.found[0]).toMatchObject({ state: 'fixed' });
     expect(one.examples[0]).toMatchObject({ language: 'TypeScript', files: [{ change: expect.stringMatching(/^-.*Math\.random/m) }] });
-    expect(await callTool('list_server_rules', { rule: 'no.such-rule' })).toMatchObject({ isError: true, text: expect.stringContaining('No rule has the id "no.such-rule"') });
+    expect(await callTool('list_rules', { rule: 'no.such-rule' })).toMatchObject({ isError: true, text: expect.stringContaining('No rule has the id "no.such-rule"') });
   });
 
   it('the map, an entity by its path, and what a change of it could affect', async () => {
-    const map = await toolJson('map_server_project');
+    const map = await toolJson('map_system');
     expect(map.parts.length).toBeGreaterThan(0);
     expect(map.parts.reduce((n: number, p: { open_opportunities: number }) => n + p.open_opportunities, 0)).toBeGreaterThan(0);
 
-    const file = await toolJson('get_server_entity', { entity: 'src/db.ts' });
+    const file = await toolJson('get_entity', { entity: 'src/db.ts' });
     expect(file).toMatchObject({ name: 'src/db.ts', type: 'file' });
     const importedBy = file.connections.find((c: { kind: string }) => c.kind === 'Imported by');
     expect(importedBy.with.map((e: { name: string }) => e.name)).toContain('src/server.ts');
 
-    const affected = await toolJson('trace_server_entity', { entity: 'src/db.ts' });
+    const affected = await toolJson('trace_entity', { entity: 'src/db.ts' });
     expect(affected).toMatchObject({ direction: 'in', of: { name: 'src/db.ts' } });
     expect(affected.nearest).toContainEqual(expect.objectContaining({ name: 'src/server.ts', steps: 1 }));
     expect(affected.direct).toBe(importedBy.total);
-    const chain = await toolJson('trace_server_entity', { entity: 'src/server.ts', direction: 'out', to: 'src/db.ts' });
+    const chain = await toolJson('trace_entity', { entity: 'src/server.ts', direction: 'out', to: 'src/db.ts' });
     expect(chain.chain.map((e: { name: string }) => e.name)).toEqual(['src/server.ts', 'src/db.ts']);
-    expect((await toolJson('trace_server_entity', { entity: 'src/db.ts', direction: 'out', to: 'src/server.ts' })).chain).toBeNull();
-    expect(await callTool('get_server_entity', { entity: 'no/such/file.ts' })).toMatchObject({ isError: true, text: expect.stringContaining('Entity not found: no/such/file.ts') });
+    expect((await toolJson('trace_entity', { entity: 'src/db.ts', direction: 'out', to: 'src/server.ts' })).chain).toBeNull();
+    expect(await callTool('get_entity', { entity: 'no/such/file.ts' })).toMatchObject({ isError: true, text: expect.stringContaining('Entity not found: no/such/file.ts') });
   });
 
   it('a project connected to no metrics says so', async () => {
-    expect(await toolJson('get_server_production')).toEqual({ source: null, read: null });
+    expect(await toolJson('get_production')).toEqual({ source: null, read: null });
   });
 
-  it('register_webhook refuses an address the server may not call, with the server\'s reason', async () => {
-    const { text, isError } = await callTool('register_webhook', { url: 'http://10.0.0.1/hook', events: ['analysis.complete'] });
+  it('add_webhook refuses an address the server may not call, with the server\'s reason', async () => {
+    const { text, isError } = await callTool('add_webhook', { url: 'http://10.0.0.1/hook', events: ['analysis.complete'] });
     expect(isError).toBe(true);
     expect(text).toContain('The server refused the request (HTTP 400: url rejected: Host "10.0.0.1" resolves to a non-public address');
   });
@@ -670,9 +670,9 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     const { tools } = await client.listTools();
     const takes = tools.filter((t) => t._meta?.['com.recurrsive/where'] === 'server' && 'project' in (t.inputSchema.properties ?? {})).map((t) => t.name).sort();
     expect(takes).toEqual([
-      'compare_analysis_runs', 'decide_opportunities', 'export_report', 'get_analysis_brief', 'get_analysis_status', 'get_gate', 'get_inbox',
-      'get_server_entity', 'get_server_health', 'get_server_opportunity', 'get_server_production', 'get_timeline', 'list_server_findings',
-      'list_server_opportunities', 'map_server_project', 'search_codebase', 'start_analysis', 'trace_server_entity', 'undo_decisions', 'write_fix',
+      'check_gate', 'compare_analyses', 'decide_opportunities', 'get_analysis_status', 'get_brief', 'get_entity', 'get_health', 'get_opportunity',
+      'get_production', 'get_report', 'get_timeline', 'list_findings', 'list_opportunities', 'map_system', 'search', 'start_analysis',
+      'trace_entity', 'undo_decisions', 'what_next', 'write_fix',
     ]);
   });
 });

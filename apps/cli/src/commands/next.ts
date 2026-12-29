@@ -4,7 +4,7 @@
  * `recurrsive next`: what to do now, and why. The one thing to do next with
  * its code, then every opportunity of the latest analysis that asks
  * something, once, in the first section it fits; and what that analysis
- * found fixed. The dashboard's Overview and MCP's `what_next` say the same.
+ * found fixed. The dashboard's Overview and MCP's `what_next_here` say the same.
  *
  * @packageDocumentation
  */

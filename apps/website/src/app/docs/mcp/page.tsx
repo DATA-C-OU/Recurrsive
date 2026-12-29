@@ -96,7 +96,7 @@ url = "https://recurrsive.example.com/mcp"`}</Code>
             [<code key="v">RECURRSIVE_API_URL</code>, 'The Recurrsive server the tools of the second list ask, when it is not the one you signed in to.'],
             [<code key="v">RECURRSIVE_API_KEY</code>, 'An API key on it, in place of your sign-in: where nobody can sign in, or for the tools of an admin.'],
             [<code key="v">RECURRSIVE_PROJECT</code>, 'The project they are about when a call does not name one with project, by id or slug, when it is not the one of the repository.'],
-            [<code key="v">RECURRSIVE_LLM_API_KEY</code>, 'A language model’s key, for the two tools that can ask one: analyze_project with include_reasoning, and explain_entity.'],
+            [<code key="v">RECURRSIVE_LLM_API_KEY</code>, 'A language model’s key, for the two tools that can ask one: analyze_here with include_reasoning, and explain_entity_here.'],
           ]}
         />
       </Section>
@@ -124,7 +124,7 @@ url = "https://recurrsive.example.com/mcp"`}</Code>
       </Section>
 
       <Section title="Tools on your machine">
-        <p>Only the program beside your agent has these. They run the engine in its own process, and read what its latest analysis found: <code>analyze_project</code> comes first.</p>
+        <p>Only the program beside your agent has these. Their names end in <code>_here</code>: they work on the repository your agent is in. The first question analyzes it, and <code>analyze_here</code> does it again once the code has changed, or for another directory.</p>
         {HERE.map((t) => <ToolEntry key={t.name} tool={t} />)}
       </Section>
 

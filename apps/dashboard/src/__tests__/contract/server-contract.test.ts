@@ -341,7 +341,7 @@ describe('the dashboard\'s API client against the real server', () => {
     await call('deleteSsoProvider', 'contract-idp');
 
     // Asking in words, with a model that says what it is told to: an answer with a look-up and a card, then one that is stopped
-    model.says({ calls: [{ name: 'get_gate', args: { project: project.slug } }, { name: 'start_analysis', args: { project: project.slug } }] }, { text: 'It fails.' });
+    model.says({ calls: [{ name: 'check_gate', args: { project: project.slug } }, { name: 'start_analysis', args: { project: project.slug } }] }, { text: 'It fails.' });
     await call('getAssistant');
     const told: api.AskEvent[] = [];
     await call('askQuestion', { question: 'Does it pass?' }, (event) => told.push(event));

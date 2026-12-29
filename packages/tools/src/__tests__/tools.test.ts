@@ -49,9 +49,9 @@ describe('a connection', () => {
   it('is the one the work was given, its project named in every request about one, and two at once keep apart', async () => {
     const [one, two] = [answering({}, { project: 'one' }), answering({}, { project: 'two' })];
     await Promise.all([
-      through(one, () => named('get_inbox').run({})),
-      through(two, () => named('get_inbox').run({ project: 'three' })),
-      through(two, () => named('list_server_findings').run({ rule: 'a.b' })),
+      through(one, () => named('what_next').run({})),
+      through(two, () => named('what_next').run({ project: 'three' })),
+      through(two, () => named('list_findings').run({ rule: 'a.b' })),
     ]);
     expect(one.asked.map((r) => r.path)).toEqual(['/api/v1/inbox?project=one']);
     expect(two.asked.map((r) => r.path).sort()).toEqual(['/api/v1/findings?limit=20&rule=a.b&project=two', '/api/v1/inbox?project=three']);
@@ -75,7 +75,7 @@ describe('what went wrong', () => {
     const all = await Promise.all([
       refused(404, 'UNKNOWN_PROJECT', 'No project'), refused(400, 'PROJECT_REQUIRED', 'This server has 2 projects.'), refused(404, 'NO_ANALYSIS', 'None'),
       refused(401, 'UNAUTHORIZED', 'Sign in'), refused(403, 'FORBIDDEN', 'Not allowed'), refused(500, 'X', 'Failed'),
-    ].map((answer) => through(answering(answer), () => said(named('get_inbox').run({})))));
+    ].map((answer) => through(answering(answer), () => said(named('what_next').run({})))));
     for (const text of all) {
       expect(text).toMatch(/^Error: could not get what to do next\. /);
       expect(text).not.toMatch(/RECURRSIVE_|MCP/);
@@ -110,22 +110,22 @@ describe('what a call is, in words', () => {
   const says = (name: string, args: unknown): string => named(name).says(args);
 
   it('says what is looked at, and what a change would do, in the words of its button', () => {
-    expect(says('list_server_findings', { severity: 'high', path: 'src/db.ts' })).toBe('Findings: high, src/db.ts');
-    expect(says('list_server_findings', { project: 'app' })).toBe('Findings');
-    expect(says('trace_server_entity', { entity: 'src/db.ts' })).toBe('What depends on src/db.ts');
+    expect(says('list_findings', { severity: 'high', path: 'src/db.ts' })).toBe('Findings: high, src/db.ts');
+    expect(says('list_findings', { project: 'app' })).toBe('Findings');
+    expect(says('trace_entity', { entity: 'src/db.ts' })).toBe('What depends on src/db.ts');
     expect(says('decide_opportunities', { ids: ['a', 'b'], status: 'accepted' })).toBe('Accept 2 opportunities');
     expect(says('decide_opportunities', { ids: ['a'], status: 'rejected', false_positive: true })).toBe('Reject 1 opportunity: wrong here');
     expect(says('start_analysis', { project: 'app' })).toBe('Analyze app again');
     // The address of a channel lets anyone post there: its host is enough
-    expect(says('register_webhook', { url: 'https://hooks.example.com/services/T0/secret' })).toBe('Post what happens to hooks.example.com');
+    expect(says('add_webhook', { url: 'https://hooks.example.com/services/T0/secret' })).toBe('Post what happens to hooks.example.com');
     expect(says('manage_webhook', { webhook_id: 'wh_1', action: 'delete' })).toBe('Delete the webhook wh_1');
   });
 
   it('is said by every tool in words of its own, not by its name', () => {
     const least: Record<string, unknown> = {
-      get_project: { id: 'x' }, get_server_opportunity: { id: 'x' }, write_fix: { id: 'x' }, decide_opportunities: { ids: ['x'], status: 'accepted' }, undo_decisions: { ids: ['x'] },
-      get_server_entity: { entity: 'x' }, trace_server_entity: { entity: 'x' }, search_codebase: { query: 'x' }, export_report: { format: 'json' },
-      register_webhook: { url: 'https://x.example' }, manage_webhook: { webhook_id: 'x', action: 'test' },
+      get_project: { id: 'x' }, get_opportunity: { id: 'x' }, write_fix: { id: 'x' }, decide_opportunities: { ids: ['x'], status: 'accepted' }, undo_decisions: { ids: ['x'] },
+      get_entity: { entity: 'x' }, trace_entity: { entity: 'x' }, search: { query: 'x' }, get_report: { format: 'json' },
+      add_webhook: { url: 'https://x.example' }, manage_webhook: { webhook_id: 'x', action: 'test' },
     };
     for (const tool of serverTools()) expect(tool.says(least[tool.name] ?? {}), tool.name).not.toBe(tool.title);
   });

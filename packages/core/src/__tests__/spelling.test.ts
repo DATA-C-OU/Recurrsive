@@ -1,6 +1,6 @@
 /**
  * One spelling across the product: US English, as its commands and API
- * already are (`recurrsive analyze`, `analyze_project`, `/api/v1/analyze`).
+ * already are (`recurrsive analyze`, `analyze_here`, `/api/v1/analyze`).
  * Every surface a person reads (the dashboard, the website and its docs, the
  * CLI, MCP, the server's messages, the reports, the README and the docs) is
  * written so. The records (ROADMAP, CHANGELOG, STRATEGY) keep what they said

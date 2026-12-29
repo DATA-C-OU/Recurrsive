@@ -48,7 +48,7 @@ describe('fixPrompt', () => {
       `1. Read the code around each place first; it may have changed since. ${FIX_CONDUCT.wrong}`,
       `2. ${FIX_CONDUCT.smallest} ${FIX_CONDUCT.suppression}`,
       `3. ${FIX_CONDUCT.tests}`,
-      '4. Where Recurrsive is at hand (its MCP tool `check_change`, or `recurrsive change` in the repository), ask it what the change does: these findings have to be fixed, and nothing it introduces may fail the gate.',
+      '4. Where Recurrsive is at hand (its MCP tool `check_change_here`, or `recurrsive change` in the repository), ask it what the change does: these findings have to be fixed, and nothing it introduces may fail the gate.',
       '5. Say what you changed, what you ran, and what is left. The next analysis verifies the fix.',
     ].join('\n'));
   });

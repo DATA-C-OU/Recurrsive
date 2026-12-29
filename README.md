@@ -250,7 +250,8 @@ asks no model, and drops what was written about code that has changed since.
 `recurrsive next` says what to do now and why: the one thing to do next with
 its code and the commands that decide it, then everything else that asks for a
 decision, a fix or an analysis, each once, and what the latest analysis found
-fixed. A project's Overview and MCP's `what_next` give the same answer.
+fixed. A project's Overview and MCP (`what_next`, or `what_next_here` for the
+directory an agent works in) give the same answer.
 
 `recurrsive opportunities --prompt <id>` prints the prompt that hands one to a
 coding agent: the places, how to fix them and how to check the fix. An
@@ -290,7 +291,8 @@ in rank order. Commands that need the server (`projects`, `webhooks`, `audit`, â
 ### The gate
 
 One answer to "may this be said to pass?", the same from the CLI's exit code,
-the API (`GET /api/v1/gate`), MCP (`check_gate`) and each project's Overview.
+the API (`GET /api/v1/gate`), MCP (`check_gate`, `check_gate_here`) and each
+project's Overview.
 It reads the **open** opportunities: one at `high` or above fails it, one at
 `medium` warns, and an analysis in which an analyzer failed cannot pass. A rule whose
 required evidence is unavailable is not treated as clean: it is left unassessed
@@ -345,7 +347,7 @@ only one person changes) have nothing to read and say nothing.
 
 ### What a change does
 
-`recurrsive change` (MCP: `check_change`; the Action: `base`) judges a change
+`recurrsive change` (MCP: `check_change_here`; the Action: `base`) judges a change
 before it lands. The base (by default, where HEAD leaves the default branch)
 and the working tree are analyzed by the same rules, and the change is said as
 the findings it introduces, fixes and suppresses, each introduced one judged

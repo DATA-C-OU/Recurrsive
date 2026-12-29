@@ -20,7 +20,7 @@ import { connectionFrom } from '@recurrsive/client';
 // Asked over the network, as whoever is signed in on this computer
 askThrough(() => connectionFrom({ program: 'my-program' }));
 const tools = serverTools();
-const inbox = tools.find((tool) => tool.name === 'get_inbox')!;
+const inbox = tools.find((tool) => tool.name === 'what_next')!;
 await inbox.run({ project: 'my-app' });
 
 // Or over a connection of its own, as somebody

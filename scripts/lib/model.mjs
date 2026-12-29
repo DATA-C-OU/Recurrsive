@@ -34,7 +34,7 @@ function next(messages) {
   if (read.length === 0) return { calls: [['list_projects', {}]] };
   const project = projects?.find((p) => messages[0].content.includes(`(slug ${p.slug})`)) ?? projects?.[0];
   if (!project) return { text: 'There is no project here yet.' };
-  if (!inbox) return { calls: [['get_inbox', { project: project.slug }], ['get_gate', { project: project.slug }], ['list_server_opportunities', { project: project.slug, status: 'open', limit: 5 }]] };
+  if (!inbox) return { calls: [['what_next', { project: project.slug }], ['check_gate', { project: project.slug }], ['list_opportunities', { project: project.slug, status: 'open', limit: 5 }]] };
   const [first] = read.find((r) => r.opportunities)?.opportunities ?? [];
   if (!first) return { text: `Nothing in [${project.name}](/projects/${project.slug}) asks anything of you.` };
   const accepts = /accept/i.test(question);
