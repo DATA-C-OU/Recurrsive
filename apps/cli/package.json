@@ -45,7 +45,7 @@
     "@recurrsive/opportunities": "workspace:*",
     "@recurrsive/presentation": "workspace:*",
     "@recurrsive/reasoning": "workspace:*",
-    "commander": "^12.1.0",
+    "commander": "^15.1.0",
     "js-yaml": "^4.3.3"
   },
   "devDependencies": {

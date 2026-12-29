@@ -38,8 +38,7 @@ export default function GettingStartedPage() {
   return (
     <DocPage
       page={pageAt('/docs/getting-started')}
-      title="Your first analysis"
-      intro={<p>Recurrsive runs on Node.js 22. You need git and pnpm. Analysis is local: nothing leaves your machine unless you configure a language model for explanations, pass a metrics URL (one read of your deployment's metrics) or ask for the lookup of known vulnerabilities (the names and versions in your lockfiles, sent to osv.dev).</p>}
+      intro={<p>Your first analysis, on your own code. Recurrsive runs on Node.js 22. You need git and pnpm. Analysis is local: nothing leaves your machine unless you configure a language model for explanations, pass a metrics URL (one read of your deployment's metrics) or ask for the lookup of known vulnerabilities (the names and versions in your lockfiles, sent to osv.dev).</p>}
     >
       <Section title="1. Build the CLI">
         <Code label="Install">{INSTALL}</Code>

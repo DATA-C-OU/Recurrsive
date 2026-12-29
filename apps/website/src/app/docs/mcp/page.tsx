@@ -27,10 +27,9 @@ export default function McpPage() {
   return (
     <DocPage
       page={pageAt('/docs/mcp')}
-      title="Give your coding agent the analysis"
       intro={
         <p>
-          Recurrsive speaks the Model Context Protocol, in its newest version and the ones before. Your server does it itself: an
+          Give your coding agent the analysis. Recurrsive speaks the Model Context Protocol, in its newest version and the ones before. Your server does it itself: an
           agent needs its address, and asks you. A program beside your agent does it for the directories of your machine. Between them
           they have {MCP.tools.length} tools, {MCP.resources.length} resources and {MCP.prompts.length} prompts, all printed below
           from what they tell a client.

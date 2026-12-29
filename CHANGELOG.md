@@ -18,6 +18,13 @@ they remain in the git history.
   and output.
 - 56 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
+- One name, one place and one list for each thing. *Analyses* (under History, and
+  `recurrsive analyses`) takes the place of *Compare runs*, *Snapshots*, *Runs and
+  findings*, `comparisons` and `analytics`; *Outcomes* is the timeline's events;
+  the system map is *Map* and *List*; searching a project is a page of its own.
+  The menus are in the order of the job with the settings last, an entry is what
+  its page is called, and the command line's help is in groups.
+- A link to a list that is open already, with another filter, changes the list.
 - The rules that read the git history take something to go on only at half its
   usual pace or more in the last 90 days, where one recent commit was enough: a
   file fixed ten times in a year and once lately is no longer said to keep

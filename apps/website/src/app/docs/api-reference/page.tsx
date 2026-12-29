@@ -28,10 +28,9 @@ export default function ApiReferencePage() {
   return (
     <DocPage
       page={pageAt('/docs/api-reference')}
-      title="REST API"
       intro={
         <p>
-          All {OPERATIONS.length} operations, with the role each needs, what it takes and what it answers, printed from the routes the server
+          The server&apos;s REST API: all {OPERATIONS.length} operations, with the role each needs, what it takes and what it answers, printed from the routes the server
           registers and the code that answers them. Your own server describes itself the same way: as a page at <code>/api/docs</code>, and as an OpenAPI document
           at <code>/api/v1/openapi.json</code>, which any API client imports.
         </p>

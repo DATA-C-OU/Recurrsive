@@ -8,7 +8,6 @@ export default function DeploymentPage() {
   return (
     <DocPage
       page={pageAt('/docs/deployment')}
-      title="Self-hosting"
       intro={
         <p>
           Three services: the <strong>server</strong> (API, WebSocket, analysis), the <strong>dashboard</strong> and the{' '}

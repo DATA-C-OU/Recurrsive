@@ -28,13 +28,13 @@ function DocNav({ current }: { current: Page }) {
 const READING = '.doc-contents ul{scroll-target-group:auto}.doc-contents a:target-current{border-color:var(--rc-brand);color:var(--rc-text-primary)}';
 
 /**
- * A page of the documentation. Beside what it says stand the other pages and
+ * A page of the documentation, under the name every menu calls it by. Beside what it says stand the other pages and
  * the parts of this one, which are read from the sections it is made of; the
  * page before and the page after close it. Everything that only leads
  * somewhere is a `nav`, so the page as Markdown (lib/markdown.ts) has what it
  * says and none of what surrounds it.
  */
-export function DocPage({ page, title, intro, children }: { page: Page; title: string; intro: ReactNode; children: ReactNode }) {
+export function DocPage({ page, intro, children }: { page: Page; intro: ReactNode; children: ReactNode }) {
   const contents = contentsOf(children);
   const beside = amongst(page);
   const at = beside.findIndex((p) => p.path === page.path);
@@ -56,7 +56,7 @@ export function DocPage({ page, title, intro, children }: { page: Page; title: s
         </nav>
         <header className="doc-head">
           {'of' in page && <nav aria-label="Where this page is listed"><Link href={page.of}>{pageAt(page.of).title}</Link></nav>}
-          <h1>{title}</h1>
+          <h1>{page.title}</h1>
           <div className="doc-intro">{intro}</div>
           <nav aria-label="This page for an assistant"><a href={markdownPath(page.path)}>This page as Markdown, for an assistant</a></nav>
         </header>

@@ -8,7 +8,7 @@
 import { createElement, type ReactNode } from 'react';
 import { passagesOf, toMarkdown } from './markdown';
 import type { Entry } from './search';
-import { DOC_GROUPS, DOCS, listedOn, markdownPath, PAGES, WRITTEN, type Page, type PagePath } from './pages';
+import { DOC_GROUPS, DOCS, listedOn, markdownPath, nameInFull, PAGES, WRITTEN, type Page, type PagePath } from './pages';
 import { SITE_URL } from './site';
 import { AlternativePage } from '@/components/AlternativePage';
 import { RulePage } from '@/components/RulePage';
@@ -61,12 +61,12 @@ export function drawnPage(page: Page): ReactNode {
 export function twin(address: string): string | undefined {
   const page = PAGES.find((p) => p.path === address);
   if (page === undefined) return undefined;
-  const { path, title, says } = page;
+  const { path, says } = page;
   const quoted = (words: string): string => JSON.stringify(words);
-  return `---\ntitle: ${quoted(title)}\ndescription: ${quoted(says)}\nurl: ${SITE_URL}${path === '/' ? '' : path}\n---\n\n${toMarkdown(drawnPage(page))}`;
+  return `---\ntitle: ${quoted(nameInFull(page))}\ndescription: ${quoted(says)}\nurl: ${SITE_URL}${path === '/' ? '' : path}\n---\n\n${toMarkdown(drawnPage(page))}`;
 }
 
-const listed = (pages: readonly Page[]): string => pages.map((p) => `- [${p.title}](${SITE_URL}${markdownPath(p.path)}): ${p.says}`).join('\n');
+const listed = (pages: readonly Page[]): string => pages.map((p) => `- [${nameInFull(p)}](${SITE_URL}${markdownPath(p.path)}): ${p.says}`).join('\n');
 
 /** The list of the site's pages, as https://llmstxt.org writes it. */
 export function llmsTxt(): string {
@@ -123,7 +123,7 @@ export function searchIndex(): Entry[] {
   });
   return [
     ...WRITTEN.flatMap((p): Entry[] => passagesOf(drawnPage(p)).map(({ id, title, words }) => (
-      id === undefined ? { at: p.path, page: p.title, title: p.title, words: `${p.says} ${words}` } : { at: `${p.path}#${id}`, page: p.title, title: title ?? p.title, words }
+      id === undefined ? { at: p.path, page: p.title, title: p.title, words: `${p.shows ?? ''} ${p.says} ${words}`.trim() } : { at: `${p.path}#${id}`, page: p.title, title: title ?? p.title, words }
     ))),
     ...made,
   ];

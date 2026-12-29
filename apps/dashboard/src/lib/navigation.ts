@@ -49,8 +49,11 @@ export interface NavSection {
 }
 
 /**
- * The workspace: everything on this server that is not one project's data
- * (projects themselves, schedules, rules, integrations, people).
+ * The workspace: everything on this server that is not one project's data.
+ * What people come for first (the projects, asking about them, the rules they
+ * are held to, what runs by itself), then what it is connected to, then who
+ * may do what and how it is set up; the settings last, as in a project. An
+ * entry is called what its page is called (`navigation.test.ts`).
  */
 export const WORKSPACE_NAV: readonly NavSection[] = [
   {
@@ -59,27 +62,27 @@ export const WORKSPACE_NAV: readonly NavSection[] = [
     items: [
       { href: '/', label: 'Projects', icon: FolderGit2, keywords: ['repository', 'analyze', 'home', 'add'] },
       { href: '/ask', label: 'Ask', icon: MessageCircleQuestionMark, asks: true, keywords: ['assistant', 'question', 'conversations', 'chat', 'ai'] },
-      { href: '/agents', label: 'Agents', icon: Bot, keywords: ['mcp', 'connect', 'claude code', 'cursor', 'codex', 'vs code', 'coding agent', 'integration'] },
-      { href: '/scheduling', label: 'Schedules', icon: Calendar, keywords: ['cron', 'reports'] },
       { href: '/rules', label: 'Rules', icon: BookCheck, keywords: ['catalog', 'precision'] },
-      { href: '/settings', label: 'Settings', icon: Settings, keywords: ['analysis', 'repository access', 'push', 'deployment'] },
+      { href: '/scheduling', label: 'Schedules', icon: Calendar, keywords: ['cron', 'reports'] },
     ],
   },
   {
     key: 'integrations',
     label: 'Integrations',
     items: [
+      { href: '/agents', label: 'Agents', icon: Bot, keywords: ['mcp', 'connect', 'claude code', 'cursor', 'codex', 'vs code', 'coding agent', 'integration'] },
       { href: '/github', label: 'GitHub', icon: GitPullRequest, minRole: 'admin', keywords: ['issues', 'issue tracking', 'tracker', 'pull requests', 'token', 'connections'] },
       { href: '/webhooks', label: 'Webhooks', icon: Webhook, minRole: 'admin', keywords: ['notifications', 'slack', 'teams', 'google chat', 'discord', 'events'] },
     ],
   },
   {
-    key: 'access',
-    label: 'Access',
+    key: 'administration',
+    label: 'Administration',
     items: [
       { href: '/people', label: 'People', icon: Users, minRole: 'admin', keywords: ['users', 'invite', 'invitations', 'accounts', 'roles', 'sessions', 'api keys', 'password'] },
       { href: '/sso', label: 'Single sign-on', icon: KeyRound, minRole: 'admin', keywords: ['sso', 'saml'] },
       { href: '/audit', label: 'Audit trail', icon: History, minRole: 'admin', keywords: ['log'] },
+      { href: '/settings', label: 'Settings', icon: Settings, keywords: ['analysis', 'repository access', 'push', 'deployment', 'backups'] },
     ],
   },
 ];
@@ -89,9 +92,9 @@ export const PROJECT_NAV: readonly NavItem[] = [
   { href: '', label: 'Overview', icon: LayoutDashboard, keywords: ['summary', 'health score'], beforeAnalysis: true },
   { href: '/opportunities', label: 'Opportunities', icon: Lightbulb, keywords: ['recommendations', 'decisions'] },
   { href: '/findings', label: 'Findings', icon: ShieldAlert, keywords: ['issues', 'suppressed'] },
-  { href: '/health', label: 'Health', icon: HeartPulse, keywords: ['score', 'dimensions', 'analytics', 'runs'] },
-  { href: '/history', label: 'History', icon: Clock, keywords: ['timeline', 'comparisons', 'snapshots', 'outcomes'] },
-  { href: '/system-map', label: 'System map', icon: Network, keywords: ['graph', 'entities', 'search'] },
+  { href: '/health', label: 'Health', icon: HeartPulse, keywords: ['score', 'index', 'dimensions'] },
+  { href: '/history', label: 'History', icon: Clock, keywords: ['timeline', 'analyses', 'compare', 'runs', 'fixes verified', 'trend'] },
+  { href: '/system-map', label: 'System map', icon: Network, keywords: ['graph', 'parts', 'files', 'functions', 'routes', 'packages', 'entities'] },
   { href: '/production', label: 'Production', icon: Activity, keywords: ['metrics', 'prometheus', 'alerts', 'ai spend'], beforeAnalysis: true },
   { href: '/reports', label: 'Reports', icon: FileText, keywords: ['export', 'sarif', 'download'] },
   { href: '/settings', label: 'Project settings', icon: Settings, keywords: ['repository', 'branch', 'delete'], beforeAnalysis: true },
@@ -101,12 +104,12 @@ export const PROJECT_NAV: readonly NavItem[] = [
  * A project's pages in the order of the job: what to do (the overview, the
  * opportunities to decide on, the findings behind them), what helps to
  * understand it (health, history, the system map, production), and what is
- * shared or set up (reports, settings).
+ * done with it as a whole (its reports, its settings).
  */
 const PROJECT_GROUPS: ReadonlyArray<{ key: string; label: string | null; hrefs: readonly string[] }> = [
   { key: 'project', label: null, hrefs: ['', '/opportunities', '/findings'] },
   { key: 'project-understand', label: 'Understand', hrefs: ['/health', '/history', '/system-map', '/production'] },
-  { key: 'project-share', label: 'Share and set up', hrefs: ['/reports', '/settings'] },
+  { key: 'project-manage', label: 'Manage', hrefs: ['/reports', '/settings'] },
 ];
 
 /** The project's pages in their groups, with their addresses; the first group is named for the project. */

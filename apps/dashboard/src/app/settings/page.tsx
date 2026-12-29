@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Workspace settings: how this workspace analyzes, reaches repositories and
+ * Settings: how this workspace analyzes, reaches repositories and
  * is deployed. Your own password, sessions and keys are under Your account,
  * everyone's under People. Deployment values are shown read-only;
  * the reasoning default and the vulnerability lookup are editable (admin; which analyzers and rules run is on Rules), and every
@@ -527,7 +527,7 @@ export default function SettingsPage() {
   const config = useApi(() => getConfig(), []);
 
   return (
-    <Page title="Workspace settings" subtitle="How this workspace analyzes, reaches repositories and is deployed. Your own password, sessions and API keys: Your account, in the menu at the top right.">
+    <Page title="Settings" subtitle="How this workspace analyzes, reaches repositories and is deployed. Your own password, sessions and API keys: Your account, in the menu at the top right.">
       <OnThisPage
         items={[
           { id: 'analysis', label: 'Analysis' },

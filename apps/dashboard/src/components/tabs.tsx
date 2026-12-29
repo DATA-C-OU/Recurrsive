@@ -35,7 +35,8 @@ export function TabbedPage({ title, subtitle, tabs, label }: { title: string; su
   };
 
   return (
-    <Page title={title} subtitle={subtitle}>
+    // Two tabs open at two views of a page are told apart; the first is the page itself
+    <Page title={title} tab={current === tabs[0] ? undefined : `${current.label} · ${title}`} subtitle={subtitle}>
       <nav aria-label={label} className="-mt-2 flex gap-1 overflow-x-auto border-b border-line">
         {tabs.map((t) => {
           const active = t.key === current.key;

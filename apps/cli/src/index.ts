@@ -1,61 +1,30 @@
 /**
  * @module @recurrsive/cli
  *
- * Main CLI program setup for Recurrsive.
- *
- * Creates a Commander.js program with all registered commands:
- * - `init` — Initialize Recurrsive in a project
- * - `analyze` — Run the full analysis pipeline
- * - `opportunities` — View and manage opportunities
- * - `graph` — Explore the knowledge graph
- * - `timeline` — Show intelligence timeline
- * - `health` — Show project health score
- * - `report` — Generate reports from analysis results
- * - `config` — View, validate, and inspect configuration
- * - `search` — Search the knowledge graph
- * - `snapshot` — Export and import knowledge graph snapshots
- * - `gate` — Whether the project passes its gate (exit code 2 when it does not)
- * - `change` — What the working tree's change does against its base (exit code 2 when it does not pass)
- * - `webhooks` — Manage webhook integrations
- * - `audit` — View and search the audit trail
- * - `analytics` — View analytics summaries and categories
- * - `comparisons` — Compare analysis runs side-by-side
- * - `export` — Export analysis data
- * - `projects` — Multi-project management
- * - `login` — Authenticate with the server
- * - `logout` — Remove saved credentials
- * - `whoami` — Show current user
+ * The program: its commands, each registered in the group its help lists it
+ * under ({@link GROUPS}).
  *
  * @packageDocumentation
  */
 
 import { Command } from 'commander';
 import { VERSION } from '@recurrsive/core';
-import {
-  registerInitCommand,
-  registerAnalyzeCommand,
-  registerAskCommand,
-  registerNextCommand,
-  registerOpportunitiesCommand,
-  registerFixCommand,
-  registerGraphCommand,
-  registerTimelineCommand,
-  registerHealthCommand,
-  registerFindingsCommand,
-  registerReportCommand,
-  registerRulesCommand,
-  registerConfigCommand,
-  registerSearchCommand,
-  registerGateCommand,
-  registerChangeCommand,
-  registerWebhooksCommand,
-} from './commands/index.js';
-import { registerAuditCommand } from './commands/audit.js';
-import { registerAnalyticsCommand } from './commands/analytics.js';
-import { registerComparisonsCommand } from './commands/comparisons.js';
-import { registerProjectsCommand } from './commands/projects.js';
-import { registerLoginCommand } from './commands/login.js';
-import { registerAs } from './scope.js';
+import * as commands from './commands/index.js';
+import { registerAs, type CommandGroup } from './scope.js';
+
+/**
+ * The commands by what somebody is doing, in the order they do it, and within
+ * a group in the order they are needed. The help lists them so, and so does
+ * the website's reference. Those that work on what `analyze` wrote here come
+ * before those that ask a server.
+ */
+const GROUPS: readonly CommandGroup[] = [
+  { title: 'Start here', scope: 'local', register: [commands.registerInitCommand, commands.registerAnalyzeCommand, commands.registerNextCommand] },
+  { title: 'Decide and fix', scope: 'local', register: [commands.registerOpportunitiesCommand, commands.registerFindingsCommand, commands.registerFixCommand, commands.registerChangeCommand, commands.registerGateCommand] },
+  { title: 'Understand the project', scope: 'local', register: [commands.registerHealthCommand, commands.registerTimelineCommand, commands.registerGraphCommand, commands.registerSearchCommand] },
+  { title: 'Reports and settings', scope: 'local', register: [commands.registerReportCommand, commands.registerRulesCommand, commands.registerConfigCommand] },
+  { title: 'Work with your server', scope: 'server', register: [commands.registerLoginCommand, commands.registerProjectsCommand, commands.registerAskCommand, commands.registerAnalysesCommand, commands.registerWebhooksCommand, commands.registerAuditCommand] },
+];
 
 /**
  * Create the Recurrsive CLI program with all commands registered.
@@ -83,15 +52,7 @@ export function createProgram(): Command {
       if (project) process.env['RECURRSIVE_PROJECT'] = project;
     });
 
-  // Each command says where it works: on what `analyze` wrote here, or against a server
-  registerAs('local', program, [
-    registerInitCommand, registerAnalyzeCommand, registerNextCommand, registerOpportunitiesCommand, registerFixCommand, registerGraphCommand, registerTimelineCommand,
-    registerHealthCommand, registerFindingsCommand, registerReportCommand, registerRulesCommand, registerConfigCommand, registerSearchCommand, registerGateCommand, registerChangeCommand,
-  ]);
-  registerAs('server', program, [
-    registerWebhooksCommand, registerAuditCommand, registerAnalyticsCommand,
-    registerComparisonsCommand, registerProjectsCommand, registerAskCommand, registerLoginCommand,
-  ]);
+  for (const group of GROUPS) registerAs(program, group);
 
   return program;
 }

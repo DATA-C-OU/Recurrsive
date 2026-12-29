@@ -16,11 +16,11 @@ every request a project page makes names it.
 
 | Level | Pages |
 | --- | --- |
-| Workspace | Projects (home, `/`), Schedules, Rules, Workspace settings (analysis, repository access, re-analyze on push, every API key, deployment, API server) |
-| Integrations (admin) | GitHub (opportunities as issues, proven fixes as pull requests), Webhooks (Slack, Microsoft Teams, Google Chat, Discord, or a system's JSON) |
-| Access (admin) | People (accounts and invitations), Single sign-on, Audit trail |
+| Workspace | Projects (home, `/`), Ask, Rules, Schedules |
+| Integrations | Agents (how one is connected, and those that act for you); for an admin GitHub (opportunities as issues, proven fixes as pull requests), Webhooks (Slack, Microsoft Teams, Google Chat, Discord, or a system's JSON) |
+| Administration | For an admin People (accounts and invitations), Single sign-on, Audit trail; Settings (analysis, repository access, re-analyze on push, every API key, backups, deployment, API server) |
 | Your account (avatar menu) | Password, sessions, your API keys |
-| Each project | Overview, Opportunities, Findings, Health (score, runs), History (timeline, outcomes, compare, snapshots), System map (map, search), Production, Reports, Project settings (repository, its schedules, delete) |
+| Each project | Overview, Opportunities, Findings, Health, History (timeline, analyses), System map (map, list), Production, Reports, Project settings (repository, its schedules, delete); Search, from the palette |
 | Public | Login, first-run Setup, Invite acceptance |
 
 Opportunities show the engine's model as stated: impact as a quantified range

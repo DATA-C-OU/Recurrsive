@@ -66,7 +66,7 @@ describe('Command palette', () => {
   it('says first what can be done here, then the pages near and far, and the other projects', async () => {
     await open();
     const groups = screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'));
-    expect(groups).toEqual(['This opportunity', PROJECT.name, 'Understand', 'Share and set up', 'Other projects', 'Workspace', 'Integrations', 'Access', 'Anywhere']);
+    expect(groups).toEqual(['This opportunity', PROJECT.name, 'Understand', 'Manage', 'Other projects', 'Workspace', 'Integrations', 'Administration', 'Anywhere']);
     expect(names().slice(0, 3)).toEqual(['Accepta', 'Fix with an agent', 'Overview']);
     // Nothing is asked of the server until something is typed
     expect(searches()).toEqual([]);
@@ -119,7 +119,7 @@ describe('Command palette', () => {
     fireEvent.keyDown(input, { key: 'ArrowUp' });
     expect(chosen()).toHaveTextContent(`Everything in ${PROJECT.name} with “sql”`);
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(nav.push).toHaveBeenLastCalledWith(`/projects/${PROJECT.slug}/system-map?tab=search&q=sql`);
+    expect(nav.push).toHaveBeenLastCalledWith(`/projects/${PROJECT.slug}/search?q=sql`);
   });
 
   it('opens what was found', async () => {

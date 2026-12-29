@@ -53,14 +53,14 @@ describe('the system map', () => {
 
   it('lists the entities a page at a time and says how many there are in all', async () => {
     serve(3143, 0);
-    renderProjectPage(<SystemMapPage />, '/system-map?tab=entities');
+    renderProjectPage(<SystemMapPage />, '/system-map?tab=list');
     expect(await screen.findByText('fn0')).toBeInTheDocument();
-    expect(screen.getByRole('list', { name: 'Entities' }).children).toHaveLength(100);
+    expect(screen.getByRole('list', { name: 'Everything in it' }).children).toHaveLength(100);
     // The list begins with what the most depends on, and says how many do; of what nothing depends on it says nothing
     expect(screen.getByText('What the most depends on comes first: the files most imported, the packages and models most used.')).toBeInTheDocument();
     expect(screen.getAllByTestId('dependents').map((el) => el.textContent)).toEqual(['1,307 depend on it', '1 depends on it']);
     // The list is what the page is for: taking the graph away as a file comes after it
-    const [list, download] = [screen.getByRole('heading', { name: 'Entities' }), await screen.findByRole('heading', { name: 'Download the graph' })];
+    const [list, download] = [screen.getByRole('heading', { name: 'Everything in it' }), await screen.findByRole('heading', { name: 'Download the graph' })];
     expect(list.compareDocumentPosition(download) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const pages = screen.getByRole('navigation', { name: 'Pagination' });
     expect(pages).toHaveTextContent('1–100 of 3,143');
@@ -75,7 +75,7 @@ describe('the system map', () => {
 
   it('offers the whole graph as a file of the selected project, in each format, saying what each is for', async () => {
     serve(3, 0);
-    renderProjectPage(<SystemMapPage />, '/system-map?tab=entities');
+    renderProjectPage(<SystemMapPage />, '/system-map?tab=list');
     const json = await screen.findByRole('link', { name: 'JSON' });
     const graphml = screen.getByRole('link', { name: 'GraphML' });
     for (const [link, format] of [[json, 'json'], [graphml, 'graphml']] as const) {
@@ -91,28 +91,28 @@ describe('the system map', () => {
 
   it('says nothing more when every entity is listed', async () => {
     serve(3, 0);
-    renderProjectPage(<SystemMapPage />, '/system-map?tab=entities');
+    renderProjectPage(<SystemMapPage />, '/system-map?tab=list');
     expect(await screen.findByText('fn2')).toBeInTheDocument();
-    expect(screen.queryByTestId('entities-note')).toBeNull();
+    expect(screen.queryByTestId('closest-note')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
   });
 
   it('searches with the graph\'s own search, and says when it shows only the closest matches', async () => {
     serve(3143, 100);
-    renderProjectPage(<SystemMapPage />, '/system-map?tab=entities');
+    renderProjectPage(<SystemMapPage />, '/system-map?tab=list');
     await screen.findByText('fn0');
     search('analysis');
     expect(await screen.findByText('runAnalysis0')).toBeInTheDocument();
     expect(asked.some((u) => u.startsWith('/api/v1/graph/search?') && u.includes('q=analysis') && u.includes('limit=100'))).toBe(true);
-    expect(screen.getByTestId('entities-note')).toHaveTextContent('The closest 100 matches. Add to the search to narrow them.');
+    expect(screen.getByTestId('closest-note')).toHaveTextContent('The closest 100 matches. Add to the search to narrow them.');
   });
 
   it('a search with fewer matches than it lists shows them all, with no note', async () => {
     serve(3143, 2);
-    renderProjectPage(<SystemMapPage />, '/system-map?tab=entities');
+    renderProjectPage(<SystemMapPage />, '/system-map?tab=list');
     await screen.findByText('fn0');
     search('analysis');
     expect(await screen.findByText('runAnalysis1')).toBeInTheDocument();
-    expect(screen.queryByTestId('entities-note')).toBeNull();
+    expect(screen.queryByTestId('closest-note')).toBeNull();
   });
 });

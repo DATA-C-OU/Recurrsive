@@ -31,16 +31,16 @@ export default function EntityPage() {
 
   return (
     <Page
-      title={entity.data?.entity.name ?? "Entity"}
+      title={entity.data?.entity.name ?? "Part of the code"}
       subtitle={entity.data ? humanize(entity.data.entity.type) : undefined}
       actions={
-        <Link href={href("/system-map?tab=entities")} className="inline-flex items-center gap-1.5 text-sm text-link">
+        <Link href={href("/system-map?tab=list")} className="inline-flex items-center gap-1.5 text-sm text-link">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           System map
         </Link>
       }
     >
-      <DataView state={entity} loadingLabel="Loading entity…">
+      <DataView state={entity} loadingLabel="Loading what the analysis read of it…">
         {({ entity: e, connections }) => (
           <>
             {connections.length > 1 && <OnThisPage items={connections.map((kind) => ({ id: anchorOf(kind), label: titleOf(kind) }))} />}

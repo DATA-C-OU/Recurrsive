@@ -71,6 +71,9 @@ export const MCP: { tools: Tool[]; resources: Array<{ uri: string; says: string 
 export interface Command {
   name: string;
   usage: string;
+  /** What somebody is doing when they reach for it: the heading its help lists it under. */
+  group: string;
+  /** `local`: on what an analysis left in a directory; otherwise against a server. */
   scope: string;
   description: string;
   options: string[][];

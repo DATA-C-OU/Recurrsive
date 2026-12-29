@@ -5,18 +5,13 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, X } from 'lucide-react';
+import { pageAt } from '@/lib/pages';
 import { REPOSITORY } from '@/lib/site';
 import { MARK } from '../../../../packages/brand/mark';
 import { SiteSearch } from './SiteSearch';
 
 /** The site's places, one press each: nothing is behind a menu that opens on hover. */
-const PLACES = [
-  { label: 'Product', href: '/product' },
-  { label: 'Example', href: '/example' },
-  { label: 'Compare', href: '/compare' },
-  { label: 'Docs', href: '/docs' },
-  { label: 'Changelog', href: '/changelog' },
-];
+const PLACES = (['/product', '/example', '/compare', '/docs', '/changelog'] as const).map(pageAt);
 
 export function Navbar() {
   const [open, setOpen] = useState(false);
@@ -33,13 +28,13 @@ export function Navbar() {
 
   const places = PLACES.map((p) => (
     <Link
-      key={p.href}
-      href={p.href}
+      key={p.path}
+      href={p.path}
       className="site-nav-link"
-      aria-current={pathname === p.href ? 'page' : pathname.startsWith(`${p.href}/`) ? 'true' : undefined}
+      aria-current={pathname === p.path ? 'page' : pathname.startsWith(`${p.path}/`) ? 'true' : undefined}
       onClick={() => setOpen(false)}
     >
-      {p.label}
+      {p.title}
     </Link>
   ));
   const actions = (

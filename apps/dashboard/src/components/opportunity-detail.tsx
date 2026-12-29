@@ -463,7 +463,7 @@ function MissingExplanation({ opportunityId, isAdmin }: { opportunityId: string;
     <Opens summary={<RowSummary name="The model's reading">None yet</RowSummary>}>
       <p className="text-sm text-muted" data-testid="explanation-missing">
         {reason.text}
-        {reason.settings && isAdmin ? <> <Link href="/settings" className="text-link">Workspace settings</Link></> : null}
+        {reason.settings && isAdmin ? <> <Link href="/settings" className="text-link">Settings</Link></> : null}
       </p>
     </Opens>
   );

@@ -6,9 +6,8 @@ export const metadata = pageMetadata('/docs/cli-reference');
 
 export default function CliReferencePage() {
   const { commands: all, globalOptions } = COMMANDS;
-  // Each command says where it works (the CLI's own word, in the generated reference)
-  const local = all.filter((c) => c.scope === 'local');
-  const server = all.filter((c) => c.scope !== 'local');
+  // As its own help has them: by what somebody is doing (the CLI's own words, in the generated reference)
+  const groups = [...new Set(all.map((c) => c.group))].map((title) => ({ title, commands: all.filter((c) => c.group === title) }));
   const render = (c: Command) => (
     <Section key={c.name} level={3} id={c.name.split('|')[0]} title={c.name.replace('|', ' · ')}>
       <p>{c.description}</p>
@@ -20,7 +19,6 @@ export default function CliReferencePage() {
   return (
     <DocPage
       page={pageAt('/docs/cli-reference')}
-      title="recurrsive"
       intro={
         <p>
           Generated from the CLI&apos;s own <code>--help</code>, so it lists exactly what exists. Local commands work on the results{' '}
@@ -31,17 +29,15 @@ export default function CliReferencePage() {
       }
     >
       <Section id="global-options" title="Global options">
-        <p>Given before the command: <code>recurrsive --project web analytics summary</code>.</p>
+        <p>Given before the command: <code>recurrsive --project web analyses</code>.</p>
         <Table head={['Option', 'Meaning']} rows={globalOptions.map(([flag, desc]) => [<code key="f">{flag}</code>, desc])} />
       </Section>
-      <Section title="On a repository">
-        <p>These read a directory of your machine, and what the last analysis of it left there.</p>
-        {local.map(render)}
-      </Section>
-      <Section title="On a server">
-        <p>These read and change what a Recurrsive server holds, as you.</p>
-        {server.map(render)}
-      </Section>
+      {groups.map(({ title, commands }) => (
+        <Section key={title} title={title}>
+          <p>{commands.every((c) => c.scope === 'local') ? 'On a directory of your machine, and what the last analysis of it left there.' : 'What a Recurrsive server holds, read and changed as you.'}</p>
+          {commands.map(render)}
+        </Section>
+      ))}
     </DocPage>
   );
 }
