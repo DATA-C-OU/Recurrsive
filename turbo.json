@@ -4,7 +4,9 @@
   "globalDependencies": [
     "**/.env.*local",
     "tsconfig.base.json",
-    "eslint.config.mjs"
+    "eslint.config.mjs",
+    "packages/brand/**",
+    "packages/pages/**"
   ],
   "globalEnv": [
     "NODE_ENV"

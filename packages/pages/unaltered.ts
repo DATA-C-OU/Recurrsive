@@ -17,9 +17,15 @@
  * So every page says it, by the one place every answer of a process passes:
  * the moment its head is written. Whatever made the page (a route, the
  * framework's own "not found" or error page, a file) and whatever status it
- * has, an HTML answer leaves saying `no-transform`. The dashboard and the
+ * has, an HTML answer leaves saying `no-transform`. So does one that says
+ * that nothing changed (304): it has no type to be told by, and its headers
+ * take the place of those that were kept with the page. The dashboard and the
  * website both start with it (`instrumentation.ts`); the API server says the
  * same of its own pages where it sets their caching.
+ *
+ * It is said here and nowhere before. The compression in the process itself
+ * heeds the directive too: a header set by configuration, before it decides,
+ * has every page go out whole (the website's did, 2026-12-25 to 29).
  */
 
 import type { ServerResponse } from 'node:http';
@@ -61,7 +67,8 @@ export function keepPagesUnaltered(Response: { prototype: ServerResponse }): () 
     const last = head.at(-1);
     const given = typeof last === 'object' && last !== null ? last : undefined;
     for (const [name, value] of handed(given)) this.setHeader(name, value);
-    if (isPage(this.getHeader('content-type'))) this.setHeader('Cache-Control', unaltered(String(this.getHeader('cache-control') ?? '')));
+    const status = typeof head[0] === 'number' ? head[0] : this.statusCode;
+    if (status === 304 || isPage(this.getHeader('content-type'))) this.setHeader('Cache-Control', unaltered(String(this.getHeader('cache-control') ?? '')));
     return writeHead.apply(this, given === undefined ? head : head.slice(0, -1));
   };
   Response.prototype.writeHead = whole as ServerResponse['writeHead'];

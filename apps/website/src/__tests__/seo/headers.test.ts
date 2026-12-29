@@ -6,7 +6,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
-import nextConfig, { BUILD_COMMIT_HEADER, buildCommit, CONTENT_SECURITY_POLICY, HTML_FILES, PAGES, PAGE_CACHE_CONTROL } from '../../../next.config';
+import nextConfig, { BUILD_COMMIT_HEADER, buildCommit, CONTENT_SECURITY_POLICY, PAGES } from '../../../next.config';
 
 const SRC = join(__dirname, '..', '..');
 
@@ -66,27 +66,17 @@ describe('the site\'s headers', () => {
     expect(CONTENT_SECURITY_POLICY).not.toMatch(/https?:|\*/);
   });
 
-  it('says of every page that nothing in between may alter it, and of nothing else', async () => {
+  it('says of every page that it is Markdown for whoever asks, and leaves how long it is kept, and that nothing may alter it, to where the answer leaves', async () => {
     const rules = await nextConfig.headers!();
-    const pages = rules.find((r) => r.headers.some((h) => h.key === 'Cache-Control'))!;
-    expect(pages.source).toBe(PAGES);
-    expect(pages.headers).toEqual([{ key: 'Cache-Control', value: PAGE_CACHE_CONTROL }, { key: 'Vary', value: 'Accept' }]);
-    // A CDN that adds a script to pages (Cloudflare's analytics beacon) leaves a page that says no-transform alone;
-    // shared caches may still keep it, as Next says of a prerendered page
-    expect(PAGE_CACHE_CONTROL.split(', ')).toEqual(['s-maxage=31536000', 'no-transform']);
+    // A directive said here reaches Next's own compression, which heeds `no-transform` as a CDN does: every page went out
+    // whole until 2026-12-29. packages/pages/unaltered.ts adds it as the head is written; the browser check weighs what comes
+    expect(rules.flatMap((r) => r.headers).filter((h) => h.key.toLowerCase() === 'cache-control')).toEqual([]);
+    const pages = rules.find((r) => r.source === PAGES)!;
+    expect(pages.headers).toEqual([{ key: 'Vary', value: 'Accept' }]);
     // Pages are the paths without a file extension, outside Next's own assets
     const page = new RegExp(`^${PAGES}$`);
     for (const path of ['/', '/product', '/docs', '/docs/getting-started', '/changelog', '/contact']) expect(page.test(path), path).toBe(true);
     for (const path of ['/_next/static/chunks/app.js', '/_next/image', '/robots.txt', '/sitemap.xml', '/favicon.ico', '/og.png']) expect(page.test(path), path).toBe(false);
-  });
-
-  it('says the same of a file that is a page of its own, as the report the product writes', async () => {
-    const files = (await nextConfig.headers!()).find((r) => r.source === HTML_FILES)!;
-    expect(files.headers).toEqual([{ key: 'Cache-Control', value: 'public, max-age=0, no-transform' }]);
-    const html = readdirSync(join(SRC, '..', 'public'), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.html'));
-    expect(html.length).toBeGreaterThan(0);
-    for (const file of html) expect(new RegExp(`^${HTML_FILES}$`).test(`/${file}`), file).toBe(true);
-    expect(new RegExp(`^${HTML_FILES}$`).test('/product')).toBe(false);
   });
 
   it('says to come back over https only when the request was https, and for this host alone', async () => {
