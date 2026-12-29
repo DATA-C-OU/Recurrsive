@@ -10,7 +10,7 @@
  */
 
 import type { Command } from 'commander';
-import { scopeOf, type CommandScope } from './scope.js';
+import { groupOf, type CommandScope } from './scope.js';
 
 /** One `[usage or flags, description]` row of a help section. */
 export type HelpRow = [string, string];
@@ -19,6 +19,8 @@ export interface ReferenceCommand {
   /** The command's name with its aliases (`a|b`). */
   name: string;
   usage: string;
+  /** What somebody is doing when they reach for it: the heading the help lists it under. */
+  group: string;
   /** Whether it works on what `analyze` wrote in the project's directory, or against a server. */
   scope: CommandScope;
   description: string;
@@ -52,7 +54,8 @@ const notHelp = ([first]: HelpRow) => !first.startsWith('-h, --help') && !first.
 /** Build the reference from a program's help, exactly as `--help` prints it. */
 export function buildReference(program: Command): CliReference {
   const top = program.helpInformation();
-  const commands = section(top, 'Commands')
+  const commands = [...new Set(program.commands.map((c) => groupOf(c).title))]
+    .flatMap((title) => section(top, title))
     .filter(notHelp)
     .map(([usage, description]) => {
       const name = usage.split(/\s/)[0]!;
@@ -63,7 +66,8 @@ export function buildReference(program: Command): CliReference {
       return {
         name,
         usage: usage.replace(name, primary),
-        scope: scopeOf(command),
+        group: groupOf(command).title,
+        scope: groupOf(command).scope,
         description,
         options: section(text, 'Options').filter(notHelp),
         subcommands: section(text, 'Commands').filter(notHelp).map(([u, d]): HelpRow => [u.replace(' [options]', ''), d]),

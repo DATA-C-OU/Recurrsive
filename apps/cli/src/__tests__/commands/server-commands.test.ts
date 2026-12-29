@@ -211,34 +211,6 @@ describe('projects', () => {
 });
 
 
-// ── analytics ──────────────────────────────────────────────────────────────
-
-describe('analytics', () => {
-  it('summary shows measured values: runs, findings, validated outcomes, recorded health', async () => {
-    api.on('GET /api/v1/analytics/summary', {
-      body: { data: { analysis_runs: 2, successful_runs: 2, total_findings: 31, open_opportunities: 27, opportunities_validated: 1, no_longer_detected: 2, regressions: 0, health_score: 66, trends: [{ date: '2026-11-27', findings: 31, opportunities: 28, health: 66 }] } },
-    });
-    const { output } = await run('analytics', 'summary');
-    expect(output).toContain('Analysis runs on record:  2 (2 successful)');
-    expect(output).toContain('Findings (latest run):    31');
-    expect(output).toContain('Validated by re-analysis: 1');
-    expect(output).toContain('Health score:             66/100');
-  });
-
-  it('summary reports "no analysis yet" as information, not an error', async () => {
-    api.on('GET /api/v1/analytics/summary', { status: 404, body: { error: 'Not Found', code: 'NO_ANALYSIS', message: 'No analysis yet. Run POST /api/v1/analyze first.' } });
-    const { output } = await run('analytics', 'summary');
-    expect(output).toContain('has not run an analysis yet');
-  });
-
-  it('categories reads the array in data', async () => {
-    api.on('GET /api/v1/analytics/top-categories', { body: { data: [{ name: 'security', count: 11, percentage: 35.5 }] } });
-    const { output } = await run('analytics', 'categories');
-    expect(output).toContain('security');
-    expect(output).toContain('11 (35.5%)');
-  });
-});
-
 // ── audit ──────────────────────────────────────────────────────────────────
 
 describe('audit', () => {
@@ -293,60 +265,57 @@ describe('projects report', () => {
   });
 });
 
-// ── comparisons ────────────────────────────────────────────────────────────
+// ── analyses ───────────────────────────────────────────────────────────────
 
-describe('comparisons', () => {
-  it('list numbers the runs from GET /api/v1/analysis/history (newest first)', async () => {
+describe('analyses', () => {
+  const run3 = (id: string, day: number, findingCount: number, opportunityCount: number, more: object = {}) =>
+    ({ id, startedAt: `2026-12-${day}T12:00:00.000Z`, completedAt: 'x', durationMs: 42_000, findingCount, opportunityCount, status: 'success', error: null, ...more });
+  const serve = (): void => {
     api.on('GET /api/v1/analysis/history', { body: { data: [
-      { id: 'r2', startedAt: '2026-11-27T20:32:31.817Z', completedAt: 'x', durationMs: 46, findingCount: 27, opportunityCount: 27, includeReasoning: false, status: 'success', error: null },
-      { id: 'r1', startedAt: '2026-11-27T20:26:28.483Z', completedAt: 'x', durationMs: 129, findingCount: 31, opportunityCount: 28, includeReasoning: false, status: 'success', error: null },
-    ], total: 2 } });
-    const { output } = await run('comparisons', 'list', '--json');
-    expect(JSON.parse(output)).toHaveLength(2);
+      run3('r4', 14, 27, 26, { durationMs: 287_000, explanations: { duration_ms: 245_000 } }), run3('r3', 13, 0, 0, { completedAt: null, status: 'error', error: 'clone failed' }), run3('r2', 12, 31, 28), run3('r1', 11, 90, 60),
+    ], total: 4 } });
+    api.on('GET /api/v1/timeline/snapshots', { body: { data: [{ id: 'r4', overall_health: 72, same_scale: true }, { id: 'r2', overall_health: 66, same_scale: true }, { id: 'r1', overall_health: 20, same_scale: false }], total: 3 } });
+  };
+
+  it('lists each once, one that failed with why, and holds the latest against the one before', async () => {
+    serve();
+    const { output } = await run('analyses');
+    expect(output).toMatch(/4 .*2026-12-14T12:00:00\.000Z.* 72 .* 27 .* 26 .*4 min 47 s, 4 min 5 s of it for the model's explanations/);
+    expect(output).toMatch(/3 .*failed.*clone failed/);
+    expect(output).toContain('20 (earlier scale)');
+    expect(output).toContain('Analysis 4 against 2:');
+    expect(output).toContain('66 → 72 (+6)');
+    expect(output).toContain('31 → 27 (-4)');
+    expect(output).toContain('28 → 26 (-2)');
+    expect(output).toContain('4 analyses');
   });
 
-  it('list says how long each run took, and how much of it the model did', async () => {
-    const row = { completedAt: 'x', findingCount: 27, opportunityCount: 27, status: 'success', error: null };
-    api.on('GET /api/v1/analysis/history', { body: { data: [
-      { ...row, id: 'r2', startedAt: '2026-12-23T03:07:00.000Z', durationMs: 287_000, includeReasoning: true, explanations: { duration_ms: 245_000 } },
-      { ...row, id: 'r1', startedAt: '2026-12-12T18:56:00.000Z', durationMs: 42_000, includeReasoning: false },
-    ], total: 2 } });
-    const { output } = await run('comparisons', 'list');
-    expect(output).toContain("4 min 47 s, 4 min 5 s of it for the model's explanations");
-    expect(output).toMatch(/42 s\s/);
+  it('holds it against the one named, and says no health where it was scored on another scale', async () => {
+    serve();
+    const { output } = await run('analyses', '--against', '1');
+    expect(output).toContain('Analysis 4 against 1:');
+    expect(output).toContain('90 → 27 (-63)');
+    expect(output.slice(output.indexOf('Analysis 4 against 1:'))).not.toContain('Health');
   });
 
-  const twoRuns = { body: { data: [
-    { id: 'r3', startedAt: '2026-11-27T20:40:00.000Z', completedAt: 'x', durationMs: 46, findingCount: 27, opportunityCount: 27, includeReasoning: false, status: 'success', error: null },
-    { id: 'r2', startedAt: '2026-11-27T20:32:31.817Z', completedAt: null, durationMs: 5, findingCount: 0, opportunityCount: 0, includeReasoning: false, status: 'error', error: 'clone failed' },
-    { id: 'r1', startedAt: '2026-11-27T20:26:28.483Z', completedAt: 'x', durationMs: 129, findingCount: 31, opportunityCount: 28, includeReasoning: false, status: 'success', error: null },
-  ], total: 3 } };
-
-  it('diff names the baseline run by its ID and shows the server\'s differences', async () => {
-    api.on('GET /api/v1/analysis/history', twoRuns);
-    api.on('GET /api/v1/analysis/compare', { body: { data: {
-      comparison: { finding_delta: -4, opportunity_delta: -1, summary: 'Findings 31 → 27 (-4), opportunities 28 → 27 (-1).' },
-      is_first_run: false,
-      current: { run_id: 'r3', finding_count: 27, opportunity_count: 27, analyzed_at: 'b' },
-      baseline: { run_id: 'r1', finding_count: 31, opportunity_count: 28, analyzed_at: 'a' },
-    } } });
-    const { output } = await run('comparisons', 'diff', '--baseline', '1');
-    expect(last().query).toBe('baseline=r1');
-    expect(output).toContain('Run 1 (baseline)');
-    expect(output).toContain('Run 3 (latest)');
-    expect(output).toContain('-4');
-    expect(output).toContain('-1');
+  it('refuses one that failed, that is not listed, or that is the latest itself', async () => {
+    serve();
+    for (const [number, why] of [['3', 'Analysis 3 failed'], ['9', '1, the oldest, to 4'], ['4', 'is the latest itself']] as const) {
+      const refused = await run('analyses', '--against', number);
+      expect(refused.output).toContain(why);
+      expect(refused.exitCode).toBe(1);
+    }
   });
 
-  it('diff refuses a failed run as the baseline, and a run number that is not listed', async () => {
-    api.on('GET /api/v1/analysis/history', twoRuns);
-    const failed = await run('comparisons', 'diff', '--baseline', '2');
-    expect(failed.output).toContain('Run 2 failed');
-    expect(failed.exitCode).toBe(1);
-    const missing = await run('comparisons', 'diff', '--baseline', '9');
-    expect(missing.output).toContain('1 = oldest, 3 = newest');
-    expect(missing.exitCode).toBe(1);
-    expect(api.requests.filter((r) => r.path === '/api/v1/analysis/compare')).toHaveLength(0);
+  it('gives every one as JSON, each with its number and its health', async () => {
+    serve();
+    const listed = JSON.parse((await run('analyses', '--json')).output);
+    expect(listed.map((a: { number: number; health: number | null }) => [a.number, a.health])).toEqual([[4, 72], [3, null], [2, 66], [1, 20]]);
+  });
+
+  it('says so where nothing was analyzed yet', async () => {
+    api.on('GET /api/v1/analysis/history', { body: { data: [], total: 0 } });
+    expect((await run('analyses')).output).toContain('has not analyzed this project yet');
   });
 });
 

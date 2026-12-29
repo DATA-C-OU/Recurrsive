@@ -1,19 +1,16 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { DOCS } from '@/lib/pages';
+import { DOCS, pageAt, type ListedPage } from '@/lib/pages';
 import { REPOSITORY } from '@/lib/site';
 import { MARK } from '../../../../packages/brand/mark';
 import { ThemeChoice } from './ThemeChoice';
 
+/** Pages by their names, as every menu has them. */
+const named = (pages: readonly ListedPage[]) => pages.map((p) => ({ label: p.title, href: p.path }));
+
 const FOOTER_LINKS = {
-  Product: [
-    { label: 'What it does', href: '/product' },
-    { label: 'A real result', href: '/example' },
-    { label: 'Compare', href: '/compare' },
-    { label: 'Changelog', href: '/changelog' },
-    { label: 'Contact', href: '/contact' },
-  ],
-  Docs: DOCS.map((p) => ({ label: p.title, href: p.path })),
+  Product: named((['/product', '/example', '/compare', '/changelog', '/contact'] as const).map(pageAt)),
+  Docs: named(DOCS),
   'Open source': [
     { label: 'GitHub', href: REPOSITORY },
     { label: 'Apache 2.0 License', href: `${REPOSITORY}/blob/main/LICENSE` },

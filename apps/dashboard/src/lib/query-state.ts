@@ -31,18 +31,30 @@ export function useQueryHref(): (changes: Record<string, string | null>) => stri
 
 /**
  * A value the page changes as the person works (a filter, a search), read from
- * the address when the page opens and written back to it, in place, as it
- * changes. The value shown is the page's own, so typing never waits on the
- * router; the default is left out of the address.
+ * the address and written back to it, in place, as it changes. The value shown
+ * is the page's own, so typing never waits on the router; the default is left
+ * out of the address. When the address changes from elsewhere (a link in an
+ * answer, the palette, Back) while the page is open, the page follows it.
  */
 export function useQueryState(name: string, fallback = ''): [string, (value: string) => void] {
   const searchParams = useSearchParams();
   const router = useRouter();
   const href = useQueryHref();
-  const [value, setValue] = useState(() => searchParams?.get(name) ?? fallback);
+  const asked = searchParams?.get(name) ?? fallback;
+  const [value, setValue] = useState(asked);
+  // What the address was last seen to say, and what was written from here and is on its way into it
+  const [seen, setSeen] = useState(asked);
+  const [written, setWritten] = useState<readonly string[]>([]);
+  if (asked !== seen) {
+    setSeen(asked);
+    const arrived = written.lastIndexOf(asked);
+    setWritten(written.slice(arrived + 1));
+    if (arrived === -1) setValue(asked);
+  }
   const set = useCallback(
     (next: string) => {
       setValue(next);
+      setWritten((before) => [...before, next]);
       router.replace(href({ [name]: next === fallback ? null : next }), { scroll: false });
     },
     [router, href, name, fallback],

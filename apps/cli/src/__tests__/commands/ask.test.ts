@@ -94,23 +94,23 @@ describe('recurrsive ask', () => {
 
 describe('the project a command is about', () => {
   const several = () => {
-    api.on('GET /api/v1/analytics/summary', (req) => (new URLSearchParams(req.query).get('project')
-      ? { status: 404, body: { error: 'Not Found', code: 'NO_ANALYSIS', message: 'No analysis yet.' } }
+    api.on('GET /api/v1/analysis/history', (req) => (new URLSearchParams(req.query).get('project')
+      ? { body: { data: [], total: 0 } }
       : { status: 400, body: { error: 'Bad Request', code: 'PROJECT_REQUIRED', message: 'This server has 3 projects (web, web-next, api): name the one to read with ?project=<slug>.' } }));
   };
 
   it('is that of the repository it is run in, on the branch that is a project of its own when there is one', async () => {
     several();
     repository('https://github.com/acme/web', 'next');
-    const { output } = await runCli(here, 'analytics', 'summary');
+    const { output } = await runCli(here, 'analyses');
     expect(told).toContain('Project: Web, next, the repository you are in');
-    expect(output).toContain('The server has not run an analysis');
+    expect(output).toContain('The server has not analyzed this project yet');
   });
 
   it('is asked for where the repository is none of them, or there is none', async () => {
     several();
-    expect((await runCli(here, 'analytics', 'summary')).output).toContain('--project <slug>');
+    expect((await runCli(here, 'analyses')).output).toContain('--project <slug>');
     repository('https://github.com/acme/elsewhere');
-    expect((await runCli(here, 'analytics', 'summary')).output).toContain('--project <slug>');
+    expect((await runCli(here, 'analyses')).output).toContain('--project <slug>');
   });
 });

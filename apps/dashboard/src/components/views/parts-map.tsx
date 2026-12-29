@@ -256,7 +256,7 @@ export default function PartsMapView() {
         state={map}
         loadingLabel="Loading the map…"
         isEmpty={(m) => m.parts.length === 0}
-        empty={<EmptyState title={within === null ? 'No map of this project' : 'Nothing to map here'} description={within === null ? 'Its source files are in languages whose imports Recurrsive does not read, or it has none. Everything the analysis did read is under Entities.' : `The latest analysis found no source file in ${within}.`} />}
+        empty={<EmptyState title={within === null ? 'No map of this project' : 'Nothing to map here'} description={within === null ? 'Its source files are in languages whose imports Recurrsive does not read, or it has none. Everything the analysis did read is under List.' : `The latest analysis found no source file in ${within}.`} />}
       >
         {/* A map of its own for each folder: what was chosen on one is not on the next */}
         {(m) => <MapOf key={m.within ?? ''} map={m} />}

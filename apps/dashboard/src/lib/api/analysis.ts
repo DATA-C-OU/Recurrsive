@@ -219,27 +219,6 @@ export interface ExplanationOutcome {
   debate?: { debated: number; reused: number; upheld: number; changed: number; disputed: number; unresolved: number; stale_dropped: number; error?: string };
 }
 
-export interface RunCounts {
-  run_id: string;
-  finding_count: number;
-  opportunity_count: number;
-  analyzed_at: string;
-}
-
-export interface RunComparison {
-  /** null when the project has one successful run only. */
-  comparison: { finding_delta: number; opportunity_delta: number; summary: string } | null;
-  is_first_run: boolean;
-  current: RunCounts;
-  baseline?: RunCounts;
-}
-
-export interface CategoryCount {
-  name: string;
-  count: number;
-  percentage: number;
-}
-
 export interface AnalyzeStarted {
   message: string;
   status: AnalysisStatus;
@@ -319,14 +298,6 @@ export async function getAnalysisHistory(): Promise<AnalysisRun[]> {
   return (await apiFetchPage<AnalysisRun>('/api/v1/analysis/history')).data;
 }
 
-/**
- * `GET /api/v1/analysis/compare?baseline=<run id>`: the project's latest
- * successful run against an earlier successful one (default: the previous).
- * Counts only: which opportunity was fixed or came back is under Outcomes.
- */
-export function compareWithBaseline(baselineRunId?: string): Promise<RunComparison> {
-  return apiFetch<RunComparison>(`/api/v1/analysis/compare${query({ baseline: baselineRunId })}`);
-}
 
 /**
  * `POST /api/v1/analyze` — start an analysis: of a project the server has, named by its id or slug and analyzed
@@ -386,7 +357,3 @@ export function getSuppressions(): Promise<Suppressions> {
   return apiFetch<Suppressions>('/api/v1/findings/suppressed');
 }
 
-/** `GET /api/v1/analytics/top-categories` — finding counts per category. */
-export function getTopCategories(): Promise<CategoryCount[]> {
-  return apiFetch<CategoryCount[]>('/api/v1/analytics/top-categories');
-}

@@ -13,7 +13,6 @@ export default function ApiShapesPage() {
   return (
     <DocPage
       page={pageAt('/docs/api-shapes')}
-      title="What API answers hold"
       intro={
         <p>
           The {SHAPES.length} shapes the answers in the <Link href="/docs/api-reference">API reference</Link> are made of, each described once,

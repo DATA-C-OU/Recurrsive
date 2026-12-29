@@ -9,6 +9,7 @@
   {
    "name": "init",
    "usage": "init [options] [path]",
+   "group": "Start here",
    "scope": "local",
    "description": "Initialize Recurrsive in a project",
    "options": [
@@ -22,6 +23,7 @@
   {
    "name": "analyze",
    "usage": "analyze [options] [path]",
+   "group": "Start here",
    "scope": "local",
    "description": "Analyze a project: facts → knowledge graph → findings → ranked opportunities",
    "options": [
@@ -71,6 +73,7 @@
   {
    "name": "next",
    "usage": "next [options]",
+   "group": "Start here",
    "scope": "local",
    "description": "What to do now, and why: the one thing to do next with its code, then everything that asks for a decision, a fix or an analysis",
    "options": [
@@ -88,6 +91,7 @@
   {
    "name": "opportunities|opps",
    "usage": "opportunities [options] [id]",
+   "group": "Decide and fix",
    "scope": "local",
    "description": "View and manage opportunities",
    "options": [
@@ -143,8 +147,51 @@
    "subcommands": []
   },
   {
+   "name": "findings",
+   "usage": "findings [options]",
+   "group": "Decide and fix",
+   "scope": "local",
+   "description": "List what the rules found in the latest analysis, the most severe first: asked by severity, category, rule, or where (a file or a directory)",
+   "options": [
+    [
+     "--severity <severity>",
+     "Only findings of this severity (critical, high, medium, low, info)"
+    ],
+    [
+     "--category <category>",
+     "Only findings of this category"
+    ],
+    [
+     "--dimension <dimension>",
+     "Only the findings a health dimension is scored from (security, reliability, architecture, ai, operational, data, documentation, developer_experience, product)"
+    ],
+    [
+     "--analyzer <id>",
+     "Only the findings of this analyzer, by its ID"
+    ],
+    [
+     "--rule <id>",
+     "Only the findings of this rule, by its ID: what its opportunity is made of"
+    ],
+    [
+     "--path <text>",
+     "Only findings with a place whose path contains this text: a file or a directory"
+    ],
+    [
+     "--limit <n>",
+     "How many to list (default: 50)"
+    ],
+    [
+     "--json",
+     "Output as JSON"
+    ]
+   ],
+   "subcommands": []
+  },
+  {
    "name": "fix",
    "usage": "fix [options] <id>",
+   "group": "Decide and fix",
    "scope": "local",
    "description": "Have the language model you configured write a fix of an opportunity, and the rules prove it on a copy of the commit (RECURRSIVE_LLM_API_KEY; it costs tokens)",
    "options": [
@@ -164,8 +211,93 @@
    "subcommands": []
   },
   {
+   "name": "change",
+   "usage": "change [options] [path]",
+   "group": "Decide and fix",
+   "scope": "local",
+   "description": "What the working tree's change does against its base: the findings it introduces, fixes and suppresses, judged by the gate (exit code 2 when it does not pass)",
+   "options": [
+    [
+     "--base <ref>",
+     "Branch, tag or commit to judge the change against (default: where HEAD leaves the default branch)"
+    ],
+    [
+     "--fail-on <severity>",
+     "Judge introduced findings with this severity as the failing threshold, over the project's"
+    ],
+    [
+     "--analyzers <ids>",
+     "Comma-separated analyzer IDs to run on both sides"
+    ],
+    [
+     "--json",
+     "Output the report as JSON"
+    ],
+    [
+     "--markdown",
+     "Output the report as Markdown (for a pull request or a job summary)"
+    ]
+   ],
+   "subcommands": []
+  },
+  {
+   "name": "gate",
+   "usage": "gate [options]",
+   "group": "Decide and fix",
+   "scope": "local",
+   "description": "Whether the project passes its gate as it stands: exit code 0 when it does, 2 when it does not",
+   "options": [
+    [
+     "--fail-on <severity>",
+     "Judge with this severity as the failing threshold, over the project's"
+    ],
+    [
+     "--json",
+     "Output the verdict as JSON"
+    ]
+   ],
+   "subcommands": []
+  },
+  {
+   "name": "health",
+   "usage": "health [options]",
+   "group": "Understand the project",
+   "scope": "local",
+   "description": "Summarize the latest analysis: findings by severity and category, top open items",
+   "options": [
+    [
+     "--json",
+     "Output as JSON"
+    ]
+   ],
+   "subcommands": []
+  },
+  {
+   "name": "timeline",
+   "usage": "timeline [options]",
+   "group": "Understand the project",
+   "scope": "local",
+   "description": "Show how findings changed across analyze runs",
+   "options": [
+    [
+     "--limit <n>",
+     "Number of most recent runs to show (default: 10)"
+    ],
+    [
+     "--compare <runs>",
+     "Compare two run numbers, e.g. \"1,3\" (per-rule changes)"
+    ],
+    [
+     "--json",
+     "Output as JSON"
+    ]
+   ],
+   "subcommands": []
+  },
+  {
    "name": "graph",
    "usage": "graph [options]",
+   "group": "Understand the project",
    "scope": "local",
    "description": "How the project is made: its parts and what they import of each other, and everything the analysis read",
    "options": [
@@ -209,76 +341,23 @@
    "subcommands": []
   },
   {
-   "name": "timeline",
-   "usage": "timeline [options]",
+   "name": "search",
+   "usage": "search [options] <query>",
+   "group": "Understand the project",
    "scope": "local",
-   "description": "Show how findings changed across analyze runs",
+   "description": "Search the knowledge graph: entities whose name, path or description contains a term of the query",
    "options": [
     [
-     "--limit <n>",
-     "Number of most recent runs to show (default: 10)"
+     "--type <entityType>",
+     "Filter results by entity type"
     ],
     [
-     "--compare <runs>",
-     "Compare two run numbers, e.g. \"1,3\" (per-rule changes)"
+     "--limit <number>",
+     "Maximum number of results (default: 20)"
     ],
     [
      "--json",
-     "Output as JSON"
-    ]
-   ],
-   "subcommands": []
-  },
-  {
-   "name": "health",
-   "usage": "health [options]",
-   "scope": "local",
-   "description": "Summarize the latest analysis: findings by severity and category, top open items",
-   "options": [
-    [
-     "--json",
-     "Output as JSON"
-    ]
-   ],
-   "subcommands": []
-  },
-  {
-   "name": "findings",
-   "usage": "findings [options]",
-   "scope": "local",
-   "description": "List what the rules found in the latest analysis, the most severe first: asked by severity, category, rule, or where (a file or a directory)",
-   "options": [
-    [
-     "--severity <severity>",
-     "Only findings of this severity (critical, high, medium, low, info)"
-    ],
-    [
-     "--category <category>",
-     "Only findings of this category"
-    ],
-    [
-     "--dimension <dimension>",
-     "Only the findings a health dimension is scored from (security, reliability, architecture, ai, operational, data, documentation, developer_experience, product)"
-    ],
-    [
-     "--analyzer <id>",
-     "Only the findings of this analyzer, by its ID"
-    ],
-    [
-     "--rule <id>",
-     "Only the findings of this rule, by its ID: what its opportunity is made of"
-    ],
-    [
-     "--path <text>",
-     "Only findings with a place whose path contains this text: a file or a directory"
-    ],
-    [
-     "--limit <n>",
-     "How many to list (default: 50)"
-    ],
-    [
-     "--json",
-     "Output as JSON"
+     "Output results as JSON"
     ]
    ],
    "subcommands": []
@@ -286,6 +365,7 @@
   {
    "name": "report",
    "usage": "report [options]",
+   "group": "Reports and settings",
    "scope": "local",
    "description": "Print or save the report of the latest analysis",
    "options": [
@@ -307,6 +387,7 @@
   {
    "name": "rules",
    "usage": "rules [options] [words...]",
+   "group": "Reports and settings",
    "scope": "local",
    "description": "What an analysis asks of code: every rule, or one in full with an example of what it finds and what it advises; by its id, or by what it is called (\"sql injection\", CWE-89)",
    "options": [
@@ -328,6 +409,7 @@
   {
    "name": "config",
    "usage": "config",
+   "group": "Reports and settings",
    "scope": "local",
    "description": "View, validate, and inspect Recurrsive configuration",
    "options": [],
@@ -359,68 +441,125 @@
    ]
   },
   {
-   "name": "search",
-   "usage": "search [options] <query>",
-   "scope": "local",
-   "description": "Search the knowledge graph: entities whose name, path or description contains a term of the query",
+   "name": "login",
+   "usage": "login [options] [address]",
+   "group": "Work with your server",
+   "scope": "server",
+   "description": "Sign in to a Recurrsive server: in the browser, or with a name and a password",
    "options": [
     [
-     "--type <entityType>",
-     "Filter results by entity type"
+     "-u, --username <username>",
+     "Sign in with a password instead of the browser, as this account"
     ],
     [
-     "--limit <number>",
-     "Maximum number of results (default: 20)"
+     "--password-stdin",
+     "Read the password from stdin (for scripts)"
     ],
     [
-     "--json",
-     "Output results as JSON"
+     "--no-browser",
+     "Show the address to open, and open nothing"
     ]
    ],
    "subcommands": []
   },
   {
-   "name": "gate",
-   "usage": "gate [options]",
-   "scope": "local",
-   "description": "Whether the project passes its gate as it stands: exit code 0 when it does, 2 when it does not",
+   "name": "logout",
+   "usage": "logout [options]",
+   "group": "Work with your server",
+   "scope": "server",
+   "description": "End the sign-in on the server and forget it here",
    "options": [
     [
-     "--fail-on <severity>",
-     "Judge with this severity as the failing threshold, over the project's"
-    ],
-    [
-     "--json",
-     "Output the verdict as JSON"
+     "--force",
+     "Forget it here even if the server cannot be reached to end it"
     ]
    ],
    "subcommands": []
   },
   {
-   "name": "change",
-   "usage": "change [options] [path]",
-   "scope": "local",
-   "description": "What the working tree's change does against its base: the findings it introduces, fixes and suppresses, judged by the gate (exit code 2 when it does not pass)",
+   "name": "whoami",
+   "usage": "whoami [options]",
+   "group": "Work with your server",
+   "scope": "server",
+   "description": "Show the user the server authenticates you as",
    "options": [
     [
-     "--base <ref>",
-     "Branch, tag or commit to judge the change against (default: where HEAD leaves the default branch)"
-    ],
-    [
-     "--fail-on <severity>",
-     "Judge introduced findings with this severity as the failing threshold, over the project's"
-    ],
-    [
-     "--analyzers <ids>",
-     "Comma-separated analyzer IDs to run on both sides"
+     "-s, --server <url>",
+     "Server URL"
     ],
     [
      "--json",
-     "Output the report as JSON"
+     "Output as JSON"
+    ]
+   ],
+   "subcommands": []
+  },
+  {
+   "name": "projects",
+   "usage": "projects",
+   "group": "Work with your server",
+   "scope": "server",
+   "description": "Projects registered on the Recurrsive server",
+   "options": [],
+   "subcommands": [
+    [
+     "list",
+     "List the projects, first the one that needs someone most: whether each passes its gate, what it asks and what to do next"
     ],
     [
-     "--markdown",
-     "Output the report as Markdown (for a pull request or a job summary)"
+     "show <id>",
+     "Show project details"
+    ],
+    [
+     "analyze [projects...]",
+     "Ask the server to analyze projects, each named by its id or slug, at the repository and branch it has (the project --project names, or the only one, when none is given); a git URL, or a directory the server may read, becomes a project. They run one after another"
+    ],
+    [
+     "report <id>",
+     "Print or save the report of a project's latest analysis on the server"
+    ],
+    [
+     "health-compare",
+     "Compare health scores across projects"
+    ]
+   ]
+  },
+  {
+   "name": "ask",
+   "usage": "ask [options] <question...>",
+   "group": "Work with your server",
+   "scope": "server",
+   "description": "Ask the server's assistant in your own words: what to fix first, why the gate fails, whether a finding is real",
+   "options": [
+    [
+     "-c, --continue",
+     "Go on with your last conversation"
+    ],
+    [
+     "--json",
+     "Output the answer as JSON, and do nothing it proposes"
+    ]
+   ],
+   "subcommands": []
+  },
+  {
+   "name": "analyses",
+   "usage": "analyses [options]",
+   "group": "Work with your server",
+   "scope": "server",
+   "description": "Every analysis the server has on record, newest first, and how the latest compares with an earlier one",
+   "options": [
+    [
+     "--against <number>",
+     "Compare the latest with the analysis of this number (default: the one before it)"
+    ],
+    [
+     "--all",
+     "List every one (default: the newest 20)"
+    ],
+    [
+     "--json",
+     "Output as JSON"
     ]
    ],
    "subcommands": []
@@ -428,6 +567,7 @@
   {
    "name": "webhooks",
    "usage": "webhooks",
+   "group": "Work with your server",
    "scope": "server",
    "description": "Where the server sends what happens: Slack, Microsoft Teams, Google Chat, Discord, or a system of your own",
    "options": [],
@@ -473,6 +613,7 @@
   {
    "name": "audit",
    "usage": "audit",
+   "group": "Work with your server",
    "scope": "server",
    "description": "View the server audit trail (admin role)",
    "options": [],
@@ -486,137 +627,6 @@
      "Print matching audit events (up to 1000) as JSON"
     ]
    ]
-  },
-  {
-   "name": "analytics",
-   "usage": "analytics",
-   "scope": "server",
-   "description": "Server-side analysis statistics",
-   "options": [],
-   "subcommands": [
-    [
-     "summary",
-     "Analysis runs and finding counts recorded by the server"
-    ],
-    [
-     "categories",
-     "Finding counts by category (latest server analysis)"
-    ]
-   ]
-  },
-  {
-   "name": "comparisons",
-   "usage": "comparisons",
-   "scope": "server",
-   "description": "Compare the server's analysis runs",
-   "options": [],
-   "subcommands": [
-    [
-     "list",
-     "List the server's analysis runs (run 1 is the oldest)"
-    ],
-    [
-     "diff",
-     "Compare the latest successful run with an earlier successful one (default: the previous)"
-    ]
-   ]
-  },
-  {
-   "name": "projects",
-   "usage": "projects",
-   "scope": "server",
-   "description": "Projects registered on the Recurrsive server",
-   "options": [],
-   "subcommands": [
-    [
-     "list",
-     "List the projects, first the one that needs someone most: whether each passes its gate, what it asks and what to do next"
-    ],
-    [
-     "show <id>",
-     "Show project details"
-    ],
-    [
-     "analyze [projects...]",
-     "Ask the server to analyze projects, each named by its id or slug, at the repository and branch it has (the project --project names, or the only one, when none is given); a git URL, or a directory the server may read, becomes a project. They run one after another"
-    ],
-    [
-     "report <id>",
-     "Print or save the report of a project's latest analysis on the server"
-    ],
-    [
-     "health-compare",
-     "Compare health scores across projects"
-    ]
-   ]
-  },
-  {
-   "name": "ask",
-   "usage": "ask [options] <question...>",
-   "scope": "server",
-   "description": "Ask the server's assistant in your own words: what to fix first, why the gate fails, whether a finding is real",
-   "options": [
-    [
-     "-c, --continue",
-     "Go on with your last conversation"
-    ],
-    [
-     "--json",
-     "Output the answer as JSON, and do nothing it proposes"
-    ]
-   ],
-   "subcommands": []
-  },
-  {
-   "name": "login",
-   "usage": "login [options] [address]",
-   "scope": "server",
-   "description": "Sign in to a Recurrsive server: in the browser, or with a name and a password",
-   "options": [
-    [
-     "-u, --username <username>",
-     "Sign in with a password instead of the browser, as this account"
-    ],
-    [
-     "--password-stdin",
-     "Read the password from stdin (for scripts)"
-    ],
-    [
-     "--no-browser",
-     "Show the address to open, and open nothing"
-    ]
-   ],
-   "subcommands": []
-  },
-  {
-   "name": "logout",
-   "usage": "logout [options]",
-   "scope": "server",
-   "description": "End the sign-in on the server and forget it here",
-   "options": [
-    [
-     "--force",
-     "Forget it here even if the server cannot be reached to end it"
-    ]
-   ],
-   "subcommands": []
-  },
-  {
-   "name": "whoami",
-   "usage": "whoami [options]",
-   "scope": "server",
-   "description": "Show the user the server authenticates you as",
-   "options": [
-    [
-     "-s, --server <url>",
-     "Server URL"
-    ],
-    [
-     "--json",
-     "Output as JSON"
-    ]
-   ],
-   "subcommands": []
   }
  ]
 }

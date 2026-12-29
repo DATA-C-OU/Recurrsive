@@ -145,7 +145,7 @@ function useFound(typed: string): { sections: Section[]; waiting: boolean; error
     options: results.filter((r) => r.type === type).map((r) => ({ key: r.id, take: () => router.push(`${base}${resultPath(r)}`), row: <ResultRow result={r} /> })),
   }));
   if (waiting || results.length > 0) {
-    const all = `${base}/system-map?tab=search&q=${encodeURIComponent(typed)}`;
+    const all = `${base}/search?q=${encodeURIComponent(typed)}`;
     sections.push({ name: 'Search', options: [{ key: 'all', take: () => router.push(all), row: plain(<Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />, `Everything in ${current.name} with “${typed}”`, <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />) }] });
   }
   return { sections, waiting, error: found.error };

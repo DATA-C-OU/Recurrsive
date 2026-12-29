@@ -7,7 +7,7 @@
  */
 
 import type { KnownName } from './analysis';
-import { apiFetch, apiFetchPage, query, seg } from './client';
+import { apiFetch, apiFetchPage, seg } from './client';
 
 // ─── Configuration ───────────────────────────────────────────────────────────
 
@@ -109,25 +109,6 @@ export interface FoundInProject {
   places: number;
 }
 
-export type OutcomeKind = 'validated' | 'progress' | 'grown' | 'recounted' | 'regressed' | 'resolved_untracked' | 'suppressed' | 'new';
-
-/** A verified change between two analyses for one opportunity. */
-export interface Outcome {
-  opportunityId: string;
-  ruleId: string;
-  kind: OutcomeKind;
-  /** Occurrences before and after. */
-  before: number;
-  after: number;
-  /** Of the occurrences that left, how many a suppression in the repository took out (absent when none). */
-  suppressed?: number;
-  /** Of a count that shows no change to the code (`recounted`): why it moved. The counts in words say it. */
-  cause?: 'rule_changed' | 'engine_changed' | 'suppressed' | 'not_judged' | 'code_unchanged';
-  /** The counts in words, as the server says them: "11 → 0 occurrences (10 fixed, 1 suppressed in the repository)". */
-  counts: string;
-  at: string;
-}
-
 /** `GET /api/v1/rules` — the rule catalog with enabled state. */
 export async function getRules(): Promise<Rule[]> {
   return (await apiFetchPage<Rule>('/api/v1/rules')).data;
@@ -153,9 +134,4 @@ export function getRule(id: string): Promise<Rule & { examples: RuleExample[] }>
 /** `PUT /api/v1/rules/:id` (admin) — enable or disable a rule for the next analysis. */
 export function setRuleEnabled(id: string, enabled: boolean): Promise<{ id: string; enabled: boolean; disabled: string[] }> {
   return apiFetch(`/api/v1/rules/${seg(id)}`, { method: 'PUT', body: { enabled } });
-}
-
-/** `GET /api/v1/outcomes` — verified outcomes, newest first. */
-export async function getOutcomes(limit = 100): Promise<Outcome[]> {
-  return (await apiFetchPage<Outcome>(`/api/v1/outcomes${query({ limit })}`)).data;
 }

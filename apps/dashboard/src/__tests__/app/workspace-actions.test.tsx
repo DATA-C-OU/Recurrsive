@@ -1,23 +1,21 @@
 /**
  * Workspace pages that act on the server: repositories are added to the
  * projects, a webhook is deleted in two presses and says whether it is
- * signed, a comparison is between successful runs, and a failed load of the
- * projects is told as a failure (never as an empty workspace). Only fetch
+ * signed, and a failed load of the projects is told as a failure (never as an empty workspace). Only fetch
  * (the network) is replaced.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ProjectsPage from '../../app/page';
 import WebhooksPage from '../../app/webhooks/page';
-import Comparisons from '@/components/views/comparisons';
 import ProjectLayout from '../../app/projects/[project]/layout';
 import { ProjectsProvider } from '@/lib/projects-context';
 import { navFor } from '@/lib/navigation';
 import type { Project } from '@/lib/api';
 import { fetchMock, jsonResponse } from '../fixtures';
 import { goTo } from '../navigation';
-import { PROJECT, answerProjects, renderProjectPage } from '../project-page';
+import { PROJECT, answerProjects } from '../project-page';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ada', role: 'admin' }, loading: false }) }));
 const OTHER: Project = { ...PROJECT, id: 'p2', name: 'Caime', slug: 'caime', repository: 'https://github.com/org/caime', branch: null };
@@ -215,49 +213,6 @@ describe('webhooks', () => {
     expect(hrefs('admin')).toContain('/webhooks');
     expect(hrefs('analyst')).not.toContain('/webhooks');
     expect(hrefs('viewer')).not.toContain('/webhooks');
-  });
-});
-
-describe('comparing runs', () => {
-  const run = (id: string, startedAt: string, status: 'success' | 'error', findingCount: number) =>
-    ({ id, startedAt, completedAt: startedAt, durationMs: 100, findingCount, opportunityCount: Math.ceil(findingCount / 4), includeReasoning: false, status, error: status === 'error' ? 'clone failed' : null });
-  const RUNS = [
-    run('r4', '2026-12-04T07:00:00.000Z', 'error', 0),
-    run('r3', '2026-12-03T07:00:00.000Z', 'success', 71),
-    run('r2', '2026-12-02T07:00:00.000Z', 'error', 0),
-    run('r1', '2026-12-01T07:00:00.000Z', 'success', 75),
-  ];
-
-  it('offers only successful runs as baselines, and compares with the one chosen by its ID', async () => {
-    serve((u) => {
-      if (u.startsWith('/api/v1/analysis/history')) return jsonResponse({ data: RUNS, total: RUNS.length });
-      if (u.startsWith('/api/v1/analysis/compare')) {
-        return jsonResponse({ data: {
-          comparison: { finding_delta: -4, opportunity_delta: -1, summary: 'Findings 75 → 71 (-4), opportunities 19 → 18 (-1).' }, is_first_run: false,
-          current: { run_id: 'r3', finding_count: 71, opportunity_count: 18, analyzed_at: RUNS[1]!.startedAt },
-          baseline: { run_id: 'r1', finding_count: 75, opportunity_count: 19, analyzed_at: RUNS[3]!.startedAt },
-        } });
-      }
-      return null;
-    }, [PROJECT]);
-    renderProjectPage(<Comparisons />, '/history');
-    const baseline = await screen.findByLabelText('Baseline');
-    // One baseline: the earlier successful run. Neither failed run, nor the latest successful one itself.
-    expect(within(baseline).getAllByRole('option')).toHaveLength(1);
-    expect(within(baseline).getByRole('option').textContent).toContain('75 findings');
-    expect(await screen.findByText('75 → 71')).toBeInTheDocument();
-    expect(screen.getByText('-4')).toBeInTheDocument();
-    expect(screen.getByText('19 → 18')).toBeInTheDocument();
-    expect(calls.find((c) => c.url.startsWith('/api/v1/analysis/compare'))!.url).toContain('baseline=r1');
-    // The text no longer sends people to pick "a baseline of the same project": the history is this project's
-    expect(screen.queryByText(/every project analyzed on this server/)).not.toBeInTheDocument();
-  });
-
-  it('says so when only one analysis succeeded, whatever failed around it', async () => {
-    serve((u) => (u.startsWith('/api/v1/analysis/history') ? jsonResponse({ data: RUNS.slice(0, 2), total: 2 }) : null), [PROJECT]);
-    renderProjectPage(<Comparisons />, '/history');
-    expect(await screen.findByText('Only one successful analysis so far')).toBeInTheDocument();
-    expect(calls.some((c) => c.url.startsWith('/api/v1/analysis/compare'))).toBe(false);
   });
 });
 

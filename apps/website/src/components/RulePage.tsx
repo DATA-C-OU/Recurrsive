@@ -52,7 +52,7 @@ function Examples({ examples }: { examples: readonly RuleExample[] }): ReactNode
 export function RulePage({ page }: { page: Page }) {
   const r = page.rule;
   return (
-    <DocPage page={page} title={r.title} intro={<><p><Inline text={r.why} /></p><RuleFacts rule={r} /></>}>
+    <DocPage page={page} intro={<><p><Inline text={r.why} /></p><RuleFacts rule={r} /></>}>
       <Section title="What it finds, and what it advises">
         <p>A minus marks what the rule finds, a plus what it advises. Each time Recurrsive is built the rule reads both sides: it has to find the first, and nothing in the second.</p>
         <Examples examples={examplesOf(r)} />

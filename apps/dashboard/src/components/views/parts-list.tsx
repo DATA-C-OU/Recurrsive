@@ -12,10 +12,10 @@ import { getGraphEntities, getGraphStats, GRAPH_EXPORT_FORMATS, graphExportUrl, 
 import { formatCount, humanize } from "@/lib/format";
 import { useListOffset, useQueryState } from "@/lib/query-state";
 
-/** Entities one page of the map lists. */
+/** How many a page of the list has. */
 const LISTED = 100;
 
-export default function SystemMapPage() {
+export default function PartsListView() {
   const [type, setType] = useQueryState("type");
   const [search, setSearch] = useQueryState("name");
   const { offset, setOffset, anew } = useListOffset();
@@ -31,21 +31,21 @@ export default function SystemMapPage() {
   const types = Object.keys(stats.data?.entities_by_type ?? {}).sort();
 
   return (
-    <Page title="Entities">
-      <Section title="Entities" description="What the most depends on comes first: the files most imported, the packages and models most used.">
+    <Page title="List">
+      <Section title="Everything in it" description="What the most depends on comes first: the files most imported, the packages and models most used.">
         <div className="mb-4">
           <FilterBar
             search={{ name: "Search by name, path or description", value: search, onChange: anew(setSearch), wait: 300 }}
             by={{ name: "Type", value: type, onChange: anew(setType), total: stats.data?.total_entities, choices: types.map((t) => ({ value: t, label: humanize(t), count: stats.data?.entities_by_type[t] ?? 0 })) }}
           />
         </div>
-        <DataView state={entities} loadingLabel="Loading entities…" isEmpty={(r) => r.list.length === 0} empty={<EmptyState title="No entities match" description="Nothing in the knowledge graph matches this search and type. Clear the search, or choose another type." />}>
+        <DataView state={entities} loadingLabel="Loading the list…" isEmpty={(r) => r.list.length === 0} empty={<EmptyState title="Nothing matches" description="Nothing the analysis read matches this search and type. Clear the search, or choose another type." />}>
           {({ list, total }) => (
             <>
-              <EntityList entities={list} label="Entities" />
+              <EntityList entities={list} label="Everything in it" />
               {total !== null && <Pager offset={offset} total={total} size={LISTED} loading={entities.loading} onChange={setOffset} className="mt-3" />}
               {total === null && list.length === LISTED && (
-                <p className="mt-3 text-xs text-muted" role="status" data-testid="entities-note">
+                <p className="mt-3 text-xs text-muted" role="status" data-testid="closest-note">
                   The closest {LISTED} matches. Add to the search to narrow them.
                 </p>
               )}
@@ -56,7 +56,7 @@ export default function SystemMapPage() {
 
       {stats.data && (
         <>
-          <Section title={`Relationships (${formatCount(stats.data.total_relationships)})`} description="How the entities are connected, by kind. Each entity's own page lists its own.">
+          <Section title={`Relationships (${formatCount(stats.data.total_relationships)})`} description="How they are connected, by kind. The page of each lists its own.">
             <ul className="flex flex-wrap gap-2 text-xs text-muted">
               {Object.entries(stats.data.relationships_by_type).map(([t, n]) => (
                 <li key={t} className="rounded-full border border-line px-2.5 py-1">

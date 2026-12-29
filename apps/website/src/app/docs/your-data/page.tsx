@@ -10,10 +10,9 @@ export default function DataPage() {
   return (
     <DocPage
       page={pageAt('/docs/your-data')}
-      title="What it sends, and what it keeps"
       intro={
         <p>
-          Recurrsive runs on your own machine or server. An analysis reads the code there and runs nothing in it. This page lists every
+          What it sends, and what it keeps. Recurrsive runs on your own machine or server. An analysis reads the code there and runs nothing in it. This page lists every
           request that can leave that machine and everything the server stores. A test reads the source for both, and fails when either has
           no line here.
         </p>

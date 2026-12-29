@@ -110,9 +110,9 @@ function navigationPages(block) {
 }
 /** The workspace's pages, and those reached from them rather than from the navigation. */
 const WORKSPACE = [...new Set([...navigationPages('WORKSPACE_NAV'), '/projects', '/account', '/connect', NOT_THERE])];
-const PROJECT = navigationPages('PROJECT_NAV');
+const PROJECT = [...navigationPages('PROJECT_NAV'), '/search?q=server'];
 /** The detail pages a project's lists link to: the first of each is visited. */
-const DETAILS = [['/opportunities', /\/opportunities\/[^/?#]+$/], ['/findings', /\/findings\/[^/?#]+$/], ['/system-map?tab=entities', /\/system-map\/[^/?#]+$/]];
+const DETAILS = [['/opportunities', /\/opportunities\/[^/?#]+$/], ['/findings', /\/findings\/[^/?#]+$/], ['/system-map?tab=list', /\/system-map\/[^/?#]+$/]];
 
 const shotName = (path, view) => `${(path.replace(/^\//, '').replace(/[^a-z0-9]+/gi, '_') || 'home').slice(0, 80)}-${view}.png`;
 

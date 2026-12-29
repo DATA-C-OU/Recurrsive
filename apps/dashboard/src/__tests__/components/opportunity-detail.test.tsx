@@ -498,12 +498,12 @@ describe('helpers', () => {
         total: 1,
       })));
 
-    it('explanations off: says so, and an admin is pointed to Workspace settings', async () => {
+    it('explanations off: says so, and an admin is pointed to the Settings', async () => {
       authState.user = { userId: 'u1', username: 'ada', role: 'admin' };
       serveRun({ requested: false, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0 });
       render(<OpportunityDetail opportunity={makeOpportunity()} />);
       expect(await screen.findByTestId('explanation-missing')).toHaveTextContent('The latest analysis did not ask the model for explanations.');
-      expect(screen.getByRole('link', { name: 'Workspace settings' })).toHaveAttribute('href', '/settings');
+      expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
       expect(String(fetchMock.mock.calls[0]![0])).toMatch(/^\/api\/v1\/analysis\/history/);
     });
 
@@ -513,7 +513,7 @@ describe('helpers', () => {
       serveRun({ requested: true, considered: 2, explained: 1, reused: 0, failed: 1, stale_dropped: 0, model: 'claude-opus-5-5', error, failures: [{ opportunity_id: o.id, error }] });
       render(<OpportunityDetail opportunity={o} />);
       expect(await screen.findByTestId('explanation-missing')).toHaveTextContent(`The model's explanation failed in the latest analysis: ${error}. The next analysis tries again.`);
-      expect(screen.queryByRole('link', { name: 'Workspace settings' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
     });
 
     it('no model configured: says what the run recorded', async () => {

@@ -2,7 +2,7 @@
  * The workspace's pages speak for the workspace, not for a project chosen
  * behind the person's back: the home shows what is being analyzed (named)
  * from the queue, never one project's "last analysis failed"; the API
- * server's status is in Workspace settings, not on a project's Health page.
+ * server's status is in Settings, not on a project's Health page.
  * Only fetch (the network) is replaced.
  */
 
@@ -10,7 +10,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import ProjectsPage from '../../app/page';
 import SettingsPage from '../../app/settings/page';
-import HealthView from '../../components/views/health';
+import HealthPage from '../../app/projects/[project]/health/page';
 import { ProjectsProvider } from '@/lib/projects-context';
 import type { Project } from '@/lib/api';
 import { fetchMock, jsonResponse } from '../fixtures';
@@ -122,7 +122,7 @@ describe('which project needs someone', () => {
 describe("the API server's status", () => {
   const server = { status: 'ok', timestamp: '2026-12-06T00:00:00.000Z', uptime: 7200, version: '0.5.7', process: { rss: 104857600 }, system: { node_version: 'v22.0.0' } };
 
-  it('is in Workspace settings', async () => {
+  it('is in Settings', async () => {
     goTo('/settings');
     serve({ '/api/v1/health/detailed': server, '/api/v1/config': null }); // the configuration is not what this checks
     render(<SettingsPage />, { wrapper: ProjectsProvider });
@@ -133,7 +133,7 @@ describe("the API server's status", () => {
   it("is not on a project's Health page", async () => {
     goTo(`/projects/${PROJECT.slug}/health`);
     serve({ '/api/v1/health/detailed': server, '/api/v1/health-score': null }); // the project's health is not what this checks
-    render(<HealthView />, { wrapper: ProjectsProvider });
+    render(<HealthPage />, { wrapper: ProjectsProvider });
     await waitFor(() => expect(urls.some((u) => u.startsWith('/api/v1/health-score'))).toBe(true));
     expect(screen.queryByRole('heading', { name: 'API server' })).not.toBeInTheDocument();
     expect(urls.some((u) => u.startsWith('/api/v1/health/detailed'))).toBe(false);
@@ -147,7 +147,7 @@ describe("a project's health", () => {
     cleanup();
     goTo(`/projects/${PROJECT.slug}/health`);
     serve({ '/api/v1/health-score/history': { data: points }, '/api/v1/health-score': score });
-    render(<HealthView />, { wrapper: ProjectsProvider });
+    render(<HealthPage />, { wrapper: ProjectsProvider });
     await screen.findByText(/2 findings/);
     return screen.findByRole('link', { name: 'How it moved' }).then((link) => link.closest('p')!);
   };

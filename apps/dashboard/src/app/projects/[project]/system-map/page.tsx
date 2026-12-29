@@ -1,11 +1,10 @@
 'use client';
 
 import { TabbedPage } from '@/components/tabs';
-import EntitiesView from '@/components/views/system-map';
+import PartsListView from '@/components/views/parts-list';
 import PartsMapView from '@/components/views/parts-map';
-import SearchView from '@/components/views/search';
 
-/** How the project is made: its parts and what they import of each other, everything the analysis read, and a search. */
+/** How the project is made: its parts and what they import of each other, and a list of everything the analysis read. */
 export default function ProjectSystemMapPage() {
   return (
     <TabbedPage
@@ -14,8 +13,7 @@ export default function ProjectSystemMapPage() {
       label="System map views"
       tabs={[
         { key: 'map', label: 'Map', render: () => <PartsMapView /> },
-        { key: 'entities', label: 'Entities', render: () => <EntitiesView /> },
-        { key: 'search', label: 'Search', render: () => <SearchView /> },
+        { key: 'list', label: 'List', render: () => <PartsListView /> },
       ]}
     />
   );

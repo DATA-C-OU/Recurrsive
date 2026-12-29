@@ -66,7 +66,7 @@ describe('tabs', () => {
     const tabs = await screen.findByRole('navigation', { name: 'History views' });
     expect(screen.getByRole('link', { name: 'Timeline' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Timeline' })).toHaveAttribute('href', `/projects/${PROJECT.slug}/history`);
-    expect(screen.getByRole('link', { name: 'Compare runs' })).toHaveAttribute('href', `/projects/${PROJECT.slug}/history?tab=compare`);
+    expect(screen.getByRole('link', { name: 'Analyses' })).toHaveAttribute('href', `/projects/${PROJECT.slug}/history?tab=analyses`);
     expect(tabs).toBeInTheDocument();
     // one header for the page: the tab's own view adds none
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);

@@ -21,10 +21,9 @@ export default function RulesPage() {
   return (
     <DocPage
       page={pageAt('/docs/rules')}
-      title={`${RULES.length} rules, each with how sure it is and why`}
       intro={
         <p>
-          This is the catalog the product runs, printed from it. Each rule has a page with an example: what it finds, and the
+          {RULES.length} rules, each with how sure it is and why: the catalog the product runs, printed from it. Each rule has a page with an example: what it finds, and the
           same code done as it advises. Precision is the share of a rule&apos;s findings expected to be right:
           for {JUDGED} rules it was brought to what reviewers judged of their findings, for the others it is their author&apos;s estimate, and your own
           accept and reject decisions move it for your project. Severity is a rule&apos;s usual one; a finding can be milder where the code says so.

@@ -30,10 +30,10 @@ describe('Sidebar on workspace pages', () => {
   it('shows the workspace sections by name, and no project page', () => {
     render(<Sidebar />, { wrapper: ProjectsProvider });
     expect(screen.getByText('Recurrsive')).toBeInTheDocument();
-    for (const label of ['Workspace', 'Integrations', 'Access']) {
+    for (const label of ['Workspace', 'Integrations', 'Administration']) {
       expect(screen.getByRole('region', { name: label })).toBeInTheDocument();
     }
-    for (const label of ['Projects', 'Schedules', 'Rules', 'Settings', 'Webhooks', 'People', 'Single sign-on', 'Audit trail']) {
+    for (const label of ['Projects', 'Rules', 'Schedules', 'Agents', 'GitHub', 'Webhooks', 'People', 'Single sign-on', 'Audit trail', 'Settings']) {
       expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
     }
     for (const projectPage of ['Overview', 'Findings', 'Opportunities', 'History', 'System map']) {
@@ -149,7 +149,7 @@ describe('a project\'s pages, grouped', () => {
   it('every page is in exactly one group, in the order of the job', async () => {
     const { PROJECT_NAV, projectNavFor } = await import('@/lib/navigation');
     const groups = projectNavFor('werhythm-production', 'WeRhythm');
-    expect(groups.map((g) => g.label)).toEqual(['WeRhythm', 'Understand', 'Share and set up']);
+    expect(groups.map((g) => g.label)).toEqual(['WeRhythm', 'Understand', 'Manage']);
     const hrefs = groups.flatMap((g) => g.items.map((i) => i.href.replace('/projects/werhythm-production', '')));
     expect([...hrefs].sort()).toEqual(PROJECT_NAV.map((i) => i.href).sort());
     expect(groups[0]!.items.map((i) => i.label)).toEqual(['Overview', 'Opportunities', 'Findings']);

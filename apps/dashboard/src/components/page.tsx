@@ -18,7 +18,7 @@ import { hasRole, requiredRole } from '@/lib/navigation';
 import { buttonClass } from '@/components/button-class';
 
 /**
- * Inside a tab of another page (History's Timeline, Health's Runs…), a view's
+ * Inside a tab of another page (History's Timeline, the System map's List), a view's
  * own <Page> renders its content only: one header per screen.
  */
 const EmbeddedContext = createContext(false);

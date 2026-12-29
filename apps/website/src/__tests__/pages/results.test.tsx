@@ -125,7 +125,7 @@ describe('what the site shows of the product', () => {
     expect(screen.getAllByRole('region', { name: /^The change to / }).length).toBeGreaterThan(0);
     expect(screen.getByRole('region', { name: 'Its history, when it is found' })).toHaveTextContent('commits');
     expect(document.body).toHaveTextContent('recurrsive-ignore architecture.hotspot -- the reason');
-    expect(screen.getAllByRole('link', { name: 'The rules' }).map((a) => a.getAttribute('href'))).toContain('/docs/rules');
+    expect(screen.getAllByRole('link', { name: 'Rules' }).map((a) => a.getAttribute('href'))).toContain('/docs/rules');
   });
 
   it('counts in its limits what the catalog holds', () => {
