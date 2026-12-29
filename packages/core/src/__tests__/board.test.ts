@@ -211,12 +211,15 @@ describe('node scripts/board.mjs', { timeout: 60_000 }, () => {
     expect(result.attention.join('\n')).not.toContain('verify/other-project');
   });
 
-  it('in a shallow clone, says that it cannot tell, and how to', () => {
+  it('in a shallow clone, reads the rest of the history, and without fetching says what it cannot tell', () => {
     const shallow = join(dir, 'shallow');
     git(dir, ['clone', '-q', '--depth', '1', '--no-single-branch', `file://${join(dir, 'remote.git')}`, shallow]);
-    const read = JSON.parse(board(shallow, '--json')) as Board;
-    expect(read.apart.map((b) => b.branch)).toContain('feat/in-flight');
-    expect(new Set(read.apart.map((b) => b.why))).toEqual(new Set(['this clone is shallow and holds no commit it shares with main (git fetch --unshallow)']));
+    const part = JSON.parse(board(shallow, '--no-fetch', '--json')) as Board;
+    expect(part.apart.map((b) => b.branch)).toContain('feat/in-flight');
+    expect(new Set(part.apart.map((b) => b.why))).toEqual(new Set(['this clone is shallow and holds no commit it shares with main (without --no-fetch, the board fetches the rest)']));
+    // The oldest commit it holds has no parents here, whatever it is: nothing is said of how it reached main
+    expect(part.outsideMerge).toEqual([]);
+    expect(JSON.parse(board(shallow, '--json'))).toEqual(JSON.parse(board(other, '--json')));
   });
 
   it('prints the same board for a person, and the landed branches alone', () => {

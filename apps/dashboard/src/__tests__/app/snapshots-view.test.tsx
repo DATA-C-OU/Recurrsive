@@ -56,8 +56,8 @@ describe('a project\'s snapshots', () => {
     const table = await screen.findByRole('table');
     expect(within(table).getByRole('columnheader', { name: 'Took' })).toBeInTheDocument();
     const rows = within(table).getAllByRole('row').slice(1);
-    expect(rows[0]).toHaveTextContent("1m 2s22.0 s of it the model's explanations");
-    expect(rows[1]).toHaveTextContent('4.0 s');
+    expect(rows[0]).toHaveTextContent("1 min 2 s22 s of it the model's explanations");
+    expect(rows[1]).toHaveTextContent('4 s');
     expect(rows[1]).not.toHaveTextContent('of it the model');
   });
 });

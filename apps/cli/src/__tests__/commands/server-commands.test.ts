@@ -312,8 +312,8 @@ describe('comparisons', () => {
       { ...row, id: 'r1', startedAt: '2026-12-12T18:56:00.000Z', durationMs: 42_000, includeReasoning: false },
     ], total: 2 } });
     const { output } = await run('comparisons', 'list');
-    expect(output).toContain("4m 47s, 4m 5s of it for the model's explanations");
-    expect(output).toMatch(/42s\s/);
+    expect(output).toContain("4 min 47 s, 4 min 5 s of it for the model's explanations");
+    expect(output).toMatch(/42 s\s/);
   });
 
   const twoRuns = { body: { data: [

@@ -18,6 +18,11 @@ they remain in the git history.
   and output.
 - 56 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
+- Every page of the dashboard and the website fits its window at every width: the
+  website's bar was cut off on a tablet. The browser check measures each page
+  from 320 to 1920 pixels. The assistant's panel closes when a person goes to
+  another page and it would lie over it, and durations and ages are said one way
+  on every surface ("4 min 47 s", "4 min ago").
 - Large projects take less memory: a repository of 18,443 files is analyzed by a
   server and by the command line with about 2 GB, where it took more than 4 and
   could end the server. Each analysis and each fix is a process of its own beside

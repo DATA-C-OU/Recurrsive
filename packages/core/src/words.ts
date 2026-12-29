@@ -28,6 +28,32 @@ export function hoursSaid(hours: number): string {
   return `${hours.toLocaleString('en', { maximumFractionDigits: 1 })} h`;
 }
 
+/** `4 min 47 s`: the larger unit, and what is left in the one below it when there is any. */
+const inTwo = (large: string, rest: number, unit: string): string => (rest > 0 ? `${large} ${rest} ${unit}` : large);
+
+/** How long something took, as every surface writes it: "765 ms", "1.2 s", "22 s", "4 min 47 s", "1 h 15 min", "2 days 3 h". */
+export function durationSaid(ms: number): string {
+  const whole = Math.max(0, Math.round(ms));
+  if (whole < 1000) return `${whole} ms`;
+  const seconds = Math.round(whole / 1000);
+  if (seconds < 10) return `${(whole / 1000).toLocaleString('en', { maximumFractionDigits: 1 })} s`;
+  if (seconds < 60) return `${seconds} s`;
+  if (seconds < 3600) return inTwo(`${Math.floor(seconds / 60)} min`, seconds % 60, 's');
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 24 * 60) return inTwo(`${Math.floor(minutes / 60)} h`, minutes % 60, 'min');
+  const hours = Math.round(minutes / 60);
+  return inTwo(plural(Math.floor(hours / 24), 'day'), hours % 24, 'h');
+}
+
+/** How long ago something was, as every surface writes it: "just now", "4 min ago", "3 h ago", "2 days ago". */
+export function agoSaid(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours < 24 ? `${hours} h` : plural(Math.floor(hours / 24), 'day')} ago`;
+}
+
 /** Names in a sentence: `a`, `a and b`, `a, b and c`. */
 export const listed = (names: readonly string[], last: 'and' | 'or' = 'and'): string => (names.length > 1 ? `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}` : names.join(''));
 

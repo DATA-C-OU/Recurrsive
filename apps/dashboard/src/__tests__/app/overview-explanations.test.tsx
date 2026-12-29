@@ -51,11 +51,11 @@ describe('Overview: the explanation step of the latest analysis', () => {
   it('says how much of the analysis the model took, and only the whole when it was not asked', async () => {
     withRun({ requested: true, considered: 12, explained: 12, reused: 0, failed: 0, stale_dropped: 0, duration_ms: 22000 });
     const { unmount } = renderProjectPage(<OverviewPage />);
-    expect(await screen.findByText(/^Took/)).toHaveTextContent("Took 30.0 s, 22.0 s of it for the model's explanations.");
+    expect(await screen.findByText(/^Took/)).toHaveTextContent("Took 30 s, 22 s of it for the model's explanations.");
     unmount();
     withRun({ requested: false, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0 });
     renderProjectPage(<OverviewPage />);
-    expect(await screen.findByText(/^Took/)).toHaveTextContent(/^Took 30\.0 s\.$/);
+    expect(await screen.findByText(/^Took/)).toHaveTextContent(/^Took 30 s\.$/);
   });
 
   it('an unchanged analysis still says how its debated verdicts stand', async () => {

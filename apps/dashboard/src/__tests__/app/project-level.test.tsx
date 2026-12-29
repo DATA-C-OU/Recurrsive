@@ -216,7 +216,7 @@ describe('project settings', () => {
       return /^\/api\/v1\/projects(\?|$)/.test(url) ? jsonResponse({ data: [{ ...PROJECT, ...shown }], total: 1 }) : null;
     });
     renderProjectPage(<ProjectSettingsPage />, '/settings');
-    expect(await screen.findByTestId('look')).toHaveTextContent('Its code is as it was analyzed. Looked at 4m ago.');
+    expect(await screen.findByTestId('look')).toHaveTextContent('Its code is as it was analyzed. Looked at 4 min ago.');
     const select = screen.getByLabelText('This project');
     await waitFor(() => expect(within(select).getByRole('option', { name: 'Follow the workspace (on)' })).toBeInTheDocument());
     fireEvent.change(select, { target: { value: 'no' } });

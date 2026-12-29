@@ -47,7 +47,7 @@ this repository and is not a stable interface: any release may change it.
 | `generateId()` | UUID v4 generator |
 | `stableId(...parts)` | The same UUID v5 for the same parts, on every run |
 | `nowISO()` | Current time as ISO-8601 string |
-| `formatDuration(ms)` | Human-readable duration (e.g., "2m 30s") |
+| `durationSaid(ms)`, `agoSaid(ms)` | How long something took ("2 min 30 s"), and how long ago it was ("4 min ago"), as every surface writes them |
 | `batchProcess(items, fn)` | Process items in configurable batches |
 
 ### Error Classes

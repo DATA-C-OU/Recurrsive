@@ -3,10 +3,11 @@
 /**
  * @module Ask panel
  *
- * The assistant beside the page a person is on, told which page that is: it
- * stays while they walk through what it links to. On a wide window the page
- * makes room for it, on a narrower one it stands over the page's end, and on
- * a phone asking is a page of its own.
+ * The assistant beside the page a person is on, told which page that is. On a
+ * wide window the page makes room for it, and it stays while they walk through
+ * what it links to. On a narrower one it stands over the page's end, so it goes
+ * when they go to another page: what they went to see is what they see, and the
+ * conversation is one press away. On a phone asking is a page of its own.
  */
 
 import { useEffect, useRef } from 'react';
@@ -25,6 +26,8 @@ import { standsAlone } from '@/lib/public-pages';
 
 /** Below this a panel would hide the page it is about: asking is a page of its own there. */
 const NO_ROOM = '(max-width: 819.98px)';
+/** Below this it lies over the page, which makes no room for it (as the classes below have it). */
+const LIES_OVER = '(max-width: 1239.98px)';
 
 /** The page a question is asked from, as an address, and what it is about in words. */
 export function askedFrom(pathname: string, selected: string | null): { page: string; about: string } {
@@ -80,6 +83,12 @@ export function AskPanel() {
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [shown, close]);
+  // Where it lies over the page it is of the page it was opened on: arriving at another, by a link or an address, closes it
+  const on = useRef<string | null>(null);
+  useEffect(() => {
+    if (on.current !== pathname && window.matchMedia(LIES_OVER).matches) close();
+    on.current = pathname;
+  }, [pathname, close]);
   if (!shown) return null;
   return (
     <>

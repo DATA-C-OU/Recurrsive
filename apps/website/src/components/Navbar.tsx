@@ -60,7 +60,7 @@ export function Navbar() {
           <Image src={MARK} alt="" width={28} height={28} unoptimized loading="eager" decoding="sync" />
           <span>Recurrsive</span>
         </Link>
-        <div className="site-nav-wide">{places}</div>
+        <div className="site-nav-places">{places}</div>
         <SiteSearch />
         <div className="site-nav-wide site-nav-actions">{actions}</div>
         <button

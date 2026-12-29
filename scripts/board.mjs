@@ -22,17 +22,19 @@
  *   the same patches, or the same file contents after a squash), still on the
  *   remote. `--landed` prints their names alone, one per line.
  * - **Apart**: branches that share no history with main (a project kept to try
- *   the product on, say): there is nothing of theirs to merge. In a shallow
- *   clone git cannot tell, and this says so.
+ *   the product on, say): there is nothing of theirs to merge.
  *
  * It fetches first (`git fetch --prune`) unless told `--no-fetch`: a board read
- * from stale refs is the drift it exists to prevent. `--json` prints the same
+ * from stale refs is the drift it exists to prevent. So is one read from part of
+ * the history, which a cloud session's clone has: a shallow clone is given the
+ * rest, once, and with `--no-fetch` this says what it cannot tell. `--json` prints the same
  * board as one JSON object. Only git is read: pull requests, reviews and
  * checks are on the forge, and this says nothing about them it cannot prove
  * from the history.
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 const args = process.argv.slice(2);
 const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
@@ -63,11 +65,13 @@ function gitStatus(...gitArgs) {
 const lines = (text) => text.split('\n').filter(Boolean);
 const literal = (paths) => paths.map((p) => `:(literal)${p}`);
 
+const isShallow = () => git('rev-parse', '--is-shallow-repository').trim() === 'true';
 let fetched = false;
 if (!args.includes('--no-fetch')) {
-  git('fetch', '--prune', '--quiet', remote);
+  git('fetch', '--prune', '--quiet', ...(isShallow() ? ['--unshallow'] : []), remote);
   fetched = true;
 }
+const shallow = isShallow();
 
 const prefix = `refs/remotes/${remote}/`;
 const head = gitStatus('symbolic-ref', '--quiet', `${prefix}HEAD`).stdout.trim();
@@ -135,7 +139,6 @@ function conflicts(tip) {
 }
 
 const names = new Set(refs.map((b) => b.name));
-const shallow = git('rev-parse', '--is-shallow-repository').trim() === 'true';
 const landed = [];
 const apart = [];
 const inFlight = [];
@@ -147,7 +150,7 @@ for (const b of refs) {
   // Exit status 1, and nothing said: the two have no commit in common
   const shared = gitStatus('merge-base', mainRef, b.commit);
   if (shared.status === 1) {
-    apart.push({ branch: b.name, date: b.date, why: shallow ? 'this clone is shallow and holds no commit it shares with main (git fetch --unshallow)' : 'it shares no history with main' });
+    apart.push({ branch: b.name, date: b.date, why: shallow ? 'this clone is shallow and holds no commit it shares with main (without --no-fetch, the board fetches the rest)' : 'it shares no history with main' });
     continue;
   }
   if (shared.status !== 0) throw new Error(`git merge-base ${mainRef} ${b.name}: ${shared.stderr}`);
@@ -240,11 +243,13 @@ mainRoadmap.split('\n').forEach((text, i) => {
   }
 });
 
+/** Commits a shallow clone holds without what came before them: git sees no parents, and takes a merge for none. */
+const edges = new Set(shallow ? lines(readFileSync(git('rev-parse', '--git-path', 'shallow').trim(), 'utf8')) : []);
 const outsideMerge = lines(git('log', '--first-parent', '--no-merges', `--since=${new Date(now - days * DAY).toISOString()}`, '--format=%H%x00%cI%x00%an%x00%s', mainRef)).map((line) => {
   const [commit, date, author, subject] = line.split('\0');
   const pull = /\(#(\d+)\)$/.exec(subject);
   return { commit, date, author, subject, how: pull ? `squash of #${pull[1]}` : 'pushed directly' };
-});
+}).filter((c) => !edges.has(c.commit));
 
 const sameWorkSays = (s) => `${s.how === 'every change' ? 'its changes are all' : 'its commits are all'} on ${s.alsoOn.join(', ')}`;
 /** One line per branch that needs a decision, with every reason; then main's stale claims and the merges around the rule. */

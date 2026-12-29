@@ -52,6 +52,15 @@ export async function startStack({ first = 3810, prepare, website = true, settin
     }
     rmSync(work, { recursive: true, force: true });
   }
+  // They are processes of their own: whoever started them and is interrupted, or ends on an error, takes them along
+  process.once('exit', stop);
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => process.exit(1));
+
+  // What answers there already is not this stack: its pages and its admin are somebody else's
+  for (const url of Object.values(urls)) {
+    const taken = await fetch(url, { redirect: 'manual' }).then(() => true, () => false);
+    if (taken) throw new Error(`Something already answers at ${url}. End it, or start from another port.`);
+  }
 
   /** Wait until `url` answers (any status below 500), or say what the process printed. */
   async function answering(name, url, ms = 120_000) {

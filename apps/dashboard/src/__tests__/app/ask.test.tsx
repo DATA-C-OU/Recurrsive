@@ -76,7 +76,8 @@ async function write(name: string | RegExp, question: string) {
   fireEvent.change(field, { target: { value: question } });
   await act(async () => { fireEvent.keyDown(field, { key: 'Enter' }); });
 }
-const everywhere = (page: React.ReactNode) => render(<ProjectsProvider><WithActions>{page}<AskPanel /></WithActions></ProjectsProvider>);
+const around = (page: React.ReactNode) => <ProjectsProvider><WithActions>{page}<AskPanel /></WithActions></ProjectsProvider>;
+const everywhere = (page: React.ReactNode) => render(around(page));
 
 describe('asking on a page of its own', () => {
   it('tells the answer as it is made: what it looks at, then its words, whole once it is kept', async () => {
@@ -194,6 +195,32 @@ describe('asking from another page', () => {
     fireEvent.keyDown(document.body, { key: 'q' });
     // What was asked is still there
     expect(within(await screen.findByRole('complementary', { name: 'Assistant' })).getByText('Is it real?')).toBeInTheDocument();
+  });
+
+  /** A window this wide, for the queries the panel asks. */
+  const windowOf = (px: number) => vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+    matches: px <= Number(/max-width: ([\d.]+)px/.exec(query)?.[1] ?? 0), media: query, onchange: null, addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+  }));
+
+  it.each([
+    ['stays on a window that makes room for it', 1440, true],
+    ['goes from a tablet, where it would lie over the page they went to', 820, false],
+  ])('when a person goes to another page: %s', async (_what, px, stays) => {
+    const width = windowOf(px);
+    goTo(`/projects/${PROJECT.slug}/opportunities/o1`);
+    const { rerender } = everywhere(<Header title="One" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask' }));
+    expect(await screen.findByRole('complementary', { name: 'Assistant' })).toBeInTheDocument();
+    goTo(`/projects/${PROJECT.slug}/findings`);
+    rerender(around(<Header title="One" />));
+    expect(screen.queryByRole('complementary', { name: 'Assistant' }) !== null).toBe(stays);
+    // And when they come to a page by its address, having left it open
+    cleanup();
+    localStorage.setItem('recurrsive-ask', 'open');
+    everywhere(<Header title="One" />);
+    await screen.findAllByRole('button', { name: 'Ask' });
+    expect(screen.queryByRole('complementary', { name: 'Assistant' }) !== null).toBe(stays);
+    width.mockRestore();
   });
 
   it('is asked from the palette: what is typed is offered as it stands, first when it reads as a question', async () => {

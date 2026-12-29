@@ -32,7 +32,7 @@ import { writeFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, resolve, join } from 'node:path';
 import type { Command } from 'commander';
 import type { Finding, ProjectBrief, Severity } from '@recurrsive/core';
-import { effortSaid, formatDuration, SeveritySchema, plural, counted } from '@recurrsive/core';
+import { durationSaid, effortSaid, SeveritySchema, plural, counted } from '@recurrsive/core';
 import {
   analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, describeUnreadable, evaluateGate, healthIndex, healthOfWeight, productionEstimators,
   readProductionMetrics, readStoredAnalysis, reconcileScopeOf, scoreFindings, sizeFactor, SEVERITY_WEIGHT, userFactCacheFile, withFailOn,
@@ -198,7 +198,7 @@ async function analyze(request: Request, opts: AnalyzeFlags, previous: Previous,
   const { scope } = reconcileScopeOf(run, previous.suppressedByRule, previous.engineVersion);
   const judged = judgeRun(previous.opportunities, run.opportunities, run.startedAt, scope);
   const { stats } = run.facts;
-  spinner.succeed(`Analyzed ${bold(plural(stats.files, 'file'))} (${stats.sourceFiles} source, ${stats.testFiles} test) in ${formatDuration(run.durationMs)}`);
+  spinner.succeed(`Analyzed ${bold(plural(stats.files, 'file'))} (${stats.sourceFiles} source, ${stats.testFiles} test) in ${durationSaid(run.durationMs)}`);
   return { run, judged };
 }
 
