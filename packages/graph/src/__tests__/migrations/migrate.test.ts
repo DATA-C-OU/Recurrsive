@@ -12,7 +12,7 @@ import { migrate, MIGRATIONS, type Migration } from '../../migrations/index.js';
 import { createSqliteClient } from '../../providers/sqlite.js';
 
 const at = '2026-12-01T00:00:00.000Z';
-const ALL = ['001_initial_schema', '002_entity_search', '003_drop_word_index', '004_connections_by_kind', '005_entity_names', '006_dependents', '007_entity_text'];
+const ALL = ['001_initial_schema', '002_entity_search', '003_drop_word_index', '004_connections_by_kind', '005_entity_names', '006_dependents', '007_entity_text', '008_code_of_the_product'];
 let dir = '';
 let file = '';
 let db: Database.Database;
@@ -85,8 +85,8 @@ describe('migrate', () => {
 
   it('leaves an index that holds what every entity is called, so looking through it all reads no row', () => {
     migrate(db);
-    const plan = db.prepare(`EXPLAIN QUERY PLAN SELECT id FROM entities WHERE instr(lower(name), 'db') > 0 OR instr(lower(qualified_name), 'db') > 0 OR instr(lower(coalesce(description, '')), 'db') > 0`).all() as Array<{ detail: string }>;
-    expect(plan.map((step) => step.detail)).toEqual(['SCAN entities USING COVERING INDEX idx_entities_text']);
+    const plan = db.prepare(`EXPLAIN QUERY PLAN SELECT id FROM entities WHERE instr(lower(name), 'db') > 0 OR instr(lower(qualified_name), 'db') > 0 OR instr(lower(coalesce(description, '')), 'db') > 0 ORDER BY beside_product, length(name), qualified_name, id`).all() as Array<{ detail: string }>;
+    expect(plan.map((step) => step.detail)).toEqual(['SCAN entities USING COVERING INDEX idx_entities_text', 'USE TEMP B-TREE FOR ORDER BY']);
   });
 
   it('applies only what a database written by an earlier release lacks', () => {
@@ -190,7 +190,7 @@ describe('006_dependents on a graph the release before wrote', () => {
   });
 
   it('counts what the graph already holds, and keeps counting what is written after', () => {
-    expect(migrate(db)).toEqual(['006_dependents', '007_entity_text']);
+    expect(migrate(db)).toEqual(['006_dependents', '007_entity_text', '008_code_of_the_product']);
     expect(kept()).toEqual([{ name: 'db.ts', dependents: 2 }, { name: 'pg', dependents: 1 }]);
     relate('imports', 'alone.ts', 'db.ts');
     expect(kept()).toEqual([{ name: 'db.ts', dependents: 3 }, { name: 'pg', dependents: 1 }]);
@@ -225,5 +225,21 @@ describe('006_dependents on a graph the release before wrote', () => {
     expect((await client.listEntities({ limit: 2 })).data.map((e) => [e.name, e.dependents])).toEqual([['store.ts', 3], ['pg', 1]]);
     await client.dispose();
     db = new Database(file);
+  });
+});
+
+describe('008_code_of_the_product on a graph the release before wrote', () => {
+  it('marks what stands beside the product by the role it was stored with; what had none counts as the product\'s', () => {
+    migrate(db, MIGRATIONS.slice(0, 7));
+    const add = (name: string, properties: string): void => {
+      db.prepare(`INSERT INTO entities (id, type, name, qualified_name, source, properties, created_at, updated_at, last_seen_at) VALUES (?, 'file', ?, ?, 'test', ?, '${at}', '${at}', '${at}')`).run(crypto.randomUUID(), name, name, properties);
+    };
+    add('a.test.ts', '{"role":"test"}');
+    add('b.json', '{"role":"fixture"}');
+    add('c.ts', '{"role":"source"}');
+    add('demo.ts', '{"role":"example"}');
+    add('gate', '{}');
+    expect(migrate(db)).toEqual(['008_code_of_the_product']);
+    expect(db.prepare('SELECT name FROM entities WHERE beside_product = 1 ORDER BY name').pluck().all()).toEqual(['a.test.ts', 'b.json', 'demo.ts']);
   });
 });

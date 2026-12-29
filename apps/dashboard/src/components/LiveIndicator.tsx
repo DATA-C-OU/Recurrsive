@@ -9,6 +9,7 @@
 'use client';
 
 import type { ConnectionStatus } from '@/lib/live';
+import { useServerAway } from '@/lib/server-away';
 
 const STATUS: Record<ConnectionStatus, { label: string; hint: string; tone: string; dot: string }> = {
   connected: {
@@ -38,8 +39,11 @@ const STATUS: Record<ConnectionStatus, { label: string; hint: string; tone: stri
 };
 
 export function LiveIndicator({ status }: { status: ConnectionStatus }) {
+  const away = useServerAway();
   // Connected, and connecting at first load, is how it should be: nothing to say
   if (status === 'connected' || status === 'connecting') return null;
+  // The server is away altogether: that is said once, for the page (components/said.tsx)
+  if (away) return null;
   const { label, hint, tone, dot } = STATUS[status];
   return (
     <span role="status" title={hint} className={`inline-flex items-center gap-1.5 rounded-full border bg-sidebar px-2.5 py-1 text-xs font-medium ${tone}`}>

@@ -75,9 +75,9 @@ export async function passOn(request: NextRequest, path: string, headers: Header
       headers: responseHeaders,
     });
   } catch (error) {
-    const { status, message } = upstreamFailure(error, PROXY_TIMEOUT_MS);
+    const { status, error: name, message, headers: said } = upstreamFailure(error, PROXY_TIMEOUT_MS);
     console.error(`[API Proxy] Failed to proxy ${request.method} ${target.pathname}: ${message}`);
-    return NextResponse.json({ error: status === 504 ? 'Gateway Timeout' : 'Bad Gateway', message }, { status });
+    return NextResponse.json({ error: name, message }, { status, headers: said });
   } finally {
     clearTimeout(timer);
   }

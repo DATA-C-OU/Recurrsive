@@ -17,6 +17,7 @@ import { buttonClass } from '@/components/button-class';
 import { ConfirmButton } from '@/components/confirm-button';
 import { More } from '@/components/opens';
 import { Page } from '@/components/page';
+import { ErrorState } from '@/components/data-state';
 import { useApi } from '@/hooks/useApi';
 import { deleteConversation, getConversations, type AskConversationInShort } from '@/lib/api';
 import { openConversation, startAnew, useAsked } from '@/lib/ask';
@@ -81,6 +82,7 @@ export default function AskPage() {
       ) : undefined}
     >
       <div className="grid gap-6 @3xl/page:grid-cols-[14rem_minmax(0,1fr)]">
+        {list.error && <div className="@3xl/page:col-span-2"><ErrorState error={list.error} onRetry={list.reload} title="Could not load your conversations" /></div>}
         {conversations.length > 0 && (
           <>
             <div className="@max-3xl/page:hidden"><h2 className="px-3 pb-1 text-xs font-medium text-faint">Your conversations</h2><Conversations list={conversations} open={id} /></div>

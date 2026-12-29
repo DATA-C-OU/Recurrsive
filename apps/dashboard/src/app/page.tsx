@@ -15,7 +15,7 @@ import { AnalyzeRepositories } from '@/components/analyze-repositories';
 import { AskHome } from '@/components/ask/home';
 import { Callout } from '@/components/callout';
 import { Page, Section } from '@/components/page';
-import { DataView, EmptyState, isEmptyList } from '@/components/data-state';
+import { DataView, EmptyState, ErrorState, isEmptyList } from '@/components/data-state';
 import { aheadIn, AnalysisQueueBar, AnalysisStatusBar, useAnalysisQueue, useAnalysisStatus } from '@/components/analysis-control';
 import { ProjectRow } from '@/components/project-row';
 import { useLiveApi } from '@/hooks/useApi';
@@ -198,7 +198,7 @@ export default function ProjectsPage() {
           </div>
         </>
       )}
-      {some && <AnalysisQueueBar queue={queue.data} />}
+      {some && (queue.error ? <ErrorState error={queue.error} onRetry={queue.reload} title="Could not load what is being analyzed" /> : <AnalysisQueueBar queue={queue.data} />)}
       {adding && (
         <Section title="Add projects" description="Each repository becomes a project and is analyzed: its name comes from its address, and is changed in its settings.">
           <AnalyzeRepositories onAsked={(_, refused) => { if (refused === 0) setAdding(false); asked(); }}>

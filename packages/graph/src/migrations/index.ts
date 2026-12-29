@@ -23,6 +23,7 @@ import { CONNECTIONS_BY_KIND } from './004_connections_by_kind.js';
 import { ENTITY_NAMES } from './005_entity_names.js';
 import { DEPENDENTS } from './006_dependents.js';
 import { ENTITY_TEXT } from './007_entity_text.js';
+import { CODE_OF_THE_PRODUCT } from './008_code_of_the_product.js';
 
 /** One step of the schema: a name it is recorded under, and its statements in order. */
 export interface Migration {
@@ -31,7 +32,7 @@ export interface Migration {
 }
 
 /** Every migration, in the order they are applied. */
-export const MIGRATIONS: readonly Migration[] = [INITIAL_SCHEMA, ENTITY_SEARCH, DROP_WORD_INDEX, CONNECTIONS_BY_KIND, ENTITY_NAMES, DEPENDENTS, ENTITY_TEXT];
+export const MIGRATIONS: readonly Migration[] = [INITIAL_SCHEMA, ENTITY_SEARCH, DROP_WORD_INDEX, CONNECTIONS_BY_KIND, ENTITY_NAMES, DEPENDENTS, ENTITY_TEXT, CODE_OF_THE_PRODUCT];
 
 const TRACKING_TABLE = `
 CREATE TABLE IF NOT EXISTS recurrsive_migrations (

@@ -24,11 +24,12 @@ const secret = () => randomBytes(32).toString('hex');
 /**
  * Start it on three ports from `first`.
  *
- * @param project - The repository of the first analysis: a directory (`path`), which `prepare` may make in the working directory it is given, or an address (`gitUrl`).
+ * @param prepare - Given the working directory, the repository of the first analysis: a directory (`path`), which it may make there, or an address (`gitUrl`); null for a server nobody added a project to.
+ * @param fresh - What to do with it once everything runs and before that analysis: a server nobody added a project to.
  * @param settings - Settings of the server beside those it needs, by the names docs/DEPLOYMENT.md has.
- * @returns Its addresses, the admin made for this run, `call` for the API as that admin, what each process logged as an error, and `stop`.
+ * @returns Its addresses, the admin made for this run, `call` for the API as that admin, what each process logged as an error, `restartServer`, and `stop`.
  */
-export async function startStack({ first = 3810, prepare, website = true, settings = {} }) {
+export async function startStack({ first = 3810, prepare, fresh, website = true, settings = {} }) {
   const work = mkdtempSync(join(tmpdir(), 'recurrsive-stack-'));
   const started = [];
   const at = (port) => `http://127.0.0.1:${port}`;
@@ -37,13 +38,28 @@ export async function startStack({ first = 3810, prepare, website = true, settin
 
   function start(name, command, args, options) {
     const child = spawn(command, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    const known = started.findIndex((s) => s.name === name);
     const log = [];
-    const errors = new Map();
+    const errors = started[known]?.errors ?? new Map(); // of every time it ran
     for (const stream of [child.stdout, child.stderr]) {
       stream.on('data', (chunk) => { log.push(String(chunk)); if (log.length > 200) log.shift(); });
       createInterface({ input: stream }).on('line', (line) => { if (SAYS_ERROR.test(line)) errors.set(line.slice(0, 400), (errors.get(line.slice(0, 400)) ?? 0) + 1); });
     }
-    started.push({ name, child, log, errors });
+    started.splice(known < 0 ? started.length : known, known < 0 ? 0 : 1, { name, child, log, errors, again: () => start(name, command, args, options) });
+  }
+
+  /** End the server as a restart does, and start it again on the same data once `meanwhile` is over. */
+  async function restartServer(meanwhile) {
+    const { child, again } = started.find((s) => s.name === 'server');
+    const ended = new Promise((r) => child.once('exit', r));
+    process.kill(-child.pid, 'SIGTERM');
+    await ended;
+    try {
+      return await meanwhile();
+    } finally {
+      again();
+      await answering('server', `${urls.server}/health`);
+    }
   }
 
   function stop() {
@@ -108,20 +124,10 @@ export async function startStack({ first = 3810, prepare, website = true, settin
     });
     await answering('server', `${urls.server}/health`);
 
-    // As a person sets up a new server: the first admin, with the operator's setup token; then a first analysis
+    // As a person sets up a new server: the first admin, with the operator's setup token
     const setup = await call('POST', '/api/v1/setup', { ...account, setupToken });
     token = setup.data?.token ?? setup.token;
     if (!token) throw new Error('First-run setup answered without a session');
-    await call('POST', '/api/v1/analyze', project);
-    const deadline = Date.now() + 180_000;
-    for (;;) {
-      const status = (await call('GET', '/api/v1/analysis/status')).data;
-      if (status.phase === 'complete' && !status.running) break;
-      if (status.phase === 'error') throw new Error(`The first analysis failed: ${status.error}`);
-      if (Date.now() > deadline) throw new Error('The first analysis did not finish in 3 minutes');
-      await new Promise((r) => setTimeout(r, 1_000));
-    }
-
     const next = (dir, port, env) => start(dir, 'pnpm', ['exec', 'next', 'start', '--port', String(port), '--hostname', '127.0.0.1'], {
       cwd: join(ROOT, 'apps', dir),
       env: { ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', ...env },
@@ -130,9 +136,21 @@ export async function startStack({ first = 3810, prepare, website = true, settin
     if (website) next('website', first + 2, {});
     await answering('dashboard', `${urls.dashboard}/login`);
     if (website) await answering('website', `${urls.website}/`);
+    await fresh?.({ urls, account });
+
+    // Then a first analysis
+    if (project) await call('POST', '/api/v1/analyze', project);
+    const deadline = Date.now() + 180_000;
+    while (project) {
+      const status = (await call('GET', '/api/v1/analysis/status')).data;
+      if (status.phase === 'complete' && !status.running) break;
+      if (status.phase === 'error') throw new Error(`The first analysis failed: ${status.error}`);
+      if (Date.now() > deadline) throw new Error('The first analysis did not finish in 3 minutes');
+      await new Promise((r) => setTimeout(r, 1_000));
+    }
   } catch (err) {
     stop();
     throw err;
   }
-  return { urls, account, call, processes: started, stop };
+  return { urls, account, call, processes: started, restartServer, stop };
 }

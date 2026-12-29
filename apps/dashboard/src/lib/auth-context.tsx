@@ -25,6 +25,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { gotNoAnswer, noAnswer, NOT_ANSWERING, onServerBack } from '@/lib/server-away';
 
 /** Role levels matching the server RBAC system. */
 export type Role = 'admin' | 'analyst' | 'viewer';
@@ -103,8 +104,14 @@ async function readMessage(res: Response, fallback: string): Promise<string> {
   return `${fallback} (HTTP ${res.status})`;
 }
 
+/** Nobody could say who is signed in: that is not "nobody is". */
+class NoAnswer extends Error {}
+
 async function fetchSession(): Promise<AuthUser | null> {
-  const res = await fetch('/api/auth/session', { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(45_000) });
+  const res = await fetch('/api/auth/session', { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(45_000) }).catch(() => {
+    throw new NoAnswer(NOT_ANSWERING);
+  });
+  if (gotNoAnswer(res)) throw new NoAnswer(NOT_ANSWERING);
   if (!res.ok) throw new Error(await readMessage(res, 'Could not check the session'));
   const body = (await res.json()) as { data?: { user?: unknown } };
   return toAuthUser(body.data?.user);
@@ -116,8 +123,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Asked until somebody answers: a server that restarts signs nobody out, and the page that was opened comes when it is back
+  const [asked, setAsked] = useState(0);
   useEffect(() => {
+    if (!resolving) return;
     let canceled = false;
+    let stop: (() => void) | undefined;
     fetchSession().then(
       (u) => {
         if (canceled) return;
@@ -126,6 +137,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       (err: unknown) => {
         if (canceled) return;
+        if (err instanceof NoAnswer) {
+          stop = onServerBack(() => setAsked((n) => n + 1));
+          noAnswer();
+          return;
+        }
         setUser(null);
         setError(err instanceof Error ? err.message : String(err));
         setResolving(false);
@@ -133,14 +149,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
     return () => {
       canceled = true;
+      stop?.();
     };
-  }, []);
+  }, [resolving, asked]);
 
   const refresh = useCallback(async () => {
     try {
       setUser(await fetchSession());
       setError(null);
     } catch (err) {
+      // Asked again until somebody can say, as when the page was opened
+      if (err instanceof NoAnswer) return setResolving(true);
       setUser(null);
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -158,7 +177,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signal: AbortSignal.timeout(45_000),
       });
       if (!res.ok) {
-        setError(await readMessage(res, 'Sign-in failed'));
+        if (gotNoAnswer(res)) noAnswer();
+        setError(gotNoAnswer(res) ? NOT_ANSWERING : await readMessage(res, 'Sign-in failed'));
         return false;
       }
       const body = (await res.json()) as { data?: { user?: unknown } };
@@ -169,8 +189,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       setUser(signedIn);
       return true;
-    } catch (err) {
-      setError(err instanceof Error ? `Network error: ${err.message}` : 'Network error');
+    } catch {
+      noAnswer();
+      setError(NOT_ANSWERING);
       return false;
     } finally {
       setSubmitting(false);

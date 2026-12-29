@@ -25,11 +25,8 @@ import {
 const NO_STORE = { 'cache-control': 'no-store' };
 
 function unreachable(err: unknown): NextResponse {
-  const { status, message } = upstreamFailure(err, UPSTREAM_TIMEOUT_MS);
-  return NextResponse.json(
-    errorBody(status === 504 ? 'Gateway Timeout' : 'Bad Gateway', message),
-    { status, headers: NO_STORE },
-  );
+  const { status, error, message, headers } = upstreamFailure(err, UPSTREAM_TIMEOUT_MS);
+  return NextResponse.json(errorBody(error, message), { status, headers: { ...NO_STORE, ...headers } });
 }
 
 function crossSite(): NextResponse {

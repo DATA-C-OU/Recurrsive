@@ -271,6 +271,7 @@ export default function SchedulingPage() {
   // From a project's settings ("New schedule for this project"): the form opens with it chosen
   const fromProject = useSearchParams().has("project");
   const [creating, setCreating] = useState(fromProject);
+  const { projects } = useProjects();
   const schedules = useApi(() => getSchedules(), []);
   const history = useApi(() => getScheduleHistory(), []);
   const refresh = () => {
@@ -287,18 +288,22 @@ export default function SchedulingPage() {
     return () => clearTimeout(t);
   }, [generating, history.data, reloadHistory, reloadSchedules]);
 
+  // What a schedule is of comes first: with no project there is nothing to schedule
+  const add = !canEdit || creating ? undefined : projects?.length === 0 ? (
+    <Link href="/" className={buttonClass("primary", "sm")}>Add a project first</Link>
+  ) : (
+    <button type="button" onClick={() => setCreating(true)} className={buttonClass("primary", "sm")}>
+      <Plus className="h-4 w-4" aria-hidden="true" />
+      New schedule
+    </button>
+  );
+
   return (
     <Page
       title="Schedules"
       subtitle="Reports at the times you choose, each after its project is analyzed again"
-      actions={
-        canEdit && !creating ? (
-          <button type="button" onClick={() => setCreating(true)} className={buttonClass("primary", "sm")}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            New schedule
-          </button>
-        ) : undefined
-      }
+      // With none, the empty page has the button
+      actions={schedules.data?.length ? add : undefined}
     >
       {creating && (
         <ScheduleForm
@@ -312,14 +317,7 @@ export default function SchedulingPage() {
       <DataView state={schedules} loadingLabel="Loading schedules…" isEmpty={isEmptyList} empty={<EmptyState
             title="No schedules"
             description={canEdit ? "A schedule analyzes a project again at the times you choose and keeps the report of each run here." : "A schedule analyzes a project again at the times an analyst or admin chooses and keeps the report of each run here."}
-            action={
-              canEdit && !creating ? (
-                <button type="button" onClick={() => setCreating(true)} className={buttonClass("primary", "sm")}>
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  New schedule
-                </button>
-              ) : undefined
-            }
+            action={add}
           />}>
         {(list) => (
           <ul className="space-y-3">

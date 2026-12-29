@@ -26,6 +26,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '@/lib/auth-context';
 import { dataChanged } from '@/lib/data-changed';
+import { gotNoAnswer, noAnswer } from '@/lib/server-away';
 
 /** `connected`: live. `connecting` / `reconnecting`: being opened. `disconnected`: not available (signed out, or it keeps failing). */
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
@@ -61,6 +62,7 @@ async function askTicket(): Promise<Ticket> {
   try {
     const res = await fetch('/api/auth/ws-ticket', { method: 'POST', cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(45_000) });
     if (res.status === 401) return 'signed-out';
+    if (gotNoAnswer(res)) noAnswer();
     if (!res.ok) return 'unavailable';
     const body = (await res.json()) as { data?: { ticket?: unknown; url?: unknown } };
     if (typeof body.data?.ticket !== 'string') return 'unavailable';

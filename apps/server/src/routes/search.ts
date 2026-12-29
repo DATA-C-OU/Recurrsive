@@ -93,7 +93,7 @@ function analysisItems(state: ServerState): Candidate[] {
  * wherever in it and whatever its case; or the one whose id it is, or begins.
  * One rule for the three kinds, the graph's own (`searchEntities`): a name
  * or a path that is the query, or a path that ends with it, first, then more of the terms in the name, and what only
- * a text holds after every name. Where that is equal, what is to be done
+ * a text holds after every name; of entities that match equally, the product's code before its tests. Where that is equal, what is to be done
  * comes before what it rests on, what is open before what is closed, and
  * then the order each kind has of its own.
  */

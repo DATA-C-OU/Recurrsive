@@ -238,7 +238,7 @@ export default function Header({ title, tab, subtitle, actions }: HeaderProps) {
             {subtitle && <p className="mt-0.5 text-sm text-muted wrap-anywhere">{subtitle}</p>}
           </div>
           {/* How current a project is stands in one place on all its pages: here, before what the page itself offers */}
-          {(current || actions) && <div className="flex flex-wrap items-center gap-2 max-sm:-ml-2"><HowCurrent />{actions}</div>}
+          {(current || actions) && <div className="flex flex-wrap items-center gap-2"><HowCurrent />{actions}</div>}
         </div>
       </header>
 

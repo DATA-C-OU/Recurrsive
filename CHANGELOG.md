@@ -18,6 +18,10 @@ they remain in the git history.
   and output.
 - 56 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
+- A restart of the server no longer sends anybody to the sign-in page: open pages
+  say that it is not answering, and go on by themselves when it does.
+- Search names the product's code before its tests, fixtures and examples where
+  they match equally, on every surface.
 - An agent's tools have one name for one question: the plain name asks a server,
   and the same name ending in `_here` works on a directory of this machine
   (`what_next`, `what_next_here`). 41 tools where there were 43, and both

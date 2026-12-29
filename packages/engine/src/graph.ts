@@ -6,7 +6,7 @@
  * diffed instead of wiped.
  */
 
-import type { EndpointFact, Entity, EntityType, ProjectFacts, Relationship, RelationType } from '@recurrsive/core';
+import type { EndpointFact, Entity, EntityType, FileRole, ProjectFacts, Relationship, RelationType } from '@recurrsive/core';
 import { ecosystemOf, stableId, routeName } from '@recurrsive/core';
 import { bodiesChecked } from '@recurrsive/analyzers';
 import type { Answer } from '@recurrsive/analyzers';
@@ -29,11 +29,14 @@ class GraphBuilder {
   private readonly relationships = new Map<string, Relationship>();
   private readonly source: string;
   private readonly repo: string;
+  /** What each file is to the project, by path: everything found in a file carries it. */
+  private readonly roles: ReadonlyMap<string, FileRole>;
   /** File IDs by path; they are also referenced by evidence: stableId('file', path). */
   private readonly fileIds = new Map<string, string>();
 
   constructor(private readonly facts: ProjectFacts, private readonly now: string) {
     this.source = `engine:${facts.name}`;
+    this.roles = new Map(facts.files.map((f) => [f.path, f.role]));
     this.repo = this.entity('repository', facts.name, facts.name, {
       root: facts.root, commit: facts.commit, languages: facts.languages, frameworks: facts.frameworks, ai_providers: facts.aiProviders,
       files: facts.stats.files, source_files: facts.stats.sourceFiles, test_files: facts.stats.testFiles, source_lines: facts.stats.sourceLines,
@@ -57,8 +60,9 @@ class GraphBuilder {
     const id = entityId(type, qualified);
     if (!this.entities.has(id)) {
       const { now, source } = this;
+      const role = extra.source_location?.file === undefined ? undefined : this.roles.get(extra.source_location.file);
       this.entities.set(id, {
-        id, type, name, qualified_name: qualified, source, properties, tags: [], created_at: now, updated_at: now, last_seen_at: now, ...extra,
+        id, type, name, qualified_name: qualified, source, properties: { ...properties, ...(role ? { role } : {}) }, tags: [], created_at: now, updated_at: now, last_seen_at: now, ...extra,
       });
     }
     return id;
@@ -82,7 +86,7 @@ class GraphBuilder {
     for (const f of this.facts.files) {
       if (f.role === 'asset' || f.role === 'vendored' || f.role === 'generated') continue;
       const id = this.entity('file', f.path, f.path.split('/').pop() ?? f.path, {
-        path: f.path, language: f.language, role: f.role, lines: f.lines, bytes: f.bytes, hash: f.hash, package_dir: f.packageDir,
+        path: f.path, language: f.language, lines: f.lines, bytes: f.bytes, hash: f.hash, package_dir: f.packageDir,
       }, { source_location: { file: f.path } });
       this.fileIds.set(f.path, id);
       this.relate('contains', this.repo, id);

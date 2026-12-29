@@ -39,7 +39,8 @@ export function HowCurrent() {
     <div data-testid="how-current">
       <Popover
         label="How current this project is"
-        className={clsx('inline-flex items-center gap-1.5 rounded-lg border border-transparent px-2 py-1.5 text-xs font-medium hover:border-edge hover:bg-surface', WORDS[c.tone])}
+        // Its box shows only when it is pointed at: what is read stands in line with what is above it
+        className={clsx('-ml-2 inline-flex items-center gap-1.5 rounded-lg border border-transparent px-2 py-1.5 text-xs font-medium hover:border-edge hover:bg-surface', WORDS[c.tone])}
         summary={
           <>
             {c.busy
