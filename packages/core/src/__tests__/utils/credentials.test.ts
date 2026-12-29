@@ -73,7 +73,12 @@ describe('credentials written in a text', () => {
       'hashed_secret: bd564db5d5cc358eb0e3523d3e03041739f230d5', 'ExampleClientSecret: A1B2C3D4E5F6G7H8', 'tmplResetPassword: auth/reset_passwd', 'dataApiKey: .data-api',
       'postgres: postgres://postgres:postgres@db/app', `url: postgres://shop:${PW}@localhost:5432/shop`, 'url: postgres://user:pa55word@host:5432/db',
       '<input type="hidden" name="passwd" value="Bouyadakar4sa">',
+      // YAML's anchor and its alias, a word of YAML with a colon in it, an address on the same host, a key made for browsers
+      'x-encryption-key: &encryption-key2', 'ENCRYPTION_KEY: *encryption-key2', 'api_key:org_1#read@user:2', 'REFRESH_TOKEN: /api/v1/auth/refreshToken',
+      `posthog_api_key: ${['phc', 'Q7wXr2LpK9vN4sTz'].join('_')}`, `stripe_api_key: ${['pk', 'live', 'Q7wXr2LpK9vN4sTz'].join('_')}`,
     ]) expect(names(line), line).toEqual([]);
+    // What only begins like one of them is a value
+    for (const line of [`password: /${PW}`, `password: "*${PW}!"`, 'password: &Tr0ub4dor.3', `password=${PW}`]) expect(names(line), line).toEqual(['password']);
   });
 
   it('knows a secret\'s name, and a configuration by its own', () => {

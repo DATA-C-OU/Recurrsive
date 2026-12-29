@@ -20,6 +20,9 @@ they remain in the git history.
   confidence recalibrated by a project's own decisions.
 - A restart of the server no longer sends anybody to the sign-in page: open pages
   say that it is not answering, and go on by themselves when it does.
+- The rule for committed credentials no longer takes a YAML anchor or alias, an
+  address on the same host, or a key made for browsers (PostHog, Stripe's
+  publishable key, Mapbox, Supabase) for one.
 - Search names the product's code before its tests, fixtures and examples where
   they match equally, on every surface.
 - An agent's tools have one name for one question: the plain name asks a server,

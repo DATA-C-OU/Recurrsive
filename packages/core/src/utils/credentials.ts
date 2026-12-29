@@ -29,9 +29,15 @@ const ELSEWHERE = /^(?:\$[A-Za-z_]\w*$|\$\(|\$?[\w.]+\(|!|ENC\[|%\w+%$|@|arn:|(?
 const WORDS_OF_A_PATH = /^(?:[a-z0-9_.-]+|[A-Z0-9_]+)(?:\/(?:[a-z0-9_.-]+|[A-Z0-9_]+))+$/;
 /** A place that is filled in: `{api_key}`. */
 const FILLED_IN = /\{[\w.]+\}/;
+/** An address on the same host, by its words: `/api/auth/refreshToken`, `/api/v1/session/refresh`. */
+const ON_THIS_HOST = /^(?:\/(?:[A-Za-z_.:-]+|v\d+))+$/;
+/** YAML's own signs for a value written once and meant again: `&encryption-key`, `*encryption-key`. */
+const ANCHOR = /^[&*][A-Za-z_][\w-]*$/;
+/** A key its issuer makes for browsers, so that whoever opens the page has it: PostHog's, Stripe's publishable one, Mapbox's public one, Supabase's. */
+const FOR_BROWSERS = /^(?:phc_|pk_(?:live|test)_|pk\.eyJ|sb_publishable_)/;
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-/** Whether a string given to a secret's name reads as a real value: not a placeholder, a name (an identifier, a URN), where the value is found, its hash, an address or prose. */
+/** Whether a string given to a secret's name reads as a real value: not a placeholder, a name (an identifier, a URN), where the value is found, its hash, an address, prose, or a key that is everybody's. */
 export function looksLikeRealSecret(value: string): boolean {
   if (value.length < 8 || value.length > 200) return false;
   // identifiers such as `customer_api_key`, `api-token-name`, a selector `.data-api` or a sentinel `__flat_cost__` are names, not values; a UUID is what an issuer gives
@@ -41,7 +47,7 @@ export function looksLikeRealSecret(value: string): boolean {
   // What a value is made of, a letter being a letter in every script (an accented one is no symbol)
   const classes = [/\p{Ll}/u, /\p{Lu}/u, /\p{N}/u, /[^\p{L}\p{M}\p{N}]/u].filter((re) => re.test(value)).length;
   if (classes < 2) return false;
-  if (HASHED.test(value) || [PLACEHOLDER, ELSEWHERE, WORDS_OF_A_PATH, FILLED_IN].some((said) => said.test(value))) return false;
+  if (HASHED.test(value) || [PLACEHOLDER, ELSEWHERE, WORDS_OF_A_PATH, FILLED_IN, ON_THIS_HOST, ANCHOR, FOR_BROWSERS].some((said) => said.test(value))) return false;
   if (/^[A-Z_]+$/.test(value)) return false; // env var name, not a value
   // A name in a registered namespace says what kind of thing something is: `urn:ietf:params:oauth:token-type:access_token`
   if (/^urn:[a-z0-9][a-z0-9-]{0,31}:/i.test(value)) return false;
@@ -79,9 +85,12 @@ const DEFINED = new RegExp(`\\bdefine\\(\\s*["']${NAME}["']\\s*,\\s*(["'])([^"'\
 const PAIR = new RegExp(`\\b(?:name|key)["']?\\s*[:=]\\s*["']${NAME}["']\\s*,?\\s*["']?value["']?\\s*[:=]\\s*(["'])([^"'\\r\\n]{8,})\\2`, 'dgi');
 /** `<password>…</password>`. */
 const ELEMENT = new RegExp(`<${NAME}()>([^<>\\r\\n]{8,})</\\1>`, 'dg');
-/** A whole line that gives a name a value without quotes, as YAML, INI, properties, `.env` and a Dockerfile write it; and a Dockerfile's older `ENV NAME value`. */
+/**
+ * A whole line that gives a name a value without quotes, as YAML, INI, properties, `.env` and a Dockerfile write it; and a
+ * Dockerfile's older `ENV NAME value`. A colon gives one only with a space after it: `api_key:org_1#read` is one word of YAML.
+ */
 const BARE = [
-  new RegExp(`^\\s*(?:-\\s+)?(?:(?:export|ENV|ARG)\\s+)?["']?${NAME}["']?\\s*[=:]\\s*([^\\s"'\`#].*)$`, 'd'),
+  new RegExp(`^\\s*(?:-\\s+)?(?:(?:export|ENV|ARG)\\s+)?["']?${NAME}["']?\\s*(?:=\\s*|:\\s+)([^\\s"'\`#].*)$`, 'd'),
   new RegExp(`^\\s*ENV\\s+${NAME}\\s+([^\\s"'=].*)$`, 'd'),
 ];
 /** The two lines of a pair: `- name: DB_PASSWORD`, then `value: …`. */
