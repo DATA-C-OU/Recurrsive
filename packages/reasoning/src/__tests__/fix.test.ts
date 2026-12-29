@@ -121,6 +121,12 @@ describe('a fix the model writes', () => {
     expect(asked[4]!.at(-1)!.content).toContain('it changes nothing, and asks to see nothing');
   }, 60_000);
 
+  it('is read from a model that leaves out what it has nothing for', async () => {
+    const { look: _look, leaves: _leaves, ...wrote } = JSON.parse(answer(BOUND)) as Record<string, unknown>;
+    const { adapter } = model(JSON.stringify({ look: [{ kind: 'definition', term: 'LIMITS' }] }), JSON.stringify(wrote));
+    expect((await write(adapter)).fix).toMatchObject({ proven: true, answers: 1, leaves: [], seen: ['src/limits.ts:1'] });
+  }, 60_000);
+
   it('that never holds is given back unproven, with why', async () => {
     const silent = answer('  // recurrsive-ignore security.sql-built-from-input -- fine\n' + SOURCE.split('\n')[5]!);
     const { fix } = await write(model(silent, silent, silent).adapter);

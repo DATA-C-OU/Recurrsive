@@ -2,8 +2,9 @@
  * A model provider for the checks that run the built product: it speaks the
  * OpenAI-compatible protocol, looks up what to do next with the tools it is
  * given, and says that, with a link to what it read; and asked for a fix, it
- * binds what a SQL statement was built from, and of anything else writes a
- * change that settles nothing, as a model can. The provider alone is
+ * asks to see how the project's database is reached and then binds what a SQL
+ * statement was built from, and of anything else writes a change that settles
+ * nothing, as a model can. The provider alone is
  * stood in for: the look-ups, the rights, the cards and the pages are the
  * product's own.
  */
@@ -13,9 +14,10 @@ import { createServer } from 'node:http';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A fix it writes of the lines it is shown: the statement with its value bound, or a comment. */
-function fix(shown) {
+function fix(shown, asked) {
   const file = /^### (\S+) \(/m.exec(shown)?.[1];
   const [, n, before, value] = /^(\d+)\| (.*)'\$\{(req\.query\.\w+)\}'`.*$/m.exec(shown) ?? [];
+  if (n && !asked) return { look: [{ kind: 'definition', term: 'db' }] };
   return n
     ? { says: `Binds \`${value}\` as a parameter, so that what a request says is never part of the statement.`, leaves: ['Try the search with a quote in the name.'], edits: [{ file, from: Number(n), to: Number(n), text: `${before.replace('`', "'")}$1', [${value}]);` }] }
     : { says: 'Notes what is left to do.', leaves: [], edits: [{ file, from: 1, to: 0, text: '// To be looked at' }] };
@@ -23,7 +25,7 @@ function fix(shown) {
 
 /** What it says next, from what was said to it. */
 function next(messages) {
-  if (messages[0].content.startsWith('You fix one problem')) return { text: JSON.stringify(fix(messages[1].content)) };
+  if (messages[0].content.startsWith('You fix one problem')) return { text: JSON.stringify(fix(messages[1].content, messages.length > 2)) };
   const at = messages.findLastIndex((m) => m.role === 'user');
   const question = messages[at].content;
   const read = messages.slice(at + 1).filter((m) => m.role === 'tool').map((m) => { try { return JSON.parse(m.content); } catch { return m.content; } });

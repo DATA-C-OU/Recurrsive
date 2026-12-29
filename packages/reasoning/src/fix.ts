@@ -39,11 +39,12 @@ const TRIES = 3;
 const LOOKS = 2;
 
 const EditSchema = z.object({ file: z.string().min(1), from: z.number().int().min(1), to: z.number().int().min(0), text: z.string().max(20_000) });
+/** Read more kindly than it is asked for: a model that is held to no schema leaves out what it has nothing for. */
 const AnswerSchema = z.object({
-  look: z.array(LookupSchema).max(MOST_ASKED),
-  says: z.string().max(600),
-  edits: z.array(EditSchema).max(MOST_EDITS),
-  leaves: z.array(z.string().min(1).max(300)).max(5),
+  look: z.array(LookupSchema).max(MOST_ASKED).default([]),
+  says: z.string().max(600).default(''),
+  edits: z.array(EditSchema).max(MOST_EDITS).default([]),
+  leaves: z.array(z.string().min(1).max(300)).max(5).default([]),
 });
 
 const ANSWER_JSON_SCHEMA = {
