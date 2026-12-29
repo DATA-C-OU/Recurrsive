@@ -1224,6 +1224,20 @@ export interface HistoryFact {
    * versions of the files (`git clone --filter=blob:none`): then it is not known.
    */
   missedRepairs?: MissedRepairFact[];
+  /**
+   * The credentials the commits took out of the code, newest first. Absent
+   * where the clone does not hold the older versions of the files: then it is
+   * not known.
+   */
+  takenOut?: CredentialTakenOut[];
+}
+
+/** A credential that a commit took out of the code: it is nowhere in the code now, and the history holds it for whoever has a clone. */
+export interface CredentialTakenOut extends SecretFact {
+  /** The commit that took it out. Before it, the file held it (`loc`, in the version before). */
+  commit: CommitFact;
+  /** What the file was to the project, by its path: it may be gone. */
+  role: FileRole;
 }
 
 /** A same-type record reconstructed from most of another record's named fields. */

@@ -15,7 +15,7 @@
  * transformed (git-crypt's, for one) is read from a commit as it is stored.
  */
 
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { devNull } from 'node:os';
 import { promisify } from 'node:util';
 
@@ -48,14 +48,19 @@ const NAMES_A_PROGRAM: ReadonlyArray<readonly [setting: RegExp, answer: (key: st
   [/^protocol\.(?!(https?|git|ssh)\.allow$)(.*\.)?allow$/s, (key) => [key, 'never']],
 ];
 
-/** Runs git with these settings over every file's. In the environment: a `-c` option ends a name at its first "=", which a filter's can hold. */
-async function run(root: string, args: readonly string[], settings: readonly Setting[], input?: string, more: NodeJS.ProcessEnv = {}): Promise<string> {
-  const env: NodeJS.ProcessEnv = { ...process.env, ...more, GIT_CONFIG_COUNT: String(settings.length) };
+/** This process's environment, with these settings of git's in it. */
+function surroundings(settings: readonly Setting[]): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_COUNT: String(settings.length) };
   settings.forEach(([key, value], i) => {
     env[`GIT_CONFIG_KEY_${i}`] = key;
     env[`GIT_CONFIG_VALUE_${i}`] = value;
   });
-  const asked = exec('git', ['-C', root, ...args], { maxBuffer: 256 * 1024 * 1024, env });
+  return env;
+}
+
+/** Runs git with these settings over every file's. In the environment: a `-c` option ends a name at its first "=", which a filter's can hold. */
+async function run(root: string, args: readonly string[], settings: readonly Setting[], input?: string, more: NodeJS.ProcessEnv = {}): Promise<string> {
+  const asked = exec('git', ['-C', root, ...args], { maxBuffer: 256 * 1024 * 1024, env: { ...surroundings(settings), ...more } });
   if (input !== undefined) {
     // A git that ended before reading all of it says why itself: the pipe it closed is not the error
     asked.child.stdin?.on('error', () => undefined);
@@ -90,6 +95,48 @@ async function answersTo(root: string): Promise<Setting[]> {
  */
 export async function git(root: string, args: readonly string[], input?: string, more?: NodeJS.ProcessEnv): Promise<string> {
   return run(root, args, [...ALWAYS, ...(await answersTo(root))], input, more);
+}
+
+/**
+ * The contents of these objects, in the order they are named, each once it is
+ * read: more than is held at a time. Of one the repository does not hold, null.
+ */
+export async function* objectsNamed(root: string, ids: readonly string[]): AsyncGenerator<Buffer | null> {
+  if (ids.length === 0) return;
+  const asked = spawn('git', ['-C', root, 'cat-file', '--batch'], { env: surroundings([...ALWAYS, ...(await answersTo(root))]), stdio: ['pipe', 'pipe', 'ignore'] });
+  asked.stdin.on('error', () => undefined); // a git that ended early is told by what it did not say
+  asked.stdin.end(`${ids.join('\n')}\n`);
+  try {
+    let pieces: Buffer[] = [];
+    let have = 0;
+    let size: number | undefined;
+    const held = (): Buffer => { const all = pieces.length === 1 ? pieces[0]! : Buffer.concat(pieces); pieces = [all]; return all; };
+    const leave = (rest: Buffer): void => { pieces = [rest]; have = rest.length; };
+    for await (const piece of asked.stdout as AsyncIterable<Buffer>) {
+      pieces.push(piece);
+      have += piece.length;
+      for (;;) {
+        if (size === undefined) {
+          const all = held();
+          const end = all.indexOf(0x0a);
+          if (end < 0) break;
+          // "<id> blob <size>", or "<id> missing"
+          const [, type, bytes] = all.toString('latin1', 0, end).split(' ');
+          leave(all.subarray(end + 1));
+          if (type === 'missing') { yield null; continue; }
+          size = Number(bytes);
+        }
+        if (have < size + 1) break;
+        const all = held();
+        const content = all.subarray(0, size);
+        leave(all.subarray(size + 1)); // each is followed by a line's end
+        size = undefined;
+        yield content;
+      }
+    }
+  } finally {
+    asked.kill();
+  }
 }
 
 /** The one line `git <args>` answers with. */

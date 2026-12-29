@@ -83,8 +83,16 @@ function itemEnd(s: string, from: number): number {
   return s.length;
 }
 
-export function scanSecrets(path: string, content: string): SecretFact[] {
-  const out: SecretFact[] = [];
+/** A credential found in a text, with its value: for telling it from another within the analysis, and for nothing that is kept or shown. */
+export interface FoundCredential {
+  fact: SecretFact;
+  value: string;
+}
+
+export const scanSecrets = (path: string, content: string): SecretFact[] => secretsIn(path, content).map(({ fact }) => fact);
+
+function secretsIn(path: string, content: string): FoundCredential[] {
+  const out: FoundCredential[] = [];
   const tests = testRegions(path, content);
   const inTest = (index: number): boolean => tests.some(([from, to]) => index >= from && index < to);
   const lineStarts = [0];
@@ -106,7 +114,7 @@ export function scanSecrets(path: string, content: string): SecretFact[] {
       if (kind === 'private_key' ? !hasKeyMaterial(content, m.index + value.length) : !readsAsIssued(value)) continue;
       if (kind === 'google_api_key' && isForBrowsers(content, m.index)) continue;
       const { line, column } = position(m.index);
-      out.push({ kind, preview: secretPreview(value), loc: { file: path, line, column }, ...(inTest(m.index) ? { inTest: true as const } : {}) });
+      out.push({ value, fact: { kind, preview: secretPreview(value), loc: { file: path, line, column }, ...(inTest(m.index) ? { inTest: true as const } : {}) } });
     }
   }
   // The password in a connection string is one wherever it is written, in code too
@@ -120,22 +128,29 @@ export function scanSecrets(path: string, content: string): SecretFact[] {
  * code of any other language does between quotes (`credentialsWritten` in
  * @recurrsive/core, which redacts the same ones wherever the file is shown).
  */
-export function scanWrittenCredentials(path: string, content: string): SecretFact[] {
-  return written(path, content, isConfiguration(path), (found, text) => found.name !== null && !COMMENTED.test(text));
-}
+export const scanWrittenCredentials = (path: string, content: string): SecretFact[] => writtenIn(path, content).map(({ fact }) => fact);
+
+const writtenIn = (path: string, content: string): FoundCredential[] =>
+  written(path, content, isConfiguration(path), (found, text) => found.name !== null && !COMMENTED.test(text));
+
+/** Every credential in a text, by its format or by what it is given to. */
+export const credentialsIn = (path: string, content: string): FoundCredential[] => [...secretsIn(path, content), ...writtenIn(path, content)];
 
 /** A line that is a comment, in any language: what it gives a name is an explanation, or a default nobody uses. */
 const COMMENTED = /^\s*(?:#|\/\/|\/\*|\*|;|--|<!--|%|'\s)/;
 
 /** The credentials written in a file that `counts` takes, as facts. */
-function written(file: string, content: string, configuration: boolean, counts: (found: WrittenCredential, text: string) => boolean): SecretFact[] {
+function written(file: string, content: string, configuration: boolean, counts: (found: WrittenCredential, text: string) => boolean): FoundCredential[] {
   const lines = content.split('\n');
   const tests = testRegions(file, content);
   const startOf = (line: number): number => lines.slice(0, line).reduce((at, text) => at + text.length + 1, 0);
   return credentialsWritten(lines, configuration).filter((found) => counts(found, lines[found.line]!) && !hasAFormat(found.value)).map(({ name, value, line, column }) => ({
-    kind: 'password_assignment', preview: secretPreview(value), ...(name === null ? {} : { name }), ...(configuration ? { inConfiguration: true as const } : {}),
-    loc: { file, line: line + 1, column: column + 1 },
-    ...(tests.length > 0 && tests.some(([from, to]) => startOf(line) >= from && startOf(line) < to) ? { inTest: true as const } : {}),
+    value,
+    fact: {
+      kind: 'password_assignment', preview: secretPreview(value), ...(name === null ? {} : { name }), ...(configuration ? { inConfiguration: true as const } : {}),
+      loc: { file, line: line + 1, column: column + 1 },
+      ...(tests.length > 0 && tests.some(([from, to]) => startOf(line) >= from && startOf(line) < to) ? { inTest: true as const } : {}),
+    },
   }));
 }
 
