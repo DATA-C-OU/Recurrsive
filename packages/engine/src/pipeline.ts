@@ -218,10 +218,16 @@ async function codeOf(facts: ProjectFacts, ranked: readonly Opportunity[], byWor
 async function extractStage(root: string, options: AnalyzeOptions, stage: (stage: PipelineStage, detail: string) => void): Promise<ProjectFacts> {
   stage('extract', 'Extracting facts');
   const kept = !options.cache && options.factCacheFile ? await FileFactCache.open(options.factCacheFile) : undefined;
-  const facts = await extractFacts(root, kept ? { ...options, cache: kept } : options);
-  if (kept) await kept.save();
+  let facts: ProjectFacts;
+  try {
+    facts = await extractFacts(root, kept ? { ...options, cache: kept } : options);
+    kept?.save();
+  } finally {
+    kept?.close();
+  }
   const unchanged = kept && kept.reused > 0 ? ` (${plural(kept.reused, 'file')} unchanged since the last analysis, not read again)` : '';
-  stage('extract', `${plural(facts.stats.files, 'file')}, ${plural(facts.symbols.length, 'symbol')}, ${plural(facts.endpoints.length, 'endpoint')}, ${plural(facts.llmCalls.length, 'LLM call')}${unchanged}`);
+  const notKept = kept?.notKept ? ` (what was read is not kept, so the next analysis reads every file again: ${kept.notKept})` : '';
+  stage('extract', `${plural(facts.stats.files, 'file')}, ${plural(facts.symbols.length, 'symbol')}, ${plural(facts.endpoints.length, 'endpoint')}, ${plural(facts.llmCalls.length, 'LLM call')}${unchanged}${notKept}`);
   return facts;
 }
 

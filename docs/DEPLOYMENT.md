@@ -196,6 +196,27 @@ The event stream (`wss://…/ws`) passes through Cloudflare as it is. Set the
 CDN to connect to the origin over HTTPS and to verify its certificate
 ("Full (strict)" at Cloudflare), so the hop between the two is not the weak one.
 
+## How much memory it needs
+
+4 GB is enough for all but the largest projects, and 8 GB for those too. The
+server itself stays under 400 MB; each analysis is a process of its own beside
+it, one at a time, which may use half of the machine's memory (or of the
+container's limit), and never less than 2 GB:
+`RECURRSIVE_MAX_JOB_MEMORY_MB` says another number. An analysis that needs more
+ends alone, recorded as failed with that reason, and the server goes on.
+
+Measured on 2026-12-29 on a machine with 4 processors and 16 GB, the server
+built and started with Node's own defaults and 2 GB for an analysis:
+
+| Project | First analysis | Its memory at most | Again, nothing changed | Its memory at most | The server's at most | On disk (graph and kept facts) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 320 files | 3 s | 207 MB | 1 s | 83 MB | 247 MB | 4 MB |
+| 1,356 files (this repository) | 18 s | 450 MB | 3 s | 253 MB | 240 MB | 33 MB |
+| 18,443 files | 310 s | 2,145 MB | 54 s | 1,714 MB | 387 MB | 950 MB |
+
+The command line keeps to the same: the largest of these took 2,145 MB and
+303 s, then 1,763 MB and 60 s, with the memory Node gives a program by itself.
+
 ## Configuration
 
 `.env.example` lists every setting the code reads, with what it does and its
@@ -213,7 +234,7 @@ default; a test holds the list to the code, both ways. Production
 
 In every environment the server refuses to start when one of its limits
 (`RECURRSIVE_LLM_DAILY_TOKENS`, `RECURRSIVE_MAX_QUEUED_ANALYSES`,
-`RECURRSIVE_MAX_JOB_MINUTES`,
+`RECURRSIVE_MAX_JOB_MINUTES`, `RECURRSIVE_MAX_JOB_MEMORY_MB`,
 `RECURRSIVE_MAX_REPOSITORY_MB`, `RECURRSIVE_MAX_REPOSITORY_FILES`,
 `RECURRSIVE_MAX_SOCKETS_PER_ACCOUNT`, `RECURRSIVE_MAX_SOCKETS`) is set to
 something other than a whole number
@@ -432,7 +453,9 @@ What holds state, and what a restore needs:
   refused. At most `RECURRSIVE_MAX_QUEUED_ANALYSES` analyses (default 20) wait
   behind the running one. An analysis that runs longer than
   `RECURRSIVE_MAX_JOB_MINUTES` (default 30) is stopped and recorded as
-  failed, with that reason, so that the ones waiting have their turn.
+  failed, with that reason, so that the ones waiting have their turn; so is one
+  that needs more than `RECURRSIVE_MAX_JOB_MEMORY_MB` ("How much memory it
+  needs" above).
 - Private repositories by URL: an admin stores a read-only token per git host
   (`PUT /api/v1/git-credentials/:host`, or Settings → Repository access). It is
   encrypted with `SECRETS_ENCRYPTION_KEY`, passed to git through environment

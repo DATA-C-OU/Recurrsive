@@ -32,6 +32,11 @@ What the code does today:
   monitor, filters, hooks, a transport): a clone does not carry that
   configuration, an unpacked archive or a shared directory does. Your own git
   configuration, Git LFS included, applies as always.
+- **What reads your code holds no secret.** On a server each analysis, and each
+  check of a fix, is a process of its own: it is told of the server's
+  environment only what a program needs to run, by name, and it has a limit of
+  time and one of memory, so a repository made to exhaust its reader ends that
+  reading and not the server.
 - **Credentials are redacted at extraction**: keys in a provider's format,
   values given to a secret's name and passwords in connection strings are
   detected, and their values never leave the extractor in full.
@@ -103,8 +108,12 @@ What the code does today:
   own button, with their role. Links to anything that was not read are taken
   out of an answer; answers are drawn as text, never as HTML, and load no
   picture. A conversation is read by its person alone.
-- **A fix the model writes** is a change to read, never one that is made: the
-  server has no way to write to a repository. It is written for a person with
+- **A fix the model writes** is a change to read. The server puts one in a
+  repository in one way alone: opened as a pull request on GitHub, on a branch
+  of its own, once the rules proved it and a person with the analyst role
+  presses for it, where an admin turned that on with a token of theirs. It is
+  never merged by the server, and one about security is not opened on a public
+  repository. A fix is written for a person with
   the analyst role or an admin, on a copy of the commit analyzed that is
   removed afterwards; it may change only lines the model was shown of files git
   tracks there, never through a link or out of the copy; and nothing of the

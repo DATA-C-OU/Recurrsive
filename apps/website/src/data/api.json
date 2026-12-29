@@ -8838,12 +8838,12 @@
    "of": [],
    "fields": [
     {
-     "name": "id",
+     "name": "name",
      "takes": "text",
      "required": true
     },
     {
-     "name": "name",
+     "name": "id",
      "takes": "text",
      "required": true
     },
@@ -12602,6 +12602,11 @@
      "says": "File path (relative to repository root)."
     },
     {
+     "name": "commit",
+     "takes": "text",
+     "required": false
+    },
+    {
      "name": "severity",
      "takes": "critical, high, medium, low or info",
      "required": false,
@@ -12629,11 +12634,6 @@
     },
     {
      "name": "repository",
-     "takes": "text",
-     "required": false
-    },
-    {
-     "name": "commit",
      "takes": "text",
      "required": false
     },
@@ -14341,6 +14341,12 @@
    "of": [],
    "fields": [
     {
+     "name": "name",
+     "takes": "text",
+     "required": true,
+     "says": "What it calls itself, and the site that says so when one does."
+    },
+    {
      "name": "id",
      "takes": "text",
      "required": true
@@ -14349,12 +14355,6 @@
      "name": "createdAt",
      "takes": "text",
      "required": true
-    },
-    {
-     "name": "name",
-     "takes": "text",
-     "required": true,
-     "says": "What it calls itself, and the site that says so when one does."
     },
     {
      "name": "opens",

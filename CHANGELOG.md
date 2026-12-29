@@ -18,6 +18,13 @@ they remain in the git history.
   and output.
 - 56 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
+- Large projects take less memory: a repository of 18,443 files is analyzed by a
+  server and by the command line with about 2 GB, where it took more than 4 and
+  could end the server. Each analysis and each fix is a process of its own beside
+  the server, with a limit of memory (`RECURRSIVE_MAX_JOB_MEMORY_MB`, by default
+  half of the machine's) and none of the server's secrets; files' facts are kept
+  in a file read a line at a time, and an analysis no longer fails where they
+  cannot be written; the server holds only what it reads of an analysis.
 - A proven fix is opened as a pull request in the project's repository on GitHub
   when a person presses for it (`POST /api/v1/opportunities/:id/fix/pull-request`),
   where an admin turned that on. *Issue tracking* is now *GitHub*: one token for

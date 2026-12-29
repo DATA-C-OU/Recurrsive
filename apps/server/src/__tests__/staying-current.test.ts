@@ -20,7 +20,7 @@ import { LOOKS, type KeptLook, type Look } from '../project-looks.js';
 import type { ProjectRecord, ShownProject } from '../project-records.js';
 import { STOPPED } from '../boot-recovery.js';
 import { lookAtProjects } from '../staying-current.js';
-import { allowJobs, stopJobs } from '../worker-job.js';
+import { allowJobs, stopJobs } from '../jobs.js';
 import { store } from '../store.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';

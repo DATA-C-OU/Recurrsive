@@ -20,7 +20,7 @@ import { GraphError, plural, inTextOrder, PARSED_LANGUAGES, RelationTypeSchema, 
 import type {
   ConnectionGroup, ConnectionOptions, ExtendedGraphClient, GraphListOptions, GraphStats, ListedEntity, Named, Neighborhood, NeighborOptions, Reach, ReachOptions,
 } from './types.js';
-import { mapOf, type SystemMap } from '../parts.js';
+import { mapOf, type PartsInput, type SystemMap } from '../parts.js';
 import { graphFile, type GraphExportFormat } from '../snapshot.js';
 import { migrate } from '../migrations/index.js';
 
@@ -186,6 +186,31 @@ const distancesOf = (entities: readonly Entity[], hops: ReadonlyMap<string, numb
 /** A whole number from what was asked, never below zero. */
 const atLeastZero = (asked: number): number => Math.max(0, Math.floor(asked));
 
+/** What the map of the system is made from: the product's own source files, its packages, and which file imports which. */
+function partsIn(db: Database.Database): PartsInput {
+  const source = db.prepare(`
+    SELECT id, json_extract(properties, '$.path') AS path, json_extract(properties, '$.language') AS language, json_extract(properties, '$.lines') AS lines
+    FROM entities WHERE type = 'file' AND json_extract(properties, '$.role') = 'source'
+  `).all() as Array<{ id: string; path: string; language: string; lines: number }>;
+  const files = source.filter((f) => PARSED_LANGUAGES.has(f.language));
+  const packages = (db.prepare(`SELECT name, json_extract(properties, '$.dir') AS dir FROM entities WHERE type = 'module'`).all() as Array<{ name: string; dir: string | null }>)
+    .map(({ name, dir }) => ({ name, dir: dir === null || dir === '.' ? '' : dir }));
+  // An import leads from a file to another, or to a dependency that is a package of the project itself
+  const pathOf = new Map(files.map((f) => [f.id, f.path]));
+  const named = new Set(packages.map((p) => p.name));
+  const packageOf = new Map((db.prepare("SELECT id, name FROM entities WHERE type = 'dependency'").all() as Array<{ id: string; name: string }>).filter((d) => named.has(d.name)).map((d) => [d.id, d.name]));
+  const imports = (db.prepare("SELECT source_id, target_id FROM relationships WHERE type = 'imports'").all() as Array<{ source_id: string; target_id: string }>).flatMap((r) => {
+    const from = pathOf.get(r.source_id);
+    const file = pathOf.get(r.target_id);
+    const to = file ?? packageOf.get(r.target_id);
+    return from === undefined || to === undefined ? [] : [{ from, to, package: file === undefined }];
+  });
+  return { files, packages, imports, unread: source.filter((f) => !PARSED_LANGUAGES.has(f.language)).map((f) => f.path) };
+}
+
+/** Readings of the whole graph kept at a time: its figures, and the map of the system and of the folders people open. */
+const MAX_WHOLES = 50;
+
 /**
  * SQLite implementation of {@link ExtendedGraphClient}.
  *
@@ -231,6 +256,31 @@ export class SqliteGraphClient implements ExtendedGraphClient {
         error,
       );
     }
+  }
+
+  /** What was read of the whole graph, by what was asked, while the graph is as it was then. */
+  private readonly wholes = new Map<string, unknown>();
+  private wholesOf = '';
+
+  /**
+   * A reading that goes over the whole graph, made once for as long as the
+   * graph stays as it is: an analysis changes a graph, and people look at it
+   * many times before the next one. SQLite says when it changed: by another
+   * connection (`data_version`; an analysis writes from its own process), or
+   * by this one (`total_changes`). Each caller gets a copy of its own.
+   */
+  private onceRead<T>(what: string, read: (db: Database.Database) => T): T {
+    const db = this.getDb();
+    const now = `${String(db.pragma('data_version', { simple: true }))}/${String(db.prepare('SELECT total_changes()').pluck().get())}`;
+    if (now !== this.wholesOf) {
+      this.wholes.clear();
+      this.wholesOf = now;
+    }
+    if (!this.wholes.has(what)) {
+      if (this.wholes.size >= MAX_WHOLES) this.wholes.delete(this.wholes.keys().next().value as string);
+      this.wholes.set(what, read(db));
+    }
+    return structuredClone(this.wholes.get(what)) as T;
   }
 
   // ── Lifecycle ───────────────────────────────────────────────────────
@@ -525,25 +575,7 @@ export class SqliteGraphClient implements ExtendedGraphClient {
    */
   async map(within: string | null = null): Promise<SystemMap> {
     try {
-      const db = this.getDb();
-      const source = db.prepare(`
-        SELECT id, json_extract(properties, '$.path') AS path, json_extract(properties, '$.language') AS language, json_extract(properties, '$.lines') AS lines
-        FROM entities WHERE type = 'file' AND json_extract(properties, '$.role') = 'source'
-      `).all() as Array<{ id: string; path: string; language: string; lines: number }>;
-      const files = source.filter((f) => PARSED_LANGUAGES.has(f.language));
-      const packages = (db.prepare(`SELECT name, json_extract(properties, '$.dir') AS dir FROM entities WHERE type = 'module'`).all() as Array<{ name: string; dir: string | null }>)
-        .map(({ name, dir }) => ({ name, dir: dir === null || dir === '.' ? '' : dir }));
-      // An import leads from a file to another, or to a dependency that is a package of the project itself
-      const pathOf = new Map(files.map((f) => [f.id, f.path]));
-      const named = new Set(packages.map((p) => p.name));
-      const packageOf = new Map((db.prepare("SELECT id, name FROM entities WHERE type = 'dependency'").all() as Array<{ id: string; name: string }>).filter((d) => named.has(d.name)).map((d) => [d.id, d.name]));
-      const imports = (db.prepare("SELECT source_id, target_id FROM relationships WHERE type = 'imports'").all() as Array<{ source_id: string; target_id: string }>).flatMap((r) => {
-        const from = pathOf.get(r.source_id);
-        const file = pathOf.get(r.target_id);
-        const to = file ?? packageOf.get(r.target_id);
-        return from === undefined || to === undefined ? [] : [{ from, to, package: file === undefined }];
-      });
-      return mapOf({ files, packages, imports, unread: source.filter((f) => !PARSED_LANGUAGES.has(f.language)).map((f) => f.path) }, within);
+      return this.onceRead(`map ${within ?? ''}`, (db) => mapOf(partsIn(db), within));
     } catch (error) {
       throw new GraphError('Failed to map the parts of the system', 'QUERY_FAILED', error);
     }
@@ -687,7 +719,7 @@ export class SqliteGraphClient implements ExtendedGraphClient {
    */
   async getStats(): Promise<GraphStats> {
     try {
-      return statsOf(this.getDb());
+      return this.onceRead('stats', statsOf);
     } catch (error) {
       throw new GraphError('Failed to gather graph statistics', 'QUERY_FAILED', error);
     }

@@ -37,7 +37,7 @@ import { store } from './store.js';
 import { registerEventDispatch, flushEventDispatch } from './deliveries/dispatch.js';
 import { pruneLinks } from './middleware/links.js';
 import { pruneEndedSessions } from './middleware/sessions.js';
-import { allowJobs, stopJobs } from './worker-job.js';
+import { allowJobs, stopJobs } from './jobs.js';
 import { settleBackground } from './background.js';
 import { STOPPED } from './boot-recovery.js';
 import { holdLease } from './instance.js';

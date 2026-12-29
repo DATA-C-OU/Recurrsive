@@ -24,32 +24,56 @@ alone. So they are kept between analyses (`fact-cache.ts`, `factCacheFile`):
 under a key made of the extraction's own code (its extractors, the core they
 use, the parser's version), the file's path and its content, so a change to
 any of them reads the file again. A cache holds only what the last analysis
-used. The server keeps a project's beside its graph (`facts/`, deleted and
-moved with it); the CLI and MCP in the user's cache directory, never in the
-repository; the change check shares one between the base and the head.
+used. It is a file of lines, one for each file's facts, read and written a line
+at a time (`fact-cache.ts`): held whole, that of a repository of 18,443 files
+was 1.1 GB of the analysis's memory. It helps an analysis and is never a
+condition of one: where it cannot be written, the analysis goes on and says
+why the next one reads every file again. The server keeps a project's beside
+its graph (`facts/`, deleted and moved with it); the CLI and MCP in the user's
+cache directory, never in the repository; the change check shares one between
+the base and the head.
 
-The pipeline is CPU work. The server runs each analysis on its own worker
-thread (`apps/server/src/analysis-thread.ts`, `analysis-worker.ts`), so it
-keeps answering requests, its health check among them, while a large
+The pipeline is CPU work. The server runs each analysis beside itself, in a
+process of its own (`apps/server/src/analysis-job.ts`, `analysis-worker.ts`),
+so it keeps answering requests, its health check among them, while a large
 repository is analyzed, and the analysis's memory is given back when it
-ends. The worker computes, and writes the run's knowledge graph into the
+ends. The job computes, and writes the run's knowledge graph into the
 project's graph file itself, through its own SQLite connection (the graph is
 in WAL mode, so the server's reads never wait on it). Written on the
 server's thread, the graph of a 3,436-file repository held it for 16 s in
 production. An analysis is the graph's one writer: no route writes a graph,
 and the file a graph is taken away in (`GET /api/v1/graph/export/:format`)
-is not read back. The worker runs through one primitive, `worker-job.ts`
-(`runOnWorker`): one job per worker thread, given its data when it starts,
-ending with its result or why it failed. A job has as long as the server gives one
-(`RECURRSIVE_MAX_JOB_MINUTES`, default 30): past it the worker is terminated
-and the job fails saying so, because analyses run one after another and a
-job that never ended held every one behind it. What the worker needs from outside the process (the lookup of
-known vulnerabilities) it asks the server's thread for, which does all such
-network I/O. Progress and the result come back as messages
-(`analysis-messages.ts`, the one contract both sides are typed by); the
-result is what the server keeps: the run without the graph's contents and
-its facts without the calls, which the server reads neither of. A graph kept
-in memory lives on the graph's own thread and is written there.
+is not read back.
+
+Work beside the server has one primitive: `runJob` in `jobs.ts` on the
+server's side, `doJob` in `job.ts` on the job's. One job per process, given its
+data when it starts, ending with its result or why it failed. A process and
+not a thread, because a thread that runs out of memory takes the whole server
+with it (seen on 2026-12-29 on a repository of 18,443 files), and shares the
+server's secrets while it reads code that is not ours. A job has:
+
+- **as long as the server gives one** (`RECURRSIVE_MAX_JOB_MINUTES`, default
+  30): past it the process is ended and the job fails saying so, because
+  analyses run one after another and a job that never ended held every one
+  behind it;
+- **as much memory as the server gives one** (`RECURRSIVE_MAX_JOB_MEMORY_MB`,
+  default half of the machine's or the container's, never less than 2,048):
+  past it the job alone ends, and says how much it had;
+- **of the server's environment, what a program needs to run** (`surroundings`:
+  the search path, home and temporary directories, language, time zone, log
+  level), by name: a secret under a name nobody thought of stays the server's;
+- **a lower priority than answering**, and an end when its server is gone.
+
+What a job needs from outside the machine (the lookup of known
+vulnerabilities) it asks the server for, which does all such network I/O.
+Progress and the result come back as messages (`analysis-messages.ts`, the
+one contract both sides are typed by). The result is what the server reads:
+the run without the graph's contents, and of its facts neither the calls nor
+what code hands on; the symbols and imports come only when a language model
+is to look things up in them, and are let go when it has. The facts of that
+repository come to 389 MB, and until 2026-12-29 the server held every
+project's. A graph kept in memory lives on the graph's own thread and is
+written there.
 
 The server reads graphs off its thread too. SQLite's driver works on the
 thread that calls it, and a reading of a large graph takes seconds when the
@@ -455,7 +479,7 @@ without an error).
   walks it (`ts-parse.ts`), and a configuration written as JSON with
   comments deeper than 100: the walks go down with the stack, and how deep
   the stack lets them go differs between a first analysis and a second, a
-  worker thread and the main one. None of those files is refused: the
+  thread and a process's main one. None of those files is refused: the
   deepest written by hand has 58 levels, and a minified bundle 225. The
   parser of Python and Go has two seconds for a file and eight more for each
   megabyte (of 13,902 Python files of three real projects the nearest came to
@@ -1286,7 +1310,7 @@ makes the change on that machine. Before the model is asked at all, the rules co
 in the commit. None is written where a command makes the fix, where the git
 history judges it, or of a case in more than six files (`whyNoFix`,
 `whyNoFixOf`). The server fetches that one commit into a directory of the
-fix's own (`filesAt`), asks the rules and looks into the project on a worker thread
+fix's own (`filesAt`), asks the rules and looks into the project in a job
 (`fix-worker.ts`), and only between two analyses (`turns.ts`): each reading
 takes what an analysis takes, while the model's writing holds nothing up. The
 tokens count toward the half of the day's budget that people's own requests
@@ -1431,8 +1455,8 @@ Fastify 5. `createServer()` in `src/index.ts`:
   analysis running from then (`running_analyses`) until it ends. Work the server does after answering (an analysis, a
   push's delivery, a schedule's run) runs through `background.ts`,
   which tracks it to its end; a closing server (`preClose` in `index.ts`)
-  starts nothing new (`503 SERVER_STOPPING`), stops the jobs running on
-  workers (`stopJobs` in `worker-job.ts`) and waits up to 5 s for that work to
+  starts nothing new (`503 SERVER_STOPPING`), stops the jobs running beside
+  it (`stopJobs` in `jobs.ts`) and waits up to 5 s for that work to
   record how it ended, before its stores close; what it stopped, and what
   waited, the next server asks for again (`askAgain`). Each process holds a lease in
   the store (`instance.ts`, renewed every 15 s, lapsed after 60 s, given up
