@@ -18,6 +18,14 @@ they remain in the git history.
   and output.
 - 56 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
+- A first analysis takes half the time: several files are read at once, as many as
+  the machine's processors and memory allow, with the same results. An analysis
+  writes to the knowledge graph only what changed (it wrote every row again:
+  21 GB for an unchanged graph of 615 MB), what was read of a file is kept
+  through an upgrade that does not change how files are read, and the server's
+  log says what each analysis spent its time on. An entity has no `last_seen_at`:
+  it was the time of the latest analysis for every one, and `updated_at` says
+  when what is said of it last changed.
 - A restart of the server no longer sends anybody to the sign-in page: open pages
   say that it is not answering, and go on by themselves when it does.
 - The rule for committed credentials no longer takes a YAML anchor or alias, an

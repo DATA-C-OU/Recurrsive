@@ -16,19 +16,17 @@ import type {
 import { COMPONENT_LANGUAGES, turn, appendAll, counted } from '@recurrsive/core';
 import { readHistory, type HistoryOptions } from './history.js';
 import { isMaintained } from './repairs.js';
-import { codeLines, embeddedCode } from './extract/embedded.js';
+import { codeLines } from './extract/embedded.js';
 import { gitHead, inventory, LOCKFILE, PARSED_LANGUAGES } from './inventory.js';
 import { frameworkOfPackage } from './extract/frameworks.js';
 import type { InventoryEntry } from './inventory.js';
 import { namedByPath } from './extract/named-paths.js';
-import { extractTypeScript, forgetTypeScriptParse } from './extract/typescript.js';
 import { noFacts, type FileFacts } from './extract/file-facts.js';
 import { extractUnreadSettings, namesStanding } from './extract/unread-settings.js';
 import type { FactCache } from './fact-cache.js';
-import { extractGo } from './extract/go.js';
+import { forgetParses, fromKept, readCodeFile, type KeptFacts } from './file-reader.js';
+import { Readers, type FileGiven } from './readers.js';
 import { GoPackages, heldByTypes } from './extract/go-packages.js';
-import { extractPython } from './extract/python.js';
-import { forgetTreeParses } from './extract/tree-parser.js';
 import { MAX_ROUTES, Reading } from './reading.js';
 import { djangoRoutes } from './extract/django.js';
 import { answerByClass } from './extract/class-routes.js';
@@ -62,6 +60,8 @@ export interface ExtractOptions {
   gitHistory?: HistoryOptions | false;
   /** Facts of files kept from an earlier analysis: a file whose content has not changed is not read again. */
   cache?: FactCache;
+  /** How many threads read files beside the analysis: left out, as many as the machine is good for when there is much to read; under 2, none. The facts are the same. */
+  readers?: number;
 }
 
 /** A specifier without what a bundler is asked of the module after `?` (`./worker?worker`, `$lib/logo.svg?url`): the file is the same. */
@@ -127,13 +127,12 @@ const FILES_PER_TURN = 20;
 type RestFacts = Pick<FileFacts, 'imports' | 'endpoints' | 'routers' | 'goFiles'>;
 
 /** The facts of the files a project builds with and does not maintain. One that cannot be parsed says nothing: it is not the project's to fix. */
-async function factsOfTheRest(entries: readonly InventoryEntry[], cache: FactCache | undefined): Promise<RestFacts> {
+async function factsOfTheRest(entries: readonly InventoryEntry[], cache: FactCache | undefined, readers: number | undefined): Promise<RestFacts> {
   const rest: RestFacts = { imports: [], endpoints: [], routers: [], goFiles: [] };
   // Not the project's code: where it cannot be read its uses stay unknown, which no rule reports, so the file is not named
   const reading = new Reading(forgetParses);
-  for (let from = 0; from < entries.length; from += FILES_PER_TURN) {
-    if (from > 0) await turn();
-    for (const { e, facts } of reading.each(entries.slice(from, from + FILES_PER_TURN), (some) => some.map((e) => ({ e, facts: factsOfFile(e, cache) })))) {
+  for await (const { some, given } of inTurns(entries, cache, readers)) {
+    for (const { e, facts } of reading.each(some, (files) => files.map((e) => ({ e, facts: factsOfFile(e, cache, given.get(e)) })))) {
       appendAll(rest.imports, facts.imports);
       if (e.role !== 'generated') continue;
       appendAll(rest.endpoints, facts.endpoints);
@@ -144,46 +143,57 @@ async function factsOfTheRest(entries: readonly InventoryEntry[], cache: FactCac
   return rest;
 }
 
-/** Puts the parsers back as they were before a file they did not finish: each keeps what it was doing, and would read the next file with it. */
-function forgetParses(): void {
-  forgetTypeScriptParse();
-  forgetTreeParses();
-}
-
 /** Roles of files that exercise or show the project rather than being it. */
 const BESIDE_THE_PRODUCT: ReadonlySet<InventoryEntry['role']> = new Set(['test', 'fixture', 'example']);
 
-/** One file's facts: kept ones when its content has not changed since they were extracted, else read from it (and kept). */
-function factsOfFile(e: InventoryEntry, cache: FactCache | undefined): FileFacts {
-  // No rule follows a call from a test, and in a large project most calls are made in one
-  const followed = !BESIDE_THE_PRODUCT.has(e.role);
+/** Whether the calls a file makes are read: no rule follows a call from a test, and in a large project most calls are made in one. */
+const isFollowed = (e: InventoryEntry): boolean => !BESIDE_THE_PRODUCT.has(e.role);
+
+/** One file's facts: kept ones when its content has not changed since they were extracted, else those a reader gave, else read from it here (and kept). */
+function factsOfFile(e: InventoryEntry, cache: FactCache | undefined, given?: FileGiven): FileFacts {
+  const followed = isFollowed(e);
   const kept = cache?.get(e.path, e.content!, followed);
   if (kept) return kept;
-  const facts = e.language === 'python' ? extractPython(e.path, e.content!, followed)
-    : e.language === 'go' ? extractGo(e.path, e.content!, followed)
-    : COMPONENT_LANGUAGES.has(e.language) ? factsOfComponent(e, followed) : extractTypeScript(e.path, e.content!, undefined, followed);
+  const facts = given ? fromKept(JSON.parse(Buffer.from(given.buffer, given.byteOffset, given.byteLength).toString('utf8')) as KeptFacts)
+    : readCodeFile({ path: e.path, language: e.language, content: e.content! }, followed);
   cache?.set(e.path, e.content!, facts, followed);
   return facts;
 }
 
+/** How many turns ahead of the analysis its readers are asked. */
+const TURNS_AHEAD = 3;
+
 /**
- * The facts of a component (Vue, Svelte, Astro): those of its script, read at
- * its place in the file. What a component exports is its framework's to read
- * (a Svelte component's props, the options a page declares), not names another
- * module imports: none is kept as an export, so none is ever said to be unused.
+ * The files a few at a time ({@link FILES_PER_TURN}), in their order, each few
+ * with what readers beside the analysis gave of those that are not kept.
  */
-function factsOfComponent(e: InventoryEntry, followed: boolean): FileFacts {
-  const embedded = embeddedCode(e.language, e.content!);
-  const facts = extractTypeScript(e.path, embedded.code, embedded.kind, followed);
-  return { ...facts, exports: [], routeModules: [] };
+async function* inTurns(entries: readonly InventoryEntry[], cache: FactCache | undefined, readers: number | undefined): AsyncGenerator<{ some: InventoryEntry[]; given: ReadonlyMap<InventoryEntry, FileGiven> }> {
+  const turns = Array.from({ length: Math.ceil(entries.length / FILES_PER_TURN) }, (_, i) => entries.slice(i * FILES_PER_TURN, (i + 1) * FILES_PER_TURN));
+  const isKept = (e: InventoryEntry): boolean => cache?.has(e.path, e.content!, isFollowed(e)) === true;
+  const toRead = turns.map((some) => some.filter((e) => !isKept(e)));
+  const beside = Readers.forReading(toRead.flat().reduce((bytes, e) => bytes + e.bytes, 0), readers);
+  const asked: Array<Promise<ReadonlyMap<InventoryEntry, FileGiven>>> = [];
+  const ask = async (files: readonly InventoryEntry[]): Promise<ReadonlyMap<InventoryEntry, FileGiven>> => {
+    const given = await beside!.read(files.map((e) => ({ path: e.path, language: e.language, content: e.content!, bytes: e.bytes, followed: isFollowed(e) })));
+    return new Map(files.map((e, i) => [e, given[i] ?? null]));
+  };
+  try {
+    for (const [i, some] of turns.entries()) {
+      if (i > 0) await turn();
+      if (beside) while (asked.length < Math.min(turns.length, i + 1 + beside.count * TURNS_AHEAD)) asked.push(ask(toRead[asked.length]!));
+      yield { some, given: (await asked[i]) ?? new Map() };
+      asked[i] = Promise.resolve(new Map()); // what was taken is not held
+    }
+  } finally {
+    await beside?.close();
+  }
 }
 
 /** The facts of every code file, together; a file that cannot be parsed is named with why, and skipped. */
-async function extractCode(codeEntries: readonly InventoryEntry[], cache: FactCache | undefined, reading: Reading): Promise<FileFacts> {
+async function extractCode(codeEntries: readonly InventoryEntry[], cache: FactCache | undefined, reading: Reading, readers: number | undefined): Promise<FileFacts> {
   const all = noFacts();
-  for (let from = 0; from < codeEntries.length; from += FILES_PER_TURN) {
-    if (from > 0) await turn();
-    const read = reading.each(codeEntries.slice(from, from + FILES_PER_TURN), (some) => some.map((e) => ({ e, facts: factsOfFile(e, cache) })));
+  for await (const { some, given } of inTurns(codeEntries, cache, readers)) {
+    const read = reading.each(some, (files) => files.map((e) => ({ e, facts: factsOfFile(e, cache, given.get(e)) })));
     for (const { e, facts } of read) {
       for (const key of Object.keys(all) as Array<keyof FileFacts>) {
         // What a project is built on is what its own code uses: a test's or a fixture's framework is not the project's
@@ -473,12 +483,12 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   const frameworksDeclaredFor = frameworksDeclaredAbove(packages, entries.map((e) => e.path));
 
   const codeEntries = entries.filter(isCode);
-  const all = await extractCode(codeEntries, options.cache, reading);
+  const all = await extractCode(codeEntries, options.cache, reading, options.readers);
   // A file's code was read when its facts were extracted: the project's own, in a parsed language, and read to its end
   const notParsed = new Set(reading.notRead.map((e) => e.file));
   // Code nothing was read of, for its size or its encoding, is named with the files a reader failed on
   for (const { path, notRead } of entries) if (notRead) reading.notRead.push({ file: path, error: notRead });
-  const rest = await factsOfTheRest(entries.filter(isBuiltWithNotOwned), options.cache);
+  const rest = await factsOfTheRest(entries.filter(isBuiltWithNotOwned), options.cache, options.readers);
   appendAll(all.imports, rest.imports);
   const { suppressions, invalidSuppressions } = await readSuppressions(entries, reading);
   appendAll(all.secrets, (await secretsOutsideCode(entries, new Set(codeEntries), reading)));

@@ -30,7 +30,7 @@ let dir = '';
 let project = '';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const entity = (n: number): Entity => ({ id: id(n), type: 'function', name: `f${n}`, qualified_name: `src/f.ts:f${n}`, source: 'test', properties: {}, tags: [], created_at: NOW, updated_at: NOW, last_seen_at: NOW });
+const entity = (n: number): Entity => ({ id: id(n), type: 'function', name: `f${n}`, qualified_name: `src/f.ts:f${n}`, source: 'test', properties: {}, tags: [], created_at: NOW, updated_at: NOW });
 const rel = (n: number, from: number, to: number): Relationship => ({ id: id(5_000_000 + n), type: 'calls', source_id: id(from), target_id: id(to), properties: {}, confidence: 1, source: 'test', created_at: NOW, updated_at: NOW });
 
 beforeAll(async () => {

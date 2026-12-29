@@ -101,10 +101,8 @@ export const EntitySchema = z.object({
   tags: z.array(z.string()),
   /** ISO-8601 creation timestamp. */
   created_at: z.iso.datetime(),
-  /** ISO-8601 last-update timestamp. */
+  /** ISO-8601 timestamp of when what is said of it last changed. */
   updated_at: z.iso.datetime(),
-  /** ISO-8601 timestamp of when this entity was last observed. */
-  last_seen_at: z.iso.datetime(),
 });
 
 /** Inferred TypeScript type for {@link EntitySchema}. */

@@ -21,9 +21,13 @@ ranked opportunities and stats.
 Extracting each file's facts is most of an analysis's time (9.9 s of 11 on a
 repository of 2,699 files), and a file's facts depend on its path and content
 alone. So they are kept between analyses (`fact-cache.ts`, `factCacheFile`):
-under a key made of the extraction's own code (its extractors, the core they
-use, the parser's version), the file's path and its content, so a change to
-any of them reads the file again. A cache holds only what the last analysis
+under a key made of the code that reads one file (`file-reader.ts`: its
+extractors, the core they use, the parser's version), the file's path and its
+content, so a change to any of them reads the file again, and a change to what
+is done with the facts afterwards does not. Where much is to be read, threads
+beside the analysis read (`readers.ts`): it asks them a little ahead, takes the
+facts in its own order, and reads itself what one does not give, so that it
+gives the same with any number of them. A cache holds only what the last analysis
 used. It is a file of lines, one for each file's facts, read and written a line
 at a time (`fact-cache.ts`): held whole, that of a repository of 18,443 files
 was 1.1 GB of the analysis's memory. It helps an analysis and is never a
@@ -41,7 +45,8 @@ ends. The job computes, and writes the run's knowledge graph into the
 project's graph file itself, through its own SQLite connection (the graph is
 in WAL mode, so the server's reads never wait on it). Written on the
 server's thread, the graph of a 3,436-file repository held it for 16 s in
-production. An analysis is the graph's one writer: no route writes a graph,
+production. A row that says what it said is not written, nor is any index over
+it: an analysis finds again nearly all that the one before found. An analysis is the graph's one writer: no route writes a graph,
 and the file a graph is taken away in (`GET /api/v1/graph/export/:format`)
 is not read back.
 

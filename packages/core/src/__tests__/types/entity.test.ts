@@ -193,7 +193,6 @@ describe('EntitySchema', () => {
     tags: ['typescript', 'open-source'],
     created_at: '2024-01-15T09:30:00.000Z',
     updated_at: '2024-01-15T10:00:00.000Z',
-    last_seen_at: '2024-01-15T10:00:00.000Z',
   };
 
   it('accepts a valid complete entity', () => {
@@ -212,7 +211,6 @@ describe('EntitySchema', () => {
       tags: [],
       created_at: '2024-01-15T09:30:00.000Z',
       updated_at: '2024-01-15T09:30:00.000Z',
-      last_seen_at: '2024-01-15T09:30:00.000Z',
     };
     const result = EntitySchema.safeParse(minimal);
     expect(result.success).toBe(true);
@@ -270,11 +268,6 @@ describe('EntitySchema', () => {
 
   it('rejects entity with invalid datetime for updated_at', () => {
     const result = EntitySchema.safeParse({ ...validEntity, updated_at: 'bad' });
-    expect(result.success).toBe(false);
-  });
-
-  it('rejects entity with invalid datetime for last_seen_at', () => {
-    const result = EntitySchema.safeParse({ ...validEntity, last_seen_at: '2024-13-01' });
     expect(result.success).toBe(false);
   });
 

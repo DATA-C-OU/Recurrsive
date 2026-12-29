@@ -219,7 +219,7 @@ export {
   ReasoningError,
   GraphError,
   ConfigError,
-  batchProcess,
+  batchProcess, Laps,
   turn,
   inListingOrder,
   ruleOfFinding,

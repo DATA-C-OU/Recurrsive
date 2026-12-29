@@ -44,3 +44,4 @@ export type { Judged, RuleFeedback } from './calibration.js';
 export { knownName, namesOf, type KnownName } from './known-as.js';
 export { PRODUCT_SITE, rulePage } from './site.js';
 export { canonicalRepository } from './repository.js';
+export { Laps } from './laps.js';

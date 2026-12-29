@@ -10,7 +10,7 @@ const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(
 let graph: ExtendedGraphClient;
 let made = 0;
 
-const entity = (n: number, type: EntityType, name: string): Entity => ({ id: id(n), type, name: name.split(/[/#]/).pop()!, qualified_name: name, properties: {}, tags: [], source: 'test', created_at: NOW, updated_at: NOW, last_seen_at: NOW });
+const entity = (n: number, type: EntityType, name: string): Entity => ({ id: id(n), type, name: name.split(/[/#]/).pop()!, qualified_name: name, properties: {}, tags: [], source: 'test', created_at: NOW, updated_at: NOW });
 const link = (from: number, to: number, type: RelationType): Relationship => ({ id: id(1000 + made++), type, source_id: id(from), target_id: id(to), properties: {}, confidence: 1, source: 'test', created_at: NOW, updated_at: NOW });
 
 beforeEach(async () => {

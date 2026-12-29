@@ -69,7 +69,6 @@ function rowToEntity(row: Record<string, unknown>): Entity {
       : [],
     created_at: String(row['created_at']),
     updated_at: String(row['updated_at']),
-    last_seen_at: String(row['last_seen_at']),
   };
 }
 
@@ -211,6 +210,12 @@ function partsIn(db: Database.Database): PartsInput {
 
 /** Readings of the whole graph kept at a time: its figures, and the map of the system and of the folders people open. */
 const MAX_WHOLES = 50;
+
+/** Whether an upsert's row is another than the one that stands, in what it says: when each was written is no difference. */
+const differs = (table: string, columns: readonly string[]): string => columns.map((c) => `${table}.${c} IS NOT excluded.${c}`).join(' OR ');
+
+/** Memory for the pages a large write changes, in KiB: with SQLite's own 2 to 16 MB they are written out and read back over and over. */
+const WRITE_CACHE_KIB = 64 * 1024;
 
 /**
  * SQLite implementation of {@link ExtendedGraphClient}.
@@ -649,27 +654,60 @@ export class SqliteGraphClient implements ExtendedGraphClient {
 
   // ── Extended (Mutation) Methods ─────────────────────────────────────
 
-  /** Upsert every entity, then every relationship (call inside a transaction). */
+  /**
+   * Upsert every entity, then every relationship (call inside a transaction).
+   * A row that says what it said is left as it is, and so is every index and
+   * the search over it: an analysis finds again nearly all that the one
+   * before found, and writing it anew was 21 GB for a graph of 615 MB.
+   * (`last_seen_at` is a column of the first schema that nothing reads: a
+   * graph holds what the latest analysis found, and nothing else.)
+   */
   private writeAll(db: Database.Database, entities: readonly Entity[], relationships: readonly Relationship[]): void {
     const upsertE = db.prepare(`
       INSERT INTO entities (id, type, name, qualified_name, description, source, source_location, properties, tags, created_at, updated_at, last_seen_at, beside_product)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET type = excluded.type, name = excluded.name, qualified_name = excluded.qualified_name,
         description = excluded.description, source = excluded.source, source_location = excluded.source_location,
-        properties = excluded.properties, tags = excluded.tags, updated_at = excluded.updated_at, last_seen_at = excluded.last_seen_at,
-        beside_product = excluded.beside_product`);
+        properties = excluded.properties, tags = excluded.tags, updated_at = excluded.updated_at,
+        beside_product = excluded.beside_product
+      WHERE ${differs('entities', ['type', 'name', 'qualified_name', 'description', 'source', 'source_location', 'properties', 'tags', 'beside_product'])}`);
     const upsertR = db.prepare(`
       INSERT INTO relationships (id, type, source_id, target_id, properties, confidence, source, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET type = excluded.type, source_id = excluded.source_id, target_id = excluded.target_id,
-        properties = excluded.properties, confidence = excluded.confidence, source = excluded.source, updated_at = excluded.updated_at`);
+        properties = excluded.properties, confidence = excluded.confidence, source = excluded.source, updated_at = excluded.updated_at
+      WHERE ${differs('relationships', ['type', 'source_id', 'target_id', 'properties', 'confidence', 'source'])}`);
     for (const e of entities) {
       upsertE.run(e.id, e.type, e.name, e.qualified_name, e.description ?? null, e.source,
         e.source_location != null ? JSON.stringify(e.source_location) : null, JSON.stringify(e.properties),
-        JSON.stringify(e.tags), e.created_at, e.updated_at, e.last_seen_at, BESIDE_THE_PRODUCT.has(e.properties['role']) ? 1 : 0);
+        JSON.stringify(e.tags), e.created_at, e.updated_at, e.updated_at, BESIDE_THE_PRODUCT.has(e.properties['role']) ? 1 : 0);
     }
     for (const r of relationships) {
       upsertR.run(r.id, r.type, r.source_id, r.target_id, JSON.stringify(r.properties), r.confidence, r.source, r.created_at, r.updated_at);
+    }
+  }
+
+  /**
+   * One transaction for a large write, with the memory it needs while it
+   * lasts. SQLite notes how to undo each statement that a trigger adds to,
+   * and by itself notes it in a file: 32 GB of them for a first graph of
+   * 298,798 entities and 387,000 relationships.
+   */
+  private writing<T>(work: (db: Database.Database) => T): T {
+    const db = this.getDb();
+    const setting = (name: string): number => Number(db.pragma(name, { simple: true }));
+    const before = { temp_store: setting('temp_store'), cache_size: setting('cache_size') };
+    db.pragma('temp_store = MEMORY');
+    db.pragma(`cache_size = -${WRITE_CACHE_KIB}`);
+    try {
+      const changes = db.prepare('SELECT total_changes()').pluck();
+      const standing = changes.get();
+      const done = db.transaction(() => work(db))();
+      // What a write went through first is as large as it was, and would stay so beside the graph until the next one
+      if (this.walMode && changes.get() !== standing) db.pragma('wal_checkpoint(TRUNCATE)');
+      return done;
+    } finally {
+      for (const [name, value] of Object.entries(before)) db.pragma(`${name} = ${value}`);
     }
   }
 
@@ -678,9 +716,8 @@ export class SqliteGraphClient implements ExtendedGraphClient {
    * written, or (on any failure) none.
    */
   async upsertMany(entities: readonly Entity[], relationships: readonly Relationship[]): Promise<{ entities: number; relationships: number }> {
-    const db = this.getDb();
     try {
-      db.transaction(() => this.writeAll(db, entities, relationships))();
+      this.writing((db) => this.writeAll(db, entities, relationships));
       return { entities: entities.length, relationships: relationships.length };
     } catch (error) {
       throw new GraphError(`Failed to upsert ${plural(entities.length, 'entity', 'entities')} and ${plural(relationships.length, 'relationship')}`, 'MUTATION_FAILED', error);
@@ -688,26 +725,22 @@ export class SqliteGraphClient implements ExtendedGraphClient {
   }
 
   async syncSnapshot(source: string, entities: Entity[], relationships: Relationship[]): Promise<{ upserted: number; removed: number }> {
-    const db = this.getDb();
     try {
-      return db.transaction(() => {
+      return this.writing((db) => {
         this.writeAll(db, entities, relationships);
-        db.exec('CREATE TEMP TABLE IF NOT EXISTS keep_ids (id TEXT PRIMARY KEY)');
-        db.exec('DELETE FROM keep_ids');
-        const keep = db.prepare('INSERT OR IGNORE INTO keep_ids (id) VALUES (?)');
-        for (const e of entities) keep.run(e.id);
-        for (const r of relationships) keep.run(r.id);
-        const relRemoved = db.prepare('DELETE FROM relationships WHERE source = ? AND id NOT IN (SELECT id FROM keep_ids)').run(source).changes;
-        const stale = db.prepare('SELECT id FROM entities WHERE source = ? AND id NOT IN (SELECT id FROM keep_ids)').all(source) as Array<{ id: string }>;
+        const kept = new Set([...entities, ...relationships].map((x) => x.id));
+        const gone = (table: 'entities' | 'relationships'): string[] => (db.prepare(`SELECT id FROM ${table} WHERE source = ?`).pluck().all(source) as string[]).filter((id) => !kept.has(id));
+        const [relationshipsGone, entitiesGone] = [gone('relationships'), gone('entities')];
+        const delRel = db.prepare('DELETE FROM relationships WHERE id = ?');
+        for (const id of relationshipsGone) delRel.run(id);
         const delRels = db.prepare('DELETE FROM relationships WHERE source_id = ? OR target_id = ?');
         const delEnt = db.prepare('DELETE FROM entities WHERE id = ?');
-        for (const { id } of stale) {
+        for (const id of entitiesGone) {
           delRels.run(id, id);
           delEnt.run(id);
         }
-        db.exec('DELETE FROM keep_ids');
-        return { upserted: entities.length + relationships.length, removed: Number(relRemoved) + stale.length };
-      })();
+        return { upserted: entities.length + relationships.length, removed: relationshipsGone.length + entitiesGone.length };
+      });
     } catch (error) {
       throw new GraphError(`Failed to sync graph snapshot for "${source}"`, 'MUTATION_FAILED', error);
     }

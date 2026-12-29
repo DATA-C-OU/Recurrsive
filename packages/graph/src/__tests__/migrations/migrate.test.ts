@@ -12,7 +12,7 @@ import { migrate, MIGRATIONS, type Migration } from '../../migrations/index.js';
 import { createSqliteClient } from '../../providers/sqlite.js';
 
 const at = '2026-12-01T00:00:00.000Z';
-const ALL = ['001_initial_schema', '002_entity_search', '003_drop_word_index', '004_connections_by_kind', '005_entity_names', '006_dependents', '007_entity_text', '008_code_of_the_product'];
+const ALL = ['001_initial_schema', '002_entity_search', '003_drop_word_index', '004_connections_by_kind', '005_entity_names', '006_dependents', '007_entity_text', '008_code_of_the_product', '009_seen_by_the_latest'];
 let dir = '';
 let file = '';
 let db: Database.Database;
@@ -56,7 +56,7 @@ describe('migrate', () => {
     expect(plan('SELECT * FROM entities ORDER BY dependents DESC, type, rowid LIMIT 50 OFFSET 200000')).toEqual(['SCAN entities USING INDEX idx_entities_listed']);
     expect(plan('SELECT * FROM entities WHERE type = ? ORDER BY dependents DESC, type, rowid LIMIT 50 OFFSET 200000', 'file')).toEqual(['SEARCH entities USING INDEX idx_entities_listed_of_type (type=?)']);
     // The index on the type alone is gone: the one that begins with it counts a type as well
-    expect(objects('index').filter((i) => i.startsWith('idx_entities_') && !i.includes('name'))).toEqual(['idx_entities_last_seen', 'idx_entities_listed', 'idx_entities_listed_of_type', 'idx_entities_source', 'idx_entities_text']);
+    expect(objects('index').filter((i) => i.startsWith('idx_entities_') && !i.includes('name'))).toEqual(['idx_entities_listed', 'idx_entities_listed_of_type', 'idx_entities_source', 'idx_entities_text']);
     expect(plan('SELECT COUNT(*) FROM entities WHERE type = ?', 'file')).toEqual(['SEARCH entities USING COVERING INDEX idx_entities_listed_of_type (type=?)']);
   });
 
@@ -190,7 +190,7 @@ describe('006_dependents on a graph the release before wrote', () => {
   });
 
   it('counts what the graph already holds, and keeps counting what is written after', () => {
-    expect(migrate(db)).toEqual(['006_dependents', '007_entity_text', '008_code_of_the_product']);
+    expect(migrate(db)).toEqual(['006_dependents', '007_entity_text', '008_code_of_the_product', '009_seen_by_the_latest']);
     expect(kept()).toEqual([{ name: 'db.ts', dependents: 2 }, { name: 'pg', dependents: 1 }]);
     relate('imports', 'alone.ts', 'db.ts');
     expect(kept()).toEqual([{ name: 'db.ts', dependents: 3 }, { name: 'pg', dependents: 1 }]);
@@ -239,7 +239,7 @@ describe('008_code_of_the_product on a graph the release before wrote', () => {
     add('c.ts', '{"role":"source"}');
     add('demo.ts', '{"role":"example"}');
     add('gate', '{}');
-    expect(migrate(db)).toEqual(['008_code_of_the_product']);
+    expect(migrate(db)).toEqual(['008_code_of_the_product', '009_seen_by_the_latest']);
     expect(db.prepare('SELECT name FROM entities WHERE beside_product = 1 ORDER BY name').pluck().all()).toEqual(['a.test.ts', 'b.json', 'demo.ts']);
   });
 });

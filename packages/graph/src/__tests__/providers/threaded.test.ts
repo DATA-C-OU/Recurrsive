@@ -26,7 +26,7 @@ const at = '2026-12-25T00:00:00.000Z';
 const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const entity = (n: number, over: Partial<Entity> = {}): Entity => ({
   id: id(n), type: 'function', name: `fn${n}`, qualified_name: `src/a.ts#fn${n}`, source: 'test', source_location: { file: 'src/a.ts' },
-  properties: { note: 'x'.repeat(200) }, tags: [], created_at: at, updated_at: at, last_seen_at: at, ...over,
+  properties: { note: 'x'.repeat(200) }, tags: [], created_at: at, updated_at: at, ...over,
 });
 const calls = (n: number, from: number, to: number): Relationship => ({ id: id(n), type: 'calls', source_id: id(from), target_id: id(to), properties: {}, confidence: 1, source: 'test', created_at: at, updated_at: at });
 

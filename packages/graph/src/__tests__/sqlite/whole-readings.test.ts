@@ -16,7 +16,7 @@ import * as parts from '../../parts.js';
 const at = '2026-12-29T00:00:00.000Z';
 const file = (path: string): Entity => ({
   id: crypto.randomUUID(), type: 'file' as EntityType, name: path, qualified_name: path, description: '', source: 'engine:x', source_location: { file: path, start_line: 1, end_line: 9 },
-  properties: { path, language: 'typescript', lines: 9, role: 'source' }, tags: [], created_at: at, updated_at: at, last_seen_at: at,
+  properties: { path, language: 'typescript', lines: 9, role: 'source' }, tags: [], created_at: at, updated_at: at,
 });
 
 let dir = '';

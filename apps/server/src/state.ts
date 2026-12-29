@@ -36,7 +36,7 @@ import type {
   ProjectFacts,
   OpportunityStatus,
 } from '@recurrsive/core';
-import { createLogger, generateId, nowISO, plural, type CodeSource, counted } from '@recurrsive/core';
+import { createLogger, generateId, nowISO, plural, type CodeSource, counted, Laps } from '@recurrsive/core';
 import { emit, type WSEvent } from './events/bus.js';
 import { store } from './store.js';
 import { keptCodeOf, saveKeptCode } from './kept-code.js';
@@ -453,12 +453,15 @@ export class ServerState {
         const production = await this.productionEvidence();
         const record = this.projectId ? await store.get<ProjectRecord>('projects', this.projectId) : null;
         const lookup = { chosen: record?.lookupVulnerabilities ?? undefined, byDefault: defaults.lookup_vulnerabilities === true };
-        const { run, graph } = await this.runPipeline(analyzers, previousCache?.opportunities ?? [], production.signals, { lookup, keepCode: defaults.keep_code !== false, isRead: reasoning && llmFromEnvironment() !== null });
+        const laps = new Laps();
+        const { run, graph } = await this.runPipeline(laps, analyzers, previousCache?.opportunities ?? [], production.signals, { lookup, keepCode: defaults.keep_code !== false, isRead: reasoning && llmFromEnvironment() !== null });
         await this.storeGraph(run, graph);
         // Judged now, for the model to read what stands; and settled when the reading ends, by what was decided meanwhile
         const { scope, suppressedByRule } = reconcileScopeOf(run, previousCache?.suppressions.byRule ?? {}, previousCache?.engineVersion);
         const judged = judgeRun(this.latestOpportunities(previousCache), run.opportunities, nowISO(), scope);
+        laps.begin('the model');
         const read = await this.readOpportunities(run, judged.opportunities, previousCache, reasoning);
+        laps.begin('keeping the results');
         // From here to the run being the project's, nothing waits: no decision can fall between the two
         const settled = settleRun(judged, read.opportunities, this.latestOpportunities(previousCache));
         const cache = this.cacheOf(run, { ...read, opportunities: settled.opportunities }, suppressedByRule, production.summary, started);
@@ -466,6 +469,7 @@ export class ServerState {
         this.analysisCache = cache;
         await this.recordOutcomes(run, settled.outcomes);
         await this.storeRun(cache, run, started, reasoning, production.summary);
+        logger.info(`${this.projectInfo?.name ?? 'The project'} was analyzed in ${laps.said()}`);
         this.announceComplete(cache, started.runId);
         return cache;
       } catch (err) {
@@ -502,8 +506,10 @@ export class ServerState {
   }
 
   /** The shared pipeline (facts → graph → analyzers → opportunities), its progress and its findings said as they come. */
-  private async runPipeline(analyzerIds: string[] | undefined, previous: readonly Opportunity[], signals: ProductionSignals | null, asked: Pick<AnalysisRequest, 'lookup' | 'keepCode' | 'isRead'>): Promise<AnalysisResult> {
+  private async runPipeline(laps: Laps, analyzerIds: string[] | undefined, previous: readonly Opportunity[], signals: ProductionSignals | null, asked: Pick<AnalysisRequest, 'lookup' | 'keepCode' | 'isRead'>): Promise<AnalysisResult> {
     const progressOf: Record<PipelineStage, number> = { extract: 10, graph: 35, analyze: 50, opportunities: 70 };
+    const called: Record<PipelineStage, string> = { extract: 'reading the code and its history', graph: 'the graph', analyze: 'the rules', opportunities: 'the opportunities, and writing the graph' };
+    laps.begin('starting');
     const ruleConfig = await getRuleConfig();
     // In a process of its own: the server keeps answering (its health check too) while a large repository is analyzed
     const graphFile = projectGraphPath(this.projectPath!);
@@ -519,6 +525,7 @@ export class ServerState {
       ...(graphFile !== ':memory:' ? { graphFile } : {}),
     }, (stage, detail) => {
       const phase = stage === 'extract' || stage === 'graph' ? 'collecting' : 'analyzing';
+      laps.begin(called[stage]);
       this.updateStatus(phase, progressOf[stage], detail);
       this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage, detail, phase } });
     });

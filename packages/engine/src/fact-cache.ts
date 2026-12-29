@@ -31,12 +31,12 @@ import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { extractorVersion } from './code-version.js';
 import type { FileFacts } from './extract/file-facts.js';
-
-/** Facts as a cache file keeps them: as extracted, before anything across files was resolved, with the set of frameworks as a list. */
-type KeptFacts = Omit<FileFacts, 'frameworks'> & { frameworks: string[] };
+import { asKept, fromKept, type KeptFacts } from './file-reader.js';
 
 /** Facts of files by their content, from one analysis to the next. */
 export interface FactCache {
+  /** Whether the facts of this file as it is now were kept. */
+  has(path: string, content: string, followed?: boolean): boolean;
   /** The facts of this file as it is now, when they were kept; a fresh copy each time. */
   get(path: string, content: string, followed?: boolean): FileFacts | undefined;
   /** Keeps the facts of this file as it is now (a copy: what is done to them afterwards does not reach the cache). */
@@ -131,6 +131,10 @@ export class FileFactCache implements FactCache {
     }
   }
 
+  has(path: string, content: string, followed = true): boolean {
+    return this.kept.has(keyOf(path, content, followed));
+  }
+
   get(path: string, content: string, followed = true): FileFacts | undefined {
     const key = keyOf(path, content, followed);
     const line = this.lineOf(key);
@@ -138,14 +142,14 @@ export class FileFactCache implements FactCache {
     const facts = JSON.parse(line.subarray(KEY + 1).toString('utf8')) as KeptFacts;
     this.reused++;
     this.used.add(key);
-    return { ...facts, frameworks: new Set(facts.frameworks) };
+    return fromKept(facts);
   }
 
   set(path: string, content: string, facts: FileFacts, followed = true): void {
     this.extracted++;
     const key = keyOf(path, content, followed);
     if (this.written.has(key)) return; // the same path and content give the same facts
-    this.keeping((file) => writeWhole(file, Buffer.from(`${key} ${JSON.stringify({ ...facts, frameworks: [...facts.frameworks] } satisfies KeptFacts)}\n`)));
+    this.keeping((file) => writeWhole(file, Buffer.from(`${key} ${JSON.stringify(asKept(facts))}\n`)));
     this.written.add(key);
   }
 

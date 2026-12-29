@@ -383,7 +383,7 @@ describe('local tools on a real analysis', () => {
     const at = '2026-12-23T00:00:00.000Z';
     const uuid = (n: number) => `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`;
     const files = Array.from({ length: 18 * 6 }, (_, n) => ({
-      id: uuid(n), type: 'file' as const, name: `${n}.ts`, qualified_name: `dense/${n}.ts`, source: 'dense', properties: {}, tags: [], created_at: at, updated_at: at, last_seen_at: at,
+      id: uuid(n), type: 'file' as const, name: `${n}.ts`, qualified_name: `dense/${n}.ts`, source: 'dense', properties: {}, tags: [], created_at: at, updated_at: at,
     }));
     const imports = files.slice(0, -6).flatMap((from, n) => Array.from({ length: 6 }, (_, i) => ({
       id: uuid(1000 + n * 6 + i), type: 'imports' as const, source_id: from.id, target_id: uuid((Math.floor(n / 6) + 1) * 6 + i), properties: {}, confidence: 1, source: 'dense', created_at: at, updated_at: at,

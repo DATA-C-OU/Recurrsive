@@ -17,7 +17,7 @@ const at = '2026-12-23T00:00:00.000Z';
 const uuid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`;
 let made = 0;
 const entity = (type: EntityType, qualified: string): Entity => ({
-  id: uuid(++made), type, name: qualified.split('/').pop()!, qualified_name: qualified, source: 'test', properties: {}, tags: [], created_at: at, updated_at: at, last_seen_at: at,
+  id: uuid(++made), type, name: qualified.split('/').pop()!, qualified_name: qualified, source: 'test', properties: {}, tags: [], created_at: at, updated_at: at,
 });
 const rel = (type: RelationType, from: Entity, to: Entity): Relationship =>
   ({ id: uuid(100_000 + ++made), type, source_id: from.id, target_id: to.id, properties: {}, confidence: 1, source: 'test', created_at: at, updated_at: at });

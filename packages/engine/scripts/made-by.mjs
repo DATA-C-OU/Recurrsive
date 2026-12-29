@@ -26,7 +26,7 @@ const PACKAGES = resolve(fileURLToPath(new URL('../..', import.meta.url))).repla
 /** Each question, and the module whose answer is kept. */
 export const QUESTIONS = {
   findings: 'engine/src/pipeline.ts',
-  facts: 'engine/src/facts.ts',
+  facts: 'engine/src/file-reader.ts',
   standing: 'engine/src/inbox.ts',
 };
 
