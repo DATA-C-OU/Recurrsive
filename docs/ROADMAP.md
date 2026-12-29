@@ -1124,6 +1124,8 @@ The owner asked for the entire product to be understood, not only the code (ever
     - **What is read of the whole graph is read once while the graph stays as it is** (its figures, the map of the system), since SQLite says when it changed, whichever process changed it.
     - *Measured* on the built server with Node's own defaults and 2 GB for an analysis (4 processors, 16 GB): 18,443 files in 310 s with 2,145 MB at most and the server at 306 MB, then 54 s with 1,714 MB; the command line 303 s with 2,145 MB, then 60 s with 1,763 MB. The guide says what machine it takes, with the table (docs/DEPLOYMENT.md, "How much memory it needs"; the website's page).
 
+127. **The board reads the whole history** (2026-12-29, branch `claude/board-in-a-shallow-clone`). The first thing whoever starts here runs said of 80 branches that it could not tell, and that a pull request's merge of 2026-12-25 had been pushed directly: a cloud session's clone holds part of the history, and git takes the oldest commit it has for one without parents. The board now fetches the rest once (2 s and 2 MB of this repository); told not to fetch, it says what it cannot tell and accuses no commit at the edge of what it holds. Here it went from one branch in flight and 80 unknown to 11 in flight, 1 apart and 312 landed.
+
 ## Phase 0 — Stop the bleeding (now)
 
 - [x] CI workflow: install, build, typecheck, lint, hermetic tests on every PR
