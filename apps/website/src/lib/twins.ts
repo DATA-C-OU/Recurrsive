@@ -8,11 +8,13 @@
 import { createElement, type ReactNode } from 'react';
 import { passagesOf, toMarkdown } from './markdown';
 import type { Entry } from './search';
-import { DOC_GROUPS, DOCS, markdownPath, pageAt, PAGES, WRITTEN, type ListedPage, type PagePath, type RulePage as PageOfARule } from './pages';
+import { DOC_GROUPS, DOCS, listedOn, markdownPath, PAGES, WRITTEN, type Page, type PagePath } from './pages';
 import { SITE_URL } from './site';
+import { AlternativePage } from '@/components/AlternativePage';
 import { RulePage } from '@/components/RulePage';
 import Home from '@/app/page';
 import Changelog from '@/app/changelog/page';
+import Compare from '@/app/compare/page';
 import Contact from '@/app/contact/page';
 import Docs from '@/app/docs/page';
 import ApiReference from '@/app/docs/api-reference/page';
@@ -33,6 +35,7 @@ const PAGE: Readonly<Record<PagePath, () => ReactNode>> = {
   '/': Home,
   '/example': Example,
   '/product': Product,
+  '/compare': Compare,
   '/docs': Docs,
   '/docs/getting-started': GettingStarted,
   '/docs/rules': Rules,
@@ -49,7 +52,10 @@ const PAGE: Readonly<Record<PagePath, () => ReactNode>> = {
 };
 
 /** A page of the site, as it is drawn. */
-export const drawnPage = (page: ListedPage | PageOfARule): ReactNode => ('rule' in page ? createElement(RulePage, { page }) : createElement(PAGE[page.path]));
+export function drawnPage(page: Page): ReactNode {
+  if ('rule' in page) return createElement(RulePage, { page });
+  return 'tool' in page ? createElement(AlternativePage, { page }) : createElement(PAGE[page.path]);
+}
 
 /** What a page says, as Markdown; none where the site has no such page. */
 export function twin(address: string): string | undefined {
@@ -60,7 +66,7 @@ export function twin(address: string): string | undefined {
   return `---\ntitle: ${quoted(title)}\ndescription: ${quoted(says)}\nurl: ${SITE_URL}${path === '/' ? '' : path}\n---\n\n${toMarkdown(drawnPage(page))}`;
 }
 
-const listed = (pages: ReadonlyArray<ListedPage | PageOfARule>): string => pages.map((p) => `- [${p.title}](${SITE_URL}${markdownPath(p.path)}): ${p.says}`).join('\n');
+const listed = (pages: readonly Page[]): string => pages.map((p) => `- [${p.title}](${SITE_URL}${markdownPath(p.path)}): ${p.says}`).join('\n');
 
 /** The list of the site's pages, as https://llmstxt.org writes it. */
 export function llmsTxt(): string {
@@ -75,6 +81,10 @@ Every page below is Markdown. The page a person reads is at the same address wit
 ## The product
 
 ${listed(WRITTEN.filter((p) => p.path !== '/docs' && p.group === undefined))}
+
+## Beside each tool it is weighed against
+
+${listed(PAGES.filter((p) => 'tool' in p))}
 
 ${DOC_GROUPS.map((group) => `## Documentation: ${group.toLowerCase()}\n\n${listed(DOCS.filter((p) => p.group === group))}`).join('\n\n')}
 
@@ -94,13 +104,27 @@ export function llmsFullTxt(): string {
   return PAGES.map((p) => twin(p.path)).join('\n\n');
 }
 
-/** Everything a search of the site can lead to: each page, and each part of one that has an address. A rule's page is one thing, among the rules. */
+/** What each of several pages alike says that not all of them do: a sentence they share says nothing of any one. */
+function itsOwn(alike: readonly string[]): string[] {
+  const sentences = alike.map((words) => words.split(/(?<=[.?!:])\s+/));
+  const pages = new Map<string, number>();
+  for (const its of sentences) for (const sentence of new Set(its)) pages.set(sentence, (pages.get(sentence) ?? 0) + 1);
+  return sentences.map((its) => its.filter((sentence) => alike.length === 1 || pages.get(sentence)! < alike.length).join(' '));
+}
+
+/** Everything a search of the site can lead to: each page, and each part of one that has an address. A page made from data is one thing, among those it is listed with, and found by what is its own. */
 export function searchIndex(): Entry[] {
-  return PAGES.flatMap((p): Entry[] => {
-    const passages = passagesOf(drawnPage(p));
-    if ('rule' in p) return [{ at: p.path, page: pageAt(p.of).title, title: p.title, words: passages.map(({ words }) => words).join(' ') }];
-    return passages.map(({ id, title, words }) => (
-      id === undefined ? { at: p.path, page: p.title, title: p.title, words: `${p.says} ${words}` } : { at: `${p.path}#${id}`, page: p.title, title: title ?? p.title, words }
-    ));
+  const saidBy = (p: Page): string => passagesOf(drawnPage(p)).map(({ words }) => words).join(' ');
+  const made = [...new Set(PAGES.map(listedOn))].flatMap((list): Entry[] => {
+    if (!list) return [];
+    const alike = PAGES.filter((p) => listedOn(p) === list);
+    const own = itsOwn(alike.map(saidBy));
+    return alike.map((p, i) => ({ at: p.path, page: list.title, title: p.title, words: own[i]! }));
   });
+  return [
+    ...WRITTEN.flatMap((p): Entry[] => passagesOf(drawnPage(p)).map(({ id, title, words }) => (
+      id === undefined ? { at: p.path, page: p.title, title: p.title, words: `${p.says} ${words}` } : { at: `${p.path}#${id}`, page: p.title, title: title ?? p.title, words }
+    ))),
+    ...made,
+  ];
 }

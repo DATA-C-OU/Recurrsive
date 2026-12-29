@@ -24,6 +24,9 @@ they remain in the git history.
   places). A file whose last line a fix takes is deleted; a fix that leaves an
   import leading to no file is not proven; and each fix names the others kept
   that are written against the same lines (`meets`).
+- The website compares Recurrsive with six other tools, question by question,
+  each answer with the page of its maker it was read on (`/compare`), and its
+  search finds a page made from data by what is its own.
 - What a change does says which imports it leaves leading to no file, on the
   command line, on a pull request, over MCP (`leadsNowhere`).
 - A mark of its own (`packages/brand/mark.svg`): four cards, each turned by the

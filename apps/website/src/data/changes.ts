@@ -20,6 +20,7 @@ export const CHANGES: ReadonlyArray<{ on: string; changes: readonly Change[] }> 
     on: '2026-12-29',
     changes: [
       { what: 'Fixes written the way your project does it', says: 'Before the model writes a fix it is shown where the rest of your code does the same thing, and it can ask to see more: the table your limits are kept in, the helper you validate with. A fix lists the places it was written after. A file that a fix empties is deleted, and one that would leave an import leading nowhere is refused, whether the file was deleted or made up. Where two fixes change the same lines, each names the other.', see: '/docs/getting-started' },
+      { what: 'Beside the alternatives', says: 'Recurrsive compared with SonarQube, Semgrep, Snyk Code, GitHub Code Security, CodeRabbit and CodeScene: ten questions asked of each, with the page every answer was read on, and when another tool is the better choice.', see: '/compare' },
       { what: 'Imports that lead nowhere', says: '`recurrsive change`, the GitHub Action and a coding agent’s check say when a change leaves an import of a file that is not there, with the file and the import.', see: '/docs/cli-reference' },
     ],
   },

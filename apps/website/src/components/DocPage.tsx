@@ -2,10 +2,10 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { AboutPage } from '@/components/AboutPage';
 import { contentsOf } from '@/lib/markdown';
-import { amongst, DOC_GROUPS, DOCS, markdownPath, pageAt, partAddress, type ListedPage, type RulePage } from '@/lib/pages';
+import { amongst, DOC_GROUPS, DOCS, markdownPath, pageAt, partAddress, type ListedPage, type Page } from '@/lib/pages';
 
 /** The documentation's pages by part, the one being read marked; so is the one that lists it, for a page that is listed on another. */
-function DocNav({ current }: { current: ListedPage | RulePage }) {
+function DocNav({ current }: { current: Page }) {
   const marked = (p: ListedPage) => (p.path === current.path ? 'page' : 'of' in current && p.path === current.of ? true : undefined);
   return DOC_GROUPS.map((group) => (
     <div key={group}>
@@ -34,7 +34,7 @@ const READING = '.doc-contents ul{scroll-target-group:auto}.doc-contents a:targe
  * somewhere is a `nav`, so the page as Markdown (lib/markdown.ts) has what it
  * says and none of what surrounds it.
  */
-export function DocPage({ page, title, intro, children }: { page: ListedPage | RulePage; title: string; intro: ReactNode; children: ReactNode }) {
+export function DocPage({ page, title, intro, children }: { page: Page; title: string; intro: ReactNode; children: ReactNode }) {
   const contents = contentsOf(children);
   const beside = amongst(page);
   const at = beside.findIndex((p) => p.path === page.path);

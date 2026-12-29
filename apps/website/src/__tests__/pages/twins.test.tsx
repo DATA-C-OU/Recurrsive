@@ -108,7 +108,7 @@ describe('what an assistant finds first', () => {
     expect(asked!.has).toEqual([{ type: 'header', key: 'accept', value: '.*text/markdown.*' }]);
     for (const page of PAGES) {
       const { path } = page;
-      expect(pageMetadata('rule' in page ? page : page.path).alternates).toEqual({ canonical: path, types: { 'text/markdown': markdownPath(path) } });
+      expect(pageMetadata(page).alternates).toEqual({ canonical: path, types: { 'text/markdown': markdownPath(path) } });
       if (path !== '/') expect(to(named, markdownPath(path))).toBe(`/markdown${path}`);
       expect(to(asked, path)?.replace(/\/$/, '')).toBe(`/markdown${path}`.replace(/\/$/, ''));
     }
@@ -132,13 +132,14 @@ describe('what a page says of itself where it is found or sent', () => {
     const url = `${SITE_URL}${page.path === '/' ? '' : page.path}`;
     const about = things.get('TechArticle') ?? things.get('WebPage')!;
     expect(about).toMatchObject({ url, headline: shownTitle(page), description: page.says });
-    expect(things.has('TechArticle')).toBe(page.group !== undefined || 'of' in page);
     expect(things.get('SoftwareApplication')).toMatchObject({ name: 'Recurrsive', isAccessibleForFree: true, offers: { price: 0 } });
     const trail = things.get('BreadcrumbList') as { itemListElement: Array<{ position: number; item: string }> } | undefined;
     const steps = trail?.itemListElement.map((step) => step.item) ?? [];
     // Each step of the way is a page of the site, and the last is this one
     expect(steps.filter((step) => !PAGES.some((p) => `${SITE_URL}${p.path === '/' ? '' : p.path}` === step))).toEqual([]);
     expect(steps.at(-1)).toBe(page.path === '/' ? undefined : url);
+    // An article of the documentation is one that stands in it
+    expect(things.has('TechArticle')).toBe(page.path !== '/docs' && steps.includes(`${SITE_URL}/docs`));
     // Whatever a page is called, nothing in it ends the element early
     expect(page.dom.querySelector('script[type="application/ld+json"]')!.innerHTML).not.toContain('<');
   });
@@ -150,7 +151,7 @@ describe('what a page says of itself where it is found or sent', () => {
 
   it('is sent with its own title and a picture of its own', () => {
     for (const page of PAGES) {
-      const { openGraph, twitter } = pageMetadata('rule' in page ? page : page.path);
+      const { openGraph, twitter } = pageMetadata(page);
       expect(openGraph).toMatchObject({ title: shownTitle(page), description: page.says, url: page.path, images: [{ url: previewPath(page.path), width: 1200, height: 630 }] });
       expect(twitter).toMatchObject({ card: 'summary_large_image', title: shownTitle(page) });
     }

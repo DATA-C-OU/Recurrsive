@@ -168,7 +168,7 @@ export default function HomePage() {
 
       <Band
         title="What it looks for"
-        says={<>{RULES.length} rules in {ANALYZERS.length} analyzers read the code, its git history and the project around it. A linter or a security scanner goes deeper in its own field: this stands beside one, not in its place. <Link href="/docs/rules" style={{ textDecoration: 'underline' }}>Every rule, with how sure it is and why</Link></>}
+        says={<>{RULES.length} rules in {ANALYZERS.length} analyzers read the code, its git history and the project around it. A linter or a security scanner goes deeper in its own field: this stands beside one, not in its place: <Link href="/compare" style={{ textDecoration: 'underline' }}>when to choose another tool</Link>. <Link href="/docs/rules" style={{ textDecoration: 'underline' }}>Every rule, with how sure it is and why</Link></>}
       >
         <Table
           label="What each analyzer looks for"

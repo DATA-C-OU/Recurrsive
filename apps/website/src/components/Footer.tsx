@@ -9,6 +9,7 @@ const FOOTER_LINKS = {
   Product: [
     { label: 'What it does', href: '/product' },
     { label: 'A real result', href: '/example' },
+    { label: 'Compare', href: '/compare' },
     { label: 'Changelog', href: '/changelog' },
     { label: 'Contact', href: '/contact' },
   ],

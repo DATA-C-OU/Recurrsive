@@ -9,14 +9,13 @@ import { REPOSITORY } from '@/lib/site';
 import { MARK } from '../../../../packages/brand/mark';
 import { SiteSearch } from './SiteSearch';
 
-
 /** The site's places, one press each: nothing is behind a menu that opens on hover. */
 const PLACES = [
   { label: 'Product', href: '/product' },
   { label: 'Example', href: '/example' },
+  { label: 'Compare', href: '/compare' },
   { label: 'Docs', href: '/docs' },
   { label: 'Changelog', href: '/changelog' },
-  { label: 'Contact', href: '/contact' },
 ];
 
 export function Navbar() {

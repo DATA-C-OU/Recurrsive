@@ -1,12 +1,12 @@
 /**
  * What a page is, said to a machine in the words of https://schema.org: a
  * search engine and an assistant read from it that this is software, whose it
- * is, what it costs, where the page stands among the others and, of a rule,
- * what the rest of the world calls the problem. Everything in it is on the
+ * is, what it costs, where the page stands among the others and what it is
+ * about: of a rule, what the rest of the world calls the problem. Everything in it is on the
  * page or the site for a person too, and comes from the same list.
  */
 
-import { DOCS, pageAt, PREVIEW, previewPath, shownTitle, type ListedPage, type RulePage } from './pages';
+import { isDocumentation, listedOn, pageAt, PREVIEW, previewPath, shownTitle, type Page } from './pages';
 import { PROMISE, REPOSITORY, SITE_URL } from './site';
 
 type Thing = Readonly<Record<string, unknown>>;
@@ -26,14 +26,20 @@ const ALWAYS: readonly Thing[] = [
 ];
 
 /** The pages that lead to a page, from the home page to itself. */
-function trail(page: ListedPage | RulePage): Array<{ path: string; title: string }> {
+function trail(page: Page): Array<{ path: string; title: string }> {
   if (page.path === '/') return [];
-  const above = 'of' in page ? [pageAt('/docs'), pageAt(page.of)] : DOCS.some((p) => p.path === page.path) ? [pageAt('/docs')] : [];
-  return [pageAt('/'), ...above, page];
+  const list = listedOn(page);
+  return [pageAt('/'), ...(isDocumentation(page) ? [pageAt('/docs')] : []), ...(list ? [list] : []), page];
+}
+
+/** What a page is about: the product, a rule's problem as the rest of the world calls it, or the product and the tool beside it. */
+function subject(page: Page): Thing | Thing[] {
+  if ('rule' in page) return page.rule.knownAs.map(({ name, address: url }) => ({ '@type': 'DefinedTerm', name, ...(url ? { url } : {}) }));
+  return 'tool' in page ? [SOFTWARE, { '@type': 'SoftwareApplication', name: page.tool.name, url: page.tool.site }] : SOFTWARE;
 }
 
 /** Everything a page says of itself to a machine. */
-export function structured(page: ListedPage | RulePage): Thing {
+export function structured(page: Page): Thing {
   const url = address(page.path);
   const crumbs = trail(page);
   return {
@@ -41,9 +47,9 @@ export function structured(page: ListedPage | RulePage): Thing {
     '@graph': [
       ...ALWAYS,
       {
-        '@type': page.group || 'of' in page ? 'TechArticle' : 'WebPage', '@id': `${url}#page`, url, name: shownTitle(page), headline: shownTitle(page), description: page.says,
+        '@type': isDocumentation(page) ? 'TechArticle' : 'WebPage', '@id': `${url}#page`, url, name: shownTitle(page), headline: shownTitle(page), description: page.says,
         inLanguage: 'en', isPartOf: SITE, publisher: MAKER, image: { '@type': 'ImageObject', url: `${SITE_URL}${previewPath(page.path)}`, ...PREVIEW },
-        about: 'rule' in page ? page.rule.knownAs.map(({ name, address: url }) => ({ '@type': 'DefinedTerm', name, ...(url ? { url } : {}) })) : SOFTWARE,
+        about: subject(page),
       },
       ...(crumbs.length === 0 ? [] : [{
         '@type': 'BreadcrumbList',
