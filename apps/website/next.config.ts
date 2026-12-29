@@ -35,12 +35,6 @@ export function buildCommit(env: Readonly<Record<string, string | undefined>> = 
 /** Every page of the site: a path without a file extension, outside Next's own assets. */
 export const PAGES = '/((?!_next/)[^.]*)';
 
-/** What a page is served with: shared caches may keep it (as Next says of a prerendered page); nothing in between may change it. */
-export const PAGE_CACHE_CONTROL = 's-maxage=31536000, no-transform';
-
-/** The files of the site that are pages of their own, as the report the product writes is. */
-export const HTML_FILES = '/(.*)\\.html';
-
 const nextConfig: NextConfig = {
   output: 'standalone',
   /** AGENTS.md at the root is where an agent reads how this repository works: the development server writes none beside it. */
@@ -81,18 +75,11 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        // Every page (a path with no file extension): a proxy or CDN in front may cache it, and must not alter it.
-        // A CDN that adds its own script to pages (Cloudflare's analytics beacon) leaves these alone, so the site
-        // keeps loading nothing from another origin. The caching is Next's own for a prerendered page.
+        // The Markdown answered at a page's address says it was asked for (Next writes its own `Vary` on the page itself):
+        // a cache never gives it to a browser. That nothing in between may alter a page is not said here but as the
+        // answer leaves (src/instrumentation.ts): said this early, Next would heed it too, and compress nothing.
         source: PAGES,
-        // The Markdown answered there says it was asked for (Next writes its own `Vary` on the page itself): a cache never
-        // gives it to a browser.
-        headers: [{ key: 'Cache-Control', value: PAGE_CACHE_CONTROL }, { key: 'Vary', value: 'Accept' }],
-      },
-      {
-        // As Next serves a file of `public/`, and left alone by whatever stands in front, as every page is
-        source: HTML_FILES,
-        headers: [{ key: 'Cache-Control', value: 'public, max-age=0, no-transform' }],
+        headers: [{ key: 'Vary', value: 'Accept' }],
       },
       {
         // Once reached over https, a browser comes back over https for a year. Sent only when the proxy in front

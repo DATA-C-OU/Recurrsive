@@ -48,6 +48,13 @@ function fileNamed(path: string): string {
   return file;
 }
 
+/** The workspace's packages, each name with its directory. */
+const WORKSPACE = new Map(
+  ['apps', 'packages'].flatMap((top) => readdirSync(join(ROOT, top))
+    .filter((d) => existsSync(join(ROOT, top, d, 'package.json')))
+    .map((d) => [(JSON.parse(readFileSync(join(ROOT, top, d, 'package.json'), 'utf8')) as { name: string }).name, `${top}/${d}`] as const)),
+);
+
 /** Every path of the workspace outside the app that the app reads: the files its imports name outside its directory, and its run-time workspace packages. */
 function readsFromWorkspace(app: string): string[] {
   const out = new Set<string>();
@@ -60,13 +67,8 @@ function readsFromWorkspace(app: string): string[] {
     }
   }
   const manifest = JSON.parse(readFileSync(join(ROOT, app, 'package.json'), 'utf8')) as { dependencies?: Record<string, string> };
-  const dirs = new Map(
-    ['apps', 'packages'].flatMap((top) => readdirSync(join(ROOT, top))
-      .filter((d) => existsSync(join(ROOT, top, d, 'package.json')))
-      .map((d) => [(JSON.parse(readFileSync(join(ROOT, top, d, 'package.json'), 'utf8')) as { name: string }).name, `${top}/${d}`] as const)),
-  );
   for (const [name, version] of Object.entries(manifest.dependencies ?? {})) {
-    const dir = dirs.get(name);
+    const dir = WORKSPACE.get(name);
     if (version.startsWith('workspace:') && dir) out.add(dir);
   }
   return [...out].sort();
@@ -115,5 +117,22 @@ describe('what each image is built from', () => {
       expect(copies(copied, path), `${dockerfile} does not copy ${path}, which ${app} reads`).toBe(true);
       expect(copies(inputs, path), `scripts/deployed.mjs does not count ${path} as an input of ${name}`).toBe(true);
     }
+  });
+
+  it.each(SERVICES)('$name: is built again when what it reads elsewhere changes', ({ app }) => {
+    // Found on 2026-12-29: a change to packages/pages left both web apps' builds as they were in the build tool's cache,
+    // so the browser check passed or failed on yesterday's. A package the app depends on is followed by the tool itself,
+    // and so is each that one depends on
+    const { globalDependencies } = JSON.parse(readFileSync(join(ROOT, 'turbo.json'), 'utf8')) as { globalDependencies: string[] };
+    const followed = globalDependencies.map((glob) => glob.replace(/\/\*\*$/, ''));
+    const known = new Set<string>();
+    const follow = (dir: string): void => {
+      if (known.has(dir)) return;
+      known.add(dir);
+      const { dependencies, devDependencies } = JSON.parse(readFileSync(join(ROOT, dir, 'package.json'), 'utf8')) as Partial<Record<'dependencies' | 'devDependencies', Record<string, string>>>;
+      for (const name of Object.keys({ ...dependencies, ...devDependencies })) if (WORKSPACE.has(name)) follow(WORKSPACE.get(name)!);
+    };
+    follow(app);
+    expect(readsFromWorkspace(app).filter((path) => !copies(followed, path) && !copies([...known], path))).toEqual([]);
   });
 });

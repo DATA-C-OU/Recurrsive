@@ -12,6 +12,7 @@ import { createServer, get, ServerResponse, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import compression from 'next/dist/compiled/compression';
 import { keepPagesUnaltered, unaltered, UNALTERED } from '../../../../../packages/pages/unaltered';
 
 describe('a Cache-Control that refuses changes on the way', () => {
@@ -46,6 +47,11 @@ describe('every page a process answers with', () => {
         case '/handed-pairs': res.writeHead(200, [['Content-Type', html], ['Cache-Control', 's-maxage=60, no-transform']]); res.end('<p>pairs</p>'); break;
         case '/said': res.setHeader('Content-Type', html); res.setHeader('Cache-Control', 's-maxage=31536000, no-transform'); res.end('<p>says it</p>'); break;
         case '/none': res.setHeader('Content-Type', html); res.end('<p>no caching said</p>'); break;
+        // that nothing changed: no type to tell a page by, and headers that replace those kept with it
+        case '/unchanged': res.statusCode = 304; res.setHeader('Cache-Control', 's-maxage=60'); res.end(); break;
+        case '/unchanged-handed': res.writeHead(304, { 'Cache-Control': 's-maxage=60' }); res.end(); break;
+        // through the compression Next.js answers with: it decides by the headers there are when the first is written
+        case '/packed': compression()(req, res, () => { res.setHeader('Content-Type', html); res.setHeader('Cache-Control', 's-maxage=60'); res.end('<p>long</p>'.repeat(1_000)); }); break;
         // what is not a page is left as it is
         case '/data': res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store'); res.end('{}'); break;
         case '/moved': res.writeHead(307, { Location: '/page' }); res.end(); break;
@@ -63,12 +69,12 @@ describe('every page a process answers with', () => {
   });
 
   /** An answer read off the wire by Node's own client: the suite's `fetch` is a stand-in, and this is about real headers. */
-  const answered = (path: string) => new Promise<{ status: number | undefined; caching: string | null; kept: string | null; body: string }>((done, failed) => {
-    get(`${base}${path}`, (res) => {
+  const answered = (path: string) => new Promise<{ status: number | undefined; caching: string | null; kept: string | null; packed: string | null; body: string }>((done, failed) => {
+    get(`${base}${path}`, { headers: { 'accept-encoding': 'gzip' } }, (res) => {
       let body = '';
       res.setEncoding('utf8');
       res.on('data', (chunk: string) => { body += chunk; });
-      res.on('end', () => done({ status: res.statusCode, caching: res.headers['cache-control'] ?? null, kept: (res.headers['x-kept'] as string | undefined) ?? null, body }));
+      res.on('end', () => done({ status: res.statusCode, caching: res.headers['cache-control'] ?? null, kept: (res.headers['x-kept'] as string | undefined) ?? null, packed: res.headers['content-encoding'] ?? null, body }));
     }).on('error', failed);
   });
 
@@ -79,6 +85,15 @@ describe('every page a process answers with', () => {
     expect(await answered('/handed-message')).toMatchObject({ status: 500, caching: 'no-transform', body: '<p>an error</p>' });
     expect(await answered('/handed-flat')).toMatchObject({ status: 200, caching: 'no-transform', kept: 'yes', body: '<p>flat</p>' });
     expect(await answered('/none')).toMatchObject({ status: 200, caching: 'no-transform' });
+  });
+
+  it('says so of an answer that nothing changed, which replaces what was said of the page before', async () => {
+    expect(await answered('/unchanged')).toMatchObject({ status: 304, caching: 's-maxage=60, no-transform' });
+    expect(await answered('/unchanged-handed')).toMatchObject({ status: 304, caching: 's-maxage=60, no-transform' });
+  });
+
+  it('says so late enough that the page is compressed all the same', async () => {
+    expect(await answered('/packed')).toMatchObject({ status: 200, caching: 's-maxage=60, no-transform', packed: 'gzip' });
   });
 
   it('leaves a page that says it already as it was', async () => {

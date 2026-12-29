@@ -34,9 +34,9 @@
  * credentials are read from the environment and never printed.
  *
  * Exit code: 0 when no page has a violation, sideways scroll, console error or
- * failed request, asks late for no picture of its first screen, and says that
- * nothing on its way may rewrite it (`Cache-Control: no-transform`); 1 otherwise; 2 when the sweep itself could
- * not run.
+ * failed request, asks late for no picture of its first screen, says that
+ * nothing on its way may rewrite it (`Cache-Control: no-transform`), gets no
+ * long text uncompressed and fetches no picture it does not show; 1 otherwise; 2 when the sweep itself could not run.
  */
 
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -185,10 +185,27 @@ const OPENED_ON_THE_SITE = [
   } },
 ];
 
+/** Text this long that is sent as it is costs whoever waits for it: compressed, it is a fifth. */
+const WORTH_COMPRESSING = 4096;
+const IS_TEXT = /^(?:text\/(?!event-stream)|application\/(?:json|javascript|manifest)|image\/svg)/;
+
+/** The answers of the site that a page got uncompressed, though they are long text, as they are weighed. */
+const unpacked = new WeakMap();
+function weighed(page) {
+  const its = [];
+  unpacked.set(page, its);
+  page.on('response', (r) => {
+    const { 'content-type': type = '', 'content-encoding': encoding } = r.headers();
+    if (encoding || r.status() !== 200 || !IS_TEXT.test(type) || !r.url().startsWith(BASE)) return;
+    its.push(r.body().then((body) => (body.length >= WORTH_COMPRESSING ? [`${Math.round(body.length / 1024)} KB: ${new URL(r.url()).pathname}`] : []), () => [])); // gone with its page: weighed on another view
+  });
+}
+
 /** What one page says and how it behaves in one view, as it is or with something opened on it. */
 async function visit(page, path, view, errors, failed, opened) {
   errors.length = 0;
   failed.length = 0;
+  unpacked.get(page).length = 0;
   const response = await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle', timeout: 60_000 });
   // What the page says of its own keeping: a CDN that adds a script to the pages it passes leaves alone one that says
   // no-transform (packages/pages/unaltered.ts). Read off the answer that became the page, after any redirect.
@@ -203,6 +220,11 @@ async function visit(page, path, view, errors, failed, opened) {
   // A picture in the first screen that the page asks for only once it is laid out comes after everything around it. Of two
   // drawn one for each theme, the dark one may: asked for with the page, it would cost every reader a picture they do not see
   const late = opened ? [] : await page.evaluate(() => [...document.images].filter((i) => i.loading === 'lazy' && !i.closest('.only-dark') && i.getBoundingClientRect().height > 0 && i.getBoundingClientRect().top < innerHeight).map((i) => i.currentSrc.slice(0, 80)));
+  // A picture asked for ahead (a preload, said by the page or by one it only fetched) that nothing here shows
+  const unseen = opened ? [] : await page.evaluate(() => {
+    const shown = new Set([...document.images].map((i) => i.currentSrc));
+    return performance.getEntriesByType('resource').filter((r) => r.initiatorType === 'link' && /\.(?:webp|png|jpe?g|avif|gif)$/.test(new URL(r.name).pathname) && !shown.has(r.name)).map((r) => new URL(r.name).pathname);
+  });
   const title = await page.title();
   // Where it ended: a redirect, or what was opened, can lead to another page
   const at = new URL(page.url()).pathname;
@@ -221,11 +243,12 @@ async function visit(page, path, view, errors, failed, opened) {
   // What is open stands in the window, not on the length of the page
   await page.screenshot({ path: join(OUT, 'shots', shot), fullPage: !opened });
   return {
-    path, ...(opened ? { opened: opened.what } : {}), ...(at !== path ? { at } : {}), view: view.name, status: response?.status() ?? null, title, h1, overflow, axe, late,
+    path, ...(opened ? { opened: opened.what } : {}), ...(at !== path ? { at } : {}), view: view.name, status: response?.status() ?? null, title, h1, overflow, axe, late, unseen,
     caching, mayBeRewritten: !caching.split(',').some((directive) => directive.trim().toLowerCase() === 'no-transform'),
     // A console error that only reports a refused request the page expects says nothing more than the request
     consoleErrors: errors.filter((e) => !(EXPECTED.length && failed.some((f) => EXPECTED.some((x) => x.test(f))) && /status of 4\d\d/.test(e))),
     failedRequests: failed.filter((f) => !EXPECTED.some((x) => x.test(f))),
+    uncompressed: [...new Set((await Promise.all(unpacked.get(page))).flat())],
     screenshot: join('shots', shot),
   };
 }
@@ -239,6 +262,7 @@ try {
     // As a person's own choice in the page is kept (packages/brand/theme.ts)
     if (view.theme !== 'light') await context.addInitScript((theme) => localStorage.setItem('recurrsive-theme', theme), view.theme);
     const page = await context.newPage();
+    weighed(page);
     const errors = [];
     const failed = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 240)); });
@@ -295,7 +319,7 @@ for (const p of pages) {
   // A tab with no name shows an address
   p.untitled = !/\S/.test(p.title);
 }
-const problems = pages.filter((p) => p.axe.length > 0 || p.overflow > 0 || p.consoleErrors.length > 0 || p.failedRequests.length > 0 || p.sharesTitleWith.length > 0 || p.untitled || p.mayBeRewritten || p.late.length > 0);
+const problems = pages.filter((p) => p.axe.length > 0 || p.overflow > 0 || p.consoleErrors.length > 0 || p.failedRequests.length > 0 || p.sharesTitleWith.length > 0 || p.untitled || p.mayBeRewritten || p.late.length > 0 || p.uncompressed.length > 0 || p.unseen.length > 0);
 writeFileSync(join(OUT, 'report.json'), `${JSON.stringify({ url: BASE, views: VIEWS.map((v) => v.name), pages }, null, 1)}\n`);
 for (const p of problems) {
   const said = [
@@ -304,6 +328,8 @@ for (const p of problems) {
     ...(p.untitled ? ['the page has no title: its tab shows an address'] : []),
     ...(p.mayBeRewritten ? [`may be rewritten on its way: its Cache-Control ("${p.caching}") does not say no-transform`] : []),
     ...(p.sharesTitleWith.length > 0 ? [`title "${p.title}" is also the title of ${p.sharesTitleWith.slice(0, 3).join(', ')}${p.sharesTitleWith.length > 3 ? ', …' : ''}`] : []),
+    ...p.uncompressed.map((what) => `sent uncompressed, ${what}`),
+    ...p.unseen.map((what) => `fetches a picture it does not show: ${what}`),
     ...p.late.map((src) => `a picture in the first screen is asked for late (loading="lazy"): ${src}`),
     ...p.consoleErrors.map((e) => `console: ${e}`),
     ...p.failedRequests.map((r) => `request: ${r}`),

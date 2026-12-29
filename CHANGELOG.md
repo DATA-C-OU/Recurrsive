@@ -30,6 +30,8 @@ they remain in the git history.
   places). A file whose last line a fix takes is deleted; a fix that leaves an
   import leading to no file is not proven; and each fix names the others kept
   that are written against the same lines (`meets`).
+- The website's pages are compressed again, and none fetches a picture it does
+  not show; the browser check weighs both on every page.
 - The website compares Recurrsive with six other tools, question by question,
   each answer with the page of its maker it was read on (`/compare`), and its
   search finds a page made from data by what is its own.

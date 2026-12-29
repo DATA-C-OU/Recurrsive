@@ -184,7 +184,9 @@ from it. Both were found and fixed on the product's own deployment at
   That was seen in production on 2026-12-25, on every page of the dashboard
   and on the website's "no page here", while the pages that already said
   `no-transform` were left alone; until then only the website's listed pages
-  and the server's said it. To check a deployment:
+  and the server's said it. It is said nowhere earlier than that: a web app's
+  own compression heeds the directive as well, and with it in the website's
+  configuration every page went out uncompressed until 2026-12-29. To check a deployment:
   `curl -s https://<dashboard>/login | grep -c cloudflareinsights` answers 0.
   Features that rewrite pages (Rocket Loader, e-mail obfuscation,
   minification) are refused the same way, and should stay off for the

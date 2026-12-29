@@ -1104,6 +1104,16 @@ The owner asked for the entire product to be understood, not only the code (ever
     - It accepts an opportunity nobody had decided on; the next analysis after the merge is what verifies it, as with any fix.
     - *Tested* on the real server with a stand-in for GitHub's API whose branches git makes in the repository the tests serve: the branch that is opened is cloned and analyzed, and the rule no longer finds the case. *Held* to GitHub's published reference for the fields, the statuses and the permissions of each call. **Not yet seen on GitHub itself**: this workspace may not write there by its API, so the first one waits for a token of the owner's.
     - The generator of the API's description knows only refusals thrown as `HttpError`; now any error made from it.
+    - *In production* (2026-12-29, #317, the three services at `2836b02`): what is said of GitHub is read by the new page and route, the old ones are gone, and the proven fixes kept on the public project say that pull requests are not turned on for it. None was turned on and none opened.
+
+125. **Measured speed, and what it found** (2026-12-29, branch `claude/measured-speed`). Lighthouse on fifteen live pages of the website, as a phone on a slow connection: 94 to 100 for all but two, the API reference (44) and what its answers hold (61), with six to seven seconds before anything was seen.
+
+    - **No page of the website was compressed**, since #269 on 2026-12-25: the directive that keeps a CDN from rewriting pages stood in the site's configuration, and Next.js's own compression heeds it too. It is said now only as an answer leaves, by the mechanism that was there for it (`packages/pages/unaltered.ts`), which also says it of a "nothing changed" (304) answer, whose headers replace those kept with the page. The home page: 145 KB to 25; the API reference: 1,116 to 89.
+    - **Each page fetched pictures it does not show** (87 KB and 28): React asks ahead for every eager picture, the one of "no page here" that travels with each page included, and those of pages only fetched ahead. An illustration is now of low priority, a page's first picture of the product of high.
+    - *After*, on the same machine from the build: the API reference 96, its shapes 96, the six others measured again 98 to 100; a page of the documentation is 282 KB in all where it was 506. Splitting the two long pages was considered and is not needed for speed.
+    - **Held from now on by the browser check** (`scripts/ui-sweep.mjs`), on every page of the three services: no text over 4 KB goes out uncompressed, and no picture is fetched that the page does not show. Run on the pages as they were, it names both faults on each.
+    - **The build tool did not follow the two shared directories that are no package** (`packages/brand`, `packages/pages`): a change to one left both web apps as they were in its cache, here and not in production, whose images are built anew. They are named in `turbo.json`, and a test asks it of every file an app reads from elsewhere (`images.test.ts`).
+    - The two web apps build without a warning now: their start asks which runtime it is in the way the build can see.
 
 ## Phase 0 — Stop the bleeding (now)
 

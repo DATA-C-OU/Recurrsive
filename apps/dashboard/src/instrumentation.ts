@@ -7,9 +7,11 @@
  * passes leaves such a page alone.
  */
 export async function register(): Promise<void> {
-  // Only where pages are answered by Node's http server, which is every way this app is run
-  if (process.env.NEXT_RUNTIME !== 'nodejs') return;
-  const { ServerResponse } = await import('node:http');
-  const { keepPagesUnaltered } = await import('../../../packages/pages/unaltered');
-  keepPagesUnaltered(ServerResponse);
+  // Only where pages are answered by Node's http server, which is every way this app is run. Said this way round, the
+  // build leaves the import out of what it makes for any other runtime
+  if (process.env.NEXT_RUNTIME === 'nodejs') {
+    const { ServerResponse } = await import('node:http');
+    const { keepPagesUnaltered } = await import('../../../packages/pages/unaltered');
+    keepPagesUnaltered(ServerResponse);
+  }
 }
