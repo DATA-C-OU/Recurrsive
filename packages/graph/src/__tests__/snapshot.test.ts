@@ -16,7 +16,7 @@ function entity(name: string, type: EntityType = 'function'): Entity {
     id: crypto.randomUUID(), type, name, qualified_name: `src/app.ts:${name}`, source: 'test',
     source_location: { file: 'src/app.ts', start_line: 1, end_line: 2 },
     properties: { exported: true, params: ['a', 'b'] }, tags: ['fixture'],
-    created_at: at, updated_at: at, last_seen_at: at,
+    created_at: at, updated_at: at,
   };
 }
 

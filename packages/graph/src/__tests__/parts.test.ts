@@ -95,7 +95,7 @@ describe('the map a graph holds', () => {
     const client = await createGraphClient({ provider: 'sqlite', sqlitePath: ':memory:' });
     const at = '2026-01-01T00:00:00.000Z';
     const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-    const entity = (n: number, type: 'file' | 'module' | 'dependency', name: string, properties: Record<string, unknown>) => ({ id: id(n), type, name, qualified_name: name, source: 'test', properties, tags: [], created_at: at, updated_at: at, last_seen_at: at });
+    const entity = (n: number, type: 'file' | 'module' | 'dependency', name: string, properties: Record<string, unknown>) => ({ id: id(n), type, name, qualified_name: name, source: 'test', properties, tags: [], created_at: at, updated_at: at });
     const source = (n: number, path: string, role = 'source', language = 'typescript') => entity(n, 'file', path, { path, role, language, lines: 10 });
     const imports = (n: number, from: number, to: number) => ({ id: id(n), type: 'imports' as const, source_id: id(from), target_id: id(to), properties: {}, confidence: 1, source: 'test', created_at: at, updated_at: at });
     try {

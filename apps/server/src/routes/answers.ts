@@ -8385,11 +8385,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    },
    "updated_at": {
     "type": "string",
-    "description": "ISO-8601 last-update timestamp."
-   },
-   "last_seen_at": {
-    "type": "string",
-    "description": "ISO-8601 timestamp of when this entity was last observed."
+    "description": "ISO-8601 timestamp of when what is said of it last changed."
    },
    "description": {
     "type": "string",
@@ -8409,8 +8405,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "properties",
    "tags",
    "created_at",
-   "updated_at",
-   "last_seen_at"
+   "updated_at"
   ]
  },
  "ErrorResponse": {

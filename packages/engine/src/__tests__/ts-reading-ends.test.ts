@@ -102,7 +102,7 @@ describe('a file the reader cannot read', () => {
 
   it('keeps nothing of it for the next analysis', async () => {
     const kept = new Map<string, TsFileFacts>();
-    const cache: FactCache = { get: (path) => kept.get(path), set: (path, _content, facts) => { kept.set(path, facts); } };
+    const cache: FactCache = { has: (path) => kept.has(path), get: (path) => kept.get(path), set: (path, _content, facts) => { kept.set(path, facts); } };
     const root = await project({ ...PRODUCT, 'src/a.ts': `export const deep = ${'('.repeat(3000)}1${')'.repeat(3000)};\n` });
     const facts = await extractFacts(root, { gitHistory: false, cache });
     expect(facts.stats.parseErrors.map((e) => e.file)).toEqual(['src/a.ts']);

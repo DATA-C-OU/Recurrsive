@@ -15,7 +15,7 @@ const id = (): string => `00000000-0000-4000-8000-${String(++n).padStart(12, '0'
 
 const entity = (type: EntityType, qualified: string): Entity => ({
   id: id(), type, name: qualified.split(/[/#]/).pop()!, qualified_name: qualified, source: 'test',
-  source_location: { file: qualified.split('#')[0]! }, properties: { of: qualified }, tags: [], created_at: now, updated_at: now, last_seen_at: now,
+  source_location: { file: qualified.split('#')[0]! }, properties: { of: qualified }, tags: [], created_at: now, updated_at: now,
 });
 const rel = (type: RelationType, from: Entity, to: Entity): Relationship =>
   ({ id: id(), type, source_id: from.id, target_id: to.id, properties: { by: type }, confidence: 1, source: 'test', created_at: now, updated_at: now });

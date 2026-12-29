@@ -359,7 +359,8 @@ describe('the dashboard\'s API client against the real server', () => {
     const fault = (await api.getOpportunity(sql.id)).cases[0]!;
     model.says({ text: JSON.stringify({ look: [], says: 'Binds the name.', leaves: ['Try it with a quote.'], edits: [{ file: 'src/server.ts', from: 12, to: 12, text: "  return db.query('select * from users where name = $1', [req.query.name]);" }] }) });
     await call('askForFix', sql.id, fault.finding_id);
-    for (let i = 0; (await call('getOpportunity', sql.id)).fixes?.asked[0]?.state === 'writing' && i < 200; i++) await new Promise((r) => setTimeout(r, 100));
+    // As long as it is being written: how long that takes is the machine's to say, and this test has its own limit
+    while ((await call('getOpportunity', sql.id)).fixes?.asked[0]?.state === 'writing') await new Promise((r) => setTimeout(r, 100));
     expect((await api.getOpportunity(sql.id)).fixes?.asked[0]).toMatchObject({ finding_id: fault.finding_id, state: 'written', fix: { proven: true } });
     // Opened before, it is what the button's request answers; opening one is the server's own test (fix-pull-request.test.ts)
     const [[fixKey, kept]] = await store.entries<object>('fixes') as [[string, object]];

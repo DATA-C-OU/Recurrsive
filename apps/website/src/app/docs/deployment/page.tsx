@@ -47,14 +47,14 @@ TRUST_PROXY=1`}</Code>
         <Table
           head={['Project', 'First analysis', 'Again, nothing changed', 'On disk']}
           rows={[
-            ['320 files', '3 s, 207 MB', '1 s, 83 MB', '4 MB'],
-            ['1,356 files (Recurrsive itself)', '18 s, 450 MB', '3 s, 253 MB', '33 MB'],
-            ['18,443 files', '310 s, 2,145 MB', '54 s, 1,714 MB', '950 MB'],
+            ['320 files', '3 s, 207 MB', '1 s, 176 MB', '6 MB'],
+            ['1,359 files (Recurrsive itself)', '12 s, 945 MB', '3 s, 271 MB', '34 MB'],
+            ['18,721 files', '149 s, 2,952 MB', '45 s, 1,888 MB', '974 MB'],
           ]}
         />
         <p>
-          Time and the most memory an analysis took, measured on 29 December 2026 on a machine with 4 processors and 16 GB, with 2 GB for an
-          analysis. On disk are the knowledge graph and what was read of each file, kept so that the next analysis reads only what changed.
+          Time and the most memory an analysis took, measured on 29 December 2026 on a machine with 4 processors and 16 GB. Several
+          files are read at once there; a machine with 4 GB reads two at a time, and the largest of these then takes 2,197 MB. On disk are the knowledge graph and what was read of each file, kept so that the next analysis reads only what changed.
         </p>
       </Section>
 

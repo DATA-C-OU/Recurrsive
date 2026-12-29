@@ -62,7 +62,7 @@ class GraphBuilder {
       const { now, source } = this;
       const role = extra.source_location?.file === undefined ? undefined : this.roles.get(extra.source_location.file);
       this.entities.set(id, {
-        id, type, name, qualified_name: qualified, source, properties: { ...properties, ...(role ? { role } : {}) }, tags: [], created_at: now, updated_at: now, last_seen_at: now, ...extra,
+        id, type, name, qualified_name: qualified, source, properties: { ...properties, ...(role ? { role } : {}) }, tags: [], created_at: now, updated_at: now, ...extra,
       });
     }
     return id;

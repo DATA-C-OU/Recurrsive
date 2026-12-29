@@ -205,17 +205,27 @@ container's limit), and never less than 2 GB:
 `RECURRSIVE_MAX_JOB_MEMORY_MB` says another number. An analysis that needs more
 ends alone, recorded as failed with that reason, and the server goes on.
 
+An analysis with much to read reads several files at once, in threads of its
+own: two on a machine with 4 GB, four from 8 GB and 4 processors up, none
+beside it on 2 GB. The results are the same; the memory is not: the largest
+project below took 2,952 MB with four, 2,197 MB with two and 2,048 MB with none.
+
 Measured on 2026-12-29 on a machine with 4 processors and 16 GB, the server
-built and started with Node's own defaults and 2 GB for an analysis:
+built and started with Node's own defaults:
 
 | Project | First analysis | Its memory at most | Again, nothing changed | Its memory at most | The server's at most | On disk (graph and kept facts) |
 | --- | --- | --- | --- | --- | --- | --- |
-| 320 files | 3 s | 207 MB | 1 s | 83 MB | 247 MB | 4 MB |
-| 1,356 files (this repository) | 18 s | 450 MB | 3 s | 253 MB | 240 MB | 33 MB |
-| 18,443 files | 310 s | 2,145 MB | 54 s | 1,714 MB | 387 MB | 950 MB |
+| 320 files | 3 s | 207 MB | 1 s | 176 MB | 244 MB | 6 MB |
+| 1,359 files (this repository) | 12 s | 945 MB | 3 s | 271 MB | 240 MB | 34 MB |
+| 18,721 files | 149 s | 2,952 MB | 45 s | 1,888 MB | 309 MB | 974 MB |
 
-The command line keeps to the same: the largest of these took 2,145 MB and
-303 s, then 1,763 MB and 60 s, with the memory Node gives a program by itself.
+The command line keeps to the same: the largest of these took 3,106 MB and
+155 s, then 2,677 MB and 47 s, with the memory Node gives a program by itself.
+
+An analysis writes to the disk what changed. Where nothing did, the graph is
+not written to; a first one goes to the disk two to three times over. The
+server's log says of each analysis how long it took and what took it: reading
+the code and its history, the graph, the rules, the model.
 
 ## Configuration
 

@@ -26,7 +26,6 @@ function makeEntity(overrides: Partial<Entity> = {}): Entity {
     tags: overrides.tags ?? [],
     created_at: overrides.created_at ?? now,
     updated_at: overrides.updated_at ?? now,
-    last_seen_at: overrides.last_seen_at ?? now,
   };
 }
 

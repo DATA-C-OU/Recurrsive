@@ -32,7 +32,7 @@ async function turnsWhileReading(files: Record<string, string>): Promise<{ read:
   setImmediate(count);
   // Every file's facts are asked of the cache first: when each was reached, in turns
   const reached: number[] = [];
-  const cache: FactCache = { get: () => { reached.push(turns); return undefined; }, set: () => undefined };
+  const cache: FactCache = { has: () => false, get: () => { reached.push(turns); return undefined; }, set: () => undefined };
   try {
     await extractFacts(root, { gitHistory: false, cache });
   } finally {

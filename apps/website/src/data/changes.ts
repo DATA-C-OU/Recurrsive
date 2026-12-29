@@ -19,6 +19,7 @@ export const CHANGES: ReadonlyArray<{ on: string; changes: readonly Change[] }> 
   {
     on: '2026-12-29',
     changes: [
+      { what: 'A first analysis in half the time', says: 'Several files are read at once, as many as your machine has room for: a project of 18,700 files that took five minutes takes two and a half, with the same results. And an analysis writes to the disk only what changed. After an upgrade, a project is read again only where the way files are read has changed.', see: '/docs/deployment' },
       { what: 'Your page survives an upgrade', says: 'While your server restarts, the dashboard keeps the page you are on, says why nothing answers, and goes on by itself when it is back. Before, a reload in that moment sent you to the sign-in page.' },
       { what: 'Search finds the code before its tests', says: 'Where a name is used by the product and by a test of it, the product’s comes first: in the search, for the assistant, for your agent and on the command line.' },
       { what: 'One question, one name, for your agent too', says: 'The tools an agent is given are named by one rule. `what_next`, `check_gate` or `list_findings` ask your server; the same name ending in `_here` works on the directory the agent is in. Its first question analyzes that directory by itself: no path to give, nothing to run before. An agent reads the names anew each time it connects.', see: '/docs/mcp' },

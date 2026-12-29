@@ -10172,13 +10172,7 @@
      "name": "updated_at",
      "takes": "text",
      "required": true,
-     "says": "ISO-8601 last-update timestamp."
-    },
-    {
-     "name": "last_seen_at",
-     "takes": "text",
-     "required": true,
-     "says": "ISO-8601 timestamp of when this entity was last observed."
+     "says": "ISO-8601 timestamp of when what is said of it last changed."
     },
     {
      "name": "description",
